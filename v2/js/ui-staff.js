@@ -8,10 +8,11 @@ const SINGLE = ['asst', 'fit', 'sp', 'att', 'def', 'gk', 'yth', 'phy', 'ana'];
 
 let SGN = 0;
 // v: mevcut yetenek; pot verilirse aradaki kısım soluk altınla potansiyel olarak gösterilir
+// Çentik ölçer (yıldız yerine): 5 eğik çentik, yarım çentik destekli; pot verilirse aradaki kısım soluk taralı
 function starsH(v, pot) {
-  let h = `<span class="stars"${pot != null ? ` title="Yetenek ${v} · Potansiyel ${pot}"` : ''}>`; const u = (++SGN).toString(36);
-  const fr = (x, i) => x >= i ? 1 : x >= i - 0.5 ? 0.5 : 0;
-  for (let i = 1; i <= 5; i++) { const f = fr(v, i), g = pot != null ? Math.max(f, fr(pot, i)) : f; h += `<svg viewBox="0 0 24 24"><defs><linearGradient id="sg${u}_${i}"><stop offset="${f * 100}%" stop-color="currentColor"/><stop offset="${f * 100}%" stop-color="rgba(244,197,66,.34)"/><stop offset="${g * 100}%" stop-color="rgba(244,197,66,.34)"/><stop offset="${g * 100}%" stop-color="var(--s3)"/></linearGradient></defs><path fill="url(#sg${u}_${i})" d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>`; }
+  const fr = (x, i) => x >= i ? 'on' : x >= i - 0.5 ? 'h' : '';
+  let h = `<span class="ntc${pot != null ? ' wp' : ''}" title="${pot != null ? `Yetenek ${v} · Potansiyel ${pot}` : `${v} / 5`}" role="img" aria-label="${v} / 5">`;
+  for (let i = 1; i <= 5; i++) { const f = fr(v, i), g = pot != null ? fr(pot, i) : ''; h += `<i class="${f || (g ? 'p' + (g === 'h' ? ' ph' : '') : '')}"></i>`; }
   return h + '</span>';
 }
 UI.starsH = starsH;

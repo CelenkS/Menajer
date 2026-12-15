@@ -93,7 +93,7 @@ function leagueRef() {
 const toStars = r => clamp(Math.round((2.75 + (r - leagueRef()) / 8) * 2) / 2, 0.5, 5);
 UI.leagueRef = leagueRef;
 UI.toStars = toStars;
-const rtColor = v => v >= 80 ? 'background:var(--gold);color:var(--goldInk)' : v >= 70 ? 'background:rgba(244,197,66,.16);color:var(--goldT,var(--gold))' : v >= 60 ? 'background:rgba(60,196,124,.14);color:var(--pg,#7FE3AE)' : v >= 48 ? 'background:var(--s3)' : 'background:var(--s2);color:var(--mu)';
+const rtColor = v => v >= 80 ? 'background:var(--amber);color:var(--amberInk)' : v >= 70 ? 'background:var(--s3);color:var(--tx);box-shadow:inset 0 -2px 0 var(--pos)' : v >= 55 ? 'background:var(--s3);color:var(--tx)' : 'background:var(--s2);color:var(--mu)';
 const ovrN = (p, code) => { const v = DB.ovrOf(p, code); return `<span class="ovn" style="${rtColor(v)}" title="Genel puan (${POS_TR[code || p.pos] || ''} özelliklerine göre)">${v}</span>`; };
 const faceO = (p, s, code, known) => { const mine = Game.S && p.club && p.club === Game.S.club; const k = known != null ? known : (mine || !Game.knowOf || Game.knowOf(p) >= 45); return `<span class="fo">${face(p, s)}${k ? ovrN(p, code) : '<span class="ovn unk" title="Gözlemci raporu gerekli">?</span>'}</span>`; };
 const ovr = (p, pot) => { const mine = pot || (Game.S && p.club && p.club === Game.S.club); return `<span class="abst" title="${mine ? 'Yetenek ve potansiyel (soluk)' : 'Yetenek'}">${ovrN(p)}${UI.starsH(toStars(rt(p)), mine ? toStars(ptl(p)) : null)}</span>`; };
@@ -132,7 +132,10 @@ function setClubColor() {
   const acc = lumOf(c1) < 40 ? c2 : c1;
   const R = document.documentElement.style;
   R.setProperty('--club', acc); R.setProperty('--kit1', c1); R.setProperty('--kit2', c2);
-  R.setProperty('--clubInk', lumOf(acc) > 150 ? '#0A1016' : '#fff');
+  R.setProperty('--clubInk', lumOf(acc) > 150 ? '#0A1016' : '#fff'); R.setProperty('--club2', c2);
+  // kontrast koruması: koyu kulüp rengi koyu zeminde, açık renk açık zeminde kaybolmasın
+  const mix = (hex, to, f) => { const n = parseInt(hex.slice(1), 16), t = to === 'w' ? 255 : 0; const ch = sh => Math.round(((n >> sh) & 255) * (1 - f) + t * f); return `rgb(${ch(16)},${ch(8)},${ch(0)})`; };
+  R.setProperty('--clubD', lumOf(acc) < 60 ? mix(acc, 'w', 0.35) : acc); R.setProperty('--clubL', lumOf(acc) > 190 ? mix(acc, 'b', 0.4) : acc);
 }
 UI.setClubColor = setClubColor;
 // ---------------- yönlendirme ----------------
@@ -155,8 +158,10 @@ UI.render = function () {
   const fn = SCREENS[UI.view] || SCREENS.home;
   let body = '';
   try { body = fn(UI.args); } catch (e) { console.error(e); body = `<div class="empty">Bu ekran açılırken bir hata oluştu: ${esc(e.message)}</div>`; }
-  const navItems = [['home', 'Merkez', 'home'], ['squad', 'Kadro', 'squad'], ['tactics', 'Taktik', 'tactic'], ['training', 'Antrenman', 'train'], ['comps', 'Rekabet', 'trophy'], ['transfers', 'Transfer', 'transfer']];
-  const rootOf = { player: 'squad', mail: 'home', inbox: 'home', club: 'home', jobs: 'home', staff: 'home', youth: 'training', calendar: 'comps', leagueAll: 'comps' };
+  const navItems = [['home', 'Merkez', 'home'], ['squad', 'Kadro', 'squad'], ['tactics', 'Taktik', 'tactic'], ['comps', 'Rekabet', 'trophy'], ['transfers', 'Transfer', 'transfer']];
+  const rootOf = { player: 'squad', mail: 'home', inbox: 'home', news: 'home', club: 'home', jobs: 'home', staff: 'home', youth: 'squad', training: 'squad', calendar: 'comps', leagueAll: 'comps', clubView: 'comps', compare: 'squad', deal: 'transfers', ctr: 'squad' };
+  // telefon: bölüm içi alt sekmeler (Antrenman Kadro altında)
+  const MSUB = { home: [['home', 'Genel'], ['inbox', 'Mesajlar'], ['news', 'Haberler'], ['calendar', 'Takvim'], ['club', 'Kulüp'], ['staff', 'Ekip']], squad: [['squad', 'Oyuncular'], ['training', 'Antrenman'], ['youth', 'Altyapı']], comps: [['comps', 'Lig ve kupalar'], ['calendar', 'Fikstür']] };
   const cur = rootOf[UI.view] || UI.view;
   const nx = Game.nextUserMatch(); const today = Game.todayUserMatch();
   // masaüstü: bölümler ve alt sekmeler
@@ -179,15 +184,14 @@ UI.render = function () {
       <div class="grow"></div>${c ? `<span class="dsub-c">${esc(S.me.name)} · ${esc(c.name)} · ${esc(Game.L(c.lg).name)}</span>` : `<span class="dsub-c">${esc(S.me.name)} · İtibar ${S.me.rep}</span>`}<button class="dq" data-act="save">${ic('save')} Kaydet</button></div></div></header>`;
   app().innerHTML = `<div class="app">${dtop}
     <header class="top"><div class="top-in">
-      <button class="top-club" data-go="club">${c ? crest(c.id, 38) : `<span class="crest" style="--s:38px"><span class="cf" style="background:var(--s3)">${ic('job')}</span></span>`}
-        <span class="col" style="min-width:0;text-align:left"><span class="nm ell">${c ? esc(c.name) : 'Boşta'}</span><span class="sub ell">${esc(S.me.name)}${c ? ' · ' + esc(Game.L(c.lg).name) : ' · İtibar ' + S.me.rep}</span></span></button>
+      <button class="top-club" data-go="club">${c ? crest(c.id, 34) : `<span class="crest" style="--s:34px"><span class="cf" style="background:var(--s3)">${ic('job')}</span></span>`}
+        <span class="col" style="min-width:0;text-align:left"><span class="nm ell">${c ? esc(c.name) : 'Boşta'}</span><span class="sub ell">${fmtD(S.date, true)}${today ? ' · Maç günü' : nx ? ' · ' + esc(Game.C(nx.h === S.club ? nx.a : nx.h).name) + (daysTo === 1 ? ' yarın' : ' ' + daysTo + ' gün') : ''}</span></span></button>
+      <button class="ibtn" data-act="gsearch" aria-label="Oyuncu ara">${ic('search')}</button>
       <button class="ibtn" data-go="inbox" aria-label="Gelen kutusu">${ic('mail')}${unread ? `<span class="dot">${unread > 99 ? '99+' : unread}</span>` : ''}</button>
       <button class="ibtn" data-act="menu" aria-label="Menü">${ic('menu')}</button>
-    </div><div class="stripe"></div></header>
+    </div>${MSUB[cur] ? `<div class="msub">${MSUB[cur].map(([k, n]) => `<button class="${UI.view === k ? 'on' : ''}" data-go="${k}">${n}${k === 'inbox' && unread ? ` <i class="cnt">${unread}</i>` : ''}</button>`).join('')}</div>` : ''}</header>
     <main class="main">${body}</main>
-    <div class="go"><div class="when"><b>${fmtD(S.date, true)}</b><span class="ell">${today ? 'Maç günü: ' + esc(Game.compName(today.comp)) : nx ? 'Sıradaki maç ' + (Game.dDays ? '' : '') + shortD(nx.d) + ' · ' + esc(Game.C(nx.h === S.club ? nx.a : nx.h).name) : S.club ? 'Fikstürde maç yok' : 'İş arıyorsunuz'}</span></div>
-      <button class="btn-gom" data-act="advmenu" aria-label="İlerleme seçenekleri">${ic('cal')}</button><button class="btn-go ${today ? 'match' : ''}" data-act="continue">${today ? 'Maça git' : 'Devam'} ${ic(today ? 'ball' : 'next', 2.4)}</button></div>
-    <nav class="nav"><div class="nav-in">${navItems.map(([k, n, i]) => `<button class="${cur === k ? 'on' : ''}" data-root="${k}">${ic(i)}<span>${n}</span></button>`).join('')}</div></nav>
+    <nav class="nav"><div class="nav-in">${navItems.map(([k, n, i]) => `<button class="${cur === k ? 'on' : ''}" data-root="${k}">${ic(i)}<span>${n}</span></button>`).join('')}<div class="go"><button class="btn-gom" data-act="advmenu" aria-label="İlerleme seçenekleri">${ic('cal')}</button><button class="btn-go ${today ? 'match' : ''}" data-act="continue"><span class="when">${shortD(S.date)}</span>${today ? 'Maça git' : 'Devam'}</button></div></div></nav>
   </div>`;
   bind(app());
   if (UI.after) { const f = UI.after; UI.after = null; f(); }
@@ -280,7 +284,7 @@ UI.theme = () => document.documentElement.dataset.theme === 'light' ? 'light' : 
 UI.setTheme = function (t) {
   const el = document.documentElement; if (t === 'light') el.dataset.theme = 'light'; else delete el.dataset.theme;
   try { localStorage.setItem('mj-theme', t); } catch (e) {}
-  const mt = document.querySelector('meta[name=theme-color]'); if (mt) mt.content = t === 'light' ? '#EDF1F4' : '#0F1B24';
+  const mt = document.querySelector('meta[name=theme-color]'); if (mt) mt.content = t === 'light' ? '#F2F0EB' : '#0E0F11';
 };
 ACTS.theme = function () { UI.setTheme(UI.theme() === 'light' ? 'dark' : 'light'); closeSheet(); if (document.querySelector('.sm-wrap')) UI.renderStart(); else UI.render(); };
 ACTS.quit = function () { closeSheet(); confirmBox('Ana menüye dön', 'Kaydedilmemiş ilerleme kaybolur. Önce kaydetmek ister misiniz?', 'Kaydet ve çık', async () => { await Game.save(); Game.resetWorld(); await Game.loadWorld(); UI.stack = []; UI.renderStart(); }); };
@@ -346,7 +350,7 @@ UI.advance = function (opt) {
     if (opt.mode === 'days' && days >= opt.n) return finish('done');
     if (days >= 60) return finish('done');
     advPanel({ state: 'run', days, total, log });
-    const w = app().querySelector('.go .when b'); if (w) w.textContent = fmtD(S.date, true);
+    const w = app().querySelector('.go .when'); if (w) w.textContent = shortD(S.date);
     const dd = app().querySelector('.ddate b'); if (dd) dd.textContent = fmtD(S.date, true);
     setTimeout(step, opt.mode === 'next' ? 200 : 140);
   };
@@ -440,16 +444,16 @@ UI.screen('home', function () {
       const myXI = Game.myXI().filter(Boolean); const myR = myXI.reduce((s, p) => s + p.ca, 0) / Math.max(1, myXI.length);
       const oxi = Game.aiTeam(opp).xi; const opR = oxi.reduce((s, p) => s + p.ca, 0) / Math.max(1, oxi.length);
       const hR = nx.h === S.club ? myR : opR, aR = nx.h === S.club ? opR : myR; const tot = Math.pow(hR, 4) + Math.pow(aR, 4);
-      const hc = Game.C(nx.h), ac = Game.C(nx.a); const col = c => UI.lumOf(c.color) < 40 ? (c.color2 || '#fff') : c.color;
-      const wmk = c => DB.crestUrl(c) ? `<img src="${DB.crestUrl(c)}" alt="" onerror="this.remove()">` : UI.shield(c);
-      h += `<div class="mcard" style="--hc:${col(hc)};--ac:${col(ac)}"><div class="glow"></div><span class="wm l">${wmk(hc)}</span><span class="wm r">${wmk(ac)}</span><div class="kit"></div><div class="in">
-        <div class="meta"><span class="comp"><i></i>${esc(Game.compName(nx.comp))}</span><span>${esc(nx.rn || (nx.r ? nx.r + '. hafta' : ''))}${nx.h === S.club ? ' · İç saha' : ' · Deplasman'}</span></div>
-        <div class="teams"><div class="tm">${crest(nx.h, 72)}<b>${esc(hc.name)}</b><span class="ps">${posOf(nx.h)}</span></div>
-          <div class="cd">${dd === 0 ? `<div class="n">BUGÜN</div><div class="u">MAÇ GÜNÜ</div>` : `<div class="n">${dd}</div><div class="u">${dd === 1 ? 'GÜN · YARIN' : 'GÜN KALDI'}</div>`}<div class="mu xs" style="margin-top:6px">${fmtD(nx.d, true)}</div></div>
-          <div class="tm">${crest(nx.a, 72)}<b>${esc(ac.name)}</b><span class="ps">${posOf(nx.a)}</span></div></div>
-        <div class="tape"><b>${Math.round(hR / 2)}</b><span class="tb2"><i style="flex:${Math.pow(hR, 4) / tot};background:${col(hc)}"></i><i style="flex:${Math.pow(aR, 4) / tot};background:${col(ac)}"></i></span><b>${Math.round(aR / 2)}</b><span class="lbl">İlk 11 gücü</span></div>
-        <div class="foot"><span class="pill">${esc(rep.coach)}</span><span class="pill gold">${rep.style.n}</span><span class="pill">${rep.form}</span><span class="grow"></span>${form(rep.res)}</div>
-      </div></div>`;
+      const hc = Game.C(nx.h), ac = Game.C(nx.a); const dt = new Date(nx.d + 'T12:00:00Z');
+      const MON = ['OCA', 'ŞUB', 'MAR', 'NİS', 'MAY', 'HAZ', 'TEM', 'AĞU', 'EYL', 'EKİ', 'KAS', 'ARA'], DAY = ['PAZ', 'PZT', 'SAL', 'ÇAR', 'PER', 'CUM', 'CMT'];
+      const hMe = nx.h === S.club; const fl = v => Math.pow(v, 4) / tot;
+      h += `<section class="mcard"><div class="dte"><b>${dt.getUTCDate()}</b><span>${MON[dt.getUTCMonth()]}</span><span>${DAY[dt.getUTCDay()]}</span></div><div class="in">
+        <div class="lab">Sıradaki maç · ${esc(Game.compName(nx.comp))}${nx.rn || nx.r ? ' · ' + esc(nx.rn || nx.r + '. hafta') : ''} · ${hMe ? 'İç saha' : 'Deplasman'} · ${dd === 0 ? '<b class="tdy">Bugün</b>' : dd === 1 ? 'yarın' : dd + ' gün sonra'}</div>
+        <div class="teams"><div class="tm"><button data-cid="${nx.h}" class="tmb">${crest(nx.h, 36)}<b>${esc(hc.name)}</b></button><span class="ps">${posOf(nx.h)}</span></div>
+          <div class="tape" title="İlk 11 gücü"><b>${Math.round(hR / 2)}</b><span class="tb2"><i class="${hMe ? 'me' : ''}" style="flex:${fl(hR)}"></i><i class="${hMe ? '' : 'me'}" style="flex:${fl(aR)}"></i></span><b>${Math.round(aR / 2)}</b></div>
+          <div class="tm r"><button data-cid="${nx.a}" class="tmb"><b>${esc(ac.name)}</b>${crest(nx.a, 36)}</button><span class="ps">${posOf(nx.a)}</span></div></div>
+        <div class="foot"><span>Rakip: <b>${esc(rep.style.n)}</b> · ${esc(rep.form)} · ${esc(rep.coach)}${rep.key && rep.key[0] ? ` · Kilit: <b>${esc(rep.key[0].name)}</b>` : ''}</span><span class="grow"></span>${form(rep.res)}${dd === 0 ? `<button class="btn pri sm" data-act="continue">Maça git ${ic('next')}</button>` : `<button class="btn sm" data-cid="${opp}">Rakip raporu ${ic('next')}</button>`}</div>
+      </div></section>`;
     }
     h = portal(h);
   }
@@ -463,18 +467,20 @@ const MAIL_KIND = { board: 'Yönetim', staff: 'Ekip', med: 'Sağlık', offer: 'T
 function portal(matchCard) {
   const S = Game.S, me = Game.myClub();
   // mesajlar
-  const msgs = `<div class="hm-list">${S.inbox.slice(0, 14).map(m => `<button class="hm ${m.read ? '' : 'unread'}" data-act="mail" data-id="${m.id}"><span class="hm-top"><span class="hm-f ell">${esc(m.from)}</span><span class="hm-k">${MAIL_KIND[m.kind] || 'Bilgi'}</span><span class="hm-d">${shortD(m.date)}</span></span><span class="hm-t">${esc(m.title)}</span></button>`).join('') || '<div class="empty">Mesaj yok.</div>'}</div>`;
+  const msgs = `<div class="hm-list">${S.inbox.slice(0, 5).map(m => `<button class="hm ${m.read ? '' : 'unread'}" data-act="mail" data-id="${m.id}"><span class="hm-top"><span class="hm-f ell">${esc(m.from)}</span><span class="hm-k">${MAIL_KIND[m.kind] || 'Bilgi'}</span><span class="hm-d">${shortD(m.date)}</span></span><span class="hm-t">${esc(m.title)}</span></button>`).join('') || '<div class="empty">Mesaj yok.</div>'}</div>`;
   // haberler
   const news = S.news.slice(0, 6);
-  const newsH = news.length ? `<div class="nw-lead"><div class="nw-band">${crest(S.club, 44)}</div><div class="nw-in"><b>${esc(news[0].title)}</b>${news[0].body ? `<p>${esc(news[0].body)}</p>` : ''}<span class="mu xs">${shortD(news[0].date)}</span></div></div>${news.slice(1, 5).map(n => `<button class="nw" data-go="news"><span class="grow"><b class="ell2">${esc(n.title)}</b><span class="mu xs">${shortD(n.date)}</span></span>${ic('next')}</button>`).join('')}` : '<div class="empty">Henüz haber yok. Sezon başladıkça dünyadan gelişmeler burada.</div>';
+  const newsH = news.length ? `<div class="nw-lead"><div class="nw-band">${crest(S.club, 44)}</div><div class="nw-in"><b>${esc(news[0].title)}</b>${news[0].body ? `<p>${esc(news[0].body)}</p>` : ''}<span class="mu xs">${shortD(news[0].date)}</span></div></div>${news.slice(1, 4).map(n => `<button class="nw" data-go="news"><span class="grow"><b class="ell2">${esc(n.title)}</b><span class="mu xs">${shortD(n.date)}</span></span>${ic('next')}</button>`).join('')}` : '<div class="empty">Henüz haber yok. Sezon başladıkça dünyadan gelişmeler burada.</div>';
   // fikstür
   const fx = Game.allFixturesOf(S.club); const iNext = fx.findIndex(m => m.hg == null); const fxs = fx.slice(Math.max(0, (iNext < 0 ? fx.length : iNext) - 3), Math.max(0, (iNext < 0 ? fx.length : iNext) - 3) + 12);
   const resOf = m => { const my = m.h === S.club ? [m.hg, m.ag] : [m.ag, m.hg]; return my[0] > my[1] ? 'G' : my[0] < my[1] ? 'M' : 'B'; };
-  const fxH = `<table class="dt"><tr><th>Tarih</th><th class="l">Rakip</th><th>Yer</th><th>Sonuç</th><th class="l">Org.</th></tr>${fxs.map(m => { const opp = m.h === S.club ? m.a : m.h; return `<tr class="${m === fx[iNext] ? 'nx' : ''}"><td>${shortD(m.d)}</td><td class="l"><button class="row" data-cid="${opp}" style="gap:8px">${crest(opp, 20)}<span class="ell">${esc(Game.C(opp).name)}</span></button></td><td>${m.h === S.club ? 'İ' : 'D'}</td><td>${m.hg != null ? `<span class="rs r-${resOf(m)}">${m.hg}–${m.ag}</span>` : '–'}</td><td class="l mu ell">${esc(Game.compName(m.comp))}</td></tr>`; }).join('')}</table>`;
+  const fxN = fx.slice(Math.max(0, (iNext < 0 ? fx.length : iNext) - 1), Math.max(0, (iNext < 0 ? fx.length : iNext) - 1) + 6);
+  const fxH = `<div class="fxs">${fxN.map(m => { const opp = m.h === S.club ? m.a : m.h; const oc = Game.C(opp); return `<button class="fxc ${m === fx[iNext] ? 'nx' : ''}" data-cid="${opp}"><span class="lab">${shortD(m.d)} · ${m.h === S.club ? 'İç' : 'Dış'}</span><span class="row" style="gap:8px">${crest(opp, 22)}<b class="ell">${esc(oc.short || oc.name)}</b></span><span class="mu xs ell">${m.hg != null ? `<span class="rs r-${resOf(m)}">${m.h === S.club ? m.hg + '–' + m.ag : m.ag + '–' + m.hg}</span> ` : ''}${esc(Game.compName(m.comp))}</span></button>`; }).join('')}</div>`;
   // lig tablosu
   const tb = Game.table(me.lg); const zones = Game.zones ? Game.zones(me.lg) : []; const zc = { cl: 'var(--info)', eu: '#4FB6A8', up: 'var(--win)', up2: '#A6D66B', down: 'var(--loss)' };
   const zOf = i => { const z = zones.find(z => i + 1 >= z.from && i + 1 <= z.to); return z ? zc[z.k] : 'transparent'; };
-  const tbH = `<table class="dt lg"><tr><th>#</th><th class="l">Takım</th><th>O</th><th>G</th><th>B</th><th>M</th><th>AV</th><th>P</th></tr>${tb.map((r, i) => `<tr class="${r.id === S.club ? 'me' : ''}"><td class="zp" style="--z:${zOf(i)}">${i + 1}</td><td class="l"><button class="row" data-cid="${r.id}" style="gap:8px;max-width:100%">${crest(r.id, 18)}<span class="ell">${esc(Game.C(r.id).name)}</span></button></td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf - r.ga}</td><td class="pts">${r.pts}</td></tr>`).join('')}</table>`;
+  const played = tb.some(r => r.p > 0), myI = tb.findIndex(r => r.id === S.club); const lo = played ? 0 : Math.max(0, Math.min(tb.length - 7, myI - 3)), hi = played ? tb.length : lo + 7;
+  const tbH = `<table class="dt lg"><tr><th>#</th><th class="l">Takım</th><th>O</th><th>G</th><th>B</th><th>M</th><th>AV</th><th>P</th></tr>${tb.map((r, i) => i < lo || i >= hi ? '' : `<tr class="${r.id === S.club ? 'me' : ''}"><td class="zp" style="--z:${zOf(i)}">${i + 1}</td><td class="l"><button class="row" data-cid="${r.id}" style="gap:8px;max-width:100%">${crest(r.id, 18)}<span class="ell">${esc(Game.C(r.id).name)}</span></button></td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf - r.ga}</td><td class="pts">${r.pts}</td></tr>`).join('')}</table>`;
   // oyuncu istatistikleri
   const sq = Game.squad(S.club); const best = (f, ok) => sq.filter(ok || (() => true)).sort((a, b) => f(b) - f(a))[0];
   const avg = p => p.st.apps ? p.st.rsum / p.st.apps : 0;
@@ -494,14 +500,20 @@ function portal(matchCard) {
   const pulse = `<div class="pulse d">${kpi('Yönetim güveni', S.board.conf, S.board.conf >= 65 ? 'Güvende' : S.board.conf >= 40 ? 'İzleniyor' : 'Tehlikede')}${kpi('Taraftar', S.fans, S.fans >= 70 ? 'Coşkulu' : S.fans >= 45 ? 'Destekliyor' : 'Tepkili')}${kpi('Takım morali', tm, moodTxt(tm))}${kpi('Takım uyumu', S.harmony, S.harmony >= 70 ? 'Birlik var' : S.harmony >= 45 ? 'Normal' : 'Gergin')}</div>`;
   // antrenman
   const trH = UI.trainMini ? UI.trainMini() : '';
-  return `<div class="portal">
-    <div class="pc c1">${pnl(`Mesajlar ${S.inbox.filter(m => !m.read).length ? `<i class="cnt">${S.inbox.filter(m => !m.read).length}</i>` : ''}`, msgs, { go: 'inbox', cls: 'tall' })}</div>
-    <div class="pc c2">${matchCard}${pnl('Haberler', newsH, { go: 'news' })}${pnl('Maç takvimi', fxH, { go: 'calendar' })}</div>
-    <div class="pc c3">${pnl(esc(Game.L(me.lg).name), tbH, { root: 'comps' })}${pnl('Oyuncu istatistikleri', stH || '<div class="empty">Sezon başlayınca dolacak.</div>', { root: 'squad' })}</div>
-    <div class="pc c4">${pnl('Sıradaki rakip', oppH)}${pnl('Kulüp nabzı', pulse)}${pnl('Bütçe', budH, { go: 'club' })}${pnl('Antrenman', trH, { root: 'training' })}</div>
+  const nUn = S.inbox.filter(m => !m.read).length;
+  const kp = (l, v, cls) => `<div class="${cls || ''}"><span>${l}</span><b>${v}</b></div>`;
+  const head = `<div class="ph ph-k"><div class="grow"><h1>${esc(me.name)}</h1><div class="mu sm">${esc(Game.L(me.lg).name)} · ${esc(S.me.name)} · ${esc(S.board.exp ? 'Beklenti: ' + S.board.exp.n : '')}</div></div>
+    <div class="kpis">${kp('Transfer bütçesi', money(me.budget))}${kp('Maaş', `${money(wages)}<small> / ${money(me.wageBudget)}</small>`, wages > me.wageBudget ? 'neg' : '')}${kp('Kasa', money(me.balance))}</div></div>`;
+  const anyPlayed = tb.some(r => r.p > 0);
+  return head + `<div class="portal">
+    <div class="pc main8">${matchCard}
+      <div class="pgrid">${pnl(`Gelen kutusu ${nUn ? `<i class="cnt">${nUn}</i>` : ''}`, msgs, { go: 'inbox', right: '<button class="lnk" data-go="inbox">Tümü</button>' })}${pnl('Haberler', newsH, { go: 'news', right: '<button class="lnk" data-go="news">Tümü</button>' })}</div>
+      ${pnl('Fikstür', fxH, { go: 'calendar', right: '<button class="lnk" data-go="calendar">Takvim</button>' })}
+      ${anyPlayed ? pnl('Oyuncu istatistikleri', stH || '<div class="empty">Sezon başlayınca dolacak.</div>', { root: 'squad' }) : ''}</div>
+    <div class="pc rail4">${pnl(esc(Game.L(me.lg).name), tbH, { root: 'comps', right: '<button class="lnk" data-root="comps">Tümü</button>' })}${pnl('Kulüp nabzı', pulse, { go: 'club' })}${pnl('Bu hafta antrenman', trH, { root: 'training' })}</div>
   </div>`;
 }
-function kpi(l, v, s) { const c = v >= 65 ? 'var(--win)' : v >= 40 ? 'var(--warn)' : 'var(--loss)'; const n = Math.round(v / 10); return `<div><div class="l">${l}</div><div class="v">${Math.round(v)}<small>${esc(s)}</small></div><div class="segm" style="--c:${c}">${Array.from({ length: 10 }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div></div>`; }
+function kpi(l, v, s) { const c = v >= 40 ? 'var(--tx2)' : v >= 25 ? 'var(--warn)' : 'var(--neg)'; const n = Math.round(v / 10); return `<div><div class="l">${l}</div><div class="v">${Math.round(v)}<small>${esc(s)}</small></div><div class="segm" style="--c:${c}">${Array.from({ length: 10 }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div></div>`; }
 function jobRow(c) { const ch = Game.jobChance(c.id); return `<button class="li" data-go="jobs">${crest(c.id, 34)}<span class="grow"><b>${esc(c.name)}</b><div class="mu xs">${esc(Game.L(c.lg).name)} · Başkan ${esc(c.chair.name)}</div></span><span class="pill ${ch > 0.6 ? 'green' : ch > 0.25 ? 'gold' : 'red'}">${ch > 0.6 ? 'Yüksek şans' : ch > 0.25 ? 'Olası' : 'Zor'}</span></button>`; }
 UI.jobRow = jobRow;
 function fxRow(m, opts) {
