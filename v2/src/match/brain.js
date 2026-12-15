@@ -146,8 +146,8 @@ function defendShape(m, T, c) {
   if (free && !P.trap && bd < 80) line -= 4; // drop off an unpressured passer
   if (P.trap && carrier && !free) line += 2;
   line = Math.max(line, P.lineMin);
-  // never stand upfield of the ball when it is near our goal
-  line = clamp(Math.min(line, bd - 6), 3, 52);
+  // never stand upfield of the ball when it is near our goal (wide balls: hold the six-yard line)
+  line = clamp(Math.min(line, Math.abs(by - CY) > 18 ? Math.max(bd - 6, 6) : bd - 6), 3, 52);
   // compactness: the block shrinks as the ball gets closer to our goal
   const depth = clamp(bd * 0.62 + 6, 15, 34);
   const front = clamp(Math.min(P.frontX, line + depth), line + 12, 80);
@@ -162,6 +162,17 @@ function defendShape(m, T, c) {
   const pressers = new Set();
   for (const p of nearest) { if (pressers.size >= nPress) break; if (p.sd.g === 'CB' && bd > 30 && pressers.size > 0) continue; pressers.add(p); }
   for (const p of T.xi) p.press = false;
+  // box danger: when the ball is in our final third, every attacker in/near the box gets a marker
+  const boxMark = new Map();
+  if (bd < 38) {
+    const threats = O.xi.filter((q) => !q.off && !q.isGK && q !== carrier).map((q) => [q, ...m.tf(side, q.x, q.y)]).filter(([, qa, qy]) => qa < 22 && Math.abs(qy - CY) < 22).sort((a, b) => a[1] - b[1]);
+    const free = xi.filter((p) => !p.isGK && !pressers.has(p) && ['CB', 'FB', 'WB', 'DM', 'CM', 'WM'].includes(p.sd.g));
+    for (const [q, qa, qy] of threats) {
+      let best = null, bdd = 1e9;
+      for (const p of free) { if (boxMark.has(p)) continue; const [pa, py] = m.tf(side, p.x, p.y); const dd = hyp(pa - qa, py - qy) + (p.sd.g === 'CB' ? -3 : 0); if (dd < bdd) { bdd = dd; best = p; } }
+      if (best) boxMark.set(best, [qa, qy]);
+    }
+  }
   // opponents' runners, for tracking
   const runners = O.xi.filter((q) => !q.off && q.run && q.run.go);
   for (const p of xi) {
@@ -182,6 +193,12 @@ function defendShape(m, T, c) {
       p.press = engage;
     } else if (pressers.has(p) && !carrier && m.phase === 'play') { // ball loose / in flight: go for it
       ax = bd; ay = by; urg = 1;
+    } else if (boxMark.has(p)) {
+      const [qa, qy] = boxMark.get(p);
+      // tight, goal-side and slightly ball-side
+      const gx = -qa, gy = CY - qy; const gn = hyp(gx, gy) || 1;
+      ax = qa + gx / gn * 1.1 + (bd - qa) * 0.04; ay = qy + gy / gn * 1.1 + (by - qy) * 0.05;
+      urg = 1;
     } else {
       // marking: goal-side of nearest dangerous opponent in my zone
       let tgt = null, td = P.man || rp.tight ? 16 : 11;
