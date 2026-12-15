@@ -56,3 +56,14 @@ test('week risk is higher at high intensity than at low intensity', () => {
   assert.ok(hi.p > lo.p, `high ${hi.p} should exceed low ${lo.p}`);
   assert.ok(hi.p <= 0.95);
 });
+
+test('match viz block parses compact arrays and the full engine report shape', async () => {
+  const { vizOf } = await import('../src/ui/ds/pitchviz.js');
+  assert.equal(vizOf({ events: {} }), null);
+  const heat = new Array(96).fill(1);
+  const v = vizOf({ events: { viz: { v: 1, shots: [[0, 12, 95, 30, 0.31, 'g', 7], [1, 40, 80, 20, 0.05, 'b', 9]], heat: [heat, heat], avg: [[[7, 60, 34]], [[9, 40, 30]]], links: [[[7, 8, 5]], []] } } });
+  assert.equal(v.shots.length, 2); assert.deepEqual(v.shots[0], { side: 0, min: 12, x: 95, y: 30, xg: 0.31, o: 'g', by: 7 });
+  assert.equal(v.heat.length, 2); assert.deepEqual(v.avg[0][0], { id: 7, x: 60, y: 34 }); assert.deepEqual(v.links[0][0], { a: 7, b: 8, n: 5 });
+  const r = vizOf({ events: { viz: { shots: [{ side: 1, min: 3, x: 90, y: 40, xg: 0.1, outcome: 'saved', by: 4 }, { side: 0, x: null, y: 1 }], links: [{ '1>2': 3 }, {}] } } });
+  assert.equal(r.shots.length, 1); assert.equal(r.shots[0].o, 's'); assert.deepEqual(r.links[0][0], { a: 1, b: 2, n: 3 });
+});

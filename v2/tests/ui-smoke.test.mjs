@@ -21,7 +21,7 @@ function loadPlaywright() {
 
 const ROUTES = ['merkez', 'gelen', 'haberler', 'takvim', 'kadro', 'kadro/dinamik', 'altyapi', 'taktik', 'taktik/talimat', 'taktik/duran', 'taktik/rakip',
   'antrenman', 'antrenman/bireysel', 'maclar', 'maclar/lig', 'maclar/kupa', 'maclar/avrupa', 'maclar/katsayi',
-  'transfer', 'transfer/arama', 'transfer/gozlem', 'transfer/takip', 'transfer/teklifler', 'kulup', 'finans', 'ekip', 'kulup/tarih', 'kariyer', 'kariyer/isler', 'ayarlar', 'lisanslar'];
+  'transfer', 'transfer/arama', 'transfer/gozlem', 'transfer/takip', 'transfer/teklifler', 'transfer/son-gun', 'karsilastir', 'kulup', 'finans', 'ekip', 'kulup/tarih', 'kariyer', 'kariyer/isler', 'ayarlar', 'lisanslar'];
 
 const pw = loadPlaywright();
 

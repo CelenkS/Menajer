@@ -107,3 +107,11 @@ Tests: `node --test tests/ui-units.test.mjs tests/ui-smoke.test.mjs` (7/7 pass).
 - Scouting: player screen "Gözlem raporu" panel (knowledge from → now, exact/ranged/hidden bar, ± width, stale tag, re-scout). Search and shortlist "Bilgi" column with a 3-step fog meter and a one-tap scout button. All scout actions show the career's message. The scouting screen uses the new `{kind:'comp', target}` and staff `sat`.
 - Phone live "Sonuca git" works by touch (polish items filed in requests/t3.md). club.short filed in requests/t1.md. Money format in the release message filed in requests/t4.md.
 - Shots: `t5/shots_r4/r4_d_*.png` (desktop), `r4_p_*.png` (phone), `r4_tap_*.png` (touch test).
+
+## Round 5
+- Deadline day `#/transfer/son-gun` (transfer.js `deadlineDay`): hour clock 10:00→23:59 with 12 ticks, "Bir saat ilerle" / "Gece yarısına kadar" (act.deadlineHour), live deals feed (own deals tinted), KPIs, my open bids, incoming bids. Devam stops there on deadline day; transfer centre banner links to it; tab "Son gün". `sel.deadline`/`act.deadlineHour` bridged in port.js until T1 adds them. Deadline hours produce 0 deals in the user's country (filed to T4).
+- Result maps (ds/pitchviz.js + gameday `mapsPanel`): shot map (both teams, xG-sized, goal/saved/off/blocked), heat map (12x8, thirds %), pass network (avg positions + links). Shown only when `fixture.events.viz` exists. Format and reference builder filed in requests/t2.md (`t5/viz.js`); T1 asked to store it, T3 to pass the report through. Screenshots use real engine data attached by the harness.
+- Comparison `#/karsilastir?p=a,b,c` (screens/compare.js): 2–3 players, summary, attributes with best marked, group averages, role fit (any position group, /20, ~ estimate under fog), season stats incl. per-90. Tray + button in search and shortlist; "Karşılaştır" on the player screen; tab under Transfer.
+- Player position map: best-role stars per playable position. Opponent report: club, manager, table position and every player name are links; full squad by line.
+- `s()` SVG helper now supports style objects (CSS variables).
+- Shots: `t5/shots_r5/d_*.png`, `p_*.png`.
