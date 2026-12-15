@@ -6,7 +6,7 @@ import { xgBase, xT, goalDist } from './model.js';
 /** Shot appetite calibration (shots per match). */
 export const K_SHOT = 1.0;
 /** Decision temperature base. */
-const TAU = 0.0075;
+const TAU = 0.0045;
 
 /** Per-team context, refreshed every 0.2 s. */
 export function teamContext(m, side) {
@@ -262,7 +262,7 @@ export function decide(m, p, o = {}) {
   if (!rs || restartType === 'fk') {
     const d = goalDist(ax, ay);
     if (d < 36 && ax > 70) {
-      let xg = xgBase(ax, ay, false) * (1 - 0.3 * clamp((2.6 - press) / 2.6, 0, 1));
+      let xg = xgBase(ax, ay, false) * (press < 0.8 ? 0.5 : press < 1.6 ? 0.65 : press < 2.6 ? 0.8 : press < 4 ? 0.92 : 1);
       // blockers in the cone (perceived)
       let nb = 0; for (const dd of m.teams[1 - p.side].xi) { if (dd.off || dd.isGK) continue; const [bx, by] = m.tf(p.side, dd.x, dd.y); if (bx <= ax) continue; const [s] = segDist(bx, by, ax, ay, L, CY); if (s < 1.2 + 3.66 * (bx - ax) / (L - ax)) nb++; }
       const xgEff = xg * Math.pow(0.72, nb);

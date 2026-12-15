@@ -780,7 +780,7 @@ export class Match {
     let xg = xgBase(ax, ay, header);
     // pressure on shooter
     const [, pd] = this.nearestOpp(p);
-    if (ctx.kind !== 'fk' && ctx.kind !== 'pen') xg *= 1 - 0.32 * clamp((2.6 - pd) / 2.6, 0, 1);
+    if (ctx.kind !== 'fk' && ctx.kind !== 'pen') xg *= pressureMul(pd, header);
     if (ctx.volley) xg *= 0.75;
     if (ctx.weak) xg *= 0.82;
     // blockers in the shooting cone
@@ -817,7 +817,8 @@ export class Match {
     if (ctx.kind === 'fk') s = 0.6 * e.fk + 0.25 * e.tec + 0.15 * e.cmp;
     if (ctx.kind === 'pen') s = 0.6 * e.pen + 0.3 * e.cmp + 0.1 * e.tec;
     const k = gk ? (gk.emergencyGK ? 0.15 : 0.52 * gk.e.ref + 0.18 * gk.e.pos + 0.15 * (d < 12 && pBlock < 0.1 ? gk.e.one : gk.e.han) + 0.15 * gk.e.agi) : 0;
-    const sk = Math.exp(1.45 * (s - 0.6) - (gk ? 1.15 * (k - 0.6) : 0));
+    // shooter vs keeper: relative skill, league-level independent
+    const sk = Math.exp(gk ? 1.5 * (s - k) - 0.04 : 0.8);
     // consistency/pressure (big match) noise
     let pg = clamp(xg * sk, 0.003, ctx.kind === 'pen' ? 0.93 : 0.9);
     if (ctx.kind === 'pen') pg = clamp(PEN_BASE * Math.exp(1.0 * (s - 0.6) - 0.8 * (k - 0.6)) * (this.phase === 'pens' ? (0.93 + 0.1 * p.src.pres) : 1), 0.5, 0.93);
@@ -827,7 +828,7 @@ export class Match {
     if (ctx.kind !== 'pen' && u < pBlock) {
       outcome = 'blocked'; let uu = r() * pBlock; for (const [dd, pb] of blockers) { if (uu < pb) { blocker = dd; break; } uu -= pb; } blocker = blocker || blockers[0][0];
     } else {
-      const pgU = pg / Math.max(0.35, 1 - pBlock * (ctx.kind === 'pen' ? 0 : 1));
+      const pgU = ctx.kind === 'pen' ? pg : clamp(xgRep * sk, 0.003, 0.9) / Math.max(0.3, 1 - pBlock);
       if (r() < Math.min(0.95, pgU)) outcome = 'goal';
       else {
         let pOn = header ? 0.42 : clamp(0.44 + 0.3 * (s - 0.6) - 0.006 * (d - 14), 0.2, 0.62);
@@ -1227,6 +1228,9 @@ export class Match {
     };
   }
 }
+
+/** Shot-quality multiplier from the nearest defender's distance. */
+function pressureMul(d, header) { if (header) return d < 1 ? 0.7 : d < 2 ? 0.85 : 1; return d < 0.8 ? 0.5 : d < 1.6 ? 0.65 : d < 2.6 ? 0.8 : d < 4 ? 0.92 : 1; }
 
 const sideIdx = (s) => (s === 'home' ? 0 : s === 'away' ? 1 : s ? 1 : 0);
 
