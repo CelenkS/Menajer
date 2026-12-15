@@ -3,6 +3,7 @@ import './start.js';
 import './home.js';
 import './squad.js';
 import './player.js';
+import './compare.js';
 import './tactics.js';
 import './training.js';
 import './comps.js';

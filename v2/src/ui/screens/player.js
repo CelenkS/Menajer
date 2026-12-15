@@ -8,6 +8,7 @@ import { sel, act } from '../port.js';
 import { register, refresh } from '../router.js';
 import { devBar, statusTags, moraleWord, slotOf } from './squad.js';
 import { openBid, scoutPlayer } from './transfer.js';
+import { cmpAdd } from './compare.js';
 
 const ui = { tab: 'gen', cmp: null };
 
@@ -72,9 +73,9 @@ function profile(params, ctx) {
   const sl = slotOf(p.id);
   const stats = p.stats;
   const actions = p.own
-    ? [btn('Konuş', { kind: 'sec', icon: 'mic', onClick: () => openTalk(p) }), btn(p.listed ? 'Listeden çıkar' : 'Transfer listesine koy', { kind: 'ghost', icon: 'swap', onClick: () => { act.setListed?.(p.id, !p.listed); toast(p.listed ? 'Transfer listesinden çıkarıldı' : 'Transfer listesine konuldu'); } }), btn('Karşılaştır', { kind: 'ghost', icon: 'columns', onClick: () => openCompare(p.id) })]
+    ? [btn('Konuş', { kind: 'sec', icon: 'mic', onClick: () => openTalk(p) }), btn(p.listed ? 'Listeden çıkar' : 'Transfer listesine koy', { kind: 'ghost', icon: 'swap', onClick: () => { act.setListed?.(p.id, !p.listed); toast(p.listed ? 'Transfer listesinden çıkarıldı' : 'Transfer listesine konuldu'); } }), btn('Karşılaştır', { kind: 'ghost', icon: 'columns', onClick: () => cmpAdd(p.id, { open: true }) })]
     : [btn('Teklif yap', { kind: 'pri', icon: 'euro', onClick: () => openBid(p.id), attrs: { 'data-test': 'bid' } }), btn(p.shortlisted ? 'Takipten çıkar' : 'Takibe al', { kind: 'sec', icon: p.shortlisted ? 'check' : 'eye', onClick: () => { const on = act.toggleShortlist(p.id); toast(on ? 'Takip listesine eklendi' : 'Takip listesinden çıkarıldı'); } }),
-      btn('Gözlemci gönder', { kind: 'ghost', icon: 'scout', onClick: () => scoutPlayer(p.id) }), btn('Karşılaştır', { kind: 'ghost', icon: 'columns', onClick: () => openCompare(p.id) })];
+      btn('Gözlemci gönder', { kind: 'ghost', icon: 'scout', onClick: () => scoutPlayer(p.id) }), btn('Karşılaştır', { kind: 'ghost', icon: 'columns', onClick: () => cmpAdd(p.id, { open: true }) })];
   const fog = !p.own && p.kn < 100;
   return h('div', { class: 'pl' },
     h('section', { class: 'pl-hero k-pn--stage' },
@@ -134,27 +135,7 @@ function openTalk(p) {
 }
 
 /** Side-by-side comparison with any other player (search by name). */
-export function openCompare(aId, bId = null) {
-  const a = sel.player(aId);
-  const host = h('div', { class: 'cmp' });
-  const draw = (b) => {
-    const rows = GROUPS.filter((g) => (a.pos[0] === 'GK') === (g.k === 'gk') || g.k !== 'gk' && g.k !== 'tech' || (a.pos[0] !== 'GK' && g.k === 'tech'));
-    const val = (v) => (v == null ? null : Array.isArray(v) ? (v[0] + v[1]) / 2 : v);
-    host.replaceChildren(
-      h('div', { class: 'cmp-h' }, h('div', null, face(a.id, a.club, 48), h('b', null, a.name), h('small', null, `${clubShort(a.club)}, ${a.age}`)),
-        b ? h('div', null, face(b.id, b.club, 48), h('b', null, b.name), h('small', null, `${clubShort(b.club)}, ${b.age}`)) : h('div', { class: 'cmp-pick' }, pickInput())),
-      b ? h('div', { class: 'cmp-rows' },
-        h('div', { class: 'cmp-r cmp-r--k' }, h('span', { class: 'num' }, a.ovrR ? a.ovrR.join('–') : a.ovr), h('b', null, 'Güç'), h('span', { class: 'num' }, b.ovrR ? b.ovrR.join('–') : b.ovr)),
-        h('div', { class: 'cmp-r cmp-r--k' }, h('span', { class: 'num' }, fmt.money(a.value)), h('b', null, 'Değer'), h('span', { class: 'num' }, fmt.money(b.value))),
-        rows.flatMap((g) => [h('h4', { class: 't-s mu' }, g.n), ...g.a.map((k) => { const x = val(a.at[k]), y = val(b.at[k]);
-          return h('div', { class: 'cmp-r' }, h('span', { class: ['num', x != null && y != null && x > y && 'b'] }, attr(a.at[k])), h('span', null, ATTR[k]), h('span', { class: ['num', x != null && y != null && y > x && 'b'] }, attr(b.at[k]))); })])) : empty('columns', 'Karşılaştırılacak oyuncuyu seç', 'Adını yaz; kadrondan ya da tüm dünyadan bir oyuncu seçebilirsin.'));
-  };
-  const pickInput = () => { const list = h('ul', { class: 'cmp-res' }); const inp = h('input', { class: 'k-in', placeholder: 'Oyuncu adı', 'aria-label': 'Karşılaştırılacak oyuncu', oninput: (e) => {
-    const q = e.target.value.trim().toLocaleLowerCase('tr'); if (q.length < 2) { list.replaceChildren(); return; }
-    list.replaceChildren(...sel.search({ q }).slice(0, 8).filter((x) => x.id !== a.id).map((x) => h('li', null, h('button', { type: 'button', onclick: () => draw(sel.player(x.id)) }, posChip(x.pos[0]), h('span', null, x.name), h('small', { class: 'mu' }, clubShort(x.club))))));
-  } }); setTimeout(() => inp.focus(), 50); return h('div', null, inp, list); };
-  draw(bId ? sel.player(bId) : null);
-  sheet({ title: 'Oyuncu karşılaştır', size: 'l' }, host);
-}
+/** Kept for older callers: opens the comparison screen with these players. */
+export function openCompare(aId, bId = null) { if (bId != null) cmpAdd(bId); cmpAdd(aId, { open: true }); }
 
 register({ id: 'player', path: 'oyuncu/:id', section: 'squad', title: (p) => sel.player(+p.id)?.name || 'Oyuncu', render: profile });

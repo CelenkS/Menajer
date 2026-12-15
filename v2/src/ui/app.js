@@ -15,7 +15,7 @@ export const SECTIONS = [
   { k: 'tactics', l: 'Taktik', i: 'tactic', href: '#/taktik', tabs: [['#/taktik', 'Diziliş ve roller'], ['#/taktik/talimat', 'Takım talimatları'], ['#/taktik/duran', 'Duran toplar'], ['#/taktik/rakip', 'Rakip raporu']] },
   { k: 'training', l: 'Antrenman', i: 'train', href: '#/antrenman', tabs: [['#/antrenman', 'Haftalık plan'], ['#/antrenman/bireysel', 'Bireysel'], ['#/altyapi', 'Altyapı']] },
   { k: 'comps', l: 'Maçlar', i: 'comps', href: '#/maclar', tabs: [['#/maclar', 'Fikstür'], ['#/maclar/lig', 'Puan durumu'], ['#/maclar/kupa', 'Kupa'], ['#/maclar/avrupa', 'Avrupa'], ['#/maclar/katsayi', 'Katsayılar']] },
-  { k: 'transfer', l: 'Transfer', i: 'transfer', href: '#/transfer', tabs: [['#/transfer', 'Transfer merkezi'], ['#/transfer/arama', 'Oyuncu arama'], ['#/transfer/takip', 'Takip listesi'], ['#/transfer/gozlem', 'Gözlem'], ['#/transfer/teklifler', 'Teklifler']] },
+  { k: 'transfer', l: 'Transfer', i: 'transfer', href: '#/transfer', tabs: [['#/transfer', 'Transfer merkezi'], ['#/transfer/arama', 'Oyuncu arama'], ['#/transfer/takip', 'Takip listesi'], ['#/transfer/gozlem', 'Gözlem'], ['#/transfer/teklifler', 'Teklifler'], ['#/transfer/son-gun', 'Son gün'], ['#/karsilastir', 'Karşılaştır']] },
   { k: 'club', l: 'Kulüp', i: 'club', href: '#/kulup', tabs: [['#/kulup', 'Genel'], ['#/finans', 'Finans'], ['#/ekip', 'Teknik ekip'], ['#/kulup/tarih', 'Tarih kitabı']] },
   { k: 'career', l: 'Kariyer', i: 'briefcase', href: '#/kariyer', tabs: [['#/kariyer', 'Menajer profili'], ['#/kariyer/isler', 'İş ilanları']] },
 ];
@@ -161,6 +161,8 @@ export async function devam(o = {}) {
     const arrived = (sel.me()?.club?.squad || []).map(Number).filter((id) => !before.has(id) && sel.playerRaw?.(id)?.youth !== true);
     if (before.size && arrived.length) import('./screens/transfer.js').then((m) => m.reveal?.(arrived[0])).catch(() => {});
     if (r.stop === 'onboarding') return onboardingSheet();
+    // Deadline day stops Devam: the day is played hour by hour on its own screen.
+    const dd = sel.deadline?.(); if (dd && dd.date === sel.date() && !dd.closed && r.stop !== 'match') { if (r.mail?.id) act.markRead?.(r.mail.id); return go('#/transfer/son-gun'); }
     if (r.stop === 'match' && r.fixture) return go(`#/mac/${r.fixture.id}`);
     if (r.stop === 'offer' && r.offer) { const m = sel.inbox().find((x) => x.offerId === r.offer.id || x.refs?.offerId === r.offer.id); toast('Transfer teklifine yanıt bekleniyor', { tone: 'warn' }); return go(m ? `#/gelen/${m.id}` : '#/transfer/teklifler'); }
     if (r.mail) return go(`#/gelen/${r.mail.id}`);

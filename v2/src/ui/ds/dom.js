@@ -52,6 +52,7 @@ export function s(tag, attrs, ...kids) {
     if (v == null || v === false) continue;
     if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
     else if (k === 'class') el.setAttribute('class', Array.isArray(v) ? v.filter(Boolean).join(' ') : v);
+    else if (k === 'style' && typeof v === 'object') { for (const n in v) if (v[n] != null) /** @type {SVGElement} */ (el).style.setProperty(n, String(v[n])); }
     else el.setAttribute(k, String(v));
   }
   append(el, kids);

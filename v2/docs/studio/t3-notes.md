@@ -10,12 +10,12 @@
   - Route: new career → Devam to match day → `#/mac/:id/canli` → T5's half-time dressing-room scene (it opens now) → second half → "Sonuca git" → `act.finishMatch` → `#/mac/:id/sonuc`.
   - Result 1–0 was recorded, with no console errors.
   - Screenshots: `t3-shot-career-live.png`, `t3-shot-career-result.png`.
-- Demo: `studio/t3-demo.mp4`, 28.7 s. It was captured frame-exact from a real engine match (seed 12) and reviewed frame by frame. It shows:
-  - a parry save and a catch save;
-  - a penalty goal: the keeper dives the wrong way, then the celebration with team-mates gathering;
-  - the replay from behind the goal in slow motion;
-  - a nutmeg skill move with zoom and a label, then a shot.
-  - It was recorded before the round-3 palette and HUD, so its colours and HUD are the old ones.
+- Demo: `studio/t3-demo.mp4`, 29.3 s, 1280×720, 30 fps, H.264, 7.5 MB, no audio track (canvas frames only). Re-recorded in round 4 with the round-3 palette, Archivo and the new HUD. It was captured frame-exact from a real engine match (harness `?seed=5&demo=1&capture=1`) and reviewed frame by frame. It shows:
+  - an opponent's open-play goal (Çorum 0–1, Erdem 66', assist Bulut), the celebration, and the "Gol" event card on the lower third;
+  - the TEKRAR replay from behind the goal in slow motion;
+  - a skill move (KROKET label) leading to a shot;
+  - a diving parry save at 81'.
+  - Engine snapshot: `src/match/engine.js` as of 23:38:51 (T2's balance round). If T2 changes the engine again, the seed may stop producing these moments. To re-record: `t3_demofind.js <seeds>` to pick a seed, then `t3_cap.js "<harness>?seed=N&demo=1&capture=1" outDir`, then ffmpeg at 30 fps. `t3_cap.js` exits with code 2 if the seed has no demo moments.
 - Harness screenshots (round 3, no console errors or warnings):
   - `studio/t3-shot-desktop.png` (1440×900, an opponent's goal card on the lower third);
   - `t3-shot-phone-portrait.png` (390×844);

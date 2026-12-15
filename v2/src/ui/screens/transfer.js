@@ -10,6 +10,7 @@ import { sel, act } from '../port.js';
 import { register, go, refresh } from '../router.js';
 import { mountScene } from '../../scenes/scenes.js';
 import { natName } from './player.js';
+import { cmpBtn, cmpTray } from './compare.js';
 
 /** Text library, loaded by the game port after this module: read lazily. */
 const Script = () => /** @type {any} */ (globalThis).Script || null;
@@ -140,9 +141,9 @@ function centre() {
   const incoming = offers.filter((o) => o.kind === 'in' && o.status === 'open');
   const mine = offers.filter((o) => o.kind === 'out').slice(-6).reverse();
   const log = sel.transferLog().slice(0, 8);
-  const deadline = w.open && w.days <= 1;
+  const dd = sel.deadline ? sel.deadline() : null; const deadline = (dd && dd.date === sel.date()) || (w.open && w.days <= 1);
   return h('div', null, transferHead(),
-    deadline ? h('section', { class: 'tr-dl k-pn--stage' }, h('div', null, h('small', null, 'Son gün'), h('h2', { class: 't-d2' }, 'Transfer dönemi bu gece kapanıyor')), h('p', null, 'Gece yarısına kadar imzalanmayan transferler geçersiz olur. Açık teklifleri ve görüşmeleri bitir.'), btn('Teklifler', { kind: 'pri', href: '#/transfer/teklifler' })) : null,
+    deadline ? h('section', { class: 'tr-dl k-pn--stage' }, h('div', null, h('small', null, 'Son gün'), h('h2', { class: 't-d2' }, 'Transfer dönemi bu gece kapanıyor')), h('p', null, 'Gece yarısına kadar imzalanmayan transferler geçersiz olur. Açık teklifleri ve görüşmeleri bitir.'), btn('Son gün ekranı', { kind: 'pri', icon: 'clock', href: '#/transfer/son-gun' })) : null,
     h('div', { class: 'tr-quick' }, [['#/transfer/arama', 'search', 'Oyuncu ara', 'Özellik, yaş, değer ve sözleşmeye göre'], ['#/transfer/takip', 'eye', 'Takip listesi', `${sel.shortlist().length} oyuncu`], ['#/transfer/gozlem', 'scout', 'Gözlem', `${sel.scouting().assignments.filter((a) => a.status === 'active').length} aktif görev`], ['#/transfer/teklifler', 'swap', 'Teklifler', incoming.length ? `${incoming.length} yanıt bekliyor` : 'Bekleyen yok']].map(([href, ic, t, d]) =>
       h('a', { class: 'tr-q', href }, h('span', { class: 'tr-q__i' }, icon(ic, { size: 20 })), h('span', null, h('b', null, t), h('small', null, d))))),
     h('div', { class: 'k-grid2' },
@@ -161,6 +162,50 @@ function offerList(list) {
       o.kind === 'in' && o.status === 'open' ? h('span', { class: 'row' }, btn('Kabul', { kind: 'sec', size: 's', onClick: async () => { if (await confirmBox({ title: `${p.name} satılsın mı?`, text: `${other.name}, ${fmt.money(o.fee)} ödeyecek. Oyuncu ilk 11'deyse yerine birini seçmen gerekecek.`, ok: 'Sat' })) { act.respondOffer(o.id, 'accept'); toast(`${p.name} satıldı`); } } }), btn('Reddet', { kind: 'ghost', size: 's', onClick: () => act.respondOffer(o.id, 'reject') })) : null,
       o.kind === 'out' && o.status === 'accepted' ? btn('Sözleşme', { kind: 'pri', size: 's', onClick: () => openContract(p, o) }) : null,
       o.kind === 'out' && o.status === 'countered' ? btn('Yeni teklif', { kind: 'sec', size: 's', onClick: () => openBid(o.pid) }) : null); }));
+}
+
+// ------------------------------------------------------------------ deadline day
+const HOURS = 12;
+const hourLabel = (hr) => (hr >= HOURS ? '23:59' : `${String(10 + Math.floor(hr * 14 / HOURS)).padStart(2, '0')}:00`);
+const dl = { running: false };
+/** Hour-by-hour deadline day: the clock (10:00 → 23:59), the deals feed of the league's country, our open bids. */
+function deadlineDay() {
+  const D = sel.deadline ? sel.deadline() : null; const w = sel.window(); const me = sel.me().club.id;
+  const today = D && D.date === sel.date();
+  if (!today) {
+    return h('div', null, transferHead('Son gün'), panel(null, {}, empty('clock', 'Bugün son gün değil', w.open ? `${w.name} transfer dönemi ${fmt.long(w.closes)} gece yarısı kapanıyor. O gün bu ekran saat saat canlı oynanır; Devam seni buraya getirir.` : `${w.name} dönemi ${fmt.long(w.opens)} tarihinde açılıyor.`, btn('Transfer merkezi', { kind: 'sec', href: '#/transfer' }))));
+  }
+  const hr = Math.min(HOURS, D.hour || 0); const closed = !!D.closed || hr >= HOURS;
+  const feed = (D.feed || []).slice().reverse();
+  const offers = sel.offers(); const mine = offers.filter((o) => o.kind === 'out' && ['open', 'countered', 'accepted'].includes(o.status));
+  const inc = offers.filter((o) => o.kind === 'in' && o.status === 'open');
+  const ours = feed.filter((t) => t.from === me || t.to === me);
+  const spent = feed.reduce((a, t) => a + (t.fee || 0), 0);
+  const step = async (all) => {
+    if (dl.running) return; dl.running = true;
+    try { do { const r = act.deadlineHour(); if (r?.ok === false) { toast(r.msg || 'Saat ilerletilemedi', { tone: 'neg' }); break; } refresh(); await new Promise((res) => setTimeout(res, all ? 260 : 0)); } while (all && !(sel.deadline()?.closed)); } finally { dl.running = false; refresh(); }
+  };
+  const ticks = Array.from({ length: HOURS }, (_, i) => h('li', { class: [i < hr && 'is-past', i === hr && !closed && 'is-now'] }, h('span', { class: 'num' }, hourLabel(i).slice(0, 2))));
+  const dealRow = (t) => { const p = sel.player(t.pid); const from = t.from != null ? sel.club(t.from) : null, to = sel.club(t.to);
+    return h('li', { class: ['dd-deal', (t.from === me || t.to === me) && 'is-me'] }, h('span', { class: 'dd-t num' }, t.time || ''),
+      h('div', { class: 'dd-who' }, h('a', { href: `#/oyuncu/${t.pid}`, class: 'dd-n' }, t.name || p?.name || ''), h('small', { class: 'mu' }, `${t.age ? `${t.age} yaş` : ''}${p?.pos ? `, ${p.pos[0] ? (POS[p.pos[0]]?.[1] || '') : ''}` : ''}`)),
+      h('span', { class: 'dd-route' }, from ? h('a', { href: `#/kulupler/${from.id}`, class: 'dd-c' }, crest(from, 18), h('span', null, clubShort(from))) : h('span', { class: 'dd-c mu' }, 'Serbest'), icon('right', { size: 14 }), to ? h('a', { href: `#/kulupler/${to.id}`, class: 'dd-c' }, crest(to, 18), h('span', null, clubShort(to))) : null),
+      h('b', { class: 'dd-fee num' }, t.kind === 'loan' ? (t.fee ? `Kiralık, ${fmt.money(t.fee)}` : 'Kiralık') : t.fee ? fmt.money(t.fee) : 'Bedelsiz')); };
+  return h('div', { class: 'dd' }, transferHead('Son gün'),
+    h('section', { class: ['dd-clock', 'k-pn--stage', closed && 'is-closed'] },
+      h('div', { class: 'dd-time' }, h('small', null, closed ? 'Transfer dönemi kapandı' : 'Transfer döneminin son günü'), h('b', { class: 'num', 'aria-live': 'polite' }, closed ? '00:00' : hourLabel(hr)), h('span', { class: 'mu' }, closed ? 'Yeni transferler bir sonraki döneme kaldı.' : `Kapanışa ${HOURS - hr} saat dilimi`)),
+      h('ol', { class: 'dd-ticks', 'aria-label': 'Saatler' }, ticks),
+      h('div', { class: 'dd-acts' }, closed ? btn('Transfer merkezi', { kind: 'sec', href: '#/transfer' }) : [
+        btn('Bir saat ilerle', { kind: 'pri', icon: 'clock', disabled: dl.running, onClick: () => step(false) }),
+        btn('Gece yarısına kadar', { kind: 'ghost', icon: 'next', disabled: dl.running, onClick: () => step(true) })])),
+    h('div', { class: 'dd-kpis' }, [['Bugünkü transfer', String(feed.length)], ['Harcanan toplam', fmt.money(spent)], ['Bizim işlemler', String(ours.length)], ['Açık tekliflerimiz', String(mine.length)]].map(([l, v]) => h('div', null, h('small', null, l), h('b', { class: 'num' }, v)))),
+    h('div', { class: 'dd-grid' },
+      panel('Canlı transfer akışı', { flush: true, sub: 'Ligin ülkesindeki tüm imzalar, en yenisi üstte' }, feed.length ? h('ol', { class: 'dd-feed', 'aria-live': 'polite' }, feed.map(dealRow))
+        : h('div', { class: 'k-pn__b' }, empty('swap', 'Henüz imza yok', 'Saat ilerledikçe kulüplerin son dakika transferleri burada akar.'))),
+      h('div', { class: 'dd-side' },
+        panel('Tekliflerim', { flush: true, action: h('a', { class: 'k-link', href: '#/transfer/teklifler' }, 'Tümü', icon('right', { size: 14 })) }, mine.length ? offerList(mine)
+          : h('div', { class: 'k-pn__b' }, empty('swap', 'Açık teklifin yok', closed ? 'Dönem kapandı.' : 'Son saatlerde bir oyuncu almak için aramaya geç.', closed ? null : btn('Oyuncu ara', { kind: 'sec', size: 's', href: '#/transfer/arama' })))),
+        inc.length ? panel('Gelen teklifler', { flush: true, sub: 'Gece yarısında geçersiz olur' }, offerList(inc)) : null)));
 }
 
 // ------------------------------------------------------------------ search
@@ -220,13 +265,14 @@ function search() {
     { k: 'value', l: 'Değer', num: true, sort: (p) => p.value, cell: (p) => fmt.money(p.value) },
     { k: 'wage', l: 'Maaş', num: true, phone: false, sort: (p) => p.wage, cell: (p) => fmt.wage(p.wage) },
     { k: 'until', l: 'Sözl.', num: true, phone: false, sort: (p) => p.until || '', cell: (p) => h('span', { class: untilTone(p.until) }, p.until ? p.until.slice(0, 4) : '–') },
-    { k: 'eye', l: '', cell: eyeBtn }];
+    { k: 'eye', l: '', cell: (p) => h('span', { class: 'row' }, cmpBtn(p), eyeBtn(p)) }];
   return h('div', null, transferHead('Oyuncu arama'),
     h('div', { class: 'sr-presets' }, h('span', { class: 't-s mu' }, 'Hazır aramalar'), PRESETS.map((x) => chip(x.n, { onClick: () => { ui.f = JSON.parse(JSON.stringify({ strict: false, ...x.f })); ui.sort = x.f.attrs?.length ? { k: `a:${x.f.attrs[0].k}`, dir: -1 } : null; refresh(); } })),
       saved.length ? h('span', { class: 't-s mu sr-sep' }, 'Kayıtlı') : null, saved.map((s) => h('span', { class: 'sr-saved' }, chip(s.name, { icon: 'save', onClick: () => { ui.f = JSON.parse(JSON.stringify(s.f)); refresh(); } }), h('button', { type: 'button', class: 'k-ibtn', 'aria-label': `${s.name} aramasını sil`, onclick: () => act.deleteSearch(s.id) }, icon('x', { size: 12 })))),
       activeCount(f) ? btn('Bu aramayı kaydet', { kind: 'ghost', size: 's', icon: 'plus', onClick: () => saveSearchSheet(f) }) : null),
     h('div', { class: 'sr-lay' }, filterPanel(),
       h('div', { class: 'sr-res' },
+        cmpTray(),
         h('div', { class: 'sr-count' }, h('b', { class: 'num' }, fmt.int(all.length)), h('span', null, all.length === 1 ? 'oyuncu' : 'oyuncu bulundu'), all.length > 200 ? h('small', { class: 'mu' }, 'İlk 200 gösteriliyor. Filtreyi daraltabilirsin.') : null),
         panel(null, { flush: true }, table({ id: 'search', rows, cols, sort: ui.sort, onSort: (s) => { ui.sort = s; refresh(); }, onRow: (p) => go(`#/oyuncu/${p.id}`), rowClass: (p) => (p.approx ? 'is-dim' : ''),
           empty: empty('search', 'Bu filtrelerle oyuncu yok', 'Bir filtreyi gevşet ya da tahmini aralıkları da göster.') })))));
@@ -249,13 +295,13 @@ export function knCell(p) {
 // ------------------------------------------------------------------ shortlist, scouting, offers
 function shortlist() {
   const rows = sel.shortlist();
-  return h('div', null, transferHead('Takip listesi'),
+  return h('div', null, transferHead('Takip listesi'), cmpTray(),
     panel(null, { flush: true }, table({ id: 'shortlist', rows, onRow: (p) => go(`#/oyuncu/${p.id}`), sort: { k: 'ovr', dir: -1 },
       cols: [{ k: 'pos', l: 'Mvk', w: '58px', cell: (p) => posChip(p.pos[0]) }, { k: 'name', l: 'Oyuncu', sticky: true, cell: playerCell },
         { k: 'age', l: 'Yaş', num: true, sort: (p) => p.age, cell: (p) => p.age }, { k: 'ovr', l: 'Güç', num: true, sort: (p) => p.ovr, cell: (p) => ovr(p) }, { k: 'pot', l: 'Pot.', num: true, cell: (p) => pot(p) },
         { k: 'kn', l: 'Bilgi', num: true, tip: 'Oyuncu hakkında ne kadar bilgimiz var', sort: (p) => p.kn, cell: knCell },
         { k: 'value', l: 'Değer', num: true, sort: (p) => p.value, cell: (p) => fmt.money(p.value) }, { k: 'until', l: 'Sözl.', num: true, cell: (p) => h('span', { class: untilTone(p.until) }, fmt.until(p.until)) },
-        { k: 'act', l: '', cell: (p) => h('span', { class: 'row' }, btn('Teklif', { kind: 'sec', size: 's', onClick: () => openBid(p.id) }), eyeBtn(p)) }],
+        { k: 'act', l: '', cell: (p) => h('span', { class: 'row' }, btn('Teklif', { kind: 'sec', size: 's', onClick: () => openBid(p.id) }), cmpBtn(p), eyeBtn(p)) }],
       empty: empty('eye', 'Takip listen boş', 'Arama sonuçlarında ya da profilde göz simgesine bas; oyuncunun değer ve sözleşme değişimlerini buradan izlersin.', btn('Oyuncu ara', { kind: 'sec', href: '#/transfer/arama' })) })));
 }
 function scouting() {
@@ -283,4 +329,5 @@ register({ id: 'transfer', path: 'transfer', section: 'transfer', title: 'Transf
 register({ id: 'search', path: 'transfer/arama', section: 'transfer', title: 'Oyuncu arama', render: search });
 register({ id: 'shortlist', path: 'transfer/takip', section: 'transfer', title: 'Takip listesi', render: shortlist });
 register({ id: 'scouting', path: 'transfer/gozlem', section: 'transfer', title: 'Gözlem', render: scouting });
+register({ id: 'deadline', path: 'transfer/son-gun', section: 'transfer', title: 'Son gün', render: deadlineDay });
 register({ id: 'offers', path: 'transfer/teklifler', section: 'transfer', title: 'Teklifler', render: offers });
