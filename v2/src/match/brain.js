@@ -4,7 +4,7 @@ import { L, W, CY, clamp, hyp, segDist, BOX_D, BOX_HW } from './geom.js';
 import { xgBase, xT, goalDist } from './model.js';
 
 /** Shot appetite calibration (shots per match). */
-export const K_SHOT = 0.3;
+export const K_SHOT = 0.27;
 /** Global pass-error scale (calibrated: completion 80–84%). */
 export const PASS_SD = 0.88;
 /** Decision temperature base. */

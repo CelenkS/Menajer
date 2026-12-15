@@ -5,7 +5,7 @@ import { clubWealth, leagueWealth, leagueAvgRep } from './config.js';
 import { mail } from './events.js';
 
 export const INCOME = ['gate', 'tv', 'prize', 'sponsor', 'merch', 'transfers', 'loans', 'other'];
-export const SPEND = ['wages', 'staff', 'transfers', 'agents', 'bonuses', 'facilities', 'youth', 'scouting', 'interest', 'other'];
+export const SPEND = ['wages', 'staff', 'transfers', 'agents', 'bonuses', 'facilities', 'youth', 'scouting', 'interest', 'loanRepay', 'other'];
 export const LINE_TR = { gate: 'Bilet geliri', tv: 'Yayın geliri', prize: 'Ödül parası', sponsor: 'Sponsorluk', merch: 'Forma ve ürün satışı', transfers: 'Transfer', loans: 'Kiralık bedelleri', other: 'Diğer', wages: 'Oyuncu maaşları', staff: 'Teknik ekip maaşları', agents: 'Menajer ücretleri', bonuses: 'Primler', facilities: 'Tesis giderleri', youth: 'Altyapı', scouting: 'Gözlem', interest: 'Faiz' };
 
 /** Formula revenue (annual, €) for a club: 40M · M · 2^((rep − league avg rep)/10). Turkey top flight avg ≈ 40M. */
@@ -104,8 +104,47 @@ export function daily(W, ctx) {
     }
   }
 }
+/**
+ * Long-term loan (T1 schema: finance.loan = {principal, rate, until} | null). Monthly: interest principal·rate/12
+ * (spend 'interest') and an equal share of what is left so it reaches 0 at `until` (spend 'loanRepay').
+ * @returns {{interest:number, repay:number}}
+ */
+export function serviceLoan(W, ctx, club) {
+  const f = club.finance; const L = f && f.loan;
+  if (!L) return { interest: 0, repay: 0 };
+  if (!(L.principal > 0)) { f.loan = null; return { interest: 0, repay: 0 }; }
+  const interest = Math.round(L.principal * (L.rate || 0) / 12);
+  const left = monthsLeft(W.date, L.until);
+  const repay = left <= 1 ? L.principal : Math.round(L.principal / left);
+  add(f, 'out', 'interest', interest);
+  add(f, 'out', 'loanRepay', repay);
+  L.principal = Math.max(0, L.principal - repay);
+  if (L.principal <= 0) {
+    f.loan = null;
+    if (W.me && W.me.clubId === club.id && ctx) mail(W, ctx, { from: 'Mali işler', subject: 'Kredi kapandı', body: 'Kulübün uzun vadeli kredisinin son taksiti ödendi. Faiz yükü sona erdi.', kind: 'info' });
+  }
+  return { interest, repay };
+}
+const monthsLeft = (date, until) => { if (!until) return 1; return Math.max(1, (+until.slice(0, 4) - +date.slice(0, 4)) * 12 + (+until.slice(5, 7) - +date.slice(5, 7)) + 1); };
+/** Monthly loan payment now (interest + repayment), for budgets and the finance screen. */
+export function loanMonthly(W, f) {
+  const L = f && f.loan; if (!L || !(L.principal > 0)) return 0;
+  const left = monthsLeft(W.date, L.until);
+  return Math.round(L.principal * (L.rate || 0) / 12 + (left <= 1 ? L.principal : L.principal / left));
+}
+/** Everything the club owes: overdraft + loan principal + unpaid instalments. */
+export function totalDebt(club) {
+  const f = club.finance || {};
+  return Math.max(0, -(f.balance ?? 0)) + ((f.loan && f.loan.principal) || 0) + instalmentDebt(club);
+}
+/** "In the red": overdrawn, or loan + overdraft above half a year's revenue. */
+export function inRed(club) {
+  const f = club.finance || {}; const R = (f.model && f.model.revenue) || f.revenueEst || 1;
+  return (f.balance ?? 0) < 0 || (Math.max(0, -(f.balance ?? 0)) + ((f.loan && f.loan.principal) || 0)) > 0.5 * R;
+}
 function monthlyClub(W, ctx, club) {
   const f = club.finance;
+  serviceLoan(W, ctx, club);
   const M = clubWealth(W, club);
   add(f, 'in', 'sponsor', Math.round(f.model.sponsor / 12));
   const moodF = 0.8 + ((club.fans?.mood ?? 60) / 250);
@@ -182,8 +221,16 @@ export function summary(W, clubId) {
     wageBill: wb, staffBill: sb, wageRoom: Math.max(0, (f.wageBudget || 0) - wb),
     wageRatio: +(wb * 52 / Math.max(1, f.model.revenue)).toFixed(2), revenue: f.model.revenue,
     income: f.income, spend: f.spend, instalmentDebt: instalmentDebt(club), debt: f.debt, history: f.history,
+    loan: f.loan ? { ...f.loan } : null, loanMonthly: loanMonthly(W, f), totalDebt: totalDebt(club), inRed: inRed(club),
     ticket: ticketPrice(W, club),
   };
+}
+/** Loan payments over the next 12 months (interest on the falling balance + repayments). */
+function loanYear(W, f) {
+  const L = f.loan; if (!L || !(L.principal > 0)) return 0;
+  let p = L.principal, t = 0, d = W.date;
+  for (let i = 0; i < 12 && p > 0; i++) { const left = monthsLeft(d, L.until); const r = left <= 1 ? p : p / left; t += p * (L.rate || 0) / 12 + r; p -= r; d = addMonths(d, 1); }
+  return Math.round(t);
 }
 /** 12-month forecast (no transfers): for the monthly P&L view. */
 export function forecast(W, clubId) {
@@ -193,7 +240,7 @@ export function forecast(W, clubId) {
   const gate = (club.stadium?.seats || 15000) * 0.65 * ticketPrice(W, club) * homeGames;
   const income = f.model.sponsor + f.model.merch + tvEqualAnnual(W, club) + gate;
   const fac = club.facilities || { train: 10, youth: 10, recruit: 10 };
-  const costs = (wageBill(W, clubId) + staffBill(W, clubId)) * 52 + 12 * Math.sqrt(M) * (((fac.train || 10) + (fac.youth || 10)) * 9000 + (fac.youth || 10) * 7000 + (fac.recruit || 10) * 3500) + instalmentDebt(club);
+  const costs = (wageBill(W, clubId) + staffBill(W, clubId)) * 52 + 12 * Math.sqrt(M) * (((fac.train || 10) + (fac.youth || 10)) * 9000 + (fac.youth || 10) * 7000 + (fac.recruit || 10) * 3500) + instalmentDebt(club) + loanYear(W, f);
   return { income: Math.round(income), costs: Math.round(costs), net: Math.round(income - costs) };
 }
 export { leagueWealth };

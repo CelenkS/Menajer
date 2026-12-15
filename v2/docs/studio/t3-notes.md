@@ -2,9 +2,10 @@
 
 **Status: done through round 3. It works on the real T2 engine and in the real career (live route end to end).**
 - The match screen, pitch, crowd, highlights and replays, HUD, stadium sound and music all run.
-- 44 unit tests pass: `node --test tests/render/render.test.mjs`. Two browser checks also pass: `NODE_PATH=$(npm root -g) node tests/render/mount.check.cjs` (needs the local server).
+- 47 unit tests pass: `node --test tests/render/render.test.mjs`. Three browser checks also pass: `NODE_PATH=$(npm root -g) node tests/render/mount.check.cjs` (needs the local server).
   - The canvas is sized after a detached mount.
   - No pane or control prints a stray null, undefined or NaN.
+  - Team-mates who share a surname get distinct names.
 - **Real career, end to end (re-run in round 3):** tested in Playwright on real mode, seed 7, Trabzonspor vs Antalyaspor.
   - Route: new career → Devam to match day → `#/mac/:id/canli` → T5's half-time dressing-room scene (it opens now) → second half → "Sonuca git" → `act.finishMatch` → `#/mac/:id/sonuc`.
   - Result 1–0 was recorded, with no console errors.
@@ -73,6 +74,15 @@
 - The live screen attaches it as `result.log` before `onFullTime`, so T1 can store it with the fixture. Asked in `requests/t1.md`.
 - On screen, the shot map, momentum and "Olaylar" are read from the same normalised event log.
 - `advice` events now pass through the adapter (test watched failing without it).
+
+**Shared surnames (coordinator follow-up):**
+- "Polat çıktı" twice in Olaylar was not a double substitution. Traced in Node: Mersin's Polat (#706) and Çorum's Polat (#911) were each replaced, and no player was subbed off twice in seeds 3, 7 or 11. Opponent events now carry the team name: "Aslan girdi, Polat çıktı (Çorum)".
+- Team-mates who share a surname are now told apart everywhere on the live screen (event cards, Olaylar, commentary, pitch labels, player lists) by `render/names.js` `displayNames`:
+  - "B. Doğan" / "A. Doğan";
+  - the full first name if the initials collide too;
+  - the shirt number if the full names are identical (the fixture squads have two "Barış Kurt").
+- Three unit tests cover it. A browser check (player list has no duplicate names) failed on the old code with `["Aslan","Aslan","Demir","Kurt","Bulut","Doğan"]`, then passed.
+- T1 is informed; no data is needed.
 
 **Bug fixed with a regression check:** the Oyuncular pane printed "null" when no substitution was queued (`replaceChildren(null)`). The new browser check failed on the unfixed code (`nulls: ["players"]`), then passed.
 

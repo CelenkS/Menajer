@@ -213,3 +213,30 @@ test('staff limits: generated clubs keep their extra staff (grandfathered) until
   run(g, 'staff.release', { personId: scouts[1] });
   assert.equal(run(g, 'staff.hire', { personId: cand.id }).ok, true);
 });
+
+test('club loan: monthly interest, repaid to zero by its end date, counted as debt by the board and the staff market', async () => {
+  const finance = await import('../src/career/finance.js');
+  // Arrange: a club with cash but a big long-term loan ending next summer
+  const { W, ctx } = world({ seed: 12 });
+  const club = W.clubs[W.me.clubId]; const f = club.finance; const R = f.model.revenue;
+  f.balance = 0.05 * R; f.loan = { principal: Math.round(0.8 * R), rate: 0.05, until: '2027-06-30' };
+  const P0 = f.loan.principal; const i0 = f.spend.interest || 0, r0 = f.spend.loanRepay || 0;
+  const s0 = finance.summary(W, club.id);
+  // Assert: the finance screen data and the red check see the loan
+  assert.equal(s0.loan.principal, P0); assert.ok(s0.loanMonthly > P0 / 12); assert.ok(s0.totalDebt >= P0); assert.equal(s0.inRed, true);
+  assert.ok(finance.forecast(W, club.id).costs > 0);
+  const scout = staff.genStaff(W, () => 0.5, 'scout', 6, 'TR'); club.finance.wageBudget = 1e6;
+  for (const id of club.staffIds.filter((x) => W.people[x].role === 'scout')) run(game(W), 'staff.release', { personId: id });
+  const o = sel.staffOffer(W, scout.id);
+  assert.equal(o.ok, true, o.msg); assert.match(o.warning, /borç/);
+  // Act: play through to the end date (Jul 2026 → Jul 2027: 12 monthly payments)
+  runDays(W, ctx, 366);
+  // Assert: paid off on time, interest charged on the falling balance, the loan field cleared
+  assert.equal(club.finance.loan, null);
+  const paid = (club.finance.spend.loanRepay || 0) - r0, interest = (club.finance.spend.interest || 0) - i0;
+  // season-end may reset the spend lines: use the history if it did
+  const hist = (club.finance.history || []).reduce((t, h) => t + ((h.spend && h.spend.loanRepay) || 0), 0);
+  assert.ok(Math.abs(paid + hist - P0) <= 12, `repaid ${paid + hist} of ${P0}`);
+  assert.ok(interest + (club.finance.history || []).reduce((t, h) => t + ((h.spend && h.spend.interest) || 0), 0) >= P0 * 0.05 * 0.45, 'interest charged');
+  assert.equal(finance.summary(W, club.id).loan, null);
+});

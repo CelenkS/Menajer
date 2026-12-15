@@ -98,6 +98,7 @@ export function monthly(W, ctx, positions = {}) {
     const f = club.finance;
     if (f && f.model) {
       if (f.balance < -0.15 * f.model.revenue) b.confidence -= 2;
+      if (f.loan && f.loan.principal > 0.6 * f.model.revenue) b.confidence -= 1; // a heavy loan weighs on the board
       if (f.wageBudget && wageBill(W, +cid) > f.wageBudget * 1.1) b.confidence -= 1.5;
     }
     b.confidence += (55 - b.confidence) * 0.03;
@@ -195,7 +196,8 @@ export function setBudgets(W, ctx, clubId, opts = {}) {
   const club = W.clubs[clubId]; const f = initFinance(W, club); const b = ensure(W, club);
   const R = f.model.revenue;
   const amb = clamp(0.85 + ((club.rep || 50) - 50) / 200 + (b.confidence - 55) / 300, 0.7, 1.25);
-  const debtF = f.balance < 0 ? clamp(1 + f.balance / (0.3 * R), 0, 1) : 1;
+  const owed = f.balance - 0.3 * ((f.loan && f.loan.principal) || 0); // a long-term loan counts at 30% (it is spread over years)
+  const debtF = owed < 0 ? clamp(1 + owed / (0.3 * R), 0, 1) : 1;
   const ratio = clamp(0.58 + (amb - 1) * 0.2 - (f.balance < 0 ? 0.05 : 0), 0.5, 0.7);
   const fc = forecast(W, clubId);
   const wb = wageBill(W, clubId), sb = staffBill(W, clubId);

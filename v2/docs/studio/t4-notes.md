@@ -218,6 +218,12 @@ Other real-world results:
   - Roles where a generated club exceeds its limit are grandfathered (`club.staffGrand`, set at init and each season start, migrated once for old saves). The extra slot shrinks as people leave.
   - Tests 6–7, both watched failing against the old code.
 
+- Round 3c, T1's `finance.loan` = {principal, rate, until}:
+  - Monthly interest ('interest') and an equal repayment ('loanRepay') reach 0 by `until`, then `loan = null`.
+  - New helpers: `loanMonthly`, `totalDebt` and `inRed`, all in the finance summary; the forecast includes the loan.
+  - Board: the loan counts at 30% in the budget squeeze, and a loan above 0.6 × revenue costs 1 board confidence a month.
+  - Test 8 (watched failing without servicing).
+
 **Fan feed** (`career/fans.js`, new): posts are made after each user match (onMatch) and by the daily hook `career.fans` (order 99).
 - Daily-hook triggers: pre-season / new-manager voices, transfers in and out (from `W.transfers.log`), the day before a match (derbies get 2), a long injury to the best player, and a window 10 days from closing with no signing.
 - What a result triggers: a main result voice (derby / late winner / big win / away win / draw / loss / big loss). After a bad result:

@@ -4,6 +4,7 @@ import { clamp, avg, pick, gauss, money, addDays, ageAt, newEntityId, seasonEnd,
 import { clubWealth } from './config.js';
 import { mail, news } from './events.js';
 import { staffHired } from './fans.js';
+import { inRed } from './finance.js';
 
 /** Staff attribute keys (1..20). */
 export const SAT = ['determination', 'attacking', 'defending', 'technical', 'tactical', 'fitness', 'goalkeeping', 'setPieces', 'mental', 'youth', 'motivation', 'manMgmt', 'discipline', 'judgingAbility', 'judgingPotential', 'analysis', 'physio', 'sportsScience', 'negotiation', 'adaptability'];
@@ -296,8 +297,7 @@ export function offer(W, clubId, personId, terms = {}) {
   if (wage > room.room) return { ok: false, code: 'budget', msg: `Yönetim teknik ekip maaşları için haftalık ${room.room.toLocaleString('tr-TR')} € daha onaylıyor; ${s.name} ${ask.toLocaleString('tr-TR')} € istiyor.`, ...out };
   if (wage < ask * 0.9) return { ok: false, code: 'wage', msg: `${s.name} haftalık en az ${Math.round(ask * 0.9).toLocaleString('tr-TR')} € istiyor.`, ...out };
   // the board's stance: a club in the red may still hire inside the approved wage room, but the board says so
-  const f = club.finance || {}; const rev = (f.model && f.model.revenue) || f.revenueEst || 0;
-  const red = (f.balance ?? 0) < 0 || (f.debt || 0) > rev * 0.5;
+  const red = inRed(club);
   const warning = red ? 'Yönetim onay verdi ama kulübün borç yükü nedeniyle her harcamayı yakından izliyor.' : null;
   return { ok: true, code: 'ok', msg: `${s.name} haftalık ${wage.toLocaleString('tr-TR')} € ve ${years} yıllık sözleşmeyi kabul ediyor.`, ...out, wage, warning };
 }
