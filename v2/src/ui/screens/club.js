@@ -136,13 +136,13 @@ function openStaffOffer(row) {
   const upd = () => {
     const o = sel.staffOffer(row.id, { wage: st.wage, years: st.years }) || {};
     const same = sel.staff().filter((x) => x.role === row.role);
-    board.replaceChildren(
+    board.replaceChildren(...[
       facts([['Yönetim sınırı', o.limit != null ? `${o.have ?? same.length}/${o.limit} ${roleName(row.role).toLocaleLowerCase('tr')}` : '–'], ['Ekip maaşı için boş bütçe', o.room != null ? fmt.wage(o.room) : '–'], ['İsteği', fmt.wage(o.ask ?? row.ask)], ['İlgisi', `%${Math.round((o.interest ?? row.interest ?? 0) * 100)}`]]),
       o.code === 'limit' && same.length ? h('div', { class: 'so-rel' }, h('p', { class: 't-s' }, 'Bu görev dolu. İmzalamadan önce birini serbest bırakman gerekiyor:'),
         h('ul', null, same.map((x) => h('li', null, h('span', { class: 'grow' }, h('b', null, x.name), h('small', { class: 'mu' }, ` ${staffScore(x)}/20${x.contract?.wage ? `, ${fmt.wage(x.contract.wage)}` : ''}`)),
-          btn('Serbest bırak', { kind: 'ghost', size: 's', onClick: async () => { if (await releaseStaff(x)) upd(); } }))))) : null);
+          btn('Serbest bırak', { kind: 'ghost', size: 's', onClick: async () => { if (await releaseStaff(x)) upd(); } }))))) : null].filter(Boolean));
     prev.className = ['so-prev', o.ok ? 'is-ok' : 'is-no'].join(' ');
-    prev.replaceChildren(icon(o.ok ? 'check' : 'alertTri', { size: 18 }), h('p', null, o.ok ? `${row.name} bu şartlarla imzalar.${row.gain?.text ? ` ${row.gain.label}: ${row.gain.text}.` : ''}` : (o.msg || 'Bu şartlar kabul edilmez.')));
+    prev.replaceChildren(icon(o.ok ? 'check' : 'alertTri', { size: 18 }), h('p', null, o.ok ? `${row.name} bu şartlarla imzalar.${row.gain?.good && row.gain?.text ? ` ${row.gain.label}: ${row.gain.text}.` : ''}` : (o.msg || 'Bu şartlar kabul edilmez.')));
     okBtn.disabled = !o.ok;
   };
   const wage = h('div', { class: 'so-wage' });
@@ -175,13 +175,13 @@ function staff() {
     h('div', { class: 'cl-staff' }, STAFF_ROLES.map((r) => panel(ROLE_TR[r], { sub: ROLE_FX[r] },
       byRole[r] ? h('ul', { class: 'cl-st' }, byRole[r].map(member))
         : h('p', { class: 'cl-st__e' }, icon('alert', { size: 16 }), 'Bu görevde kimse yok. Etkisi en düşük seviyede kalır.')))),
-    canHire ? panel('İş arayan teknik adamlar', { flush: true, sub: 'Teklif vermeden önce şartları ve yönetimin sınırını görürsün' },
+    canHire ? panel('İş arayan teknik adamlar', { flush: true, cls: 'cl-mk', sub: 'Teklif vermeden önce şartları ve yönetimin sınırını görürsün' },
       h('div', { class: 'k-pn__b cl-mk-f' }, select([{ v: 'all', l: 'Tüm görevler' }, ...STAFF_ROLES.map((r) => ({ v: r, l: ROLE_TR[r] }))], sui.role, (v) => { sui.role = v; refresh(); }, { label: 'Görev' })),
       table({ id: 'staff-market', rows: market.filter((p) => ROLE_KEY[p.role]).slice(0, 80), sort: { k: 'q', dir: -1 },
         empty: empty('staff', 'Bu görevde iş arayan yok', 'Başka bir görev seç ya da sezon içinde tekrar bak.'), cols: [
-          { k: 'name', l: 'Ad', sticky: true, sort: (p) => p.name, cell: (p) => h('span', { class: 'cl-mk-n' }, face(p.id, null, 28, p.ext?.look || {}), h('b', null, p.name)) },
-          { k: 'role', l: 'Görev', sort: (p) => roleName(p.role), cell: (p) => p.roleName || roleName(p.role) },
-          { k: 'q', l: 'Ana özellik', num: true, sort: (p) => p.q || staffScore(p), cell: (p) => h('span', { class: 'cl-mk-q' }, stars(p.stars), h('small', { class: 'mu num' }, `${Math.round(p.q ?? staffScore(p))}`)) },
+          { k: 'name', l: 'Ad', sticky: true, sort: (p) => p.name, cell: (p) => h('span', { class: 'cl-mk-n' }, face(p.id, null, 28, p.ext?.look || {}), h('span', null, h('b', null, p.name), h('small', { class: 'k-onphone mu' }, p.roleName || roleName(p.role)))) },
+          { k: 'role', l: 'Görev', phone: false, sort: (p) => roleName(p.role), cell: (p) => p.roleName || roleName(p.role) },
+          { k: 'q', l: 'Ana özellik', num: true, phone: false, sort: (p) => p.q || staffScore(p), cell: (p) => h('span', { class: 'cl-mk-q' }, stars(p.stars), h('small', { class: 'mu num' }, `${Math.round(p.q ?? staffScore(p))}`)) },
           { k: 'ask', l: 'İstek', num: true, sort: (p) => p.ask || 0, cell: (p) => fmt.wage(p.ask || 0) },
           { k: 'st', l: 'Durum', phone: false, cell: status },
           { k: 'gain', l: 'Etki', num: true, phone: false, tip: 'Bu kişi gelirse ilgili etkide değişim', cell: (p) => (p.gain?.text ? h('span', { class: p.gain.good ? 'acc-tx' : 'mu', 'data-tip': p.gain.label }, p.gain.text) : '–') },

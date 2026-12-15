@@ -152,7 +152,10 @@ function defendShape(m, T, c) {
   const carrier = m.ball.owner && m.ball.owner.side !== side ? m.ball.owner : null;
   const cpress = T.cpressUntil > m.clock;
   const free = carrier && c.carrierPress > 4;
-  let line = P.lineX + (T.shout === 'tighten' ? -4 : 0) + 4 * (T.urgency || 0);
+  // squeeze: an opponent recycling the ball in its own half for a long time draws our whole block up (lines and pressers)
+  const oStall = m.poss !== side && !m.restart ? m.clock - Math.max(m.lastPossChange, O.progT || 0) : 0;
+  const squeeze = oStall > 8 && bd > 45 ? clamp((oStall - 8) * 1.2, 0, 18) : 0;
+  let line = P.lineX + (T.shout === 'tighten' ? -4 : 0) + 4 * (T.urgency || 0) + squeeze * 0.6;
   if (bd > 60) line += (bd - 60) * 0.25;
   if (free && !P.trap && bd < 80) line -= 4; // drop off an unpressured passer
   if (P.trap && carrier && !free) line += 2;
@@ -161,18 +164,17 @@ function defendShape(m, T, c) {
   line = clamp(Math.min(line, Math.abs(by - CY) > 18 ? Math.max(bd - 6, 6) : bd - 6), 3, 52);
   // compactness: the block shrinks as the ball gets closer to our goal
   const depth = clamp(bd * 0.62 + 6, 15, 34);
-  const front = clamp(Math.min(P.frontX, line + depth), line + 12, 80);
+  const front = clamp(Math.min(P.frontX + squeeze, line + depth), line + 12, 80);
   const halfW = 34 * P.dwidth;
   const shift = clamp((by - CY) * 0.5, -13, 13);
   // pressing decisions
   // pressing trigger: an opponent recycling the ball deep for a long time draws the block up
-  const oStall = carrier ? m.clock - Math.max(m.lastPossChange, O.progT || 0) : 0;
-  const engage = cpress || bd < P.engageX + (oStall > 10 ? clamp((oStall - 10) * 1.5, 0, 16) : 0) || bd < 28;
+  const engage = cpress || bd < P.engageX + (oStall > 8 ? clamp((oStall - 8) * 2, 0, 30) : 0) || bd < 28;
   const xi = T.xi.filter((p) => !p.off);
   const bx = m.ball.x, byA = m.ball.y;
   const nearest = xi.filter((p) => !p.isGK); for (const p of nearest) p._bd = hyp(p.x - bx, p.y - byA); nearest.sort((a, b) => a._bd - b._bd);
-  let nPress = engage ? (cpress ? 3 : P.pressers + (T.shout === 'press' ? 1 : 0)) : 1;
-  const collapse = carrier && bd < 26 && Math.abs(by - CY) < 22; // near our box: two players close the ball down
+  let nPress = engage ? (cpress ? 3 : P.pressers + (T.shout === 'press' ? 1 : 0) + (squeeze > 8 ? 1 : 0)) : 1;
+  const collapse = carrier && bd < m.kCollapse && Math.abs(by - CY) < 22; // near our box: two players close the ball down
   if (collapse) nPress = Math.max(nPress, 2);
   const pressers = new Set();
   let primary = null;
@@ -221,7 +223,7 @@ function defendShape(m, T, c) {
       const ca = L - carrier.fx, cy = W - carrier.fy;
       // close down from the goal side
       const gx = 0, gy = CY; const dx = gx - ca, dy = gy - cy; const dn = hyp(dx, dy) || 1;
-      const dist = bd < 30 ? 1.8 : engage ? P.pressDist * (rp.press >= 1.3 ? 0.8 : 1) : 4.5;
+      const dist = bd < 30 ? 1.8 : engage ? P.pressDist * (rp.press >= 1.3 ? 0.8 : 1) * (squeeze > 8 ? 0.6 : 1) : 4.5;
       ax = ca + dx / dn * dist; ay = cy + dy / dn * dist;
       urg = engage ? 0.95 : 0.7;
       p.press = engage;
@@ -375,6 +377,8 @@ export function decide(m, p, o = {}) {
       // style: directness, tempo, risk, counters
       v += P.longBias * 0.004 * (d > 26 ? 1 : 0) * (fwd > 0 ? 1 : 0) + P.shortBias * 0.003 * (d > 26 ? 1 : 0);
       if (fwd > 8) v += 0.004 * (T.urgency || 0) + 0.018 * (P.risk - 1) * (P.risk < 1 ? 0.35 : 1) * (thr ? 1.5 : 1) * p.rp.risk + (counter ? 0.004 : 0) + stallBonus;
+      // a deep block has few bodies ahead of the ball: once the first counter window is gone it looks for the outlet ball rather than recycling
+      if (P.lineX < 30 && ax < 55 && fwd > 18) v += 0.002 + clamp(stall - 3, 0, 10) * 0.0006;
       if (fwd < -5 && press > 4) v -= 0.0015;
       if (gkRestart && P.playOut) v += d < 30 ? 0.006 : -0.004;
       if (gkRestart && !P.playOut && d > 35) v += 0.003;

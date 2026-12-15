@@ -845,3 +845,6 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
 .pl-sc i.is-ex{background:var(--acc)} .pl-sc i.is-rg{background:repeating-linear-gradient(135deg,var(--acc) 0 3px,transparent 3px 6px);opacity:.8} .pl-sc i.is-hd{background:var(--rule2)}
 .pl-sc__l{display:flex;flex-wrap:wrap;gap:var(--sp-3);list-style:none;margin:0;padding:0;color:var(--tx2)} .pl-sc__l li{display:inline-flex;align-items:center;gap:6px} .pl-sc__l i{width:10px;height:10px;border-radius:2px;display:inline-block}
 .pl-sc__p{margin:0;font-family:var(--f-serif);font-size:var(--fs-prose,16px);line-height:1.45;color:var(--tx2)}
+.cl-mk-n>span{display:grid;min-width:0} .cl-mk-n small.k-onphone{font-size:var(--fs-s)}
+@media (max-width:760px){ .cl-mk-n small.k-onphone{display:block} .cl-mk-q small{display:none} }
+.pl-kpi dd{white-space:nowrap}

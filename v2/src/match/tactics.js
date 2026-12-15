@@ -160,11 +160,11 @@ export function pickXI(players, t) {
 export function aiTactics(o) {
   const r = o.rng || makeRng('ai:' + (o.style || '') + ':' + (o.rel || 0)); const rel = o.rel || 0;
   const styles = { possession: { formation: '4-3-3', tempo: 2, direct: 1, press: 3, engage: 3, line: 3, cpress: true, playOut: true, cross: 0, width: 3 },
-    counter: { formation: '4-2-3-1', direct: 3, counter: true, engage: 1, line: 1, press: 1, cross: 1, tempo: 3 },
+    counter: { formation: r() < 0.5 ? '4-4-2' : '4-2-3-1', direct: 3, counter: true, engage: 1, line: 1, press: 1, cross: 1, tempo: 3 },
     pressing: { formation: '4-2-3-1', press: 3, engage: 3, line: 3, cpress: true, tempo: 3 },
-    wing: { formation: r() < 0.5 ? '4-3-3' : '4-1-4-1', width: 3, cross: 2, crossType: 'high' },
-    balanced: { formation: r() < 0.5 ? '4-2-3-1' : '4-3-3' },
-    defensive: { formation: '4-1-4-1', mentality: 2, engage: 1, line: 1, counter: true } };
+    wing: { formation: ['4-3-3', '4-1-4-1', '4-4-2'][Math.floor(r() * 3)], width: 3, cross: 2, crossType: 'high' },
+    balanced: { formation: ['4-2-3-1', '4-3-3', '4-4-2', '3-5-2'][Math.floor(r() * 4)] },
+    defensive: { formation: ['4-1-4-1', '4-4-2', '5-3-2'][Math.floor(r() * 3)], mentality: 2, engage: 1, line: 1, counter: true } };
   const keys = Object.keys(styles);
   const style = styles[o.style] ? o.style : keys[Math.floor(r() * keys.length)];
   const t = Object.assign(defaultTactics(), styles[style]);

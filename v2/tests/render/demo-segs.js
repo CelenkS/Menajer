@@ -26,7 +26,7 @@ export function findDemoSegs(createMatch, home, away, seed) {
   const dive = ev.find((x) => x.type === 'save' && x.dive && x.kind !== a.saveKind && far(x.t, picks) && shotBefore(x.t));
   if (!dive) return null; picks.push({ t0: shotBefore(dive.t).t - 2.2, t1: dive.t + 1.8, saveKind: dive.kind + (dive.z > 1.55 ? '-high' : dive.z < 0.5 ? '-low' : '') });
   const hold = ev.find((x) => x.type === 'save' && !x.dive && (x.kind === 'catch' || x.kind === 'smother') && far(x.t, picks) && shotBefore(x.t));
-  if (!hold) return null; picks.push({ t0: shotBefore(hold.t).t - 2.2, t1: hold.t + 2.2, saveKind: hold.kind });
+  if (hold) picks.push({ t0: shotBefore(hold.t).t - 2.2, t1: hold.t + 2.2, saveKind: hold.kind });   // optional: engine balance changes make held saves rarer
   const gl = ev.find((x) => x.type === 'goal' && far(x.t, picks));
   if (!gl) return null; picks.push({ t0: gl.t - 3.5, t1: gl.t + 3, goal: true });
   picks.sort((x, y) => x.t0 - y.t0);

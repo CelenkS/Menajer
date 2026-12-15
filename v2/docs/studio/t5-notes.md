@@ -95,3 +95,15 @@ P2: 9 result colours/ratings/red-card side/exactly three serif reasons; 10 pitch
 P3: 17 calendar crest+abbr, training dots, today outline; 18 history opening spread with drop cap; 19 serif empty states (title + sentence in one paragraph, one action); 20 tabular nums; 21 crest monogram margin.
 Open: licence bug at T1 (`jobs.licenceOf` vs `bg.badge`); `world/generate.js` `club.short` is a hard 14-char cut (UI works around it); reveal uses "new squad ids after Devam" heuristic; watch fallback momentum is shot-based only (sparse early).
 Tests: `node --test tests/ui-units.test.mjs tests/ui-smoke.test.mjs` (7/7 pass).
+
+## Round 4
+- Licence: verified, no "Lisansınız yetersiz" with wizard licence A (`t5/shots_r4/r4_d_jobs.png`).
+- Fan feed (`sel.fanFeed`): `fanPost()` in home.js, left rule by tone (angry c3, happy c1, neutral rule2), rival tag, likes/shares on the full feed. Hub "Tribünden" (4 posts) and Haberler aside (20).
+- Staff market (`sel.staffMarket`, `sel.staffOffer`, `act.hireStaff`, `act.releaseStaff`): club.js `staff()`.
+  - Role filter, stars and quality, ask per week, status (Görüşmeye açık / Görev dolu / Bütçe yetmiyor / İlgilenmiyor), effect (green when good).
+  - "Teklif" opens an offer sheet with wage stepper, years 1–4, a board box (role limit have/limit, staff-wage room, ask, interest) and a live preview (serif; turquoise ok or warn with the career's message).
+  - When the role is full, the sheet lists that role's staff with "Serbest bırak" (confirm → act.releaseStaff → toast).
+  - Each staff member also has a release button. Errors from hireStaff are shown as toasts.
+- Scouting: player screen "Gözlem raporu" panel (knowledge from → now, exact/ranged/hidden bar, ± width, stale tag, re-scout). Search and shortlist "Bilgi" column with a 3-step fog meter and a one-tap scout button. All scout actions show the career's message. The scouting screen uses the new `{kind:'comp', target}` and staff `sat`.
+- Phone live "Sonuca git" works by touch (polish items filed in requests/t3.md). club.short filed in requests/t1.md. Money format in the release message filed in requests/t4.md.
+- Shots: `t5/shots_r4/r4_d_*.png` (desktop), `r4_p_*.png` (phone), `r4_tap_*.png` (touch test).
