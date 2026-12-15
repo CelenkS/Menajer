@@ -35,6 +35,34 @@ export const stars = (q) => clamp(Math.round(q / 2) / 2, 0.5, 5);
 
 /** Board-approved staff limits by club rep. */
 export function limits(club) {
+  const base = baseLimits(club);
+  // grandfathered: a club that starts (or is handed) more staff than its rep allows keeps those slots until they leave
+  const g = club.staffGrand; if (g) for (const k in g) if (g[k] > (base[k] ?? 0)) base[k] = g[k];
+  return base;
+}
+/**
+ * Record roles where a club holds more staff than its rep-based limit (world generation, promotions/relegations).
+ * Called at career init for every club and again at each season start. The extra slots shrink as people leave.
+ */
+export function grandfather(W, club) {
+  const base = baseLimits(club); const have = {};
+  for (const id of club.staffIds || []) { const s = W.people[id]; if (s && ROLES[s.role]) have[s.role] = (have[s.role] || 0) + 1; }
+  const g = {}; for (const k in have) if (have[k] > (base[k] ?? 0)) g[k] = have[k];
+  if (Object.keys(g).length) club.staffGrand = g; else delete club.staffGrand;
+}
+/** One-time pass for worlds/saves made before grandfathering existed (cheap; flag in W.career). */
+export function ensureGrand(W) {
+  if (!W.career || W.career.staffGrandV) return;
+  for (const id in W.clubs) grandfather(W, W.clubs[id]);
+  W.career.staffGrandV = 1;
+}
+function shrinkGrand(W, club, role) {
+  const g = club.staffGrand; if (!g || g[role] == null) return;
+  const have = staffOf(W, club.id, role).length;
+  if (have <= (baseLimits(club)[role] ?? 0)) delete g[role]; else g[role] = Math.min(g[role], have);
+  if (!Object.keys(g).length) delete club.staffGrand;
+}
+function baseLimits(club) {
   const r = club.rep || 50;
   return { assistant: 1, coach: clamp(2 + Math.floor(r / 18), 2, 7), gkcoach: r >= 25 ? 1 : 0, setpiece: r >= 40 ? 1 : 0, fitness: clamp(1 + Math.floor(r / 60), 1, 2), physio: clamp(1 + Math.floor(r / 55), 1, 2), scout: clamp(1 + Math.floor(r / 20), 1, 6), analyst: r >= 35 ? clamp(Math.floor(r / 45), 1, 2) : 0, dof: r >= 45 ? 1 : 0, youthcoach: 1 };
 }
@@ -244,6 +272,7 @@ export function staffRoom(W, club) {
  * ask = what he wants (more when he is only half interested); interest 0..1; years offered 1..4.
  */
 export function offer(W, clubId, personId, terms = {}) {
+  ensureGrand(W);
   const club = W.clubs[clubId], s = W.people[personId];
   if (!club || !s) return { ok: false, code: 'notFound', msg: 'Kişi bulunamadı.' };
   const R = ROLES[s.role]; if (!R) return { ok: false, code: 'notStaff', msg: `${s.name} teknik ekip için uygun değil.` };
@@ -265,9 +294,12 @@ export function offer(W, clubId, personId, terms = {}) {
   }
   const wage = Math.round(terms.wage ?? ask);
   if (wage > room.room) return { ok: false, code: 'budget', msg: `Yönetim teknik ekip maaşları için haftalık ${room.room.toLocaleString('tr-TR')} € daha onaylıyor; ${s.name} ${ask.toLocaleString('tr-TR')} € istiyor.`, ...out };
-  if ((club.finance?.balance ?? 0) < wage * 8) return { ok: false, code: 'money', msg: 'Kulübün kasası yeni bir maaş yükünü kaldırmıyor.', ...out };
   if (wage < ask * 0.9) return { ok: false, code: 'wage', msg: `${s.name} haftalık en az ${Math.round(ask * 0.9).toLocaleString('tr-TR')} € istiyor.`, ...out };
-  return { ok: true, code: 'ok', msg: `${s.name} haftalık ${wage.toLocaleString('tr-TR')} € ve ${years} yıllık sözleşmeyi kabul ediyor.`, ...out, wage };
+  // the board's stance: a club in the red may still hire inside the approved wage room, but the board says so
+  const f = club.finance || {}; const rev = (f.model && f.model.revenue) || f.revenueEst || 0;
+  const red = (f.balance ?? 0) < 0 || (f.debt || 0) > rev * 0.5;
+  const warning = red ? 'Yönetim onay verdi ama kulübün borç yükü nedeniyle her harcamayı yakından izliyor.' : null;
+  return { ok: true, code: 'ok', msg: `${s.name} haftalık ${wage.toLocaleString('tr-TR')} € ve ${years} yıllık sözleşmeyi kabul ediyor.`, ...out, wage, warning };
 }
 
 /** The main effect a role changes, for "what do I gain" in the market (vs the current staff). */
@@ -301,7 +333,7 @@ export function hireForUser(W, ctx, personId, terms = {}) {
     news(W, ctx, { kind: 'staff', title: `${s.name} ${club.name} teknik ekibinde`, body: `${club.name}, ${ROLES[s.role].n.toLocaleLowerCase('tr-TR')} olarak ${s.name} ile ${ev.years} yıllık sözleşme imzaladı.`, clubIds: [clubId], importance: 1 });
   }
   staffHired(W, s, ROLES[s.role].n);
-  return { ok: true, msg: r.msg, wage: ev.wage, years: ev.years, until: s.contract.until, gain };
+  return { ok: true, msg: ev.warning ? `${r.msg} ${ev.warning}` : r.msg, warning: ev.warning, wage: ev.wage, years: ev.years, until: s.contract.until, gain };
 }
 /** Release from the human's club; pays half the remaining contract. */
 export function releaseForUser(W, ctx, personId) {
@@ -345,6 +377,7 @@ export function release(W, clubId, personId) {
   }
   (s.history = s.history || []).push({ clubId, to: W.date });
   s.clubId = null; s.contract = null;
+  if (s.role) shrinkGrand(W, club, s.role);
   if (club.staffAssign) for (const a in club.staffAssign) club.staffAssign[a] = club.staffAssign[a].filter((x) => x !== personId);
   return comp;
 }
@@ -407,6 +440,7 @@ export function topUpMarket(W, rng, perRole = 14, nameFn = null) {
 
 /** Monthly: staff contract expiry (AI renews good staff, user gets a mail 2 months before). */
 export function monthly(W, ctx) {
+  ensureGrand(W);
   const rng = ctx.rng;
   for (const id in W.people) {
     const s = W.people[id];

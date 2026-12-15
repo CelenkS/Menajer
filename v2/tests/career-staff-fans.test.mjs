@@ -165,3 +165,51 @@ test('scouting job: an action with a report that lifts the fog (ranges narrow an
   assert.ok(v2.kn < v1.kn && v2.width >= v1.width, `fade ${v1.kn} → ${v2.kn}`);
   assert.equal(v2.stale, true);
 });
+
+test('staff market: a club deep in the red can still hire a cheap scout inside the wage room, with a board warning', () => {
+  // Arrange: a big club that starts with a negative balance and a large debt (as T1's generator allows)
+  const { W } = world({ seed: 21 });
+  const g = game(W); const club = W.clubs[W.me.clubId];
+  club.rep = 95; club.finance.balance = -17.6e6; club.finance.debt = 591e6; club.finance.wageBudget = 2e5;
+  for (const id of club.staffIds.filter((x) => W.people[x].role === 'scout')) run(g, 'staff.release', { personId: id });
+  const scout = staff.genStaff(W, () => 0.5, 'scout', 12, 'TR');
+  // Act
+  const o = sel.staffOffer(W, scout.id);
+  const r = run(g, 'staff.hire', { personId: scout.id });
+  // Assert
+  assert.equal(o.ok, true, o.code + ': ' + o.msg);
+  assert.equal(r.ok, true, r.error);
+  assert.match(r.warning, /borç/);
+  // the wage room still binds: a tiny wage budget refuses with the budget code, not a cash code
+  club.finance.wageBudget = 100;
+  const other = staff.genStaff(W, () => 0.5, 'scout', 12, 'TR');
+  assert.equal(sel.staffOffer(W, other.id).code, 'budget');
+});
+
+test('staff limits: generated clubs keep their extra staff (grandfathered) until someone leaves', () => {
+  // Arrange: every club in a fresh world fits its limits
+  const { W } = world({ seed: 4 });
+  for (const c of Object.values(W.clubs)) {
+    const lim = staff.limits(c); const have = {};
+    for (const id of c.staffIds) { const r = W.people[id].role; have[r] = (have[r] || 0) + 1; }
+    for (const r in have) assert.ok(have[r] <= (lim[r] ?? 0), `${c.name} ${r} ${have[r]}/${lim[r]}`);
+  }
+  // a club handed one scout more than its rep allows (as T1's generator does)
+  const g = game(W); const club = W.clubs[W.me.clubId]; club.finance.wageBudget = 1e6;
+  const base = staff.limits(club).scout;
+  while (club.staffIds.filter((id) => W.people[id].role === 'scout').length < base + 1) { const s = staff.genStaff(W, () => 0.5, 'scout', 8, 'TR'); s.clubId = club.id; s.contract = { wage: 500, until: '2028-06-30' }; club.staffIds.push(s.id); }
+  // Act
+  staff.grandfather(W, club);
+  // Assert: the extra slot is kept, so the club is full but not "over the limit"
+  assert.equal(staff.limits(club).scout, base + 1);
+  const cand = staff.genStaff(W, () => 0.5, 'scout', 10, 'TR');
+  const full = sel.staffOffer(W, cand.id);
+  assert.equal(full.code, 'limit'); assert.equal(full.have, full.limit);
+  // one leaves: the extra slot goes with him, the rep-based limit is back and a hire fits again only after a second leaves
+  const scouts = club.staffIds.filter((id) => W.people[id].role === 'scout');
+  run(g, 'staff.release', { personId: scouts[0] });
+  assert.equal(staff.limits(club).scout, base);
+  assert.equal(sel.staffOffer(W, cand.id).code, 'limit');
+  run(g, 'staff.release', { personId: scouts[1] });
+  assert.equal(run(g, 'staff.hire', { personId: cand.id }).ok, true);
+});

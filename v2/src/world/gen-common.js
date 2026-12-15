@@ -409,10 +409,17 @@ export function initFinances(W, rng, club, lg) {
   const wageBill = (sq.reduce((s, p) => s + (p.con ? p.con.wage : 0), 0) + club.youthSquad.reduce((s, id) => s + (W.players[id].con?.wage || 0), 0)) * 52;
   const staffBill = club.staffIds.concat(club.managerId ? [club.managerId] : []).reduce((s, id) => s + ((W.people[id].contract?.wage || 0) * 52), 0);
   const tvShare = lg.tvPool / lg.teams * (0.7 + 0.6 * (club.rep / 100));
-  let revenue = Math.max(tvShare * 1.6, 0.6 * squadValue * (0.7 + 0.3 * lg.money)) * rng.float(0.9, 1.1);
-  revenue = Math.max(revenue, (wageBill + staffBill) * 1.02);
-  const balance = Math.round((revenue * rng.float(-0.05, 0.35)) / 1e5) * 1e5;
-  const debt = rng.chance(lg.money < 0.5 ? 0.35 : 0.2) ? Math.round(revenue * rng.float(0.1, 0.8) / 1e5) * 1e5 : 0;
+  // market-size estimate, pulled towards what the wage bill implies (geometric mean, as the career finance model does),
+  // so cash and debt are on the same scale as the revenue the season economy actually pays out
+  const raw = Math.max(tvShare * 1.6, 0.6 * squadValue * (0.7 + 0.3 * lg.money)) * rng.float(0.9, 1.1);
+  const wb = wageBill + staffBill;
+  let revenue = wb > 0 ? Math.sqrt(raw * (wb / 0.6)) : raw;
+  revenue = Math.max(revenue, wb * 1.02);
+  // db.json has no finance data: big clubs (rep ≥ 70) start with positive cash (3–25 % of revenue); smaller clubs may be
+  // slightly overdrawn (down to −5 %). Debt: 20–35 % of clubs, 10–60 % of revenue (big clubs at most 45 %), never above revenue.
+  const big = club.rep >= 70;
+  const balance = Math.round((revenue * (big ? rng.float(0.03, 0.25) : rng.float(-0.05, 0.3))) / 1e5) * 1e5;
+  const debt = rng.chance(lg.money < 0.5 ? 0.35 : 0.2) ? Math.round(revenue * rng.float(0.1, big ? 0.45 : 0.6) / 1e5) * 1e5 : 0;
   const transferBudget = Math.max(0, Math.round((revenue * 0.12 + Math.max(0, balance) * 0.25 - debt * 0.1) * (0.6 + 0.4 * lg.money) / 5e4) * 5e4);
   club.finance = {
     balance, transferBudget, wageBudget: Math.round(wageBill / 52 * rng.float(1.03, 1.1) / 100) * 100, income: {}, spend: {}, debt,

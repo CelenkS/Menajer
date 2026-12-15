@@ -219,6 +219,7 @@ export function initWorld(W, ctx) {
     if (club.managerId == null || !W.people[club.managerId]) { if (W.me && W.me.clubId != null && W.me.clubId === +cid) continue; const m = jobs.genManager(W, rng, clamp(jobs.needRep(W, club) + 5 + gauss(rng) * 5, 3, 92), club.country, ctx.nameFn); m.clubId = +cid; m.since = W.date; m.contract = { wage: jobs.managerWage(W, club, m.rep), until: seasonEndDate(seasonOf(W.date) + Math.floor(rng() * 3)) }; club.managerId = m.id; }
   }
   staff.topUpMarket(W, rng, 14, ctx.nameFn);
+  for (const cid in W.clubs) staff.grandfather(W, W.clubs[cid]); W.career.staffGrandV = 1;
   jobs.seasonRollover(W, { rng, emit: null });
   refreshValues(W);
   seasonStart(W, ctx, { silent: true });
@@ -235,7 +236,7 @@ export function seasonStart(W, ctx, opts = {}) {
     if (!(W.me && W.me.clubId != null && W.me.clubId === +cid) || W.career.autopilot) contracts.autoRoles(W, +cid);
     const b = W.clubs[cid].board; b.played = 0; b.form = '';
   }
-  if (!opts.silent) { staff.seasonRollover(W, ctx.rng); staff.topUpMarket(W, ctx.rng, 14, ctx.nameFn); jobs.seasonRollover(W, ctx); }
+  if (!opts.silent) { for (const cid in W.clubs) staff.grandfather(W, W.clubs[cid]); W.career.staffGrandV = 1; staff.seasonRollover(W, ctx.rng); staff.topUpMarket(W, ctx.rng, 14, ctx.nameFn); jobs.seasonRollover(W, ctx); }
   if (W.me && W.me.clubId != null && !opts.silent) {
     const club = W.clubs[W.me.clubId];
     const e = club.board.expectation;

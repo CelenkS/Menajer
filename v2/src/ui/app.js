@@ -122,7 +122,7 @@ function devamButton(sc, where) {
   // Phone bar: a short date only, never truncated ("9 Ağu", "Bugün").
   const nd = ne.kind === 'match' ? ne.fixture.date : ne.date;
   const botSub = custom ? '' : nd ? (nd === sel.date() ? 'Bugün' : fmt.dm(nd)) : '';
-  return h('button', { type: 'button', class: ['sh-devam', `sh-devam--${where}`, ne.kind === 'match' && ne.fixture.date === sel.date() && 'is-match'], 'aria-keyshortcuts': 'Space', 'data-tip': 'Devam (Boşluk)',
+  return h('button', { type: 'button', class: ['sh-devam', `sh-devam--${where}`, ne.kind === 'match' && ne.fixture.date === sel.date() && 'is-match'], 'aria-keyshortcuts': 'Space', 'data-tip': where === 'bot' ? null : 'Devam (Boşluk)',
     onclick: () => (custom ? custom.run() : devam()), id: where === 'top' ? 'devam' : null, 'aria-label': `${label}${sub ? `, ${sub}` : ''}` },
     h('span', { class: 'sh-devam__l' }, label, where === 'bot' ? null : icon('next', { size: 18 })), h('small', { class: where === 'bot' ? null : 'ell' }, where === 'bot' ? botSub : sub));
 }

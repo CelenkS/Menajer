@@ -59,3 +59,26 @@ test('virtual mode: invented towns, no real place or club names', { timeout: 120
   }
   for (const code in data.countries.leagueCountries) for (const t of W.countries[code].cities) assert.ok(!real.has(normPlace(t)), t);
 });
+
+for (const [mode, seed] of [['real', 7], ['virtual', 21]]) {
+  test(`${mode} world (seed ${seed}): plausible starting finances`, { timeout: 120000 }, async () => {
+    const { Game } = await import('../src/game/game.js');
+    const W = await generateWorld({ mode, seed, data });
+    const clubs = Object.values(W.clubs).filter(c => c.compId != null);
+    for (const c of clubs) {
+      const f = c.finance, rev = f.revenueEst;
+      assert.ok(rev > 0, `${c.name} revenue`);
+      if (c.rep >= 70) assert.ok(f.balance >= 0, `${c.name} (rep ${c.rep}) starts with ${f.balance} cash`);
+      assert.ok(f.balance >= -0.06 * rev, `${c.name} overdrawn ${f.balance} of ${rev}`);
+      assert.ok(f.balance <= 0.36 * rev, `${c.name} cash ${f.balance} of ${rev}`);
+      assert.ok(f.debt >= 0 && f.debt <= 0.61 * rev, `${c.name} debt ${f.debt} of ${rev}`);
+    }
+    const top = clubs.slice().sort((a, b) => b.rep - a.rep).slice(0, 40);
+    assert.equal(top.filter(c => c.finance.balance < 0).length, 0);
+    const indebted = clubs.filter(c => c.finance.debt > 0).length / clubs.length;
+    assert.ok(indebted > 0.1 && indebted < 0.45, `indebted share ${indebted}`);
+    // after the career finance model is set up, debt stays below one year of the revenue it pays out
+    new Game(W, { career: true });
+    for (const c of top) assert.ok(c.finance.debt <= (c.finance.model?.revenue ?? c.finance.revenueEst), `${c.name} debt ${c.finance.debt} vs model ${c.finance.model?.revenue}`);
+  });
+}

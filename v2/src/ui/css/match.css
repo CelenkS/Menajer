@@ -39,7 +39,7 @@
 .mx-util{display:flex;gap:6px;flex:none;align-items:center}
 .mx-util .mx-ib:not(.mx-skipbtn){width:36px;padding:0}
 @media (max-width:1560px){ .mx-sh .mx-chip:nth-child(n+3),.mx-skipbtn span{display:none} .mx-util .mx-skipbtn{width:36px;padding:0} .mx-ctl{gap:8px;padding:10px 12px} .mx-seg .mx-btn{padding:0 8px} .mx-ib{padding:0 10px} }
-@media (max-width:1460px){ .mx-sh{display:none} }
+@media (max-width:1439px){ .mx-sh{display:none} }
 .mx-sidebtn{display:none!important}
 
 /* ---------- side panel ---------- */

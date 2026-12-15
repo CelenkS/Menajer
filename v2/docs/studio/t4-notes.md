@@ -213,6 +213,11 @@ Other real-world results:
   - Kasımpaşa (rep 63): 71 of 150 are willing. Releasing a physio cost 179,893 €. Hiring the best willing physio moved injury days from ×0.942 to ×0.755.
   - `marketRows` over 150 rows takes 33–56 ms. It calls `compare` per row, so the UI should call it on screen open, not on every render.
 
+- Round 3b (T1 port test):
+  - Cash is no longer checked. A club in the red hires inside the staff-wage room, with a board `warning`.
+  - Roles where a generated club exceeds its limit are grandfathered (`club.staffGrand`, set at init and each season start, migrated once for old saves). The extra slot shrinks as people leave.
+  - Tests 6–7, both watched failing against the old code.
+
 **Fan feed** (`career/fans.js`, new): posts are made after each user match (onMatch) and by the daily hook `career.fans` (order 99).
 - Daily-hook triggers: pre-season / new-manager voices, transfers in and out (from `W.transfers.log`), the day before a match (derbies get 2), a long injury to the best player, and a window 10 days from closing with no signing.
 - What a result triggers: a main result voice (derby / late winner / big win / away win / draw / loss / big loss). After a bad result:
