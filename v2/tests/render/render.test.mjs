@@ -8,7 +8,7 @@ import { CLIP, createAnimTrack, gkSaveKind, diveAnim } from '../../src/render/an
 import { highlightTail, buildUpStart } from '../../src/render/highlights.js';
 import { planGoalReplay } from '../../src/render/replay.js';
 import { normalizeEvent, wrapEngine } from '../../src/render/adapter.js';
-import { clockText, pensRows, hudFrame, abbrOf, clubUi, pendingReceiver, keyEvents, momentumSeries, statPairs } from '../../src/render/hud.js';
+import { clockText, pensRows, hudFrame, abbrOf, clubUi, pendingReceiver, keyEvents, momentumSeries, statPairs, addedText } from '../../src/render/hud.js';
 import { seatColors, lstar, mix, hex, stadiumPalette, NEUTRALS } from '../../src/render/palette.js';
 import { boardPanels, labelFont, PITCH } from '../../src/render/pitch.js';
 import { neutralWear } from '../../src/render/crowd.js';
@@ -461,4 +461,11 @@ test('possession and pass accuracy read "–" until the first pass, not %100 / %
   // and real numbers once the ball has been passed
   const later = statPairs([{ stats: { poss: 58, passes: 10, passOk: 8 } }, { stats: { poss: 42, passes: 6, passOk: 3 } }]);
   assert.equal(later[0].fa, '%58'); assert.equal(later.find((x) => x.k === 'passPct').fb, '%50');
+});
+
+test('the stoppage chip is not repeated once the clock itself reads 90+7', () => {
+  // Arrange / Act / Assert
+  assert.equal(addedText("90+7'", 6), '');
+  assert.equal(addedText('89:12', 6), '+6');
+  assert.equal(addedText('45:00', 0), '');
 });

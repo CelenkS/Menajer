@@ -339,7 +339,7 @@ export function mountMatch(root, o) {
   const endTeam = (i) => h('b', { class: 'mx-end__t', title: teams[i].name }, crest({ name: teams[i].name, colors: teams[i].colors, abbr: teams[i].abbr }, 26),
     h('span', { class: 'mx-end__nm' }, teams[i].short), h('span', { class: 'mx-end__ab' }, abbrOf(teams[i])));
   function endMatch() {
-    if (st.ended) return; st.ended = true; renderControls(); renderPane();
+    if (st.ended) return; st.ended = true; renderControls(); renderPane(); hud.ended(true);
     let result = null, report = null; try { result = match.result(); report = match.report(); } catch (e) { /* engine without report */ }
     // the event log travels with the result (T2: store the log for replays; never re-simulate on another device)
     if (result && !result.log) try { result.log = compactLog(D.events); } catch (e) { /* keep the result */ }

@@ -17,6 +17,8 @@ export function clockText(clockS, minLabel) {
   const s = Math.max(0, Math.floor(clockS || 0)); const m = Math.floor(s / 60), r = s % 60;
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
+/** Stoppage chip beside the clock ('+6'), empty once the clock already shows the added minute ("90+7'"). Pure. */
+export function addedText(clock, added) { return added && !String(clock).includes('+') ? `+${added}` : ''; }
 /** Shoot-out board rows: [{dots:['g'|'x'|'-',...]}] for both sides, at least 5 columns. Pure. */
 export function pensRows(kicks) {
   const n = Math.max(5, (kicks && kicks[0] ? kicks[0].length : 0), (kicks && kicks[1] ? kicks[1].length : 0));
@@ -127,7 +129,7 @@ export function createHud(host, o) {
     root,
     /** @param {number[]} s */
     score(s) { const t = `${s[0]}:${s[1]}`; if (t !== last.s) { const [a, b] = last.s ? last.s.split(':') : ['0', '0']; last.s = t; s0.textContent = String(s[0]); s1.textContent = String(s[1]); if (a !== String(s[0])) pop(s0); if (b !== String(s[1])) pop(s1); } },
-    clock(clockS, minLabel, added) { const t = clockText(clockS, minLabel); if (t !== last.c) { last.c = t; clkT.textContent = t; } const a = added ? `+${added}` : ''; if (add.textContent !== a) add.textContent = a; },
+    clock(clockS, minLabel, added) { const t = clockText(clockS, minLabel); if (t !== last.c) { last.c = t; clkT.textContent = t; } const a = addedText(t, added); if (add.textContent !== a) add.textContent = a; },
     possession(p) { const t = p != null ? `Topa sahip olma %${p}` : ''; if (t !== last.p) { last.p = t; cPoss.textContent = t; cPoss.hidden = !t; } },
     setPiece(txt) { if (txt !== last.l) { last.l = txt || ''; cSet.textContent = txt || ''; cSet.hidden = !txt; } },
     /**
@@ -178,6 +180,8 @@ export function createHud(host, o) {
       const ax = momAx.children; const end = Math.round(span / 60); if (ax[2] && ax[2].textContent !== `${end}'`) ax[2].textContent = `${end}'`; if (ax[1]) ax[1].textContent = `${Math.round(end / 2)}'`;
     },
     replay(on) { root.classList.toggle('mh--replay', !!on); },
+    /** full time: the end card owns the stage, event cards and whispers go */
+    ended(on) { root.classList.toggle('mh--ended', !!on); },
     skipping(on) { root.classList.toggle('mh--skip', !!on); },
     intro(on) { intro.classList.toggle('mh-intro--on', !!on); root.classList.toggle('mh--intro', !!on); },
     /** @param {{score:number[], kicks:number[][]}|null} P */

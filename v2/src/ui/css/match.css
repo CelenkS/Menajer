@@ -155,6 +155,7 @@
 .mh-skip{position:absolute;right:20px;bottom:20px;padding:6px 12px;background:var(--mx-glass);border-radius:var(--r-m,6px);font-size:13px;color:var(--mx-tx2);opacity:0;transition:opacity .2s}
 .mh--skip .mh-skip{opacity:1}
 .mh--intro .mh-mom,.mh--intro .mh-bugsub{opacity:0}
+.mh--ended .mh-l3,.mh--ended .mh-wh{display:none}
 .mh-pens{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);display:none;background:var(--mx-glass);border-radius:var(--mx-korner);padding:10px 14px;min-width:260px}
 .mh-pens--on{display:block}
 .mh-pens__h{font-size:11px;letter-spacing:.12em;color:var(--mx-mu);font-weight:var(--mx-bold);margin-bottom:6px;text-align:center}
