@@ -104,16 +104,24 @@ function devamButton(sc, where) {
     onclick: () => (custom ? custom.run() : devam()), id: where === 'top' ? 'devam' : null }, h('span', { class: 'sh-devam__l' }, label, icon('next', { size: 18 })), h('small', { class: 'ell' }, sub));
 }
 
+/** Run a heavy synchronous step after the busy indicator has painted. */
+export async function busy(label, fn) {
+  const el = h('div', { class: 'sh-busy', role: 'status', 'aria-live': 'polite' }, h('span', { class: 'sh-busy__sp', 'aria-hidden': 'true' }), h('span', null, label));
+  document.body.append(el);
+  document.documentElement.dataset.busy = '1';
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0))));
+  try { return await fn(); } finally { el.remove(); delete document.documentElement.dataset.busy; }
+}
 /** Continue loop. Stops only for things that need the user. */
-export async function devam() {
+export async function devam(o = {}) {
   if (state.devamBusy) return;
   state.devamBusy = true;
   try {
-    const r = act.cont();
+    const r = await busy('Günler ilerliyor', () => act.cont({ maxDays: 21, ...o }));
     if (r.stop === 'onboarding') return onboardingSheet();
-    if (r.stop === 'match') return go(`#/mac/${r.fixture.id}`);
-    if (r.stop === 'offer') { const m = sel.inbox().find((x) => x.offerId === r.offer.id); toast('Transfer teklifine yanıt bekleniyor', { tone: 'warn' }); return go(m ? `#/gelen/${m.id}` : '#/transfer/teklifler'); }
-    if (r.stop === 'mail') return go(`#/gelen/${r.mail.id}`);
+    if (r.stop === 'match' && r.fixture) return go(`#/mac/${r.fixture.id}`);
+    if (r.stop === 'offer' && r.offer) { const m = sel.inbox().find((x) => x.offerId === r.offer.id || x.refs?.offerId === r.offer.id); toast('Transfer teklifine yanıt bekleniyor', { tone: 'warn' }); return go(m ? `#/gelen/${m.id}` : '#/transfer/teklifler'); }
+    if (r.mail) return go(`#/gelen/${r.mail.id}`);
     toast(`${fmt.long(sel.date())}`);
   } finally { state.devamBusy = false; }
 }
@@ -126,7 +134,7 @@ function onboardingSheet() {
       h('a', { href, onclick: () => sh.close() }, h('b', null, t), h('small', null, d))))),
     h('div', { class: 'k-sh__f' },
       h('button', { type: 'button', class: 'k-btn k-btn--ghost', onclick: () => { act.skipOnboarding(); sh.close(); toast('Yardımcın kalan adımları üstlendi'); devam(); } }, h('span', null, 'Yardımcıma bırak')),
-      h('button', { type: 'button', class: 'k-btn k-btn--pri', onclick: () => { sh.close(); act.cont({ ignoreOnboarding: true }); afterForcedContinue(); } }, h('span', null, 'Yine de devam et'))));
+      h('button', { type: 'button', class: 'k-btn k-btn--pri', onclick: async () => { sh.close(); state.devamBusy = true; try { await busy('Günler ilerliyor', () => act.cont({ ignoreOnboarding: true, maxDays: 21 })); } finally { state.devamBusy = false; } afterForcedContinue(); } }, h('span', null, 'Yine de devam et'))));
 }
 function afterForcedContinue() { const ne = sel.nextEvent(); if (ne.kind === 'match' && ne.fixture.date === sel.date()) go(`#/mac/${ne.fixture.id}`); else rerender(); }
 

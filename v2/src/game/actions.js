@@ -123,15 +123,15 @@ defineAction('mail.done', { run: (g, p) => { const m = g.W.inbox.find(x => x.id 
 
 /**
  * The user's match: the UI either plays it live (T3/T2 engine) and then calls 'match.finish' with the engine result,
- * or asks for 'match.quick' (fast sim). Both apply the result through game.applyResult.
+ * or asks for 'match.quick' (fast model; engine:true for a headless engine run). Both go through game.commitUserMatch.
  */
 defineAction('match.finish', {
   validate: (g, p) => { const f = g.W.fixtures[p.fixtureId]; if (!f) return 'Maç bulunamadı.'; if (f.result) return 'Bu maç zaten oynandı.'; if (!p.result || p.result.hg == null) return 'Sonuç eksik.'; return null; },
-  run: (g, p) => g.applyResult(p.fixtureId, { ...p.result, src: p.result.src || 'engine' })
+  run: (g, p) => g.finishMatch(p.fixtureId, p.result)
 });
 defineAction('match.quick', {
   validate: (g, p) => { const f = g.W.fixtures[p.fixtureId]; if (!f) return 'Maç bulunamadı.'; if (f.result) return 'Bu maç zaten oynandı.'; return null; },
-  run: (g, p) => g.playFixture(p.fixtureId)
+  run: (g, p) => g.quickMatch(p.fixtureId, { engine: !!p.engine })
 });
 
 /** Store the user club's tactic object (format owned by T2 match/tactics.js; T2 may re-register with validation). */

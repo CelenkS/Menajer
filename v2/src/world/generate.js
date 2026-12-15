@@ -258,7 +258,7 @@ function virtualClubName(ctx, code, cityW, usedNames, tier) {
     const districts = st.districts && st.districts[c.n];
     if (c.used > 0 && districts && districts.length && rng.chance(0.75)) name = fillPattern(rng.pick(st.bigCity), { d: rng.pick(districts), c: c.n }, st, ctx, code);
     else name = fillPattern(rng.pick(st.club), { c: c.n }, st, ctx, code);
-    if (usedNames.has(name)) continue;
+    if (usedNames.has(name) || ctx.realClubs[name]) continue; // never reuse a real club name in virtual mode
     usedNames.add(name); c.used++;
     return { name, city: c.n };
   }
@@ -287,7 +287,8 @@ function finishClubs(ctx) {
       const sq = club.squad.map(id => W.players[id]);
       const maxSenior = 34;
       if (sq.length > maxSenior) {
-        const young = sq.filter(p => ageAt(p.born) <= 19).sort((a, b) => a.ca - b.ca);
+        const young = sq.filter(p => ageAt(p.born) <= 19).sort((a, b) => a.ca - b.ca)
+          .concat(sq.filter(p => ageAt(p.born) > 19 && ageAt(p.born) <= 21).sort((a, b) => a.ca - b.ca)); // then U21 reserves
         for (const p of young) { if (club.squad.length <= maxSenior - 2) break; club.squad.splice(club.squad.indexOf(p.id), 1); club.youthSquad.push(p.id); p.youth = true; if (p.con) p.con.role = 'youth'; }
       }
       const value = club.squad.reduce((s, id) => s + W.players[id].value, 0);
@@ -314,6 +315,13 @@ function finishClubs(ctx) {
         const nat = rng.chance(0.9) ? def.country : foreignNat(ctx, def.country);
         const p = genPlayer(W, rng, { pos, age, ca, nat, clubId: club.id, pool: ctx.poolOf(nat), league: lg, youth: true, talentBias: (club.rep - 50) / 150, untilYear: 2027 + rng.int(0, 2) });
         club.youthSquad.push(p.id);
+      }
+      // every club needs at least two senior goalkeepers
+      for (let gks = club.squad.filter(id => W.players[id].pos[0] === 'GK').length; gks < 2; gks++) {
+        const cas = club.squad.map(id => W.players[id].ca).sort((a, b) => b - a);
+        const ca = clamp(Math.round((cas[Math.min(10, cas.length - 1)] || 90) - 6 + rng.normal(0, 6)), 40, 190);
+        const p = genPlayer(W, rng, { pos: 'GK', age: rng.int(20, 33), ca, nat: def.country, clubId: club.id, pool: ctx.poolOf(def.country), league: lg, untilYear: 2027 + rng.int(0, 2) });
+        club.squad.push(p.id);
       }
       // people: real-mode manager from the data pack when present
       let managerName = null;

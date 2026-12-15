@@ -72,7 +72,8 @@ export function mountMatch(root, o) {
   // ---------- state ----------
   const st = { speed: +(o.speed || LS('match_speed', 1)) || 1, mode: o.mode || LS('match_hl', 'full'), paused: o.autoplay === false, view: LS('match_view', 'tv'), zoom: +LS('match_zoom', 1), tab: 'feed', subQ: [], ended: false, ht: false, destroyed: false, lastStatT: 0, feedN: 0, pickOut: null };
   if (!MODES[st.mode]) st.mode = 'full'; if (!SPEEDS.includes(st.speed)) st.speed = 1;
-  const names = new Map(); const nameOf = (id) => { if (names.has(id)) return names.get(id); const p = S.players.find((q) => q.id === id) || teams.flatMap((t) => t.bench || []).find((q) => q.id === id); const n = p ? p.short || p.name : ''; if (p) names.set(id, n); return n; };
+  const names = new Map(); const allRaw = () => (match.teams || []).flatMap((T) => [...(T.xi || []), ...(T.bench || [])]);
+  const nameOf = (id) => { if (names.has(id)) return names.get(id); const p = S.players.find((q) => q.id === id) || teams.flatMap((t) => t.bench || []).find((q) => q.id === id) || allRaw().find((q) => q.id === id); const n = p ? p.short || p.name : ''; if (p) names.set(id, n); return n; };
   const infoMap = new Map();
   const info = (id) => { let i = infoMap.get(id); if (!i) { const p = S.players.find((q) => q.id === id) || teams.flatMap((t) => t.bench || []).find((q) => q.id === id); if (!p) return null; i = { side: p.side, gk: !!p.gk, num: p.num, short: p.short, look: lookFor(p) }; infoMap.set(id, i); } return i; };
   const feed = []; // {min, txt, kind, side}
@@ -247,7 +248,7 @@ export function mountMatch(root, o) {
   const resize = () => pitch.resize();
   addEventListener('resize', resize);
   function frame(now) {
-    if (st.destroyed) return; raf = requestAnimationFrame(frame);
+    if (st.destroyed) return; if (!o.manualClock) raf = requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     // presentation card while sprites and the crowd stream in (never start play with placeholder players)
     if (!assetsOk) { const cr = pitch.crowd(); assetsOk = spritesOk && (!cr || cr.done || now - t0Mount > 6000); if (!assetsOk) { hud.intro(true); if (spritesOk && s0) pitch.render({ s: s0, t: D.viewTime(), track: D.track, info, jumped: true, emphasis: null, replay: false }, dt); return; } }
@@ -255,7 +256,7 @@ export function mountMatch(root, o) {
     if (st.reel) { const r = reelStep(dt); if (r && r.s) { pitch.setView('tv'); pitch.setZoom(1); pitch.render({ s: r.s, t: r.t, track: D.track, info, jumped: r.jumped, replay: true }, dt); } return; }
     const s = D.update(introT > 0 ? 0 : dt);
     const ov = D.cameraOverride(); if (ov) { if (pitch.view !== ov.cam) pitch.setView(ov.cam); pitch.setZoom(ov.zoom); } else if (pitch.view !== st.view || pitch.zoom !== st.zoom) { pitch.setView(st.view); pitch.setZoom(st.zoom); }
-    if (s) pitch.render({ s, t: D.viewTime(), track: D.track, info, jumped: D.jumped, emphasis: D.emphasis, replay: !!D.replay, fade: D.fade, zoomBoost: D.emphasis && !D.replay ? 0.8 : 0 }, dt);
+    if (s) pitch.render({ s, t: D.viewTime(), track: D.track, info, jumped: D.jumped, emphasis: D.emphasis, replay: !!D.replay, fade: D.fade, zoomBoost: D.replay ? 0 : D.emphasis ? 0.8 : D.track.shotAt(D.viewTime()) ? 0.5 : 0 }, dt);
     const f = s && s.frame;
     if (f) { hud.score(f.score || S.score); hud.clock(f.clock != null ? f.clock : S.clock, f.ml || String(f.min), S.added); }
     hud.skipping(D.skipping && !D.replay);
@@ -307,8 +308,11 @@ export function mountMatch(root, o) {
   }
 
   renderControls(); renderTabs(); renderPane(); SFX.setQuiet(st.speed >= 4);
-  raf = requestAnimationFrame(frame);
-  const ctl$ = { match, director: D, pitch, hud, destroy, setPaused, setSpeed, setMode, setView, setZoom, setTab, state: st, sound: SFX, music: MUS };
+  if (!o.manualClock) raf = requestAnimationFrame(frame);
+  let manT = performance.now();
+  const ctl$ = {
+    /** manual clock (frame-exact video capture): advance one frame of dt seconds */
+    advance(dtS) { manT += dtS * 1000; frame(manT); return { ready: assetsOk, skipping: !!D.skipping && !D.replay, replay: !!D.replay, ph: D.ph }; }, match, director: D, pitch, hud, destroy, setPaused, setSpeed, setMode, setView, setZoom, setTab, state: st, sound: SFX, music: MUS };
   return ctl$;
 }
 

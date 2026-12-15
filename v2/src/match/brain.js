@@ -402,7 +402,7 @@ export function decide(m, p, o = {}) {
     opts.push({ k: 'pass', v: 0, to: null, x: tx, y: ty, lofted: true, kind: 'long', ps: 0.5, gk: true, noOff: true });
   }
   // choose: softmax; better decision-makers pick the best more often
-  const tau = TAU * (1.5 - p.e.dec) * (press < 2 ? 1.25 : 1);
+  const tau = TAU * (1.5 - p.e.dec) * (1 + 0.25 * clamp((3.6 - press) / 2.4, 0, 1));
   let mx = -1e9; for (const op of opts) { op.v += r.gauss() * 0.0025 * (1.3 - p.e.dec); if (op.v > mx) mx = op.v; }
   const w = opts.map((op) => Math.exp((op.v - mx) / tau));
   const ch = opts[r.wpick(w)];
@@ -434,7 +434,7 @@ function passProb(m, p, q, tx, ty, d, lofted, thr, press, throwIn) {
   let mk = 0; for (const o of m.teams[1 - p.side].xi) { if (!o.off && hyp(o.x - tx, o.y - ty) < 2.2) mk++; }
   keep *= Math.pow(0.82, mk);
   const skill = lofted ? 0.5 * p.e.pas + 0.25 * p.e.tec + 0.25 * p.e.vis : 0.62 * p.e.pas + 0.25 * p.e.tec + 0.13 * p.e.cmp;
-  const sd = (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * (press < 1.5 ? 1.55 : press < 3 ? 1.25 : 1) * p.T.P.passErr;
+  const sd = (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * (1 + 0.5 * clamp((3.6 - press) / 2.4, 0, 1)) * p.T.P.passErr;
   const acc = 1 - Math.exp(-(2.6 * 2.6) / (2 * sd * sd + 1e-6));
   const ctrl = clamp(0.985 - (lofted ? 0.06 : 0) * (1.2 - q.e.fir), 0.6, 0.99);
   let ps = keep * (0.35 + 0.65 * acc) * ctrl;

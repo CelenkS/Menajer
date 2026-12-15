@@ -116,6 +116,8 @@ export function findTarget(W, clubId, need, idx, ctx, opts = {}) {
     const seller = p.clubId != null ? W.clubs[p.clubId] : null;
     if (seller && seller.rep > club.rep + 20 && !(p.listed && p.listed.transfer)) { if (D) D['bigSeller'] = (D['bigSeller'] || 0) + 1; continue; } // big clubs don't sell to small ones unless listed
     if (p.lastMove && p.lastMove.from === clubId && daysBetween(p.lastMove.date, W.date) < 365) continue; // never buy back a player just sold
+    // cheap pre-filter on the cached market value before the costly price/interest/wage evaluation
+    if (!free && (p.value || 0) * 0.8 > budget) { if (D) D['budget'] = (D['budget'] || 0) + 1; continue; }
     const listed = p.listed && p.listed.transfer;
     // depth/succession needs: no poaching of regular starters from clubs of similar or bigger size
     if (seller && need.kind !== 'quality' && !listed && seller.rep >= club.rep - 5 && rankAtSlot(W, seller.id, p) <= 1) { if (D) D['starter'] = (D['starter'] || 0) + 1; continue; }
@@ -264,13 +266,20 @@ export function weeklyFreeAgents(W, ctx, shard = -1) {
     const need = pl.needs[0] || { slot: 'MC', minCa: pl.lvl - 15, pr: 3 };
     if (!idx) { idx = {}; for (const s in all) idx[s] = all[s].filter((p) => p.clubId == null && !p.retired && W.players[p.id] === p); }
     const short = pl.size < pl.rules.squadMin;
-    const club = W.clubs[cid]; const maxAge = club.rep >= 50 ? 31 : 34;
+    const club = W.clubs[cid]; const maxAge = short ? (club.rep >= 70 ? 32 : 35) : club.rep >= 50 ? 31 : 34;
     const lo = pl.lvl - (short ? 35 : 20);
-    const arr = (idx[need.slot] || []).filter((p) => p.clubId == null && W.players[p.id] === p && caOf(p) >= lo && caOf(p) <= pl.lvl + 8 && ageOf(W, p) <= maxAge);
+    const ok = (p) => p.clubId == null && W.players[p.id] === p && caOf(p) >= lo && caOf(p) <= pl.lvl + 8 && ageOf(W, p) <= maxAge;
+    const want = short ? Math.min(3, pl.rules.squadMin - pl.size) : 1;
     let signed = 0;
-    for (const p of arr.slice(-8).reverse()) {
-      const r = aiDeal(W, ctx, { pid: p.id, to: +cid, kind: 'free', fee: 0 });
-      if (r.ok && ++signed >= (pl.size < 18 ? 2 : 1)) break;
+    // try the needed slots in priority order, then (if still short) any slot
+    const slots = [...new Set(pl.needs.map((n) => n.slot).concat(short ? Object.keys(idx) : [need.slot]))];
+    for (const slot of slots) {
+      const arr = (idx[slot] || []).filter(ok);
+      for (const p of arr.slice(-6).reverse()) {
+        const r = aiDeal(W, ctx, { pid: p.id, to: +cid, kind: 'free', fee: 0 });
+        if (r.ok) { signed++; break; }
+      }
+      if (signed >= want) break;
     }
   }
 }

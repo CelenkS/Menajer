@@ -108,41 +108,115 @@ export function pot(pv) {
 /** Neutral position chip; GK outlined. @param {string} p */
 export const posChip = (p, o = {}) => h('span', { class: ['k-pos', p === 'GK' && 'k-pos--gk', o.dim && 'k-pos--dim'], 'data-tip': POS[p] ? POS[p][1] : p }, POS[p] ? POS[p][0] : p);
 
-/** Procedural club crest (original shapes only: no real crest look-alikes). */
+// ---- crest + portrait: ported from the visual director's reference kit (studio mockups kit.js) ----
+function hash(x) { let v = 2166136261; for (const c of String(x)) { v ^= c.charCodeAt(0); v = Math.imul(v, 16777619); } return v >>> 0; }
+function rng(seed) { let a = hash(seed); return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const pick = (r, a) => a[Math.floor(r() * a.length)];
+/** relative luminance of a hex colour */
+export function lum(hex) { const c = String(hex).replace('#', '').match(/../g).map((x) => { const v = parseInt(x, 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+/** WCAG contrast ratio of two hex colours. */
+export function contrast(a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+/** Lighten (f>0) or darken (f<0) a hex colour. */
+export function shade(hx, f) { const c = String(hx).replace('#', '').match(/../g).map((x) => parseInt(x, 16)); return `#${c.map((v) => Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f).toString(16).padStart(2, '0')).join('')}`; }
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+/** Parse an SVG string into an element. */
+function svgEl(str) { const t = document.createElement('template'); t.innerHTML = str; return /** @type {SVGElement} */ (t.content.firstElementChild); }
+
+const SIL = {
+  kalkan: 'M6 4h88v42c0 26-20 42-44 52C26 88 6 72 6 46Z', fransiz: 'M6 4h88v54c0 18-14 30-44 40C20 88 6 76 6 58Z', yuvarlak: 'M50 2a48 48 0 1 0 .01 0Z',
+  rozet: 'M50 2 92 16v36c0 24-18 38-42 48C26 90 8 76 8 52V16Z', kesik: 'M22 4h56l16 16v52L50 98 6 72V20Z', oval: 'M50 2c26 0 44 20 44 48S76 98 50 98 6 78 6 50 24 2 50 2Z',
+};
+/** Procedural club crest: 6 silhouettes x 9 divisions x 6 charges, deterministic from the club name. Original shapes only. */
 export function crest(club, size = 28) {
   if (!club) return h('span', { class: 'k-crest', style: { width: `${size}px`, height: `${size}px` } });
-  const [c1, c2] = club.colors || ['#888', '#fff'];
-  const sh = club.crest?.shape ?? 0, st = club.crest?.stripe ?? 0;
-  const id = `cr${club.id}`;
-  const shape = sh === 0 ? 'M16 2a14 14 0 1 1 0 28 14 14 0 0 1 0-28z' : sh === 1 ? 'M5 3h22v13c0 7-5 11-11 13C10 27 5 23 5 16z' : sh === 2 ? 'M16 1.5 30.5 16 16 30.5 1.5 16z' : 'M9 2.5h14L30 16l-7 13.5H9L2 16z';
-  const stripes = st === 0 ? s('rect', { x: 0, y: 18, width: 32, height: 6, fill: c2 }) : st === 1 ? s('path', { d: 'M13 0h6v32h-6z', fill: c2 }) : st === 2 ? s('path', { d: 'M0 32 32 0v10L10 32z', fill: c2 }) : s('path', { d: 'M0 0h11v32H0zM21 0h11v32H21z', fill: c2, opacity: '.9' });
-  const abbr = (club.abbr || club.short || '?').slice(0, 3);
-  return s('svg', { class: 'k-crest', width: size, height: size, viewBox: '0 0 32 32', role: 'img', 'aria-label': club.name },
-    s('defs', null, s('clipPath', { id }, s('path', { d: shape }))),
-    s('g', { 'clip-path': `url(#${id})` }, s('rect', { width: 32, height: 32, fill: c1 }), stripes),
-    s('path', { d: shape, fill: 'none', stroke: 'rgba(0,0,0,.28)', 'stroke-width': 1.2 }),
-    size >= 96 ? s('text', { x: 16, y: 13.5, 'text-anchor': 'middle', 'font-size': 7.2, 'font-weight': 800, fill: lum(c1) > 0.55 ? '#0C191B' : '#FFFFFF', 'font-family': 'Archivo', style: 'font-stretch:112%' }, abbr) : null);
+  const name = club.name || '?';
+  const r = rng(`${name}crest`);
+  const sil = club.sil || pick(r, Object.keys(SIL));
+  const div = club.div || pick(r, ['duz', 'dikey', 'capraz', 'cizgi', 'kusak', 'sevron', 'dortlu', 'bant', 'cerceve']);
+  const [c1, c2] = club.colors || ['#566664', '#E9F0EE'];
+  const c3 = club.colors?.[2] || (lum(c1) > 0.4 ? '#0E1416' : '#F2F5F3');
+  const id = `c${hash(name) % 1e6}`;
+  const R = (x, y, w, hh, fl) => `<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="${fl}"/>`;
+  const base = R(0, 0, 100, 100, c1);
+  const F = {
+    duz: base, dikey: base + R(50, 0, 50, 100, c2), capraz: `${base}<path d="M0 0H100L0 100Z" fill="${c2}"/>`,
+    cizgi: base + [14, 42, 70].map((x) => R(x, 0, 14, 100, c2)).join(''), kusak: base + [22, 50, 78].map((y) => R(0, y, 100, 12, c2)).join(''),
+    sevron: `${base}<path d="M0 40 50 70 100 40V58L50 88 0 58Z" fill="${c2}"/>`, dortlu: base + R(50, 0, 50, 50, c2) + R(0, 50, 50, 50, c2),
+    bant: `${base}<path d="M-10 18 18 -10 110 82 82 110Z" fill="${c2}"/>`, cerceve: `${R(0, 0, 100, 100, c2)}<path d="${SIL[sil]}" fill="${c1}" transform="translate(50 50) scale(.78) translate(-50 -50)"/>`,
+  }[div];
+  const ch = club.charge || pick(r, ['mono', 'mono', 'emblem', 'top', 'yil', 'yildizsiz']);
+  const ab = esc((club.abbr || name.split(/\s+/).map((w) => w[0]).join('')).slice(0, 3).toLocaleUpperCase('tr'));
+  const plate = contrast(c1, '#ffffff') > contrast(c1, '#0E1416') ? '#ffffff' : '#0E1416';
+  const fs = ab.length > 2 ? 24 : 30;
+  const T = (x, y, sz, fill, w = 850) => `<text x="${x}" y="${y}" text-anchor="middle" font-family="Archivo" font-weight="${w}" font-stretch="118%" font-size="${sz}" fill="${fill}">`;
+  const mono = (y = 58, bg = true) => (bg ? `<circle cx="50" cy="${y - 9}" r="23" fill="${c3}" stroke="${c1}" stroke-width="3"/>` : '') + `${T(50, y, fs, bg ? (contrast(c3, c1) > 2.4 ? c1 : plate) : plate)}${ab}</text>`;
+  let c = '';
+  if (ch === 'mono') c = mono();
+  else if (ch === 'yil') c = `${mono(52)}${R(20, 70, 60, 12, c3)}${T(50, 79.5, 9.5, c1, 700)}${club.founded || 1923}</text>`;
+  else if (ch === 'emblem') {
+    const e = pick(r, ['ball', 'wave', 'tower', 'anchor', 'sun']);
+    const E = {
+      ball: `<circle cx="50" cy="48" r="18" fill="${c3}"/><path d="m50 38 8 6-3 9h-10l-3-9Z" fill="${c1}"/>`,
+      wave: `<path d="M24 50c8-8 13-8 21 0s13 8 21 0 9-6 10-6v10c-1 0-4 2-10 6-8 8-13 8-21 0s-13-8-21 0Z" fill="${c3}"/>`,
+      tower: `<path d="M38 66V40h-4v-8h8v4h5v-4h6v4h5v-4h8v8h-4v26Z" fill="${c3}"/>`,
+      anchor: `<path d="M50 28v40M40 36h20M30 54c2 10 10 14 20 14s18-4 20-14" fill="none" stroke="${c3}" stroke-width="6" stroke-linecap="round"/><circle cx="50" cy="28" r="5" fill="none" stroke="${c3}" stroke-width="4"/>`,
+      sun: `<circle cx="50" cy="48" r="11" fill="${c3}"/>${Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4; return `<path d="M${50 + Math.cos(a) * 15} ${48 + Math.sin(a) * 15}L${50 + Math.cos(a) * 22} ${48 + Math.sin(a) * 22}" stroke="${c3}" stroke-width="4.5" stroke-linecap="round"/>`; }).join('')}`,
+    };
+    c = `${E[e]}${T(50, 88, 11, c3, 800)}${ab}</text>`;
+  } else if (ch === 'top') c = `${R(6, 4, 88, 22, c3)}${T(50, 20.5, 15, c1)}${ab}</text><circle cx="50" cy="58" r="13" fill="none" stroke="${c3}" stroke-width="4"/>`;
+  else c = mono(60, false);
+  return svgEl(`<svg class="k-crest" viewBox="-4 -4 108 108" width="${size}" height="${size}" role="img" aria-label="${esc(name)} arması"><defs><clipPath id="${id}"><path d="${SIL[sil]}"/></clipPath></defs>
+<path d="${SIL[sil]}" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="8"/><g clip-path="url(#${id})">${F}${c}</g><path d="${SIL[sil]}" fill="none" stroke="${c3}" stroke-opacity=".9" stroke-width="3"/></svg>`);
 }
-/** relative luminance of a hex colour */
-export function lum(hex) { const n = parseInt(hex.slice(1), 16); const c = [n >> 16 & 255, n >> 8 & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
 
-const SKIN = ['#F2D0B4', '#E0B08A', '#C68E62', '#9C6A44', '#6E4A30'];
-const HAIR = ['#2A1E16', '#4A3220', '#7A5232', '#B48A55', '#1A1A1A', '#8C8C8C'];
-/** Procedural portrait: shirt in club colours, head, hair. Cosmetic hashing only. */
+/** Skin tones and hair colours offered in the new-career wizard (index = stored value). */
+export const SKIN = ['#F3D2B8', '#E8BE9C', '#D9A47F', '#C68C63', '#A8704A', '#8A5636', '#6B4029', '#4E2E1E'];
+export const HAIRC = ['#1B1512', '#2E211A', '#4A3324', '#6E4A2F', '#9A6B3F', '#C9A46A', '#5A5552', '#B8B2AA'];
+export const HAIRS = ['short', 'side', 'fade', 'curly', 'buzz', 'afro', 'long', 'bald'];
+export const BEARDS = ['none', 'stub', 'full', 'mous'];
+/**
+ * Procedural bust portrait (no facial likeness of anyone). Cosmetic hashing only.
+ * @param {number|string} seed
+ * @param {{colors?:string[]}|null} club shirt colours
+ * @param {number} [size]
+ * @param {{skin?:number, hairc?:number, hair?:string|number, style?:number, beard?:string|boolean, age?:number, cls?:string}} [o]
+ */
 export function face(seed, club, size = 40, o = {}) {
-  let x = typeof seed === 'number' ? seed : 7; const r = () => { x = (x * 1103515245 + 12345) & 0x7fffffff; return x / 0x7fffffff; };
-  const skin = o.skin != null ? SKIN[o.skin] : SKIN[Math.floor(r() * SKIN.length)], hair = o.hair != null ? HAIR[o.hair] : HAIR[Math.floor(r() * HAIR.length)];
-  const style = o.style ?? Math.floor(r() * 4);
-  const [c1, c2] = club?.colors || ['#3A4A4E', '#E9F0EE'];
-  const hairP = style === 0 ? 'M10 15c0-6 3-9 8-9s8 3 8 9c-1-3-3-4-8-4s-7 1-8 4z' : style === 1 ? 'M9.5 16c-.5-7 3-10.5 8.5-10.5S27 9 26.5 16c-.8-2.5-2-3.8-3-4.3-2 1.3-7 1.3-10 0-1 .5-2.2 1.8-4 4.3z' : style === 2 ? 'M11 12.5c1-4.5 4-6.5 7-6.5s6 2 7 6.5c-2-1.5-4.5-2-7-2s-5 .5-7 2z' : 'M10 17c-1-8 3-11.5 8-11.5s9 3.5 8 11.5l-1.5-4c-3-2.5-10-2.5-13 0z';
-  return s('svg', { class: ['k-face', o.cls], width: size, height: size, viewBox: '0 0 36 36', 'aria-hidden': 'true' },
-    s('rect', { width: 36, height: 36, fill: 'var(--s3)' }),
-    s('path', { d: 'M3 36c1-7 6-10 15-10s14 3 15 10z', fill: c1 }),
-    s('path', { d: 'M14 26.5 18 31l4-4.5', fill: 'none', stroke: c2, 'stroke-width': 1.6 }),
-    s('rect', { x: 15.2, y: 21, width: 5.6, height: 6, rx: 2, fill: skin }),
-    s('ellipse', { cx: 18, cy: 15.5, rx: 7.2, ry: 8.4, fill: skin }),
-    s('path', { d: hairP, fill: hair }),
-    o.beard ? s('path', { d: 'M11.5 17c.5 5 3 7.5 6.5 7.5s6-2.5 6.5-7.5c-1 2.5-3 3.5-6.5 3.5S12.5 19.5 11.5 17z', fill: hair, opacity: '.85' }) : null);
+  const r = rng(`p${seed}`);
+  const skin = o.skin != null ? SKIN[o.skin] || SKIN[2] : pick(r, SKIN); const dark = shade(skin, -0.16);
+  const hcI = o.hairc ?? (typeof o.hair === 'number' && o.style == null ? o.hair : null);
+  const hc = hcI != null ? HAIRC[hcI] || HAIRC[1] : (o.age > 33 && r() < 0.5 ? pick(r, HAIRC.slice(6)) : pick(r, HAIRC.slice(0, 6)));
+  let hair = typeof o.hair === 'string' ? o.hair : o.style != null ? HAIRS[o.style] : pick(r, ['buzz', 'short', 'side', 'curly', 'afro', 'bald', 'long', 'fade']);
+  if (!HAIRS.includes(hair)) hair = 'short';
+  const beard = typeof o.beard === 'string' ? o.beard : o.beard != null ? (o.beard ? 'stub' : 'none') : pick(r, ['none', 'none', 'stub', 'full', 'mous']);
+  const [k1, k2] = club?.colors || ['#34474C', '#D5DFDC'];
+  const W = [20, 21.5, 23][Math.floor(r() * 3)];
+  let hp = '';
+  const top = `M${50 - W - 1} 40C${50 - W - 1} 20 ${50 + W + 1} 20 ${50 + W + 1} 40`;
+  if (hair === 'buzz') hp = `<path d="${top}V36C${50 + W} 26 ${50 - W} 26 ${50 - W - 1} 36Z" fill="${hc}" opacity=".7"/>`;
+  if (hair === 'short') hp = `<path d="M${50 - W - 1} 42C${48 - W} 16 ${52 + W} 16 ${51 + W} 42C${50 + W - 2} 31 ${50 - W + 6} 29 ${50 - W - 1} 42Z" fill="${hc}"/>`;
+  if (hair === 'side') hp = `<path d="M${50 - W - 1} 44C${46 - W} 14 ${56 + W} 14 ${51 + W} 40C44 34 40 29 36 28S${50 - W + 2} 32 ${50 - W - 1} 44Z" fill="${hc}"/>`;
+  if (hair === 'curly') hp = Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (1 + i / 8); return `<circle cx="${50 + Math.cos(a) * (W - 2)}" cy="${36 + Math.sin(a) * 15}" r="7.5" fill="${hc}"/>`; }).join('');
+  if (hair === 'afro') hp = `<ellipse cx="50" cy="31" rx="${W + 9}" ry="20" fill="${hc}"/>`;
+  if (hair === 'long') hp = `<path d="M${50 - W - 3} 60C${44 - W} 14 ${56 + W} 14 ${53 + W} 60L${49 + W} 58C${50 + W} 36 ${50 - W} 32 ${51 - W} 58Z" fill="${hc}"/>`;
+  if (hair === 'fade') hp = `<path d="M${50 - W + 2} 36C${50 - W + 2} 16 ${50 + W - 2} 16 ${50 + W - 2} 36C${50 + W - 6} 28 ${50 - W + 6} 28 ${50 - W + 2} 36Z" fill="${hc}"/><path d="${top}" fill="none" stroke="${hc}" stroke-width="2" opacity=".35"/>`;
+  const behind = hair === 'afro' || hair === 'long' ? hp : ''; const front = behind ? '' : hp;
+  let b = '';
+  if (beard === 'stub') b = `<path d="M${50 - W + 3} 50C${50 - W + 5} 66 ${50 + W - 5} 66 ${50 + W - 3} 50C${50 + W - 6} 62 ${50 - W + 6} 62 ${50 - W + 3} 50Z" fill="${hc}" opacity=".35"/>`;
+  if (beard === 'full') b = `<path d="M${50 - W + 1} 46C${50 - W + 2} 70 ${50 + W - 2} 70 ${50 + W - 1} 46C${50 + W - 4} 58 ${50 - W + 4} 58 ${50 - W + 1} 46Z" fill="${hc}"/>`;
+  if (beard === 'mous') b = `<path d="M43 55.5c3-2 11-2 14 0" stroke="${hc}" stroke-width="3" stroke-linecap="round" fill="none"/>`;
+  const id = `p${hash(`${seed}|${skin}|${hc}|${hair}|${beard}|${k1}`) % 1e7}`;
+  return svgEl(`<svg class="k-face${o.cls ? ` ${o.cls}` : ''}" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true"><defs><clipPath id="${id}"><rect width="100" height="100"/></clipPath>
+<radialGradient id="${id}g" cx=".3" cy=".2" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".10"/><stop offset="1" stop-color="#000" stop-opacity=".10"/></radialGradient></defs>
+<g clip-path="url(#${id})"><rect width="100" height="100" fill="var(--s3)"/><rect width="100" height="100" fill="url(#${id}g)"/>${behind}
+<path d="M8 104C10 82 26 74 50 74s40 8 42 30Z" fill="${k1}"/><path d="M38 75 50 90 62 75" fill="none" stroke="${k2}" stroke-width="4.5" stroke-linejoin="round"/>
+<path d="M43 62h14v14c-3 3-11 3-14 0Z" fill="${dark}"/><ellipse cx="${50 - W}" cy="46" rx="3.5" ry="5.5" fill="${dark}"/><ellipse cx="${50 + W}" cy="46" rx="3.5" ry="5.5" fill="${skin}"/>
+<path d="M${50 - W} 40C${50 - W} 22 ${50 + W} 22 ${50 + W} 40V48C${50 + W} 62 58 68 50 68S${50 - W} 62 ${50 - W} 48Z" fill="${skin}"/>
+<path d="M50 22C${50 + W + 2} 22 ${50 + W} 40 ${50 + W} 48C${50 + W} 62 58 68 50 68C56 60 ${50 + W - 4} 52 ${50 + W - 4} 42 ${50 + W - 4} 30 56 23 50 22Z" fill="${dark}" opacity=".28"/>${b}
+<path d="M${41 - W / 8} 41.5h7M${52 + W / 8} 41.5h7" stroke="${shade(hc, -0.1)}" stroke-width="2.4" stroke-linecap="round" opacity=".85"/>
+<ellipse cx="${44.5 - W / 12}" cy="46.5" rx="1.9" ry="2.2" fill="#1A1412"/><ellipse cx="${55.5 + W / 12}" cy="46.5" rx="1.9" ry="2.2" fill="#1A1412"/>
+<path d="M50 46v6.5l-2.2 1" stroke="${shade(skin, -0.32)}" stroke-width="1.5" fill="none" stroke-linecap="round" opacity=".7"/>
+<path d="M45.5 58.2c2.8 1.3 6.2 1.3 9 0" stroke="${shade(skin, -0.4)}" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".75"/>${front}</g></svg>`);
 }
 
 /** Empty state: what is missing and what to do. */

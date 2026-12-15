@@ -21,14 +21,14 @@ const ANIMS = { run: { n: 8, dirs: ['r', 'dr', 'd', 'ur', 'u'] }, shot: { n: 4, 
 test('frameKey picks the contact frame of a one-shot from its phase', () => {
   // Arrange: shot has 4 frames, phase 0.55 is the contact point
   // Act
-  const k = frameKey(ANIMS, 'shot', 0.55, 1, 0);
+  const [key, mirror] = frameKey(ANIMS, 'shot', 0.55, 1, 0);
   // Assert
-  assert.match(k.key || k, /shot_r_2/);
+  assert.equal(key, 'shot_r_2'); assert.equal(mirror, false);
 });
 
 test('pickDir mirrors left-facing directions', () => {
-  const right = pickDir(1, 0, ANIMS.run.dirs); const left = pickDir(-1, 0, ANIMS.run.dirs);
-  assert.equal(right.dir, 'r'); assert.equal(left.dir, 'r'); assert.equal(left.flip, true); assert.equal(right.flip, false);
+  const right = pickDir(1, 0); const left = pickDir(-1, 0); const down = pickDir(0.1, 1);
+  assert.deepEqual(right, ['r', false]); assert.deepEqual(left, ['r', true]); assert.equal(down[0], 'd');
 });
 
 test('resolveKits changes the away kit when both teams wear red', () => {
@@ -40,13 +40,13 @@ test('tape interpolates positions between 10 Hz snapshots and accumulates the od
   // Arrange
   const tape = createTape(100);
   const st = (t, x) => ({ t, players: [{ id: 1, side: 0, x, y: 10, on: true }], ball: { x, y: 10, z: 0, owner: 1 } });
-  tape.push(st(0, 0)); tape.push(st(0.1, 1)); tape.push(st(0.2, 2));
+  for (let i = 0; i <= 5; i++) tape.push(st(i / 10, i));
   // Act
-  const s = tape.sample(0.15);
+  const s = tape.sample(0.25);
   // Assert
   const p = s.players.find((q) => q.id === 1);
-  assert.ok(Math.abs(p.x - 1.5) < 0.05, `x=${p.x}`);
-  assert.ok(p.odo > 1.4 && p.odo < 1.6);
+  assert.ok(Math.abs(p.x - 2.5) < 0.05, `x=${p.x}`);
+  assert.ok(p.odo > 2.4 && p.odo < 2.6, `odo=${p.odo}`);
 });
 
 test('anim clips align the contact frame with the engine event time', () => {
@@ -175,4 +175,23 @@ test('home crowd boos when losing late and is calm when winning', () => {
 test('music bars cycle through the four chords', () => {
   assert.deepEqual(barNotes('menu', 0), barNotes('menu', 4));
   assert.notDeepEqual(barNotes('menu', 0), barNotes('menu', 1));
+});
+
+test('a close-range save above the waist is not a smother at the feet', () => {
+  // Arrange: shot from 7 m aimed 2.1 m high (regression: was mapped to a smother)
+  const c = { t: 20, ball: { x: 2, y: 34, z: 0 }, flight: null, lastShot: { by: 9, dist: 7, header: false, xg: 0.4, z: 2.1 }, held: new Set(), chainStart: [0, 0], minute: 9, gkOf: () => null, posOf: () => ({ x: 1, y: 34, gk: true }) };
+  // Act
+  const [e] = normalizeEvent({ type: 'save', side: 1, by: 1, shooter: 9, held: true, k: 'catch', xg: 0.4 }, c);
+  // Assert
+  assert.equal(e.kind, 'catch');
+});
+
+test('the beaten keeper dives toward the corner the goal went in', () => {
+  // Arrange: scorer 4 (side 0), keeper 12 (side 1) standing at y 34, ball goes in low at y 31
+  const tr = createAnimTrack({ isGK: (p) => p === 12, pos: (p) => (p === 12 ? [104, 34] : [92, 30]), goalX: (s) => (s === 0 ? 105 : 0), teamOf: (p) => (p === 12 ? 1 : 0), mates: (s) => (s === 1 ? [12, 13] : [4, 5]) });
+  // Act
+  tr.add({ type: 'goal', side: 0, by: 4, t: 80, net: { y: 31, z: 0.4 } });
+  // Assert
+  const q = tr.query(12, 79.9);
+  assert.match(q.anim, /dive/);
 });

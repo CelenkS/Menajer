@@ -1,0 +1,451 @@
+/**
+ * UI port (T1 → T5): the game's selectors and actions in the shape the UI expects (studio/requests/t1.md;
+ * src/ui/mock/api.js is the executable spec). Screens read only through `sel`, change only through `act`.
+ *
+ * View conventions (match the mock so screens work unchanged):
+ *   fixture views: { ...fixture, result: [hg, ag] | null, res: MatchResult, events: { ev, stats, ratings, pom, lineups } }
+ *   player views:  knowledge-aware { id, p, name, age, ovr, ovrR, kn, at, pot, potR, club, value, wage, until, role, … }
+ *   table rows:    { clubId, club, pos, p, w, d, l, gf, ga, pts, form: ['G','B','M'], zone }
+ * Career systems (transfers, contracts, finance, training, scouting, morale, jobs) are T4's modules called through here.
+ * @module game/ui-port
+ */
+import '../text/script-tr.js';
+import { Game, newCareer as startCareer, loadCareer } from './game.js';
+import { openStore } from '../core/store.js';
+import { addDays, windowState, formatDate } from '../core/time.js';
+import { ageOn, clamp } from '../core/util.js';
+import { POS_LABEL } from '../world/schema.js';
+import { autoTactics } from './tactics.js';
+import { FORMATIONS, ROLES, roleRating, posFit } from '../match/roles.js';
+import { defaultTactics, normTactics } from '../match/tactics.js';
+import * as S from './selectors.js';
+import * as transfers from '../career/transfers.js';
+import * as contracts from '../career/contracts.js';
+import * as finance from '../career/finance.js';
+import * as scouting from '../career/scouting.js';
+import * as training from '../career/training.js';
+import * as morale from '../career/morale.js';
+import * as jobs from '../career/jobs.js';
+import { contComp } from '../season/continental.js';
+
+/** @type {Game|null} */ let G = null;
+let W = null;
+let store = null;
+let careerList = [];
+const listeners = new Set();
+const emit = (topic, data) => { for (const f of listeners) { try { f(topic, data); } catch (e) { console.error(e); } } };
+/** Subscribe: fn(topic, data); topics 'world' | 'careers' | 'settings' | 'saved' | 'match' | 'day'. */
+export function on(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+export const meta = { kind: 'game', name: 'Futbol Menajer 26' };
+
+async function getStore() { if (!store) store = await openStore(); return store; }
+async function refreshCareers() { try { careerList = await (await getStore()).list(); } catch { careerList = []; } emit('careers'); return careerList; }
+refreshCareers();
+
+const DEF_SETTINGS = { theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly',
+  continueStops: { mail: 'important', scout: true, deadline: true }, matchHighlights: 'key', currency: 'EUR', pinned: ['#/kadro', '#/taktik', '#/transfer/arama'] };
+function settings() { try { return { ...DEF_SETTINGS, ...JSON.parse(globalThis.localStorage?.getItem('menajer2_settings') || '{}') }; } catch { return { ...DEF_SETTINGS }; } }
+
+const myId = () => W.me.clubId;
+const C = id => W.clubs[id];
+const P = id => W.players[id];
+const ctx = () => G.ctx;
+const touch = () => { G.dirty = true; emit('world'); };
+
+function bind(game) {
+  G = game; W = game.W;
+  game.bus.on('saved', () => { emit('saved'); refreshCareers(); });
+  game.bus.on('match', f => emit('match', f));
+  let lastSave = W.date;
+  game.bus.on('day', () => {
+    const st = settings().autosave;
+    const every = st === 'daily' ? 1 : st === 'monthly' ? 30 : st === 'off' ? Infinity : 7;
+    if (Math.abs(Date.parse(W.date) - Date.parse(lastSave)) / 864e5 >= every) { lastSave = W.date; game.save().catch(e => console.warn('Otomatik kayıt başarısız', e)); }
+  });
+}
+
+// ------------------------------------------------------------------------------------------ views
+const RES_EV = { g: 'goal', pen: 'goal', og: 'goal', yc: 'yellow', rc: 'red', inj: 'inj', sub: 'sub' };
+/** Fixture view (mock shape). */
+function fx(f) {
+  if (!f) return null;
+  const r = f.result;
+  const v = { ...f, res: r, result: r ? [r.hg, r.ag] : null };
+  if (r) {
+    const side = s => (s === 'h' ? 0 : 1);
+    const ev = (r.ev || []).map(e => ({ t: RES_EV[e.t] || e.t, min: e.m, side: side(e.side), by: e.p ?? null, as: e.a ?? null, how: e.t === 'pen' ? 'penaltı' : e.t === 'og' ? 'kendi kalesine' : 'ayak', og: e.t === 'og' || undefined }));
+    const st = r.stats || {};
+    const pair = k => [st.h?.[k] ?? 0, st.a?.[k] ?? 0];
+    const ratings = {}; for (const id in r.ratings || {}) ratings[id] = r.ratings[id] / 10;
+    v.events = {
+      ev, ratings, pom: r.motm ?? null, lineups: r.lineups ? { home: r.lineups.h, away: r.lineups.a } : null,
+      stats: { poss: pair('poss'), shots: pair('shots'), onT: pair('sot'), xg: pair('xg'), corners: pair('corners'), fouls: pair('fouls'), passes: pair('passes'), passPct: pair('passPct'), bigCh: pair('big') }
+    };
+    if (r.pens) v.pens = [r.pens.h, r.pens.a];
+  }
+  const comp = W.comps[f.compId];
+  v.compName = comp ? comp.name : '';
+  return v;
+}
+
+/** Knowledge-aware player view. */
+function pview(p) {
+  if (!p) return null;
+  const own = p.clubId != null && p.clubId === myId();
+  const kn = own ? 1 : scouting.knowledge(W, p.id);
+  const k = Math.round(kn * 100);
+  const ovr = scouting.ovrOf(p.ca);
+  let ovrR = null;
+  if (!own && k < 100) { const r = scouting.caRange(W, p.id, kn); if (r) ovrR = [scouting.ovrOf(r[0] ?? r.lo ?? p.ca), scouting.ovrOf(r[1] ?? r.hi ?? p.ca)]; }
+  const at = {};
+  for (const a in p.at) {
+    if (own || k >= 100) { at[a] = p.at[a]; continue; }
+    const r = scouting.attrRange(W, p.id, a, kn);
+    at[a] = r == null ? null : Array.isArray(r) ? (r[0] === r[1] ? r[0] : r) : r;
+  }
+  const potKnown = own || kn >= scouting.POT_KN;
+  let potR = null;
+  if (!potKnown && kn >= 0.4) { const r = scouting.paRange(W, p.id, kn); if (r) potR = [scouting.ovrOf(r[0] ?? p.pa), scouting.ovrOf(r[1] ?? p.pa)]; }
+  const club = p.clubId != null ? C(p.clubId) : null;
+  const st = p.stats[W.season];
+  const stats = st ? { apps: st.apps, g: st.g, a: st.a, min: st.min, avgR: st.rN ? +(st.rSum / st.rN / 10).toFixed(2) : 0, yc: st.yc, rc: st.rc, pom: st.motm, cs: st.cs } : { apps: 0, g: 0, a: 0, min: 0, avgR: 0, yc: 0, rc: 0, pom: 0 };
+  const listed = !!(p.ext?.career?.listed || p.listed);
+  return {
+    id: p.id, p, name: p.name, short: p.short, age: ageOn(p.born, W.date), nat: p.nat, pos: p.pos, posText: p.pos.map(x => POS_LABEL[x]).join(', '),
+    ovr: ovrR ? null : ovr, ovrR, kn: k, at, pot: potKnown ? scouting.ovrOf(p.pa) : null, potR, club, clubId: p.clubId,
+    value: p.value, wage: p.con ? p.con.wage : 0, until: p.con ? p.con.until : null, role: p.con ? p.con.role : null,
+    cond: Math.round(p.cond ?? 100), sharp: Math.round(p.sharp ?? 60), morale: Math.round(p.morale ?? 60), inj: p.inj && p.inj.until > W.date ? p.inj : null, ban: p.ban || 0,
+    stats, own, listed, wantsAway: !!(p.happy && (p.happy.wantAway || p.happy.wantsAway)), shortlisted: W.ui.shortlist.includes(p.id),
+    youth: !!p.youth, squadNo: p.squadNo, foot: p.foot, height: p.height, hid: own ? p.hid : null, release: p.con ? p.con.release : null,
+    personality: p.personality, traits: p.traits, face: p.face, honours: p.ext?.honours || []
+  };
+}
+
+function tableView(compId, stageIdx = null) {
+  const comp = W.comps[compId]; if (!comp) return [];
+  return S.table(W, compId, stageIdx).map(r => ({ ...r, club: C(r.clubId), form: (r.form || '').split('').filter(Boolean) }));
+}
+
+function tacticsView(clubId = myId()) {
+  const c = C(clubId);
+  if (!c.tactics || !c.tactics.slots) c.tactics = autoTactics(W, clubId);
+  const t = c.tactics, shape = FORMATIONS[t.formation] || [];
+  t.slots.forEach((s, i) => { if (shape[i]) { s.slot = shape[i].slot; s.g = shape[i].g; } });
+  return t;
+}
+
+// ------------------------------------------------------------------------------------------ selectors
+export const sel = {
+  careers: () => careerList,
+  active: () => !!W,
+  world: () => W,
+  game: () => G,
+  date: () => W.date,
+  season: () => W.season,
+  seasonLabel: () => S.seasonName(W),
+  mode: () => W.mode,
+  settings,
+  me() { const person = W.people[W.me.personId]; const club = W.me.clubId != null ? C(W.me.clubId) : null; return { person, club, comp: club ? W.comps[club.compId] : null, age: person ? ageOn(person.born, W.date) : null }; },
+  club: id => C(id),
+  clubs: () => Object.values(W.clubs),
+  comp: id => W.comps[id],
+  comps: () => Object.values(W.comps).filter(c => c.active),
+  compsOfClub: id => S.compsOfClub(W, id),
+  person: id => W.people[id],
+  player: id => pview(P(id)),
+  playerRaw: id => P(id),
+  squad: (clubId = myId()) => C(clubId).squad.map(id => pview(P(id))).filter(Boolean),
+  youth: (clubId = myId()) => C(clubId).youthSquad.map(id => pview(P(id))).filter(Boolean),
+  table: (compId, stageIdx = null) => tableView(compId, stageIdx),
+  fixtures({ clubId, compId, played, from, to, limit, season = W.season } = {}) {
+    let a = [];
+    for (const k in W.fixtures) {
+      const f = W.fixtures[k];
+      if (clubId != null && f.home !== clubId && f.away !== clubId) continue;
+      if (compId != null && f.compId !== compId) continue;
+      if (season != null && f.season !== season) continue;
+      if (played != null && !!f.result !== played) continue;
+      if (from && f.date < from) continue;
+      if (to && f.date > to) continue;
+      a.push(f);
+    }
+    a.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : x.id - y.id));
+    if (limit) a = played ? a.slice(-limit) : a.slice(0, limit);
+    return a.map(fx);
+  },
+  fixture: id => fx(W.fixtures[id]),
+  nextFixture: (clubId = myId()) => (clubId == null ? null : fx(S.nextFixture(W, clubId))),
+  form(clubId = myId(), n = 5) { return S.lastResults(W, clubId, n).map(f => ({ f: fx(f), r: S.outcome(f, clubId) })); },
+  /** What "Devam" will do next. */
+  nextEvent() {
+    if (W.me.clubId == null) return { kind: 'day', date: addDays(W.date, 1), label: 'Sonraki gün' };
+    const today = G.userFixtureToday();
+    if (today) return { kind: 'match', date: W.date, fixture: fx(today), label: 'Maç günü' };
+    const off = Object.values(W.transfers.offers).find(o => o.sellerUser && ['pending', 'countered'].includes(o.status));
+    if (off) return { kind: 'offer', date: W.date, offer: off, label: 'Bekleyen transfer teklifi' };
+    const f = S.nextFixture(W, myId());
+    if (f) { const opp = C(f.home === myId() ? f.away : f.home); return { kind: 'match', date: f.date, fixture: fx(f), label: `${opp.short} (${f.home === myId() ? 'İ' : 'D'})` }; }
+    return { kind: 'day', date: addDays(W.date, 1), label: 'Sonraki gün' };
+  },
+  calendar(from = W.date, days = 14) {
+    const out = [], me = myId();
+    const keys = S.keyDates(W, 400);
+    for (let i = 0; i < days; i++) {
+      const d = addDays(from, i), items = [];
+      if (me != null) for (const f of G.fixturesOn(d)) if (f.home === me || f.away === me) items.push({ kind: 'match', f: fx(f) });
+      for (const k of keys) if (k.date === d) items.push({ kind: k.kind, label: k.label });
+      let tr = null;
+      if (me != null) { try { tr = training.sessionsToday(W, me, d); } catch { tr = null; } }
+      out.push({ date: d, items, training: tr });
+    }
+    return out;
+  },
+  keyDates: (days = 60) => S.keyDates(W, days),
+  inbox: () => W.inbox.slice().reverse(),
+  unread: () => W.inbox.reduce((s, m) => s + (m.read ? 0 : 1), 0),
+  news: () => W.news.slice().reverse(),
+  fans: () => (W.me.clubId != null ? C(myId()).fans : null),
+  tactics: () => tacticsView(),
+  formations: () => Object.keys(FORMATIONS),
+  formation: k => FORMATIONS[k],
+  roles: () => ROLES,
+  roleRating: (pid, g, role) => roleRating(P(pid), g, role),
+  posFit: (pid, g) => posFit(P(pid).pos, g),
+  slotGroup: (formation, slot) => (FORMATIONS[formation] || FORMATIONS['4-2-3-1']).find(x => x.slot === slot)?.g || 'CM',
+  suggestXI() {
+    const t = tacticsView(), nt = autoTactics(W, myId(), t.formation, { ...t, slots: t.slots.map(s => ({ ...s, pid: undefined })) });
+    return nt.slots.map((s, i) => ({ slot: t.slots[i].slot, pid: s.pid, cur: t.slots[i].pid })).filter(x => x.pid !== x.cur);
+  },
+  training: () => { const c = C(myId()); training.ensure(c); return { ...c.training, week: c.training.schedule, individual: c.training.ind, sessions: training.SESSIONS, forecast: safe(() => training.weekForecast(W, myId())) }; },
+  finance(clubId = myId()) {
+    const s = finance.summary(W, clubId), fc = safe(() => finance.forecast(W, clubId)) || {};
+    const lbl = finance.LINE_TR || {};
+    const named = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [lbl[k] || k, v]));
+    return { balance: s.balance, transferBudget: s.transferBudget, wageBudget: s.wageBudget, wages: s.wageBill + s.staffBill, wageBill: s.wageBill, staffBill: s.staffBill,
+      income: named(s.income), spend: named(s.spend), series: (s.history || []).map(h => ({ m: h.m || h.month || '', inc: h.inc ?? h.income ?? 0, out: h.out ?? h.spend ?? 0 })), forecast: fc, debt: s.debt, ticket: s.ticket, revenue: s.revenue };
+  },
+  staff: (clubId = myId()) => C(clubId).staffIds.map(id => W.people[id]).filter(Boolean),
+  staffMarket: () => Object.values(W.people).filter(p => p.clubId == null && !p.human && !['agent', 'chairman', 'manager'].includes(p.role)).slice(0, 300),
+  staffEffects: () => [],
+  search(f = {}) {
+    const out = [], me = myId();
+    const budget = me != null ? (C(me).finance.transferBudget || 0) : Infinity;
+    for (const id in W.players) {
+      const p = W.players[id];
+      if (p.retired || p.youth || (me != null && p.clubId === me)) continue;
+      if (f.q && !p.name.toLocaleLowerCase('tr').includes(String(f.q).toLocaleLowerCase('tr'))) continue;
+      if (f.pos?.length && !f.pos.some(x => p.pos.includes(x))) continue;
+      const age = ageOn(p.born, W.date);
+      if (f.ageMin && age < f.ageMin) continue;
+      if (f.ageMax && age > f.ageMax) continue;
+      if (f.nat && p.nat !== f.nat) continue;
+      if (f.league && (p.clubId == null || C(p.clubId).compId !== +f.league)) continue;
+      if (f.club && p.clubId !== +f.club) continue;
+      if (f.valueMax && p.value > f.valueMax) continue;
+      if (f.valueMin && p.value < f.valueMin) continue;
+      if (f.budget && p.value > budget) continue;
+      if (f.wageMax && p.con && p.con.wage > f.wageMax) continue;
+      if (f.contract === 'season' && (!p.con || p.con.until > `${W.season + 1}-06-30`)) continue;
+      if (f.contract === 'year' && (!p.con || p.con.until > addDays(W.date, 365))) continue;
+      if (f.status === 'free' && p.clubId != null) continue;
+      if (f.status === 'sale' && !(p.ext?.career?.listed)) continue;
+      if (f.foot && p.foot !== f.foot) continue;
+      if (f.heightMin && p.height < f.heightMin) continue;
+      const v = pview(p);
+      if (f.potMin && !(v.pot && v.pot >= f.potMin)) continue;
+      let approx = false, ok = true;
+      for (const a of f.attrs || []) {
+        const val = v.at[a.k]; if (val == null) { ok = false; break; }
+        const lo = Array.isArray(val) ? val[0] : val, hi = Array.isArray(val) ? val[1] : val;
+        if (!f.strict) { if (hi < a.min || lo > a.max) { ok = false; break; } if (lo < a.min || hi > a.max) approx = true; } else if (lo < a.min || hi > a.max) { ok = false; break; }
+      }
+      if (!ok) continue;
+      out.push({ ...v, approx });
+      if (out.length >= 1500) break;
+    }
+    const sk = f.sort || (f.attrs?.length ? 'a:' + f.attrs[0].k : 'ovr'), dir = f.dir || -1;
+    const key = x => (sk === 'ovr' ? x.ovr ?? (x.ovrR ? x.ovrR[1] : 0) : sk === 'age' ? x.age : sk === 'value' ? x.value : sk === 'wage' ? x.wage : sk === 'name' ? x.name : sk === 'pot' ? x.pot || 0 : sk.startsWith('a:') ? (Array.isArray(x.at[sk.slice(2)]) ? x.at[sk.slice(2)][1] : x.at[sk.slice(2)] || 0) : 0);
+    out.sort((a, b) => { const ka = key(a), kb = key(b); return (ka < kb ? -1 : ka > kb ? 1 : 0) * dir; });
+    return out.slice(0, 400);
+  },
+  shortlist: () => W.ui.shortlist.map(id => pview(P(id))).filter(Boolean),
+  searches: () => W.ui.searches,
+  scouting: () => ({ assignments: safe(() => scouting.assignments(W)) || [], reports: Object.values(W.career?.scouting?.reports || {}), scouts: safe(() => scouting.scouts(W)) || [] }),
+  offers() {
+    const me = myId(); if (me == null) return [];
+    return Object.values(W.transfers.offers).filter(o => o.from === me || o.to === me).map(o => ({ ...o, kind: o.to === me ? 'out' : 'in', status: offerStatus(o), dealKind: o.kind }));
+  },
+  window(code = null) {
+    code = code || (myId() != null ? C(myId()).country : 'TR');
+    const w = windowState(W.cal, code, W.date);
+    return { open: w.open, name: w.kind === 'winter' || (!w.open && w.nextOpen && w.nextOpen.slice(5) < '06-01') ? 'Ara' : 'Yaz', days: w.daysLeft, closes: w.close, opens: w.nextOpen || null, deadline: w.deadline };
+  },
+  transferLog: () => (W.transfers.log || []).slice().reverse().map(x => ({ ...x, pid: x.pid ?? x.playerId })),
+  nations: () => [...new Set(Object.values(W.players).map(p => p.nat))].sort(),
+  leagues: () => Object.values(W.comps).filter(c => c.kind === 'league' && c.active),
+  jobs: () => safe(() => jobs.vacancies(W)) || [],
+  personality: pid => P(pid)?.personality || 'Dengeli',
+  moraleWord: m => (m >= 85 ? 'Çok mutlu' : m >= 70 ? 'Mutlu' : m >= 55 ? 'İyi' : m >= 40 ? 'Huzursuz' : m >= 25 ? 'Mutsuz' : 'Çok mutsuz'),
+  history: () => ({ seasons: W.history.seasons, records: W.history.records, trophies: W.me.clubId != null ? C(myId()).trophies : {} }),
+  lastMatch: () => fx(W.fixtures[W.ext.game?.lastMatchId]),
+  weekSummary: () => W.ext.game?.week || null,
+  onboarding: () => W.ui.onboarding,
+  knowledge: pid => Math.round((P(pid)?.clubId === myId() ? 1 : scouting.knowledge(W, pid)) * 100),
+  coefficients() {
+    return Object.entries(W.coeff.countries).map(([code, c]) => ({ code, name: W.countries[code].name, pts: Math.round(c.total * 10) / 10, y: c.pts.map(x => Math.round(x * 10) / 10), rank: c.rank }))
+      .sort((a, b) => a.rank - b.rank);
+  },
+  clubCoefficients: (n = 50) => Object.entries(W.coeff.clubs).map(([id, c]) => ({ club: C(+id), pts: c.total })).filter(x => x.club).sort((a, b) => b.pts - a.pts).slice(0, n),
+  topScorers: (compId, n = 20) => S.topScorers(W, compId, n),
+  continental: key => contComp(W, key),
+  /** Engine options for the live match screen (T3). */
+  matchSetup(fid) {
+    const f = W.fixtures[fid]; if (!f) return null;
+    const o = G.engineOptions(fid);
+    const home = C(f.home);
+    return { ...o, userSide: f.away === myId() ? 1 : 0, venue: { attendance: o.attendance, seats: f.venue ? f.venue.seats : home.stadium.seats, name: f.venue ? f.venue.name : home.stadium.name } };
+  },
+  dateLabel: (d = W.date, o) => formatDate(d, o)
+};
+const safe = fn => { try { return fn(); } catch { return null; } };
+const OFFER_STATUS = { pending: 'open', countered: 'countered', agreed: 'accepted', terms: 'accepted', medical: 'accepted', waiting: 'accepted', completed: 'done', rejected: 'rejected', withdrawn: 'expired', collapsed: 'rejected', expired: 'expired', outbid: 'rejected' };
+const offerStatus = o => OFFER_STATUS[o.status] || o.status;
+
+// ------------------------------------------------------------------------------------------ actions
+const tac = () => tacticsView();
+export const act = {
+  /** Start a new career. o: {mode, seed?, clubId|clubAbbr|clubName, manager:{name, born, nat, look, lic, past, style}} → slot id */
+  async newCareer(o = {}) {
+    const st = await getStore();
+    const slot = await st.newSlotId();
+    const game = await startCareer({ ...o, store: st, slot });
+    bind(game);
+    await game.save();
+    emit('world');
+    return slot;
+  },
+  async load(id) { const game = await loadCareer(id, { store: await getStore() }); if (!game) return false; bind(game); emit('world'); return true; },
+  async del(id) { await (await getStore()).remove(id); await refreshCareers(); },
+  async save() { if (G) { await G.save(); } },
+  async close() { if (G) await G.save(); G = null; W = null; emit('world'); },
+  setSettings(patch) { const s = { ...settings(), ...patch }; try { globalThis.localStorage?.setItem('menajer2_settings', JSON.stringify(s)); } catch { /* private mode */ } emit('settings', s); return s; },
+
+  /** Devam: advance until something needs the user. */
+  cont({ ignoreOnboarding = false, maxDays = 60 } = {}) {
+    const r = G.continue({ ignoreOnboarding, maxDays });
+    emit('world');
+    if (r.fixture) r.fixture = fx(r.fixture);
+    if (r.stop === 'offer' && !r.offer && r.mail?.refs?.offerId) r.offer = W.transfers.offers[r.mail.refs.offerId];
+    if (r.stop === 'seasonEnd') return { ...r, stop: 'day' };
+    return r;
+  },
+  skipOnboarding() { W.ui.onboarding = { ...W.ui.onboarding, squad: true, tactics: true, training: true, done: true }; touch(); },
+  visit(k) { const ob = W && W.ui.onboarding; if (ob && k in ob && !ob[k]) { ob[k] = true; if (ob.squad && ob.tactics && ob.training) ob.done = true; touch(); } },
+  /** Quick-play the human's match with the T2 engine (or the fast model). */
+  playMatch(fid) { const f = G.quickMatch(fid, { engine: settings().quickEngine === true }); if (W.ui.onboarding) W.ui.onboarding.done = true; G.weekSummary(); touch(); return fx(f); },
+  /** After the live match screen: engine result (createMatch().result()). */
+  finishMatch(fid, result) { const f = G.finishMatch(fid, result); if (W.ui.onboarding) W.ui.onboarding.done = true; G.weekSummary(); touch(); return fx(f); },
+  markRead(id) { const m = W.inbox.find(x => x.id === id); if (m && !m.read) { m.read = true; touch(); } },
+  markAllRead() { for (const m of W.inbox) m.read = true; touch(); },
+  respondOffer(id, choice, counterFee) {
+    const o = W.transfers.offers[id]; if (!o) return { ok: false };
+    let r;
+    if (o.sellerUser) r = transfers.respondAsSeller(W, ctx(), id, choice, choice === 'counter' ? { fee: counterFee } : null);
+    else if (choice === 'accept' && o.status === 'countered') r = transfers.acceptCounter(W, ctx(), id);
+    else if (choice === 'reject') r = transfers.withdraw(W, id);
+    else r = { ok: false, msg: 'Geçersiz yanıt.' };
+    touch(); return r;
+  },
+  // tactics
+  setFormation(f) { const t = tac(); const c = C(myId()); c.tactics = autoTactics(W, myId(), f, { ...t, formation: f, slots: undefined }); keepPlayers(t, c.tactics); touch(); },
+  setSlot(slot, pid) {
+    const t = tac(); const target = t.slots.find(s => s.slot === slot); if (!target) return;
+    const prev = t.slots.find(s => s.pid === pid);
+    if (prev && prev !== target) prev.pid = target.pid; else if (target.pid != null && !t.bench.includes(target.pid)) t.bench.unshift(target.pid);
+    target.pid = pid; t.bench = t.bench.filter(x => x !== pid && !t.slots.some(s => s.pid === x));
+    touch();
+  },
+  clearSlot(slot) { const t = tac(); const s = t.slots.find(x => x.slot === slot); if (s && s.pid != null) { t.bench.unshift(s.pid); s.pid = null; } touch(); },
+  setRole(slot, role, duty) { const s = tac().slots.find(x => x.slot === slot); if (s) { s.role = role; if (duty) s.duty = duty; } touch(); },
+  setDuty(slot, duty) { const s = tac().slots.find(x => x.slot === slot); if (s) s.duty = duty; touch(); },
+  setMentality(m) { tac().mentality = m; touch(); },
+  setTI(k, v) { tac()[k] = v; touch(); },
+  setTactics(patch) { const t = tac(); Object.assign(t, patch); const n = normTactics(t); for (const k of Object.keys(defaultTactics())) if (k !== 'slots') t[k] = n[k]; touch(); },
+  setPI(slot, k, v) { const s = tac().slots.find(x => x.slot === slot); if (!s) return; s.pi = { ...(s.pi || {}), [k]: v }; if (!v) delete s.pi[k]; touch(); },
+  setTaker(k, pid) { tac().takers = { ...(tac().takers || {}), [k]: pid }; touch(); },
+  setRoutine(k, v) { tac().routines = { ...(tac().routines || {}), [k]: v }; touch(); },
+  applyBestXI() { const t = tac(); const nt = autoTactics(W, myId(), t.formation, { ...t, slots: t.slots.map(s => ({ ...s, pid: undefined })) }); t.slots.forEach((s, i) => { s.pid = nt.slots[i].pid; }); t.bench = nt.bench; touch(); },
+  promote(pid) {
+    const c = C(myId()), p = P(pid); if (!p || p.clubId !== c.id) return;
+    c.youthSquad = c.youthSquad.filter(x => x !== pid); if (!c.squad.includes(pid)) c.squad.push(pid);
+    p.youth = false; if (p.con) p.con.role = 'backup';
+    p.squadNo = Math.max(0, ...c.squad.map(x => P(x).squadNo || 0)) + 1;
+    tac().bench.push(pid); touch();
+  },
+  // training
+  setSession(day, i, sid) { const c = C(myId()); training.ensure(c); const sch = c.training.schedule.map(d => d.slice()); sch[day][i] = sid; training.setSchedule(c, sch); c.training.auto = false; touch(); },
+  setIntensity(v) { const c = C(myId()); training.ensure(c); c.training.intensity = v; touch(); },
+  setIndividual(pid, o) { const c = C(myId()); training.setIndividual(c, pid, o); touch(); },
+  // scouting & search
+  toggleShortlist(pid) { const s = W.ui.shortlist; const i = s.indexOf(pid); if (i >= 0) s.splice(i, 1); else s.push(pid); touch(); return i < 0; },
+  saveSearch(name, f) { const id = 's' + Date.now().toString(36); W.ui.searches.push({ id, name, f }); touch(); return id; },
+  deleteSearch(id) { W.ui.searches = W.ui.searches.filter(x => x.id !== id && x.name !== id); touch(); },
+  scout(o) {
+    const sc = (safe(() => scouting.scouts(W)) || [])[0];
+    const scoutId = sc ? (sc.id ?? sc.personId) : null;
+    const r = o.pid != null ? scouting.assign(W, scoutId, 'player', o.pid) : scouting.assign(W, scoutId, 'region', o.region || null, { pos: o.pos, age: o.age });
+    touch(); return r;
+  },
+  // transfers
+  bid(pid, terms = {}) {
+    const o = { pid, to: myId(), kind: terms.loan ? 'loan' : undefined, fee: Math.round(terms.fee || 0), instalments: terms.inst ? { n: terms.inst, upfront: 0.4 } : null,
+      addons: terms.addons ? [{ k: 'apps', n: 25, amount: terms.addons }] : [], sellOn: terms.sellOn ? { pct: terms.sellOn / 100, profitOnly: false } : null, loan: terms.loan ? { until: `${W.season + 1}-06-30`, wageShare: 1, fee: terms.fee || 0 } : undefined };
+    const r = transfers.makeOffer(W, ctx(), o); touch();
+    return r.offer ? { ...r.offer, kind: 'out', status: offerStatus(r.offer), ok: r.ok, msg: r.msg } : r;
+  },
+  bidChance(pid, fee) { const ask = transfers.askingPrice(W, P(pid), myId()); return clamp((fee / Math.max(1, ask) - 0.7) / 0.35, 0, 1); },
+  askingPrice: pid => Math.round(transfers.askingPrice(W, P(pid), myId()) / 25000) * 25000,
+  wageExpectation(pid) { const p = P(pid); const d = contracts.demand(W, p, C(myId()), p.clubId === myId() ? 'renew' : 'transfer'); return Math.round(d.wage || d); },
+  /** Personal terms for an agreed offer: open talks, propose, finish (medical → completion). */
+  sign(offerId, terms = {}) {
+    const o = W.transfers.offers[offerId]; if (!o) return { ok: false, msg: 'Teklif bulunamadı.' };
+    if (o.status === 'agreed') { const r = transfers.startTerms(W, ctx(), offerId); if (!r.ok) { touch(); return r; } }
+    const years = terms.until ? Math.max(1, +terms.until.slice(0, 4) - W.season) : 3;
+    const pr = contracts.propose(W, ctx(), o.talkId, { wage: Math.round(terms.wage || 0), years, role: terms.role || 'rotation', release: terms.release || null, bonuses: terms.bonuses || {} });
+    if (!pr.ok && W.career.talks[o.talkId]?.status !== 'accepted') { touch(); return pr; }
+    const r = transfers.finishTerms(W, ctx(), offerId); touch(); return r;
+  },
+  renew(pid, terms = {}) {
+    const p = P(pid); const t = contracts.openTalk(W, ctx(), pid, myId(), 'renew');
+    if (!t.ok) return t;
+    const years = terms.until ? Math.max(1, +terms.until.slice(0, 4) - W.season) : 3;
+    const r = contracts.propose(W, ctx(), t.talk.id, { wage: Math.round(terms.wage || p.con.wage), years, role: terms.role || p.con.role, release: terms.release || null, bonuses: terms.bonuses || {} });
+    touch(); return r;
+  },
+  setListed(pid, on, o = {}) { const r = transfers.listPlayer(W, pid, on ? { transfer: !o.loan, loan: !!o.loan, fee: o.fee } : {}); touch(); return r; },
+  talkPlayer(pid, topic, option) { const r = morale.talk(W, ctx(), pid, topic, option); touch(); return r; },
+  // jobs, press, talks
+  applyJob(clubId) { const r = jobs.apply(W, ctx(), clubId); touch(); return r; },
+  respondJob(offerId, accept) { const r = jobs.respondOffer(W, ctx(), offerId, accept); touch(); return r; },
+  pressDone(effects = {}) { const c = C(myId()); if (c.board) c.board.confidence = clamp((c.board.confidence ?? 60) + (effects.board || 0), 0, 100); if (c.fans) c.fans.mood = clamp((c.fans.mood ?? 60) + (effects.fans || 0), 0, 100); for (const id of c.squad) { const p = P(id); p.morale = clamp((p.morale ?? 60) + (effects.team || 0), 0, 100); } touch(); },
+  talkDone(res = {}) { const c = C(myId()); const d = Math.round((res.avg || 0) * 4); for (const id of c.squad) { const p = P(id); p.morale = clamp((p.morale ?? 60) + d, 0, 100); } touch(); },
+  /** Holiday / test helper: advance n days, auto-playing the human's matches. */
+  simulateDays(n) { const end = addDays(W.date, n); W.ui.onboarding.done = true; while (W.date < end) { const r = G.continue({ ignoreOnboarding: true, autoMatch: true, maxDays: Math.max(1, Math.round((Date.parse(end) - Date.parse(W.date)) / 864e5)) }); if (r.stop === 'gameOver') break; if (r.mail) r.mail.read = true; } touch(); }
+};
+
+function keepPlayers(oldT, newT) {
+  // keep as many of the previous XI as possible in the new shape (same group first)
+  const prev = oldT.slots.map(s => s.pid).filter(x => x != null);
+  const used = new Set(newT.slots.map(s => s.pid));
+  if (prev.every(id => used.has(id))) return;
+  const shape = FORMATIONS[newT.formation];
+  const missing = prev.filter(id => !used.has(id));
+  for (const id of missing) {
+    let best = -1, bi = -1;
+    newT.slots.forEach((s, i) => { if (prev.includes(s.pid)) return; const v = posFit(P(id).pos, shape[i].g); if (v > best) { best = v; bi = i; } });
+    if (bi >= 0 && best >= 0.75) { const out = newT.slots[bi].pid; newT.slots[bi].pid = id; newT.bench = newT.bench.filter(x => x !== id); if (out != null) newT.bench.unshift(out); }
+  }
+}
+
+/** Testing hook: attach an existing Game (node tests, harness). */
+export function attach(game) { bind(game); emit('world'); }

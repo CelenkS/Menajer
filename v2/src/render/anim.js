@@ -74,7 +74,8 @@ const hsh = (n) => { let h = (n * 2654435761) >>> 0; h ^= h >>> 15; return h % 9
 export function createAnimTrack(ctx) {
   /** @type {Map<number, any[]>} */ const byP = new Map();
   /** @type {Map<number, {t0:number, t1:number}[]>} */ const holds = new Map();   // GK holding the ball
-  const emph = [];   // skill emphasis windows {t0,t1,pid,label,k,success,x,y}
+  const emph = [];
+  const shotW = [];  // shot windows {t0,t1} for camera emphasis on the keeper   // skill emphasis windows {t0,t1,pid,label,k,success,x,y}
   const add = (c) => { const L = byP.get(c.pid) || []; L.push(c); byP.set(c.pid, L); if (L.length > 60) L.splice(0, L.length - 60); return c; };
   const clip = (pid, name, t, face, extra) => {
     const C = CLIP[name] || { dur: 0.5, contact: 0.5 }; const anim = C.anim || name;
@@ -99,7 +100,7 @@ export function createAnimTrack(ctx) {
         case 'throwin': if (p != null) clip(p, 'throwin', t, null); break;
         case 'shot': {
           if (p == null) break; const gx = ctx.goalX(ctx.teamOf(p), t); const f = faceTo(p, t, gx, e.to ? e.to[0] : 34);
-          clip(p, e.header ? 'header' : 'shot', t, f); break;
+          clip(p, e.header ? 'header' : 'shot', t, f); shotW.push({ t0: t - 0.6, t1: t + 2.4 }); if (shotW.length > 40) shotW.shift(); break;
         }
         case 'header': if (p != null) clip(p, 'header', t, null); break;
         case 'gk': {   // keeper comes for a cross: claim (catch high, then hold) or punch clear
@@ -140,6 +141,11 @@ export function createAnimTrack(ctx) {
         }
         case 'goal': {
           if (p == null) break; const side = ctx.teamOf(p);
+          // the beaten keeper still goes for it (late dive toward the ball), unless it was a tap-in at his feet
+          const gkId = (ctx.mates(1 - side, t) || []).find((m) => ctx.isGK(m));
+          if (gkId != null && e.net && !e.og) { const gp = ctx.pos(gkId, t); const dy = gp ? e.net.y - gp[1] : 0;
+            if (Math.abs(dy) > 0.9) clip(gkId, 'dive', t - 0.35, [ctx.goalX(1 - side, t) > 52 ? -1 : 1, Math.sign(dy)], { dv: Math.sign(dy), z: e.net.z || 0.5, pri: 2 });
+            else clip(gkId, 'gkcatch', t - 0.1, null, { pri: 1 }); }
           const style = hsh(p) % 3;   // 0: knee slide, 1: run + jump, 2: arms out
           if (style === 0) clip(p, 'kneeslide', t + 1.9, null, { t0: t + 1.9, pri: 3, soft: false, dur: 1.2, hold: 0.4 });
           clip(p, 'celeb', t + 3.2, null, { t0: t + (style === 0 ? 3.4 : 1.2), dur: 6, loop: true, soft: true, pri: 2 });
@@ -179,9 +185,11 @@ export function createAnimTrack(ctx) {
     },
     /** True while a goalkeeper holds the ball (ball drawn in the hands). */
     holding(pid, t) { const H = holds.get(pid); return !!(H && H.some(h => t >= h.t0 && t < h.t1)); },
+    /** True around a shot (camera tightens on the goalmouth so the save reads). */
+    shotAt(t) { for (let i = shotW.length - 1; i >= 0; i--) { const w = shotW[i]; if (t >= w.t0 && t <= w.t1) return true; if (w.t1 < t - 10) break; } return false; },
     /** Skill emphasis active at t (label + optional slow motion). */
     emphasisAt(t) { for (const e of emph) if (t >= e.t0 && t <= e.t1) return e; return null; },
-    clear() { byP.clear(); holds.clear(); emph.length = 0; },
+    clear() { byP.clear(); holds.clear(); emph.length = 0; shotW.length = 0; },
   };
   return track;
 }

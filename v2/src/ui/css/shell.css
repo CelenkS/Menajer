@@ -161,3 +161,8 @@
 .sh-keys{display:grid;gap:var(--sp-2);margin:0}
 .sh-keys div{display:grid;grid-template-columns:120px 1fr;align-items:center;gap:var(--sp-3)}
 .sh-keys dt{display:flex;gap:4px} .sh-keys dd{margin:0;color:var(--tx2)}
+/* busy indicator for long synchronous steps (Devam, world build) */
+.sh-busy{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:var(--r-m);background:var(--s3);color:var(--tx);box-shadow:var(--sh-2,0 8px 24px rgba(0,0,0,.35));font-size:var(--fs-s);font-weight:var(--fw-semi)}
+.sh-busy__sp{width:16px;height:16px;border-radius:50%;border:2px solid var(--rule2);border-top-color:var(--acc);animation:sh-spin .8s linear infinite}
+@keyframes sh-spin{to{transform:rotate(360deg)}}
+:root[data-busy] #app{cursor:progress}

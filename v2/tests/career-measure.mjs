@@ -23,6 +23,7 @@ export function measure(seasons = 5, seed = 11, opts = {}) {
   while (W.date < end) {
     const d0 = Date.now();
     runDay(W, ctx);
+    if (W.date.slice(5) === '09-15') { const z = Object.values(W.clubs).map((c) => c.squad.length).sort((a, b) => a - b); seasonStats.sizesSep = { min: z[0], p10: z[Math.floor(z.length * 0.1)], p50: z[z.length >> 1], max: z[z.length - 1] }; }
     const dt = Date.now() - d0;
     if (W.date.slice(5) !== '07-02') out.dayMs.push(dt);
     for (const id in W.players) { const p = W.players[id]; const a = ageOf(W, p); const pk = peak[id]; if (!pk || p.ca > pk.ca) peak[id] = { ca: p.ca, age: a }; }
@@ -63,7 +64,7 @@ function closeSeason(W, s, season) {
   const youngGrowth = Object.keys(s.caBy).filter((id) => W.players[id] && ageOf(W, W.players[id]) <= 20).map((id) => W.players[id].ca - s.caBy[id]);
   return {
     season, transfers: log.length, perClub: r1(log.length / clubs.length), byTier: tierStats,
-    squadSize: { min: Math.min(...sizes), p50: pct(sizes, 0.5), max: Math.max(...sizes) }, maxPerSlot: Math.max(...maxAtSlot),
+    squadSize: { min: Math.min(...sizes), p50: pct(sizes, 0.5), max: Math.max(...sizes) }, squadSizeSep15: s.sizesSep || null, maxPerSlot: Math.max(...maxAtSlot),
     sackings: sack.length, sackingsUser: sack.filter((x) => x.user).length, sackPerLeague,
     injuries: injN, injPerClub: r1(injN / clubs.length), injMatch: inj.match - s.injStart.match, injTraining: inj.training - s.injStart.training,
     intake: { clubs: intakes.length, avgN: r1(avg(intakes, (x) => x.n)), avgMaxPa: r1(avg(intakes, (x) => x.maxPa)), golden: intakes.filter((x) => x.golden).length },

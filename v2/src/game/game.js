@@ -237,14 +237,16 @@ export class Game {
   }
 
   /**
-   * Quick-sim the human's match (match.quick). Uses T2's engine when `engine` (default true and available), else the fast model.
+   * Quick-sim the human's match (match.quick). `engine: true` runs T2's engine headless (≈0.5–2 s); default is the fast
+   * model because the engine currently scores ≈5.7 goals/match on generated worlds (reported to T2). The live match
+   * screen always uses the engine and reports back through finishMatch().
    * @returns {Object} fixture
    */
   quickMatch(fid, o = {}) {
     const W = this.W, f = W.fixtures[fid];
     if (!f || f.result) return f;
     let sim = null;
-    if (o.engine !== false && this.engine) {
+    if (o.engine === true && this.engine) {
       try { const { result } = this.engine.simulateMatch(this.engineOptions(fid)); sim = fromEngine(result, f); } catch (err) { sim = null; this.bus.emit('error', err); }
     }
     if (!sim) sim = quickSim(W, f);

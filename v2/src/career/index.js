@@ -90,7 +90,11 @@ export function ctxFor(game) {
  * bus 'match:result' {fixture} (every fixture, AI included). Calls initWorld once.
  */
 export function register(game) {
-  const wrap = (f) => (g) => { const G = g && g.W ? g : game; const c = ctxFor(G); if (c.seeded !== G.W.date) { seedText(c.rng); c.seeded = G.W.date; } return f(G.W, c); };
+  // T1's loop calls hooks as fn(W, ctx) with its own ctx (rng + emit → its stop queue); fn(game, date) is accepted too.
+  const wrap = (f) => (a, b) => {
+    if (a && a.players && b && typeof b.rng === 'function') { if (b.seeded !== a.date) { seedText(b.rng); b.seeded = a.date; } return f(a, b); }
+    const G = a && a.W ? a : game; const c = ctxFor(G); if (c.seeded !== G.W.date) { seedText(c.rng); c.seeded = G.W.date; } return f(G.W, c);
+  };
   initWorld(game.W, ctxFor(game));
   for (const [n, f, o] of DAILY) game.registerDaily(n, wrap(f), o);
   if (game.registerWeekly) for (const [n, f, o] of WEEKLY) game.registerWeekly(n, wrap(f), o);
@@ -246,6 +250,8 @@ export function seasonEnd(W, ctx, finals) {
  */
 export function onMatch(W, ctx, result) {
   const fx = result.fixture; const rows = result.players || {};
+  // idempotent per fixture (T1 may call directly and/or through the bus)
+  if (fx && fx.id != null) { const seen = W.career.onMatchSeen = W.career.onMatchSeen || []; if (seen.includes(fx.id)) return; seen.push(fx.id); if (seen.length > 600) seen.splice(0, 200); }
   const sides = [[fx.home, result.hg, result.ag, true, fx.away], [fx.away, result.ag, result.hg, false, fx.home]];
   const derby = result.derby ?? !!(W.clubs[fx.home].rivals || []).includes(fx.away);
   for (const [cid, gf, ga, home, opp] of sides) {

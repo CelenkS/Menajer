@@ -41,7 +41,7 @@ export function aiManage(m, atBreak = false, stoppage = false) {
       return false;
     };
     // injuries first
-    for (const p of act) if (p.mustGo || (p.injured && min > 30 && p.injured.severity === 'knock' && Math.random() < 0)) doSub(p, 'injury');
+    for (const p of act) if (p.mustGo || (p.injured && min > 30 && p.injured.severity === 'knock' && false)) doSub(p, 'injury');
     for (const p of act) if (p.injured && p.injured.severity === 'knock' && !p.off && T.subsLeft > 1 && min > 20) doSub(p, 'injury');
     if (min < 55 && !atBreak) continue;
     if (T.windows <= 0 && !T.inWindow && !atBreak) continue;

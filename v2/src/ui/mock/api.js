@@ -502,4 +502,5 @@ export const act = {
   /** Dev/test helper: advance N days auto-playing user matches. */
   simulateDays(n) { const end = addD(W.date, n); W.ui.onboarding.done = true; while (W.date < end) { const r = act.cont({ ignoreOnboarding: true }); if (r.stop === 'match') act.playMatch(r.fixture.id); else if (r.stop === 'offer') act.respondOffer(r.offer.id, 'reject'); else if (r.stop === 'mail') act.markRead(r.mail.id); } persist(); emit('world'); },
 };
+sel.suggestXI = (...a) => act.suggestXI(...a);
 export const meta = { kind: 'mock' };

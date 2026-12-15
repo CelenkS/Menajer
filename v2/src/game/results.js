@@ -53,7 +53,8 @@ export function quickSim(W, f) {
     return s;
   };
   const home = f.neutral ? 0 : 5.5;
-  const d = str(H, f.home) - str(A, f.away) + home;
+  // big gaps are damped (tanh): giants win most games but minnows still collect ~20–30 points a season
+  const d = 40 * Math.tanh((str(H, f.home) - str(A, f.away) + home) / 40);
   const noise = () => Math.exp(rng.normal(0, 0.13));
   // bivariate Poisson: a shared component (c) lifts the draw rate to the observed ≈26%
   const c = 0.16;
@@ -171,7 +172,7 @@ export function fromEngine(r, f) {
   }
   for (const g of r.goals || []) ev.push({ t: g.og ? 'og' : g.pen ? 'pen' : 'g', m: g.min, side: S(g.side), p: g.by, ...(g.assist != null ? { a: g.assist } : {}) });
   for (const c of r.cards || []) ev.push({ t: c.color === 'red' || c.color === 'r' ? 'rc' : 'yc', m: c.min, side: S(c.side), p: c.by });
-  for (const i of r.injuries || []) { ev.push({ t: 'inj', m: i.min, side: S(i.side), p: i.pid }); if (players[i.pid]) players[i.pid].inj = { type: i.type || null, days: i.days }; }
+  for (const i of r.injuries || []) { ev.push({ t: 'inj', m: i.min, side: S(i.side), p: i.pid }); if (players[i.pid]) players[i.pid].inj = { engineType: i.type || null, days: i.days }; /* T4 picks its own injury type */ }
   ev.sort((a, b) => a.m - b.m);
   const st = Array.isArray(r.stats) ? { h: r.stats[0], a: r.stats[1] } : r.stats || null;
   const pens = Array.isArray(r.pens) ? { h: r.pens[0], a: r.pens[1] } : r.pens || null;

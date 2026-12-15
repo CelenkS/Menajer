@@ -1,6 +1,7 @@
 // Team tactics, instructions and shouts for Menajer 26.
 // Every instruction maps to engine parameters (teamParams) with a benefit AND a cost.
 import { FORMATIONS, DEFAULT_ROLE, ROLES, roleRating, posFit } from './roles.js';
+import { makeRng } from './geom.js';
 
 /**
  * @typedef {Object} Tactics
@@ -86,7 +87,7 @@ export function teamParams(t) {
     // Defensive line height (defending-frame x of back line when ball is in midfield). Cost (high): space behind; (low): concede territory.
     lineX: 33 + 8 * ln, lineMin: 12 + 3 * ln,
     // Pressing intensity: closing-down distance & tackle eagerness & pressers. Cost: stamina, fouls, gaps when bypassed.
-    pressDist: 3.6 - 1.15 * pr, pressRate: 1 + 0.4 * pr, pressers: 1 + (pr > 0 ? 1 : 0), staminaP: 1 + 0.1 * pr,
+    pressDist: 3.5 - 0.55 * pr, pressRate: 1 + 0.22 * pr, pressers: 1 + (pr > 0 ? 1 : 0), staminaP: 1 + 0.3 * pr,
     // Defensive width (compactness). Narrow: protects centre, concedes crosses. Wide: the opposite.
     dwidth: 0.62 + 0.08 * dw,
     counter: t.counter, cpress: t.cpress, playOut: t.playOut,
@@ -150,7 +151,7 @@ export function pickXI(players, t) {
  * @param {{style?:string, rel:number, oppTactics?:Tactics, rng?:()=>number}} o rel = our strength - theirs (attr points)
  */
 export function aiTactics(o) {
-  const r = o.rng || Math.random; const rel = o.rel || 0;
+  const r = o.rng || makeRng('ai:' + (o.style || '') + ':' + (o.rel || 0)); const rel = o.rel || 0;
   const styles = { possession: { formation: '4-3-3', tempo: 2, direct: 1, press: 3, engage: 3, line: 3, cpress: true, playOut: true, cross: 0, width: 3 },
     counter: { formation: '4-4-2', direct: 3, counter: true, engage: 1, line: 1, press: 1, cross: 1, tempo: 3 },
     pressing: { formation: '4-2-3-1', press: 3, engage: 3, line: 3, cpress: true, tempo: 3 },

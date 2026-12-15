@@ -73,6 +73,26 @@ const P = {
   columns: 'M3.5 4h13v12h-13zM8 4v12M12.5 4v12',
 };
 
+/** Our names → the visual director's set (assets/icons/sprite.svg, 24px grid). Its own names work too. */
+const MAP = { home: 'merkez', squad: 'kadro', tactic: 'taktik', train: 'antrenman', comps: 'rekabet', transfer: 'transfer', club: 'kulup', staff: 'ekip',
+  search: 'ara', mail: 'gelen', news: 'haber', calendar: 'takvim', right: 'ileri', next: 'ileri', left: 'geri', back: 'geri', down: 'asagi', x: 'kapat',
+  plus: 'arti', eye: 'goz', eyeOn: 'goz', filter: 'filtre', save: 'kaydet', sun: 'tema', moon: 'tema', gear: 'ayarlar', play: 'oynat', pause: 'duraklat',
+  alert: 'uyari', info: 'bilgi', ball: 'gol', euro: 'finans', clock: 'saat', mic: 'basin', menu: 'menu', sort: 'sirala', scout: 'gozlemci', cross: 'sakatlik',
+  card: 'kart', sub: 'degisiklik', sound: 'ses', music: 'muzik', lock: 'kilit', doc: 'sozlesme', chart: 'form', book: 'tarih', door: 'soyunma', heart: 'taraftar',
+  shield: 'kupa', briefcase: 'yonetim', whistle: 'mac', target: 'duran', user: 'konus' };
+const SPRITE = new Set('merkez kadro taktik antrenman transfer rekabet kulup ekip gelen haber finans ara ayarlar devam takvim gozlemci sozlesme liste goz sakatlik kart gol degisiklik mac tarih basin soyunma konus filtre sirala kapat geri ileri asagi arti menu kilit uyari bilgi form ses muzik hiz oynat duraklat tamekran altyapi kaydet tema kupa gorunum saat duran yonetim taraftar'.split(' '));
+let spriteState = 0;
+/** Inject the director's sprite once (symbols resolve as soon as it lands). */
+function ensureSprite() {
+  if (spriteState || typeof document === 'undefined' || typeof fetch === 'undefined') return;
+  spriteState = 1;
+  fetch(new URL('../../../assets/icons/sprite.svg', import.meta.url)).then((r) => (r.ok ? r.text() : '')).then((t) => {
+    if (!t) return;
+    const d = document.createElement('div'); d.setAttribute('aria-hidden', 'true'); d.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+    d.innerHTML = t; document.body.prepend(d);
+  }).catch(() => { spriteState = 0; });
+}
+
 /**
  * Stroke icon element.
  * @param {string} name
@@ -80,8 +100,14 @@ const P = {
  */
 export function icon(name, o = {}) {
   const size = o.size || 20;
+  const a11y = { 'aria-hidden': o.label ? null : 'true', role: o.label ? 'img' : null, 'aria-label': o.label || null };
+  const k = SPRITE.has(name) ? name : MAP[name];
+  if (k) {
+    ensureSprite();
+    return s('svg', { class: ['ic', o.cls], width: size, height: size, viewBox: '0 0 24 24', ...a11y }, s('use', { href: `#i-${k}` }));
+  }
   return s('svg', { class: ['ic', o.cls], width: size, height: size, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.75,
-    'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': o.label ? null : 'true', role: o.label ? 'img' : null, 'aria-label': o.label || null },
+    'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...a11y },
   s('path', { d: P[name] || P.info }));
 }
 export const ICONS = Object.keys(P);

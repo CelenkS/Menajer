@@ -149,7 +149,7 @@ export function genWorld(o = {}) {
   const myClub = all.find((c) => c.abbr === (o.clubAbbr || 'KRT')) || all[2];
   const m = o.manager || {};
   const me = person('TR', 'manager', m.born || '1986-04-12', { name: m.name || 'Kerem Aydın', clubId: myClub.id, rep: m.rep || 48, style: m.style || 'Topa sahip olma', sat: staffAttrs(11), lic: m.lic || 'a', past: m.past || 'semi',
-    look: m.look || { skin: 1, hair: 2, beard: 1 }, history: [{ season: 2026, clubId: myClub.id, from: '2026-07-01', role: 'Teknik direktör' }] });
+    look: m.look || { skin: 2, hairc: 1, hair: 'side', beard: 'stub' }, history: [{ season: 2026, clubId: myClub.id, from: '2026-07-01', role: 'Teknik direktör' }] });
   const oldMgr = W.people[myClub.managerId]; oldMgr.clubId = null;
   myClub.managerId = me.id;
   W.me = { personId: me.id, clubId: myClub.id, unemployedSince: null };

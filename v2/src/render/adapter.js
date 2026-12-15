@@ -140,6 +140,27 @@ export function wrapEngine(api, o = {}) {
     S.teams = m.teams.map((T, i) => Object.assign(S.teams[i] || {}, teamInfo(T, i), { stats: Object.assign({}, T.stats, { poss: S.possPct[i] }), tactics: T.tac, subsLeft: T.subsLeft, windows: T.windows, shout: T.shout,
       bench: T.bench.filter((p) => !p.used && !(T.used || []).includes(p.id)).map(mkP), xiIds: T.xi.map((p) => p.id) }));
     if (m.pens) { S.pens = { score: m.pens.score, kicks: m.pens.kicks, n: m.pens.n }; stagePens(); }
+    if (celeb) stageCelebration();
+  }
+  // goal celebration staging: the engine walks everyone back for the kick-off at once and puts the ball on the
+  // centre spot. For the view, the ball stays in the net, the scorer runs to the corner flag and team-mates join him;
+  // positions blend smoothly back to the engine's over the last seconds (weight w: 0 → 1 → 0 over 8.5 s).
+  let celeb = null;
+  function stageCelebration() {
+    const c = celeb; const u = S.t - c.t0; if (u > 8.5 || S.phase === 'live') { celeb = null; return; }
+    const w = u < 1.4 ? u / 1.4 : u < 5.5 ? 1 : Math.max(0, 1 - (u - 5.5) / 3); const ws = w * w * (3 - 2 * w);
+    const sc = byId.get(c.scorer); const cx = c.gx - c.dir * 7, cy = c.cy;
+    for (const q of S.players) {
+      if (q.side !== c.side || q.gk) continue;
+      let tx, ty; if (q.id === c.scorer) { tx = cx; ty = cy; }
+      else { const k = hashI(q.id) % 6; if (!sc || Math.hypot((q.ex = q.x) - c.gx, q.y - 34) > 45) continue; tx = cx - c.dir * (1.1 + (k % 3) * 0.7); ty = cy + (k - 2.5) * 0.75 * (cy < 34 ? 1 : -1); }
+      // arrive along a path that starts where the player was at the goal (stored once)
+      if (!c.from.has(q.id)) c.from.set(q.id, [q.x, q.y]);
+      const f0 = c.from.get(q.id); const run = Math.min(1, u / (q.id === c.scorer ? 3.2 : 4.2)); const e = run * run * (3 - 2 * run);
+      const px = f0[0] + (tx - f0[0]) * e, py = f0[1] + (ty - f0[1]) * e;
+      q.x = q.x + (px - q.x) * ws; q.y = q.y + (py - q.y) * ws;
+    }
+    if (u < 5.2) { S.ball.x = c.gx + c.dir * 1.3; S.ball.y = c.ny; S.ball.z = Math.max(0, c.nz - u * 1.6); S.ball.owner = null; }
   }
   // shoot-out staging: the engine does not move players during pens, so the presentation lines them up.
   let penKick = null;
@@ -174,7 +195,8 @@ export function wrapEngine(api, o = {}) {
         if (m.poss !== poss) { poss = m.poss; ctx.chainStart[poss] = S.t; }
         for (; evIdx < m.events.length; evIdx++) { const i = evIdx;
           const raw = m.events[i]; const list = normalizeEvent(raw, ctx);
-          for (const e of list) { if (e.type === 'penkick') penKick = { t: S.t, dive: e.dive, scored: e.scored, how: e.how }; W.events.push(e); for (const f of listeners) { try { f(e); } catch (err) { console.error(err); } } }
+          for (const e of list) { if (e.type === 'goal' && !e.og) { const sc = byId.get(e.by); const gx = S.dir[e.side] > 0 ? 105 : 0; celeb = { t0: S.t, side: e.side, scorer: e.by, gx, dir: S.dir[e.side] > 0 ? 1 : -1, cy: sc && sc.y < 34 ? 2.5 : 65.5, ny: e.net ? e.net.y : 34, nz: e.net ? e.net.z : 0.5, from: new Map() }; }
+            if (e.type === 'penkick') penKick = { t: S.t, dive: e.dive, scored: e.scored, how: e.how }; W.events.push(e); for (const f of listeners) { try { f(e); } catch (err) { console.error(err); } } }
         }
       }
     },

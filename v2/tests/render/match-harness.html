@@ -20,6 +20,7 @@ const ctl = mountMatch(document.getElementById('app'), {
   director: segsQ ? { fixedSegs: segsQ.split(',').map((x) => x.split('-').map(Number)), compactReplay: true } : undefined,
   mode: segsQ ? 'key' : (Q.get('mode') || 'full'), speed: +(Q.get('speed') || 1),
   onHalfTime: segsQ || Q.get('autoht') ? () => {} : undefined,
+  manualClock: !!Q.get('capture'),
   onLeave: () => { document.getElementById('app').textContent = 'Maçtan çıkıldı.'; },
 });
 window.__ctl = ctl; window.__pr = ctl.pitch; window.__d = ctl.director;
