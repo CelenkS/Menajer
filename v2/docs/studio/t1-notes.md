@@ -23,6 +23,11 @@ Tests: `node --test tests/core.test.mjs tests/world-gen.test.mjs tests/season-ru
 - game: `game.js` (Game, newCareer, loadCareer, takeJob), `results.js` (fast model, engine conversion, applyResult), `tactics.js` (T2-format tactics for the human club, AI match tactics), `selectors.js`, `actions.js`, `ui-port.js`.
 
 
+## Round 3c (T4 wrappers in the port)
+- ui-port: sel.fanFeed, sel.staffMarket(role) (T4 market rows), sel.staffOffer, sel.scoutReport; act.hireStaff, act.releaseStaff; act.scout with optional scoutId (null = best free scout) and region/target filters.
+- tests/game-port.test.mjs: port smoke test (wizard without club → takeJob → licence and slot meta → staff market → offer → release to the limit → hire → release → scout and report → Devam → fan feed).
+- Found and sent to T4: clubs starting with negative cash cannot hire any staff (code 'money'); generated staff can exceed the board limit.
+
 ## Round 3b (priority fixes)
 - League-phase draw (season/continental.js): buildDraw now uses randomised backtracking (Hamiltonian cycle inside a pot, perfect matchings across pots, node budget) instead of blind redraws. If strict rules fail: level 1 drops the max-2-per-country cap, level 2 allows one same-country opponent, level 3 `fallbackDraw` (circle-method round robin, best of 40 shuffles, Euler-balanced home/away, bye for odd sizes). `st.meta.relaxed` records the level. Strict rules hold for realistic fields (20/20 seeds at level 0); a blocky AFK pot with 4 clubs of one country among 6 is infeasible strictly and resolves at level 2.
 - T3's repro (real, seed 7, no club) did not crash in node with the old code either; the new code ran it with the career layer to 2029-10-02 (148 s) without error.

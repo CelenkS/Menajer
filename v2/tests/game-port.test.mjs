@@ -8,7 +8,7 @@ test('port: wizard, staff market, hire/release, scouting, fan feed', { timeout: 
   assert.ok(slot);
   assert.equal((await sel.careers()).length, 0, 'club-less wizard world is not saved');
   const W = sel.world();
-  const club = Object.values(W.clubs).filter(c => c.compId != null && W.comps[c.compId].tier === 1).sort((a, b) => b.rep - a.rep)[3];
+  const club = Object.values(W.clubs).filter(c => c.compId != null && W.comps[c.compId].tier === 1 && c.finance.balance > 5e6).sort((a, b) => b.rep - a.rep)[3];
   assert.ok(await act.takeJob(club.id, { lic: 'pro' }));
   const me = W.people[W.me.personId];
   assert.equal(me.licence, 'pro');
@@ -25,9 +25,16 @@ test('port: wizard, staff market, hire/release, scouting, fan feed', { timeout: 
   const cand = rows.find(r => r.willing) || rows[0];
   const off = sel.staffOffer(cand.id);
   assert.ok(off && 'ok' in off && 'msg' in off);
-  const hired = act.hireStaff(cand.id, off.ask ? { wage: off.ask } : {});
+  if (off.code === 'limit') { // board role limit: release one of that role first
+    const mine = sel.staff().filter(p => p.role === cand.role);
+    while (sel.staff().filter(p => p.role === cand.role).length >= off.limit) assert.ok(act.releaseStaff(sel.staff().find(p => p.role === cand.role).id).ok);
+    assert.ok(mine.length >= off.limit);
+  }
+  const off2 = sel.staffOffer(cand.id);
+  const hired = act.hireStaff(cand.id, off2.ask ? { wage: Math.ceil(off2.ask * 1.05) } : {});
   assert.ok(hired && 'ok' in hired && typeof hired.msg === 'string');
-  if (hired.ok) {
+  assert.ok(hired.ok, hired.msg);
+  {
     assert.ok(sel.staff().some(p => p.id === cand.id));
     const rel = act.releaseStaff(cand.id);
     assert.ok(rel.ok, rel.msg);

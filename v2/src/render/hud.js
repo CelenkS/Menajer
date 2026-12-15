@@ -78,7 +78,7 @@ const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) 
  */
 export function createHud(host, o) {
   const us = o.userSide ?? 0; const T = [o.home, o.away];
-  const root = el('div', 'mh hud'); root.style.setProperty('--club-ui', clubUi(T[us].colors && T[us].colors[0])); host.appendChild(root);
+  const root = el('div', 'mh hud'); if (o.clubUi !== false) root.style.setProperty('--club-ui', o.clubUi || clubUi(T[us].colors && T[us].colors[0])); host.appendChild(root);
   // score bug
   const bug = el('div', 'mh-bug'); bug.setAttribute('role', 'status'); bug.setAttribute('aria-live', 'off');
   const crestOf = (t) => { if (o.crest) { try { const c = o.crest(t, 30); if (c) { const w = el('span', 'mh-crest'); w.append(c); return w; } } catch (e) { /* no crest */ } } const i = el('i', 'mh-sw'); i.style.background = t.colors[0]; i.style.borderColor = t.colors[1] || t.colors[0]; return i; };

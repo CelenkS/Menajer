@@ -11,8 +11,9 @@
 import { createDirector, MODES } from '../../render/highlights.js';
 import { createPitch } from '../../render/pitch.js';
 import { resolveKits, lookFor } from '../../render/sprites.js';
-import { createHud, hudFrame, momentumSeries, pendingReceiver, keyEvents } from '../../render/hud.js';
+import { createHud, hudFrame, momentumSeries, pendingReceiver, keyEvents, clubUi } from '../../render/hud.js';
 import { crest } from '../ds/ui.js';
+import { lstar } from '../../render/palette.js';
 import { lineFor, momentum } from '../../render/commentary.js';
 import { wrapEngine } from '../../render/adapter.js';
 import { buildReel, compactLog } from '../../render/replay.js';
@@ -77,11 +78,15 @@ export function mountMatch(root, o) {
 
   // ---------- layout ----------
   root.classList.add('mx'); root.replaceChildren();
+  // the user's kit colour, lightened to read on the night glass; a white or pale kit falls back to the club colour (the
+  // opponent's bars are pale grey)
+  const uiCol = [kits[userSide].main, (teams[userSide].colors || [])[0], '#6E9BE6'].find((c) => c && lstar(c) < 82); const cUi = clubUi(uiCol);
+  root.style.setProperty('--club-ui', cUi);
   const stage = h('div', { class: 'mx-stage' }); const cv = h('canvas', { class: 'mx-cv', 'aria-label': 'Maç sahası' }); stage.appendChild(cv);
   const ctl = h('div', { class: 'mx-ctl', role: 'toolbar', 'aria-label': 'Maç kontrolleri' });
   const side = h('aside', { class: 'mx-side' });
   root.append(stage, ctl, side);
-  const hud = createHud(stage, { home: teams[0], away: teams[1], comp, userSide, crest: (T, size) => crest({ name: T.name, colors: T.colors, abbr: T.abbr }, size), venue: { stadium: venue.stadium, city: venue.city, attendance: att } });
+  const hud = createHud(stage, { home: teams[0], away: teams[1], comp, userSide, clubUi: cUi, crest: (T, size) => crest({ name: T.name, colors: T.colors, abbr: T.abbr }, size), venue: { stadium: venue.stadium, city: venue.city, attendance: att } });
 
   // ---------- state ----------
   const st = { speed: +(o.speed || LS('match_speed', 1)) || 1, mode: o.mode || LS('match_hl', 'full'), paused: o.autoplay === false, view: LS('match_view', 'tv'), zoom: +LS('match_zoom', 1), tab: 'stats', side: false, subQ: [], ended: false, ht: false, destroyed: false, lastStatT: 0, feedN: 0, pickOut: null };
