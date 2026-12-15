@@ -71,14 +71,17 @@ for (const [mode, seed] of [['real', 7], ['virtual', 21]]) {
       if (c.rep >= 70) assert.ok(f.balance >= 0, `${c.name} (rep ${c.rep}) starts with ${f.balance} cash`);
       assert.ok(f.balance >= -0.06 * rev, `${c.name} overdrawn ${f.balance} of ${rev}`);
       assert.ok(f.balance <= 0.36 * rev, `${c.name} cash ${f.balance} of ${rev}`);
-      assert.ok(f.debt >= 0 && f.debt <= 0.61 * rev, `${c.name} debt ${f.debt} of ${rev}`);
+      const L = f.loan ? f.loan.principal : 0;
+      assert.ok(L >= 0 && L <= 0.61 * rev, `${c.name} loan ${L} of ${rev}`);
+      assert.equal(f.debt, Math.max(0, -f.balance), 'debt is the overdraft only');
+      if (f.loan) assert.ok(f.loan.rate > 0 && f.loan.rate < 0.07 && /^\d{4}-06-30$/.test(f.loan.until));
     }
     const top = clubs.slice().sort((a, b) => b.rep - a.rep).slice(0, 40);
     assert.equal(top.filter(c => c.finance.balance < 0).length, 0);
-    const indebted = clubs.filter(c => c.finance.debt > 0).length / clubs.length;
+    const indebted = clubs.filter(c => c.finance.loan).length / clubs.length;
     assert.ok(indebted > 0.1 && indebted < 0.45, `indebted share ${indebted}`);
-    // after the career finance model is set up, debt stays below one year of the revenue it pays out
+    // after the career finance model is set up, the loan stays below one year of the revenue it pays out
     new Game(W, { career: true });
-    for (const c of top) assert.ok(c.finance.debt <= (c.finance.model?.revenue ?? c.finance.revenueEst), `${c.name} debt ${c.finance.debt} vs model ${c.finance.model?.revenue}`);
+    for (const c of top) assert.ok((c.finance.loan?.principal || 0) <= (c.finance.model?.revenue ?? c.finance.revenueEst), `${c.name} loan vs model ${c.finance.model?.revenue}`);
   });
 }

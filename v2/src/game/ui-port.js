@@ -244,7 +244,7 @@ export const sel = {
     const lbl = finance.LINE_TR || {};
     const named = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [lbl[k] || k, v]));
     return { balance: s.balance, transferBudget: s.transferBudget, wageBudget: s.wageBudget, wages: s.wageBill + s.staffBill, wageBill: s.wageBill, staffBill: s.staffBill,
-      income: named(s.income), spend: named(s.spend), series: (s.history || []).map(h => ({ m: h.m || h.month || '', inc: h.inc ?? h.income ?? 0, out: h.out ?? h.spend ?? 0 })), forecast: fc, debt: s.debt, ticket: s.ticket, revenue: s.revenue };
+      income: named(s.income), spend: named(s.spend), series: (s.history || []).map(h => ({ m: h.m || h.month || '', inc: h.inc ?? h.income ?? 0, out: h.out ?? h.spend ?? 0 })), forecast: fc, debt: s.debt, loan: C(myId())?.finance?.loan || null, ticket: s.ticket, revenue: s.revenue };
   },
   staff: (clubId = myId()) => C(clubId).staffIds.map(id => W.people[id]).filter(Boolean),
   /** Free staff as market rows for the user's club (person fields + q, stars, roleName, ask, interest, willing, gain …), best first. */

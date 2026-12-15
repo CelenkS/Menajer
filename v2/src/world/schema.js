@@ -194,7 +194,7 @@ export const STOP_REASONS = ['match', 'press', 'offer', 'deadline', 'contract', 
  * @property {number} founded
  * @property {number} rep        0..100
  * @property {{name:string, seats:number, kind:'modern'|'classic'|'small'|'athletics', age:number, owned:boolean, pitch:number}} stadium
- * @property {{balance:number, transferBudget:number, wageBudget:number, income:Object<string,number>, spend:Object<string,number>, debt:number, sponsor:{name:string, yearly:number, until:string}, ticket:number, revenueEst:number, history:Object[]}} finance
+ * @property {{balance:number, transferBudget:number, wageBudget:number, income:Object<string,number>, spend:Object<string,number>, debt:number, loan:({principal:number, rate:number, until:string}|null), sponsor:{name:string, yearly:number, until:string}, ticket:number, revenueEst:number, history:Object[]}} finance
  * @property {{train:number, youth:number, recruit:number, juniorCoaching:number}} facilities  1..20
  * @property {number|null} chairmanId
  * @property {number|null} managerId
@@ -486,7 +486,7 @@ export function createClub(c) {
     city: c.city ?? '', country: c.country ?? 'TR', compId: c.compId ?? null, founded: c.founded ?? 1920,
     rep: c.rep ?? 30,
     stadium: c.stadium ?? { name: (c.name + ' Stadı'), seats: 10000, kind: 'small', age: 30, owned: true, pitch: 15 },
-    finance: c.finance ?? { balance: 0, transferBudget: 0, wageBudget: 0, income: {}, spend: {}, debt: 0, sponsor: { name: '', yearly: 0, until: '' }, ticket: 15, revenueEst: 0, history: [] },
+    finance: c.finance ?? { balance: 0, transferBudget: 0, wageBudget: 0, income: {}, spend: {}, debt: 0, loan: null, sponsor: { name: '', yearly: 0, until: '' }, ticket: 15, revenueEst: 0, history: [] },
     facilities: c.facilities ?? { train: 10, youth: 10, recruit: 10, juniorCoaching: 10 },
     chairmanId: c.chairmanId ?? null, managerId: c.managerId ?? null, staffIds: c.staffIds ?? [],
     squad: c.squad ?? [], youthSquad: c.youthSquad ?? [], loanedOut: c.loanedOut ?? [],

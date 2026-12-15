@@ -419,10 +419,12 @@ export function initFinances(W, rng, club, lg) {
   // slightly overdrawn (down to −5 %). Debt: 20–35 % of clubs, 10–60 % of revenue (big clubs at most 45 %), never above revenue.
   const big = club.rep >= 70;
   const balance = Math.round((revenue * (big ? rng.float(0.03, 0.25) : rng.float(-0.05, 0.3))) / 1e5) * 1e5;
+  // long-term (structural) debt lives in f.loan; f.debt is only the overdraft (−balance when negative), which career rewrites monthly
   const debt = rng.chance(lg.money < 0.5 ? 0.35 : 0.2) ? Math.round(revenue * rng.float(0.1, big ? 0.45 : 0.6) / 1e5) * 1e5 : 0;
+  const loan = debt > 0 ? { principal: debt, rate: Math.round(rng.float(0.025, 0.06) * 1000) / 1000, until: `${2026 + rng.int(4, 12)}-06-30` } : null;
   const transferBudget = Math.max(0, Math.round((revenue * 0.12 + Math.max(0, balance) * 0.25 - debt * 0.1) * (0.6 + 0.4 * lg.money) / 5e4) * 5e4);
   club.finance = {
-    balance, transferBudget, wageBudget: Math.round(wageBill / 52 * rng.float(1.03, 1.1) / 100) * 100, income: {}, spend: {}, debt,
+    balance, transferBudget, wageBudget: Math.round(wageBill / 52 * rng.float(1.03, 1.1) / 100) * 100, income: {}, spend: {}, debt: Math.max(0, -balance), loan,
     sponsor: { name: '', yearly: Math.round(revenue * 0.14 / 1e4) * 1e4, until: `${2027 + rng.int(0, 2)}-06-30` },
     ticket: Math.round(8 + club.rep * 0.55 * (0.5 + lg.money)), revenueEst: Math.round(revenue / 1e5) * 1e5, squadValue, history: []
   };

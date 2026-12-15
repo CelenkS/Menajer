@@ -1,5 +1,5 @@
 // Calibration harness: N AI-vs-AI full-engine matches (parallel workers), every ARCHITECTURE §4 target.
-// Usage: node tests/match-calibrate.mjs [N=200] [workers=4] [--json out.json] [--world virtual|real]
+// Usage: node tests/match-calibrate.mjs [N=200] [workers=4] [--json out.json] [--world virtual|real] [--tune '{"KSHOT":0.28}']
 //   --world: real game inputs — fixtures of a T1 generated world through game.engineOptions() (AI tactics, real squads).
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +20,7 @@ export async function playOne(i, opt = {}) {
   const th = aiTactics({ style: styles[Math.floor(r() * styles.length)], rel: lh - la, rng: r });
   const ta = aiTactics({ style: styles[Math.floor(r() * styles.length)], rel: la - lh, rng: r, oppTactics: th });
   const t0 = performance.now();
-  const { result, match } = simulateMatch({ home, away, tactics: { home: th, away: ta }, seed: 'm' + i + (opt.base || ''), attendance: 5000 + r() * 40000, lite: true });
+  const { result, match } = simulateMatch({ home, away, tactics: { home: th, away: ta }, seed: 'm' + i + (opt.base || ''), attendance: 5000 + r() * 40000, lite: true, ...(opt.tune ? { tune: opt.tune } : {}) });
   const ms = performance.now() - t0;
   const ev = match.events;
   const goals = ev.filter((e) => e.type === 'goal');
@@ -36,7 +36,7 @@ export async function playOne(i, opt = {}) {
 
 let GAME = null, FIX = null;
 /** Play fixture i of a T1 generated world (same inputs the game passes to the engine). */
-export async function playWorld(i, mode = 'virtual') {
+export async function playWorld(i, mode = 'virtual', tune = null) {
   if (!GAME) {
     const { newCareer } = await import('../src/game/game.js');
     GAME = await newCareer({ mode, seed: 7 });
@@ -50,7 +50,7 @@ export async function playWorld(i, mode = 'virtual') {
   const f = FIX[(i * 7) % FIX.length];
   const o = GAME.engineOptions(f.id);
   const t0 = performance.now();
-  const { result, match } = simulateMatch({ ...o, lite: true });
+  const { result, match } = simulateMatch({ ...o, lite: true, ...(tune ? { tune } : {}) });
   const ms = performance.now() - t0;
   const ev = match.events;
   const goals = ev.filter((e) => e.type === 'goal'); const shots = ev.filter((e) => e.type === 'shot');
@@ -119,10 +119,11 @@ if (isMainThread && process.argv[1] === SELF) {
   const N = Number(process.argv[2] || 200), NW = Number(process.argv[3] || Math.min(4, os.cpus().length));
   const base = process.argv.includes('--base') ? process.argv[process.argv.indexOf('--base') + 1] : '';
   const world = process.argv.includes('--world') ? process.argv[process.argv.indexOf('--world') + 1] : '';
+  const tune = process.argv.includes('--tune') ? JSON.parse(process.argv[process.argv.indexOf('--tune') + 1]) : null;
   const out = []; let next = 0, done = 0;
   await new Promise((res) => {
     for (let w = 0; w < NW; w++) {
-      const wk = new Worker(SELF, { workerData: { base, world } });
+      const wk = new Worker(SELF, { workerData: { base, world, tune } });
       const feed = () => { if (next < N) wk.postMessage(next++); else wk.terminate(); };
       wk.on('message', (r) => { out.push(r); done++; if (done === N) res(); feed(); });
       wk.on('error', (e) => { console.error(e); process.exit(1); });
@@ -135,7 +136,7 @@ if (isMainThread && process.argv[1] === SELF) {
   for (const r of rows) console.log(`| ${r[0]} | ${r[1]} | ${r[2]} |`);
   if (process.argv.includes('--json')) { const fs = await import('node:fs'); fs.writeFileSync(process.argv[process.argv.indexOf('--json') + 1], JSON.stringify(out)); }
 } else if (!isMainThread) {
-  parentPort.on('message', async (i) => { parentPort.postMessage(workerData.world ? await playWorld(i, workerData.world) : await playOne(i, { base: workerData.base })); });
+  parentPort.on('message', async (i) => { parentPort.postMessage(workerData.world ? await playWorld(i, workerData.world, workerData.tune) : await playOne(i, { base: workerData.base, tune: workerData.tune })); });
 }
 
 export { summarize };
