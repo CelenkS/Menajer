@@ -983,9 +983,6 @@ MP.doShot = function (p, ax, ay, header, ctx) {
   if (ctx && ctx.mult) xg *= ctx.mult;
   { let nb = 0; const g0 = this.gk(1 - side); for (const o of this.active(1 - side)) { if (o === g0) continue; const [ox, oy] = this.tp(side, o.x, o.y); if (ox > ax - 0.5) { const [dl] = segDist(ox, oy, ax, ay, L, CY); if (dl < 3.2) nb++; } } xg *= Math.pow(0.72, Math.min(nb, 4)); }
   xg = clamp(xg * 1.4, 0.005, 0.88);
-  p.s.shots++; team.st.shots++; team.st.xg += xg * XGC; p.s.xg += xg * XGC; // istatistik xG'si gerçek dönüşüm oranına göre ölçeklenir
-  if (xg * XGC > 0.3) team.st.bigCh++;
-  this.emit({ type:'shot', side, pid: p.id, xg: xg * XGC, header: !!header });
   const longR = hyp(L - ax, ay - CY) > 18; if (longR && !header) this.dbg.lsh = (this.dbg.lsh || 0) + 1;
   const skill = header ? (this.eff(p, 'hea') * 0.6 + this.eff(p, 'jmp') * 0.2 + this.eff(p, 'cmp') * 0.2) : longR ? (this.eff(p, 'lon') * 0.6 + this.eff(p, 'tec') * 0.25 + this.eff(p, 'cmp') * 0.15) : (this.eff(p, 'fin') * 0.6 + this.eff(p, 'cmp') * 0.25 + this.eff(p, 'tec') * 0.15);
   const gk = this.gk(1 - side);
@@ -993,12 +990,16 @@ MP.doShot = function (p, ax, ay, header, ctx) {
   const sk = longR && !header ? 0.5 + Math.pow(skill / 20, 1.5) * 1.35 : 0.42 + Math.pow(skill / 20, 1.3) * 1.04;
   const shD0 = hyp(L - ax, ay - CY), giftS = this.t < this.giftUntil[side];
   const nearK = header ? 1.65 : 1; // kale önünde net vuruş: forvet affetmez
-  const goalP = clamp(xg * (0.95 + xg * 0.35) * 0.53 * sk * (1.3 - gkS / 20 * 0.62) * nearK * (giftS ? 1.15 : 1) * (shD0 > 18 && !header ? 3.4 : 1), 0.004, 0.62); // net fırsatlar daha sık gole döner, zayıf şutlar daha az
-  { const D = this.dbg, z = header ? 'H' : shD0 > 18 ? 'L' : 'B'; D['gp' + z] = (D['gp' + z] || 0) + goalP; D['n' + z] = (D['n' + z] || 0) + 1; D['xg' + z] = (D['xg' + z] || 0) + xg * XGC; }
-  // blok
+  const goalP = clamp(xg * (0.95 + xg * 0.35) * 0.58 * sk * (1.3 - gkS / 20 * 0.62) * nearK * (giftS ? 1.15 : 1) * (shD0 > 18 && !header ? 3.4 : 1), 0.004, 0.62); // net fırsatlar daha sık gole döner, zayıf şutlar daha az
   let blockP = 0; for (const o of this.active(1 - side)) { if (o === gk) continue; const [ox, oy] = this.tp(side, o.x, o.y); if (ox > ax && ox < L) { const [dl] = segDist(ox, oy, ax, ay, L, CY); if (dl < 2) blockP += 0.34; } }
   if (blockP && hyp(L - ax, ay - CY) > 18) blockP += 0.1;
   blockP = clamp(blockP, 0, 0.55) * (header ? 0.3 : 1);
+  // istatistik xG'si: şutçu ve kaleci kalitesinden arındırılmış, ortalama oyuncunun bu pozisyondan gol bulma olasılığı (blok dahil)
+  const xgS = clamp(goalP * (1 - blockP) * 1.1 / sk * 0.93 / (1.3 - gkS / 20 * 0.62), 0.004, 0.85);
+  p.s.shots++; team.st.shots++; team.st.xg += xgS; p.s.xg += xgS;
+  if (xgS > 0.3) team.st.bigCh++;
+  this.emit({ type:'shot', side, pid: p.id, xg: xgS, header: !!header });
+  { const D = this.dbg, z = header ? 'H' : shD0 > 18 ? 'L' : 'B'; D['gp' + z] = (D['gp' + z] || 0) + goalP; D['n' + z] = (D['n' + z] || 0) + 1; D['xg' + z] = (D['xg' + z] || 0) + xgS; }
   const desc = header ? 'kafa vuruşu' : longR ? 'uzaktan şut' : 'şut';
   const r = this.rng();
   const spd = header ? 15 : longR ? 29 : 25;
@@ -1020,21 +1021,21 @@ MP.doShot = function (p, ax, ay, header, ctx) {
   const shD = hyp(L - ax, ay - CY);
   const onP = clamp(0.66 + (shD < 12 && !header ? (12 - shD) * 0.012 : 0) - shD * 0.022 + (skill / 20 - 0.6) * 0.38 + (header ? -0.06 + (this.eff(p, 'hea') / 20 - 0.6) * 0.15 : 0) - (press < 1.6 ? 0.08 : 0), 0.14, 0.84);
   const roll = this.rng();
-  { const D = this.dbg; const xs = xg * XGC; if (xs > 0.3) D.bc = (D.bc || 0) + 1; if (shD < 11) D.cl = (D.cl || 0) + 1; if (roll < goalP) { if (xs > 0.3) D.bcG = (D.bcG || 0) + 1; if (shD < 11) D.clG = (D.clG || 0) + 1; } else if (roll < goalP + onP * (1 - goalP)) { if (shD < 11) D.clS = (D.clS || 0) + 1; } }
+  { const D = this.dbg; const xs = xgS; if (xs > 0.3) D.bc = (D.bc || 0) + 1; if (shD < 11) D.cl = (D.cl || 0) + 1; if (roll < goalP) { if (xs > 0.3) D.bcG = (D.bcG || 0) + 1; if (shD < 11) D.clG = (D.clG || 0) + 1; } else if (roll < goalP + onP * (1 - goalP)) { if (shD < 11) D.clS = (D.clS || 0) + 1; } }
   const gkLine = (yy) => this.fp(side, L - 0.8, clamp(yy, CY - 3.4, CY + 3.4));
   if (roll < goalP) { const gy = CY + (this.rng() < 0.5 ? -1 : 1) * (1.4 + this.rng() * 2.0); const [x1, y1] = G(gy, 1.4); const miss = gy + (gy > CY ? -2.4 : 2.4);
-    return fly(x1, y1, header ? 1.0 : longR ? 1.6 : 0.8, () => this.goal(p, xg, header, longR, ctx), 0, gkLine(miss)); }
+    return fly(x1, y1, header ? 1.0 : longR ? 1.6 : 0.8, () => this.goal(p, xgS, header, longR, ctx), 0, gkLine(miss)); }
   if (roll < goalP + onP * (1 - goalP)) {
     const gy = CY + (this.rng() < 0.5 ? -1 : 1) * (this.rng() < 0.55 ? 1.2 + this.rng() * 2.1 : this.rng() * 1.2); const [x1, y1] = gk ? [gk.x + (this.fp(side, L, gy)[0] - gk.x) * 0.5, gy] : G(gy);
     const [gx2, gy2] = gkLine(gy);
     return fly(gx2, gy2, header ? 0.9 : 0.7, () => {
       p.s.sot++; team.st.sot++; if (gk) { gk.s.saves++; opp.st.saves++; }
-      const hard = xg > 0.22 || Math.abs(gy - CY) > 2.2; this.fx('save', gk || p); if (gk) gk.diveT = this.t - 0.2;
+      const hard = xgS > 0.12 || Math.abs(gy - CY) > 2.2; this.fx('save', gk || p); if (gk) gk.diveT = this.t - 0.2;
       const gn = gk ? gk.sn : 'Kaleci'; const hs = gk ? (this.eff(gk, 'han') + this.eff(gk, 'ref')) / 2 : 8;
       const rr = this.rng(); const corner = rr < (hard ? 0.3 : 0.12), parry = !corner && rr < (hard ? 0.62 : 0.3) + (12 - hs) * 0.02;
       const SV = corner ? ['uzandı ve topu kornere çeldi!', 'parmak uçlarıyla direğin dibinden çıkardı!', 'müthiş uçtu, top kornerde!'] : parry ? ['topu önüne çeldi, dönen top tehlikeli!', 'yumrukla uzaklaştırdı!', 'ayağıyla çıkardı!'] : hard ? ['harika bir refleksle topu kucakladı!', 'iki hamlede topu kontrol etti!', 'yerinden fırlayıp topu aldı!'] : ['rahat kontrol etti.', 'topu kucakladı.', 'yerinde karşıladı.'];
-      this.say((hard && xg > 0.3 ? 'Büyük fırsat! ' : '') + sfx.gen(p.sn) + ' ' + desc + 'u çerçevede... ' + gn + ' ' + SV[Math.floor(this.rng() * SV.length)], hard ? 'big' : 'att', side);
-      this.emit({ type:'save', side, pid: p.id, xg, hard });
+      this.say((hard && xgS > 0.3 ? 'Büyük fırsat! ' : '') + sfx.gen(p.sn) + ' ' + desc + 'u çerçevede... ' + gn + ' ' + SV[Math.floor(this.rng() * SV.length)], hard ? 'big' : 'att', side);
+      this.emit({ type:'save', side, pid: p.id, xg: xgS, hard });
       if (corner) return this.ballOutTo(side, gy2 < CY ? 10 : 58, true);
       if (parry && gk) this.lastTouch = gk;
       if (parry) return this.loose(this.fp(side, 95 + this.rng() * 4, CY)[0], this.ball.y + (this.rng() - 0.5) * 10, 5);
@@ -1044,8 +1045,8 @@ MP.doShot = function (p, ax, ay, header, ctx) {
   const wide = this.rng() < 0.5; const gy = CY + (this.rng() < 0.5 ? -1 : 1) * (wide ? 5.3 + this.rng() * 4 : this.rng() * 3); const [x1, y1] = G(gy, wide ? 4 : 5.5); // aut: direğin belirgin dışından ya da üst direğin açıkça üstünden
   return fly(x1, y1, wide ? 0.6 : 1.1, () => {
     this.fx('miss', p);
-    this.say(sfx.gen(p.sn) + ' ' + desc + 'u ' + (wide ? 'direğin yanından' : 'üstten') + ' auta gitti.' + (xg > 0.3 ? ' İnanılmaz kaçtı!' : ''), xg > 0.3 ? 'big' : 'att', side);
-    this.emit({ type:'miss', side, pid: p.id, xg });
+    this.say(sfx.gen(p.sn) + ' ' + desc + 'u ' + (wide ? 'direğin yanından' : 'üstten') + ' auta gitti.' + (xgS > 0.3 ? ' İnanılmaz kaçtı!' : ''), xgS > 0.3 ? 'big' : 'att', side);
+    this.emit({ type:'miss', side, pid: p.id, xg: xgS });
     this.setRestart({ type:'gk', side: 1 - side }, 2.2);
   }, wide ? 0.3 : 4.3 + this.rng() * 2, gkLine(gy));
 };
