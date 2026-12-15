@@ -2,7 +2,7 @@
 // Follows the World shape in docs/ARCHITECTURE.md §2 so screens code against the real field names.
 import { FIRST, LAST, CLUBS, LEAGUE_META, COUNTRY } from './names.js';
 import { GROUPS } from '../ds/football.js';
-import { FORMATIONS } from '../../match/roles.js';
+import { FORMATIONS, posFit, DEFAULT_ROLE as ROLE_BY_G } from '../../match/roles.js';
 
 /** @param {number} a */
 export function rng32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -239,13 +239,10 @@ export function genWorld(o = {}) {
 /** @param {string} iso @param {number} n */
 export function addD(iso, n) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 
-/** Positions each formation slot accepts (fit 1) and nearby (fit 0.8). */
-const SLOT_POS = { GK: ['GK'], DL: ['DL', 'WBL'], DR: ['DR', 'WBR'], DCL: ['DC'], DCR: ['DC'], DC: ['DC'], WBL: ['WBL', 'DL', 'ML'], WBR: ['WBR', 'DR', 'MR'], DM: ['DM'], DML: ['DM', 'MC'], DMR: ['DM', 'MC'],
-  MCL: ['MC', 'DM'], MCR: ['MC', 'DM'], MC: ['MC'], ML: ['ML', 'AML'], MR: ['MR', 'AMR'], AML: ['AML', 'ML'], AMR: ['AMR', 'MR'], AMC: ['AMC', 'MC'], ST: ['ST'], STL: ['ST'], STR: ['ST'] };
-export const slotPos = (slot) => SLOT_POS[slot] || ['MC'];
-/** Fit of a player for a slot 0..1. */
-export function fitFor(p, slot) { const sp = slotPos(slot); if (sp[0] === p.pos[0]) return 1; if (p.pos.includes(sp[0])) return 0.92; if (sp.some((x) => p.pos.includes(x))) return 0.82; if (sp[0] === 'GK' || p.pos[0] === 'GK') return 0.05; return 0.45; }
-export const DEFAULT_ROLE = { GK: 'gk', DL: 'fb', DR: 'fb', DCL: 'cd', DCR: 'cd', DC: 'cd', WBL: 'wb', WBR: 'wb', DM: 'dm', DML: 'dm', DMR: 'dm', MCL: 'cm', MCR: 'cm', MC: 'cm', ML: 'wm', MR: 'wm', AML: 'w', AMR: 'w', AMC: 'am', ST: 'af', STL: 'af', STR: 'tf' };
+/** Slot group of a formation slot. */
+export const slotGroup = (formation, slot) => (FORMATIONS[formation] || FORMATIONS['4-2-3-1']).find((x) => x.slot === slot)?.g || 'CM';
+/** Fit of a player for a slot group 0..1 (T2 posFit). */
+export const fitG = (p, g) => posFit(p.pos, g);
 
 /** Best XI for a formation, never pulling injured/banned. */
 export function autoTactics(W, clubId, formation, keep) {
@@ -253,9 +250,9 @@ export function autoTactics(W, clubId, formation, keep) {
   const slots = FORMATIONS[formation] || FORMATIONS['4-2-3-1'];
   const avail = club.squad.map((id) => W.players[id]).filter((p) => !p.inj && !p.ban);
   const used = new Set();
-  const out = slots.map((s) => ({ slot: s.slot, pid: null, role: DEFAULT_ROLE[s.slot] || 'cm', duty: s.slot === 'GK' ? 'de' : s.g === 'ST' ? 'at' : 'su' }));
+  const out = slots.map((s) => ({ slot: s.slot, g: s.g, pid: null, role: (ROLE_BY_G[s.g] || ['cm'])[0], duty: (ROLE_BY_G[s.g] || ['cm', 'su'])[1] }));
   if (keep) for (const o of out) { const k = keep.find((x) => x.slot === o.slot && x.pid && !used.has(x.pid)); if (k) { o.pid = k.pid; o.role = k.role; o.duty = k.duty; used.add(k.pid); } }
-  for (const o of out) { if (o.pid) continue; let best = null, bv = -1; for (const p of avail) { if (used.has(p.id)) continue; const v = p.ca * fitFor(p, o.slot); if (v > bv) { bv = v; best = p; } } if (best) { o.pid = best.id; used.add(best.id); } }
+  for (const o of out) { if (o.pid) continue; let best = null, bv = -1; for (const p of avail) { if (used.has(p.id)) continue; const v = p.ca * fitG(p, o.g); if (v > bv) { bv = v; best = p; } } if (best) { o.pid = best.id; used.add(best.id); } }
   const bench = avail.filter((p) => !used.has(p.id)).sort((a, b) => b.ca - a.ca).slice(0, 9).map((p) => p.id);
   return { formation, slots: out, bench, mentality: 'balanced', ti: { tempo: 0, width: 0, press: 0, line: 0, pass: 0, timeWaste: 0, cross: 0, dribble: 0 }, pi: {},
     setPieces: { corners: 'near', freeKicks: 'auto', takers: { corner: null, fk: null, pen: null, captain: null } }, familiarity: 72 };
