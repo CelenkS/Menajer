@@ -208,6 +208,8 @@ function render(isNav) {
   const app = root();
   if (!m) { go(sel.active() ? '#/merkez' : '#/baslangic'); return; }
   if (m.sc.needsWorld !== false && !sel.active()) { go('#/baslangic'); return; }
+  // A world built in the wizard but not yet signed has no club: only the wizard and the start screen make sense then.
+  if (m.sc.needsWorld !== false && !sel.me()?.club) { go('#/yeni'); return; }
   state.current = m;
   const ctx = { inSheet: false, nav: go };
   let body;

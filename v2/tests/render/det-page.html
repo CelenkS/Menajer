@@ -1,4 +1,6 @@
-<!doctype html><script type="module">
+<!doctype html>
+<!-- Determinism probe: records every Math.<fn> result over 12,000 engine ticks (seed 9) as window.__out; compare with the same run in Node to list functions that differ between JS engines (see studio/requests/t2.md). -->
+<script type="module">
 import { createMatch } from '/src/match/engine.js';
 import { HOME, AWAY } from '/tests/fixtures/teams.js';
 const FN = ['exp', 'pow', 'sin', 'cos', 'atan2', 'hypot', 'sqrt', 'log', 'tan', 'atan', 'acos', 'asin', 'tanh', 'cbrt', 'log2', 'log10', 'expm1', 'log1p', 'sinh', 'cosh'];

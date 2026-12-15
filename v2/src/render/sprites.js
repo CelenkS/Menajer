@@ -246,6 +246,12 @@ export function lookFor(p) {
 }
 function lum(c) { const [r, g, b] = rgb(c).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }
 function cdist(a, b) { const A = rgb(a), B = rgb(b); const rm = (A[0] + B[0]) / 2; const dr = A[0] - B[0], dg = A[1] - B[1], db = A[2] - B[2]; return Math.sqrt((2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db); }
+/** Hue (degrees) and saturation of a colour. */
+function hs(c) { const [r, g, b] = rgb(c).map(v => v / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return [0, 0];
+  const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [(h * 60 + 360) % 360, d / mx]; }
+/** Shirts clash when close in colour, or when both are saturated in the same hue family (claret vs red reads as one team on a small sprite). */
+function clash(x, y) { if (cdist(x, y) < 160) return true; const [h1, s1] = hs(x), [h2, s2] = hs(y); const dh = Math.min(Math.abs(h1 - h2), 360 - Math.abs(h1 - h2));
+  return s1 > 0.45 && s2 > 0.45 && dh < 28 && cdist(x, y) < 240; }
 const GKPAL = ['#D8DC4A', '#2A2F36', '#E06A9A', '#3FBF8E'];
 /**
  * Resolve both kits with clash logic: if the away shirt is too close to the home shirt, the away side wears its
@@ -258,8 +264,8 @@ export function resolveKits(home, away) {
     return Object.assign({ main: c[0], sec: c[1] || '#FFFFFF', shorts: c[2] || c[1] || '#FFFFFF', socks: c[0], stripes: false }, (t && t.kit) || {});
   };
   const h = base(home, 0); let a = base(away, 1);
-  if (cdist(h.main, a.main) < 160) {
-    const alt = a.sec && cdist(h.main, a.sec) > 200 ? a.sec : (lum(h.main) > 0.5 ? '#1A1C20' : '#F2F0EB');
+  if (clash(h.main, a.main)) {
+    const alt = a.sec && cdist(h.main, a.sec) > 200 && !clash(h.main, a.sec) ? a.sec : (lum(h.main) > 0.5 ? '#1A1C20' : '#F2F0EB');
     a = Object.assign({}, a, { main: alt, sec: a.main, socks: alt, shorts: cdist(alt, a.shorts) < 90 ? a.main : a.shorts, stripes: false, alt: true });
   }
   const pickGK = (avoid) => GKPAL.find(c => avoid.every(x => cdist(c, x) > 170)) || '#3FBF8E';

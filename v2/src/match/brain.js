@@ -325,7 +325,7 @@ export function decide(m, p, o = {}) {
       if (d > 20) mul *= 0.75 * p.rp.long * (0.55 + 0.9 * p.e.lon) * (press < 3 ? 0.8 : 1.15);
       else mul *= 0.75 + 0.5 * p.e.fin;
       // long-range shooting: a real option when the box is crowded (players do shoot from 20-28 m)
-      const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? 0.022 * p.rp.long * (0.4 + 1.2 * p.e.lon) * P.shoot * (nb <= 1 ? 1.3 : 1) : 0;
+      const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? 0.019 * p.rp.long * (0.4 + 1.2 * p.e.lon) * P.shoot * (nb <= 1 ? 1.3 : 1) : 0;
       const v = xgEff * mul * 1.0 + longBonus - (1 - xgEff) * 0.004;
       opts.push({ k: 'shoot', v: v + (d < 9 ? 0.05 : 0) });
     }

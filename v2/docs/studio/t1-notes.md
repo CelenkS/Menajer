@@ -1,4 +1,4 @@
-STATUS: PLAYABLE END TO END + ROUND 2 DONE: saves packed column by column and gzipped (T1 world 3–4.6 MB; real career worst case 6.9 MB until T4 trims its fields), world generation and Devam run in short slices with progress events, staffEffects wired to T4, virtual mode uses invented towns, T1 day share 23 ms. 43/43 tests pass (all teams).
+STATUS: PLAYABLE END TO END IN THE BROWSER: headless Chromium runs start → new career → hub → Devam → live match → result → quick match → Devam → save → reload → load with no console errors, for real and virtual worlds at 1440×900 and 390×844. Round 2: gzip saves of 3–4.6 MB for the T1 world (career up to 6.9 MB until T4 trims), sliced generation and Devam, staffEffects from T4, invented virtual towns. Round 3: national teams (qualifiers, friendlies, summer tournament). No third tier (db.json has no tier-3 data). 56/56 tests pass.
 
 # T1 Core & World — notes
 
@@ -21,6 +21,25 @@ Tests: `node --test tests/core.test.mjs tests/world-gen.test.mjs tests/season-ru
 - world: `schema.js` (all shapes + validate), `ability.js`, `valuation.js`, `data.js`, `names.js`, `countries.js`, `gen-common.js`, `generate.js`.
 - season: `fixtures.js` (circle round robin, date planner around breaks), `tables.js` (pts → h2h for h2h countries → gd → gf → wins → ga), `ko.js` (ties, aggregate, ET/pens context), `cups.js` (domestic cups with byes, super cups, promotion/relegation play-offs), `continental.js` (ASK/AK/AFK/ESC), `coefficients.js`, `awards.js`, `history.js`, `setup.js`, `run.js`.
 - game: `game.js` (Game, newCareer, loadCareer, takeJob), `results.js` (fast model, engine conversion, applyResult), `tactics.js` (T2-format tactics for the human club, AI match tactics), `selectors.js`, `actions.js`, `ui-port.js`.
+
+
+## Round 3 (browser run, fixes, national teams)
+- **Browser flow** (Playwright, headless Chromium, `python3 -m http.server` from v2/). The script is studio scratch `t1save/e2e.mjs <real|virtual> <desktop|phone>`. All four runs pass every step with no console errors. Screenshots are in `t1save/shots/{real,virtual}-{desktop,phone}/01-start … 15-continue-after-load.png`.
+- T1 fixes found in the run:
+  - Autosave on the 'day' event packed the world while the sliced Devam was still changing it, which crashed with "Cannot read … atx". `Game.exclusive()` now serialises continueAsync and save.
+  - `act.finishMatch` emitted 'world', the UI re-rendered the live route, and the match restarted from 00:00. It now emits 'match', and `talkDone` emits 'talk'.
+  - Added `act.takeJob(clubId, manager)`. The wizard no longer runs a second newCareer on the same world: that called career.initWorld twice and left an extra human manager and a club-less slot.
+- Reported to T5: the live screen re-renders on any 'world' event (needs a keepAlive guard); substitutions show as "undefined" in the quick viewer; raw floats in "Kulüp nabzı"; wizard card text runs together.
+- **National teams** (`season/nations.js`):
+  - 59 teams (real) / 52 (virtual). A nation qualifies with at least 23 senior players including 3 GKs.
+  - Squads of 23 are named at each break.
+  - Qualifier groups per confederation (2–5 teams, pots), 6 rounds Sep–Nov, friendlies in March.
+  - Summer tournament: 32 teams (world, even years) or 16 (Europe, odd years). Groups → knockouts, neutral venues, ET and penalties.
+  - Matches use the fast model with national line-ups (`quickSim(W, m, {lineups, ko})`, `pickXIFrom`).
+  - Caps and goals in `p.ext.intl`. Playing costs condition. Call-up mail and tournament news. Port: `sel.intl()`, `sel.nationalTeam(code)`. Test: `tests/season-intl.test.mjs`.
+  - One real season: 2.59 goals per match; the 2027 Europe title went to Ukraine over Portugal.
+  - Gaps: no injuries from international matches, no national-team coach/manager job, nations with fewer than 23 players have no team (no generated domestic-league players for them).
+- **Third tier**: db.json has only TR2, GB2, ES2, IT2, L2, FR2 below the top flights, so a third tier is not possible from data. A generated tier 3 would need new fictional clubs: decision for the coordinator.
 
 ## Round 2 (save size, no freezes, staff effects, invented towns)
 - **Save codec v2** (core/store.js). Players, people, fixtures and clubs are stored column-major (one array per field path, nested objects flattened two levels deep, sparse columns, delta ids). Attributes are packed as characters. Derivable names and face seeds (now `faceSeed(id)`) are dropped. T4's development logs go into one table for the whole world. The JSON is then gzipped with CompressionStream and stored as bytes. Lossy only in: non-integer numbers stored to 1/1000, and `p.atx` stored to 1/50. Old v1 saves still load. `store.exportBytes(slot)` gives the gzip bytes. Old AI-vs-AI results lose ratings, line-ups and substitutions after 28 days (`slimOldResults`, every Monday). Season stats keep that information.
@@ -90,6 +109,6 @@ Tests: `node --test tests/core.test.mjs tests/world-gen.test.mjs tests/season-ru
 | Mobile-friendly saves | gzip columnar saves 3–7 MB | Partial (career save > 5 MB until T4 trims) |
 | WLF: fictional world that feels local | invented towns/districts per language, no real names | Done |
 | FM: staff screen with measurable effects | staffEffects from T4's formulas | Done |
-| WLF/FM: international football | Calendar breaks only | Gap (future: national teams) |
+| WLF/FM: international football | National teams: qualifiers, friendlies, 32/16-team summer tournaments, caps, call-up mail | Done (no NT manager job, no NT injuries) |
 | FM: women's football | — | Gap (not scheduled) |
 | WLF: mod support | Data-driven JSON (countries, names, club styles, real clubs) | Partial (no editor) |

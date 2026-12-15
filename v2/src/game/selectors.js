@@ -79,9 +79,14 @@ function abilityCached(p, pos) {
 export function pickXI(W, clubId, formation = null, compId = null) {
   const c = W.clubs[clubId];
   formation = formation || (c.tactics && c.tactics.formation) || (W.people[c.managerId]?.style?.formation) || '4-2-3-1';
-  const slots = FORMATIONS[formation] || FORMATIONS['4-2-3-1'];
   const pool = squad(W, clubId).filter(p => !unavailable(W, p, compId));
   if (pool.length < 14) for (const id of c.youthSquad) { const p = W.players[id]; if (p && !unavailable(W, p, compId)) pool.push(p); }
+  return pickXIFrom(W, pool, formation);
+}
+
+/** Best XI + bench from any list of available players (clubs and national teams). */
+export function pickXIFrom(W, pool, formation = '4-2-3-1') {
+  const slots = FORMATIONS[formation] || FORMATIONS['4-2-3-1'];
   const used = new Set(), xi = [];
   const order = slots.map((pos, i) => ({ pos, i })).sort((a, b) => (a.pos === 'GK' ? -1 : b.pos === 'GK' ? 1 : 0));
   const res = new Array(slots.length);

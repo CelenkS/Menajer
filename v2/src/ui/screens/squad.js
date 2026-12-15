@@ -130,7 +130,7 @@ function dynamics() {
   const { morale: mor, harmony: har } = teamMood(c, sq, sel.season());
   const w = (v) => (v >= 75 ? 'Çok iyi' : v >= 60 ? 'İyi' : v >= 45 ? 'Normal' : v >= 30 ? 'Gergin' : 'Kritik');
   return h('div', null,
-    pageHead({ title: 'Takım dinamikleri', sub: 'Moral, uyum ve soyunma odası liderleri', kpis: [{ l: 'Takım morali', v: `${c.morale}`, sub: w(c.morale) }, { l: 'Uyum', v: `${har}`, sub: w(har) }, { l: 'Mutlu oyuncu', v: `${happy}/${sq.length}` }] }),
+    pageHead({ title: 'Takım dinamikleri', sub: 'Moral, uyum ve soyunma odası liderleri', kpis: [{ l: 'Takım morali', v: `${mor}`, sub: w(mor) }, { l: 'Uyum', v: `${har}`, sub: w(har) }, { l: 'Mutlu oyuncu', v: `${happy}/${sq.length}` }] }),
     h('div', { class: 'k-grid2' },
       panel('Soyunma odası liderleri', { sub: 'Sözü geçen oyuncular. Onları kızdırmak takımı da etkiler.' },
         h('ul', { class: 'dy-lead' }, leaders.map((p, i) => h('li', null, face(p.id, p.club, 40), h('div', null, h('a', { href: `#/oyuncu/${p.id}` }, h('b', null, p.name)), h('small', null, i === 0 ? 'Takım lideri' : 'Etkili oyuncu')), h('span', { class: 'sq-m' }, meter10(p.morale, { label: 'Moral' }), h('small', null, moraleWord(p.morale))))))),

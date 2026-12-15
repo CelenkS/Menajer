@@ -28,6 +28,7 @@ import * as morale from '../career/morale.js';
 import * as jobs from '../career/jobs.js';
 import * as staffFx from '../career/staff.js';
 import { contComp } from '../season/continental.js';
+import { intlView } from '../season/nations.js';
 
 /** @type {Game|null} */ let G = null;
 let W = null;
@@ -332,6 +333,14 @@ export const sel = {
     const home = C(f.home);
     return { ...o, userSide: f.away === myId() ? 1 : 0, venue: { attendance: o.attendance, seats: f.venue ? f.venue.seats : home.stadium.seats, name: f.venue ? f.venue.name : home.stadium.name } };
   },
+  /** National teams: current qualifiers/tournament, history ({name, kind, year, groups:[{conf,name,table,matches}], qualified, tour, history}). */
+  intl: () => (W ? intlView(W) : null),
+  /** One national team: rating, squad (player ids), record, titles, upcoming/past matches. */
+  nationalTeam(code) {
+    const t = W && W.intl && W.intl.teams[code]; if (!t) return null;
+    const ms = Object.values(W.intl.matches).filter(m => m.home === code || m.away === code).sort((a, b) => (a.date < b.date ? -1 : 1));
+    return { ...t, name: W.countries[code]?.name, flag: W.countries[code]?.flag, players: t.squad.map(id => P(id)).filter(Boolean).map(p => ({ id: p.id, name: p.name, pos: p.pos[0], ca: p.ca, clubId: p.clubId, caps: p.ext?.intl?.caps || 0, goals: p.ext?.intl?.goals || 0 })), matches: ms };
+  },
   dateLabel: (d = W.date, o) => formatDate(d, o)
 };
 const safe = fn => { try { return fn(); } catch { return null; } };
@@ -475,7 +484,7 @@ export const act = {
   applyJob(clubId) { const r = jobs.apply(W, ctx(), clubId); touch(); return r; },
   respondJob(offerId, accept) { const r = jobs.respondOffer(W, ctx(), offerId, accept); touch(); return r; },
   pressDone(effects = {}) { const c = C(myId()); if (c.board) c.board.confidence = clamp((c.board.confidence ?? 60) + (effects.board || 0), 0, 100); if (c.fans) c.fans.mood = clamp((c.fans.mood ?? 60) + (effects.fans || 0), 0, 100); for (const id of c.squad) { const p = P(id); p.morale = clamp((p.morale ?? 60) + (effects.team || 0), 0, 100); } touch(); },
-  talkDone(res = {}) { const c = C(myId()); const d = Math.round((res.avg || 0) * 4); for (const id of c.squad) { const p = P(id); p.morale = clamp((p.morale ?? 60) + d, 0, 100); } touch(); },
+  talkDone(res = {}) { const c = C(myId()); const d = Math.round((res.avg || 0) * 4); for (const id of c.squad) { const p = P(id); p.morale = clamp((p.morale ?? 60) + d, 0, 100); } G.dirty = true; emit('talk', { d }); }, // no 'world': the live match screen stays mounted at half-time
   /** Holiday / test helper: advance n days, auto-playing the human's matches. */
   async simulateDays(n) { const end = addDays(W.date, n); W.ui.onboarding.done = true; while (W.date < end) { const r = await G.continueAsync({ ignoreOnboarding: true, autoMatch: true, maxDays: Math.max(1, Math.round((Date.parse(end) - Date.parse(W.date)) / 864e5)) }); if (r.stop === 'gameOver') break; if (r.mail) r.mail.read = true; } touch(); }
 };

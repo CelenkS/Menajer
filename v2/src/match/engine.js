@@ -20,7 +20,7 @@ const EFF_PHYS = EFF_KEYS.map((k) => PHYS.has(k));
 const PERIOD_START = [0, 0, 2700, 5400, 6300];
 const PERIOD_LEN = [0, 2700, 2700, 900, 900];
 /** Home advantage on non-physical attributes (scaled by crowd). */
-const HOME_ADV = 0.014;
+const HOME_ADV = 0.017;
 
 /** Condition points lost per unit of drain per second (≈25–40 over 90 min for an outfield player). */
 const FATIGUE_K = 1.9;
@@ -161,7 +161,7 @@ export class Match {
     const ment = (0.9 + 0.1 * cf) * home * morale * sharp * (pl.T.shout && SHOUTS[pl.T.shout]?.morale ? 1 + SHOUTS[pl.T.shout].morale * 0.5 : 1);
     for (let i = 0; i < EFF_KEYS.length; i++) { const k = EFF_KEYS[i]; e[k] = n[k] * (EFF_PHYS[i] ? phys : ment); }
     // late-game concentration lapses (both teams, tied to concentration & fitness): defenders drift after 60'
-    const late = clamp((this.clock - 3600) / 1800, 0, 1) * (1.15 - n.con) * (1.2 - 0.4 * cf) * 0.12;
+    const late = clamp((this.clock - 3600) / 1800, 0, 1) * (1.15 - n.con) * (1.2 - 0.4 * cf) * 0.2;
     if (late > 0) for (const k of LATE_KEYS) e[k] *= 1 - late;
     if (pl.T.shout === 'focus') e.con *= 1.06; if (pl.T.shout === 'calm') e.cmp *= 1.05;
     pl.vmax = 5.5 + 3.7 * e.pac; pl.amax = 2.6 + 4.2 * e.acc;
@@ -260,7 +260,7 @@ export class Match {
         pl.cond = clamp(pl.cond - drain * FATIGUE_K + (inten < 0.5 ? 0.0009 : 0), 5, 100);
         if (this.tickN % 50 === 0) this.refreshEff(pl);
         // non-contact injury hazard (per second); fatigue and proneness raise it
-        const hz = 2.4e-6 * (0.4 + 1.6 * pl.src.injProne) * (1 + 2.2 * Math.max(0, (70 - pl.cond) / 70)) * inten;
+        const hz = 3.2e-6 * (0.4 + 1.6 * pl.src.injProne) * (1 + 2.2 * Math.max(0, (70 - pl.cond) / 70)) * inten;
         if (this.phase === 'play' && this.rng() < hz) this.injure(pl, false);
       }
       if (T.shout && this.clock > T.shoutUntil) { T.shout = null; T.xi.forEach((p) => this.refreshEff(p)); }
@@ -450,7 +450,7 @@ export class Match {
     const fromBehind = this.isBehind(d, o);
     let pWin = sig(5.2 * (def - att) + 0.05 + P.tackleWin + (takeOn ? -0.35 + takeOn.bonus : 0) - (fromBehind ? 0.5 : 0));
     // foul: careless lunges more likely with aggression, poor technique, fatigue, hard tackling, from behind
-    let pFoul = 0.095 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
+    let pFoul = 0.11 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
     if (o.side === 0 && !this.neutral) pFoul *= 1 + 0.06 * this.crowd; else if (!this.neutral) pFoul *= 1 - 0.05 * this.crowd;
     if (d.yel) pFoul *= 0.6; // booked players are careful
     if (O.shout === 'calm') pFoul *= 0.85; if (O.shout === 'demand') pFoul *= 1.1;

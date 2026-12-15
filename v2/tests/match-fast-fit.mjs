@@ -67,19 +67,29 @@ if (isMainThread && process.argv[1] === SELF) {
   }
   const { prep, tacticMods, FAST, quickResult } = await import('../src/match/fast.js');
   const { clamp } = await import('../src/match/geom.js');
-  const X = [], y = []; const fx = [];
+  const X = [], y = []; const fx = []; const rowsX = [];
   for (const row of rows) {
     const f = await fixture(row.i); fx[row.i] = f;
     const A = prep(f.home, f.th), B = prep(f.away, f.ta); const ua = A._u, ub = B._u;
     const crowd = f.neutral ? 0 : clamp(0.45 + 0.55 * Math.min(1, f.attendance / 30000), 0, 1);
     const ma = tacticMods(A.tactics, B.tactics), mb = tacticMods(B.tactics, A.tactics);
-    X.push([1, crowd, ua.att - ub.def, ua.mid - ub.mid, ub.gk - 0.6]); y.push(Math.log(row.xh + 0.15) - ma.f - mb.a);
-    X.push([1, 0, ub.att - ua.def, ub.mid - ua.mid, ua.gk - 0.6]); y.push(Math.log(row.xa + 0.15) - mb.f - ma.a);
+    // one strength index (fixed unit weights, mid 0.6, keeper 0.5) keeps the fit stable; goals/xG of the engine is folded into base
+    const S = (a, b2) => (a.att - b2.def) + 0.6 * (a.mid - b2.mid) - 0.5 * (b2.gk - 0.6);
+    X.push([1, crowd, S(ua, ub)]); y.push(Math.log(row.hg + row.xh + 0.3) - ma.f - mb.a);
+    X.push([1, 0, S(ub, ua)]); y.push(Math.log(row.ag + row.xa + 0.3) - mb.f - ma.a);
+    rowsX.push([crowd, S(ua, ub), ma.f + mb.a, row.hg], [0, S(ub, ua), mb.f + ma.a, row.ag]);
   }
   const c = ols(X, y);
-  const fit = { base: +(Math.exp(c[0]) - 0.15).toFixed(3), home: +c[1].toFixed(3), kAtt: +(c[2] / FAST.tcmp).toFixed(2), kMid: +(c[3] / FAST.tcmp).toFixed(2), kGk: +(-c[4] / FAST.tcmp).toFixed(2) };
+  // base: match the engine's mean goals exactly given the fitted slopes
+  // home advantage straight from the engine's home/away output ratio (the regression confounds it with crowd size)
+  let hs = 0, as = 0, cs = 0, nh = 0; for (const r of rows) { hs += r.hg + r.xh; as += r.ag + r.xa; } for (const rx of rowsX) if (rx[0] > 0) { cs += rx[0]; nh++; }
+  c[1] = Math.log(hs / as) / Math.max(0.3, cs / Math.max(1, nh));
+  let pred = 0, act = 0; for (const [cr, sx, off, g] of rowsX) { pred += Math.exp(c[1] * cr + c[2] * sx + off); act += g; }
+  const kAtt = c[2] / FAST.tcmp;
+  const fit = { base: +(act / pred).toFixed(3), home: +c[1].toFixed(3), kAtt: +kAtt.toFixed(2), kMid: +(0.6 * kAtt).toFixed(2), kGk: +(0.5 * kAtt).toFixed(2) };
   console.log('fitted (log-xG model):', JSON.stringify(fit), '\ncurrent FAST:', JSON.stringify(FAST));
   if (process.argv.includes('--apply')) Object.assign(FAST, fit);
+  if (process.argv.includes('--current')) console.log('(comparing with the constants in fast.js)');
   // compare aggregates
   const agg = (R) => { const n = R.length; const H = R.filter((r) => r.hg > r.ag).length / n, D = R.filter((r) => r.hg === r.ag).length / n;
     const xs = R.map((r) => r.lh - r.la), ys = R.map((r) => r.hg - r.ag); const m = (a) => a.reduce((p, q) => p + q, 0) / a.length; const mx = m(xs), my = m(ys);

@@ -25,9 +25,10 @@ import { makeName } from '../world/names.js';
 import { seasonDay, afterResults, knockedOut } from '../season/run.js';
 import { koContext } from '../season/ko.js';
 import { slimOldResults } from '../season/fixtures.js';
+import { intlMorning, intlPlay } from '../season/nations.js';
 import { quickSim, applyResult, fromEngine, setTeamModifiers } from './results.js';
 import { autoTactics, repairTactics, aiMatchTactics } from './tactics.js';
-import { teamStrength } from './selectors.js';
+import { teamStrength, pickXIFrom, unavailable } from './selectors.js';
 import { loadData } from '../world/data.js';
 import { ek } from '../core/text.js';
 import * as career from '../career/index.js';
@@ -168,6 +169,7 @@ export class Game {
     W.ext.game = W.ext.game || {};
     W.ext.game.morningOf = W.date;
     const evs = seasonDay(W);
+    evs.push(...intlMorning(W));
     yield tick();
     for (const e of evs) this.seasonEvent(e);
     for (const h of this.hooks.daily) { h.fn(W, ctx); yield tick(); }
@@ -185,6 +187,8 @@ export class Game {
   *eveningGen(pr = {}) {
     const W = this.W, ctx = this.ctx;
     const tick = () => ({ date: W.date, days: pr.days || 0, maxDays: pr.maxDays || 0 });
+    // national teams first (international breaks have no club fixtures, June tournaments come after the season)
+    for (const e of intlPlay(W, (m, lineups, ko) => quickSim(W, m, { lineups, ko }), pl => pickXIFrom(W, pl.filter(p => !unavailable(W, p, null)), '4-2-3-1'))) this.seasonEvent(e);
     const todays = this.fixturesOn(W.date).filter(f => !f.result);
     const payloads = [];
     for (let i = 0; i < todays.length; i++) {
@@ -237,6 +241,19 @@ export class Game {
     } else if (e.type === 'draw' && comp && comp.teams.includes(me)) {
       const st = comp.stages[comp.cur], tie = st && st.ties && st.ties.find(t => t.a === me || t.b === me);
       if (tie) { const opp = W.clubs[tie.a === me ? tie.b : tie.a]; careerMail(W, ctx, { from: comp.name, kind: 'competition', subject: `${comp.name} ${st.name}: rakibimiz ${opp.name}`, body: `${comp.name} ${st.name.toLocaleLowerCase('tr')} kurasında ${opp.name} ile eşleştik. Maç ${formatDate(st.dates[0])} tarihinde ${tie.a === me ? 'kendi sahamızda' : 'deplasmanda'} oynanacak.`, refs: { compId: comp.id } }); }
+    } else if (e.type === 'intlCallups') {
+      if (me != null) {
+        const called = [];
+        for (const t of Object.values(W.intl.teams)) if (t.active) for (const id of t.squad) { const p = W.players[id]; if (p && p.clubId === me) called.push(`${p.name} (${W.countries[t.code].name})`); }
+        if (called.length) careerMail(W, ctx, { from: 'Teknik ekip', kind: 'squad', subject: `${e.name}: ${called.length} oyuncumuz milli takımda`, body: `Milli takımlara çağrılan oyuncularımız: ${called.join(', ')}. Ara dönüşünde kondisyonlarını takip edeceğiz.`, refs: { clubId: me } });
+      }
+    } else if (e.type === 'intlQualified') {
+      const names = e.codes.map(c => W.countries[c].name);
+      careerNews(W, ctx, { kind: 'competition', title: `${e.name} katılımcıları belli oldu`, body: `Turnuvaya katılacak ${names.length} takım: ${names.join(', ')}.`, importance: 2 });
+    } else if (e.type === 'intlDraw') {
+      careerNews(W, ctx, { kind: 'competition', title: `${e.name} kurası çekildi`, body: `${W.intl.cur.tour.groups.map(g => `${g.name}: ${g.codes.map(c => W.countries[c].name).join(', ')}`).join('. ')}.`, importance: 2 });
+    } else if (e.type === 'intlTrophy') {
+      careerNews(W, ctx, { kind: 'competition', title: `${e.name} ${ek(W.countries[e.code].name, 'ın')}`, body: `${W.countries[e.code].name}, finalde ${ek(W.countries[e.runnerUp].name, 'ı')} yenerek ${ek(e.name, 'ı')} kazandı.`, importance: 3 });
     } else if (e.type === 'seasonClosed') {
       W.ext.game.seasonClosedOn = W.date;
       if (this.useCareer) career.seasonEnd(W, ctx, e.finals);

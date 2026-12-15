@@ -7,12 +7,12 @@ import { teamParams } from './tactics.js';
 
 /** Calibration constants (fitted against the full engine; see t2-notes.md). */
 export const FAST = {
-  base: 1.28,      // xG per team at equal strength, neutral venue
-  home: 0.13,      // log-xG home advantage (scaled by crowd)
-  kAtt: 5.2,       // attack vs defence (normalized attribute units)
-  kMid: 3.4,       // midfield control
-  kGk: 2.0,        // keeper quality
-  tcmp: 0.55,      // same team-gap compression as the engine
+  base: 1.56,      // goals-equivalent rate per team at equal strength, neutral venue (fitted on 300 T1-world engine matches)
+  home: 0.21,      // log-rate home advantage per unit crowd (engine home/away ratio)
+  kAtt: 4.8,       // attack vs defence (normalized attribute units); regression slope 3.7 corrected for attenuation
+  kMid: 2.9,       // midfield control (0.6 × kAtt)
+  kGk: 2.4,        // keeper quality (0.5 × kAtt)
+  tcmp: 0.55,      // team-gap compression
   xgPerShot: 0.105,
   disp: 0.12,      // day-form noise (log sd)
 };

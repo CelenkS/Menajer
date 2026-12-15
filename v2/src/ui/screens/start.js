@@ -32,8 +32,10 @@ function cornerScene(light) {
 }
 
 /** Saved careers list (used in the load sheet). */
+/** Careers that can be played: a world built in the wizard but never signed has no club and is hidden. */
+const playable = () => sel.careers().filter((sv) => meta.kind !== 'game' || sv.club != null);
 function savesList(onChange) {
-  const saves = sel.careers();
+  const saves = playable();
   if (!saves.length) return h('p', { class: 'st-saves__e' }, 'Henüz kayıtlı kariyer yok. İlk kariyerin birkaç dakikada hazır.');
   return h('div', { class: 'st-saves' }, saves.map((sv) => h('div', { class: 'st-save' },
     h('button', { type: 'button', class: 'st-save__open', onclick: async () => { closeAllSheets(); if (await busy('Kariyer yükleniyor', () => act.load(sv.id))) go('#/merkez'); } },
@@ -52,7 +54,7 @@ function loadSheet() {
 }
 
 function startScreen() {
-  const saves = sel.careers();
+  const saves = playable();
   const last = saves[0];
   const light = document.documentElement.dataset.theme === 'light';
   const theme = sel.settings().theme;

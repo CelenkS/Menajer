@@ -50,7 +50,7 @@ export function canQueueSub(queue, subsLeft, outId, inId) {
  * @param {{ match?:any, engine?:{createMatch:Function}, home:any, away:any, seed?:number, comp?:{name?:string, euro?:boolean, round?:string, ko?:boolean, pens?:boolean, et?:boolean, derby?:boolean},
  *   venue?:{stadium?:string, city?:string, seats?:number, attendance?:number, night?:boolean, atmo?:number, awayFill?:number}, userSide?:number, fav?:number,
  *   assets?:{sprites?:string, audio?:string}, director?:{fixedSegs?:number[][], compactReplay?:boolean}, mode?:string, speed?:number, autoplay?:boolean, lite?:boolean,
- *   onHalfTime?:(ctl:any)=>Promise<void>|void, onFullTime?:(result:any, report:any)=>void, onLeave?:()=>void, openSheet?:(hash:string)=>void }} o
+ *   onHalfTime?:(ctl:any)=>Promise<void|false>|void|false, onFullTime?:(result:any, report:any)=>void, onLeave?:()=>void, openSheet?:(hash:string)=>void }} o
  */
 export function mountMatch(root, o) {
   const userSide = o.userSide ?? 0; const venue = o.venue || {}; const comp = o.comp || {};
@@ -126,8 +126,8 @@ export function mountMatch(root, o) {
     if (k === 'ht') {
       st.ht = true; SFX.setAmb(0.05); renderControls();
       flushSubs(true);
-      if (o.onHalfTime) { try { await o.onHalfTime(ctl$); } catch (err) { console.error(err); } }
-      else await new Promise((res) => { const b = h('button', { class: 'mx-btn mx-btn--pri mx-resume', onclick: () => { b.remove(); res(); } }, 'İkinci yarıya başla'); stage.appendChild(b); b.focus(); });
+      let held = false; if (o.onHalfTime) { try { held = (await o.onHalfTime(ctl$)) !== false; } catch (err) { console.error(err); } }
+      if (!held) await new Promise((res) => { const b = h('button', { class: 'mx-btn mx-btn--pri mx-resume', onclick: () => { b.remove(); res(); } }, 'İkinci yarıya başla'); stage.appendChild(b); b.focus(); });
       if (st.destroyed) return; st.ht = false; D.resume(); renderControls();
       return;
     }
@@ -327,27 +327,43 @@ export function mountMatch(root, o) {
 }
 
 // ---------- route ----------
-async function routeRender(params, ctx) {
-  const root = document.createElement('div'); root.className = 'mx-host on-dark';
+/**
+ * The live route. The app re-renders the current screen on every world change (finishMatch is one), so the live screen is
+ * kept: a re-render returns the same mounted element and the match keeps running. It is destroyed when the route is left.
+ * A fixture that already has a result goes to the result screen instead of being played again.
+ */
+let live = null;   // { fid, wrap, ctl }
+function leaveLive() { if (live) { try { live.ctl && live.ctl.destroy(); } catch (e) { console.error(e); } live = null; } }
+addEventListener('hashchange', () => { if (live && !location.hash.startsWith(`#/mac/${live.fid}/canli`)) leaveLive(); });
+
+async function routeRender(params, ctx, wrap) {
   try {
     const port = await import('../port.js'); const sel = port.sel, act = port.act;
-    const setup = sel && sel.matchSetup ? sel.matchSetup(params.id) : null;
-    if (!setup) { root.append(h('div', { class: 'k-empty' }, h('p', { class: 'k-empty__t' }, 'Canlı maç hazırlanamadı'), h('p', { class: 'k-empty__x' }, 'Maç kurulumu bulunamadı.'))); return root; }
+    const fx = sel && sel.fixture ? sel.fixture(+params.id) : null;
+    if (fx && fx.result) { leaveLive(); ctx.nav(`#/mac/${params.id}/sonuc`); return; }
+    const setup = sel && sel.matchSetup ? sel.matchSetup(+params.id) : null;
+    if (!setup) { wrap.append(h('div', { class: 'k-empty' }, h('p', { class: 'k-empty__t' }, 'Canlı maç hazırlanamadı'), h('p', { class: 'k-empty__x' }, 'Maç kurulumu bulunamadı.'))); return; }
     const engine = await import('../../match/engine.js');
     let openTeamTalk = null; try { ({ openTeamTalk } = await import('./gameday.js')); } catch (e) { /* T5 scene not present */ }
     let openScreenSheet = null; try { ({ openScreenSheet } = await import('./sheet.js')); } catch (e) { /* optional */ }
-    mountMatch(root, Object.assign({ engine }, setup, {
+    const root = h('div', { class: 'mx-host on-dark' }); wrap.append(root);
+    const ctl = mountMatch(root, Object.assign({ engine }, setup, {
       // the dressing-room scene (T5) holds the second half until the talk is done
       onHalfTime: openTeamTalk ? (c) => new Promise((res) => { const sc = c && c.match ? c.match.state.score : null; const us = setup.userSide || 0;
-        let r = null; try { r = openTeamTalk('ht', params.id, { score: sc ? [sc[us], sc[1 - us]] : undefined, onDone: () => res() }); } catch (e) { console.error(e); } if (!r) res(); }) : undefined,
+        let r = null; try { r = openTeamTalk('ht', params.id, { score: sc ? [sc[us], sc[1 - us]] : undefined, onDone: () => res() }); } catch (e) { console.error(e); } if (!r) res(false); }) : undefined,   // false: no scene, the screen's own resume button
       openSheet: openScreenSheet || undefined,
-      onFullTime: (result) => { try { if (act && act.finishMatch) act.finishMatch(params.id, result); } catch (e) { console.error(e); } },
-      onLeave: () => ctx.nav(`#/mac/${params.id}/sonuc`),
+      onFullTime: (result) => { try { if (act && act.finishMatch) act.finishMatch(+params.id, result); } catch (e) { console.error(e); } },
+      onLeave: () => { leaveLive(); ctx.nav(`#/mac/${params.id}/sonuc`); },
     }));
-  } catch (err) { console.error(err); root.append(h('p', { class: 'k-empty__x' }, String(err && err.message || err))); }
-  return root;
+    if (live && live.wrap === wrap) live.ctl = ctl;
+  } catch (err) { console.error(err); wrap.append(h('p', { class: 'k-empty__x' }, String(err && err.message || err))); }
 }
 try {
   const { register } = await import('../router.js');
-  register({ id: 'live', path: 'mac/:id/canli', section: 'comps', title: 'Canlı maç', noShell: true, render: (params, ctx) => { const wrap = document.createElement('div'); wrap.className = 'mx-wrap'; routeRender(params, ctx).then((n) => wrap.append(n)); return wrap; } });
+  register({ id: 'live', path: 'mac/:id/canli', section: 'comps', title: 'Canlı maç', noShell: true, render: (params, ctx) => {
+    if (live && live.fid === String(params.id)) return live.wrap;     // re-render while playing: keep the running match
+    leaveLive();
+    const wrap = h('div', { class: 'mx-wrap' }); live = { fid: String(params.id), wrap, ctl: null };
+    routeRender(params, ctx, wrap); return wrap;
+  } });
 } catch (e) { /* loaded outside the app (harness/tests) */ }

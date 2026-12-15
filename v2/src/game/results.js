@@ -47,13 +47,13 @@ const slotPos = sl => (!sl ? null : /^DC/.test(sl) ? 'DC' : /^MC/.test(sl) ? 'MC
  * Simulate a fixture with the fast model. Pure: does not touch W.
  * @returns {{result:Object, players:Object}} result (schema MatchResult) and T4 per-player rows
  */
-export function quickSim(W, f) {
+export function quickSim(W, f, o = {}) {
   const rng = rngFrom(seedFor(W, 'fx', f.id, f.date));
-  const H = lineupOf(W, f.home, f.compId), A = lineupOf(W, f.away, f.compId);
+  const H = o.lineups ? o.lineups.h : lineupOf(W, f.home, f.compId), A = o.lineups ? o.lineups.a : lineupOf(W, f.away, f.compId);
   const str = (L, id) => {
     const xi = L.xi.filter(s => s.id != null);
     let s = xi.reduce((t, x) => t + x.a, 0) / 11; // missing players count as zero
-    if (teamMods) { try { s *= teamMods(W, id, xi.map(x => x.id)).morale || 1; } catch { /* optional */ } }
+    if (teamMods && !o.lineups) { try { s *= teamMods(W, id, xi.map(x => x.id)).morale || 1; } catch { /* optional */ } }
     return s;
   };
   const home = f.neutral ? 0 : 5.5;
@@ -100,7 +100,7 @@ export function quickSim(W, f) {
   const shared = rng.poisson(c);
   let hg = play(lh, T[0], 0, 90) , ag = play(la, T[1], 0, 90);
   for (let i = 0; i < shared; i++) { goal(T[0], rng.int(1, 90)); goal(T[1], rng.int(1, 90)); hg++; ag++; }
-  const ko = koContext(W, f);
+  const ko = o.ko || koContext(W, f);
   let et = false, pens = null;
   const level = () => (ko.agg ? hg + ko.agg[0] === ag + ko.agg[1] : hg === ag);
   if (ko.deciding && level()) {

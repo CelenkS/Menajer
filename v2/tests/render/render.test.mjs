@@ -268,3 +268,13 @@ test('a keeper distribution is shown as the throw or kick the engine names, neve
   assert.equal(d.length, 0);
   assert.equal(p[0].how, 'throw');
 });
+
+test('a claret home kit and a red away kit clash, so the away side changes', () => {
+  // Arrange: Trabzonspor-like claret vs Antalyaspor-like red (far enough apart in RGB, same hue family on a small sprite)
+  const home = { colors: ['#7A0A2E', '#5FB4E5'] }, away = { colors: ['#E30613', '#FFFFFF'] };
+  // Act
+  const [, a] = resolveKits(home, away);
+  // Assert
+  assert.equal(a.alt, true);
+  assert.equal(a.main, '#FFFFFF');
+});
