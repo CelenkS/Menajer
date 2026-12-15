@@ -22,11 +22,11 @@ export const goalDist = (ax, ay) => hyp(L - ax, ay - CY);
 export function xgBase(ax, ay, header = false) {
   const d = goalDist(ax, ay);
   let x = 1 / (1 + Math.exp(0.235 * d - 1.85));
-  if (d > 16) x = Math.max(x, 0.115 * Math.exp(-(d - 16) / 8.5)); // long-shot tail
+  if (d > 16) x = Math.max(x, 0.145 * Math.exp(-(d - 16) / 8.5)); // long-shot tail
   // Angle: compare visible angle with a central shot from the same distance.
   const ang = goalAngle(ax, ay), angC = 2 * Math.atan(GOAL_HW / Math.max(0.5, d));
   x *= Math.pow(clamp(ang / angC, 0.05, 1), 1.25);
-  if (header) x *= d < 7 ? 0.6 : 0.42;
+  if (header) x *= d < 7 ? 0.7 : 0.5;
   return clamp(x, 0.002, 0.92);
 }
 

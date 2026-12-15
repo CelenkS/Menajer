@@ -7,18 +7,21 @@
 import { mountMatch } from '../../src/ui/screens/match.js';
 import * as engine from '../../src/match/engine.js';
 import { HOME, AWAY } from '../fixtures/teams.js';
+import { findDemoSegs } from './demo-segs.js';
 const Q = new URLSearchParams(location.search);
+let demo = null; if (Q.get('demo')) { demo = findDemoSegs(engine.createMatch, HOME, AWAY, +(Q.get('seed') || 9)); window.__demo = demo; }
+const segsQ = demo ? demo.segs.map((x) => x.join('-')).join(',') : Q.get('segs');
 const euro = !!Q.get('euro');
 const ctl = mountMatch(document.getElementById('app'), {
   engine, home: HOME, away: AWAY, seed: +(Q.get('seed') || 3), userSide: 0,
   comp: euro ? { name: 'Avrupa Kupası', round: 'Son 16 · Rövanş', euro: true, ko: true, pens: true } : { name: 'Süper Lig', round: '12. hafta', ko: !!Q.get('ko'), pens: !!Q.get('ko'), et: Q.get('et') ? true : false },
   venue: { stadium: 'Liman Stadyumu', city: 'Mersin', seats: 25000, attendance: +(Q.get('att') || 21400), night: true, atmo: 0.8 },
   assets: { sprites: '../../assets/sprites/', audio: '../../assets/audio/' },
-  director: Q.get('segs') ? { fixedSegs: Q.get('segs').split(',').map((x) => x.split('-').map(Number)), compactReplay: true } : undefined,
-  mode: Q.get('segs') ? 'key' : (Q.get('mode') || 'full'), speed: +(Q.get('speed') || 1),
-  onHalfTime: Q.get('segs') || Q.get('autoht') ? () => {} : undefined,
+  director: segsQ ? { fixedSegs: segsQ.split(',').map((x) => x.split('-').map(Number)), compactReplay: true } : undefined,
+  mode: segsQ ? 'key' : (Q.get('mode') || 'full'), speed: +(Q.get('speed') || 1),
+  onHalfTime: segsQ || Q.get('autoht') ? () => {} : undefined,
   onLeave: () => { document.getElementById('app').textContent = 'Maçtan çıkıldı.'; },
 });
 window.__ctl = ctl; window.__pr = ctl.pitch; window.__d = ctl.director;
-const skipTo = +(Q.get('t') || 0); if (skipTo) { while (ctl.director.ph < skipTo && ctl.director.state === 'live') ctl.director.update(0.1); }
+const skipTo = demo ? demo.segs[0][0] : +(Q.get('t') || 0); if (skipTo) { while (ctl.director.ph < skipTo && ctl.director.state === 'live') ctl.director.update(0.1); }
 </script></body></html>

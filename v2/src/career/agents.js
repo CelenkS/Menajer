@@ -10,6 +10,18 @@ import { mail } from './events.js';
 export function ensurePool(W, rng, nameFn = null) {
   W.career = W.career || {};
   if (W.career.agentIds && W.career.agentIds.length) return W.career.agentIds;
+  // adopt T1's generated agents (person.role 'agent', traits in person.agent) when the world has them
+  const t1 = Object.values(W.people || {}).filter((x) => x.role === 'agent');
+  if (t1.length >= 20) {
+    for (const a of t1) {
+      a.greed = a.greed ?? a.agent?.greed ?? clamp(Math.round(10 + gauss(rng) * 3.5), 1, 20);
+      a.tough = a.tough ?? clamp(Math.round(10 + gauss(rng) * 3.5), 1, 20);
+      a.patience = a.patience ?? clamp(Math.round(10 + gauss(rng) * 3.5), 1, 20);
+      a.rep = a.rep ?? 30;
+    }
+    W.career.agentIds = t1.map((a) => a.id);
+    return W.career.agentIds;
+  }
   const n = clamp(Math.round(Object.keys(W.players).length / 35), 20, 700);
   const ids = [];
   const nats = Object.keys(W.countries || { TR: 1 });

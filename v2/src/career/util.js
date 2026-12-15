@@ -153,3 +153,11 @@ export function newEntityId(W) {
 export function clubLevel(W, club) { return clamp((club.rep || 50) / 100, 0, 1); }
 /** True when the club is run by the human (autopilot in tests makes the user's club behave like AI). */
 export const isHuman = (W, clubId) => !!(W.me && W.me.clubId != null && W.me.clubId === clubId && !(W.career && W.career.autopilot));
+
+/** Set a player's transfer/loan listing; mirrored into p.ext.career for T1's selectors (searchPlayers status filter). */
+export function setListed(p, v) {
+  p.listed = v || null;
+  p.ext = p.ext || {};
+  p.ext.career = Object.assign(p.ext.career || {}, { listed: !!(v && v.transfer), loanListed: !!(v && v.loan) });
+  return p.listed;
+}

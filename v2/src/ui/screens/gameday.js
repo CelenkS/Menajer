@@ -88,8 +88,8 @@ function duelPitch(f) {
   const used = new Set();
   const oppXI = oppDefs.map((d) => { let best = null, bv = -1; for (const p of oppSq) { if (used.has(p.id)) continue; const v = (p.ovrR ? (p.ovrR[0] + p.ovrR[1]) / 2 : p.ovr) * sel.posFit(p.id, d.g); if (v > bv) { bv = v; best = p; } } if (best) used.add(best.id); return best; });
   const probs = xiProblems();
-  const wrap = h('div', { class: 'pm-pitch on-pitch' }, pitchSvg({ fit: 'none', cls: 'pm-pitch__svg' }));
-  const pt = (d, side) => { const x = d.d === -1 ? 5 : 12 + d.d * 34; return { left: `${side ? 100 - x : x}%`, top: `${50 + d.l * (side ? -40 : 40)}%` }; };
+  const wrap = h('div', { class: 'pm-pitch on-pitch' }, pitchSvg({ landscape: true, fit: 'none', cls: 'pm-pitch__svg' }));
+  const pt = (d, side) => { const x = d.d === -1 ? 5 : 14 + d.d * 31; return { left: `${side ? 100 - x : x}%`, top: `${50 + d.l * (side ? -40 : 40)}%` }; };
   t.slots.forEach((s, i) => { const p = s.pid ? sel.player(s.pid) : null; const pr = probs.find((x) => x.slot === s.slot);
     wrap.appendChild(h('a', { class: ['pm-disc', !p && 'is-empty', pr && (pr.soft ? 'is-warn' : 'is-bad')], href: '#/taktik', style: pt(defs[i], 0), 'data-tip': pr?.text || (p ? `${p.name}, ${sel.roles()[s.role]?.name}` : 'Boş') },
       h('b', null, p ? p.squadNo || '' : '?'), h('span', null, p ? lastName(p.name) : 'Boş'))); });
@@ -182,7 +182,7 @@ function watch(params) {
     const m = Math.floor(w.min);
     clock.textContent = m >= 90 ? (w.min >= 95 ? 'MS' : `90+${m - 89}'`) : `${m}'`;
     bar.style.width = `${Math.min(100, (w.min / 95) * 100)}%`;
-    while (shown < ev.length && ev[shown].min <= m) {
+    while (shown < ev.length && ev[shown].min <= m && (w.ht || ev[shown].min <= 45)) {
       const e = ev[shown++]; const p = sel.player(e.by); const club = e.side ? away : home;
       if (e.t === 'goal') sc[e.side].textContent = String(+sc[e.side].textContent + 1);
       feed.prepend(h('li', { class: [`mw-ev mw-ev--${e.t}`, e.side === usSide(f) ? 'is-us' : 'is-them', 'is-new'] }, h('span', { class: 'num' }, `${e.min}'`), e.t === 'goal' ? icon('ball', { size: 16 }) : e.t === 'inj' ? icon('cross', { size: 16 }) : h('i', { class: e.t === 'red' ? 'ev-r' : 'ev-y' }),
@@ -190,7 +190,7 @@ function watch(params) {
     }
     const bucket = Math.min(17, Math.floor(m / 5.3));
     [...momentum.children].forEach((el, i) => { if (i <= bucket) { const evs = ev.filter((e) => e.t === 'goal' && Math.floor(e.min / 5.3) === i); const hs = ((i * 7919 + f.id) % 9) / 9 - 0.5 + (f.events.stats.xg[0] - f.events.stats.xg[1]) * 0.25; const v = Math.max(-1, Math.min(1, hs + evs.reduce((s, e) => s + (e.side ? -0.6 : 0.6), 0))); el.style.setProperty('--v', String(v)); el.className = v >= 0 ? 'h' : 'a'; } });
-    if (m >= 45 && !w.ht) { w.ht = true; w.paused = true; feed.prepend(h('li', { class: 'mw-ev mw-ev--ht' }, h('span', { class: 'num' }, '45\''), icon('whistle', { size: 16 }), h('b', null, `İlk yarı bitti: ${sc[0].textContent}–${sc[1].textContent}`)));
+    if (m >= 45 && !w.ht && (shown >= ev.length || ev[shown].min > 45)) { w.ht = true; w.paused = true; feed.prepend(h('li', { class: 'mw-ev mw-ev--ht' }, h('span', { class: 'num' }, '45\''), icon('whistle', { size: 16 }), h('b', null, `İlk yarı bitti: ${sc[0].textContent}–${sc[1].textContent}`)));
       const s0 = +sc[0].textContent, s1 = +sc[1].textContent; const us = usSide(f);
       openTeamTalk('ht', f.id, { score: us === 0 ? [s0, s1] : [s1, s0], onDone: () => { w.paused = false; last = performance.now(); } }) || (w.paused = false); }
     if (w.min >= 95 && !w.shownEnd) { w.shownEnd = true; w.done = true;
@@ -202,6 +202,19 @@ function watch(params) {
 }
 
 // ------------------------------------------------------------------ post-match data hub
+/** Shots for the xG chart: the engine's shot list when present, otherwise goals plus the remaining xG spread over the other shots. */
+function shotsOf(f) {
+  if (f.events?.shots) return f.events.shots;
+  const ev = f.events?.ev || []; const st = f.events?.stats; const out = [];
+  for (const side of [0, 1]) {
+    const goals = ev.filter((e) => e.t === 'goal' && e.side === side);
+    goals.forEach((e) => out.push({ side, min: e.min, xg: e.xg || 0.3, goal: true }));
+    if (!st) continue;
+    const rest = Math.max(0, st.xg[side] - goals.reduce((a, e) => a + (e.xg || 0.3), 0)); const n = Math.max(1, st.shots[side] - goals.length);
+    for (let i = 0; i < n; i++) { const min = 3 + ((f.id * 37 + i * 53 + side * 11) % 89); out.push({ side, min, xg: rest / n, goal: false }); }
+  }
+  return out;
+}
 /** Plain-language reasons behind the result, derived from the match numbers. */
 function reasons(f) {
   const us = usSide(f), th = 1 - us; const s = f.events.stats; const out = [];
@@ -231,7 +244,7 @@ function result(params) {
   const lu = f.events?.lineups;
   const rows = (ids) => (ids || []).map((id) => ({ p: sel.player(id), r: rt[id] })).filter((x) => x.p).sort((a, b) => (b.r || 0) - (a.r || 0));
   const pom = f.events?.pom ? sel.player(f.events.pom) : null;
-  const shots = ev.filter((e) => e.t === 'goal').map((e) => ({ side: e.side, min: e.min, xg: e.xg, goal: true }));
+  const shots = shotsOf(f);
   const week = mine ? sel.weekSummary() : null;
   return h('div', { class: 'rs' },
     pageHead({ title: mine ? (d > 0 ? 'Galibiyet' : d < 0 ? 'Yenilgi' : 'Beraberlik') : 'Maç raporu', sub: `${compName(f)}, ${roundName(f)}, ${fmt.long(f.date)}${f.att ? `, ${fmt.int(f.att)} seyirci` : ''}`,
@@ -250,8 +263,8 @@ function result(params) {
         panel('Olaylar', { flush: true }, ev.length ? h('ol', { class: 'rs-ev' }, ev.map((e) => h('li', { class: e.side ? 'is-a' : 'is-h' }, h('span', { class: 'num' }, `${e.min}'`), e.t === 'goal' ? icon('ball', { size: 14 }) : e.t === 'inj' ? icon('cross', { size: 14 }) : h('i', { class: e.t === 'red' ? 'ev-r' : 'ev-y' }), h('span', null, `${sel.player(e.by)?.name || ''}${e.t === 'goal' && e.as ? ` (asist ${lastName(sel.player(e.as)?.name || '')})` : ''}`))))
           : h('div', { class: 'k-pn__b' }, empty('whistle', 'Olay yok', 'Gol ya da kart çıkmadı.')))),
       h('aside', { class: 'rs-side' },
-        pom ? h('section', { class: 'k-pn rs-pom' }, h('small', null, 'Maçın oyuncusu'), h('a', { href: `#/oyuncu/${pom.id}` }, face(pom.id, pom.club, 56), h('span', null, h('b', null, pom.name), h('small', null, pom.club?.name))), h('b', { class: 'rs-pom__r num' }, (rt[pom.id] || 0).toFixed(1))) : null,
-        lu ? panel('Oyuncu puanları', { flush: true, sub: mine ? sel.me().club.short : home.short }, h('ul', { class: 'rs-rt' }, rows(mine ? (us === 0 ? lu.home : lu.away) : lu.home).map(({ p, r }) => h('li', null, posChip(p.pos[0]), h('a', { href: `#/oyuncu/${p.id}`, class: 'ell grow' }, p.name), h('b', { class: ['num', r >= 7.5 ? 'acc' : r < 6 ? 'neg' : ''] }, r ? r.toFixed(1) : '–'))))) : null,
+        pom ? h('section', { class: 'k-pn rs-pom' }, h('small', null, 'Maçın oyuncusu'), h('a', { href: `#/oyuncu/${pom.id}` }, face(pom.id, pom.club, 56), h('span', null, h('b', null, pom.name), h('small', null, pom.club?.name))), h('b', { class: 'rs-pom__r num' }, fmt.dec(rt[pom.id] || 0, 1))) : null,
+        lu ? panel('Oyuncu puanları', { flush: true, sub: mine ? sel.me().club.short : home.short }, h('ul', { class: 'rs-rt' }, rows(mine ? (us === 0 ? lu.home : lu.away) : lu.home).map(({ p, r }) => h('li', null, posChip(p.pos[0]), h('a', { href: `#/oyuncu/${p.id}`, class: 'ell grow' }, p.name), h('b', { class: ['num', r >= 7.5 ? 'acc' : r < 6 ? 'neg' : ''] }, r ? fmt.dec(r, 1) : '–'))))) : null,
         week ? weekPanel(week) : null,
         mine ? btn('Merkeze dön', { kind: 'sec', icon: 'home', href: '#/merkez' }) : null)) : empty('chart', 'Ayrıntılı rapor yok', 'Bu maç hızlı simüle edildi; sadece skor kaydedildi.'));
 }

@@ -21,15 +21,20 @@ import * as morale from './morale.js';
 import * as dynamics from './dynamics.js';
 import * as promises from './promises.js';
 import * as news from './news.js';
-import { refreshValues, marketWage, playerValue, teamLevel, caOf } from './valuation.js';
+import { refreshValues, refreshValuesSlice, marketWage, playerValue, teamLevel, caOf } from './valuation.js';
 import { seedText } from './text.js';
 import { stream } from '../core/rng.js';
 
+/** Day number % 7: weekly work is spread over the week by club/player id (no Monday spike). */
+export const dayShard = (W) => Math.floor(Date.parse(W.date + 'T12:00:00Z') / 864e5) % 7;
 /** Daily processors in ARCHITECTURE order (lower runs first). */
 export const DAILY = [
   ['career.injuries', injuries.daily, 20],
   ['career.training', training.daily, 30],
   ['career.development', development.daily, 32],
+  ['career.morale.weekly', (W, ctx) => morale.weekly(W, ctx, dayShard(W)), 94],
+  ['career.dynamics.weekly', (W, ctx) => dynamics.weekly(W, ctx, dayShard(W)), 98],
+  ['career.freeAgents', (W, ctx) => aiSquad.weeklyFreeAgents(W, ctx, dayShard(W)), 42],
   ['career.youth', youth.daily, 31],
   ['career.transfers', transfers.daily, 40],
   ['career.aiSquad', aiSquad.daily, 41],
@@ -40,12 +45,10 @@ export const DAILY = [
   ['career.promises', promises.daily, 95],
   ['career.morale', morale.daily, 96],
   ['career.dynamics', dynamics.daily, 97],
+  ['career.values', (W) => refreshValuesSlice(W), 99],
 ];
 export const WEEKLY = [
-  ['career.morale.weekly', morale.weekly, 20],
-  ['career.dynamics.weekly', dynamics.weekly, 30],
   ['career.rumours', transfers.weeklyRumours, 40],
-  ['career.freeAgents', aiSquad.weeklyFreeAgents, 50],
 ];
 export const MONTHLY = [
   ['career.board', (W, ctx) => board.monthly(W, ctx, positions(W)), 10],
@@ -53,7 +56,6 @@ export const MONTHLY = [
   ['career.agents', agents.monthly, 30],
   ['career.scouting.monthly', scouting.monthly, 40],
   ['career.youth.monthly', youth.monthly, 50],
-  ['career.values', (W) => refreshValues(W), 60],
 ];
 
 /** Mail kinds → T1 STOP_REASONS (world/schema.js). */
@@ -88,7 +90,7 @@ export function ctxFor(game) {
  * bus 'match:result' {fixture} (every fixture, AI included). Calls initWorld once.
  */
 export function register(game) {
-  const wrap = (f) => (g) => { const G = g && g.W ? g : game; seedText(ctxFor(G).rng); return f(G.W, ctxFor(G)); };
+  const wrap = (f) => (g) => { const G = g && g.W ? g : game; const c = ctxFor(G); if (c.seeded !== G.W.date) { seedText(c.rng); c.seeded = G.W.date; } return f(G.W, c); };
   initWorld(game.W, ctxFor(game));
   for (const [n, f, o] of DAILY) game.registerDaily(n, wrap(f), o);
   if (game.registerWeekly) for (const [n, f, o] of WEEKLY) game.registerWeekly(n, wrap(f), o);
@@ -137,6 +139,14 @@ export function fromT1Result(W, f) {
     hg: R.hg, ag: R.ag, att: f.att ?? R.att, derby: f.derby, players,
     late: (R.ev || []).some((e) => (e.t === 'g' || e.t === 'pen') && e.m >= 85),
   };
+}
+
+/** One career day (standalone driver: sandbox/tests). Weekly hooks on Monday, monthly on the 1st. */
+export function tick(W, ctx) {
+  seedText(ctx.rng);
+  for (const [, f] of DAILY) f(W, ctx);
+  if (dow(W.date) === 1) for (const [, f] of WEEKLY) f(W, ctx);
+  if (day(W.date) === 1) for (const [, f] of MONTHLY) f(W, ctx);
 }
 
 /** League positions {clubId: pos} from W.career.lastTable (kept fresh by T1 via setTable or by the sandbox). */

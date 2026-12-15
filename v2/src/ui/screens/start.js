@@ -145,7 +145,7 @@ function contractPreview() {
     h('div', { class: 'ct-p' }, face(1, club, 84, W8.look), h('div', null, h('b', { class: 'ct-name' }, W8.name || 'Adınız'), h('small', null, `${COUNTRY[W8.nat]} · ${W8.born} doğumlu`), h('small', null, W8.style))),
     h('ol', { class: 'ct-art' },
       h('li', null, h('b', null, 'Madde 1. '), `Taraflar, ${W8.mode === 'real' ? 'gerçek takımlar' : 'sanal dünya'} evreninde 2026/27 sezonu için anlaşmıştır.`),
-      h('li', null, h('b', null, 'Madde 2. '), `Teknik direktör ${LIC.find((x) => x[0] === W8.lic)[1].toLocaleLowerCase('tr')} sahibidir; geçmişi: ${PAST.find((x) => x[0] === W8.past)[1].toLocaleLowerCase('tr')}.`),
+      h('li', null, h('b', null, 'Madde 2. '), `${W8.lic === 'none' ? 'Teknik direktörün henüz antrenörlük lisansı yoktur' : `Teknik direktör ${LIC.find((x) => x[0] === W8.lic)[1]} sahibidir`}; geçmişi: ${PAST.find((x) => x[0] === W8.past)[1].toLocaleLowerCase('tr')}.`),
       h('li', null, h('b', null, 'Madde 3. '), club ? `Yönetimin sezon beklentisi kulübe başlarken bildirilecektir.` : 'Kulüp seçildiğinde yönetimin beklentisi eklenecektir.')),
     h('div', { class: 'ct-rep' }, h('span', null, 'Başlangıç itibarı'), h('b', { class: 'num' }, repOf()), h('span', { class: 'ct-rep__bar' }, h('i', { style: { width: `${repOf()}%` } }))),
     h('div', { class: 'ct-sign' }, h('span', { class: ['ct-sig', W8.step === 4 && 'is-ready'] }, W8.step === 4 ? W8.name : ''), h('small', null, 'İmza')));

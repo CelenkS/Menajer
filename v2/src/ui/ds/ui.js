@@ -121,7 +121,7 @@ export function crest(club, size = 28) {
     s('defs', null, s('clipPath', { id }, s('path', { d: shape }))),
     s('g', { 'clip-path': `url(#${id})` }, s('rect', { width: 32, height: 32, fill: c1 }), stripes),
     s('path', { d: shape, fill: 'none', stroke: 'rgba(0,0,0,.28)', 'stroke-width': 1.2 }),
-    size >= 40 ? s('text', { x: 16, y: 13.5, 'text-anchor': 'middle', 'font-size': 7.2, 'font-weight': 800, fill: lum(c1) > 0.55 ? '#0C191B' : '#FFFFFF', 'font-family': 'Archivo', style: 'font-stretch:112%' }, abbr) : null);
+    size >= 96 ? s('text', { x: 16, y: 13.5, 'text-anchor': 'middle', 'font-size': 7.2, 'font-weight': 800, fill: lum(c1) > 0.55 ? '#0C191B' : '#FFFFFF', 'font-family': 'Archivo', style: 'font-stretch:112%' }, abbr) : null);
 }
 /** relative luminance of a hex colour */
 export function lum(hex) { const n = parseInt(hex.slice(1), 16); const c = [n >> 16 & 255, n >> 8 & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }

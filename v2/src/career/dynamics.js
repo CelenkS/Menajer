@@ -60,8 +60,9 @@ export function daily(W) {
   }
 }
 /** Weekly: store harmony and propagate leader moods (an unhappy captain drags the room; a happy one lifts it). */
-export function weekly(W) {
+export function weekly(W, ctx, shard = -1) {
   for (const cid in W.clubs) {
+    if (shard >= 0 && cid % 7 !== shard) continue;
     const club = W.clubs[cid];
     club.dyn = club.dyn || {};
     club.dyn.harmony = Math.round(harmony(W, +cid));

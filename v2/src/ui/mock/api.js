@@ -340,6 +340,11 @@ export const sel = {
     out.sort((a, b) => { const ka = keyOf(a), kb = keyOf(b); return (ka < kb ? -1 : ka > kb ? 1 : 0) * dir; });
     return out;
   },
+  /** Transfer window state for the user's country. */
+  window() { const d = W.date; const y = W.season; const wins = [[`${y}-07-01`, `${y}-09-05`, 'Yaz'], [`${y + 1}-01-05`, `${y + 1}-02-05`, 'Kış']];
+    for (const [a, b, n] of wins) if (d >= a && d <= b) return { open: true, name: n, opens: a, closes: b, days: fmt.diff(d, b) };
+    const next = wins.find(([a]) => d < a) || [`${y + 1}-07-01`, `${y + 1}-09-05`, 'Yaz']; return { open: false, name: next[2], opens: next[0], closes: next[1], days: fmt.diff(d, next[0]) }; },
+  transferLog: () => W.transfers.log,
   shortlist: () => W.ui.shortlist.map((id) => pview(P(id))).filter(Boolean),
   searches: () => W.ui.searches,
   scouting: () => W.scouting,
@@ -388,8 +393,8 @@ export const act = {
     for (let i = 0; i < 60; i++) {
       const uf = userFixtureOn(W.date);
       if (uf) return { stop: 'match', fixture: uf };
-      const openOffer = Object.values(W.transfers.offers).find((o) => o.status === 'open' && o.kind === 'in' && o.date < W.date);
-      if (openOffer && i > 0) return { stop: 'offer', offer: openOffer };
+      const openOffer = Object.values(W.transfers.offers).find((o) => o.status === 'open' && o.kind === 'in' && o.date < W.date && !o.seen);
+      if (openOffer && i > 0) { openOffer.seen = true; persist(); return { stop: 'offer', offer: openOffer }; }
       simDay(W.date, true);
       const before = W.inbox.filter((m) => m.important && !m.read).length;
       W.date = addD(W.date, 1);
@@ -487,6 +492,10 @@ export const act = {
     W.transfers.log.unshift({ date: W.date, pid: p.id, from: from?.id || null, to: me.id, fee: o.fee });
     W.news.unshift({ id: uid(), date: W.date, kind: 'transfer', title: `${p.name} ${me.short} formasını giydi`, body: `${me.name}, ${Sc.ek(p.name, 'ı')} ${fmt.money(o.fee)} bedelle kadrosuna kattı. Oyuncu ${fmt.until(terms.until)} tarihine kadar imza attı.`, clubs: [me.id], mine: true });
     persist(); emit('world'); },
+  setListed(pid, on) { P(pid).status.listed = !!on; emit('world'); },
+  /** Contract renewal for an own player: accepted when the offer meets the player's expectation. */
+  renew(pid, terms) { const p = P(pid); const want = Math.round(p.con.wage * (1.1 + (p.ca - 100) / 400)); const ok = terms.wage >= want * 0.95; if (ok) { p.con = { ...p.con, wage: terms.wage, until: terms.until, role: terms.role || p.con.role, release: terms.release || null }; p.morale = Math.min(100, p.morale + 8); } emit('world'); return { ok, want }; },
+  wageExpectation(pid) { const p = P(pid); return Math.round(Math.max(p.con.wage * 1.15, p.value / 260) / 500) * 500; },
   applyJob(clubId) { mail({ kind: 'job', from: C(clubId).name, role: 'Başvuru', subject: 'Başvurunuz alındı', body: 'Yönetim kurulu adayları değerlendirdikten sonra size dönüş yapacak.', important: false }); emit('world'); },
   pressDone(effects) { const c = C(myClubId()); c.board.confidence = Math.max(0, Math.min(100, c.board.confidence + (effects.board || 0))); c.fans.mood = Math.max(0, Math.min(100, c.fans.mood + (effects.fans || 0))); c.morale = Math.max(0, Math.min(100, c.morale + (effects.team || 0))); emit('world'); },
   talkDone(res) { const c = C(myClubId()); c.morale = Math.max(0, Math.min(100, c.morale + Math.round((res?.avg || 0) * 4))); emit('world'); },

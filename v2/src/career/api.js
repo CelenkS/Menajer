@@ -1,0 +1,143 @@
+// Menajer 26 — career actions & selectors for the UI (T4).
+// Actions are registered with T1's dispatcher (game/actions.js defineAction) at import time, so the UI calls
+//   dispatch(game, 'transfer.bid', { pid, fee, ... })  →  { ok, result } | { ok:false, error:'Türkçe mesaj' }
+// Selectors are plain read functions: import { sel } from '../career/api.js'; sel.offers(game.W)
+// Every action validates in Turkish and works on the user's club (game.W.me.clubId).
+import { defineAction } from '../game/actions.js';
+import { ctxFor } from './index.js';
+import * as transfers from './transfers.js';
+import * as contracts from './contracts.js';
+import * as scouting from './scouting.js';
+import * as training from './training.js';
+import * as staff from './staff.js';
+import * as jobs from './jobs.js';
+import * as press from './press.js';
+import * as morale from './morale.js';
+import * as promises from './promises.js';
+import * as board from './board.js';
+import * as finance from './finance.js';
+import * as youth from './youth.js';
+import * as dynamics from './dynamics.js';
+import * as injuries from './injuries.js';
+import { askingPrice } from './transfers.js';
+import { interestIn, playerValue, wageDemand } from './valuation.js';
+import { explainDev } from './development.js';
+
+const me = (g) => g.W.me.clubId;
+const needClub = (g) => (me(g) == null ? 'Şu an bir kulübün yok.' : null);
+const needPlayer = (g, p) => (!g.W.players[p.pid] ? 'Oyuncu bulunamadı.' : null);
+const ctx = (g) => ctxFor(g);
+/** Turn {ok:false,msg} results into the dispatcher's {error} convention. */
+const R = (r) => (r && r.ok === false ? { error: r.msg || 'İşlem yapılamadı.' } : r);
+
+/** @type {Object<string, {validate?:Function, run:Function, label:string, save?:boolean}>} */
+export const ACTIONS = {
+  // ---- transfers (buying) ----
+  'transfer.bid': { label: 'Transfer teklifi', validate: (g, p) => needClub(g) || needPlayer(g, p),
+    run: (g, p) => R(transfers.makeOffer(g.W, ctx(g), Object.assign({ kind: 'transfer' }, p, { to: me(g) }))) },
+  'transfer.loanBid': { label: 'Kiralık teklifi', validate: (g, p) => needClub(g) || needPlayer(g, p),
+    run: (g, p) => R(transfers.makeOffer(g.W, ctx(g), Object.assign({}, p, { kind: 'loan', to: me(g) }))) },
+  'transfer.revise': { label: 'Teklifi güncelle', run: (g, p) => R(transfers.reviseOffer(g.W, ctx(g), p.offerId, p.changes || {})) },
+  'transfer.acceptCounter': { label: 'Karşı teklifi kabul', run: (g, p) => R(transfers.acceptCounter(g.W, ctx(g), p.offerId)) },
+  'transfer.withdraw': { label: 'Teklifi geri çek', run: (g, p) => R(transfers.withdraw(g.W, p.offerId)) },
+  'transfer.startTerms': { label: 'Sözleşme görüşmesi', run: (g, p) => R(transfers.startTerms(g.W, ctx(g), p.offerId)) },
+  'transfer.finishTerms': { label: 'Transferi tamamla', run: (g, p) => R(transfers.finishTerms(g.W, ctx(g), p.offerId)) },
+  'transfer.medical': { label: 'Sağlık kontrolü kararı', run: (g, p) => R(transfers.medicalDecision(g.W, ctx(g), p.offerId, p.choice)) },
+  // ---- transfers (selling) ----
+  'transfer.respond': { label: 'Teklife yanıt', validate: (g, p) => (['accept', 'reject', 'counter'].includes(p.action) ? null : 'Geçersiz yanıt.'),
+    run: (g, p) => R(transfers.respondAsSeller(g.W, ctx(g), p.offerId, p.action, p.counter ?? null)) },
+  'transfer.list': { label: 'Transfer listesi', validate: (g, p) => needClub(g) || needPlayer(g, p), run: (g, p) => R(transfers.listPlayer(g.W, p.pid, p)) },
+  'loan.triggerOption': { label: 'Satın alma opsiyonu', run: (g, p) => R(transfers.triggerOption(g.W, ctx(g), p.pid)) },
+  'loan.recall': { label: 'Kiralıktan geri çağır', run: (g, p) => R(transfers.recall(g.W, ctx(g), p.pid)) },
+  'transfer.buyBack': { label: 'Geri alım maddesi', run: (g, p) => R(transfers.triggerBuyBack(g.W, ctx(g), p.pid)) },
+  // ---- contracts / personal terms ----
+  'contract.open': { label: 'Sözleşme görüşmesi aç', validate: (g, p) => needClub(g) || needPlayer(g, p),
+    run: (g, p) => R(contracts.openTalk(g.W, ctx(g), p.pid, me(g), p.kind || 'renew', p.extra || {})) },
+  'contract.propose': { label: 'Şartları öner', run: (g, p) => R(contracts.propose(g.W, ctx(g), p.talkId, p.offer)) },
+  'contract.setRole': { label: 'Kadro rolü', run: (g, p) => R(contracts.setRole(g.W, p.pid, p.role)) },
+  // ---- scouting ----
+  'scout.assign': { label: 'Gözlemci görevi', run: (g, p) => R(scouting.assign(g.W, p.scoutId, p.kind, p.target ?? null, p.filters || {}, p.days || 21)) },
+  'scout.cancel': { label: 'Görevi iptal', run: (g, p) => R(scouting.cancelAssign(g.W, p.id)) },
+  'scout.trip': { label: 'Gözlem gezisi', run: (g, p) => R(scouting.managerTrip(g.W, p.country, p.pids || [])) },
+  'scout.toggleShortlist': { label: 'Takip listesi', run: (g, p) => R(scouting.toggleShortlist(g.W, p.pid)) },
+  'scout.saveSearch': { label: 'Aramayı kaydet', run: (g, p) => R(scouting.saveSearch(g.W, p.name, p.filters)) },
+  'scout.deleteSearch': { label: 'Aramayı sil', run: (g, p) => R(scouting.deleteSearch(g.W, p.name)) },
+  // ---- training ----
+  'training.setSchedule': { label: 'Antrenman programı', validate: needClub, run: (g, p) => R(training.setSchedule(g.W.clubs[me(g)], p.schedule)) },
+  'training.setIntensity': { label: 'Antrenman yoğunluğu', validate: (g, p) => needClub(g) || (['low', 'normal', 'high'].includes(p.intensity) ? null : 'Geçersiz yoğunluk.'),
+    run: (g, p) => { const t = training.ensure(g.W.clubs[me(g)]); t.intensity = p.intensity; return t; } },
+  'training.setAuto': { label: 'Otomatik antrenman', validate: needClub, run: (g, p) => { const t = training.ensure(g.W.clubs[me(g)]); t.auto = !!p.auto; return t; } },
+  'training.setIndividual': { label: 'Bireysel antrenman', validate: needClub, run: (g, p) => R(training.setIndividual(g.W.clubs[me(g)], p.pid, p)) },
+  // ---- staff ----
+  'staff.hire': { label: 'Personel işe al', validate: needClub, run: (g, p) => R(staff.hire(g.W, ctx(g), me(g), p.personId, p.terms || {})) },
+  'staff.release': { label: 'Personel çıkar', validate: needClub, run: (g, p) => ({ paid: staff.release(g.W, me(g), p.personId) }) },
+  'staff.assign': { label: 'Çalıştırıcı görevleri', validate: needClub, run: (g, p) => { g.W.clubs[me(g)].staffAssign = p.assign || {}; return staff.areaQuality(g.W, me(g)); } },
+  // ---- people management ----
+  'player.talk': { label: 'Oyuncuyla görüşme', validate: (g, p) => needClub(g) || needPlayer(g, p), run: (g, p) => R(morale.talk(g.W, ctx(g), p.pid, p.topic, p.option)) },
+  'promise.make': { label: 'Söz ver', validate: needClub, run: (g, p) => R(promises.make(g.W, ctx(g), me(g), p.key, p.pid ?? null, p.extra || {})) },
+  'youth.promote': { label: 'A takıma al', validate: needClub, run: (g, p) => R(youth.promote(g.W, me(g), p.pid)) },
+  'youth.mentor': { label: 'Ağabey ata', validate: needClub, run: (g, p) => R(youth.setMentor(g.W, me(g), p.youngId, p.seniorId)) },
+  // ---- board / finance ----
+  'board.meeting': { label: 'Yönetimle toplantı', validate: needClub, run: (g, p) => R(board.meeting(g.W, ctx(g), me(g), p.request)) },
+  'finance.shiftBudget': { label: 'Bütçe dengesi', validate: needClub, run: (g, p) => R(board.shiftBudget(g.W, me(g), p.toWagesWeekly)) },
+  // ---- jobs ----
+  'job.apply': { label: 'İşe başvur', run: (g, p) => R(jobs.apply(g.W, ctx(g), p.clubId)) },
+  'job.respond': { label: 'İş teklifine yanıt', run: (g, p) => R(jobs.respondOffer(g.W, ctx(g), p.offerId, !!p.accept)) },
+  // ---- press ----
+  'press.open': { label: 'Basın toplantısı', run: (g, p) => R(press.conference(g.W, ctx(g), p.phase || 'pre', p.fixture || null, p.extra || {})) },
+  'press.answer': { label: 'Basına yanıt', run: (g, p) => R(press.answer(g.W, ctx(g), p.q, p.a)) },
+  'press.skip': { label: 'Basını gönder', run: (g) => R(press.skip(g.W, ctx(g))) },
+};
+
+for (const [type, def] of Object.entries(ACTIONS)) defineAction(type, def);
+
+/** Read-only selectors (all take the World). Values are plain objects/arrays; the UI must not mutate them. */
+export const sel = {
+  askingPrice: (W, pid) => askingPrice(W, W.players[pid], W.me.clubId),
+  interest: (W, pid, clubId = W.me.clubId) => interestIn(W, W.players[pid], W.clubs[clubId]),
+  value: (W, pid) => playerValue(W, W.players[pid]),
+  wageDemand: (W, pid, clubId = W.me.clubId) => wageDemand(W, W.players[pid], W.clubs[clubId]),
+  window: (W, country) => transfers.windowOf(W, country || (W.me.clubId != null ? W.clubs[W.me.clubId].country : 'TR')),
+  offers: (W, clubId = W.me.clubId) => transfers.offersFor(W, clubId),
+  describeOffer: (W, offerId) => transfers.describeOffer(W, W.transfers.offers[offerId]),
+  recentTransfers: (W, n = 50, filter = {}) => transfers.recentTransfers(W, n, filter),
+  rumours: (W) => (W.transfers.rumours || []).slice(-40).reverse(),
+  talk: (W, talkId) => (W.career.talks || {})[talkId] || null,
+  talkPreview: (W, talkId, offer) => contracts.preview(W, talkId, offer),
+  // scouting
+  scouts: (W) => scouting.scouts(W),
+  assignments: (W) => (W.career.scouting && W.career.scouting.assignments) || [],
+  report: (W, scoutId, pid) => scouting.report(W, scoutId, pid),
+  attrRange: (W, pid, key) => scouting.attrRange(W, pid, key),
+  caRange: (W, pid) => scouting.caRange(W, pid),
+  paRange: (W, pid) => scouting.paRange(W, pid),
+  search: (W, filters) => scouting.search(W, filters),
+  presets: () => scouting.PRESETS,
+  opposition: (W, oppId) => scouting.oppositionReport(W, W.me.clubId, oppId),
+  // training / development / medical
+  trainingWeek: (W) => training.weekForecast(W, W.me.clubId),
+  trainingExplain: (key) => training.explain(key),
+  devExplain: (W, pid) => explainDev(W, W.players[pid]),
+  medical: (W, pid) => injuries.medical(W, W.players[pid], () => 0.5),
+  // staff
+  staffEffects: (W) => staff.effectLines(W, W.me.clubId),
+  staffCandidates: (W, role) => staff.candidates(W, W.me.clubId, role),
+  staffCompare: (W, personId) => staff.compare(W, W.me.clubId, personId),
+  // squad & people
+  dressingRoom: (W) => dynamics.dressingRoom(W, W.me.clubId),
+  hierarchy: (W) => dynamics.hierarchy(W, W.me.clubId),
+  suggestXI: (W) => dynamics.suggestXI(W, W.me.clubId),
+  happiness: (W, pid) => morale.happiness(W, W.players[pid]),
+  talkOptions: (W, pid, topic) => morale.talkOptions(W, pid, topic),
+  promises: (W) => promises.list(W, W.me.clubId),
+  promiseCatalogue: () => promises.catalogue(),
+  // board / finance / jobs
+  board: (W) => board.panel(W, W.me.clubId),
+  finance: (W, clubId = W.me.clubId) => finance.summary(W, clubId),
+  forecast: (W, clubId = W.me.clubId) => finance.forecast(W, clubId),
+  vacancies: (W) => jobs.vacancies(W),
+  jobChance: (W, clubId) => jobs.userChance(W, clubId),
+  jobOffers: (W) => (W.career.jobOffers || []).filter((o) => o.status === 'open'),
+  managerProfile: (W) => jobs.profile(W),
+  teamModifiers: (W, clubId) => dynamics.teamModifiers(W, clubId),
+};

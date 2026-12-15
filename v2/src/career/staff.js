@@ -100,8 +100,10 @@ const FX_CACHE = new WeakMap();
  */
 export function effects(W, clubId) {
   const club = W.clubs[clubId]; if (!club) return computeEffects(W, clubId);
+  // staff attributes change slowly: cache per month, invalidated at once by any staff/assignment/facility change
   let c = FX_CACHE.get(W);
-  if (!c || c.date !== W.date) { c = { date: W.date, m: new Map() }; FX_CACHE.set(W, c); }
+  const mk = W.date.slice(0, 7);
+  if (!c || c.date !== mk) { c = { date: mk, m: new Map() }; FX_CACHE.set(W, c); }
   const key = (club.staffIds || []).join(',') + '|' + (club.staffAssign ? JSON.stringify(club.staffAssign) : '') + '|' + (club.facilities ? JSON.stringify(club.facilities) : '');
   const hit = c.m.get(clubId);
   if (hit && hit.key === key) return hit.fx;
@@ -313,19 +315,25 @@ export function monthly(W, ctx) {
       else release(W, s.clubId, s.id);
     }
   }
-  // AI fills vacancies
+  // AI fills vacancies (from an index of free staff by role, sorted by quality: no per-club scan of all people)
+  const pool = {};
+  for (const id in W.people) { const s = W.people[id]; if (s.clubId == null && ROLES[s.role] && !s.retired) (pool[s.role] = pool[s.role] || []).push(s); }
+  for (const r in pool) pool[r].sort((a, b) => quality(b) - quality(a));
   for (const cid in W.clubs) {
     if (W.me && W.me.clubId != null && W.me.clubId === +cid) continue;
     const club = W.clubs[cid];
-    if (rng() < 0.25) aiFill(W, rng, +cid, club);
+    if (rng() < 0.25) aiFill(W, rng, +cid, club, pool);
   }
 }
-function aiFill(W, rng, clubId, club) {
+function aiFill(W, rng, clubId, club, pool) {
   const lim = limits(club);
   for (const role of ['assistant', 'coach', 'fitness', 'physio', 'scout', 'gkcoach', 'youthcoach']) {
     if (staffOf(W, clubId, role).length >= Math.max(1, role === 'coach' ? lim.coach - 1 : lim[role])) continue;
-    const c = candidates(W, clubId, role, 8).find((x) => x.free && x.interest >= 0.4);
-    if (c) hire(W, null, clubId, c.id, {});
+    const list = pool[role] || [];
+    // best free candidate that is interested (pool is quality-sorted; check the first 40)
+    let pick = -1;
+    for (let i = 0; i < Math.min(list.length, 40); i++) if (list[i].clubId == null && staffInterest(W, list[i], club) >= 0.4) { pick = i; break; }
+    if (pick >= 0) { const c = list[pick]; list.splice(pick, 1); hire(W, null, clubId, c.id, {}); }
   }
 }
 

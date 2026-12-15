@@ -72,7 +72,7 @@ function tableMini() {
   const me = sel.me(); const comp = me.comp; const t = sel.table(comp.id);
   const i = t.findIndex((r) => r.clubId === me.club.id);
   const played = t.some((r) => r.p > 0);
-  const rows = played ? t.slice(0, 4).concat(i > 6 ? t.slice(Math.max(4, i - 1), i + 2) : t.slice(4, 7)) : t.slice(Math.max(0, i - 3), i + 4);
+  const rows = played ? t.slice(0, 4).concat(i > 6 ? t.slice(Math.max(4, i - 1), i + 2) : t.slice(4, 7)) : t.slice(0, 8);
   const next = sel.nextFixture(); const nextOpp = next ? oppOf(next).id : null;
   return panel(comp.name, { flush: true, action: h('a', { class: 'k-link', href: '#/maclar/lig' }, 'Tablo', icon('right', { size: 14 })) },
     table({ id: 'home-table', dense: true, rows, rowClass: (r) => (r.clubId === me.club.id ? 'is-own' : r.clubId === nextOpp ? 'is-next' : ''), onRow: (r) => go(`#/kulupler/${r.clubId}`),

@@ -65,7 +65,7 @@ export function normalizeEvent(e, c) {
     case 'woodwork': add({ type: 'post', by: e.by, side: e.side, bar: e.k === 'bar' }); break;
     case 'save': {
       const g = c.posOf(e.by); const ls = c.lastShot || {}; const b = c.ball;
-      const dy = g ? b.y - g.y : 0; const close = (ls.dist || 99) < 9 && !ls.header;
+      const dy = g ? b.y - g.y : 0; const close = (ls.dist || 99) < 9 && !ls.header && (ls.z == null || ls.z < 1.0);
       const kind = close && (e.held || e.k === 'parry') ? 'smother' : e.k === 'catch' ? 'catch' : e.k === 'tip' ? 'tip' : 'parry';
       if (e.held || kind === 'smother') c.held.add(e.by);
       add({ type: 'save', by: e.by, vs: e.shooter, side: e.side, catch: !!e.held, kind, z: +Math.max(0, ls.z != null ? ls.z : b.z || 0).toFixed(2), dive: kind !== 'smother' && Math.abs(dy) > 1 ? (dy < 0 ? 'N' : 'S') : null, xg: e.xg, hard: (e.xg || 0) > 0.12 });

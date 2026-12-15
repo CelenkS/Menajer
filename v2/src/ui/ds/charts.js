@@ -61,12 +61,12 @@ export function xgTimeline(shots, names, o = {}) {
   const hi = Math.max(1, tot[0], tot[1]) * 1.1;
   const X = (m) => pl + (m / 95) * (W - pl - pr), Y = (v) => pt + (1 - v / hi) * (H - pt - pb);
   const g = s('svg', { class: 'k-chart', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.label || 'Beklenen gol (xG) zaman çizelgesi' });
-  for (const v of [0, hi / 2, hi]) { g.appendChild(s('line', { x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), class: 'k-chart__grid' })); g.appendChild(s('text', { x: pl - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 'k-chart__ax' }, v.toFixed(1))); }
+  for (const v of [0, hi / 2, hi]) { g.appendChild(s('line', { x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), class: 'k-chart__grid' })); g.appendChild(s('text', { x: pl - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 'k-chart__ax' }, v.toFixed(1).replace('.', ','))); }
   for (const m of [0, 45, 90]) g.appendChild(s('text', { x: X(m), y: H - 5, 'text-anchor': 'middle', class: 'k-chart__ax' }, `${m}'`));
   const cols = ['var(--c1)', 'var(--c3)'];
   [0, 1].forEach((sd) => {
     g.appendChild(s('path', { d: pts[sd].map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join(''), fill: 'none', stroke: cols[sd], 'stroke-width': 2, 'stroke-linejoin': 'round' }));
-    g.appendChild(s('text', { x: X(95) + 8, y: Y(tot[sd]) + 4 + (sd && Math.abs(Y(tot[0]) - Y(tot[1])) < 14 ? 14 : 0), class: 'k-chart__lbl' }, `${names[sd]} ${tot[sd].toFixed(2)}`));
+    g.appendChild(s('text', { x: X(95) + 8, y: Y(tot[sd]) + 4 + (sd && Math.abs(Y(tot[0]) - Y(tot[1])) < 14 ? 14 : 0), class: 'k-chart__lbl' }, `${names[sd]} ${tot[sd].toFixed(2).replace('.', ',')}`));
   });
   for (const [sd, m, v] of goals) g.appendChild(s('circle', { cx: X(m), cy: Y(v), r: 5, fill: cols[sd], stroke: 'var(--s1)', 'stroke-width': 2 }, s('title', null, `Gol ${m}'`)));
   return h('div', { class: 'k-chartw' }, g, h('div', { class: 'k-legend' }, names.map((n, i) => h('span', null, h('i', { style: { background: cols[i] } }), n)), h('span', null, h('i', { class: 'k-legend__dot' }), 'Gol')));
@@ -75,6 +75,7 @@ export function xgTimeline(shots, names, o = {}) {
 /** Vertical pitch SVG background (own goal at bottom). */
 export function pitchSvg(o = {}) {
   const c = 'var(--chalk)';
+  if (o.landscape) { const inner = pitchSvg({}); const g = s('g', { transform: 'translate(0 68) rotate(-90)' }, ...[...inner.childNodes]); return s('svg', { class: ['k-pitch', o.cls], viewBox: '0 0 105 68', preserveAspectRatio: o.fit || 'xMidYMid meet', 'aria-hidden': 'true' }, g); }
   return s('svg', { class: ['k-pitch', o.cls], viewBox: '0 0 68 105', preserveAspectRatio: o.fit || 'xMidYMid meet', 'aria-hidden': 'true' },
     s('rect', { width: 68, height: 105, fill: 'var(--turf-a)' }),
     ...Array.from({ length: 7 }, (_, i) => s('rect', { y: i * 15, width: 68, height: 7.5, fill: 'var(--turf-b)' })),

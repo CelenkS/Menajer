@@ -2,7 +2,7 @@
 // squad roles, release clauses, expiry, AI renewals (T4).
 // UX contract (competitors.md §3b-F): offers are built from a few chips; a live acceptance meter replaces blind rounds;
 // at most 2–4 rounds (agent patience); wage demands are checked against the club's wage scale (no 3× spikes).
-import { clamp, ageOf, money, seasonEnd, seasonOf, daysBetween, squadOf, slotOf, addDays, isHuman } from './util.js';
+import { clamp, ageOf, money, seasonEnd, seasonOf, daysBetween, squadOf, slotOf, addDays, isHuman, setListed } from './util.js';
 import { ROLE_SHARE, ROLE_TR, clubWealth, minWage } from './config.js';
 import { wageDemand, interestIn, teamLevel, caOf, playerValue, marketWage, rankAtSlot } from './valuation.js';
 import { feeDemand, agentOf, rounds as agentRounds, concession } from './agents.js';
@@ -195,9 +195,11 @@ export function autoRoles(W, clubId) {
 export function daily(W, ctx) {
   const md = W.date.slice(5);
   if (md === '06-30') expireAll(W, ctx);
-  if (W.date.slice(8) !== '01') return;
+  // spread over the month: each day handles players with id % 28 === day − 1 (every player once a month)
+  const dd = +W.date.slice(8); if (dd > 28) return;
   const rng = ctx.rng;
   for (const id in W.players) {
+    if (id % 28 !== dd - 1) continue;
     const p = W.players[id];
     if (!p.con || p.clubId == null || (p.loan && p.loan.to === p.clubId && p.loan.from != null)) continue;
     const club = W.clubs[p.clubId]; if (!club) continue;
@@ -233,7 +235,7 @@ export function expireAll(W, ctx) {
     club.youthSquad = (club.youthSquad || []).filter((x) => x !== p.id);
     (p.history = p.history || []).push({ clubId: p.clubId, to: W.date, how: 'contractEnd' });
     if (W.me && W.me.clubId != null && W.me.clubId === club.id) mail(W, ctx, { from: 'Sportif direktörlük', subject: `${p.name} kulüpten ayrıldı`, body: `${p.name} ile sözleşme sona erdi; oyuncu serbest kaldı.`, kind: 'transfer', stop: false, refs: { playerId: p.id } });
-    p.clubId = null; p.con = null; p.freeSince = W.date; p.listed = null;
+    p.clubId = null; p.con = null; p.freeSince = W.date; setListed(p, null);
   }
 }
 /** End a loan: player returns to the parent club (obligation/option handled in transfers). */

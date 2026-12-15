@@ -13,6 +13,7 @@ import { blankStats } from '../world/schema.js';
 import { pickXI, unavailable } from './selectors.js';
 import { koContext } from '../season/ko.js';
 import { clamp } from '../core/util.js';
+import { FORMATIONS as ENGINE_FORMATIONS } from '../match/roles.js';
 
 const ATT_W = { GK: 0, DL: 0.35, DR: 0.35, DC: 0.45, WBL: 0.5, WBR: 0.5, DM: 0.7, ML: 1.6, MR: 1.6, MC: 1.1, AML: 2.6, AMR: 2.6, AMC: 2.4, ST: 4.2 };
 const AST_W = { GK: 0.05, DL: 0.9, DR: 0.9, DC: 0.3, WBL: 1.1, WBR: 1.1, DM: 0.7, ML: 1.6, MR: 1.6, MC: 1.3, AML: 2, AMR: 2, AMC: 2.2, ST: 1.4 };
@@ -27,7 +28,8 @@ export function lineupOf(W, clubId, compId) {
   if (t && Array.isArray(t.slots) && t.slots.length === 11) {
     const ids = t.slots.map(s => s.pid).filter(id => id != null && W.players[id] && W.players[id].clubId === clubId && !unavailable(W, W.players[id], compId));
     if (ids.length === 11) {
-      const xi = t.slots.map(s => ({ pos: s.pos || gToPos(s.g), id: s.pid, a: W.players[s.pid].ca }));
+      const shape = ENGINE_FORMATIONS[t.formation] || [];
+      const xi = t.slots.map((s, i) => ({ pos: s.pos || gToPos(s.g || (shape[i] && shape[i].g)), id: s.pid, a: W.players[s.pid].ca }));
       const bench = (t.bench || []).filter(id => W.players[id] && W.players[id].clubId === clubId && !unavailable(W, W.players[id], compId) && !ids.includes(id)).slice(0, 9);
       return { formation: t.formation, xi, bench };
     }
@@ -53,8 +55,10 @@ export function quickSim(W, f) {
   const home = f.neutral ? 0 : 5.5;
   const d = str(H, f.home) - str(A, f.away) + home;
   const noise = () => Math.exp(rng.normal(0, 0.13));
-  let lh = 1.30 * Math.exp(d / 42) * noise(), la = 1.30 * Math.exp(-d / 42) * noise();
-  lh = clamp(lh, 0.12, 5.5); la = clamp(la, 0.12, 5.5);
+  // bivariate Poisson: a shared component (c) lifts the draw rate to the observed ≈26%
+  const c = 0.16;
+  let lh = 1.34 * Math.exp(d / 54) * noise(), la = 1.34 * Math.exp(-d / 54) * noise();
+  lh = clamp(lh - c, 0.1, 5.5); la = clamp(la - c, 0.1, 5.5);
   const ev = [];
   const players = {};
   const side = (L, sd) => ({ L, sd, xi: L.xi.filter(s => s.id != null), subs: [] });
@@ -80,7 +84,7 @@ export function quickSim(W, f) {
   const goal = (t, m) => {
     const ids = onPitch(t, m); if (!ids.length) return;
     const pen = rng.chance(0.09), og = !pen && rng.chance(0.03);
-    if (og) { ev.push({ t: 'og', m, side: t.sd }); return; }
+    if (og) { ev.push({ t: 'og', m, side: t.sd }); return; } // own goal by the opponents, credited to side t
     const by = pickW(ids, id => (ATT_W[players[id].pos] ?? 1) * (0.5 + (W.players[id].at.fin || 8) / 14));
     players[by].goals++;
     let a = null;
@@ -88,10 +92,9 @@ export function quickSim(W, f) {
     ev.push({ t: pen ? 'pen' : 'g', m, side: t.sd, p: by, ...(a != null ? { a } : {}) });
   };
   const play = (lam, t, m0, m1) => { const n = rng.poisson(lam * (m1 - m0) / 90); for (let i = 0; i < n; i++) goal(t, rng.int(m0 + 1, m1)); return n; };
-  let hg = play(lh, T[0], 0, 90), ag = play(la, T[1], 0, 90);
-  // own goals count for the other side
-  const ogs = s => ev.filter(e => e.t === 'og' && e.side === s).length;
-  hg = hg - ogs('h') + ogs('a'); ag = ag - ogs('a') + ogs('h');
+  const shared = rng.poisson(c);
+  let hg = play(lh, T[0], 0, 90) , ag = play(la, T[1], 0, 90);
+  for (let i = 0; i < shared; i++) { goal(T[0], rng.int(1, 90)); goal(T[1], rng.int(1, 90)); hg++; ag++; }
   const ko = koContext(W, f);
   let et = false, pens = null;
   const level = () => (ko.agg ? hg + ko.agg[0] === ag + ko.agg[1] : hg === ag);
@@ -210,7 +213,7 @@ export function applyResult(W, f, sim) {
     if (result.motm === +id) s.motm++;
     if (r.started && r.mins >= 60 && conceded[r.side] === 0 && (p.pos[0] === 'GK' || /^(DL|DC|DR|WBL|WBR)$/.test(p.pos[0]))) s.cs++;
     // discipline
-    if (r.red) { p.ban = (p.ban || 0) + (r.yellow >= 2 ? 1 : 1 + (Math.random() < 0 ? 1 : 0) + (r.rating < 5 ? 1 : 0)); p.banComp = comp.kind === 'league' ? f.compId : p.banComp ?? f.compId; }
+    if (r.red) { p.ban = (p.ban || 0) + (r.yellow >= 2 ? 1 : r.rating < 5 ? 2 : 1); p.banComp = f.compId; }
     else if (r.yellow && comp.kind === 'league') {
       p.ext = p.ext || {}; const k = 'yc' + Y; p.ext[k] = (p.ext[k] || 0) + 1;
       if (p.ext[k] % 5 === 0) { p.ban = (p.ban || 0) + 1; p.banComp = f.compId; }

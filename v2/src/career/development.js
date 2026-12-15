@@ -50,7 +50,8 @@ export function weekDelta(W, p, fx, rng) {
   const ptF = age <= 23 ? 0.5 + 0.55 * Math.min(1, r) : 0.75 + 0.25 * Math.min(1, r);
   // coaches by trained area
   let coachF = 1, tot = 0;
-  if (p.tp) { let acc = 0; for (const k in p.tp) { if (k.startsWith('focus:')) continue; const a = k; if (fx && fx.train[a] != null) { acc += p.tp[k] * fx.train[a]; tot += p.tp[k]; } } if (tot > 0) coachF = acc / tot; }
+  const tps = teamTp(W, p);
+  if (tps) { let acc = 0; for (const a in tps) { if (fx && fx.train[a] != null) { acc += tps[a] * fx.train[a]; tot += tps[a]; } } if (tot > 0) coachF = acc / tot; }
   if (!club) coachF = 0.8;
   if (fx && age <= 19) coachF *= fx.youthDev;
   const facF = club ? (youthTeam ? 0.85 + ((club.facilities?.youth) || 10) / 66 : fx.facilities) : 0.85;
@@ -79,7 +80,7 @@ export function applyCaDelta(p, delta, focusWeights = null) {
   // fractional part of every attribute (true value = at + atx, atx in [-0.5, 0.5)); seeded per player so ticks are spread
   let atx = p.atx;
   if (!atx) { atx = p.atx = {}; for (let i = 0; i < keys.length; i++) atx[keys[i]] = ((Math.imul(p.id + 1, 2654435761) ^ Math.imul(i + 7, 40503)) >>> 0) % 1000 / 1000 - 0.5; }
-  const w = new Array(keys.length); let dot = 0;
+  const w = WBUF; let dot = 0, changed = false;
   for (let i = 0; i < keys.length; i++) {
     const k = keys[i];
     if (at[k] == null) { w[i] = 0; continue; }
@@ -100,13 +101,14 @@ export function applyCaDelta(p, delta, focusWeights = null) {
       const whole = Math.round(acc);
       const cur = at[k]; const nv = cur + whole < 1 ? 1 : cur + whole > 20 ? 20 : cur + whole;
       atx[k] = nv === cur + whole ? acc - whole : 0;
-      at[k] = nv;
+      if (nv !== cur) { at[k] = nv; changed = true; }
     } else atx[k] = acc;
   }
-  p.ca = computeCA(p);
+  if (changed) p.ca = computeCA(p);
 }
 
 const BASE_W = {};
+const WBUF = new Float64Array(64);
 /**
  * Static per-position weights, computed once. Growth follows T1's position importance (POS_WEIGHTS) with a floor
  * so every attribute moves a little; decline hits physical attributes first, technique slower, mental may still rise.
@@ -127,13 +129,20 @@ function baseWeights(pos, grow) {
   }
   return (BASE_W[k0] = { keys, w, pw, pwSum });
 }
-function focusWeightsFrom(p) {
+/** The club's rolling team-training points relevant to this player (goalkeepers get the GK variant). */
+export function teamTp(W, p) {
+  const t = p.clubId != null && W.clubs[p.clubId] && W.clubs[p.clubId].training;
+  if (!t) return null;
+  return p.pos && p.pos[0] === 'GK' ? t.tpGk : t.tpOut;
+}
+function focusWeightsFrom(W, p) {
   const fw = {};
-  if (!p.tp) return fw;
-  let tot = 0; for (const k in p.tp) tot += p.tp[k];
+  const team = teamTp(W, p) || {}; const own = p.tp || {};
+  let tot = 0; for (const k in team) tot += team[k]; for (const k in own) tot += own[k];
   if (!tot) return fw;
-  for (const k in p.tp) {
-    const share = p.tp[k] / tot;
+  const all = Object.assign({}, team, own);
+  for (const k in all) {
+    const share = all[k] / tot;
     if (k.startsWith('focus:')) { const f = k.slice(6); const attrs = AREA_ATTR[f] || [f]; for (const a of attrs) fw[a] = (fw[a] || 0) + share * 3; }
     else for (const a of AREA_ATTR[k] || []) fw[a] = (fw[a] || 0) + share * 1.5;
   }
@@ -169,17 +178,19 @@ function runDev(W, ctx, shard) {
     const logMonth = !p.devHist || !p.devHist.length || p.devHist[p.devHist.length - 1].m !== ym;
     const fx = p.clubId != null ? (fxCache[p.clubId] = fxCache[p.clubId] || effects(W, p.clubId)) : null;
     const r = weekDelta(W, p, fx, rng);
-    const before = p.ca ?? 100;
-    applyCaDelta(p, r.delta, focusWeightsFrom(p));
+    // attributes are integers: the weekly change is pooled and distributed once it is worth ≥0.5 CA (same expected
+    // outcome, ~10× cheaper on a 30k-player world)
+    const pend = (p.devPend || 0) + r.delta;
+    if (pend >= 0.5 || pend <= -0.5) { applyCaDelta(p, pend, focusWeightsFrom(W, p)); p.devPend = 0; } else p.devPend = pend;
     if ((p.pa ?? 0) < p.ca) p.pa = Math.round(p.ca);
-    p.devAcc = (p.devAcc || 0) + (p.ca - before);
+    p.devAcc = (p.devAcc || 0) + r.delta;
     p.lastWhy = r.why;
     if (p.pt) p.pt.recent *= 0.88;
-    p.tpLast = p.tp; p.tp = {};
+    p.tp = null;
     if (logMonth) {
       p.devHist = p.devHist || [];
       p.devHist.push(Object.assign({ m: W.date.slice(0, 7), d: r2(p.devAcc || 0) }, r.why));
-      if (p.devHist.length > 24) p.devHist.shift();
+      if (p.devHist.length > 12) p.devHist.shift();
       p.devAcc = 0;
     }
   }

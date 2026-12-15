@@ -30,7 +30,7 @@ export const levelFor = (W, code, tier, rep) => 92 + 0.8 * rep + 7 * Math.log2(M
 export function createWorld(opts = {}) {
   const seed = opts.seed ?? 7;
   const rng = makeRng(seed);
-  const W = { v: 1, seed, mode: 'virtual', date: '2026-07-01', season: 2026, me: { personId: null, clubId: null, unemployedSince: null }, countries: JSON.parse(JSON.stringify(COUNTRIES)), clubs: {}, players: {}, people: {}, comps: {}, fixtures: {}, transfers: { log: [], offers: {}, rumours: [] }, news: [], inbox: [], history: { seasons: [], records: {} }, coeff: {}, ui: { shortlist: [], searches: [], settings: {} }, knowledge: {}, career: {}, nextId: 1 };
+  const W = { v: 1, seed, mode: 'virtual', date: '2026-07-01', season: 2026, me: { personId: null, clubId: null, unemployedSince: null }, countries: JSON.parse(JSON.stringify(COUNTRIES)), clubs: {}, players: {}, people: {}, comps: {}, fixtures: {}, transfers: { log: [], offers: {}, rumours: [] }, news: [], inbox: [], history: { seasons: [], records: {} }, coeff: {}, ui: { shortlist: [], searches: [], settings: {} }, knowledge: {}, career: {}, nextId: 1, seq: 1, rng: {}, ext: {}, cal: {}, meta: { log: [], created: '2026-07-01' } };
   for (const L of LEAGUES) W.comps[L.id] = { id: L.id, name: L.name, kind: 'league', country: L.code, tier: L.tier, teams: [], places: { promote: L.tier === 2 ? 3 : 0, relegate: L.tier === 1 && LEAGUES.some((x) => x.code === L.code && x.tier === 2) ? 3 : 0 }, season: 2026 };
   let cid = 1000;
   const usedNames = new Set();

@@ -13,15 +13,16 @@ import { aiManage } from './manager.js';
 import { computeRatings } from './ratings.js';
 import { buildReport } from './report.js';
 
+const LATE_KEYS = ['mar', 'pos', 'ant', 'tck', 'con', 'dec'];
 const PHYS = new Set(['pac', 'acc', 'sta', 'str', 'agi', 'bal', 'jum']);
 const PERIOD_START = [0, 0, 2700, 5400, 6300];
 const PERIOD_LEN = [0, 2700, 2700, 900, 900];
 /** Home advantage on non-physical attributes (scaled by crowd). */
-const HOME_ADV = 0.028;
+const HOME_ADV = 0.018;
 /** Global open-play chance-quality scale (defensive pressure beyond the nearest defender, keeper set position). */
-const XG_SCALE = 0.68;
+const XG_SCALE = 0.6;
 /** Team-gap compression and individual spread (see compressAttrs). */
-export const TUNE = { TCMP: 0.55, ACMP: 0.85 };
+export const TUNE = { TCMP: 0.45, ACMP: 0.85 };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
 const GK_KEYS = new Set(['ref', 'han', 'one', 'aer', 'kic', 'thr', 'cmd', 'ecc']);
 
@@ -86,7 +87,7 @@ export class Match {
     const pl = { id: src.id, side: T.side, T, src, name: src.name, short: src.short, num: src.num, si, sd, role: '', duty: '', rp: null, pi: {},
       x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, urg: 0.3, face: 0, cond: src.cond, yel: 0, red: false, off: si < 0, knock: 0, beaten: 0, act: '', actT: 0,
       run: null, mark: null, decT: 0, e: {}, st: newPStats(), minIn: si < 0 ? null : 0, minOut: null, isGK: false, carry: null, lockT: 0, injured: null,
-      press: false, ovl: 0, sweep: false, _bd: 0, mustGo: false, used: false, subbed: false, emergencyGK: false, vmax: 7, amax: 4 };
+      press: false, ovl: 0, sweep: false, _bd: 0, fx: 0, fy: 0, mustGo: false, used: false, subbed: false, emergencyGK: false, vmax: 7, amax: 4 };
     if (sd) this.assignSlot(pl, si, sd);
     this.refreshEff(pl);
     return pl;
@@ -144,6 +145,9 @@ export class Match {
     const sharp = 0.94 + 0.06 * (pl.src.sharp ?? 100) / 100;
     const ment = (0.9 + 0.1 * cf) * home * morale * sharp * (pl.T.shout && SHOUTS[pl.T.shout]?.morale ? 1 + SHOUTS[pl.T.shout].morale * 0.5 : 1);
     for (const k in n) e[k] = PHYS.has(k) ? n[k] * phys : n[k] * ment;
+    // late-game concentration lapses (both teams, tied to concentration & fitness): defenders drift after 60'
+    const late = clamp((this.clock - 3600) / 1800, 0, 1) * (1.15 - n.con) * (1.2 - 0.4 * cf) * 0.12;
+    if (late > 0) for (const k of LATE_KEYS) e[k] *= 1 - late;
     if (pl.T.shout === 'focus') e.con *= 1.06; if (pl.T.shout === 'calm') e.cmp *= 1.05;
     pl.vmax = 5.5 + 3.7 * e.pac; pl.amax = 2.6 + 4.2 * e.acc;
   }
@@ -258,7 +262,7 @@ export class Match {
     const p = this.period; const end = PERIOD_START[p] + PERIOD_LEN[p];
     if (!this.addShown && this.clock >= end - 30) {
       const extra = p === 1 || p === 3 ? 0.5 : 2;
-      const add = clamp(Math.round(this.addAcc / 60 * 0.42 + extra + this.rng() * 1.4), p >= 3 ? 0 : 1, p === 2 ? 10 : 5);
+      const add = clamp(Math.round(this.addAcc / 60 * 0.3 + extra + this.rng() * 1.2), p >= 3 ? 0 : 1, p === 2 ? 10 : 5);
       this.added[p] = add; this.addShown = true; this.state.added = add;
       this.emit({ type: 'added', add });
     }
@@ -307,7 +311,8 @@ export class Match {
   // ───────────── play tick ─────────────
   playTick() {
     const b = this.ball;
-    if (this.tickN % 3 === 0 || !this.ctx[0]) { this.ctx[0] = teamContext(this, 0); this.ctx[1] = teamContext(this, 1); offBallTargets(this); }
+    if (!this.ctx[0]) { this.ctx[0] = teamContext(this, 0); this.ctx[1] = teamContext(this, 1); offBallTargets(this); }
+    else if (this.tickN % 2 === 0) { const sd = (this.tickN >> 1) & 1; this.ctx[0] = teamContext(this, 0); this.ctx[1] = teamContext(this, 1); offBallTargets(this, sd); }
     // owner logic
     if (b.owner) this.ownerTick(b.owner);
     this.movePlayers();
@@ -426,15 +431,16 @@ export class Match {
     const fromBehind = this.isBehind(d, o);
     let pWin = sig(5.2 * (def - att) + 0.05 + P.tackleWin + (takeOn ? -0.35 + takeOn.bonus : 0) - (fromBehind ? 0.5 : 0));
     // foul: careless lunges more likely with aggression, poor technique, fatigue, hard tackling, from behind
-    let pFoul = 0.075 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
+    let pFoul = 0.095 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
     if (o.side === 0 && !this.neutral) pFoul *= 1 + 0.06 * this.crowd; else if (!this.neutral) pFoul *= 1 - 0.05 * this.crowd;
+    if (d.yel) pFoul *= 0.6; // booked players are careful
     if (O.shout === 'calm') pFoul *= 0.85; if (O.shout === 'demand') pFoul *= 1.1;
     if (o.src.traits.has('diver')) pFoul *= 1.1;
     const oAx = this.ax(o);
     // tactical foul to stop a counter
     const counter = this.clock - this.lastPossChange < 6 && oAx > 45 && oAx < 85 && this.countBehind(o) <= 3;
     if (counter) pFoul *= 1.6;
-    if (oAx > L - BOX_D && Math.abs(this.ay(o) - CY) < BOX_HW) pFoul *= 0.33;
+    if (oAx > L - BOX_D && Math.abs(this.ay(o) - CY) < BOX_HW) pFoul *= 0.22;
     const u = r();
     d.st.tackles++; d.act = 'tackle'; d.actT = 0.6;
     if (u < pFoul) { this.foul(d, o, { counter, fromBehind }); return; }
@@ -482,9 +488,9 @@ export class Match {
     const lastMan = !inBox && oa > 72 && Math.abs(oy - CY) < 18 && this.countBehind(o) <= 1 && goalDist(oa, oy) < 28 && r() < 0.6;
     let card = null;
     const sev = r();
-    const yP = (f.counter ? 0.55 : 0.13) * this.refStrict * (0.7 + 0.6 * d.e.agg) * (f.fromBehind ? 1.5 : 1) * (d.T.P.foulMul > 1 ? 1.15 : 1);
+    const yP = (f.counter ? 0.55 : 0.175) * this.refStrict * (d.yel ? 0.55 : 1) * (0.7 + 0.6 * d.e.agg) * (f.fromBehind ? 1.5 : 1) * (d.T.P.foulMul > 1 ? 1.15 : 1);
     if (lastMan && !adv) card = 'R';
-    else if (sev < 0.0045 * this.refStrict * (0.5 + d.e.agg)) card = 'R';
+    else if (sev < 0.0012 * this.refStrict * (0.5 + d.e.agg)) card = 'R';
     else if (sev < yP) card = 'Y';
     if (card) this.card(d, card, lastMan ? 'dogso' : f.counter ? 'tactical' : 'foul');
     // contact injury
@@ -817,7 +823,7 @@ export class Match {
     const ax = this.ax(p), ay = this.ay(p);
     const d = goalDist(ax, ay);
     const header = !!ctx.header;
-    let xg = xgBase(ax, ay, header) * XG_SCALE;
+    let xg = xgBase(ax, ay, header) * (header ? 0.85 : d > 20 ? 1 : d > 16 ? XG_SCALE + (1 - XG_SCALE) * (d - 16) / 4 : XG_SCALE);
     // pressure on shooter
     const [, pd] = this.nearestOpp(p);
     if (ctx.kind !== 'fk' && ctx.kind !== 'pen') xg *= pressureMul(pd, header);
@@ -835,7 +841,7 @@ export class Match {
         const cone = 0.6 + (GOAL_HW * (bx - ax) / Math.max(1, gx - ax));
         if (s1 > cone + 0.5 || c1 > 1) continue;
         const near = clamp(1 - (bx - ax) / 22, 0.15, 1);
-        let pb = (ctx.kind === 'fk' ? 0.3 : 0.44) * near * (0.75 + 0.25 * dd.e.pos + 0.2 * dd.e.bra) * clamp(1 - s1 / (cone + 0.5), 0.2, 1) * 1.6;
+        let pb = (ctx.kind === 'fk' ? 0.3 : 0.56) * near * (0.75 + 0.25 * dd.e.pos + 0.2 * dd.e.bra) * clamp(1 - s1 / (cone + 0.5), 0.2, 1) * 1.6;
         if (dd.beaten > 0) pb *= 0.4;
         pb = clamp(pb, 0, 0.7); blockers.push([dd, pb]); pBlockKeep *= 1 - pb;
       }
@@ -847,7 +853,7 @@ export class Match {
     let gkOff = 0;
     if (gk) { const [kx, ky] = this.tf(p.side, gk.x, gk.y); const opt = this.gkSpot(ax, ay); gkOff = hyp(kx - opt[0], ky - opt[1]); }
     if (!gk) xg = Math.min(0.95, xg * 2.2 + 0.25);
-    else xg *= 1 + clamp((gkOff - 1.5) * 0.1, 0, 0.7);
+    else xg *= 1 + clamp((gkOff - 1.5) * 0.08, 0, 0.4);
     if (ctx.kind === 'pen') xg = PEN_BASE;
     // reported xG includes the chance of being blocked
     const xgRep = clamp(xg * (1 - pBlock * 0.85), 0.005, 0.97);
@@ -858,7 +864,7 @@ export class Match {
     if (ctx.kind === 'pen') s = 0.6 * e.pen + 0.3 * e.cmp + 0.1 * e.tec;
     const k = gk ? (gk.emergencyGK ? 0.15 : 0.52 * gk.e.ref + 0.18 * gk.e.pos + 0.15 * (d < 12 && pBlock < 0.1 ? gk.e.one : gk.e.han) + 0.15 * gk.e.agi) : 0;
     // shooter vs keeper: relative skill, league-level independent
-    const sk = Math.exp(gk ? 1.5 * (s - k) - 0.04 : 0.8);
+    const sk = Math.exp(gk ? 1.15 * (s - k) - 0.03 : 0.8);
     // consistency/pressure (big match) noise
     let pg = clamp(xg * sk, 0.003, ctx.kind === 'pen' ? 0.93 : 0.9);
     if (ctx.kind === 'pen') pg = clamp(PEN_BASE * Math.exp(1.0 * (s - 0.6) - 0.8 * (k - 0.6)) * (this.phase === 'pens' ? (0.93 + 0.1 * p.src.pres) : 1), 0.5, 0.93);
@@ -871,7 +877,7 @@ export class Match {
       const pgU = ctx.kind === 'pen' ? pg : clamp(xgRep * sk, 0.003, 0.9) / Math.max(0.3, 1 - pBlock);
       if (r() < Math.min(0.95, pgU)) outcome = 'goal';
       else {
-        let pOn = header ? 0.42 : clamp(0.44 + 0.3 * (s - 0.6) - 0.006 * (d - 14), 0.2, 0.62);
+        let pOn = header ? 0.34 : clamp(0.33 + 0.3 * (s - 0.6) - 0.006 * (d - 14), 0.18, 0.55);
         if (ctx.kind === 'fk') pOn = 0.42; if (ctx.kind === 'pen') pOn = 0.72;
         if (r() < pOn && gk) outcome = 'saved';
         else outcome = r() < (d < 20 ? 0.075 : 0.05) * (ctx.kind === 'pen' ? 1.5 : 1) ? (r() < 0.6 ? 'post' : 'bar') : 'off';
@@ -909,6 +915,7 @@ export class Match {
         this.emit({ type: 'block', side: bl.side, by: bl.id, shooter: p.id, x: b.x, y: b.y });
         const [, sgn] = [0, Math.sign(b.y - CY) || 1];
         const toCorner = r() < 0.5;
+        if (toCorner && r() < 0.55) { this.setRestart({ type: 'corner', side: p.side, x: this.dirOf(p.side) > 0 ? L : 0, y: b.y < CY ? 0 : W }); return; }
         const [dx, dy] = this.tf(p.side, toCorner ? 6 : -4 - r() * 10, (r() - 0.5) * 14 + sgn * 2);
         const dirx = this.dirOf(p.side) * (toCorner ? 1 : -1);
         this.looseFrom(b.x, b.y, toCorner ? dirx * 9 : dx * 0.6, toCorner ? (r() - 0.5) * 8 : dy * 0.4, toCorner ? 2 : r() * 3, bl);
@@ -1041,7 +1048,7 @@ export class Match {
       const wa = this.ax(w), wy = this.ay(w);
       const d = goalDist(wa, wy);
       const contested = rival ? clamp(1 - (cand[0][1] - rival[1]) * 2.5, 0, 1) : 0;
-      if (d < (low ? 18 : 13.5) && Math.abs(wy - CY) < 14 && (low || r() < 0.55 + 0.3 * w.e.hea)) {
+      if (d < (low ? 18 : 13.5) && Math.abs(wy - CY) < 14 && (low || r() < 0.72 + 0.25 * w.e.hea)) {
         b.x = w.x; b.y = w.y;
         this.doShotFrom(w, { header: !low, kind: f.sp || 'open', weak: contested > 0.6, volley: false, contested });
         return;

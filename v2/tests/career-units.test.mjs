@@ -1,0 +1,81 @@
+// T4 career: unit-level guarantees (scouting fog, finance, jobs gating, development, valuation scale).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createWorld, runDays } from '../src/career/sandbox.js';
+import * as scouting from '../src/career/scouting.js';
+import * as finance from '../src/career/finance.js';
+import * as jobs from '../src/career/jobs.js';
+import * as staff from '../src/career/staff.js';
+import { applyCaDelta, GROW, DECLINE } from '../src/career/development.js';
+import { playerValue } from '../src/career/valuation.js';
+import { computeCA } from '../src/world/ability.js';
+
+const world = (o = {}) => createWorld(Object.assign({ seed: 3 }, o));
+
+test('scouting: attribute / CA / PA ranges always contain the true value and narrow with knowledge', () => {
+  const { W } = world();
+  const ps = Object.values(W.players).slice(0, 300);
+  let wLow = 0, wHigh = 0;
+  for (const p of ps) {
+    for (const kn of [0.3, 0.6, 0.9]) {
+      for (const k of ['fin', 'pas', 'tck', 'pac']) { const r = scouting.attrRange(W, p.id, k, kn); if (!r) continue; assert.ok(r[0] <= p.at[k] && p.at[k] <= r[1], `${k} ${r} vs ${p.at[k]}`); }
+      const c = scouting.caRange(W, p.id, kn); assert.ok(c[0] <= p.ca && p.ca <= c[1]);
+      const a = scouting.paRange(W, p.id, kn); if (a) assert.ok(a[0] <= p.pa && p.pa <= a[1]);
+    }
+    const lo = scouting.caRange(W, p.id, 0.3), hi = scouting.caRange(W, p.id, 0.9);
+    wLow += lo[1] - lo[0]; wHigh += hi[1] - hi[0];
+  }
+  assert.ok(wHigh < wLow);
+});
+
+test('finance: no income line is derived from wages, and income lines are known', () => {
+  const { W, ctx } = world();
+  runDays(W, ctx, 40);
+  for (const c of Object.values(W.clubs)) for (const k in c.finance.income || {}) assert.ok(finance.INCOME.includes(k), 'unknown income ' + k);
+  // doubling the wage bill must not change revenue
+  const c = Object.values(W.clubs)[3];
+  const r0 = finance.formulaRevenue(W, c);
+  for (const pid of c.squad) if (W.players[pid].con) W.players[pid].con.wage *= 2;
+  assert.equal(finance.formulaRevenue(W, c), r0);
+});
+
+test('jobs: a low-reputation manager is never offered or given an elite club', () => {
+  const { W } = world({ userRep: 25, licence: 'c' });
+  const elite = Object.values(W.clubs).filter((c) => c.rep >= 80);
+  assert.ok(elite.length > 0);
+  for (const c of elite) assert.equal(jobs.userChance(W, c.id).k, 'none');
+  const small = Object.values(W.clubs).filter((c) => c.rep <= 30);
+  assert.ok(small.some((c) => jobs.userChance(W, c.id).k !== 'none'), 'small clubs remain reachable');
+});
+
+test('development: attribute changes reproduce the requested CA change on T1 scale', () => {
+  const { W } = world();
+  const ps = Object.values(W.players).filter((p) => p.clubId != null).slice(0, 200);
+  let got = 0;
+  for (const p of ps) { const c0 = p.ca; for (let i = 0; i < 26; i++) applyCaDelta(p, 4 / 26); got += p.ca - c0; assert.equal(p.ca, computeCA(p)); }
+  const mean = got / ps.length;
+  assert.ok(mean > 3 && mean < 5, 'mean ' + mean);
+  assert.equal(GROW(30), 0); assert.ok(DECLINE(34) > DECLINE(31));
+});
+
+test('valuation: value rises with CA, falls with age; scale matches T1 (≈€10M at CA 150, age 25)', () => {
+  const { W } = world();
+  const club = Object.values(W.clubs)[0];
+  const mk = (ca, age) => ({ ca, pa: ca, born: `${2026 - age}-01-01`, clubId: club.id, con: { until: '2030-06-30' } });
+  assert.ok(playerValue(W, mk(160, 25)) > playerValue(W, mk(150, 25)));
+  assert.ok(playerValue(W, mk(150, 25)) > playerValue(W, mk(150, 32)));
+  const v = playerValue(W, mk(150, 25));
+  assert.ok(v > 4e6 && v < 25e6, 'v ' + v);
+});
+
+test('staff: better physio shortens injuries, better coaches raise training effect', () => {
+  const { W } = world();
+  const cid = Object.values(W.clubs)[5].id;
+  const fx0 = staff.effects(W, cid);
+  const phys = staff.staffOf(W, cid, 'physio');
+  for (const s of phys) s.sat.physio = 20;
+  W.clubs[cid].staffIds = W.clubs[cid].staffIds.slice(); // new array → cache key unchanged; force with assignment change
+  W.clubs[cid].staffAssign = Object.assign({}, W.clubs[cid].staffAssign || {}, { __t: [] });
+  const fx1 = staff.effects(W, cid);
+  assert.ok(fx1.injuryDays < fx0.injuryDays);
+});

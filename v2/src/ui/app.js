@@ -112,7 +112,7 @@ export async function devam() {
     const r = act.cont();
     if (r.stop === 'onboarding') return onboardingSheet();
     if (r.stop === 'match') return go(`#/mac/${r.fixture.id}`);
-    if (r.stop === 'offer') { toast('Transfer teklifine yanıt bekleniyor', { tone: 'warn' }); return go('#/transfer/teklifler'); }
+    if (r.stop === 'offer') { const m = sel.inbox().find((x) => x.offerId === r.offer.id); toast('Transfer teklifine yanıt bekleniyor', { tone: 'warn' }); return go(m ? `#/gelen/${m.id}` : '#/transfer/teklifler'); }
     if (r.stop === 'mail') return go(`#/gelen/${r.mail.id}`);
     toast(`${fmt.long(sel.date())}`);
   } finally { state.devamBusy = false; }

@@ -1,1 +1,270 @@
-// placeholder module, replaced below
+// Transfer merkezi: overview (window, budget, activity, deadline day), detailed search (any attribute min/max,
+// scouted ranges, presets, saved searches), shortlist, scouting, offers; bid sheet with live acceptance meter,
+// contract negotiation in the office scene and the signing reveal.
+import { h, icon, btn, panel, pageHead, face, ovr, pot, posChip, tag, empty, attr, crest, chip, select, stepper, toggle, seg, field } from '../ds/ui.js';
+import { table } from '../ds/table.js';
+import { fmt, GROUPS, ATTR, POS } from '../ds/football.js';
+import { sheet, toast, confirmBox } from '../ds/overlay.js';
+import { debounce } from '../ds/dom.js';
+import { sel, act } from '../port.js';
+import { register, go, refresh } from '../router.js';
+import { mountScene } from '../../scenes/scenes.js';
+import { natName } from './player.js';
+
+const Sc = /** @type {any} */ (globalThis).Script;
+const ui = { f: { attrs: [], strict: false }, sort: null, filtOpen: true, offerTab: 'in' };
+const POS_CHIPS = ['GK', 'DR', 'DC', 'DL', 'DM', 'MC', 'MR', 'ML', 'AMC', 'AMR', 'AML', 'ST'];
+const PRESETS = [
+  { n: 'Bitirici forvet', f: { pos: ['ST'], attrs: [{ k: 'fin', min: 15, max: 20 }, { k: 'otb', min: 13, max: 20 }] } },
+  { n: 'Hızlı kanat', f: { pos: ['AML', 'AMR', 'ML', 'MR'], attrs: [{ k: 'pac', min: 15, max: 20 }, { k: 'dri', min: 14, max: 20 }] } },
+  { n: 'Genç yetenek', f: { ageMax: 21, potMin: 70, attrs: [] } },
+  { n: 'Hava hakimi stoper', f: { pos: ['DC'], attrs: [{ k: 'hea', min: 15, max: 20 }, { k: 'jum', min: 14, max: 20 }] } },
+  { n: 'Bonservissiz', f: { contract: 'season', attrs: [] } },
+];
+/** Fee stepper granularity grows with the fee. */
+export const feeStep = (v) => (v < 1e6 ? 50000 : v < 5e6 ? 100000 : v < 20e6 ? 250000 : 500000);
+const wageStep = (v) => (v < 10000 ? 500 : v < 50000 ? 1000 : 5000);
+const untilTone = (iso) => { const d = fmt.diff(sel.date(), iso); return d < 200 ? 'neg' : d < 400 ? 'warn' : ''; };
+
+// ------------------------------------------------------------------ bid + negotiation
+/**
+ * Make an offer for a player (or renew an own player's contract with {renew:true}).
+ * @param {number} pid @param {{renew?:boolean}} [o]
+ */
+export function openBid(pid, o = {}) {
+  const p = sel.player(pid); if (!p) return;
+  if (o.renew) return openContract(p, null);
+  const fin = sel.finance(); const ask = act.askingPrice(pid);
+  const st = { fee: Math.round(ask * 0.9 / feeStep(ask)) * feeStep(ask), inst: 0, sellOn: 0 };
+  const body = h('div', { class: 'bd' });
+  const draw = () => {
+    const ch = act.bidChance(pid, st.fee); const over = st.fee > fin.transferBudget;
+    body.replaceChildren(
+      h('div', { class: 'bd-who' }, face(p.id, p.club, 56), h('div', null, h('b', null, p.name), h('small', null, `${p.club?.name || 'Serbest'}, ${p.age} yaş, değer ${fmt.money(p.value)}`)), ovr(p)),
+      h('div', { class: 'bd-fee' }, h('span', { class: 'bd-l' }, 'Bonservis bedeli'),
+        stepper(st.fee, { min: 0, max: 400e6, step: feeStep, label: 'Bonservis bedeli', fmtv: fmt.money, onChange: (v) => { st.fee = v; draw(); } }),
+        h('div', { class: 'bd-chips' }, [0.8, 0.9, 1, 1.1].map((m) => chip(m === 1 ? 'İstenen' : `%${Math.round(m * 100)}`, { on: st.fee === Math.round(ask * m / feeStep(ask * m)) * feeStep(ask * m), onClick: () => { st.fee = Math.round(ask * m / feeStep(ask * m)) * feeStep(ask * m); draw(); } })))),
+      h('div', { class: 'bd-budget' }, h('div', { class: 'bd-track' }, h('i', { class: over ? 'is-over' : '', style: { width: `${Math.min(100, st.fee / Math.max(1, fin.transferBudget) * 100)}%` } })),
+        h('small', { class: over ? 'neg' : 'mu' }, over ? `Bütçeyi ${fmt.money(st.fee - fin.transferBudget)} aşıyor` : `Bütçenin %${Math.round(st.fee / Math.max(1, fin.transferBudget) * 100)}'i, kalan ${fmt.money(fin.transferBudget - st.fee)}`)),
+      h('div', { class: 'bd-row' }, field('Taksit', seg([{ v: 0, l: 'Peşin' }, { v: 12, l: '12 ay' }, { v: 24, l: '24 ay' }], st.inst, (v) => { st.inst = v; draw(); }, { size: 's', label: 'Taksit' })),
+        field('Sonraki satıştan pay', seg([{ v: 0, l: 'Yok' }, { v: 10, l: '%10' }, { v: 20, l: '%20' }], st.sellOn, (v) => { st.sellOn = v; draw(); }, { size: 's', label: 'Sonraki satıştan pay' }))),
+      h('div', { class: 'bd-meter', role: 'meter', 'aria-valuenow': Math.round(ch * 100), 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': 'Kabul ihtimali' },
+        h('div', { class: 'bd-meter__h' }, h('span', null, 'Kabul ihtimali'), h('b', { class: ch >= 0.7 ? 'acc' : ch >= 0.35 ? 'warn' : 'neg' }, ch >= 0.85 ? 'Çok yüksek' : ch >= 0.6 ? 'Yüksek' : ch >= 0.35 ? 'Pazarlık gerekir' : ch > 0.1 ? 'Düşük' : 'Reddedilir')),
+        h('div', { class: 'bd-meter__t' }, h('i', { style: { width: `${Math.round(ch * 100)}%` } })),
+        h('small', { class: 'mu' }, `Kulübünün beklentisi yaklaşık ${fmt.money(ask)}. Taksit ve satıştan pay kabul ihtimalini biraz artırır.`)),
+      h('div', { class: 'k-sh__f' }, btn('Vazgeç', { kind: 'ghost', onClick: () => sh.close() }), btn('Teklifi gönder', { kind: 'pri', icon: 'euro', disabled: over || st.fee <= 0, attrs: { 'data-test': 'send-bid' }, onClick: send })));
+  };
+  const send = () => {
+    const off = act.bid(pid, { fee: st.fee, inst: st.inst, sellOn: st.sellOn });
+    const dir = p.club ? sel.person(p.club.chairmanId || p.club.managerId)?.name || `${p.club.short} yönetimi` : 'Menajer';
+    const ctx = { kulup: sel.me().club.name, oyuncu: p.name, rakip: p.club?.name, menajer: sel.me().person.name, karsiTeklif: off.counter ? fmt.money(off.counter) : '' };
+    const say = (cat) => (Sc ? Sc.nego(cat, ctx) : '');
+    if (off.status === 'accepted') {
+      body.replaceChildren(h('p', { class: 'bd-say' }, h('b', null, `${dir}: `), say('directorAccept') || 'Teklifiniz kabul edildi.'), h('div', { class: 'k-sh__f' }, btn('Sözleşme görüşmesine geç', { kind: 'pri', onClick: () => { sh.close(); openContract(p, off); } })));
+    } else if (off.status === 'countered') {
+      body.replaceChildren(h('p', { class: 'bd-say' }, h('b', null, `${dir}: `), say('directorCounter') || 'Bir karşı teklifimiz var.'), h('p', null, 'Karşı teklif: ', h('b', null, fmt.money(off.counter))),
+        h('div', { class: 'k-sh__f' }, btn('Yeni teklif', { kind: 'ghost', onClick: draw }), btn(`${fmt.money(off.counter)} kabul et`, { kind: 'pri', disabled: off.counter > fin.transferBudget, onClick: () => { const o2 = act.bid(pid, { fee: off.counter, inst: st.inst, sellOn: st.sellOn }); sh.close(); if (o2.status === 'accepted') openContract(p, o2); } })));
+    } else {
+      body.replaceChildren(h('p', { class: 'bd-say' }, h('b', null, `${dir}: `), say('directorReject') || 'Teklifiniz reddedildi.'), h('div', { class: 'k-sh__f' }, btn('Kapat', { kind: 'ghost', onClick: () => sh.close() }), btn('Daha yüksek teklif', { kind: 'sec', onClick: () => { st.fee = Math.min(fin.transferBudget, Math.round(ask / feeStep(ask)) * feeStep(ask)); draw(); } })));
+    }
+  };
+  const sh = sheet({ title: 'Transfer teklifi', size: 'm' }, body);
+  draw();
+}
+
+/** Contract talks in the office scene. offer=null → renewal of an own player. */
+function openContract(p, offer) {
+  const want = act.wageExpectation(p.id);
+  const y = sel.season();
+  const st = { wage: Math.round(want * 0.9 / wageStep(want)) * wageStep(want), years: 3, role: p.role === 'star' || p.ovr >= 80 ? 'star' : 'first', release: 0, round: 0 };
+  const host = h('div', { class: 'ng-scene' });
+  const said = h('div', { class: 'ng-say', 'aria-live': 'polite' });
+  const form = h('div', { class: 'ng-form' });
+  let scene = null;
+  const ctx = () => ({ kulup: sel.me().club.name, oyuncu: p.name, menajer: sel.me().person.name, maas: fmt.wage(want), sure: '4', rol: 'ilk 11', imza: fmt.money(want * 10), madde: fmt.money(p.value * 2), karsiTeklif: `${fmt.wage(want)}, ${st.years} yıl` });
+  const line = (cat) => (Sc ? Sc.nego(cat, ctx()) : '');
+  said.replaceChildren(h('p', null, h('b', null, 'Menajer: '), line(offer ? (p.wantsAway || p.ovr < sel.me().club.rep ? 'agentOpen.hot' : 'agentOpen.warm') : 'renewOpen') || 'Şartları konuşalım.'));
+  const drawForm = () => form.replaceChildren(
+    field('Haftalık maaş', stepper(st.wage, { min: 500, max: 2e6, step: wageStep, fmtv: fmt.wage, label: 'Haftalık maaş', onChange: (v) => { st.wage = v; drawForm(); } }), `Beklenti yaklaşık ${fmt.wage(want)}`),
+    field('Süre', seg([1, 2, 3, 4, 5].map((v) => ({ v, l: `${v} yıl` })), st.years, (v) => { st.years = v; drawForm(); }, { size: 's', label: 'Süre' })),
+    field('Rol', select([{ v: 'star', l: 'Yıldız oyuncu' }, { v: 'first', l: 'İlk 11 oyuncusu' }, { v: 'rotation', l: 'Rotasyon' }, { v: 'backup', l: 'Yedek' }], st.role, (v) => { st.role = v; }, { label: 'Rol' }), 'Verdiğin rol bir sözdür; tutulmazsa moral düşer.'),
+    field('Serbest kalma bedeli', seg([{ v: 0, l: 'Yok' }, { v: 2, l: '2× değer' }, { v: 3, l: '3× değer' }], st.release, (v) => { st.release = v; drawForm(); }, { size: 's', label: 'Serbest kalma bedeli' })),
+    h('div', { class: 'k-sh__f' }, btn('Masadan kalk', { kind: 'ghost', onClick: () => { scene?.outcome('fail'); setTimeout(() => sh.close(), 1600); } }), btn('Teklifi sun', { kind: 'pri', attrs: { 'data-test': 'offer-contract' }, onClick: propose })));
+  const propose = () => {
+    st.round++;
+    const relBonus = st.release ? -0.04 * st.release : 0.03; const roleBonus = st.role === 'star' ? 0.06 : st.role === 'first' ? 0.02 : -0.08;
+    const enough = st.wage >= want * (0.96 - roleBonus - relBonus - st.years * 0.005);
+    const terms = { wage: st.wage, until: `${y + st.years}-06-30`, role: st.role, release: st.release ? p.value * st.release : null };
+    if (enough) {
+      said.replaceChildren(h('p', null, h('b', null, 'Menajer: '), line('agentAccept') || 'Anlaştık.'));
+      scene?.outcome('deal');
+      form.replaceChildren(h('div', { class: 'k-sh__f' }, btn('İmzala', { kind: 'pri', icon: 'check', attrs: { 'data-test': 'sign' }, onClick: () => {
+        if (offer) { act.sign(offer.id, terms); sh.close(); reveal(p.id); } else { const r = act.renew(p.id, { ...terms, wage: Math.max(st.wage, want * 0.95) }); sh.close(); toast(r.ok ? `${p.name} sözleşmesini uzattı` : 'Oyuncu son anda imzadan vazgeçti', { tone: r.ok ? '' : 'neg' }); }
+      } })));
+    } else if (st.round >= 4) {
+      said.replaceChildren(h('p', null, h('b', null, 'Menajer: '), line('agentWalk') || 'Bu şartlarla anlaşamayız.'));
+      scene?.outcome('fail'); form.replaceChildren(h('div', { class: 'k-sh__f' }, btn('Kapat', { kind: 'ghost', onClick: () => sh.close() })));
+    } else {
+      said.replaceChildren(h('p', null, h('b', null, 'Menajer: '), line(st.wage < want * 0.75 ? 'agentFar' : st.round === 3 ? 'agentThreat' : 'agentCounter') || 'Biraz daha yaklaşın.'), h('p', { class: 't-xs mu' }, `Tur ${st.round}/4. Menajer dördüncü turdan sonra masadan kalkar.`));
+    }
+  };
+  const sh = sheet({ title: offer ? `${p.name}: sözleşme görüşmesi` : `${p.name}: sözleşme yenileme`, size: 'l', cls: 'ng', onClose: () => scene?.stop() }, host, said, form);
+  mountScene(host, 'office', { colors: sel.me().club.colors }).then((c) => { scene = c; }).catch(() => host.classList.add('is-static'));
+  drawForm();
+}
+
+/** New-signing reveal with the club's shirt. */
+export function reveal(pid) {
+  const p = sel.player(pid); const club = sel.me().club;
+  const host = h('div', { class: 'ng-scene' });
+  const quote = Sc ? Sc.signingQuote('general', { kulup: club.name, oyuncu: p.name, lakap: club.nick || club.short }) : '';
+  let scene = null;
+  sheet({ title: 'Yeni transfer', size: 'l', onClose: () => scene?.stop() }, host, quote ? h('blockquote', { class: 'ng-quote t-prose' }, `“${quote}”`) : null,
+    h('div', { class: 'k-sh__f' }, btn('Profili aç', { kind: 'sec', href: `#/oyuncu/${p.id}` }), btn('Taktikte yerleştir', { kind: 'pri', href: '#/taktik' })));
+  mountScene(host, 'signing', { colors: club.colors, names: [p.name.split(' ').slice(-1)[0]], number: p.squadNo || 99, subline: `${p.age} yaş, ${POS[p.pos[0]]?.[1] || ''}` }).then((c) => { scene = c; }).catch(() => host.classList.add('is-static'));
+}
+
+// ------------------------------------------------------------------ shared
+function transferHead(sub) {
+  const fin = sel.finance(); const w = sel.window();
+  return pageHead({ title: 'Transfer', sub: sub || (w.open ? `${w.name} transfer dönemi açık, ${w.days} gün kaldı` : `${w.name} dönemi ${fmt.long(w.opens)} tarihinde açılıyor`),
+    kpis: [{ l: 'Transfer bütçesi', v: fmt.money(fin.transferBudget) }, { l: 'Maaş alanı', v: fmt.money(Math.max(0, fin.wageBudget - fin.wages)), sub: '/hf' }, { l: 'Takip', v: String(sel.shortlist().length), sub: 'oyuncu' }] });
+}
+function playerCell(p) { return h('span', { class: 'k-cellname' }, face(p.id, p.club, 28), h('span', { class: 'k-cellname__t' }, h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname__n' }, p.name), h('small', null, `${p.club?.short || 'Serbest'}, ${natName(p.nat)}`))); }
+const eyeBtn = (p) => h('button', { type: 'button', class: ['k-ibtn', p.shortlisted && 'is-on'], 'aria-pressed': String(!!p.shortlisted), 'aria-label': p.shortlisted ? 'Takipten çıkar' : 'Takibe al', 'data-tip': p.shortlisted ? 'Takipten çıkar' : 'Takibe al', onclick: () => act.toggleShortlist(p.id) }, icon(p.shortlisted ? 'eyeOn' : 'eye', { size: 16 }));
+
+// ------------------------------------------------------------------ centre
+function centre() {
+  const w = sel.window(); const offers = sel.offers();
+  const incoming = offers.filter((o) => o.kind === 'in' && o.status === 'open');
+  const mine = offers.filter((o) => o.kind === 'out').slice(-6).reverse();
+  const log = sel.transferLog().slice(0, 8);
+  const deadline = w.open && w.days <= 1;
+  return h('div', null, transferHead(),
+    deadline ? h('section', { class: 'tr-dl k-pn--stage' }, h('div', null, h('small', null, 'Son gün'), h('h2', { class: 't-d2' }, 'Transfer dönemi bu gece kapanıyor')), h('p', null, 'Gece yarısına kadar imzalanmayan transferler geçersiz olur. Açık teklifleri ve görüşmeleri bitir.'), btn('Teklifler', { kind: 'pri', href: '#/transfer/teklifler' })) : null,
+    h('div', { class: 'tr-quick' }, [['#/transfer/arama', 'search', 'Oyuncu ara', 'Özellik, yaş, değer ve sözleşmeye göre'], ['#/transfer/takip', 'eye', 'Takip listesi', `${sel.shortlist().length} oyuncu`], ['#/transfer/gozlem', 'scout', 'Gözlem', `${sel.scouting().assignments.filter((a) => a.status === 'active').length} aktif görev`], ['#/transfer/teklifler', 'swap', 'Teklifler', incoming.length ? `${incoming.length} yanıt bekliyor` : 'Bekleyen yok']].map(([href, ic, t, d]) =>
+      h('a', { class: 'tr-q', href }, h('span', { class: 'tr-q__i' }, icon(ic, { size: 20 })), h('span', null, h('b', null, t), h('small', null, d))))),
+    h('div', { class: 'k-grid2' },
+      panel('Gelen teklifler', { flush: true, action: h('a', { class: 'k-link', href: '#/transfer/teklifler' }, 'Tümü', icon('right', { size: 14 })) }, incoming.length ? offerList(incoming) : h('div', { class: 'k-pn__b' }, empty('swap', 'Bekleyen teklif yok', 'Oyuncularına teklif geldiğinde burada ve gelen kutusunda görünür.'))),
+      panel('Yaptığın teklifler', { flush: true }, mine.length ? offerList(mine) : h('div', { class: 'k-pn__b' }, empty('euro', 'Henüz teklif yapmadın', 'Oyuncu profilinden ya da arama sonuçlarından teklif yapabilirsin.', btn('Oyuncu ara', { kind: 'sec', href: '#/transfer/arama' })))),
+      panel('Son transferler', { flush: true, cls: 'k-span2' }, log.length ? table({ id: 'tr-log', dense: true, rows: log, cols: [
+        { k: 'd', l: 'Tarih', cell: (x) => fmt.dm(x.date) }, { k: 'p', l: 'Oyuncu', cell: (x) => { const p = sel.player(x.pid); return p ? h('a', { href: `#/oyuncu/${p.id}` }, p.name) : '–'; } },
+        { k: 'f', l: 'Nereden', cell: (x) => (x.from ? sel.club(x.from)?.name : 'Serbest') }, { k: 't', l: 'Nereye', cell: (x) => sel.club(x.to)?.name }, { k: 'fee', l: 'Bedel', num: true, cell: (x) => (x.fee ? fmt.money(x.fee) : 'Bonservissiz') }] })
+        : h('div', { class: 'k-pn__b' }, empty('swap', 'Bu dönem henüz transfer yok', 'Ligdeki tüm transferler burada listelenir.')))));
+}
+function offerList(list) {
+  const word = { open: ['Yanıt bekliyor', 'warn'], accepted: ['Kabul edildi', 'acc'], rejected: ['Reddedildi', 'neg'], countered: ['Karşı teklif', 'warn'], expired: ['Süresi doldu', 'mu'], done: ['Tamamlandı', 'acc'] };
+  return h('ul', { class: 'tr-offers' }, list.map((o) => { const p = sel.player(o.pid); const other = sel.club(o.kind === 'in' ? o.from : o.to);
+    return h('li', null, face(o.pid, p?.club, 36), h('div', { class: 'grow ell' }, h('a', { href: `#/oyuncu/${o.pid}` }, h('b', null, p?.name || '')), h('small', null, `${o.kind === 'in' ? 'Talip' : 'Kulüp'}: ${other?.name || 'Serbest'}, ${fmt.money(o.fee)}${o.counter ? `, karşı ${fmt.money(o.counter)}` : ''}`)),
+      tag(...(word[o.status] || ['', ''])),
+      o.kind === 'in' && o.status === 'open' ? h('span', { class: 'row' }, btn('Kabul', { kind: 'sec', size: 's', onClick: async () => { if (await confirmBox({ title: `${p.name} satılsın mı?`, text: `${other.name}, ${fmt.money(o.fee)} ödeyecek. Oyuncu ilk 11'deyse yerine birini seçmen gerekecek.`, ok: 'Sat' })) { act.respondOffer(o.id, 'accept'); toast(`${p.name} satıldı`); } } }), btn('Reddet', { kind: 'ghost', size: 's', onClick: () => act.respondOffer(o.id, 'reject') })) : null,
+      o.kind === 'out' && o.status === 'accepted' ? btn('Sözleşme', { kind: 'pri', size: 's', onClick: () => openContract(p, o) }) : null,
+      o.kind === 'out' && o.status === 'countered' ? btn('Yeni teklif', { kind: 'sec', size: 's', onClick: () => openBid(o.pid) }) : null); }));
+}
+
+// ------------------------------------------------------------------ search
+const activeCount = (f) => ['q', 'pos', 'ageMin', 'ageMax', 'potMin', 'valueMin', 'valueMax', 'wageMax', 'contract', 'status', 'league', 'club', 'nat', 'heightMin', 'foot', 'budget'].filter((k) => (Array.isArray(f[k]) ? f[k].length : f[k] != null && f[k] !== '' && f[k] !== false)).length + (f.attrs?.length || 0);
+function filterPanel() {
+  const f = ui.f; const set = (k, v) => { if (v === '' || v == null || (Array.isArray(v) && !v.length)) delete f[k]; else f[k] = v; refresh(); };
+  const num = (k, label, o = {}) => h('input', { class: 'k-in k-in--num', type: 'number', inputmode: 'numeric', min: o.min, max: o.max, value: f[k] != null ? (o.div ? f[k] / o.div : f[k]) : '', placeholder: o.ph || '', 'aria-label': label, onchange: (e) => set(k, e.target.value === '' ? null : +e.target.value * (o.div || 1)) });
+  const leagues = sel.leagues();
+  const nameIn = h('input', { class: 'k-in', value: f.q || '', placeholder: 'Oyuncu adı', 'aria-label': 'Oyuncu adı', id: 'srch-q', oninput: debounce((e) => { set('q', e.target.value.trim() || null); requestAnimationFrame(() => { const el = /** @type {HTMLInputElement} */ (document.getElementById('srch-q')); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }); }, 380) });
+  const n = activeCount(f);
+  return h('details', { class: 'sr-f', open: ui.filtOpen || null, ontoggle: (e) => { ui.filtOpen = e.target.open; } },
+    h('summary', null, icon('filter', { size: 16 }), h('b', null, `Filtreler${n ? ` (${n})` : ''}`)),
+    h('div', { class: 'sr-f__b' },
+      field('Ad', nameIn),
+      h('div', { class: 'k-field' }, h('span', { class: 'k-field__l' }, 'Mevki'), h('div', { class: 'sr-pos' }, POS_CHIPS.map((x) => chip(POS[x][0], { on: f.pos?.includes(x), title: POS[x][1], onClick: () => { const s = new Set(f.pos || []); s.has(x) ? s.delete(x) : s.add(x); set('pos', [...s]); } })))),
+      h('div', { class: 'k-field' }, h('span', { class: 'k-field__l' }, 'Özellikler'),
+        h('div', { class: 'sr-attrs' }, (f.attrs || []).map((a, i) => h('div', { class: 'sr-attr' }, h('span', { class: 'ell' }, ATTR[a.k]),
+          h('span', { class: 'mu' }, '≥'), h('input', { class: 'k-in k-in--num', type: 'number', min: 1, max: 20, value: a.min, 'aria-label': `${ATTR[a.k]} en az`, onchange: (e) => { a.min = Math.max(1, Math.min(20, +e.target.value || 1)); refresh(); } }),
+          h('span', { class: 'mu' }, '≤'), h('input', { class: 'k-in k-in--num', type: 'number', min: 1, max: 20, value: a.max, 'aria-label': `${ATTR[a.k]} en çok`, onchange: (e) => { a.max = Math.max(1, Math.min(20, +e.target.value || 20)); refresh(); } }),
+          h('button', { type: 'button', class: 'k-ibtn', 'aria-label': `${ATTR[a.k]} filtresini kaldır`, onclick: () => { f.attrs.splice(i, 1); refresh(); } }, icon('x', { size: 14 }))))),
+        select([{ v: '', l: '+ Özellik ekle…' }, ...GROUPS.map((g) => ({ group: g.n, items: g.a.filter((k) => !(f.attrs || []).some((a) => a.k === k)).map((k) => ({ v: k, l: ATTR[k] })) }))], '', (v) => { if (!v) return; f.attrs = [...(f.attrs || []), { k: v, min: 15, max: 20 }]; if (f.attrs.length === 1) ui.sort = { k: `a:${v}`, dir: -1 }; refresh(); }, { label: 'Özellik ekle' }),
+        toggle('Tahmini aralığı tutanları da göster', f.strict !== true, (v) => { f.strict = !v; refresh(); }, 'Tam bilinmeyen oyuncular ~ ile işaretlenir')),
+      h('div', { class: 'sr-two' }, field('Yaş en az', num('ageMin', 'Yaş en az', { min: 15, max: 45 })), field('Yaş en çok', num('ageMax', 'Yaş en çok', { min: 15, max: 45 }))),
+      field('Potansiyel en az', num('potMin', 'Potansiyel en az', { min: 1, max: 100 }), 'Sadece gözlemcinin potansiyelini bildiği oyuncular'),
+      h('div', { class: 'sr-two' }, field('Değer en az (M€)', num('valueMin', 'Değer en az', { div: 1e6 })), field('Değer en çok (M€)', num('valueMax', 'Değer en çok', { div: 1e6 }))),
+      field('Haftalık maaş en çok (B€)', num('wageMax', 'Maaş en çok', { div: 1e3 })),
+      field('Sözleşme', seg([{ v: '', l: 'Hepsi' }, { v: 'season', l: 'Bu sezon bitiyor' }, { v: 'year', l: '1 yıl içinde' }], f.contract || '', (v) => set('contract', v), { size: 's', label: 'Sözleşme' })),
+      field('Durum', seg([{ v: '', l: 'Hepsi' }, { v: 'sale', l: 'Satışta' }, { v: 'free', l: 'Serbest' }], f.status || '', (v) => set('status', v), { size: 's', label: 'Durum' })),
+      field('Lig', select([{ v: '', l: 'Tüm ligler' }, ...leagues.map((c) => ({ v: c.id, l: c.name }))], f.league || '', (v) => { delete f.club; set('league', v ? +v : null); }, { label: 'Lig' })),
+      f.league ? field('Kulüp', select([{ v: '', l: 'Tüm kulüpler' }, ...sel.comp(f.league).teams.map((id) => ({ v: id, l: sel.club(id).name }))], f.club || '', (v) => set('club', v ? +v : null), { label: 'Kulüp' })) : null,
+      field('Uyruk', select([{ v: '', l: 'Hepsi' }, ...sel.nations().map((c) => ({ v: c, l: natName(c) }))], f.nat || '', (v) => set('nat', v), { label: 'Uyruk' })),
+      h('div', { class: 'sr-two' }, field('Boy en az (cm)', num('heightMin', 'Boy en az', { min: 150, max: 210 })), field('Ayak', select([{ v: '', l: 'Hepsi' }, { v: 'L', l: 'Sol' }, { v: 'R', l: 'Sağ' }, { v: 'B', l: 'İki ayak' }], f.foot || '', (v) => set('foot', v), { label: 'Ayak' }))),
+      toggle('Yalnızca bütçeme uyanlar', !!f.budget, (v) => set('budget', v || null)),
+      n ? btn(`Filtreleri temizle (${n})`, { kind: 'ghost', size: 's', icon: 'x', onClick: () => { ui.f = { attrs: [], strict: false }; ui.sort = null; refresh(); } }) : null));
+}
+function saveSearchSheet(f) {
+  const inp = h('input', { class: 'k-in', value: '', placeholder: 'Örn. Genç sol bek', 'aria-label': 'Arama adı' });
+  const save = () => { const n = inp.value.trim(); if (!n) { inp.focus(); return; } act.saveSearch(n, JSON.parse(JSON.stringify(f))); sh.close(); toast('Arama kaydedildi'); };
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+  const sh = sheet({ title: 'Aramayı kaydet', size: 's' }, field('Arama adı', inp), h('div', { class: 'k-sh__f' }, btn('Vazgeç', { kind: 'ghost', onClick: () => sh.close() }), btn('Kaydet', { kind: 'pri', onClick: save })));
+  setTimeout(() => inp.focus(), 50);
+}
+function search() {
+  const f = ui.f;
+  const all = sel.search({ ...f, sort: ui.sort?.k, dir: ui.sort?.dir });
+  const rows = all.slice(0, 200);
+  const saved = sel.searches();
+  const attrCols = (f.attrs || []).map((a) => ({ k: `a:${a.k}`, l: ATTR[a.k].slice(0, 9), tip: ATTR[a.k], num: true, sort: (p) => (Array.isArray(p.at[a.k]) ? p.at[a.k][1] : p.at[a.k] || 0), cell: (p) => attr(p.at[a.k]) }));
+  const cols = [
+    { k: 'pos', l: 'Mvk', w: '58px', cell: (p) => posChip(p.pos[0]) },
+    { k: 'name', l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => h('span', { class: 'row' }, playerCell(p), p.approx ? h('span', { class: 'sr-approx', 'data-tip': 'Tahmini aralık filtreyle kısmen örtüşüyor' }, '~') : null) },
+    { k: 'age', l: 'Yaş', num: true, sort: (p) => p.age, cell: (p) => p.age },
+    { k: 'ovr', l: 'Güç', num: true, sort: (p) => p.ovr, cell: (p) => ovr(p) },
+    { k: 'pot', l: 'Pot.', num: true, sort: (p) => p.pot || 0, cell: (p) => pot(p) },
+    ...attrCols,
+    { k: 'value', l: 'Değer', num: true, sort: (p) => p.value, cell: (p) => fmt.money(p.value) },
+    { k: 'wage', l: 'Maaş', num: true, phone: false, sort: (p) => p.wage, cell: (p) => fmt.wage(p.wage) },
+    { k: 'until', l: 'Sözl.', num: true, phone: false, sort: (p) => p.until || '', cell: (p) => h('span', { class: untilTone(p.until) }, p.until ? p.until.slice(0, 4) : '–') },
+    { k: 'eye', l: '', cell: eyeBtn }];
+  return h('div', null, transferHead('Oyuncu arama'),
+    h('div', { class: 'sr-presets' }, h('span', { class: 't-s mu' }, 'Hazır aramalar'), PRESETS.map((x) => chip(x.n, { onClick: () => { ui.f = JSON.parse(JSON.stringify({ strict: false, ...x.f })); ui.sort = x.f.attrs?.length ? { k: `a:${x.f.attrs[0].k}`, dir: -1 } : null; refresh(); } })),
+      saved.length ? h('span', { class: 't-s mu sr-sep' }, 'Kayıtlı') : null, saved.map((s) => h('span', { class: 'sr-saved' }, chip(s.name, { icon: 'save', onClick: () => { ui.f = JSON.parse(JSON.stringify(s.f)); refresh(); } }), h('button', { type: 'button', class: 'k-ibtn', 'aria-label': `${s.name} aramasını sil`, onclick: () => act.deleteSearch(s.id) }, icon('x', { size: 12 })))),
+      activeCount(f) ? btn('Bu aramayı kaydet', { kind: 'ghost', size: 's', icon: 'plus', onClick: () => saveSearchSheet(f) }) : null),
+    h('div', { class: 'sr' }, filterPanel(),
+      h('div', { class: 'sr-res' },
+        h('div', { class: 'sr-count' }, h('b', { class: 'num' }, fmt.int(all.length)), h('span', null, all.length === 1 ? 'oyuncu' : 'oyuncu bulundu'), all.length > 200 ? h('small', { class: 'mu' }, 'İlk 200 gösteriliyor. Filtreyi daraltabilirsin.') : null),
+        panel(null, { flush: true }, table({ id: 'search', rows, cols, sort: ui.sort, onSort: (s) => { ui.sort = s; refresh(); }, onRow: (p) => go(`#/oyuncu/${p.id}`), rowClass: (p) => (p.approx ? 'is-dim' : ''),
+          empty: empty('search', 'Bu filtrelerle oyuncu yok', 'Bir filtreyi gevşet ya da tahmini aralıkları da göster.') })))));
+}
+
+// ------------------------------------------------------------------ shortlist, scouting, offers
+function shortlist() {
+  const rows = sel.shortlist();
+  return h('div', null, transferHead('Takip listesi'),
+    panel(null, { flush: true }, table({ id: 'shortlist', rows, onRow: (p) => go(`#/oyuncu/${p.id}`), sort: { k: 'ovr', dir: -1 },
+      cols: [{ k: 'pos', l: 'Mvk', w: '58px', cell: (p) => posChip(p.pos[0]) }, { k: 'name', l: 'Oyuncu', sticky: true, cell: playerCell },
+        { k: 'age', l: 'Yaş', num: true, sort: (p) => p.age, cell: (p) => p.age }, { k: 'ovr', l: 'Güç', num: true, sort: (p) => p.ovr, cell: (p) => ovr(p) }, { k: 'pot', l: 'Pot.', num: true, cell: (p) => pot(p) },
+        { k: 'kn', l: 'Bilgi', num: true, tip: 'Oyuncu hakkında ne kadar bilgimiz var', sort: (p) => p.kn, cell: (p) => `%${p.kn}` },
+        { k: 'value', l: 'Değer', num: true, sort: (p) => p.value, cell: (p) => fmt.money(p.value) }, { k: 'until', l: 'Sözl.', num: true, cell: (p) => h('span', { class: untilTone(p.until) }, fmt.until(p.until)) },
+        { k: 'act', l: '', cell: (p) => h('span', { class: 'row' }, btn('Teklif', { kind: 'sec', size: 's', onClick: () => openBid(p.id) }), eyeBtn(p)) }],
+      empty: empty('eye', 'Takip listen boş', 'Arama sonuçlarında ya da profilde göz simgesine bas; oyuncunun değer ve sözleşme değişimlerini buradan izlersin.', btn('Oyuncu ara', { kind: 'sec', href: '#/transfer/arama' })) })));
+}
+function scouting() {
+  const s = sel.scouting(); const scouts = sel.staff().filter((x) => x.role === 'scout');
+  return h('div', null, transferHead('Gözlem ağı'),
+    h('div', { class: 'k-grid2' },
+      panel('Gözlemciler', { flush: true }, scouts.length ? h('ul', { class: 'tr-offers' }, scouts.map((x) => h('li', null, face(x.id, sel.me().club, 36), h('div', { class: 'grow' }, h('b', null, x.name), h('small', null, `Yetenek okuma ${x.attrs?.judgingAbility ?? '–'}/20, potansiyel okuma ${x.attrs?.judgingPotential ?? '–'}/20`)))))
+        : h('div', { class: 'k-pn__b' }, empty('scout', 'Gözlemcin yok', 'Ekip ekranından gözlemci işe alabilirsin.', btn('Ekip', { kind: 'sec', href: '#/ekip' })))),
+      panel('Yeni görev', {}, h('p', { class: 't-s mu' }, 'Bir ülkeye ya da lige gözlemci göndermek oradaki oyuncular hakkındaki bilgini artırır. Oyuncu bazlı rapor için profilden "Gözlemci gönder"i kullan.'),
+        h('div', { class: 'row' }, select(sel.leagues().map((c) => ({ v: c.id, l: c.name })), '', () => {}, { label: 'Lig', cls: 'grow' }), btn('Gönder', { kind: 'sec', icon: 'scout', onClick: (e) => { const v = e.target.closest('.row').querySelector('select').value; act.scout({ compId: +v, kind: 'league' }); toast('Gözlemci yola çıktı'); } }))),
+      panel('Raporlar', { flush: true, cls: 'k-span2' }, s.reports.length ? table({ id: 'reports', rows: s.reports, onRow: (r) => go(`#/oyuncu/${r.pid}`), cols: [
+        { k: 'd', l: 'Tarih', cell: (r) => fmt.dm(r.date) }, { k: 'p', l: 'Oyuncu', cell: (r) => { const p = sel.player(r.pid); return p ? playerCell(p) : '–'; } }, { k: 'by', l: 'Gözlemci', cell: (r) => r.by },
+        { k: 'g', l: 'Not', cell: (r) => tag({ A: 'A: Hemen al', B: 'B: İyi oyuncu', C: 'C: Takipte kal' }[r.grade] || r.grade, r.grade === 'A' ? 'acc' : r.grade === 'B' ? '' : 'mu') }, { k: 'o', l: 'Güç', num: true, cell: (r) => ovr(sel.player(r.pid)) }] })
+        : h('div', { class: 'k-pn__b' }, empty('doc', 'Henüz rapor yok', 'Gözlemci gönderdiğin oyuncuların raporları burada toplanır.')))));
+}
+function offers() {
+  const all = sel.offers(); const tab = ui.offerTab;
+  const list = all.filter((o) => o.kind === tab).slice().reverse();
+  return h('div', null, transferHead('Teklifler'),
+    seg([{ v: 'in', l: `Gelen (${all.filter((o) => o.kind === 'in' && o.status === 'open').length})` }, { v: 'out', l: 'Yaptığım' }], tab, (v) => { ui.offerTab = v; refresh(); }, { label: 'Teklif türü' }),
+    h('div', { class: 'tr-space' }), panel(null, { flush: true }, list.length ? offerList(list) : h('div', { class: 'k-pn__b' }, empty('swap', tab === 'in' ? 'Gelen teklif yok' : 'Teklif yapmadın', tab === 'in' ? 'Diğer kulüpler oyuncularına teklif yaptığında burada görünür.' : 'Arama sonuçlarından bir oyuncuya teklif yapabilirsin.'))));
+}
+
+register({ id: 'transfer', path: 'transfer', section: 'transfer', title: 'Transfer', render: centre });
+register({ id: 'search', path: 'transfer/arama', section: 'transfer', title: 'Oyuncu arama', render: search });
+register({ id: 'shortlist', path: 'transfer/takip', section: 'transfer', title: 'Takip listesi', render: shortlist });
+register({ id: 'scouting', path: 'transfer/gozlem', section: 'transfer', title: 'Gözlem', render: scouting });
+register({ id: 'offers', path: 'transfer/teklifler', section: 'transfer', title: 'Teklifler', render: offers });

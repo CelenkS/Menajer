@@ -9,7 +9,7 @@
 //      └──▶ agreed ──personal terms──▶ medical ──▶ done   (or terms failed → 'collapsed', medical fail → 'collapsed')
 //   outbid: a rival bid beat ours; the buyer has until respondOn to improve.
 //   Agreed deals outside a window wait as 'waiting' and complete on the window's first day.
-import { clamp, ageOf, money, addDays, daysBetween, seasonOf, seasonEnd, slotOf, squadOf, gauss, feeStep, nextId, year, isHuman } from './util.js';
+import { clamp, ageOf, money, addDays, daysBetween, seasonOf, seasonEnd, slotOf, squadOf, gauss, feeStep, nextId, year, isHuman, setListed } from './util.js';
 import { windowsFor, rulesFor, clubWealth, ROLE_TR } from './config.js';
 import { playerValue, teamLevel, caOf, paOf, interestIn, rankAtSlot, marketWage } from './valuation.js';
 import { payFee, credit, debit, wageBill, init as initFinance } from './finance.js';
@@ -371,7 +371,7 @@ export function complete(W, ctx, o) {
     p.buyBack = o.buyBack && seller ? { clubId: seller.id, fee: o.buyBack.fee, until: addDays(W.date, (o.buyBack.months || 24) * 30) } : null;
     for (const a of o.addons || []) W.transfers.addons.push({ pid: p.id, from: seller ? seller.id : null, to: buyer.id, k: a.k, n: a.n, amount: a.amount, progress: 0, done: false, since: W.date });
     applyContract(W, p, buyer.id, terms, o.kind);
-    p.listed = null; p.happy = Object.assign({}, p.happy, { wantAway: false, blocked: null, settledFrom: W.date });
+    setListed(p, null); p.happy = Object.assign({}, p.happy, { wantAway: false, blocked: null, settledFrom: W.date });
   }
   if (o.kind === 'loan') { p.con = p.con || { wage: terms.wage, until: o.loan.until, role: 'rotation' }; }
   p.lastMove = { from: seller ? seller.id : null, to: buyer.id, date: W.date };
@@ -617,8 +617,8 @@ function mandatesDaily(W, ctx, rng) {
 /** User lists a player: transfer and/or loan, asking fee. Raises AI interest and settles unhappy players. */
 export function listPlayer(W, pid, opts = {}) {
   const p = W.players[pid]; if (!p || !W.me || p.clubId !== W.me.clubId) return { ok: false, msg: 'Oyuncu kulübünüzde değil.' };
-  if (!opts.transfer && !opts.loan) { p.listed = null; return { ok: true, msg: `${p.name} listeden çıkarıldı.` }; }
-  p.listed = { transfer: !!opts.transfer, loan: !!opts.loan, fee: opts.fee ? money(opts.fee) : null, since: W.date };
+  if (!opts.transfer && !opts.loan) { setListed(p, null); return { ok: true, msg: `${p.name} listeden çıkarıldı.` }; }
+  setListed(p, { transfer: !!opts.transfer, loan: !!opts.loan, fee: opts.fee ? money(opts.fee) : null, since: W.date });
   if (p.happy && p.happy.wantAway) p.morale = clamp((p.morale ?? 50) + 8, 0, 100);
   return { ok: true, msg: `${p.name} ${opts.transfer ? 'satış' : 'kiralık'} listesine eklendi.` };
 }

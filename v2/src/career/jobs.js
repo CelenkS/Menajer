@@ -133,11 +133,18 @@ export function daily(W, ctx) {
   }
   for (const o of W.career.jobOffers || []) if (o.status === 'open' && o.until < W.date) { o.status = 'expired'; const v = W.career.vacancies[o.clubId]; if (v) v.decideOn = W.date; }
 }
+const MGR = new WeakMap();
+/** All manager persons (cached per day). */
+function managersList(W) {
+  const c = MGR.get(W);
+  if (c && c.date === W.date) return c.list;
+  const list = []; for (const id in W.people) if (W.people[id].role === 'manager') list.push(W.people[id]);
+  MGR.set(W, { date: W.date, list }); return list;
+}
 function decide(W, ctx, clubId, v, me) {
   const rng = ctx.rng; const club = W.clubs[clubId];
   const pool = [];
-  for (const id in W.people) {
-    const m = W.people[id];
+  for (const m of managersList(W)) {
     if (m.role !== 'manager' || m.retired || (me && m.id === me.id)) continue;
     if (m.clubId != null && rng() > 0.25) continue; // only some employed managers are realistic targets
     const s = candidateScore(W, club, m, rng);

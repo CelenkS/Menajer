@@ -4,7 +4,7 @@ import { L, W, CY, clamp, hyp, segDist, BOX_D, BOX_HW } from './geom.js';
 import { xgBase, xT, goalDist } from './model.js';
 
 /** Shot appetite calibration (shots per match). */
-export const K_SHOT = 0.75;
+export const K_SHOT = 0.52;
 /** Decision temperature base. */
 const TAU = 0.0045;
 
@@ -20,9 +20,15 @@ export function teamContext(m, side) {
   return { side, bax, bay, inPoss, offL, back, owner, carrierPress: owner ? m.pressureOn(owner) : 9 };
 }
 
-/** Compute targets for every off-ball player. */
-export function offBallTargets(m) {
+/** Opponent/own position in `side`'s frame from cached own-frame coords (fx, fy). */
+const fxIn = (q, side) => (q.side === side ? q.fx : L - q.fx);
+const fyIn = (q, side) => (q.side === side ? q.fy : W - q.fy);
+
+/** Compute targets for every off-ball player (one team per call when `only` is given). */
+export function offBallTargets(m, only = -1) {
+  for (const p of m.ps) { p.fx = m.ax(p); p.fy = m.ay(p); }
   for (const side of [0, 1]) {
+    if (only >= 0 && side !== only) continue;
     const T = m.teams[side]; const c = m.ctx[side];
     if (c.inPoss) attackShape(m, T, c); else defendShape(m, T, c);
   }
@@ -85,7 +91,7 @@ function attackShape(m, T, c) {
       const run = p.run;
       if (!run && carrierFree && bax > 35 && m.ax(p) > bax - 15 && r() < rp.run * 0.03 * (counter ? 2.5 : 1) * (T.shout === 'attack' ? 1.3 : 1)) {
         const timing = 0.45 * p.e.otb + 0.35 * p.e.ant + 0.2 * p.e.dec;
-        p.run = { t0: m.clock, hold: 0.25 + 0.9 * r() * (1.2 - timing), early: r() > 0.8 + 0.18 * timing, ay: clamp(m.ay(p) + (CY - m.ay(p)) * 0.4 + (r() - 0.5) * 8, 8, W - 8) };
+        p.run = { t0: m.clock, hold: 0.25 + 0.9 * r() * (1.2 - timing), early: r() > 0.72 + 0.22 * timing, ay: clamp(m.ay(p) + (CY - m.ay(p)) * 0.4 + (r() - 0.5) * 8, 8, W - 8) };
       }
       if (p.run) {
         const age = m.clock - p.run.t0;
@@ -117,16 +123,16 @@ function boxTargets(bay, P) {
 /** Search for an open spot near the shape position offering a passing lane. */
 function supportSpot(m, p, owner, ax, ay) {
   const O = m.teams[1 - p.side].xi;
-  const [oa, oy] = m.tf(p.side, owner.x, owner.y);
+  const oa = owner.fx, oy = owner.fy;
   let best = null, bv = -1e9;
   const cands = [[ax, ay], [ax + 5, ay], [ax - 5, ay], [ax, ay + 6], [ax, ay - 6], [ax + 4, ay + 4], [ax + 4, ay - 4]];
   for (const [cx, cy] of cands) {
-    const [x, y] = m.tf(p.side, cx, cy);
     let lane = 9, near = 15;
     for (const d of O) {
       if (d.off) continue;
-      const [s, t] = segDist(d.x, d.y, owner.x, owner.y, x, y); if (t > 0 && t < 1 && s < lane) lane = s;
-      const dd = hyp(d.x - x, d.y - y); if (dd < near) near = dd;
+      const dx = L - d.fx, dy = W - d.fy;
+      const [s, t] = segDist(dx, dy, oa, oy, cx, cy); if (t > 0 && t < 1 && s < lane) lane = s;
+      const dd = hyp(dx - cx, dy - cy); if (dd < near) near = dd;
     }
     const dist = hyp(cx - oa, cy - oy);
     const v = Math.min(lane, 5) * 1.0 + Math.min(near, 8) * 0.5 + (cx - oa) * 0.12 - Math.abs(dist - 13) * 0.15 - hyp(cx - ax, cy - ay) * 0.15;
@@ -167,16 +173,18 @@ function defendShape(m, T, c) {
   // box danger: when the ball is in our final third, every attacker in/near the box gets a marker
   const boxMark = new Map();
   if (bd < 38) {
-    const threats = O.xi.filter((q) => !q.off && !q.isGK && q !== carrier).map((q) => [q, ...m.tf(side, q.x, q.y)]).filter(([, qa, qy]) => qa < 22 && Math.abs(qy - CY) < 22).sort((a, b) => a[1] - b[1]);
+    const threats = [];
+    for (const q of O.xi) { if (q.off || q.isGK || q === carrier) continue; const qa = L - q.fx, qy = W - q.fy; if (qa < 22 && Math.abs(qy - CY) < 22) threats.push([q, qa, qy]); }
+    threats.sort((a, b) => a[1] - b[1]);
     const free = xi.filter((p) => !p.isGK && !pressers.has(p) && ['CB', 'FB', 'WB', 'DM', 'CM', 'WM'].includes(p.sd.g));
     for (const [q, qa, qy] of threats) {
       let best = null, bdd = 1e9;
-      for (const p of free) { if (boxMark.has(p)) continue; const [pa, py] = m.tf(side, p.x, p.y); const dd = hyp(pa - qa, py - qy) + (p.sd.g === 'CB' ? -3 : 0); if (dd < bdd) { bdd = dd; best = p; } }
+      for (const p of free) { if (boxMark.has(p)) continue; const dd = hyp(p.fx - qa, p.fy - qy) + (p.sd.g === 'CB' ? -3 : 0); if (dd < bdd) { bdd = dd; best = p; } }
       if (best) boxMark.set(best, [qa, qy]);
     }
   }
   // opponents' runners, for tracking
-  const runners = O.xi.filter((q) => !q.off && q.run && q.run.go);
+  const runners = []; for (const q of O.xi) if (!q.off && q.run && q.run.go) runners.push(q);
   for (const p of xi) {
     if (m.ball.flight && m.ball.flight.res && m.ball.flight.res.inter === p) continue;
     if (p.isGK) { gkPos(m, p, c, line); continue; }
@@ -186,7 +194,7 @@ function defendShape(m, T, c) {
     let urg = 0.55;
     if (pressers.has(p) && carrier) {
       p.press = true;
-      const [ca, cy] = m.tf(side, carrier.x, carrier.y);
+      const ca = L - carrier.fx, cy = W - carrier.fy;
       // close down from the goal side
       const gx = 0, gy = CY; const dx = gx - ca, dy = gy - cy; const dn = hyp(dx, dy) || 1;
       const dist = bd < 30 ? 1.8 : engage ? P.pressDist * (rp.press >= 1.3 ? 0.8 : 1) : 4.5;
@@ -207,11 +215,11 @@ function defendShape(m, T, c) {
       if (P.man && p.mark && !p.mark.off) tgt = p.mark;
       else for (const q of O.xi) {
         if (q.off || q.isGK) continue;
-        const [qa, qy] = m.tf(side, q.x, q.y);
+        const qa = L - q.fx, qy = W - q.fy;
         const dd = hyp(qa - ax, qy - ay); if (dd < td) { td = dd; tgt = q; }
       }
       if (tgt) {
-        const [qa, qy] = m.tf(side, tgt.x, tgt.y);
+        const qa = L - tgt.fx, qy = W - tgt.fy;
         const danger = qa < 22 && Math.abs(qy - CY) < 20;
         const w = P.man ? 0.8 : rp.tight ? 0.75 : danger ? 0.7 : 0.45;
         const gs = 1.6; const dx = -qa, dy = CY - qy; const dn = hyp(dx, dy) || 1;
@@ -219,7 +227,7 @@ function defendShape(m, T, c) {
       }
       // track runners in behind
       for (const q of runners) {
-        const [qa, qy] = m.tf(side, q.x, q.y);
+        const qa = L - q.fx, qy = W - q.fy;
         if (rp.track > 0.4 && hyp(qa - ax, qy - ay) < 12 && (sd.g === 'CB' || sd.g === 'FB' || sd.g === 'WB' || sd.g === 'DM')) {
           const lag = (1 - p.e.ant) * 2.5; ax = qa - 1 - lag * 0.3 + q.vx * 0; ay = qy; urg = 1; break;
         }
@@ -284,12 +292,12 @@ export function decide(m, p, o = {}) {
       let xg = xgBase(ax, ay, false) * (press < 0.8 ? 0.5 : press < 1.6 ? 0.65 : press < 2.6 ? 0.8 : press < 4 ? 0.92 : 1);
       // blockers in the cone (perceived)
       let nb = 0; for (const dd of m.teams[1 - p.side].xi) { if (dd.off || dd.isGK) continue; const [bx, by] = m.tf(p.side, dd.x, dd.y); if (bx <= ax) continue; const [s] = segDist(bx, by, ax, ay, L, CY); if (s < 1.2 + 3.66 * (bx - ax) / (L - ax)) nb++; }
-      const xgEff = xg * Math.pow(0.72, nb);
+      const xgEff = xg * Math.pow(0.85, nb);
       let mul = K_SHOT * p.rp.shoot * P.shoot * (T.shout === 'attack' ? 1.1 : 1);
       if (d > 20) mul *= 0.75 * p.rp.long * (0.55 + 0.9 * p.e.lon) * (press < 3 ? 0.8 : 1.15);
       else mul *= 0.75 + 0.5 * p.e.fin;
       // long-range shooting: a real option when the box is crowded (players do shoot from 20-28 m)
-      const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? 0.013 * p.rp.long * (0.4 + 1.2 * p.e.lon) * P.shoot * (nb <= 1 ? 1.3 : 1) : 0;
+      const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? 0.0105 * p.rp.long * (0.4 + 1.2 * p.e.lon) * P.shoot * (nb <= 1 ? 1.3 : 1) : 0;
       const v = xgEff * mul * 1.0 + longBonus - (1 - xgEff) * 0.004;
       opts.push({ k: 'shoot', v: v + (d < 9 ? 0.05 : 0) });
     }
@@ -302,7 +310,7 @@ export function decide(m, p, o = {}) {
     if (q.isGK && (ax > 45 || press > 4 || throwIn)) continue;
     if (o.gkHands && open(q.x, q.y, p.side) < 7 && hyp(q.x - p.x, q.y - p.y) < 40) continue; // keeper won't throw to a marked man
     // players see (most) offside positions; poor vision/decisions sometimes miss it
-    if (!throwIn && !gkRestart && restartType !== 'corner' && m.isOffside(q, p) && r() < 0.8 + 0.18 * p.e.dec) continue;
+    if (!throwIn && !gkRestart && restartType !== 'corner' && m.isOffside(q, p) && r() < 0.7 + 0.22 * p.e.dec) continue;
     const variants = [];
     const lead = 0.55;
     variants.push([q.x + q.vx * lead, q.y + q.vy * lead, false]);
@@ -377,7 +385,7 @@ export function decide(m, p, o = {}) {
         const types = P.crossType === 'low' ? ['low', 'cutback'] : P.crossType === 'high' ? ['high'] : ['high', 'low', 'cutback'];
         for (const k of types) {
           if (k === 'cutback' && ax < L - 14) continue;
-          const v = share * (k === 'high' ? 0.12 : k === 'low' ? 0.085 : 0.08) * crossMul - 0.55 * lc(ax, ay) * 0.4;
+          const v = share * (k === 'high' ? 0.14 : k === 'low' ? 0.095 : 0.09) * crossMul - 0.55 * lc(ax, ay) * 0.4;
           opts.push({ k: 'cross', v, kind: k });
         }
       }

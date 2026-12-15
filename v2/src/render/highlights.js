@@ -140,13 +140,14 @@ export function createDirector(match, o = {}) {
     } else {
       // keep the engine ahead until the next highlight (and its tail) is on tape
       const budget = performance.now() + (D.skipping ? 14 : 6); let guard = 0;   // search harder while nothing is on screen
-      while (!stalled && performance.now() < budget && guard++ < 2000) { const nx = inSeg(D.ph) || nextSeg(D.ph); if (nx && tape.end >= Math.min(nx.t1, D.ph + 30) + D.lead) break; if (!nx && tape.end > D.ph + 120) break; stepEngine(5); }
+      while (!stalled && performance.now() < budget && guard++ < 2000) { const nx = inSeg(D.ph) || nextSeg(D.ph); if (nx && tape.end >= Math.min(nx.t1, nx.t0 + 30) + D.lead) break; if (!nx && tape.end > D.ph + 120) break; stepEngine(5); }
       const cur = inSeg(D.ph);
       if (cur) D.skipping = false;
       else {
         const nx = nextSeg(D.ph);
         if (nx && tape.end >= nx.t0) { // cut to the build-up of the next highlight
           dispatch(nx.t0, { skipping: true }); D.ph = nx.t0; D.jumped = true; D.fade = 0.45; D.skipping = false; adv = 0;
+        } else if (stalled && (!nx || nx.t0 > tape.end)) { D.skipping = true; adv = tape.end - D.ph; D.jumped = true; D.fade = 0.3;   // nothing left before the break: go straight to it
         } else { D.skipping = true; adv = Math.min(dt * 45 * Math.max(1, D.speed / 2), Math.max(0, tape.end - D.lead - D.ph)); }
       }
     }

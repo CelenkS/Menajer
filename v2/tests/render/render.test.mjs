@@ -1,0 +1,178 @@
+// Match presentation (T3) unit tests: pure helpers of the renderer, director, adapter, HUD and sound.
+// Run: node --test tests/render/
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { frameKey, pickDir, resolveKits } from '../../src/render/sprites.js';
+import { createTape } from '../../src/render/tape.js';
+import { CLIP, createAnimTrack, gkSaveKind, diveAnim } from '../../src/render/anim.js';
+import { highlightTail, buildUpStart } from '../../src/render/highlights.js';
+import { planGoalReplay } from '../../src/render/replay.js';
+import { normalizeEvent, wrapEngine } from '../../src/render/adapter.js';
+import { clockText, pensRows } from '../../src/render/hud.js';
+import { lineFor, momentum } from '../../src/render/commentary.js';
+import { venueModel, displeasure } from '../../src/audio/sfx.js';
+import { barNotes } from '../../src/audio/music.js';
+import { createMatch as mockMatch } from '../fixtures/mock-match.js';
+import { createMatch } from '../../src/match/engine.js';
+import { HOME, AWAY } from '../fixtures/teams.js';
+
+const ANIMS = { run: { n: 8, dirs: ['r', 'dr', 'd', 'ur', 'u'] }, shot: { n: 4, dirs: ['r', 'dr', 'd', 'ur', 'u'] }, diveS: { n: 2, dirs: ['r'] } };
+
+test('frameKey picks the contact frame of a one-shot from its phase', () => {
+  // Arrange: shot has 4 frames, phase 0.55 is the contact point
+  // Act
+  const k = frameKey(ANIMS, 'shot', 0.55, 1, 0);
+  // Assert
+  assert.match(k.key || k, /shot_r_2/);
+});
+
+test('pickDir mirrors left-facing directions', () => {
+  const right = pickDir(1, 0, ANIMS.run.dirs); const left = pickDir(-1, 0, ANIMS.run.dirs);
+  assert.equal(right.dir, 'r'); assert.equal(left.dir, 'r'); assert.equal(left.flip, true); assert.equal(right.flip, false);
+});
+
+test('resolveKits changes the away kit when both teams wear red', () => {
+  const k = resolveKits({ colors: ['#C8102E', '#FFFFFF'] }, { colors: ['#D01020', '#FFFFFF'] });
+  assert.notEqual(k[1].main.toLowerCase(), '#d01020');
+});
+
+test('tape interpolates positions between 10 Hz snapshots and accumulates the odometer', () => {
+  // Arrange
+  const tape = createTape(100);
+  const st = (t, x) => ({ t, players: [{ id: 1, side: 0, x, y: 10, on: true }], ball: { x, y: 10, z: 0, owner: 1 } });
+  tape.push(st(0, 0)); tape.push(st(0.1, 1)); tape.push(st(0.2, 2));
+  // Act
+  const s = tape.sample(0.15);
+  // Assert
+  const p = s.players.find((q) => q.id === 1);
+  assert.ok(Math.abs(p.x - 1.5) < 0.05, `x=${p.x}`);
+  assert.ok(p.odo > 1.4 && p.odo < 1.6);
+});
+
+test('anim clips align the contact frame with the engine event time', () => {
+  // Arrange
+  const tr = createAnimTrack({ isGK: () => false, pos: () => [50, 34], goalX: () => 105, teamOf: () => 0, mates: () => [] });
+  // Act
+  tr.add({ type: 'shot', by: 7, t: 100, to: [34, 1] });
+  const q = tr.query(7, 100);
+  // Assert: at the event time the phase equals the contact fraction
+  assert.equal(q.anim, 'shot'); assert.ok(Math.abs(q.phase - CLIP.shot.contact) < 1e-6);
+});
+
+test('goalkeeper save events map to catch, tip, parry and smother', () => {
+  assert.equal(gkSaveKind({ kind: 'smother' }), 'smother');
+  assert.equal(gkSaveKind({ catch: true }), 'catch');
+  assert.equal(gkSaveKind({ dive: 'N', z: 2.1 }), 'tip');
+  assert.equal(gkSaveKind({ dive: 'S', z: 0.4 }), 'parry');
+});
+
+test('dive height chooses high, low or mid dive frames', () => {
+  const has = () => true;
+  assert.equal(diveAnim('dive', -1, 2.0, has), 'diveHN');
+  assert.equal(diveAnim('dive', 1, 0.2, has), 'diveLS');
+  assert.equal(diveAnim('dive', 1, 1.0, has), 'diveS');
+  assert.equal(diveAnim('tip', 1, 2.2, has), 'tipS');
+  assert.equal(diveAnim('dive', -1, 2.0, (a) => a === 'diveN'), 'diveN');
+});
+
+test('a caught ball stays in the keeper hands until the distribution', () => {
+  const tr = createAnimTrack({ isGK: () => true, pos: () => [3, 34], goalX: () => 0, teamOf: () => 1, mates: () => [] });
+  tr.add({ type: 'save', by: 1, vs: 9, t: 50, catch: true, kind: 'catch', z: 1 });
+  assert.equal(tr.holding(1, 52), true);
+  tr.add({ type: 'pass', by: 1, t: 54, how: 'throw', x1: 30, y1: 20 });
+  assert.equal(tr.holding(1, 55), false);
+  assert.equal(tr.query(1, 54).anim, 'gkthrow');
+});
+
+test('skill moves create an emphasis window with a Turkish label and a beaten defender', () => {
+  const tr = createAnimTrack({ isGK: () => false, pos: () => [60, 30], goalX: () => 105, teamOf: () => 0, mates: () => [] });
+  tr.add({ type: 'skill', k: 'stepover', by: 4, vs: 20, success: true, t: 30 });
+  const em = tr.emphasisAt(30);
+  assert.equal(em.label, 'Makas');
+  assert.equal(tr.query(20, 30).anim, 'def_beaten');
+});
+
+test('highlight tails keep goals in every mode and skills only in the extended mode', () => {
+  assert.ok(highlightTail({ type: 'goal' }, 'key') > 0);
+  assert.equal(highlightTail({ type: 'skill', success: true }, 'key'), 0);
+  assert.ok(highlightTail({ type: 'skill', success: true }, 'ext') > 0);
+  assert.equal(highlightTail({ type: 'goal' }, 'full'), 0);
+});
+
+test('highlight build-up starts 5 to 14 seconds before the event', () => {
+  const tape = { frames: [], index: () => 0 };
+  assert.equal(buildUpStart(tape, { t: 100, chainStart: 70 }, 0), 86);
+  assert.equal(buildUpStart(tape, { t: 100, chainStart: 99 }, 0), 95);
+  assert.equal(buildUpStart(tape, { t: 100, chainStart: 90 }, 0), 88.5);
+});
+
+test('goal replay shows two angles, the second behind the goal in slow motion', () => {
+  const p = planGoalReplay({ t: 200 }, { buildUp: 190, goalX: 105 });
+  assert.equal(p.length, 2); assert.equal(p[0].cam, 'tv'); assert.equal(p[1].cam, 'endR'); assert.equal(p[1].rate, 0.5);
+  assert.ok(p[0].t0 <= 197);
+});
+
+test('adapter maps an engine catch to a held save with the shot height', () => {
+  const c = { t: 10, ball: { x: 2, y: 36, z: 0 }, flight: null, lastShot: { by: 9, dist: 18, header: false, xg: 0.2, z: 1.9 }, held: new Set(), chainStart: [0, 0], minute: 5, gkOf: () => null, posOf: () => ({ x: 1, y: 34, gk: true }) };
+  const [e] = normalizeEvent({ type: 'save', side: 1, by: 1, shooter: 9, held: true, k: 'catch', xg: 0.2 }, c);
+  assert.equal(e.type, 'save'); assert.equal(e.kind, 'catch'); assert.equal(e.z, 1.9); assert.equal(e.dive, 'S'); assert.ok(c.held.has(1));
+});
+
+test('adapter turns a keeper pass after a catch into a roll or throw', () => {
+  const c = { t: 12, ball: { x: 2, y: 34, z: 0 }, flight: null, lastShot: null, held: new Set([1]), chainStart: [0, 0], minute: 5, gkOf: () => null, posOf: () => ({ gk: true }) };
+  const [e] = normalizeEvent({ type: 'pass', by: 1, to: 2, x: 3, y: 34, tx: 18, ty: 30, kind: 'short' }, c);
+  assert.equal(e.how, 'roll'); assert.equal(c.held.has(1), false);
+});
+
+test('wrapped real engine produces monotonic event times through half time', () => {
+  // Arrange
+  const w = wrapEngine(createMatch({ home: HOME, away: AWAY, seed: 4, pauseAtBreaks: true }), { home: HOME, away: AWAY });
+  let last = -1, mono = true, n = 0, ht = false;
+  w.on((e) => { if (e.t < last) mono = false; last = e.t; n++; });
+  // Act: first 3000 ticks covers half time
+  for (let i = 0; i < 31000 && w.state.phase !== 'ft'; i++) { w.step(0.1); if (w.state.phase === 'ht') { ht = true; w.resume(); } if (i > 30000) break; }
+  // Assert
+  assert.ok(n > 500); assert.equal(mono, true); assert.equal(ht, true);
+  assert.equal(w.state.teams[0].name, HOME.name);
+});
+
+test('mock engine is deterministic for a seed', () => {
+  const run = () => { const m = mockMatch({ home: HOME, away: AWAY, seed: 11 }); let g = 0; while (m.state.phase !== 'ft' && g++ < 20000) { m.step(0.1); if (m.state.phase === 'ht') m.resume(); } return m.state.score.join('-') + ':' + m.events.length; };
+  assert.equal(run(), run());
+});
+
+test('clock text shows mm:ss and stoppage minutes', () => {
+  assert.equal(clockText(754, '13'), '12:34');
+  assert.equal(clockText(2790, '45+2'), "45+2'");
+});
+
+test('shoot-out board has at least five kicks per side', () => {
+  const r = pensRows([[1, 0], [1]]);
+  assert.deepEqual(r[0], ['g', 'x', '-', '-', '-']); assert.equal(r[1].length, 5);
+});
+
+test('commentary names the scorer and the assist with a Turkish suffix', () => {
+  const l = lineFor({ type: 'goal', by: 1, ast: 2, how: 'header', score: [1, 0], t: 10 }, { name: (id) => (id === 1 ? 'Kaya' : 'Demir'), team: () => 'Mersin', score: [1, 0] });
+  assert.equal(l.kind, 'goal'); assert.match(l.txt, /Kaya/); assert.match(l.txt, /Demir'in pasında/); assert.match(l.txt, /kafayla/);
+});
+
+test('momentum leans to the side that shot recently', () => {
+  const ev = [{ type: 'shot', side: 0, xg: 0.3, t: 90 }, { type: 'shot', side: 0, xg: 0.2, t: 95 }];
+  assert.ok(momentum(ev, 100) > 0.2); assert.ok(momentum(ev, 2000) < 0.01);
+});
+
+test('venue model makes big full stadiums louder with longer reverb', () => {
+  const small = venueModel({ fill: 0.4, atmo: 0.5 }, { n: 2000, seats: 5000 });
+  const big = venueModel({ fill: 0.95, atmo: 0.8 }, { n: 50000, seats: 52000 });
+  assert.ok(big.loud > small.loud); assert.ok(big.reverbSec > small.reverbSec);
+});
+
+test('home crowd boos when losing late and is calm when winning', () => {
+  assert.ok(displeasure({ diff: -2, minute: 80, fav: 0, atmo: 0.7, homeShots: 3 }) > 0.38);
+  assert.ok(displeasure({ diff: 1, minute: 80, fav: 0, atmo: 0.7, homeShots: 8 }) < 0.2);
+});
+
+test('music bars cycle through the four chords', () => {
+  assert.deepEqual(barNotes('menu', 0), barNotes('menu', 4));
+  assert.notDeepEqual(barNotes('menu', 0), barNotes('menu', 1));
+});

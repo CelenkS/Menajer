@@ -101,6 +101,15 @@ export function daily(W, ctx) {
     t.cohesionPts = (t.cohesionPts || 0) + cohesion;
     if (prep && daysToNextMatch(W, +cid) <= 3) t.prep = { until: addDays(W.date, daysToNextMatch(W, +cid)), bonus: 0.015 + fx.prepBonus };
     stats.sessions++;
+    // per-club precomputed training points: outfield and goalkeeper variants (GKs turn attack/defence/technical into gk work)
+    const ptsGk = {};
+    for (const a in areaPts) { const ga = a === 'attack' || a === 'defence' || a === 'technical' ? 'gk' : a; ptsGk[ga] = (ptsGk[ga] || 0) + areaPts[a]; }
+    // team training points as a rolling ~7-day sum (players share them; only individual focus is stored per player)
+    const tpo = t.tpOut || (t.tpOut = {}), tpg = t.tpGk || (t.tpGk = {});
+    for (const a in tpo) tpo[a] *= 6 / 7; for (const a in tpg) tpg[a] *= 6 / 7;
+    for (const a in areaPts) tpo[a] = (tpo[a] || 0) + areaPts[a];
+    for (const a in ptsGk) tpg[a] = (tpg[a] || 0) + ptsGk[a];
+    const riskBase = load > 0 ? 0.00012 + 0.0007 * Math.max(0, load - 4) : 0;
     for (const pid of club.squad || []) {
       const p = W.players[pid]; if (!p) continue;
       if (isInjured(W, p)) continue;
@@ -115,18 +124,12 @@ export function daily(W, ctx) {
       if (load > 0) p.sharp = sh < 72 ? Math.min(72, sh + 0.45) : sh - 0.35; else p.sharp = Math.max(15, sh - 0.6);
       if (morale) p.morale = clamp((p.morale ?? 60) + morale, 0, 100);
       // training points for development (GKs convert technical/attack/defence work into goalkeeping)
-      p.tp = p.tp || {};
-      const gk = slotOf(p) === 'GK';
-      for (const a in areaPts) {
-        const area = gk && (a === 'attack' || a === 'defence' || a === 'technical') ? 'gk' : a;
-        p.tp[area] = (p.tp[area] || 0) + areaPts[a] * it.dev;
-      }
-      if (ind.focus) p.tp['focus:' + ind.focus] = (p.tp['focus:' + ind.focus] || 0) + 1.2 * it.dev;
+      if (ind.focus) { p.tp = p.tp || {}; p.tp['focus:' + ind.focus] = (p.tp['focus:' + ind.focus] || 0) + 1.2 * it.dev; }
       // injury risk: small ambient (non-contact) + extra only above daily load 4
-      if (load > 0) {
-        const base = 0.00012 + 0.0007 * Math.max(0, load - 4);
-        const r = base * it.risk * riskMult(W, p, fx);
-        if (rng() < r) { inflict(W, ctx, p, 'training'); stats.injuries++; }
+      if (riskBase > 0) {
+        // draw first; the (costlier) individual multiplier is only evaluated when the roll could matter (mult ≤ 6)
+        const u = rng(); const lim = riskBase * it.risk;
+        if (u < lim * 6 && u < lim * riskMult(W, p, fx)) { inflict(W, ctx, p, 'training'); stats.injuries++; }
       }
     }
   }

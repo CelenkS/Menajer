@@ -1,0 +1,381 @@
+/**
+ * The game (T1): owns the World, runs the day loop and wires the other teams' systems.
+ *
+ *   const game = await newCareer({ mode: 'real', seed: 42, clubId, manager: { name: 'Ad Soyad', nat: 'TR', born: '1985-03-01' } });
+ *   const r = game.continue();             // → { stop: 'match'|'offer'|'mail'|'onboarding'|'day'|'seasonEnd'|'gameOver', fixture?, mail?, offer?, days }
+ *   game.quickMatch(r.fixture.id);         // engine (T2) or fast model, then continue()
+ *   game.finishMatch(fixtureId, engineResult) // after the live match screen (T3)
+ *   await game.save();                     // IndexedDB 'menajer2' (core/store.js), autosave weekly
+ *
+ * Day order: morning (season draws/rollover → daily hooks → weekly on Monday → monthly on the 1st), matches (AI with the
+ * fast model; the human club's match stops the loop), evening (tables, competition progress, T4 onMatch), date + 1.
+ * `continue()` stops only for user-relevant events: the human's match day, mail with `stop` (offers, board, job,
+ * deadline…), season end. Ordinary mail and news never stop.
+ * @module game/game
+ */
+import { generateWorld } from '../world/generate.js';
+import { createPerson, validate } from '../world/schema.js';
+import { stream, rngFrom, seedFor } from '../core/rng.js';
+import { nextId, syncSeq } from '../core/ids.js';
+import { addDays, weekday, formatDate, seasonLabel } from '../core/time.js';
+import { Bus } from '../core/bus.js';
+import { openStore, metaOf } from '../core/store.js';
+import { makeName } from '../world/names.js';
+import { seasonDay, afterResults, knockedOut } from '../season/run.js';
+import { koContext } from '../season/ko.js';
+import { quickSim, applyResult, fromEngine, setTeamModifiers } from './results.js';
+import { autoTactics, repairTactics, aiMatchTactics } from './tactics.js';
+import { teamStrength } from './selectors.js';
+import { loadData } from '../world/data.js';
+import { ek } from '../core/text.js';
+import * as career from '../career/index.js';
+import { teamModifiers } from '../career/dynamics.js';
+import { mail as careerMail, news as careerNews } from '../career/events.js';
+
+setTeamModifiers(teamModifiers);
+
+let NAMES = null; // name pools for T4's nameFn
+
+/** @typedef {{stop:string, fixture?:Object, mail?:Object, offer?:Object, days:number, date:string, events?:Object[]}} StopInfo */
+
+export class Game {
+  /** @param {Object} W @param {{store?:Object, slot?:string}} [o] */
+  constructor(W, o = {}) {
+    this.W = W;
+    this.bus = new Bus();
+    this.store = o.store || null;
+    this.slot = o.slot || W.me.slot || null;
+    this.hooks = { daily: [], weekly: [], monthly: [] };
+    this.dirty = false;
+    this.pending = []; // stop-worthy events collected during the current day
+    this.engine = null; // T2 engine module (lazy)
+    this.useCareer = o.career !== false; // false: T1-only world simulation (tests/benchmarks)
+    if (this.useCareer) career.register(this);
+    this.ctx = this.makeCtx();
+  }
+
+  // ------------------------------------------------------------------------------------------ hooks
+  registerDaily(name, fn, order = 50) { this.hooks.daily.push({ name, fn, order }); this.hooks.daily.sort((a, b) => a.order - b.order); }
+  registerWeekly(name, fn, order = 50) { this.hooks.weekly.push({ name, fn, order }); this.hooks.weekly.sort((a, b) => a.order - b.order); }
+  registerMonthly(name, fn, order = 50) { this.hooks.monthly.push({ name, fn, order }); this.hooks.monthly.sort((a, b) => a.order - b.order); }
+
+  makeCtx() {
+    const W = this.W;
+    const r = stream(W, 'career');
+    return {
+      rng: () => r.next(),
+      emit: evt => this.onEvent(evt),
+      nameFn: (nat, rf) => nameFor(W, nat, rf)
+    };
+  }
+
+  /** Events from T4 (mail/news/other). Mail with stop → the loop stops at the end of the day. */
+  onEvent(evt) {
+    if (!evt) return;
+    if (evt.type === 'mail' && evt.stop) this.pending.push({ stop: evt.kind === 'transferOffer' ? 'offer' : 'mail', mail: evt });
+    if (evt.type === 'sacked' && evt.user) this.pending.push({ stop: 'mail', sacked: true });
+    this.bus.emit('event', evt);
+  }
+
+  // ------------------------------------------------------------------------------------------ queries
+  get me() { return this.W.me; }
+  myClubId() { return this.W.me.clubId; }
+  fixturesOn(date) {
+    const out = [];
+    for (const k in this.W.fixtures) { const f = this.W.fixtures[k]; if (f.date === date) out.push(f); }
+    return out.sort((a, b) => a.id - b.id);
+  }
+  userFixtureToday() {
+    const me = this.W.me.clubId; if (me == null) return null;
+    for (const f of this.fixturesOn(this.W.date)) if (!f.result && (f.home === me || f.away === me)) return f;
+    return null;
+  }
+
+  // ------------------------------------------------------------------------------------------ the loop
+  /**
+   * Advance until something needs the user.
+   * @param {{maxDays?:number, ignoreOnboarding?:boolean, autoMatch?:boolean}} [o] autoMatch = quick-sim the human's matches (tests/holiday)
+   * @returns {StopInfo}
+   */
+  continue(o = {}) {
+    const W = this.W, maxDays = o.maxDays ?? 120;
+    const ob = W.ui.onboarding || {};
+    if (!o.ignoreOnboarding && W.me.clubId != null && ob.active && !ob.done && !(ob.squad && ob.tactics && ob.training)) return { stop: 'onboarding', days: 0, date: W.date };
+    let days = 0;
+    const weekStart = W.date;
+    while (days < maxDays) {
+      if (W.ext.game?.morningOf !== W.date) {
+        this.morning();
+        if (this.pending.length) return this.flushStop(days);
+      }
+      const uf = this.userFixtureToday();
+      if (uf) {
+        if (o.autoMatch) this.quickMatch(uf.id, { engine: false, advance: false });
+        else { this.weekSummary(weekStart); return { stop: 'match', fixture: uf, days, date: W.date }; }
+      }
+      const seasonEnded = this.evening();
+      days++;
+      if (this.pending.length) return this.flushStop(days);
+      if (seasonEnded && W.me.clubId != null && !o.autoMatch) return { stop: 'seasonEnd', days, date: W.date };
+      if (W.me.gameOver) return { stop: 'gameOver', days, date: W.date };
+    }
+    return { stop: 'day', days, date: W.date };
+  }
+
+  flushStop(days) {
+    const s = this.pending[0]; this.pending = [];
+    return { ...s, days, date: this.W.date, ...(s.mail && s.mail.refs && s.mail.refs.offerId ? { offer: this.W.transfers.offers[s.mail.refs.offerId] } : {}) };
+  }
+
+  /** Season processing + career hooks for W.date (once per date). */
+  morning() {
+    const W = this.W, ctx = this.ctx;
+    W.ext.game = W.ext.game || {};
+    W.ext.game.morningOf = W.date;
+    const evs = seasonDay(W);
+    for (const e of evs) this.seasonEvent(e);
+    for (const h of this.hooks.daily) h.fn(W, ctx);
+    if (weekday(W.date) === 1) for (const h of this.hooks.weekly) h.fn(W, ctx);
+    if (W.date.endsWith('-01')) for (const h of this.hooks.monthly) h.fn(W, ctx);
+    syncSeq(W);
+    if (W.me.clubId != null && W.clubs[W.me.clubId].tactics) repairTactics(W, W.me.clubId);
+  }
+
+  /** Play the day's remaining matches, progress competitions, advance the date. Returns true if the season closed today. */
+  evening() {
+    const W = this.W, ctx = this.ctx;
+    const todays = this.fixturesOn(W.date).filter(f => !f.result);
+    const payloads = [];
+    for (const f of todays) {
+      const sim = quickSim(W, f);
+      payloads.push([f, applyResult(W, f, sim)]);
+    }
+    this.finishBatch(payloads);
+    W.date = addDays(W.date, 1);
+    W.meta.playDays = (W.meta.playDays || 0) + 1;
+    this.dirty = true;
+    this.bus.emit('day', W.date);
+    return !!W.ext.game.seasonClosedOn && W.ext.game.seasonClosedOn === addDays(W.date, -1);
+  }
+
+  /** Tables/ties after results, then T4 onMatch (needs knockout info), then league tables to T4. */
+  finishBatch(payloads) {
+    const W = this.W, ctx = this.ctx;
+    if (!payloads.length) return;
+    const { events, leagues } = afterResults(W, payloads.map(x => x[0]));
+    for (const [f, pl] of payloads) {
+      const ko = knockedOut(W, f); if (ko != null) pl.knockedOut = ko;
+      if (this.useCareer) career.onMatch(W, ctx, pl);
+    }
+    if (this.useCareer) for (const id of leagues) {
+      const c = W.comps[id];
+      career.setTable(W, id, c.table.map(r => ({ id: r.clubId, pos: r.pos, p: r.p, pts: r.pts - (r.ded || 0), gd: r.gf - r.ga })));
+    }
+    for (const e of events) this.seasonEvent(e);
+    syncSeq(W);
+  }
+
+  /** Competition events → news / mail (never stopping, except season end handled by the loop). */
+  seasonEvent(e) {
+    const W = this.W, ctx = this.ctx, me = W.me.clubId;
+    const comp = e.compId != null ? W.comps[e.compId] : null;
+    const club = e.clubId != null ? W.clubs[e.clubId] : null;
+    if (e.type === 'trophy' && comp && club) {
+      careerNews(W, ctx, { kind: 'competition', title: `${comp.name} ${ek(club.name, 'ın')}`, body: `${club.name}, ${seasonLabel(comp.season)} sezonunda ${ek(comp.name, 'ı')} kazandı.`, clubIds: [club.id], importance: comp.kind === 'continental' ? 3 : 2 });
+    } else if (e.type === 'leagueDone' && comp && club) {
+      careerNews(W, ctx, { kind: 'competition', title: `${comp.name} şampiyonu ${club.name}`, body: `${club.name}, ${seasonLabel(comp.season)} sezonunu zirvede tamamladı.`, clubIds: [club.id], importance: comp.tier === 1 ? 3 : 2 });
+    } else if (e.type === 'lpDraw') {
+      for (const c of Object.values(W.comps)) if (c.kind === 'continental' && c.stages[1] && c.stages[1].teams && c.stages[1].teams.includes(me)) {
+        careerMail(W, ctx, { from: c.name, kind: 'competition', subject: `${c.name} lig aşaması kurası çekildi`, body: `${ek(c.name, 'ın')} lig aşamasında rakiplerimiz belli oldu. Fikstürü takvimden inceleyebilirsiniz.`, refs: { compId: c.id } });
+      }
+    } else if (e.type === 'draw' && comp && comp.teams.includes(me)) {
+      const st = comp.stages[comp.cur], tie = st && st.ties && st.ties.find(t => t.a === me || t.b === me);
+      if (tie) { const opp = W.clubs[tie.a === me ? tie.b : tie.a]; careerMail(W, ctx, { from: comp.name, kind: 'competition', subject: `${comp.name} ${st.name}: rakibimiz ${opp.name}`, body: `${comp.name} ${st.name.toLocaleLowerCase('tr')} kurasında ${opp.name} ile eşleştik. Maç ${formatDate(st.dates[0])} tarihinde ${tie.a === me ? 'kendi sahamızda' : 'deplasmanda'} oynanacak.`, refs: { compId: comp.id } }); }
+    } else if (e.type === 'seasonClosed') {
+      W.ext.game.seasonClosedOn = W.date;
+      if (this.useCareer) career.seasonEnd(W, ctx, e.finals);
+      const f = me != null ? e.finals[me] : null;
+      if (f) {
+        const c = W.comps[f.compId];
+        careerMail(W, ctx, { from: 'Kulüp', kind: 'competition', subject: `${seasonLabel(W.season)} sezonu sona erdi`, body: `${ek(c.name, 'ı')} ${f.pos}. sırada tamamladık${f.promoted ? ' ve bir üst lige yükseldik' : f.relegated ? ' ve küme düştük' : ''}.`, refs: { compId: c.id } });
+      }
+      this.bus.emit('seasonEnd', e);
+    } else if (e.type === 'seasonStart') {
+      if (this.useCareer) career.seasonStart(W, ctx);
+      if (W.me.clubId != null) W.clubs[W.me.clubId].tactics = autoTactics(W, W.me.clubId, W.clubs[W.me.clubId].tactics?.formation, W.clubs[W.me.clubId].tactics);
+      this.bus.emit('seasonStart', W.season);
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------ the human's matches
+  /** Engine input for a fixture (T2 simulateMatch/createMatch options). */
+  engineOptions(fid) {
+    const W = this.W, f = W.fixtures[fid];
+    const ko = koContext(W, f);
+    const sH = teamStrength(W, f.home, f.compId).xi, sA = teamStrength(W, f.away, f.compId).xi;
+    const team = (cid, rel) => {
+      const c = W.clubs[cid];
+      const human = cid === W.me.clubId && c.tactics;
+      const tactics = human ? c.tactics : aiMatchTactics(W, cid, rel / 8, f);
+      const players = c.squad.concat(c.squad.length < 18 ? c.youthSquad : []).map(id => W.players[id]).filter(Boolean);
+      const staff = {}; for (const sid of c.staffIds) { const s = W.people[sid]; if (s && s.role === 'setpiece') staff.setpiece = s.sat.setPieces; if (s && s.role === 'fitness') staff.fitness = s.sat.fitness; if (s && s.role === 'physio') staff.physio = s.sat.physio; }
+      return { id: c.id, name: c.name, short: c.short, abbr: c.abbr, colors: c.colors, rep: c.rep, players, tactics, staff,
+        xi: human ? c.tactics.slots.map(s => s.pid).filter(x => x != null) : undefined, bench: human ? c.tactics.bench : undefined, ai: !human };
+    };
+    return {
+      home: team(f.home, sH - sA), away: team(f.away, sA - sH), seed: seedFor(W, 'engine', f.id) >>> 0, neutral: !!f.neutral,
+      attendance: Math.round(W.clubs[f.home].stadium.seats * 0.85),
+      comp: { ko: ko.ko, et: ko.et, pens: ko.pens, agg: ko.agg, name: ko.name, derby: (W.clubs[f.home].rivals || []).includes(f.away) }
+    };
+  }
+
+  /**
+   * Quick-sim the human's match (match.quick). Uses T2's engine when `engine` (default true and available), else the fast model.
+   * @returns {Object} fixture
+   */
+  quickMatch(fid, o = {}) {
+    const W = this.W, f = W.fixtures[fid];
+    if (!f || f.result) return f;
+    let sim = null;
+    if (o.engine !== false && this.engine) {
+      try { const { result } = this.engine.simulateMatch(this.engineOptions(fid)); sim = fromEngine(result, f); } catch (err) { sim = null; this.bus.emit('error', err); }
+    }
+    if (!sim) sim = quickSim(W, f);
+    this.commitUserMatch(f, sim);
+    return f;
+  }
+
+  /** Apply a finished live match (match.finish). Accepts an engine result or a schema MatchResult+players. */
+  finishMatch(fid, res) {
+    const f = this.W.fixtures[fid]; if (!f || f.result) return f;
+    const sim = res && res.apps ? fromEngine(res, f) : res && res.result ? res : quickSim(this.W, f);
+    this.commitUserMatch(f, sim);
+    return f;
+  }
+
+  commitUserMatch(f, sim) {
+    const W = this.W;
+    const pl = applyResult(W, f, sim);
+    // the rest of today's fixtures are played in the same batch so tables move together
+    const others = this.fixturesOn(W.date).filter(x => !x.result && x.id !== f.id && !(x.home === W.me.clubId || x.away === W.me.clubId));
+    const payloads = [[f, pl]];
+    for (const x of others) payloads.push([x, applyResult(W, x, quickSim(W, x))]);
+    this.finishBatch(payloads);
+    W.ext.game.lastMatchId = f.id;
+    this.dirty = true;
+    this.bus.emit('match', f);
+  }
+
+  /** Lazy-load T2's engine (browser and node). */
+  async loadEngine() {
+    if (this.engine) return this.engine;
+    try { this.engine = await import('../match/engine.js'); } catch { this.engine = null; }
+    return this.engine;
+  }
+
+  // ------------------------------------------------------------------------------------------ summary
+  /** Week summary payload (stored in W.ext.game.week) for the UI's "Bu hafta" panel. */
+  weekSummary(from) {
+    const W = this.W, me = W.me.clubId; if (me == null) return null;
+    const club = W.clubs[me], comp = W.comps[club.compId];
+    const played = Object.values(W.fixtures).filter(f => f.result && f.date >= addDays(W.date, -7) && (f.home === me || f.away === me)).map(f => f.id);
+    const row = comp.table.find(r => r.clubId === me);
+    const prev = W.ext.game.week;
+    const s = { from: addDays(W.date, -7), to: W.date, results: played, pos: row ? row.pos : null, prevPos: prev ? prev.pos : null, pts: row ? row.pts : 0, n: comp.table.length,
+      unavailable: club.squad.filter(id => { const p = W.players[id]; return p && ((p.inj && p.inj.until > W.date) || p.ban > 0); }),
+      news: W.news.slice(-8).map(n => n.id), unread: W.inbox.filter(m => !m.read).length, board: club.board ? club.board.confidence : null };
+    W.ext.game.week = s;
+    void from;
+    return s;
+  }
+
+  // ------------------------------------------------------------------------------------------ persistence
+  async save() {
+    if (!this.store) this.store = await openStore();
+    if (!this.slot) { this.slot = await this.store.newSlotId(); this.W.me.slot = this.slot; }
+    await this.store.save(this.slot, this.W);
+    this.dirty = false;
+    this.bus.emit('saved', this.slot);
+    return metaOf(this.W, this.slot);
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ careers
+/** T4 nameFn(nat, rng) → "First Last" from data/names pools. */
+function nameFor(W, nat, rf) {
+  const style = W.countries[nat]?.nameStyle || 'en';
+  const pool = NAMES && (NAMES[style] || NAMES.en);
+  if (!pool) return 'Yeni Oyuncu';
+  const r = { next: rf, chance: p => rf() < p, pick: a => a[Math.floor(rf() * a.length)] };
+  return makeName(r, pool).name;
+}
+
+/**
+ * Start a new career.
+ * @param {{mode:'real'|'virtual', seed?:number, clubId?:number|null, clubAbbr?:string, clubName?:string,
+ *          manager:{name:string, nat?:string, born?:string, style?:string, lic?:string, past?:string, look?:Object},
+ *          store?:Object, slot?:string, data?:Object, world?:Object}} o  world: a pre-generated World (tests)
+ * @returns {Promise<Game>}
+ */
+export async function newCareer(o) {
+  const data = o.data || await loadData();
+  NAMES = data.names;
+  const W = o.world || await generateWorld({ mode: o.mode || 'real', seed: o.seed ?? (Date.now() >>> 0), data });
+  const game = new Game(W, { store: o.store, slot: o.slot, career: o.career });
+  if (game.useCareer) career.initWorld(W, game.ctx);
+  syncSeq(W);
+  // the human manager
+  const m = o.manager || {};
+  const parts = String(m.name || 'Teknik Direktör').trim().split(/\s+/);
+  const person = createPerson({ id: nextId(W), role: 'manager', first: parts.length > 1 ? parts.slice(0, -1).join(' ') : '', last: parts[parts.length - 1], nat: m.nat || 'TR', born: m.born || '1982-05-01',
+    rep: 35, human: true, style: m.style ? { philosophy: m.style } : null, bg: { badge: m.lic || 'A', playedAt: m.past || null }, sat: { tactical: 12, motivation: 12, manMgmt: 12, attacking: 11, defending: 11, judgingAbility: 11, judgingPotential: 11, discipline: 11, adaptability: 12, determination: 13, youth: 10, mental: 11 } });
+  if (m.look) person.ext.look = m.look;
+  W.people[person.id] = person;
+  let clubId = o.clubId ?? null;
+  if (clubId == null && (o.clubAbbr || o.clubName)) {
+    const c = Object.values(W.clubs).find(x => (o.clubName && x.name === o.clubName) || (o.clubAbbr && x.abbr === o.clubAbbr));
+    clubId = c ? c.id : null;
+  }
+  W.me = { ...W.me, personId: person.id, clubId: null, name: person.name, slot: o.slot || null, startSeason: W.season, flags: {} };
+  if (clubId != null) takeJob(W, game.ctx, person, clubId);
+  else W.me.unemployedSince = W.date;
+  W.ui.onboarding = { active: clubId != null, squad: false, tactics: false, training: false, done: false };
+  W.meta.created = W.date;
+  game.engine = await game.loadEngine();
+  return game;
+}
+
+/** Put the human in charge of a club: old manager leaves, contract, tactics, welcome mail. */
+export function takeJob(W, ctx, person, clubId) {
+  const club = W.clubs[clubId];
+  const old = club.managerId != null ? W.people[club.managerId] : null;
+  if (old && old.id !== person.id) { old.clubId = null; old.contract = null; old.history = old.history || []; }
+  club.managerId = person.id;
+  person.clubId = clubId;
+  const wage = Math.round((2000 + club.rep * club.rep * 6) / 100) * 100;
+  person.contract = { wage, until: `${W.season + 2}-06-30` };
+  person.rep = Math.max(person.rep, Math.round(club.rep * 0.45));
+  W.me.clubId = clubId; W.me.unemployedSince = null;
+  club.tactics = autoTactics(W, clubId, '4-2-3-1');
+  for (const id of club.squad) W.knowledge[id] = 1;
+  for (const id of club.youthSquad) W.knowledge[id] = 1;
+  const chair = W.people[club.chairmanId];
+  const exp = club.board && club.board.expectation;
+  careerMail(W, ctx, { stop: false, from: chair ? chair.name : 'Yönetim Kurulu', kind: 'board', subject: `${club.short} ailesine hoş geldiniz`,
+    body: `Sayın ${person.name}, yönetim kurulu adına sizi ${club.name} teknik direktörü olarak görmekten mutluluk duyuyoruz.${exp && exp.text ? ` Bu sezon beklentimiz: ${exp.text.toLocaleLowerCase('tr')}.` : ''} Kadroyu tanımanızı ve hazırlık dönemini planlamanızı rica ederiz.`, refs: { clubId } });
+  careerNews(W, ctx, { kind: 'job', title: `${club.name} yeni teknik direktörünü açıkladı`, body: `${club.name}, teknik direktörlük görevine ${ek(person.name, 'ı')} getirdi.`, clubIds: [clubId], importance: 3 });
+}
+
+/** Load a saved career. */
+export async function loadCareer(slot, o = {}) {
+  const store = o.store || await openStore();
+  const W = await store.load(slot);
+  if (!W) return null;
+  const data = o.data || await loadData();
+  NAMES = data.names;
+  const game = new Game(W, { store, slot, career: o.career });
+  game.engine = await game.loadEngine();
+  return game;
+}
+
+export { validate, rngFrom };

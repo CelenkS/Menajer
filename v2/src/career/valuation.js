@@ -142,5 +142,10 @@ export function rankAtSlot(W, clubId, p) {
 export function refreshValues(W, ids = Object.keys(W.players)) {
   for (const id of ids) { const p = W.players[id]; if (p && !p.retired) p.value = playerValue(W, p); }
 }
+/** Daily slice of the monthly value refresh (players with id % 28 === day − 1). */
+export function refreshValuesSlice(W) {
+  const dd = +W.date.slice(8); if (dd > 28) return;
+  for (const id in W.players) { if (id % 28 !== dd - 1) continue; const p = W.players[id]; if (!p.retired) p.value = playerValue(W, p); }
+}
 export { leagueWealth };
 export const avgCa = (arr) => avg(arr, caOf);

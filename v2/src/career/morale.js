@@ -1,7 +1,7 @@
 // Menajer 26 — player happiness and morale; one-to-one talks (T4).
 // Morale (0..100) drifts each day toward a TARGET built from visible happiness factors, so shocks fade and morale can
 // always recover (no FM-style death spirals). Each unhappy player has explicit fix paths (dynamics.unhappy()).
-import { clamp, ageOf, addDays, daysBetween, squadOf, avg } from './util.js';
+import { clamp, ageOf, addDays, daysBetween, squadOf, avg, setListed } from './util.js';
 import { ROLE_SHARE, ROLE_TR } from './config.js';
 import { teamLevel, caOf, marketWage } from './valuation.js';
 import { isInjured } from './injuries.js';
@@ -48,8 +48,9 @@ export function happiness(W, p) {
 }
 
 /** Weekly: update factors, wantAway (after 4 weeks of low target), transfer requests. */
-export function weekly(W, ctx) {
+export function weekly(W, ctx, shard = -1) {
   for (const cid in W.clubs) {
+    if (shard >= 0 && cid % 7 !== shard) continue;
     for (const p of squadOf(W, +cid)) {
       const { f, target } = happiness(W, p);
       p.happy = Object.assign(p.happy || {}, { f, target });
@@ -59,7 +60,7 @@ export function weekly(W, ctx) {
         const worst = Object.entries(f).sort((a, b) => a[1] - b[1])[0][0];
         p.happy.wantAwayWhy = FACTOR_TR[worst];
         if (W.me && W.me.clubId != null && +cid === W.me.clubId) mail(W, ctx, { from: p.name, subject: `${p.name} ayrılmak istiyor`, body: `${p.name} menajeri aracılığıyla transfer talebinde bulundu. Sebep: ${FACTOR_TR[worst].toLowerCase()}. Seçenekler: birebir görüşme, söz vermek, rolünü değiştirmek, yeni sözleşme ya da satış listesine koymak.`, kind: 'player', important: true, stop: false, refs: { playerId: p.id } });
-        if (!(W.me && W.me.clubId != null && +cid === W.me.clubId)) p.listed = p.listed || { transfer: true, loan: false, since: W.date, ai: true };
+        if (!(W.me && W.me.clubId != null && +cid === W.me.clubId)) setListed(p, p.listed || { transfer: true, loan: false, since: W.date, ai: true });
       }
       if (p.happy.wantAway && target >= 58 && p.happy.lowWeeks === 0) { p.happy.wantAway = false; p.happy.wantAwayWhy = null; }
       if (p.happy.rel) p.happy.rel *= 0.92;
@@ -114,9 +115,9 @@ export function talk(W, ctx, pid, topic, optionKey) {
   p.happy.lastTalk = W.date;
   let promise = null;
   if (opt.promise) { const r = makePromise(W, ctx, p.clubId, opt.promise, pid); promise = r.ok ? r.promise : null; }
-  if (topic === 'transferRequest' && optionKey === 'list') { p.listed = { transfer: true, loan: false, since: W.date }; p.happy.agreedExit = true; p.happy.wantAway = false; }
+  if (topic === 'transferRequest' && optionKey === 'list') { setListed(p, { transfer: true, loan: false, since: W.date }); p.happy.agreedExit = true; p.happy.wantAway = false; }
   if (topic === 'transferRequest' && optionKey === 'keep' && v > 2) { p.happy.wantAway = false; p.happy.lowWeeks = 0; }
-  if (topic === 'playingTime' && optionKey === 'loan') p.listed = { transfer: false, loan: true, since: W.date };
+  if (topic === 'playingTime' && optionKey === 'loan') setListed(p, { transfer: false, loan: true, since: W.date });
   if (topic === 'contract' && (optionKey === 'offer' || optionKey === 'promiseRenew')) p.happy.renewOfferedAt = optionKey === 'offer' ? W.date : p.happy.renewOfferedAt;
   const reply = S().talk.reply(topic, v, sctx, ctx.rng);
   return { ok: true, v: Math.round(v), label: S().talk.label(v, ctx.rng), reply, said: opt.t, promise, next: opt.next };
