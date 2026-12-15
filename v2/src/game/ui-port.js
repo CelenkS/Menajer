@@ -28,6 +28,7 @@ import * as training from '../career/training.js';
 import * as morale from '../career/morale.js';
 import * as jobs from '../career/jobs.js';
 import * as staffFx from '../career/staff.js';
+import * as fans from '../career/fans.js';
 import { contComp } from '../season/continental.js';
 import { intlView } from '../season/nations.js';
 
@@ -246,7 +247,15 @@ export const sel = {
       income: named(s.income), spend: named(s.spend), series: (s.history || []).map(h => ({ m: h.m || h.month || '', inc: h.inc ?? h.income ?? 0, out: h.out ?? h.spend ?? 0 })), forecast: fc, debt: s.debt, ticket: s.ticket, revenue: s.revenue };
   },
   staff: (clubId = myId()) => C(clubId).staffIds.map(id => W.people[id]).filter(Boolean),
-  staffMarket: () => Object.values(W.people).filter(p => p.clubId == null && !p.human && !['agent', 'chairman', 'manager'].includes(p.role)).slice(0, 300),
+  /** Free staff as market rows for the user's club (person fields + q, stars, roleName, ask, interest, willing, gain …), best first. */
+  staffMarket: (role = null) => (W.me.clubId != null ? staffFx.marketRows(W, myId(), { role, limit: 150 })
+    : Object.values(W.people).filter(p => p.clubId == null && !p.human && !['agent', 'chairman', 'manager'].includes(p.role)).slice(0, 150)),
+  /** Would this person sign, and for what: {ok, code, msg, ask, interest, years, limit, have, room}. */
+  staffOffer: (pid, terms = {}) => (W.me.clubId != null ? staffFx.offer(W, myId(), pid, terms) : null),
+  /** Scouting report with live fog: at{k: n|[lo,hi]|null}, ca, pa, kn, fog{hidden,ranged,exact}, stale. */
+  scoutReport: pid => scouting.reportView(W, pid),
+  /** Supporter posts, newest first: [{id,date,user,name,handle,text,type,tone,likes,rt,rival?}]. */
+  fanFeed: (n = 20) => fans.feed(W, n),
   /** Each staff role's effect from T4's numbers (career/staff.js effects), in the mock's shape plus T4's own lines. */
   staffEffects(clubId = myId()) {
     if (clubId == null) return [];
@@ -471,12 +480,17 @@ export const act = {
   toggleShortlist(pid) { const s = W.ui.shortlist; const i = s.indexOf(pid); if (i >= 0) s.splice(i, 1); else s.push(pid); touch(); return i < 0; },
   saveSearch(name, f) { const id = 's' + Date.now().toString(36); W.ui.searches.push({ id, name, f }); touch(); return id; },
   deleteSearch(id) { W.ui.searches = W.ui.searches.filter(x => x.id !== id && x.name !== id); touch(); },
-  scout(o) {
-    const sc = (safe(() => scouting.scouts(W)) || [])[0];
-    const scoutId = sc ? (sc.id ?? sc.personId) : null;
-    const r = o.pid != null ? scouting.assign(W, scoutId, 'player', o.pid) : scouting.assign(W, scoutId, 'region', o.region || null, { pos: o.pos, age: o.age });
+  /** Scout a player ({pid}) or a region/target ({region|target, kind?, slot|pos, ageMax|age, maxValue, days}); scoutId optional (null = best free scout). */
+  scout(o = {}) {
+    const sid = o.scoutId ?? null;
+    const r = o.pid != null ? scouting.assign(W, sid, 'player', o.pid)
+      : scouting.assign(W, sid, o.kind || 'region', o.target ?? o.region ?? null, { slot: o.slot ?? o.pos, ageMax: o.ageMax ?? o.age, maxValue: o.maxValue }, o.days || 21);
     touch(); return r;
   },
+  /** Hire a free staff member for the user's club: {ok,msg,wage,years,until,gain} | {ok:false,code,msg}. */
+  hireStaff(pid, terms = {}) { const r = staffFx.hireForUser(W, ctx(), pid, terms); touch(); return r; },
+  /** Release one of the user's staff: {ok,msg,paid}. */
+  releaseStaff(pid) { const r = staffFx.releaseForUser(W, ctx(), pid); touch(); return r; },
   // transfers
   bid(pid, terms = {}) {
     const o = { pid, to: myId(), kind: terms.loan ? 'loan' : undefined, fee: Math.round(terms.fee || 0), instalments: terms.inst ? { n: terms.inst, upfront: 0.4 } : null,
