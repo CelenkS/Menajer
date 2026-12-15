@@ -71,20 +71,20 @@ UI.searchView = function () {
     <div class="ps-g"><input class="inp" data-ps="q" placeholder="Oyuncu adı" value="${esc(f.q)}"></div>
     <div class="ps-g"><span class="lab">Mevki</span><div class="ps-pos">${POSK.map(k => `<button class="${f.pos.includes(k) ? 'on' : ''}" data-act="psPos" data-v="${k}" title="${UI.POS_LONG[k]}">${UI.POS_TR[k]}</button>`).join('')}</div></div>
     <div class="ps-g"><span class="lab">Özellikler</span>
-      ${f.attrs.map((a, i) => `<div class="ps-at"><span class="ell">${esc(AN[a.k])}</span><span class="mu xs">en az</span>${inp('amin' + i, a.min || '', '–', '54px')}<span class="mu xs">en çok</span>${inp('amax' + i, a.max || '', '–', '54px')}<button class="ibtn sm" data-act="psDelA" data-i="${i}" aria-label="Kaldır">×</button></div>`).join('')}
+      ${f.attrs.map((a, i) => `<div class="ps-at"><span class="ell">${esc(AN[a.k])}</span><i title="en az">≥</i>${inp('amin' + i, a.min || '', '–', '46px')}<i title="en çok">≤</i>${inp('amax' + i, a.max || '', '–', '46px')}<button class="ibtn sm" data-act="psDelA" data-i="${i}" aria-label="Kaldır">×</button></div>`).join('')}
       <select class="inp sm" data-chg="psAddA"><option value="">+ Özellik ekle…</option>${Object.keys(GN).map(g => `<optgroup label="${GN[g]}">${AL.filter(a => a[2] === g && !used.has(a[0])).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</optgroup>`).join('')}</select>
       ${f.attrs.length ? `<label class="ps-chk"><input type="checkbox" data-act="psFuzzy" ${f.fuzzy ? 'checked' : ''}> Tahmini aralığı tutanları da göster <span class="mu xs">(~ işaretli)</span></label>` : `<p class="mu xs" style="margin:4px 0 0">Örnek: Bitiricilik en az 15 ve Top sürme en az 15. İstediğin kadar özellik ekleyebilirsin.</p>`}</div>
-    <div class="ps-g two"><div><span class="lab">Yaş</span><div class="ps-r">${inp('ageMin', f.ageMin, 'en az')}<i>–</i>${inp('ageMax', f.ageMax, 'en çok')}</div></div>
-      <div><span class="lab">Potansiyel</span><div class="ps-r">${inp('potMin', f.potMin, 'en az (ör. 75)')}</div></div></div>
+    <div class="ps-g two"><div><span class="lab">Yaş</span><div class="ps-r">${inp('ageMin', f.ageMin, 'min')}<i>–</i>${inp('ageMax', f.ageMax, 'maks')}</div></div>
+      <div><span class="lab">Potansiyel</span><div class="ps-r">${inp('potMin', f.potMin, 'min, ör. 75')}</div></div></div>
     <p class="mu xs ps-note">Potansiyel yalnızca gözlem raporu olan ya da iyi tanıdığımız oyuncularda bilinir; diğerleri bu filtrede elenir.</p>
-    <div class="ps-g two"><div><span class="lab">Değer (milyon €)</span><div class="ps-r">${inp('valMin', f.valMin, 'en az')}<i>–</i>${inp('valMax', f.valMax, 'en çok')}</div></div>
-      <div><span class="lab">Maaş (bin €/hf)</span><div class="ps-r">${inp('wageMax', f.wageMax, 'en çok')}</div></div></div>
+    <div class="ps-g two"><div><span class="lab">Değer (milyon €)</span><div class="ps-r">${inp('valMin', f.valMin, 'min')}<i>–</i>${inp('valMax', f.valMax, 'maks')}</div></div>
+      <div><span class="lab">Maaş (bin €/hf)</span><div class="ps-r">${inp('wageMax', f.wageMax, 'maks')}</div></div></div>
     <div class="ps-g"><span class="lab">Sözleşme</span>${segH('con', f.con, [['', 'Hepsi'], ['exp', 'Bu sezon bitiyor'], ['y1', '1 yıl içinde']])}</div>
     <div class="ps-g"><span class="lab">Durum</span>${segH('st', f.st, [['', 'Hepsi'], ['listed', 'Satışta'], ['loan', 'Kiralık'], ['free', 'Serbest']])}</div>
     <div class="ps-g"><span class="lab">Lig ve kulüp</span><select class="inp sm" data-chg="psSel" data-k="lg"><option value="">Tüm ligler</option>${lgs.map(l => `<option value="${l.id}" ${f.lg === l.id ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>
       ${f.lg ? `<select class="inp sm" data-chg="psSel" data-k="club" style="margin-top:6px"><option value="">Tüm kulüpler</option>${clubs.map(c => `<option value="${c.id}" ${+f.club === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>` : ''}</div>
     <div class="ps-g"><span class="lab">Uyruk</span><select class="inp sm" data-chg="psSel" data-k="nat"><option value="">Tüm ülkeler</option>${natList.map(n => `<option ${f.nat === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
-    <div class="ps-g two"><div><span class="lab">Boy (cm)</span><div class="ps-r">${inp('hMin', f.hMin, 'en az')}</div></div><div><span class="lab">Ayak</span>${segH('foot', f.foot, [['', 'Hepsi'], ['L', 'Sol'], ['R', 'Sağ'], ['B', 'İki']])}</div></div>
+    <div class="ps-g two"><div><span class="lab">Boy (cm)</span><div class="ps-r">${inp('hMin', f.hMin, 'min')}</div></div><div><span class="lab">Ayak</span>${segH('foot', f.foot, [['', 'Hepsi'], ['L', 'Sol'], ['R', 'Sağ'], ['B', 'İki']])}</div></div>
     <label class="ps-chk"><input type="checkbox" data-act="psReach" ${f.reach ? 'checked' : ''}> Yalnızca ulaşılabilirler <span class="mu xs">(bütçe ve gelme isteği)</span></label>
     <div class="ps-g ps-pre"><span class="lab">Kayıtlı aramalar</span>
       <div class="chips">${BUILTIN.map(([n], i) => `<button data-act="psLoadB" data-i="${i}">${esc(n)}</button>`).join('')}${S.psPresets.map((x, i) => `<span class="ps-my"><button data-act="psLoad" data-i="${i}">${esc(x.n)}</button><button class="x" data-act="psDel" data-i="${i}" aria-label="Sil">×</button></span>`).join('')}</div>

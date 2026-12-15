@@ -280,10 +280,14 @@ function crowdAmb(force) {
     const recent = k && k !== 'idle' && k !== 'tense' && age < 8;
     if (!recent) { if (own && ax > 84) { if (k !== 'tense') crowdMood('tense'); x.cmood.lv = tn; } else if (k === 'tense' && !(x.m.restart && x.m.restart.type === 'pen')) x.cmood = { k: 'idle', t0: 0 }; } }
   Sd.setTension(tn);
+  if (Sd.update) Sd.update(x); // gerçek kayıtlar: tezahürat, kendi takımını yuhalama
 }
 function crowdStart() {
   const x = M(); if (!x) return; const Sd = Crowd.Snd; x.cmood = { k: 'idle', t0: 0 };
   if (Sd.on) { Sd.init(); Sd.resume(); }
+  if (Sd.setVenue) { const hc = Game.C(x.fx.h), ac = Game.C(x.fx.a); Sd.setVenue(crowdState(), x.att, { fav: (hc && ac) ? hc.rep - ac.rep : 0 });
+    Sd.onBoo = (d) => { const y = M(); if (!y || !y.m) return; crowdMood('boo'); if (Math.random() < 0.55) { const nm = y.m.teams[0].short || 'Ev sahibi';
+      y.m.say(d > 0.75 ? `Tribünler ${nm} oyuncularını yuhalıyor! Sabır taşmış durumda.` : [`${nm} taraftarı kendi takımına tepkili, ıslıklar yükseliyor.`, 'Tribünlerden kendi takımına yuhalamalar geliyor.', `Ev sahibi seyircisi memnun değil; her geri pasta ıslık var.`][Math.floor(Math.random() * 3)], 'crowd'); } }; }
   if (!x.fast) { Sd.whistle(1, true); setTimeout(() => crowdAmb(true), 200); crowdMood('kick'); }
   const i = document.getElementById('mstdi'); if (i) { const st = crowdState(); i.innerHTML = `<b>${(x.att ? x.att.n : 0).toLocaleString('tr-TR')}</b> seyirci · %${Math.round(st.fill * 100)} dolu · ${Game.atmoText ? Game.atmoText(st.atmo) : ''}`; }
 }

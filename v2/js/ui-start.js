@@ -221,7 +221,9 @@ UI.act('credits', function () {
   UI.sheet(`<h2>Veri ve lisanslar</h2><div class="tx2 sm" style="line-height:1.65">
     <p>Oyundaki kulüpler, oyuncular, teknik direktörler, başkanlar ve stadyumlar kurgusaldır; her yeni kariyerde yeniden üretilir. Gerçek kişi ve kulüplerle olası benzerlikler tesadüfidir. Ülkeler ve şehirler gerçektir.</p>
     <p>Lig güçleri ve uyruk dağılımları, Transfermarkt kaynaklı açık veri setindeki (transfermarkt-datasets, CC0) toplu istatistiklerden ayarlanmıştır. Eski sürümde başlatılmış kariyerler gerçek veriyle açılmaya devam eder.</p>
-    <p>Yazı tipleri: Outfit, Barlow Semi Condensed ve Barlow Condensed (SIL Open Font License).</p></div>`);
+    <p>Yazı tipleri: Outfit, Barlow Semi Condensed ve Barlow Condensed (SIL Open Font License).</p>
+    <p>Stat sesleri Freesound.org'daki gerçek kayıtlardan kesilip düzenlenmiştir. Creative Commons Attribution 4.0 (CC BY 4.0) lisanslı kayıtlar: "Crowd - Applause - Clapping" – GregorQuendel; "Cambuur_Utrech1" – escortmarius; "Football-crowd-near-miss-from-freekick" – paulw2k; "Football-match_Cheering_Large-crowd_Ambience" – Dan_AudioFile.</p>
+    <p>CC0 (kamu malı) kayıtlar: itmightgetloud (Millerntor stat ambiyansı), Vogyik, huubjeroen, D.jones, FoolBoyMedia, kyles, felix.blume, Urkki69, HowardV, NeoSpica, AxelTheCocker02, elise_admina, zedkah, ShangusBurger, mrrap4food, Rosa-Orenes256, SpliceSound, musita182, bittermelonheart. Emekleri için teşekkürler.</p></div>`);
 });
 
 // ---------------- karakter oluşturma ----------------
