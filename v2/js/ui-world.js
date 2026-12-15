@@ -128,7 +128,8 @@ UI.screen('transfers', function () {
   const active = S.offers.filter(o => o.out && ['pending', 'counter', 'contract', 'medical', 'wait'].includes(o.stage));
   const inc = S.offers.filter(o => !o.out && o.stage === 'open');
   const [t, cur] = UI.tabs('trnT', [['rec', 'Önerilenler'], ['search', 'Oyuncu ara'], ['short', 'Takip listesi'], ['deals', `Görüşmeler${active.length ? ' (' + active.length + ')' : ''}`], ['inc', `Gelen teklifler${inc.length ? ' (' + inc.length + ')' : ''}`], ['rep', 'Gözlem raporları'], ['free', 'Serbest'], ['world', 'Dünyada transferler']]);
-  let h = UI.ph('Transfer', Game.windowText(), false) + `<div class="kpis" style="margin-bottom:12px"><div class="kpi"><div class="l">Transfer bütçesi</div><div class="v">${money(me.budget)}</div></div><div class="kpi"><div class="l">Maaş bütçesi</div><div class="v">${money(me.wageBudget - wages)}</div><div class="mu xs">kalan / hafta</div></div></div>` + t;
+  const room = me.wageBudget - wages;
+  let h = `<div class="ph"><div class="grow"><h1>Transfer</h1><div class="mu sm">${esc(Game.windowText())}</div></div><div class="kpis"><div><span>Bütçe</span><b>${money(me.budget)}</b></div><div class="${room < 0 ? 'neg' : ''}"><span>Maaş boşluğu</span><b>${money(room)}<small>/hf</small></b></div></div></div>` + t;
   const pRow = (p, extra) => `<button class="li" data-pid="${p.id}">${posB(p.pos)}${UI.faceO(p, 36)}<span class="grow" style="min-width:0"><span class="ell" style="display:block;font-weight:600">${esc(p.name)}</span><span class="mu xs ell" style="display:block">${Game.age(p)} yaş · ${p.club ? esc(Game.C(p.club).name) : 'Serbest'} · ${money(Game.marketValue(p))}${(p.contract || 0) <= Game.seasonYear() && p.club ? ' · Sözleşmesi bitiyor' : ''}</span></span><span class="dx dx-c">${p.club ? crest(p.club, 20) + '<span class="ell">' + esc(Game.C(p.club).name) + '</span>' : '<span class="mu">Serbest</span>'}</span><span class="dx dx-n ell">${esc(p.nat || '')}</span><span class="dx dx-v num">${Game.age(p)}</span><span class="dx dx-v num">${money(Game.marketValue(p))}</span><span class="dx dx-v num" style="color:${(p.contract || 0) <= Game.seasonYear() ? 'var(--loss)' : 'inherit'}">${p.loan ? 'Kiralık' : p.contract || '–'}</span>${extra || ''}${knOvr(p)}</button>`;
   const knOvr = p => { const r = Game.reportOf(p.id); if (r) return `<span class="grade g${r.grade}">${r.grade}</span>`; return Game.knowOf(p) >= 60 ? ovr(p) : '<span class="ovr unk">?</span>'; };
   // bilinmeyen oyuncuda kulübün tahmini: bilgi azaldıkça sapma büyür, "~" ile gösterilir
@@ -141,7 +142,7 @@ UI.screen('transfers', function () {
     const GN = { GK: 'Kaleci', CB: 'Stoper', LB: 'Sol bek', RB: 'Sağ bek', DM: 'Ön libero', CM: 'Merkez orta saha', AM: 'Ofansif orta saha', LW: 'Sol kanat', RW: 'Sağ kanat', ST: 'Santrfor' };
     const st = n => n.short ? ['Eksik', 'loss'] : n.starter < R.avg - 6 ? ['Zayıf', 'warn'] : n.old ? ['Yaşlanıyor', 'warn'] : ['Yeterli', 'ok'];
     let list = R.list.filter(r => { const ag = Game.age(r.p); if (RF.age === 'u21' && ag > 21) return false; if (RF.age === 'u25' && ag > 25) return false; if (RF.age === 'exp' && ag < 26) return false;
-      if (RF.price === 'free' && r.price > 0) return false; if (RF.price === 'cheap' && r.price > R.budget * 0.35) return false; if (RF.price === 'exp' && !((r.p.contract || 0) <= Game.seasonYear())) return false; return true; });
+      if (RF.price === 'fit' && r.price > R.budget) return false; if (RF.price === 'free' && r.price > 0) return false; if (RF.price === 'cheap' && r.price > R.budget * 0.35) return false; if (RF.price === 'exp' && !((r.p.contract || 0) <= Game.seasonYear())) return false; return true; });
     // sıralama görünen (bilinen ya da tahmini) değerlere göre yapılır; gizli gerçek değer sızmaz
     const curV = p => { const r = Game.reportOf(p.id); return r ? r.cur : Game.knowOf(p) >= 45 ? UI.toStars(rt(p)) : guess(p, rt(p), 7); };
     const potV = p => { const r = Game.reportOf(p.id); return r ? r.pot : Game.knowOf(p) >= 70 ? UI.toStars(ptl(p)) : Math.max(guess(p, ptl(p), 13), guess(p, rt(p), 7)); };
@@ -152,30 +153,33 @@ UI.screen('transfers', function () {
     list = list.slice(0, fp ? 40 : 30);
     const chips = (k, arr) => arr.map(([v, n]) => `<button class="chip ${RF[k] === v ? 'on' : ''}" data-act="recF" data-k="${k}" data-v="${v}">${n}</button>`).join('');
     const sj = (S.searches || []).filter(x => !x.done);
-    h += `<div class="rc-head"><div><h2 style="margin:0">Kulübün için öneriler</h2><div class="mu sm">İlk 11 ortalaman ${R.avg} güç. Bütçe ${money(R.budget)}, maaşta haftalık ${money(R.room)} boşluk var. Öneriler bu sınırlara ve kadrondaki ihtiyaca göre seçilir.</div></div><button class="btn sm pri" data-act="scAssign">${ic('eye')} Gözlemciye arama yaptır</button></div>
-      <div class="rc-needs">${Object.entries(R.needs).map(([g, n]) => { const [t, c] = st(n); return `<button class="rc-need ${c}${fp === g ? ' on' : ''}" data-act="recPos" data-v="${fp === g ? '' : g}"><span class="rn-g">${UI.POS_TR[g] || g}</span><span class="rn-n">${GN[g]}</span><span class="rn-s">${t} · ${n.n}</span></button>`; }).join('')}</div>
-      <div class="rc-filt"><span class="mu xs">Yaş</span>${chips('age', [['all', 'Hepsi'], ['u21', '21 ve altı'], ['u25', '25 ve altı'], ['exp', 'Tecrübeli']])}<span class="mu xs">Bütçe</span>${chips('price', [['all', 'Hepsi'], ['cheap', 'Ucuz'], ['free', 'Bonservissiz'], ['exp', 'Sözleşmesi biten']])}<span class="mu xs">Sırala</span>${chips('sort', [['fit', 'Uygunluk'], ['ab', 'Yetenek'], ['pot', 'Potansiyel'], ['price', 'Fiyat'], ['wage', 'Maaş'], ['int', 'İlgi'], ['age', 'Yaş']])}</div>
+    const dd = (k, lab, arr) => `<label class="dd"><span>${lab}</span><select class="inp sm" data-chg="recF" data-k="${k}" aria-label="${lab}">${arr.map(([v, n]) => `<option value="${v}" ${RF[k] === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+    const nTicks = n => `<span class="dp-t">${Array.from({ length: Math.min(8, n.n) }, () => '<i></i>').join('')}</span>`;
+    h += `<div class="rc-head"><div class="grow"><h2>Kulübün için öneriler</h2><div class="mu sm">İlk 11 ortalaman ${R.avg} güç. Bütçe ${money(R.budget)}, maaşta haftalık ${money(R.room)} boşluk. Öneriler bu sınırlara ve kadrondaki ihtiyaca göre seçilir.</div></div><button class="btn sm" data-act="scAssign">${ic('eye')} Gözlemciye arama yaptır</button></div>
+      <div class="depth"><span class="lab">Kadro derinliği</span>${Object.entries(R.needs).map(([g, n]) => { const [t, c] = st(n); return `<button class="dp ${c}${fp === g ? ' on' : ''}" data-act="recPos" data-v="${fp === g ? '' : g}" title="${GN[g]} · ${t} · ${n.n} oyuncu${fp === g ? ' (filtreyi kaldır)' : ' (bu mevkiye göre süz)'}"><b>${UI.POS_TR[g] || g}</b>${nTicks(n)}${c !== 'ok' ? `<span class="w">${t}</span>` : ''}</button>`; }).join('')}</div>
+      <div class="rc-filt">${dd('age', 'Yaş', [['all', 'Hepsi'], ['u21', '21 ve altı'], ['u25', '25 ve altı'], ['exp', 'Tecrübeli (26+)']])}${dd('price', 'Bütçe', [['all', 'Hepsi'], ['fit', 'Bütçeme uyan'], ['cheap', 'Ucuz (bütçenin %35’i)'], ['free', 'Bonservissiz'], ['exp', 'Sözleşmesi biten']])}${dd('sort', 'Sırala', [['fit', 'Uygunluk'], ['ab', 'Yetenek'], ['pot', 'Potansiyel'], ['price', 'Fiyat'], ['wage', 'Maaş'], ['int', 'İlgi'], ['age', 'Yaş']])}${fp ? `<button class="chip on" data-act="recPos" data-v="">${UI.POS_TR[fp] || fp} ✕</button>` : ''}</div>
       ${sj.length ? `<div class="rc-live">${sj.map(x => `<button class="rc-job" data-act="repSearch" data-id="${x.id}">${ic('eye')}<span><b>${esc(x.sn)}</b> · ${esc(Game.scoutTgtName(x.target))}<small>${esc(Game.scoutCrit(x.f))}</small></span><span class="pill blue">${x.pids.length} oyuncu</span></button>`).join('')}</div>` : ''}
       ${list.length ? `<div class="card flat rc-list"><div class="rc-hd"><span></span><span></span><span>Oyuncu</span><span>Neden</span>${hd('price', 'Bonservis')}${hd('wage', 'Maaş')}${hd('ab', 'Mevcut')}${hd('pot', 'Potansiyel')}${hd('int', 'İlgi')}</div>${list.map(r => { const p = r.p; return `<button class="rc-row" data-pid="${p.id}">${posB(p.pos)}${UI.faceO(p, 40)}<span class="rc-nm"><b class="ell">${esc(p.name)}</b><span class="mu xs ell">${Game.age(p)} yaş · ${p.club ? esc(Game.C(p.club).name) : 'Serbest'}</span></span>
-        <span class="rc-why">${r.why.slice(0, 3).map(w => `<i>${esc(w)}</i>`).join('')}</span>
+        <span class="rc-why">${esc(r.why.slice(0, 3).join(', '))}</span>
         <span class="rc-c"><span class="mu xs">Bonservis</span><b>${r.price ? money(r.price) : 'Yok'}</b></span><span class="rc-c"><span class="mu xs">Maaş</span><b>${money(r.wage)}<small>/hf</small></b></span>
         <span class="rc-c rc-st"><span class="mu xs">Mevcut</span>${curStar(p)}</span><span class="rc-c rc-st"><span class="mu xs">Potansiyel</span>${potStar(p)}</span>
         <span class="rc-c rc-int"><span class="mu xs">İlgi</span><span class="rc-bar"><i style="width:${Math.round(r.intr * 100)}%"></i></span></span></button>`; }).join('')}</div>`
       : `<div class="empty">Bu filtrelerle öneri bulunamadı. Filtreleri gevşetebilir ya da gözlemcine arama yaptırabilirsin.</div>`}`;
   } else if (cur === 'search') {
     const f = UI.st.tf = UI.st.tf || { q: '', pos: '', ageMax: '', valMax: '', lg: '', sort: 'ca', expiring: false, reach: true };
-    const res = Game.searchPlayers({ q: f.q, pos: f.pos, ageMax: +f.ageMax || 0, valMax: (+f.valMax || 0) * 1e6, lg: f.lg, sort: f.sort, expiring: f.expiring, reach: f.reach !== false && !f.q, limit: 60 });
+    const res = Game.searchPlayers({ q: f.q, pos: f.pos, ageMax: +f.ageMax || 0, valMax: f.valMax === 'bud' ? Game.myClub().budget : (+f.valMax || 0) * 1e6, lg: f.lg, sort: f.sort, expiring: f.expiring, reach: f.reach !== false && !f.q, limit: 60 });
     h += `<div class="card" style="margin-bottom:12px"><input class="inp" id="tq" placeholder="Oyuncu adı" value="${esc(f.q)}" style="margin-bottom:8px">
       <div class="fgrid"><select class="inp" id="tpos"><option value="">Tüm mevkiler</option>${Object.keys(UI.POS_LONG).map(k => `<option value="${k}" ${f.pos === k ? 'selected' : ''}>${UI.POS_LONG[k]}</option>`).join('')}</select>
       <select class="inp" id="tlg"><option value="">Tüm ligler</option>${Object.values(Game.W.leagues).map(l => `<option value="${l.id}" ${f.lg === l.id ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>
-      <input class="inp" id="tage" type="number" inputmode="numeric" placeholder="Yaş üst sınırı" value="${f.ageMax}"><input class="inp" id="tval" type="number" inputmode="decimal" placeholder="Değer üst sınırı (M€)" value="${f.valMax}">
-      <select class="inp full" id="tsort">${[['ca', 'Güce göre'], ['pot', 'Potansiyele göre'], ['val', 'Değere göre'], ['age', 'Yaşa göre']].map(([k, n]) => `<option value="${k}" ${f.sort === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <input class="inp" id="tage" type="number" inputmode="numeric" placeholder="Yaş üst sınırı" value="${f.ageMax}">
+      <select class="inp" id="tsort">${[['ca', 'Güce göre'], ['pot', 'Potansiyele göre'], ['val', 'Değere göre'], ['age', 'Yaşa göre']].map(([k, n]) => `<option value="${k}" ${f.sort === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div class="chips vchips"><span class="lab">Piyasa değeri</span>${[['bud', 'Bütçeme uyan'], ['0.25', '≤ €250 bin'], ['1', '≤ €1M'], ['5', '≤ €5M'], ['20', '≤ €20M'], ['', 'Hepsi']].map(([v, n]) => `<button class="${String(f.valMax || '') === v ? 'on' : ''}" data-act="tval" data-v="${v}">${n}</button>`).join('')}</div>
       <div class="row" style="margin-top:10px"><span class="grow sm">Sadece sözleşmesi bitenler (ön sözleşme)</span><button class="tog ${f.expiring ? 'on' : ''}" id="texp"></button></div>
       <div class="row" style="margin-top:8px"><span class="grow sm">Sadece ulaşılabilir oyuncular<span class="mu xs" style="display:block">Bütçene uyan ve kulübüne gelmeyi düşünebilecekler. İsimle aramada kapalıdır.</span></span><button class="tog ${f.reach !== false ? 'on' : ''}" id="treach"></button></div></div>
       <div class="card flat list">${res.map(p => pRow(p)).join('') || '<div class="empty">Sonuç yok. Filtreleri genişletin.</div>'}</div>`;
-    UI.after = () => { const rd = () => { f.q = document.getElementById('tq').value; f.pos = document.getElementById('tpos').value; f.lg = document.getElementById('tlg').value; f.ageMax = document.getElementById('tage').value; f.valMax = document.getElementById('tval').value; f.sort = document.getElementById('tsort').value; UI.render(); };
+    UI.after = () => { const rd = () => { f.q = document.getElementById('tq').value; f.pos = document.getElementById('tpos').value; f.lg = document.getElementById('tlg').value; f.ageMax = document.getElementById('tage').value; f.sort = document.getElementById('tsort').value; UI.render(); };
       let tm; document.getElementById('tq').oninput = () => { clearTimeout(tm); tm = setTimeout(() => { rd(); const q = document.getElementById('tq'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 350); };
-      ['tpos', 'tlg', 'tage', 'tval', 'tsort'].forEach(id => document.getElementById(id).onchange = rd); document.getElementById('texp').onclick = () => { f.expiring = !f.expiring; UI.render(); }; document.getElementById('treach').onclick = () => { f.reach = f.reach === false; UI.render(); }; };
+      ['tpos', 'tlg', 'tage', 'tsort'].forEach(id => document.getElementById(id).onchange = rd); document.getElementById('texp').onclick = () => { f.expiring = !f.expiring; UI.render(); }; document.getElementById('treach').onclick = () => { f.reach = f.reach === false; UI.render(); }; };
   } else if (cur === 'short') {
     const l = (S.shortlist || []).map(id => Game.P(id)).filter(Boolean);
     h += `<div class="card flat list">${l.map(p => pRow(p)).join('') || '<div class="empty">Takip listen boş. Oyuncu profilinde göz ikonuna dokun.</div>'}</div>`;
@@ -217,6 +221,7 @@ UI.screen('transfers', function () {
   }
   return h;
 });
+UI.act('tval', d => { UI.st.tf.valMax = d.v; UI.render(); });
 UI.act('recPos', d => { UI.st.recPos = d.v || ''; UI.render(); });
 UI.act('recF', d => { UI.st.recF[d.k] = d.v; if (d.k === 'sort') UI.st.recF.dir = null; UI.render(); });
 UI.act('recSort', d => { const RF = UI.st.recF; if (RF.sort === d.v) { const cur = RF.dir || ({ price: 'asc', age: 'asc' }[d.v] || 'desc'); RF.dir = cur === 'asc' ? 'desc' : 'asc'; } else { RF.sort = d.v; RF.dir = 'desc'; } UI.render(); });
@@ -224,29 +229,35 @@ UI.act('repSearch', d => { UI.st.repS = d.id === 'all' ? 'all' : +d.id; UI.tab.t
 UI.act('repF', d => { UI.st[d.k] = d.v; UI.render(); });
 UI.act('goScout', () => { UI.tab.staffT = 'scout'; UI.go('staff'); });
 // teklif ekranı
+// bonservis adımları: küçük rakamlarda ince, büyüklerde kaba; çipte görünen değer gönderilen değerdir
+const feeStep = v => v < 1e6 ? 25e3 : v < 5e6 ? 1e5 : v < 20e6 ? 25e4 : v < 50e6 ? 5e5 : 1e6;
+const feeRound = v => { const st = feeStep(v); return Math.max(0, Math.round(v / st) * st); };
+UI.feeStep = feeStep; UI.feeRound = feeRound;
 UI.bidSheet = function (d) {
   const S = Game.S, p = Game.P(+d.id); UI.closeSheet();
   const pre = Game.canPreContract(p); const free = !p.club; const ask = p.club ? Game.askingPrice(p) : 0; const mv = Game.marketValue(p);
-  const st = { type: free ? 'free' : d.loan ? 'loan' : pre && !Game.inWindow() ? 'pre' : 'perm', fee: Math.round(ask / 1e5) / 10, inst: 0, sellOn: 0, wagePct: 50 };
+  const st = { type: free ? 'free' : d.loan ? 'loan' : pre && !Game.inWindow() ? 'pre' : 'perm', fee: feeRound(ask), inst: 0, sellOn: 0, wagePct: 50 };
   const draw = () => {
-    const me = Game.myClub(); const fee = st.fee * 1e6; const up = fee / (st.inst + 1);
+    const me = Game.myClub(); const fee = st.fee; const up = fee / (st.inst + 1); const over = up > me.budget;
+    const chipsV = [0.85, 1, 1.15].map(k => feeRound(ask * k)); if (me.budget > 0 && me.budget * (st.inst + 1) < ask * 1.6) chipsV.push(Math.floor(me.budget * (st.inst + 1) / feeStep(me.budget)) * feeStep(me.budget));
     const pn = UI.sheet(`<div class="row" style="margin-bottom:12px">${face(p, 48)}<div class="grow"><h2>${esc(p.name)}</h2><div class="mu sm">${p.club ? esc(Game.C(p.club).name) : 'Serbest oyuncu'} · Değer ${money(mv)} · Sözleşme ${p.contract || '–'}</div></div></div>
       ${free ? '' : `<div class="seg" style="margin-bottom:14px">${[['perm', 'Bonservisli'], ['loan', 'Kiralık'], ...(pre ? [['pre', 'Ön sözleşme']] : [])].map(([k, n]) => `<button class="${st.type === k ? 'on' : ''}" data-t="${k}">${n}</button>`).join('')}</div>`}
-      ${st.type === 'perm' ? `<div class="field"><label>Bonservis (milyon €)</label><div class="row"><input class="inp" id="bfee" type="number" step="0.1" min="0" value="${st.fee}"></div><div class="chips" style="margin-top:6px">${[0.7, 0.85, 1, 1.15, 1.3].map(k => `<button class="chip" data-q="${(ask * k / 1e6).toFixed(1)}">${money(ask * k)}</button>`).join('')}</div></div>
+      ${st.type === 'perm' ? `<div class="field"><label>Bonservis teklifi <span class="mu">· kulübün beklentisi yaklaşık ${money(ask)}</span></label>
+          <div class="stepper ${over ? 'over' : ''}"><button class="btn" data-fs="-1" aria-label="Azalt">−</button><b class="num">${money(fee)}</b><button class="btn" data-fs="1" aria-label="Artır">+</button><span class="mu xs">adım ${money(feeStep(fee))}</span></div>
+          <div class="chips" style="margin-top:8px">${[...new Set(chipsV)].map((v, i) => `<button class="${v === fee ? 'on' : ''}" data-q="${v}">${i === 3 ? 'Bütçemin tamamı · ' : ''}${money(v)}</button>`).join('')}</div></div>
         <div class="field"><label>Ödeme</label><div class="seg">${[[0, 'Peşin'], [1, '2 taksit'], [2, '3 taksit'], [3, '4 taksit']].map(([k, n]) => `<button class="${st.inst === k ? 'on' : ''}" data-i="${k}">${n}</button>`).join('')}</div><div class="mu xs" style="margin-top:4px">Taksitler her yıl 1 Temmuz'da ödenir. Kulüpler peşini tercih eder.</div></div>
-        <div class="field"><label>Sonraki satıştan pay</label><div class="seg">${[0, 10, 20, 30].map(k => `<button class="${st.sellOn === k ? 'on' : ''}" data-s="${k}">%${k}</button>`).join('')}</div></div>
-        <div class="card" style="background:var(--s2)"><div class="row"><span class="grow sm">Şimdi ödenecek</span><b class="num">${money(up)}</b></div><div class="row"><span class="grow sm">Transfer bütçesi</span><b class="num" style="color:${up > me.budget ? 'var(--loss)' : 'inherit'}">${money(me.budget)}</b></div></div>`
-      : st.type === 'loan' ? `<div class="field"><label>Maaşın ne kadarını ödersiniz?</label><div class="seg">${[25, 50, 75, 100].map(k => `<button class="${st.wagePct === k ? 'on' : ''}" data-w="${k}">%${k}</button>`).join('')}</div><div class="mu xs" style="margin-top:4px">Oyuncunun maaşı ${money(p.wage)}/hafta. Kulüpler ilk 11 oyuncularını kiralık vermez.</div></div>`
+        <div class="field"><label>Sonraki satıştan pay</label><div class="seg">${[0, 10, 20, 30].map(k => `<button class="${st.sellOn === k ? 'on' : ''}" data-s="${k}">%${k}</button>`).join('')}</div><div class="mu xs" style="margin-top:4px">Pay verirsen kulüp daha düşük bonservise razı olabilir.</div></div>
+        <div class="sumbox"><div class="row"><span class="grow sm">Şimdi ödenecek</span><b class="num" style="color:${over ? 'var(--neg)' : 'inherit'}">${money(up)}</b></div><div class="row"><span class="grow sm">Transfer bütçesi</span><b class="num">${money(me.budget)}</b></div>${over ? `<div class="sm" style="color:var(--neg);margin-top:6px">Bütçeyi ${money(up - me.budget)} aşıyor. Taksit seç ya da teklifi düşür.</div>` : ''}</div>`
+      : st.type === 'loan' ? `<div class="field"><label>Maaşın ne kadarını ödersiniz?</label><div class="seg">${[25, 50, 75, 100].map(k => `<button class="${st.wagePct === k ? 'on' : ''}" data-w="${k}">%${k}</button>`).join('')}</div><div class="mu xs" style="margin-top:4px">Oyuncunun maaşı ${money(p.wage)}/hafta; sen haftada ${money(p.wage * st.wagePct / 100)} ödersin. Kulüpler ilk 11 oyuncularını kiralık vermez.</div></div>`
       : `<p class="tx2">${free ? 'Bonservis yok. Doğrudan oyuncuyla kişisel şartları görüşürsün.' : 'Sözleşmesi bitiyor. Kulübüne bonservis ödemeden, 1 Temmuz\'da katılması için ön sözleşme imzalatabilirsin.'}</p>`}
-      <button class="btn pri wide" id="bgo" style="margin-top:8px">${st.type === 'perm' || st.type === 'loan' ? 'Teklifi gönder' : 'Görüşmeye başla'}</button>`);
+      <button class="btn pri wide" id="bgo" style="margin-top:8px;height:44px">${st.type === 'perm' || st.type === 'loan' ? 'Teklifi gönder' : 'Görüşmeye başla'}</button>`);
     pn.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { st.type = b.dataset.t; draw(); });
-    pn.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { rd(); st.inst = +b.dataset.i; draw(); });
-    pn.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { rd(); st.sellOn = +b.dataset.s; draw(); });
+    pn.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { st.inst = +b.dataset.i; draw(); });
+    pn.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { st.sellOn = +b.dataset.s; draw(); });
     pn.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { st.wagePct = +b.dataset.w; draw(); });
     pn.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { st.fee = +b.dataset.q; draw(); });
-    const rd = () => { const f = pn.querySelector('#bfee'); if (f) st.fee = parseFloat(f.value) || 0; };
-    const fi = pn.querySelector('#bfee'); if (fi) fi.onchange = () => { rd(); draw(); };
-    pn.querySelector('#bgo').onclick = () => { rd(); const r = Game.makeBid(p.id, { type: st.type, fee: st.fee * 1e6, inst: st.inst, sellOn: st.sellOn, wagePct: st.wagePct }); UI.toast(r.msg, 4500); if (r.ok) { UI.closeSheet(); if (r.contract) setTimeout(() => UI.negotiate(r.offer), 300); UI.render(); } };
+    pn.querySelectorAll('[data-fs]').forEach(b => b.onclick = () => { const dir = +b.dataset.fs; st.fee = feeRound(Math.max(0, st.fee + dir * feeStep(dir < 0 ? Math.max(0, st.fee - 1) : st.fee))); draw(); });
+    pn.querySelector('#bgo').onclick = () => { const r = Game.makeBid(p.id, { type: st.type, fee: st.fee, inst: st.inst, sellOn: st.sellOn, wagePct: st.wagePct }); UI.toast(r.msg, 4500); if (r.ok) { UI.closeSheet(); if (r.contract) setTimeout(() => UI.negotiate(r.offer), 300); UI.render(); } };
   };
   draw();
 };

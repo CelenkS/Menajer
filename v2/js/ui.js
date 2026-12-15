@@ -243,6 +243,7 @@ function bind(root) {
   root.querySelectorAll('[data-pid]').forEach(b => b.onclick = e => { e.stopPropagation(); closeSheet(); UI.go('player', { id: +b.dataset.pid }); });
   root.querySelectorAll('[data-cid]').forEach(b => b.onclick = e => { e.stopPropagation(); closeSheet(); UI.go('clubView', { id: +b.dataset.cid }); });
   root.querySelectorAll('[data-act]').forEach(b => b.onclick = e => { e.stopPropagation(); const f = ACTS[b.dataset.act]; if (f) f(b.dataset, b, e); });
+  root.querySelectorAll('select[data-chg]').forEach(b => b.onchange = () => { const f = ACTS[b.dataset.chg]; if (f) f(Object.assign({}, b.dataset, { v: b.value }), b); });
   root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { UI.tab[b.dataset.tabk || UI.view] = b.dataset.tab; UI.render(); });
 }
 UI.bind = bind;
