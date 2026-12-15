@@ -207,7 +207,9 @@ function defendShape(m, T, c) {
     if (m.ball.flight && m.ball.flight.res && m.ball.flight.res.inter === p) continue;
     if (p.isGK) { gkPos(m, p, c, line); continue; }
     const sd = p.sd, rp = p.rp;
-    let ax = line + Math.max(0, sd.d) * (front - line);
+    // out of possession the midfield band drops in front of the back line (two compact banks; no hole between the lines)
+    const dD = sd.d >= 0.4 && sd.d < 0.65 ? 0.33 + (sd.d - 0.4) * 0.6 : sd.d;
+    let ax = line + Math.max(0, dD) * (front - line);
     let ay = CY + sd.l * halfW + shift;
     let urg = 0.55;
     if (pressers.has(p) && carrier && p !== primary && lanes.length > laneI) {

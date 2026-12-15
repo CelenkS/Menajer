@@ -184,13 +184,6 @@ export function drawLeaguePhases(W, rng) {
 // ------------------------------------------------------------------------------------------------
 // League-phase draw
 // ------------------------------------------------------------------------------------------------
-function derangedCycle(arr, rng) {
-  // permutation with all cycles of length ≥ 3: a single random cycle
-  const s = rng.shuffle(arr.slice()); const m = new Map();
-  for (let i = 0; i < s.length; i++) m.set(s[i], s[(i + 1) % s.length]);
-  return m;
-}
-
 /** Build the opponent graph: edges [home, away]. Returns null on failure. */
 function buildDraw(W, pots, perPot, rng, level = 0) {
   const country = id => W.clubs[id].country;
@@ -210,28 +203,69 @@ function buildDraw(W, pots, perPot, rng, level = 0) {
   const tasks = [];
   for (let i = 0; i < P; i++) for (let j = i; j < P; j++) tasks.push([i, j]);
   rng.shuffle(tasks);
+  // randomised backtracking with a node budget per search (no blind redraws: crowded pots still resolve)
+  let budget = 0;
+  const spend = () => ++budget <= 4000;
+  const bip = (A, B, flip) => { // perfect matching A↔B, edges A→B (or B→A when flip)
+    const used = new Set();
+    const rec = k => {
+      if (k === A.length) return true;
+      if (!spend()) return false;
+      for (const b of rng.shuffle(B.slice())) {
+        if (used.has(b) || !ok(A[k], b)) continue;
+        const m = edges.length; add(edges, flip ? b : A[k], flip ? A[k] : b); used.add(b);
+        if (rec(k + 1)) return true;
+        undo(edges, m); used.delete(b);
+      }
+      return false;
+    };
+    return rec(0);
+  };
+  const within = S => { // perfect matching inside one pot
+    const free = new Set(S);
+    const rec = () => {
+      if (!free.size) return true;
+      if (!spend()) return false;
+      const a = free.values().next().value; free.delete(a);
+      for (const b of rng.shuffle([...free])) {
+        if (!ok(a, b)) continue;
+        const m = edges.length; add(edges, a, b); free.delete(b);
+        if (rec()) return true;
+        undo(edges, m); free.add(b);
+      }
+      free.add(a); return false;
+    };
+    return rec();
+  };
+  const cycle = S => { // Hamiltonian cycle inside one pot: two opponents each, one home, one away
+    const s = rng.shuffle(S.slice()), path = [s[0]], inPath = new Set(path);
+    const rec = () => {
+      if (!spend()) return false;
+      const last = path[path.length - 1];
+      if (path.length === s.length) {
+        if (!ok(last, s[0])) return false;
+        add(edges, last, s[0]); return true;
+      }
+      for (const b of rng.shuffle(s.filter(x => !inPath.has(x)))) {
+        if (!ok(last, b)) continue;
+        const m = edges.length; add(edges, last, b); path.push(b); inPath.add(b);
+        if (rec()) return true;
+        undo(edges, m); path.pop(); inPath.delete(b);
+      }
+      return false;
+    };
+    return s.length >= 3 && rec();
+  };
   for (const [i, j] of tasks) {
     let done = false;
-    for (let tries = 0; tries < 300 && !done; tries++) {
-      const mark = edges.length;
-      let good = true;
-      if (i === j) {
-        if (perPot === 2) {
-          const m = derangedCycle(pots[i], rng);
-          for (const [a, b] of m) { if (!ok(a, b)) { good = false; break; } add(edges, a, b); }
-        } else {
-          const s = rng.shuffle(pots[i].slice());
-          for (let k = 0; k < s.length; k += 2) { if (!ok(s[k], s[k + 1])) { good = false; break; } add(edges, s[k], s[k + 1]); }
-        }
-      } else {
-        const A = pots[i], B = rng.shuffle(pots[j].slice());
-        for (let k = 0; k < A.length && good; k++) { if (!ok(A[k], B[k])) good = false; else add(edges, A[k], B[k]); }
-        if (good && perPot === 2) {
-          const C = rng.shuffle(pots[i].slice());
-          for (let k = 0; k < B.length && good; k++) { if (!ok(B[k], C[k])) good = false; else add(edges, B[k], C[k]); }
-        }
+    for (let tries = 0; tries < 6 && !done; tries++) {
+      const mark = edges.length; budget = 0;
+      if (i === j) done = perPot === 2 ? cycle(pots[i]) : within(pots[i]);
+      else {
+        done = bip(pots[i], pots[j], false);
+        if (done && perPot === 2) { budget = 0; done = bip(pots[i], pots[j], true); }
       }
-      if (good) done = true; else undo(edges, mark);
+      if (!done) undo(edges, mark);
     }
     if (!done) return null;
   }
@@ -312,21 +346,21 @@ export function colourEdges(edges, K, rng) {
  * @returns {{edges: Array<[number, number]>, colours: number[]}}
  */
 export function fallbackDraw(W, teams, K, rng, potOf = () => 0) {
-  const country = id => W.clubs[id]?.country;
+  const BYE = -1, country = id => id === BYE ? '~bye' : W.clubs[id]?.country;
   let best = null;
   for (let t = 0; t < 40; t++) {
-    const ids = rng.shuffle(teams.slice()); if (ids.length % 2) ids.push(null);
+    const ids = rng.shuffle(teams.slice()); if (ids.length % 2) ids.push(BYE);
     const n = ids.length, rounds = [];
     for (let r = 0; r < n - 1; r++) {
       const pairs = [];
       for (let i = 0; i < n / 2; i++) {
         const a = i === 0 ? ids[0] : ids[1 + (r + i - 1) % (n - 1)], b = ids[1 + (r + n - 2 - i) % (n - 1)];
-        if (a != null && b != null) pairs.push([a, b]);
+        pairs.push([a ?? BYE, b ?? BYE]);
       }
       rounds.push(pairs);
     }
     // greedy round choice: lowest penalty given the rounds already taken
-    const cnt = new Map(teams.map(id => [id, {}])), pots = new Map(teams.map(id => [id, {}]));
+    const cnt = new Map(teams.concat(BYE).map(id => [id, {}])), pots = new Map(teams.concat(BYE).map(id => [id, {}]));
     const pen = pairs => pairs.reduce((s, [a, b]) => s + (country(a) === country(b) ? 100 : 0)
       + ((cnt.get(a)[country(b)] || 0) >= 2 ? 5 : 0) + ((cnt.get(b)[country(a)] || 0) >= 2 ? 5 : 0)
       + (pots.get(a)[potOf(b)] || 0) + (pots.get(b)[potOf(a)] || 0), 0);
@@ -345,7 +379,8 @@ export function fallbackDraw(W, teams, K, rng, potOf = () => 0) {
   }
   const colourOf = new Map(), und = [];
   best.chosen.forEach((pairs, r) => pairs.forEach(([a, b]) => { colourOf.set(a < b ? a + ':' + b : b + ':' + a, r); und.push([a, b]); }));
-  const edges = eulerOrient(und);
+  // the bye vertex keeps every degree even, so Euler orientation balances home and away exactly
+  const edges = eulerOrient(und).filter(([a, b]) => a !== BYE && b !== BYE);
   return { edges, colours: edges.map(([a, b]) => colourOf.get(a < b ? a + ':' + b : b + ':' + a)) };
 }
 
