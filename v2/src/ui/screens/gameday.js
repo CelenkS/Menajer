@@ -1,8 +1,9 @@
 // Maç günü: pre-match (one pane: both XIs, problems that block kick-off, assistant suggestion that never
 // auto-applies), dressing-room team talks (pre / half-time / full-time), match replay fallback when T3's live
 // screen is not registered, post-match data hub, week summary and press conference.
+import { vizOf, shotMap, heatMap, passNet } from '../ds/pitchviz.js';
 import { h, s, icon, btn, panel, pageHead, face, ovr, posChip, tag, empty, crest, formRow, duel, seg } from '../ds/ui.js';
-import { pitchSvg, xgTimeline, shotMap } from '../ds/charts.js';
+import { pitchSvg, xgTimeline } from '../ds/charts.js';
 import { fmt, styleOf, clubShort } from '../ds/football.js';
 import { sheet, toast } from '../ds/overlay.js';
 import { sel, act } from '../port.js';
@@ -299,6 +300,27 @@ function reasons(f) {
   return out.slice(0, 3);
 }
 
+/** Shot map, heat map and pass network, when the match carries positional data (events.viz). */
+const rv = { tab: 'shots', side: null };
+function mapsPanel(f, home, away, mine, us) {
+  const v = vizOf(f); if (!v) return null;
+  const clubs = [home, away]; const cols = mine ? (us === 0 ? ['var(--club-ui)', 'var(--opp)'] : ['var(--opp)', 'var(--club-ui)']) : ['var(--c1)', 'var(--opp)'];
+  const tabs = [v.shots.length && ['shots', 'Şutlar'], v.heat.length === 2 && ['heat', 'Isı haritası'], v.avg.length === 2 && v.links.length === 2 && ['pass', 'Pas ağı']].filter(Boolean);
+  if (!tabs.length) return null;
+  if (!tabs.some(([k]) => k === rv.tab)) rv.tab = tabs[0][0];
+  const nameOf = (id) => sel.player(id)?.name || '';
+  const body = h('div', { class: 'rs-map' });
+  const draw = () => {
+    const sd = rv.side ?? us;
+    const sideSeg = rv.tab === 'shots' ? null : seg([0, 1].map((x) => ({ v: x, l: clubShort(clubs[x]) })), sd, (x) => { rv.side = x; draw(); }, { label: 'Takım' });
+    const fig = rv.tab === 'shots' ? shotMap(v.shots, { right: us, colors: cols, names: clubs.map((c) => clubShort(c)), nameOf })
+      : rv.tab === 'heat' ? heatMap(v.heat[sd], { color: cols[sd], name: clubShort(clubs[sd]) })
+        : passNet(v.avg[sd], v.links[sd], { color: cols[sd], name: clubShort(clubs[sd]), nameOf, labelOf: (id) => lastName(nameOf(id)) });
+    body.replaceChildren(h('div', { class: 'rs-map__bar' }, seg(tabs.map(([k, l]) => ({ v: k, l })), rv.tab, (k) => { rv.tab = k; draw(); }, { label: 'Harita' }), sideSeg), fig);
+  };
+  draw();
+  return panel('Saha haritaları', { sub: 'Konum verisi maç motorundan', cls: 'rs-maps' }, body);
+}
 function result(params) {
   const f = sel.fixture(+params.id);
   if (!f) return empty('calendar', 'Maç bulunamadı', '', btn('Merkeze dön', { kind: 'sec', href: '#/merkez' }));
@@ -325,6 +347,7 @@ function result(params) {
       h('div', { class: 'rs-main' },
         mine ? panel(d > 0 ? 'Neden kazandık?' : d < 0 ? 'Neden kaybettik?' : 'Maçın hikâyesi', {}, h('ul', { class: 'rs-why' }, reasons(f).map(([tone, ti, tx]) => h('li', { class: `is-${tone}` }, h('b', null, ti), h('p', null, tx))))) : null,
         panel('Gol beklentisi akışı', { sub: `${clubShort(home)} ${fmt.dec(s.xg[0])}, ${clubShort(away)} ${fmt.dec(s.xg[1])}` }, xgTimeline(shots, [clubShort(home), clubShort(away)], { colors: mine ? (usSide(f) === 0 ? ['var(--club-ui)', 'var(--opp)'] : ['var(--opp)', 'var(--club-ui)']) : undefined })),
+        mapsPanel(f, home, away, mine, us),
         panel('İstatistikler', {}, h('div', { class: 'rs-duels' },
           duel('Topa sahip olma', s.poss[0], s.poss[1], { fmt: (v) => `%${v}` }), duel('Şut', s.shots[0], s.shots[1]), duel('İsabetli şut', s.onT[0], s.onT[1]), duel('Gol beklentisi', s.xg[0], s.xg[1], { fmt: fmt.dec }),
           duel('Net pozisyon', s.bigCh[0], s.bigCh[1]), duel('Korner', s.corners[0], s.corners[1]), duel('Pas', s.passes[0], s.passes[1]), duel('Pas isabeti', s.passPct[0], s.passPct[1], { fmt: (v) => `%${v}` }), duel('Faul', s.fouls[0], s.fouls[1]))),

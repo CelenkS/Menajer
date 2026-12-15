@@ -42,6 +42,16 @@ function attrColumn(g, p, key) {
     h('ul', null, g.a.slice().sort((a, b) => ATTR[a].localeCompare(ATTR[b], 'tr')).map((k) => h('li', { class: key.includes(k) ? 'is-key' : '' }, h('span', null, ATTR[k]), attr(p.at[k], { key: key.includes(k) })))));
 }
 
+/** Best role per playable position as 1–5 stars (role rating 6..18 → 0..100%). */
+function posStars(p) {
+  if (fogHidden(p)) return null;
+  const roles = Object.values(sel.roles()); const out = {};
+  for (const pos of p.pos) { const g = POS_G[pos]; if (!g) continue; let best = null;
+    for (const r of roles.filter((x) => x.g.includes(g))) { const v = sel.roleRating(p.id, g, r.id); if (best == null || v > best.v) best = { v, r }; }
+    if (best) out[pos] = { n: Math.max(1, Math.min(5, Math.round(Math.max(0, Math.min(1, (best.v - 6) / 12)) * 5))), role: best.r.name }; }
+  return out;
+}
+const fogHidden = (p) => !p.own && (p.kn ?? 100) < 25;
 /** Role suitability list for the player's natural groups. */
 function roleFit(p) {
   const groups = [...new Set(p.pos.map((x) => POS_G[x]).filter(Boolean))];
@@ -91,7 +101,7 @@ function profile(params, ctx) {
         h('div', { class: 'k-legend pl-leg' }, [[4, '16–20'], [3, '11–15'], [2, '6–10'], [1, '1–5']].map(([b, l]) => h('span', null, h('i', { class: `k-at--b${b}` }), l)), h('span', null, h('i', { class: 'k-at--r' }), 'Tahmini'))),
       h('div', { class: 'pl-side' },
         p.own ? null : scoutPanel(p),
-        panel('Mevki', { sub: 'Doğal ve oynayabildiği' }, positionMap(p.pos)),
+        panel('Mevki', { sub: 'Doğal ve oynayabildiği; yıldızlar o mevkideki en iyi rol uyumu' }, positionMap(p.pos, { stars: posStars(p) })),
         panel('Rol uyumu', {}, h('ul', { class: 'pl-roles' }, roleFit(p).map(({ r, v }) => { const pct = Math.round(Math.max(0, Math.min(100, (v - 6) / 12 * 100))); return h('li', null, h('span', null, r.name), meter10(pct, { tone: 'acc', label: r.name }), h('b', { class: 'num' }, pct)); }))),
         panel('Kişilik', {}, fog && p.kn < 50 ? h('p', { class: 'mu t-s' }, 'Kişiliği öğrenmek için oyuncuyu bir süre izlemek gerekiyor.') : h('p', { class: 't-prose pl-pers' }, h('b', null, `${pers}. `), PERS_TXT[pers] || '')),
         p.own ? panel('Durum', {}, h('div', { class: 'pl-cond' }, h('span', null, 'Kondisyon'), meter10(p.cond, { tone: p.cond < 75 ? 'warn' : '' }), h('b', { class: 'num' }, `%${p.cond}`), h('span', null, 'Maç formu'), meter10(p.sharp), h('b', { class: 'num' }, `%${p.sharp}`), h('span', null, 'Moral'), meter10(p.morale, { tone: p.morale < 40 ? 'neg' : 'acc' }), h('b', null, moraleWord(p.morale))), devBar(p)) : null))

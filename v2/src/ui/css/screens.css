@@ -848,3 +848,13 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
 .cl-mk-n>span{display:grid;min-width:0} .cl-mk-n small.k-onphone{font-size:var(--fs-s)}
 @media (max-width:760px){ .cl-mk-n small.k-onphone{display:block} .cl-mk-q small{display:none} }
 .pl-kpi dd{white-space:nowrap}
+/* post-match pitch maps */
+.rs-map{display:grid;gap:var(--sp-3)} .rs-map__bar{display:flex;flex-wrap:wrap;gap:var(--sp-3);justify-content:space-between}
+.pv-fig{margin:0;display:grid;gap:var(--sp-2)} .pv{display:block;width:100%;height:auto;border-radius:var(--r-m)}
+.pv-turf{fill:var(--turf-a,#1E5B3A)} .pv-ln{fill:none;stroke:rgba(255,255,255,.55);stroke-width:.35} .pv-goal{fill:none;stroke:rgba(255,255,255,.8);stroke-width:.5}
+.pv-shot circle{fill:var(--c);stroke:rgba(0,0,0,.45);stroke-width:.25} .pv-shot.is-s circle{fill-opacity:.55} .pv-shot.is-o circle,.pv-shot.is-b circle{fill:none;stroke:var(--c);stroke-width:.5}
+.pv-shot .pv-ring{fill:none;stroke:#fff;stroke-width:.45} .pv-shot.is-b circle{stroke-dasharray:1 .7}
+.pv-heat{fill:var(--c)} .pv-arrow{fill:none;stroke:rgba(255,255,255,.7);stroke-width:.4}
+.pv-link{stroke:var(--c);stroke-linecap:round} .pv-node circle{fill:var(--c);stroke:#0B1416;stroke-width:.35} .pv-nm{font:600 2.3px var(--f-ui,sans-serif);fill:#fff;text-anchor:middle;paint-order:stroke;stroke:#0B1416;stroke-width:.5}
+.pv-leg{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);align-items:center;font-size:var(--fs-s)} .pv-leg__t{display:inline-flex;align-items:center;gap:6px} .pv-leg__t>i{width:10px;height:10px;border-radius:50%}
+.pv-leg__k{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px} .pv-k{width:10px;height:10px;border-radius:50%;display:inline-block;margin-left:6px} .pv-k.is-g{background:var(--tx);box-shadow:0 0 0 2px var(--s1),0 0 0 3px var(--tx)} .pv-k.is-s{background:var(--tx2);opacity:.6} .pv-k.is-o{border:1.5px solid var(--tx2)}

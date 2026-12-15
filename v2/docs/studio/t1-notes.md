@@ -23,6 +23,10 @@ Tests: `node --test tests/core.test.mjs tests/world-gen.test.mjs tests/season-ru
 - game: `game.js` (Game, newCareer, loadCareer, takeJob), `results.js` (fast model, engine conversion, applyResult), `tactics.js` (T2-format tactics for the human club, AI match tactics), `selectors.js`, `actions.js`, `ui-port.js`.
 
 
+## Round 3e (word-safe club short names)
+- gen-common `shortName()` replaces the hard 14-character cut, with the rules listed in requests/t5.md. loadCareer rebuilds old cut shorts.
+- Test in world-gen.test.mjs: unit cases, plus every club in real seed 7 and virtual seed 21 has only whole words, known abbreviations, initials or upper-case acronyms in `short`.
+
 ## Round 3d (starting finances)
 - Before: generator revenue ran 1.5–3.5× T4's model revenue. Top clubs could start with negative cash (7 of the top 60 in virtual seed 21, 10 in real seed 7), and structural debt sat in `finance.debt`, which T4 overwrites monthly with the overdraft.
 - Now: revenue = √(market estimate × wage bill / 0.6), close to T4's model. Clubs with rep ≥ 70 start with +3 % to +25 % cash; others −5 % to +30 %. Long-term debt is in `finance.loan {principal, rate, until}` (20–35 % of clubs, 10–60 % of revenue, big clubs ≤ 45 %); `finance.debt` = overdraft only. T4 asked to service the loan.

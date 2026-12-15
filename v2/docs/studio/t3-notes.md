@@ -2,7 +2,7 @@
 
 **Status: done through round 3. It works on the real T2 engine and in the real career (live route end to end).**
 - The match screen, pitch, crowd, highlights and replays, HUD, stadium sound and music all run.
-- 47 unit tests pass: `node --test tests/render/render.test.mjs`. Three browser checks also pass: `NODE_PATH=$(npm root -g) node tests/render/mount.check.cjs` (needs the local server).
+- 49 unit tests pass: `node --test tests/render/render.test.mjs`. Three browser checks also pass: `NODE_PATH=$(npm root -g) node tests/render/mount.check.cjs` (needs the local server). A touch-phone check passes too: `NODE_PATH=$(npm root -g) node tests/render/phone.check.cjs`.
   - The canvas is sized after a detached mount.
   - No pane or control prints a stray null, undefined or NaN.
   - Team-mates who share a surname get distinct names.
@@ -83,6 +83,16 @@
   - the shirt number if the full names are identical (the fixture squads have two "Barış Kurt").
 - Three unit tests cover it. A browser check (player list has no duplicate names) failed on the old code with `["Aslan","Aslan","Demir","Kurt","Bulut","Doğan"]`, then passed.
 - T1 is informed; no data is needed.
+
+**Phone polish (T5 round 4), checked by `tests/render/phone.check.cjs`** (touch phone 390×844; it failed on the old code with skip 36×40, dialog 195 px, and the score on 3 lines; now it passes):
+- The full-time card shows the crest and abbreviation on phones (full short name on desktop) and never wraps the score.
+- The confirm dialog is a full-width bottom sheet on phone portrait.
+- Possession and pass accuracy read "–" until the first pass.
+- Touch targets are at least 44×44 px with a coarse pointer.
+- Also fixed:
+  - the double stoppage display "90+7' +6" (unit test watched failing first);
+  - event cards no longer linger under the end card;
+  - card timers now follow the screen's frame clock, not `setTimeout`, so frame-exact capture and slow devices keep a card for the same match time.
 
 **Bug fixed with a regression check:** the Oyuncular pane printed "null" when no substitution was queued (`replaceChildren(null)`). The new browser check failed on the unfixed code (`nulls: ["players"]`), then passed.
 

@@ -20,7 +20,7 @@ const EFF_PHYS = EFF_KEYS.map((k) => PHYS.has(k));
 const PERIOD_START = [0, 0, 2700, 5400, 6300];
 const PERIOD_LEN = [0, 2700, 2700, 900, 900];
 /** Home advantage on non-physical attributes (scaled by crowd). */
-const HOME_ADV = 0.012;
+const HOME_ADV = 0.015;
 
 /** Condition points lost per unit of drain per second (≈25–40 over 90 min for an outfield player). */
 const FATIGUE_K = 2.1;
@@ -30,7 +30,7 @@ const FATIGUE_K = 2.1;
  * DENS: chance-quality base for bodies in front of the shooter (×0.92 each). XGS: open-play xG scale inside 16 m.
  * PB: shot-block base probability. KSHOT: shot propensity in decisions.
  */
-export const TUNE = { TCMP: 0.55, ACMP: 0.85, DENS: 0.55, XGS: 0.6, PB: 1.0, KSHOT: K_SHOT, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.022, COLL: 33 };
+export const TUNE = { TCMP: 0.55, ACMP: 0.85, DENS: 0.57, XGS: 0.6, PB: 1.0, KSHOT: K_SHOT, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.022, COLL: 33 };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -860,7 +860,7 @@ export class Match {
     const [, pd] = this.nearestOpp(p);
     if (ctx.kind !== 'fk' && ctx.kind !== 'pen') xg *= pressureMul(pd, header);
     if (ctx.volley) xg *= 0.75;
-    if (!header && d > 18) xg *= ctx.kind === 'fk' ? 1.5 : 1.9; // long-range finishing (calibrated: 10–15% of goals from outside the box)
+    if (!header && d > 18) xg *= ctx.kind === 'fk' ? 1.5 : 2.2; // long-range finishing (calibrated: 10–15% of goals from outside the box)
     if (ctx.weak) xg *= 0.82;
     // blockers in the shooting cone
     const gx = L, gy1 = CY - GOAL_HW, gy2 = CY + GOAL_HW;

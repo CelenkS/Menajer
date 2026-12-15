@@ -89,11 +89,13 @@ export function pitchSvg(o = {}) {
 
 /** Position map: natural (filled), accomplished (ring), others (dim dot). Pitch attacks upwards. */
 export function positionMap(posList, o = {}) {
-  const wrap = h('div', { class: 'k-posmap', role: 'img', 'aria-label': `Mevkiler: ${posList.map((p) => POS[p]?.[1]).join(', ')}` }, pitchSvg());
+  const wrap = h('div', { class: ['k-posmap', o.stars && 'has-stars'], role: 'img', 'aria-label': `Mevkiler: ${posList.map((p) => `${POS[p]?.[1]}${o.stars?.[p] ? ` ${o.stars[p].n} yıldız` : ''}`).join(', ')}` }, pitchSvg());
   for (const k in POS_XY) {
     const [x, y] = POS_XY[k];
-    const i = posList.indexOf(k);
-    wrap.appendChild(h('span', { class: ['k-posmap__d', i === 0 ? 'is-nat' : i > 0 ? 'is-ok' : ''], style: { left: `${x}%`, bottom: `${y}%` }, 'data-tip': `${POS[k][1]}${i === 0 ? ': doğal mevki' : i > 0 ? ': oynayabilir' : ''}` }, i >= 0 ? POS[k][0] : ''));
+    const i = posList.indexOf(k); const st = o.stars?.[k];
+    wrap.appendChild(h('span', { class: ['k-posmap__d', i === 0 ? 'is-nat' : i > 0 ? 'is-ok' : ''], style: { left: `${x}%`, bottom: `${y}%` },
+      'data-tip': `${POS[k][1]}${i === 0 ? ': doğal mevki' : i > 0 ? ': oynayabilir' : ''}${st ? `. En iyi rol: ${st.role}, ${st.n}/5` : ''}` },
+      i >= 0 ? POS[k][0] : '', st ? h('i', { class: 'k-posmap__st', 'aria-hidden': 'true' }, Array.from({ length: 5 }, (_, j) => h('b', { class: j < st.n ? 'is-on' : '' }))) : null));
   }
   return wrap;
 }

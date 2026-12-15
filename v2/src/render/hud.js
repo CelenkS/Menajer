@@ -123,7 +123,7 @@ export function createHud(host, o) {
   const v = o.venue || {}; const iBot = el('div', 'mh-intro__v', [v.stadium, v.city, v.attendance ? `${v.attendance.toLocaleString('tr-TR')} seyirci` : null].filter(Boolean).join(' · '));
   intro.append(iTop, iMid, iBot); root.appendChild(intro);
 
-  let l3Timer = 0, whTimer = 0; const last = { s: '', c: '', l: null, p: null };
+  let l3Left = 0, whLeft = 0; const last = { s: '', c: '', l: null, p: null };
   const pop = (e) => { e.classList.remove('mh-pop'); void e.offsetWidth; e.classList.add('mh-pop'); };
   const api = {
     root,
@@ -139,7 +139,7 @@ export function createHud(host, o) {
     event(e) {
       l3k.textContent = e.k; l3b.textContent = e.title; l3s.textContent = e.sub || ''; if (e.em) { const m = el('em', null, ' ' + e.em); l3s.append(m); }
       l3c.replaceChildren(); if (e.side != null) l3c.append(crestOf(T[e.side])); l3c.hidden = e.side == null;
-      l3.className = `mh-l3 mh-l3--on mh-l3--${e.tone || 'n'}`; clearTimeout(l3Timer); l3Timer = setTimeout(() => l3.classList.remove('mh-l3--on'), e.ms || 4200);
+      l3.className = `mh-l3 mh-l3--on mh-l3--${e.tone || 'n'}`; l3Left = (e.ms || 4200) / 1000;
     },
     /** kept for callers of the old flash: big word + sub line → event card */
     flash(kind, big, subTxt, ms = 3200) { api.event({ k: big, title: subTxt || '', tone: kind, ms }); },
@@ -151,9 +151,11 @@ export function createHud(host, o) {
       wh.replaceChildren(); if (w.title) { const b = el('b', 'mh-wh__h'); b.append(el('i', 'mh-wh__i', '!'), el('span', null, w.title)); wh.append(b); }
       wh.append(el('p', null, w.text));
       if (w.actions && w.actions.length) { const a = el('div', 'mh-wh__a'); for (const x of w.actions) { const b = el('button', 'mx-btn' + (x.pri ? ' mx-btn--sec' : ' mx-btn--ghost'), x.label); b.type = 'button'; b.addEventListener('click', () => { api.whisperOff(); x.onClick && x.onClick(); }); a.append(b); } wh.append(a); }
-      wh.classList.add('mh-wh--on'); clearTimeout(whTimer); whTimer = setTimeout(() => api.whisperOff(), w.ms || 12000);
+      wh.classList.add('mh-wh--on'); whLeft = (w.ms || 12000) / 1000;
     },
-    whisperOff() { wh.classList.remove('mh-wh--on'); clearTimeout(whTimer); },
+    whisperOff() { wh.classList.remove('mh-wh--on'); whLeft = 0; },
+    /** advance card timers by the screen's frame time (follows the match screen's clock, so frame-exact capture and pause keep cards on screen for the same match time) */
+    update(dt) { if (l3Left > 0 && (l3Left -= dt) <= 0) l3.classList.remove('mh-l3--on'); if (whLeft > 0 && (whLeft -= dt) <= 0) api.whisperOff(); },
     /** short status note (sub queued, etc.): a whisper without actions */
     tick(min, txt) { api.whisper({ text: (min != null ? `${min}' ` : '') + txt, ms: 4000 }); },
     /**
@@ -191,7 +193,7 @@ export function createHud(host, o) {
       const hd = el('div', 'mh-pens__h', 'SERİ PENALTILAR'); pens.appendChild(hd);
       [o.home, o.away].forEach((TT, s) => { const r = el('div', 'mh-pens__r'); r.append(el('b', null, abbrOf(TT))); const d = el('span', 'mh-pens__d'); for (const k of rows[s]) d.append(el('i', `mh-pd mh-pd--${k}`)); r.append(d, el('b', 'mh-pens__s', String(P.score[s]))); pens.appendChild(r); });
     },
-    destroy() { clearTimeout(l3Timer); clearTimeout(whTimer); root.remove(); },
+    destroy() { root.remove(); },
   };
   api.possession(null); api.setPiece('');
   return api;

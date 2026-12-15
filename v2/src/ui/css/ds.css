@@ -241,3 +241,5 @@
 .num,.k-kpi dd,.k-kpis dd,td.num,.k-ovr,.at,[class*=ovr],.mw2-bug{font-variant-numeric:tabular-nums lining-nums}
 .k-onphone{display:none}
 .acc-tx{color:var(--acc-tx)} .warn-tx{color:var(--warn)}
+.k-posmap__d{position:absolute} .k-posmap__st{position:absolute;top:calc(100% + 2px);left:50%;transform:translateX(-50%);display:flex;gap:1px;padding:1px 2px;border-radius:3px;background:rgba(9,15,16,.7)}
+.k-posmap__st b{width:4px;height:4px;border-radius:50%;background:rgba(255,255,255,.3)} .k-posmap__st b.is-on{background:var(--acc)}
