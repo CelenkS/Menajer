@@ -7,14 +7,14 @@ import { teamParams } from './tactics.js';
 
 /** Calibration constants (fitted against the full engine; see t2-notes.md). */
 export const FAST = {
-  base: 1.56,      // goals-equivalent rate per team at equal strength, neutral venue (fitted on 300 T1-world engine matches)
-  home: 0.21,      // log-rate home advantage per unit crowd (engine home/away ratio)
+  base: 1.50,      // goals-equivalent rate per team at equal strength, neutral venue (fitted on 300 T1-world engine matches)
+  home: 0.30,      // log-rate home advantage per unit crowd (engine home/away ratio)
   kAtt: 4.8,       // attack vs defence (normalized attribute units); regression slope 3.7 corrected for attenuation
   kMid: 2.9,       // midfield control (0.6 × kAtt)
   kGk: 2.4,        // keeper quality (0.5 × kAtt)
   tcmp: 0.55,      // team-gap compression
   xgPerShot: 0.105,
-  disp: 0.12,      // day-form noise (log sd)
+  disp: 0.06,      // day-form noise (log sd)
 };
 
 const G = { ST: 1, W: 1, AM: 1, WM: 0.6, CM: 0.4, WB: 0.3, FB: 0.2, DM: 0.15, CB: 0.05, GK: 0 };
