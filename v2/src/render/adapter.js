@@ -1,0 +1,188 @@
+/**
+ * Engine adapter: wraps T2's match engine (src/match/engine.js createMatch API) into the presentation contract
+ * the renderer, director, HUD and sound use (the same contract as tests/fixtures/mock-match.js).
+ *
+ * Presentation contract
+ *  state: { t (monotonic sim seconds), clock (match clock s), minute (int), minLabel ('45+2'), half (period), phase
+ *           ('pre'|'live'|'restart'|'ht'|'pens'|'ft'), brk ('ht'|'ftb'|'etb'|null), score, poss, dir [home,away] (+1 → x=105),
+ *           ball {x,y,z,owner:id|null}, players [{id,side,num,name,short,pos,gk,x,y,vx,vy,on,card,cond,inj,goals,rating}],
+ *           teams [{name,short,abbr,colors,stats,tactics,subsLeft,bench,shout}], restart, pens {score,kicks,n}|null, possPct, added }
+ *  events (normalised, all with t = monotonic seconds and min = int minute):
+ *    pass{by,to,kind,x0,y0,x1,y1,gk?,how?}  intercept  skill{k,by,vs,success,name}  dribble{by,vs,success}  tackle{by,vs,success,slide}
+ *    foul{by,vs,x,y}  card{pid,side,card:'y'|'r',second}  injury{pid,side}  penalty{side}
+ *    shot{by,side,xg,power,header,pen,fk,to:[y,z],outcome,dist}  post{side,by,bar}  save{by,vs,side,catch,kind,z,dive,xg}
+ *    block{by,vs}  miss{by,side,xg}  gk{k:'claim'|'punch',by,side}  header{by,clear}  goal{side,by,ast,how,score,chainStart,xg,og}
+ *    restart{kind,side,taker}  whistle{k:'start'|'ht'|'ft'|'foul'|'pens'}  half{k:'ht'|'ft'}  pens{k:'start'|'end',winner}
+ *    penkick{side,by,gk,scored,score,dive,z}  sub{side,out,in}  shout{side,k}  tactics{side}  offside{by,side}  added{add}  raw (original event)
+ * @module render/adapter
+ */
+import { computeRatings } from '../match/ratings.js';
+
+const DT = 0.1;
+const SKILL_MAP = { dragback: 'feint', croqueta: 'elastico' };
+const SKILL_TR = { stepover: 'Makas', roulette: 'Ruleta', elastico: 'Elastico', nutmeg: 'Bacak arası', heel: 'Topuk pası', rabona: 'Rabona', feint: 'Vücut çalımı', dragback: 'Geri çekme', croqueta: 'Kroket' };
+const PHASE = { pre: 'pre', play: 'live', dead: 'restart', ht: 'ht', ftb: 'ht', etb: 'ht', pens: 'pens', end: 'ft' };
+const hashI = (n) => { let h = (Number(n) * 2654435761) >>> 0; h ^= h >>> 13; return h; };
+
+/**
+ * Pure mapping of one raw engine event to zero or more presentation events.
+ * @param {any} e raw event @param {{t:number, ball:{x:number,y:number,z:number}, flight:any, lastShot:any, held:Set<any>, chainStart:number[], gkOf:(side:number)=>any, posOf:(id:any)=>any, minute:number}} c
+ * @returns {any[]}
+ */
+export function normalizeEvent(e, c) {
+  const base = { t: c.t, min: c.minute, raw: e };
+  const out = [];
+  const add = (o) => { out.push(Object.assign({}, base, o)); };
+  switch (e.type) {
+    case 'pass': {
+      const p = c.posOf(e.by); const gk = !!(p && p.gk);
+      const d = Math.hypot((e.tx || 0) - (e.x || 0), (e.ty || 0) - (e.y || 0));
+      let kind = e.kind === 'long' || e.kind === 'clear' ? 'long' : e.kind === 'cross' || e.kind === 'cutback' ? 'cross' : e.kind === 'through' ? 'through' : d > 30 ? 'long' : 'short';
+      let how;
+      if (gk) { how = c.held.has(e.by) ? (d < 22 ? 'roll' : d < 40 ? 'throw' : 'kick') : 'kick'; c.held.delete(e.by); }
+      if (e.kind === 'throw') { add({ type: 'throwin', by: e.by, to: e.to, side: e.side }); break; }
+      add({ type: 'pass', by: e.by, to: e.to, side: e.side, ok: e.ok, kind, x0: e.x, y0: e.y, x1: e.tx, y1: e.ty, gk: gk || undefined, how });
+      break;
+    }
+    case 'cross': if (!e.blocked && e.tx != null) add({ type: 'pass', by: e.by, to: e.to, side: e.side, kind: 'cross', x0: e.x, y0: e.y, x1: e.tx, y1: e.ty }); break;
+    case 'interception': add({ type: 'intercept', by: e.by, vs: e.from, side: e.side }); break;
+    case 'skill': { const k = SKILL_MAP[e.k] || e.k; add({ type: 'skill', k, kRaw: e.k, by: e.by, vs: e.vs, side: e.side, success: e.success !== false && e.ok !== false, name: e.name || SKILL_TR[e.k] || e.k }); break; }
+    case 'dribble': add({ type: 'dribble', by: e.by, vs: e.vs, side: e.side, success: !!e.ok }); break;
+    case 'tackle': add({ type: 'tackle', by: e.by, vs: e.vs, side: e.side, success: !!e.ok, slide: !e.held && hashI(e.id || c.t * 10) % 3 === 0 }); break;
+    case 'foul': add({ type: 'foul', by: e.by, vs: e.vs, side: e.side, x: e.x, y: e.y, pen: e.pen }); if (!e.adv) add({ type: 'whistle', k: 'foul' }); break;
+    case 'penalty': add({ type: 'penalty', side: e.side, by: e.by }); break;
+    case 'card': add({ type: 'card', pid: e.by, side: e.side, card: e.color === 'R' ? 'r' : 'y', second: !!e.second }); break;
+    case 'injury': add({ type: 'injury', pid: e.pid, side: e.side, off: e.severity === 'off' }); break;
+    case 'shot': {
+      const f = c.flight; const header = e.body === 'head';
+      const to = f && f.to ? [+f.to.y.toFixed(2), +((f.zEnd || 0) * 2).toFixed(2)] : [34, 0.8];
+      const oc = { saved: 'save', blocked: 'block', off: 'miss', post: 'post', bar: 'post', goal: 'goal' }[e.outcome] || e.outcome;
+      const power = f && f.speed ? Math.min(1, Math.max(0.2, (f.speed - 12) / 22)) : 0.6;
+      c.lastShot = { by: e.by, side: e.side, dist: e.dist, header, xg: e.xg, t: c.t, z: to[1] };
+      add({ type: 'shot', by: e.by, side: e.side, xg: e.xg, power, header, pen: e.kind === 'pen', fk: e.kind === 'fk', to, outcome: oc, dist: e.dist, big: e.big });
+      break;
+    }
+    case 'woodwork': add({ type: 'post', by: e.by, side: e.side, bar: e.k === 'bar' }); break;
+    case 'save': {
+      const g = c.posOf(e.by); const ls = c.lastShot || {}; const b = c.ball;
+      const dy = g ? b.y - g.y : 0; const close = (ls.dist || 99) < 9 && !ls.header;
+      const kind = close && (e.held || e.k === 'parry') ? 'smother' : e.k === 'catch' ? 'catch' : e.k === 'tip' ? 'tip' : 'parry';
+      if (e.held || kind === 'smother') c.held.add(e.by);
+      add({ type: 'save', by: e.by, vs: e.shooter, side: e.side, catch: !!e.held, kind, z: +Math.max(0, ls.z != null ? ls.z : b.z || 0).toFixed(2), dive: kind !== 'smother' && Math.abs(dy) > 1 ? (dy < 0 ? 'N' : 'S') : null, xg: e.xg, hard: (e.xg || 0) > 0.12 });
+      break;
+    }
+    case 'block': add({ type: 'block', by: e.by, vs: e.shooter, side: e.side }); break;
+    case 'miss': add({ type: 'miss', by: e.by, side: e.side, xg: c.lastShot && c.lastShot.by === e.by ? c.lastShot.xg : 0.05, k: e.k }); break;
+    case 'keeper': if (e.k === 'claim') c.held.add(e.by); add({ type: 'gk', k: e.k, by: e.by, side: e.side, x: c.ball.x, y: c.ball.y }); break;
+    case 'aerial': add({ type: 'header', by: e.by, vs: e.vs, side: e.side }); break;
+    case 'clearance': if (e.head) add({ type: 'header', by: e.by, side: e.side, clear: true }); else add({ type: 'pass', by: e.by, side: e.side, kind: 'long', x0: e.x, y0: e.y, x1: c.ball.x, y1: c.ball.y, clear: true }); break;
+    case 'goal': {
+      const how = e.og ? 'og' : e.pen ? 'pen' : e.kind === 'fk' ? 'fk' : e.body === 'head' ? 'header' : e.out ? 'long' : 'open';
+      add({ type: 'goal', side: e.side, by: e.by, ast: e.assist || null, how, og: !!e.og, score: e.score, chainStart: c.chainStart[e.og ? 1 - e.side : e.side], xg: e.xg, net: e.net });
+      break;
+    }
+    case 'kickoff': add({ type: 'restart', kind: 'kickoff', side: e.side, taker: null }); if (e.period === 1 && c.t < 1) add({ type: 'whistle', k: 'start' }); break;
+    case 'corner': add({ type: 'restart', kind: 'corner', side: e.side, taker: e.taker, at: [e.x, e.y] }); break;
+    case 'throwin': add({ type: 'restart', kind: 'throwin', side: e.side, taker: e.taker, at: [e.x, e.y] }); break;
+    case 'goalkick': add({ type: 'restart', kind: 'goalkick', side: e.side, taker: c.gkOf(e.side) ? c.gkOf(e.side).id : null }); break;
+    case 'freekick': add({ type: 'restart', kind: 'freekick', side: e.side, taker: e.taker, at: [e.x, e.y], direct: e.kind === 'direct' }); break;
+    case 'whistle': {
+      if (e.k === 'ht' || e.k === 'et1') { add({ type: 'whistle', k: 'ht' }); add({ type: 'half', k: e.k === 'ht' ? 'ht' : 'etb', score: e.score }); }
+      else if (e.k === 'ft' || e.k === 'et2') add({ type: 'whistle', k: 'ft', provisional: true });
+      else if (e.k === 'pens') add({ type: 'pens', k: 'start' });
+      else add({ type: 'whistle', k: 'start', period: e.k });
+      break;
+    }
+    case 'end': add({ type: 'half', k: 'ft', score: e.score, pens: e.pens }); if (e.pens) add({ type: 'pens', k: 'end', winner: e.pens[0] > e.pens[1] ? 0 : 1, score: e.pens }); break;
+    case 'shootout': add({ type: 'penkick', side: e.side, by: e.by, gk: e.gk, scored: !!e.scored, how: e.how, score: e.score, n: e.n, dive: hashI(e.id || e.n) % 2 ? 'N' : 'S', z: (hashI((e.id || e.n) + 7) % 100) / 60 }); break;
+    case 'sub': add({ type: 'sub', side: e.side, out: e.out, in: e.in, reason: e.reason }); break;
+    case 'shout': add({ type: 'shout', side: e.side, k: e.k }); break;
+    case 'tactic': add({ type: 'tactics', side: e.side, change: e.change }); break;
+    case 'offside': add({ type: 'offside', by: e.by, side: e.side }); add({ type: 'whistle', k: 'foul' }); break;
+    case 'added': add({ type: 'added', add: e.add }); break;
+    case 'advantage': add({ type: 'advantage', side: e.side }); break;
+    case 'error': add({ type: 'error', by: e.by, side: e.side }); break;
+    default: break;
+  }
+  return out;
+}
+
+/**
+ * Wrap an engine API (createMatch result). The wrapped match steps the engine one 0.1 s tick at a time so every event
+ * gets an exact monotonic time and the flight it launched.
+ * @param {any} api engine API ({step,state,on,result,report,setTactics,sub,shout,resume,teams,match})
+ * @param {{home?:any, away?:any, attendance?:number}} [o] presentation info for teams (name/short/abbr/colors/kit)
+ */
+export function wrapEngine(api, o = {}) {
+  const m = api.match; const listeners = [];
+  const ctx = { t: 0, ball: m.ball, flight: null, lastShot: null, held: new Set(), chainStart: [0, 0], minute: 1, gkOf: (s) => S.players.find((p) => p.side === s && p.gk && p.on), posOf: (id) => byId.get(id) };
+  const byId = new Map(); let poss = -1; let evIdx = 0; let ratT = -99; let ratings = {};
+  const teamInfo = (T, i) => { const src = (i ? o.away : o.home) || {}; const inf = T.info || {}; return { name: src.name || inf.name, short: src.short || inf.short, abbr: src.abbr || inf.abbr, colors: src.colors || inf.colors, kit: src.kit, crest: src.crest, id: src.id ?? inf.id }; };
+  const S = {
+    t: 0, clock: 0, minute: 1, minLabel: '1', half: 1, phase: 'pre', brk: null, score: m.score, poss: 0, dir: [1, -1],
+    ball: { x: 52.5, y: 34, z: 0, owner: null }, players: [], teams: [], restart: null, pens: null, possPct: [50, 50], added: 0, attendance: o.attendance ?? m.attendance,
+  };
+  const mkP = (p) => {
+    let q = byId.get(p.id); if (!q) { q = { id: p.id, side: p.side, num: p.num, name: p.name, short: p.short, pos: p.src && p.src.pos ? p.src.pos[0] : '', gk: !!p.isGK, traits: p.src && p.src.traits ? [...p.src.traits] : [] }; byId.set(p.id, q); }
+    q.x = p.x; q.y = p.y; q.vx = p.vx; q.vy = p.vy; q.on = !p.off; q.gk = !!p.isGK; q.card = p.red ? 'r' : p.yel ? 'y' : null; q.cond = p.cond; q.inj = !!p.injured; q.goals = p.st ? p.st.goals : 0;
+    q.rating = ratings[p.id] != null ? ratings[p.id] : q.rating || 6.0; q.st = p.st; q.role = p.role; q.e = p.e;
+    return q;
+  };
+  function refresh() {
+    const st = m.state; const per = m.period || 1;
+    S.clock = m.clock; S.minLabel = String(st.min || m.minute()); S.minute = parseInt(S.minLabel, 10) || 1; S.half = per;
+    S.phase = PHASE[m.phase] || 'live'; S.brk = m.phase === 'ht' || m.phase === 'ftb' || m.phase === 'etb' ? m.phase : null;
+    S.score = m.score; S.poss = m.poss; S.possPct = st.possPct; S.added = st.added || 0; S.restart = m.restart;
+    S.dir = [per % 2 === 1 ? 1 : -1, per % 2 === 1 ? -1 : 1];
+    const b = m.ball; S.ball.x = b.x; S.ball.y = b.y; S.ball.z = b.z || 0; S.ball.owner = b.owner ? b.owner.id : null;
+    if (S.t - ratT > 5) { ratT = S.t; try { ratings = computeRatings(m) || ratings; } catch (e) { /* cosmetic */ } }
+    S.players = m.ps.filter((p) => !p.off).map(mkP);
+    S.teams = m.teams.map((T, i) => Object.assign(S.teams[i] || {}, teamInfo(T, i), { stats: Object.assign({}, T.stats, { poss: S.possPct[i] }), tactics: T.tac, subsLeft: T.subsLeft, windows: T.windows, shout: T.shout,
+      bench: T.bench.filter((p) => !p.used && !(T.used || []).includes(p.id)).map(mkP), xiIds: T.xi.map((p) => p.id) }));
+    if (m.pens) { S.pens = { score: m.pens.score, kicks: m.pens.kicks, n: m.pens.n }; stagePens(); }
+  }
+  // shoot-out staging: the engine does not move players during pens, so the presentation lines them up.
+  let penKick = null;
+  function stagePens() {
+    const P = m.pens; const side = P.n % 2 === 0 ? 0 : 1; const gx = 105 - 11, gl = 105;
+    const takerSide = side; const keeper = S.players.find((p) => p.gk && p.side !== takerSide);
+    let k = 0;
+    for (const q of S.players) {
+      if (q.gk && q !== keeper) { q.x = 54 + (q.side ? 6 : -6); q.y = 34 + 10; continue; }
+      if (q === keeper) { const lean = penKick && S.t - penKick.t < 1.4 ? (penKick.dive === 'N' ? -1 : 1) * Math.min(1, (S.t - penKick.t) * 3) * 2.6 : 0; q.x = gl - 0.4; q.y = 34 + lean; q.vx = 0; q.vy = 0; continue; }
+      const order = (P.order && P.order[q.side]) ? P.order[q.side].findIndex((x) => x.id === q.id) : -1; void order;
+      q.x = 52.5 + ((k % 10) - 4.5) * 1.3; q.y = 34 + (q.side ? 0.9 : -0.9); q.vx = 0; q.vy = 0; k++;
+    }
+    const ord = P.order ? P.order[side] : null; const round = Math.floor(P.n / 2); const tk = ord ? ord[round % ord.length] : null; const tq = tk && byId.get(tk.id);
+    if (tq) { const prep = Math.min(1, Math.max(0, (4 - P.wait) / 2.5)); tq.x = 52.5 + (gx - 1.4 - 52.5) * prep; tq.y = 34 + (1 - prep) * -2; tq.vx = prep < 1 ? 6 : 0; tq.vy = 0; }
+    if (penKick && S.t - penKick.t < 1.6) { const u = Math.min(1, (S.t - penKick.t) / 0.45); const ty = 34 + (penKick.scored ? (penKick.dive === 'N' ? 2.2 : -2.2) : penKick.how === 'off' ? 5.5 : (penKick.dive === 'N' ? -1.6 : 1.6));
+      S.ball.x = gx + (gl + (penKick.scored ? 0.8 : -0.3) - gx) * u; S.ball.y = 34 + (ty - 34) * u; S.ball.z = penKick.scored ? 0.8 * u : 0.5 * u; S.ball.owner = null; }
+    else { S.ball.x = gx; S.ball.y = 34; S.ball.z = 0; S.ball.owner = null; }
+    S.dir = [1, -1];
+  }
+  const W = {
+    state: S, events: [], teams: api.teams,
+    on(fn) { listeners.push(fn); return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); }; },
+    step(dt = DT) {
+      let n = Math.max(1, Math.round(dt / DT));
+      while (n-- > 0) {
+        if (m.phase === 'end') break;
+        if ((m.phase === 'ht' || m.phase === 'ftb' || m.phase === 'etb')) { refresh(); break; }
+        api.step(DT); S.t = +(m.tickN * DT).toFixed(1);
+        ctx.t = S.t; ctx.flight = m.ball.flight; ctx.ball = m.ball;
+        refresh(); ctx.minute = S.minute;
+        if (m.poss !== poss) { poss = m.poss; ctx.chainStart[poss] = S.t; }
+        for (; evIdx < m.events.length; evIdx++) { const i = evIdx;
+          const raw = m.events[i]; const list = normalizeEvent(raw, ctx);
+          for (const e of list) { if (e.type === 'penkick') penKick = { t: S.t, dive: e.dive, scored: e.scored, how: e.how }; W.events.push(e); for (const f of listeners) { try { f(e); } catch (err) { console.error(err); } } }
+        }
+      }
+    },
+    resume() { if (m.phase === 'ht' || m.phase === 'ftb' || m.phase === 'etb') { api.resume(); refresh(); } },
+    result: () => api.result(), report: () => api.report(),
+    setTactics: (side, t) => api.setTactics(side, t), sub: (side, out, inn) => api.sub(side, out, inn), shout: (side, k) => api.shout(side, k),
+    ratings: () => ratings, raw: api,
+  };
+  refresh();
+  return W;
+}

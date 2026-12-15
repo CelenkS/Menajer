@@ -454,14 +454,16 @@ export const act = {
   clearSlot(slot) { const t = tac(); const s = t.slots.find((x) => x.slot === slot); if (s.pid) t.bench.unshift(s.pid); s.pid = null; emit('world'); },
   setRole(slot, role, duty) { const s = tac().slots.find((x) => x.slot === slot); s.role = role; if (duty) s.duty = duty; emit('world'); },
   setDuty(slot, duty) { const s = tac().slots.find((x) => x.slot === slot); s.duty = duty; emit('world'); },
-  setMentality(m) { tac().mentality = m; emit('world'); },
-  setTI(k, v) { tac().ti[k] = v; emit('world'); },
-  setTaker(k, pid) { tac().setPieces.takers[k] = pid; emit('world'); },
-  setRoutine(k, v) { tac().setPieces[k] = v; emit('world'); },
+  /** Merge a patch into the user's tactics (T2 Tactics shape: mentality 1..5, tempo/width/direct/engage/line/press/dwidth 1..3, flags…). */
+  setTactics(patch) { Object.assign(tac(), patch); emit('world'); },
+  setPI(slot, k, v) { const s = tac().slots.find((x) => x.slot === slot); s.pi = { ...(s.pi || {}), [k]: v }; if (!v) delete s.pi[k]; emit('world'); },
+  setTaker(k, pid) { tac().takers[k] = pid; emit('world'); },
+  setRoutine(k, v) { tac().routines[k] = v; emit('world'); },
   /** Explicit only: the assistant suggests, the user applies. */
   applyBestXI() { const t = tac(); const nt = autoTactics(W, myClubId(), t.formation); for (const s of t.slots) { const n = nt.slots.find((x) => x.slot === s.slot); s.pid = n.pid; } t.bench = nt.bench; emit('world'); },
   suggestXI() { const t = tac(); const nt = autoTactics(W, myClubId(), t.formation); return nt.slots.map((s) => ({ slot: s.slot, pid: s.pid, cur: t.slots.find((x) => x.slot === s.slot)?.pid })).filter((x) => x.pid !== x.cur); },
   // training
+  promote(pid) { const c = C(myClubId()); c.youthSquad = c.youthSquad.filter((x) => x !== pid); if (!c.squad.includes(pid)) c.squad.push(pid); const p = P(pid); p.youth = false; p.con.role = 'backup'; p.squadNo = Math.max(...c.squad.map((x) => P(x).squadNo || 0)) + 1; C(myClubId()).tactics.bench.push(pid); emit('world'); },
   setSession(day, i, sid) { W.training.week[day][i] = sid; emit('world'); },
   setIntensity(v) { W.training.intensity = v; emit('world'); },
   setIndividual(pid, o) { W.training.individual[pid] = { ...(W.training.individual[pid] || {}), ...o }; emit('world'); },

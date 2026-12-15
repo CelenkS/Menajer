@@ -2,7 +2,8 @@
 // Weekly growth toward PA: age curve × personality × playing time × coaches (by trained area) × facilities × league ×
 // individual intensity, with noise. Decline from ~30, physical attributes first. Every week stores a "why" record so
 // the UI can say: "+2 Pas bu ay: antrenör 4★, odak Teknik, 820 dakika" (competitors.md §3b-E).
-import { clamp, ageOf, gauss, slotOf, AREA_ATTR, KEY_ATTR, ATTR, ALL_ATTR, month } from './util.js';
+import { clamp, ageOf, gauss, slotOf, AREA_ATTR, ATTR, ALL_ATTR, month } from './util.js';
+import { POS_WEIGHTS, computeCA } from '../world/ability.js';
 import { effects } from './staff.js';
 import { clubWealth } from './config.js';
 import { isInjured } from './injuries.js';
@@ -36,6 +37,7 @@ export function personalityMult(p) {
  * Compute this week's development multipliers and CA delta for one player (pure; no mutation).
  * @returns {{delta:number, grow:number, decline:number, why:object}}
  */
+const r2 = (x) => Math.round(x * 100) / 100;
 export function weekDelta(W, p, fx, rng) {
   const age = ageOf(W, p);
   const ca = p.ca ?? 100, pa = Math.max(p.pa ?? ca, ca);
@@ -62,7 +64,7 @@ export function weekDelta(W, p, fx, rng) {
   let decline = DECLINE(age) * clamp(1.3 - (nat + prof) / 40 * 0.6, 0.7, 1.3) / 52;
   if (injured && p.inj.days >= 60) decline += 0.04;
   const delta = grow - decline;
-  return { delta, grow, decline, why: { ptF: +ptF.toFixed(2), coachF: +coachF.toFixed(2), facF: +facF.toFixed(2), persF: +persF.toFixed(2), leagueF: +leagueF.toFixed(2), intF, mins: Math.round(p.pt ? p.pt.recent : 0) } };
+  return { delta, grow, decline, why: { ptF: r2(ptF), coachF: r2(coachF), facF: r2(facF), persF: r2(persF), leagueF: r2(leagueF), intF, mins: Math.round(p.pt ? p.pt.recent : 0) } };
 }
 
 /**
@@ -71,33 +73,60 @@ export function weekDelta(W, p, fx, rng) {
  */
 export function applyCaDelta(p, delta, focusWeights = null) {
   if (!p.at) { p.ca = clamp((p.ca ?? 100) + delta, 1, 200); return; }
-  const slot = slotOf(p), gk = slot === 'GK';
-  const key = new Set(KEY_ATTR[slot] || []);
-  const w = {};
-  for (const k of ALL_ATTR) {
-    if (p.at[k] == null) continue;
-    const isGkAttr = ATTR.gk.includes(k);
-    if (gk !== isGkAttr && !ATTR.ment.includes(k) && !ATTR.phys.includes(k)) { w[k] = 0.15; continue; }
-    let x = key.has(k) ? 2 : 0.6;
-    if (delta >= 0) { if (focusWeights && focusWeights[k]) x *= 1 + focusWeights[k]; if (k === 'nat') x *= 0.4; }
-    else { x = ATTR.phys.includes(k) ? (k === 'str' ? 1 : 3) : ATTR.ment.includes(k) ? -0.3 : 1; }
-    w[k] = x;
+  const pos = (p.pos && p.pos[0]) || 'MC';
+  const base = baseWeights(pos, delta >= 0);
+  const keys = base.keys, bw = base.w, pw = base.pw, at = p.at;
+  // fractional part of every attribute (true value = at + atx, atx in [-0.5, 0.5)); seeded per player so ticks are spread
+  let atx = p.atx;
+  if (!atx) { atx = p.atx = {}; for (let i = 0; i < keys.length; i++) atx[keys[i]] = ((Math.imul(p.id + 1, 2654435761) ^ Math.imul(i + 7, 40503)) >>> 0) % 1000 / 1000 - 0.5; }
+  const w = new Array(keys.length); let dot = 0;
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (at[k] == null) { w[i] = 0; continue; }
+    let x = bw[i];
+    if (delta >= 0 && focusWeights) { const f = focusWeights[k]; if (f) x *= 1 + f; }
+    // attributes already at the ceiling/floor cannot carry the change
+    if ((delta > 0 && at[k] >= 20 && x > 0) || (delta < 0 && at[k] <= 1 && x > 0)) x = 0;
+    w[i] = x; dot += pw[i] * x;
   }
-  const ws = Object.values(w); const mean = ws.reduce((s, x) => s + Math.abs(x), 0) / Math.max(1, ws.length);
-  p.atx = p.atx || {};
-  for (const k in w) {
-    const d = delta * ATTR_PER_CA * (w[k] / mean);
-    const acc = (p.atx[k] || 0) + d;
-    const whole = acc >= 1 ? Math.floor(acc) : acc <= -1 ? Math.ceil(acc) : 0;
-    if (whole) {
-      const nv = clamp(p.at[k] + whole, 1, 20);
-      p.atx[k] = nv === p.at[k] + whole ? acc - whole : 0;
-      p.at[k] = nv;
-    } else p.atx[k] = acc;
+  if (dot <= 0) return;
+  // d_k = c·w_k so that the position's weighted mean moves by delta/10 (T1: CA = 10 × weighted mean)
+  const c = delta * base.pwSum / (10 * dot);
+  for (let i = 0; i < keys.length; i++) {
+    if (!w[i]) continue;
+    const k = keys[i];
+    const acc = (atx[k] || 0) + c * w[i];
+    if (acc >= 0.5 || acc < -0.5) {
+      const whole = Math.round(acc);
+      const cur = at[k]; const nv = cur + whole < 1 ? 1 : cur + whole > 20 ? 20 : cur + whole;
+      atx[k] = nv === cur + whole ? acc - whole : 0;
+      at[k] = nv;
+    } else atx[k] = acc;
   }
-  p.ca = clamp((p.ca ?? 100) + delta, 1, 200);
+  p.ca = computeCA(p);
 }
 
+const BASE_W = {};
+/**
+ * Static per-position weights, computed once. Growth follows T1's position importance (POS_WEIGHTS) with a floor
+ * so every attribute moves a little; decline hits physical attributes first, technique slower, mental may still rise.
+ */
+function baseWeights(pos, grow) {
+  const k0 = pos + (grow ? '+' : '-');
+  if (BASE_W[k0]) return BASE_W[k0];
+  const P = POS_WEIGHTS[pos] || POS_WEIGHTS.MC; const gk = pos === 'GK';
+  const keys = [], w = [], pw = []; let pwSum = 0;
+  for (const k of ALL_ATTR) {
+    const isGkAttr = ATTR.gk.includes(k);
+    const imp = P[k] || 0; pwSum += imp;
+    if (gk !== isGkAttr && !ATTR.ment.includes(k) && !ATTR.phys.includes(k)) { keys.push(k); w.push(grow ? 0.05 : 0); pw.push(imp); continue; }
+    let x;
+    if (grow) { x = 0.25 + imp * 1.5; if (k === 'nat') x *= 0.4; }
+    else x = ATTR.phys.includes(k) ? (k === 'str' ? 1 : 3) : ATTR.ment.includes(k) ? -0.3 : 1;
+    keys.push(k); w.push(x); pw.push(imp);
+  }
+  return (BASE_W[k0] = { keys, w, pw, pwSum });
+}
 function focusWeightsFrom(p) {
   const fw = {};
   if (!p.tp) return fw;
@@ -112,13 +141,32 @@ function focusWeightsFrom(p) {
 }
 
 /** Weekly processor: development for all players, playing-time window decay, monthly "why" log. */
-export function weekly(W, ctx) {
+export function weekly(W, ctx) { runDev(W, ctx, -1); }
+/**
+ * Sharded variant registered as a DAILY processor: each day handles the players whose id % 7 matches the
+ * day number, so every player still develops exactly once a week but the cost is spread evenly (no Monday spike).
+ */
+export function daily(W, ctx) { runDev(W, ctx, Math.floor(Date.parse(W.date + 'T12:00:00Z') / 864e5) % 7); }
+const SHARDS = new WeakMap();
+/** Player ids of one shard (id % 7). The index is rebuilt on shard 0 days or when missing; new players join within a week. */
+function shardIds(W, shard) {
+  if (shard < 0) return Object.keys(W.players);
+  let c = SHARDS.get(W);
+  if (!c || (shard === 0 && c.date !== W.date) || c.ref !== W.players) {
+    const sh = [[], [], [], [], [], [], []];
+    for (const id in W.players) sh[id % 7].push(+id);
+    c = { date: W.date, ref: W.players, sh }; SHARDS.set(W, c);
+  }
+  return c.sh[shard];
+}
+function runDev(W, ctx, shard) {
   const rng = ctx.rng;
   const fxCache = {};
-  const logMonth = month(W.date) !== month(addDaysLocal(W.date, -7));
-  for (const id in W.players) {
+  const ym = W.date.slice(0, 7);
+  for (const id of shardIds(W, shard)) {
     const p = W.players[id];
-    if (p.retired) continue;
+    if (!p || p.retired) continue;
+    const logMonth = !p.devHist || !p.devHist.length || p.devHist[p.devHist.length - 1].m !== ym;
     const fx = p.clubId != null ? (fxCache[p.clubId] = fxCache[p.clubId] || effects(W, p.clubId)) : null;
     const r = weekDelta(W, p, fx, rng);
     const before = p.ca ?? 100;
@@ -130,7 +178,7 @@ export function weekly(W, ctx) {
     p.tpLast = p.tp; p.tp = {};
     if (logMonth) {
       p.devHist = p.devHist || [];
-      p.devHist.push({ m: W.date.slice(0, 7), d: +(p.devAcc || 0).toFixed(2), ...r.why });
+      p.devHist.push(Object.assign({ m: W.date.slice(0, 7), d: r2(p.devAcc || 0) }, r.why));
       if (p.devHist.length > 24) p.devHist.shift();
       p.devAcc = 0;
     }
@@ -160,8 +208,8 @@ export function retirements(W, ctx) {
     if (age < 32) continue;
     let pr = age >= 38 ? 1 : age >= 34 ? 0.3 + (age - 34) * 0.18 : 0.06;
     if (p.clubId == null) pr += 0.35;
-    if ((p.ca ?? 100) < 70) pr += 0.15;
-    if (W.me && p.clubId === W.me.clubId && p.con && p.con.until > W.date && age < 36) pr *= 0.3;
+    if ((p.ca ?? 100) < 90) pr += 0.15;
+    if ((W.me && W.me.clubId != null && p.clubId === W.me.clubId) && p.con && p.con.until > W.date && age < 36) pr *= 0.3;
     if (rng() < pr) { out.push(+id); retire(W, p); }
   }
   return out;

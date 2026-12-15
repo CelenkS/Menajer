@@ -35,13 +35,15 @@ export function ensure(club) {
 const FX = new WeakMap();
 /** Map clubId → sorted array of match dates; rebuilt lazily when the fixture count changes. */
 export function matchDates(W) {
-  const n = W.fixtures ? Object.keys(W.fixtures).length : 0;
   let c = FX.get(W);
-  if (!c || c.n !== n) {
+  if (c && c.date === W.date && c.ref === W.fixtures) return c.m;
+  const n = W.fixtures ? Object.keys(W.fixtures).length : 0;
+  if (c && c.n === n && c.ref === W.fixtures) { c.date = W.date; return c.m; }
+  {
     const m = {};
     for (const id in W.fixtures || {}) { const f = W.fixtures[id]; (m[f.home] = m[f.home] || []).push(f.date); (m[f.away] = m[f.away] || []).push(f.date); }
     for (const k in m) m[k].sort();
-    c = { n, m }; FX.set(W, c);
+    c = { n, m, ref: W.fixtures, date: W.date }; FX.set(W, c);
   }
   return c.m;
 }

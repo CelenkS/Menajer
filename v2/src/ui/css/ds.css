@@ -125,8 +125,9 @@
 .k-tbl th.is-sticky{z-index:3}
 .k-tbl tbody tr:hover td.is-sticky{background:var(--s2)}
 .k-tgrp th{position:static;height:30px;padding:var(--sp-3) var(--sp-2) 4px;background:transparent;color:var(--tx2);font-size:var(--fs-s);font-weight:var(--fw-bold);font-stretch:var(--w-semiwide);border-bottom:1px solid var(--rule2)}
-.k-colch{position:absolute;right:0;top:-40px;z-index:5}
-.k-colch summary{list-style:none;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:var(--r-s);color:var(--tx2);font-size:var(--fs-s);cursor:pointer}
+.k-colch{position:absolute;right:2px;top:1px;z-index:5}
+.k-th-ch{width:36px;padding:0!important}
+.k-colch summary{list-style:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border-radius:var(--r-s);color:var(--tx2);font-size:var(--fs-s);cursor:pointer}
 .k-colch summary::-webkit-details-marker{display:none}
 .k-colch summary:hover,.k-colch[open] summary{background:var(--s2);color:var(--tx)}
 .k-colch__m{position:absolute;right:0;top:34px;background:var(--s2);border-radius:var(--r-m);box-shadow:var(--e-pop);padding:var(--sp-2);display:grid;grid-template-columns:1fr 1fr;gap:2px 12px;min-width:280px}
@@ -221,3 +222,12 @@
 .k-toast__a{color:inherit;text-decoration:underline;font-weight:var(--fw-bold)}
 .k-tip{position:fixed;left:0;top:0;z-index:calc(var(--z-toast) + 1);max-width:300px;padding:6px 9px;border-radius:var(--r-s);background:var(--tx);color:var(--bg);font-size:var(--fs-s);font-weight:var(--fw-med);line-height:1.35;pointer-events:none;opacity:0;transition:opacity var(--t-1)}
 .k-tip.is-on{opacity:1}
+/* layout helpers */
+.k-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gutter,20px);align-items:start}
+.k-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gutter,20px);align-items:start}
+.k-span2{grid-column:1/-1}
+@media (max-width:1000px){.k-grid2,.k-grid3{grid-template-columns:1fr}}
+.dim{color:var(--dim)}
+.ev-y,.ev-r{display:inline-block;width:9px;height:12px;border-radius:1.5px;background:var(--ev-yellow);vertical-align:-1px;margin-right:3px}
+.ev-r{background:var(--ev-red)}
+.k-seg--wide{display:flex;width:100%} .k-seg--wide button{flex:1}

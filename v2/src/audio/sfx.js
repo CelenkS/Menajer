@@ -65,6 +65,11 @@ const S = {
 export function init(base) {
   if (base) S.base = base;
   if (S.ac || !S.on) return S.loading;
+  // browsers refuse audio before a user gesture: wait for the first one instead of creating a muted context
+  if (typeof navigator !== 'undefined' && navigator.userActivation && !navigator.userActivation.hasBeenActive && typeof document !== 'undefined') {
+    if (!S._wait) { S._wait = 1; const go = () => { document.removeEventListener('pointerdown', go, true); document.removeEventListener('keydown', go, true); S._wait = 0; init(); }; document.addEventListener('pointerdown', go, true); document.addEventListener('keydown', go, true); }
+    return null;
+  }
   const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext); if (!AC) return null;
   try { S.ac = new AC(); } catch (e) { return null; }
   const ac = S.ac;
@@ -89,7 +94,7 @@ function impulse(ac, sec) { const n = Math.floor(ac.sampleRate * sec), b = ac.cr
  * Venue for this match (once, at kick-off).
  * @param {{fill:number, awayFill?:number, atmo?:number, derby?:boolean}} st @param {{n:number, seats:number}} att @param {{fav?:number}} [ctx]
  */
-export function setVenue(st, att, ctx) { S.V = venueModel(st, att, ctx); S.disp = 0; S.nb = S.nc = S.na = 0; S.lastT = 0; applyVenue(); }
+export function setVenue(st, att, ctx) { S.V = venueModel(st, att, ctx); S.disp = 0; S.nb = S.nc = S.na = 0; S.lastT = 0; if (S.ac) applyVenue(); }
 function applyVenue() {
   const ac = S.ac, V = S.V; if (!ac || !S.rv) return;
   if (!S.rv.buffer || Math.abs((S.rvs || 0) - V.reverbSec) > 0.2) { S.rv.buffer = impulse(ac, V.reverbSec); S.rvs = V.reverbSec; }

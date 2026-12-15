@@ -114,7 +114,7 @@ export function daily(W, ctx) {
   const rng = ctx.rng;
   W.career.vacancies = W.career.vacancies || {};
   // any club without manager gets a vacancy record
-  for (const cid in W.clubs) if (W.clubs[cid].managerId == null && !W.career.vacancies[cid] && !(W.me && W.me.clubId === +cid)) openVacancy(W, ctx, +cid);
+  for (const cid in W.clubs) if (W.clubs[cid].managerId == null && !W.career.vacancies[cid] && !(W.me && W.me.clubId != null && W.me.clubId === +cid)) openVacancy(W, ctx, +cid);
   const me = W.me && W.me.personId != null ? W.people[W.me.personId] : null;
   for (const cid in W.career.vacancies) {
     const v = W.career.vacancies[cid]; const club = W.clubs[cid];

@@ -231,6 +231,8 @@ async function boot() {
     else if (topic === 'world' || topic === 'careers') { applyClub(); scheduleRender(); }
   });
   window.addEventListener('hashchange', () => { closeAllSheets(); render(true); });
+  window.addEventListener('k-rerender', () => refreshSheets());
+  document.addEventListener('k-cols', () => refreshSheets());
   matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => applySettings());
   if (!location.hash) location.hash = '#/baslangic';
   applyClub();

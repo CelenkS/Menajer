@@ -53,7 +53,7 @@ export function buildUpStart(tape, e, side) {
 
 /**
  * @param {any} match engine instance (createMatch contract)
- * @param {{ mode?:string, speed?:number, lead?:number, onDisplay?:(e:any, info:{skipped:boolean, replay:boolean})=>void, onPhase?:(k:string, d:any)=>void, replays?:boolean }} [o]
+ * @param {{ mode?:string, speed?:number, lead?:number, fixedSegs?:number[][], compactReplay?:boolean, onDisplay?:(e:any, info:{skipped:boolean, replay:boolean})=>void, onPhase?:(k:string, d:any)=>void, replays?:boolean }} [o]
  */
 export function createDirector(match, o = {}) {
   const tape = createTape(9000);
@@ -84,8 +84,9 @@ export function createDirector(match, o = {}) {
     events.push(e);
     try { track.add(e); } catch (err) { /* cosmetic only */ }
     const tail = highlightTail(e, D.mode === 'full' ? 'ext' : D.mode);
-    if (tail) addSeg(e, tail);
+    if (tail && !o.fixedSegs) addSeg(e, tail);
   });
+  if (o.fixedSegs) for (const sg of o.fixedSegs) segs.push({ t0: sg[0], t1: sg[1], es: [] });
   function addSeg(e, tail) {
     const side = e.side != null ? e.side : sideOf(e.by != null ? e.by : e.pid);
     // build-up from the tape (the event is at the head, its past is recorded)
@@ -95,7 +96,7 @@ export function createDirector(match, o = {}) {
     else segs.push({ t0, t1, es: [e] });
   }
   /** re-derive segments when the mode changes (from the recorded events) */
-  D.setMode = (m) => { D.mode = m; segs.length = 0; for (const e of events) { const tl = highlightTail(e, m === 'full' ? 'ext' : m); if (tl) addSeg(e, tl); } };
+  D.setMode = (m) => { D.mode = m; if (o.fixedSegs) return; segs.length = 0; for (const e of events) { const tl = highlightTail(e, m === 'full' ? 'ext' : m); if (tl) addSeg(e, tl); } };
   D.setSpeed = (s) => { D.speed = s; };
 
   let stalled = false;
@@ -171,7 +172,7 @@ export function createDirector(match, o = {}) {
 
   // ---------------- replays ----------------
   function startReplay(e) {
-    const plan = planGoalReplay(e, { buildUp: buildUpStart(tape, e, e.side), goalX: ctx.goalX(e.side, e.t) });
+    const plan = planGoalReplay(e, { buildUp: buildUpStart(tape, e, e.side), goalX: ctx.goalX(e.side, e.t), compact: !!o.compactReplay || D.speed >= 4 });
     D.replay = { plan, i: 0, t: plan[0].t0, e, wait: 0.25 }; D.jumped = true; o.onPhase && o.onPhase('replay', D.replay);
   }
   function updateReplay(dt) {

@@ -50,7 +50,7 @@ export function inflict(W, ctx, p, context = 'training', forcedType = null) {
   p.cond = Math.min(p.cond ?? 100, 70);
   const W_ = W; W_.career = W_.career || {}; const st = (W_.career.injStats = W_.career.injStats || { match: 0, training: 0, illness: 0, days: 0 });
   st[context] = (st[context] || 0) + 1; st.days += days;
-  const user = W.me && p.clubId === W.me.clubId;
+  const user = (W.me && W.me.clubId != null && p.clubId === W.me.clubId);
   if (user) {
     mail(W, ctx, { from: 'Sağlık ekibi', subject: `${p.name} sakatlandı`, body: `${p.name}: ${t.n}. Tahmini dönüş ${days} gün sonra (${p.inj.until}). Fizyoterapistimizin etkisi sürede hesaba katıldı.`, kind: 'injury', refs: { playerId: p.id } });
     if (days >= 21) news(W, ctx, Object.assign({ kind: 'injury', clubIds: [p.clubId], playerIds: [p.id], importance: days >= 60 ? 2 : 1 }, newsText(days >= 60 ? 'news.injury.long' : 'news.injury.short', { kulup: W.clubs[p.clubId].name, oyuncu: p.name, sakatlik: t.n.toLowerCase(), gun: String(days) }, `${p.name} ${days} gün yok`)));
@@ -68,7 +68,7 @@ export function daily(W, ctx) {
       p.inj = null;
       p.sharp = Math.min(p.sharp ?? 60, was.days >= 28 ? 35 : was.days >= 10 ? 55 : 70);
       p.returnedAt = W.date;
-      if (W.me && p.clubId === W.me.clubId && was.days >= 7) mail(W, ctx, { from: 'Sağlık ekibi', subject: `${p.name} sahalara döndü`, body: `${p.name} tedavisini tamamladı. Maç formu düşük; ilk haftalarda süre kontrolü önerilir (tekrar sakatlanma riski yüksek).`, kind: 'injury', refs: { playerId: p.id } });
+      if ((W.me && W.me.clubId != null && p.clubId === W.me.clubId) && was.days >= 7) mail(W, ctx, { from: 'Sağlık ekibi', subject: `${p.name} sahalara döndü`, body: `${p.name} tedavisini tamamladı. Maç formu düşük; ilk haftalarda süre kontrolü önerilir (tekrar sakatlanma riski yüksek).`, kind: 'injury', refs: { playerId: p.id } });
     } else {
       p.cond = Math.min(100, (p.cond ?? 80) + 2);
       p.sharp = Math.max(10, (p.sharp ?? 60) - 0.6);

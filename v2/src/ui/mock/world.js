@@ -1,5 +1,6 @@
 // UI mock world. Used only until T1/T4 publish game/selectors.js and game/actions.js.
 // Follows the World shape in docs/ARCHITECTURE.md §2 so screens code against the real field names.
+import { defaultTactics } from '../../match/tactics.js';
 import { FIRST, LAST, CLUBS, LEAGUE_META, COUNTRY } from './names.js';
 import { GROUPS } from '../ds/football.js';
 import { FORMATIONS, posFit, DEFAULT_ROLE as ROLE_BY_G } from '../../match/roles.js';
@@ -254,8 +255,7 @@ export function autoTactics(W, clubId, formation, keep) {
   if (keep) for (const o of out) { const k = keep.find((x) => x.slot === o.slot && x.pid && !used.has(x.pid)); if (k) { o.pid = k.pid; o.role = k.role; o.duty = k.duty; used.add(k.pid); } }
   for (const o of out) { if (o.pid) continue; let best = null, bv = -1; for (const p of avail) { if (used.has(p.id)) continue; const v = p.ca * fitG(p, o.g); if (v > bv) { bv = v; best = p; } } if (best) { o.pid = best.id; used.add(best.id); } }
   const bench = avail.filter((p) => !used.has(p.id)).sort((a, b) => b.ca - a.ca).slice(0, 9).map((p) => p.id);
-  return { formation, slots: out, bench, mentality: 'balanced', ti: { tempo: 0, width: 0, press: 0, line: 0, pass: 0, timeWaste: 0, cross: 0, dribble: 0 }, pi: {},
-    setPieces: { corners: 'near', freeKicks: 'auto', takers: { corner: null, fk: null, pen: null, captain: null } }, familiarity: 72 };
+  return { ...defaultTactics(formation), formation, slots: out.map((o) => ({ ...o, pi: {} })), bench, takers: { corner: null, fk: null, pen: null, captain: null }, routines: { corner: 'near', fk: 'auto', throw: 'short' }, familiarity: 72 };
 }
 export function defaultTraining() {
   return { week: [

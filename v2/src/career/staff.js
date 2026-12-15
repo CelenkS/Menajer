@@ -93,7 +93,22 @@ export function autoAssign(W, clubId) {
  *  negotiation     DoF fee discount (delegated)    (neg−10)·0.6 %
  *  assistantQ      quality of suggestions (1..20)  → lineup/sub advice accuracy
  */
+const FX_CACHE = new WeakMap();
+/**
+ * Measurable staff effects for a club (cached per club per day; the key includes the staff list and the
+ * area assignment, so hiring/releasing/reassigning takes effect immediately).
+ */
 export function effects(W, clubId) {
+  const club = W.clubs[clubId]; if (!club) return computeEffects(W, clubId);
+  let c = FX_CACHE.get(W);
+  if (!c || c.date !== W.date) { c = { date: W.date, m: new Map() }; FX_CACHE.set(W, c); }
+  const key = (club.staffIds || []).join(',') + '|' + (club.staffAssign ? JSON.stringify(club.staffAssign) : '') + '|' + (club.facilities ? JSON.stringify(club.facilities) : '');
+  const hit = c.m.get(clubId);
+  if (hit && hit.key === key) return hit.fx;
+  const fx = computeEffects(W, clubId); c.m.set(clubId, { key, fx });
+  return fx;
+}
+function computeEffects(W, clubId) {
   const club = W.clubs[clubId];
   const all = staffOf(W, clubId);
   const by = (r) => all.filter((s) => s.role === r);
@@ -287,7 +302,7 @@ export function monthly(W, ctx) {
     if (!ROLES[s.role] || s.clubId == null || !s.contract) continue;
     const club = W.clubs[s.clubId]; if (!club) continue;
     const left = (new Date(s.contract.until) - new Date(W.date)) / 864e5;
-    const user = W.me && W.me.clubId === s.clubId;
+    const user = (W.me && W.me.clubId != null && W.me.clubId === s.clubId);
     if (user && left > 0 && left <= 62 && !s.contract.warned) {
       s.contract.warned = true;
       mail(W, ctx, { from: 'Sportif direktörlük', subject: `${s.name} sözleşmesi bitiyor`, body: `${ROLES[s.role].n} ${s.name} ile sözleşme ${s.contract.until} tarihinde bitiyor. Teknik ekip ekranından uzatabilir ya da yolları ayırabilirsiniz.`, kind: 'staff', refs: { personId: s.id } });
@@ -300,7 +315,7 @@ export function monthly(W, ctx) {
   }
   // AI fills vacancies
   for (const cid in W.clubs) {
-    if (W.me && W.me.clubId === +cid) continue;
+    if (W.me && W.me.clubId != null && W.me.clubId === +cid) continue;
     const club = W.clubs[cid];
     if (rng() < 0.25) aiFill(W, rng, +cid, club);
   }

@@ -1,0 +1,23 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Menajer 26 · canlı maç (T3 test sayfası)</title>
+<link rel="stylesheet" href="../../src/ui/ds/tokens.css"><link rel="stylesheet" href="../../src/ui/css/match.css">
+<style>html,body{margin:0;background:#0E0F11;height:100%}</style></head>
+<body><div id="app" class="mx-host on-dark"></div>
+<script type="module">
+import { mountMatch } from '../../src/ui/screens/match.js';
+import * as engine from '../../src/match/engine.js';
+import { HOME, AWAY } from '../fixtures/teams.js';
+const Q = new URLSearchParams(location.search);
+const euro = !!Q.get('euro');
+const ctl = mountMatch(document.getElementById('app'), {
+  engine, home: HOME, away: AWAY, seed: +(Q.get('seed') || 3), userSide: 0,
+  comp: euro ? { name: 'Avrupa Kupası', round: 'Son 16 · Rövanş', euro: true, ko: true, pens: true } : { name: 'Süper Lig', round: '12. hafta', ko: !!Q.get('ko'), pens: !!Q.get('ko'), et: Q.get('et') ? true : false },
+  venue: { stadium: 'Liman Stadyumu', city: 'Mersin', seats: 25000, attendance: +(Q.get('att') || 21400), night: true, atmo: 0.8 },
+  assets: { sprites: '../../assets/sprites/', audio: '../../assets/audio/' },
+  director: Q.get('segs') ? { fixedSegs: Q.get('segs').split(',').map((x) => x.split('-').map(Number)), compactReplay: true } : undefined,
+  mode: Q.get('segs') ? 'key' : (Q.get('mode') || 'full'), speed: +(Q.get('speed') || 1),
+  onLeave: () => { document.getElementById('app').textContent = 'Maçtan çıkıldı.'; },
+});
+window.__ctl = ctl; window.__pr = ctl.pitch; window.__d = ctl.director;
+const skipTo = +(Q.get('t') || 0); if (skipTo) { while (ctl.director.ph < skipTo && ctl.director.state === 'live') ctl.director.update(0.1); }
+</script></body></html>

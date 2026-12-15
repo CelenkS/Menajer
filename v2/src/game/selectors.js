@@ -30,7 +30,7 @@ export const age = (W, p) => ageOn(p.born, W.date);
 /** Is the player unavailable (injured or banned for compId)? */
 export function unavailable(W, p, compId = null) {
   if (p.inj && p.inj.until > W.date) return 'inj';
-  if (p.ban && p.ban.some(b => b.matches > 0 && (b.compId == null || b.compId === compId))) return 'ban';
+  if (p.ban > 0 && (p.banComp == null || compId == null || p.banComp === compId)) return 'ban';
   return null;
 }
 
@@ -149,7 +149,7 @@ export function scoreText(f) {
 export function table(W, compId, stageIdx = null) {
   const c = W.comps[compId]; if (!c) return [];
   const st = c.stages[stageIdx ?? (c.kind === 'league' ? 0 : c.cur)];
-  const rows = (st && st.table) || c.table || [];
+  const rows = (c.kind === 'league' || c.kind === 'playoff' ? c.table : st && st.table) || c.table || [];
   return rows.map(r => ({ ...r, gd: r.gf - r.ga, name: W.clubs[r.clubId].name, short: W.clubs[r.clubId].short, colors: W.clubs[r.clubId].colors }));
 }
 /** Competitions a club takes part in this season. */

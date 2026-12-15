@@ -169,7 +169,7 @@ export const STOP_REASONS = ['match', 'press', 'offer', 'deadline', 'contract', 
  * @property {number} morale     0..100 (50 = okay)
  * @property {{playtime:number, promises:number, club:number, manager:number}} happy  each -10..10
  * @property {{type:string, until:string, sev:number}|null} inj
- * @property {{matches:number, compId:number|null}[]} ban  suspensions
+ * @property {number} ban  matches of suspension remaining (0 = available). Optional `banComp` (comp id) if the ban is competition-specific
  * @property {Object<number, SeasonStats>} stats   keyed by season start year
  * @property {{season:number, clubId:number, apps:number, g:number, a:number, avgR:number}[]} career  past seasons summary
  * @property {string[]} traits   preferred moves (see TRAITS)
@@ -450,7 +450,7 @@ export function createPlayer(p) {
     rep: p.rep ?? { local: 20, world: 5 }, con: p.con ?? null, value: p.value ?? 0, agentId: p.agentId ?? null,
     cond: p.cond ?? 100, sharp: p.sharp ?? 60, morale: p.morale ?? 60,
     happy: p.happy ?? { playtime: 0, promises: 0, club: 0, manager: 0 },
-    inj: p.inj ?? null, ban: p.ban ?? [], stats: p.stats ?? {}, career: p.career ?? [], traits: p.traits ?? [],
+    inj: p.inj ?? null, ban: p.ban ?? 0, stats: p.stats ?? {}, career: p.career ?? [], traits: p.traits ?? [],
     personality: p.personality ?? 'Dengeli', ext: p.ext ?? {}, retired: p.retired ?? null,
     ...(p.srcId != null ? { srcId: p.srcId } : {}), ...(p.face ? { face: p.face } : {})
   };

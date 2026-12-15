@@ -68,6 +68,7 @@ export const fmt = {
   /** wage per week */ wage: (v) => `${fmt.money(v)}/hf`,
   int: (v) => Math.round(v).toLocaleString('tr-TR'),
   pct: (v) => `%${Math.round(v)}`,
+  /** 1,25 */ dec: (v, n = 2) => (+v || 0).toFixed(n).replace('.', ','),
   signed: (v) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0'),
   /** contract end "Haz 2028" */ until: (iso) => (iso ? `${MON3[D(iso).getUTCMonth()]} ${D(iso).getUTCFullYear()}` : '–'),
 };

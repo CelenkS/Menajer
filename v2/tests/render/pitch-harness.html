@@ -2,12 +2,16 @@
 <style>html,body{margin:0;background:#0E0F11;height:100%}canvas{display:block;width:100vw;height:100vh}#st{position:fixed;left:8px;bottom:6px;color:#ccc;font:12px monospace;background:rgba(0,0,0,.6);padding:3px 6px}</style></head>
 <body><canvas id="cv"></canvas><div id="st"></div>
 <script type="module">
-import { createMatch } from '../fixtures/mock-match.js';
+import { createMatch as mockMatch } from '../fixtures/mock-match.js';
+import { createMatch } from '../../src/match/engine.js';
+import { wrapEngine } from '../../src/render/adapter.js';
+import { HOME, AWAY } from '../fixtures/teams.js';
 import { createDirector } from '../../src/render/highlights.js';
 import { createPitch } from '../../src/render/pitch.js';
 import { resolveKits, lookFor } from '../../src/render/sprites.js';
 const Q = new URLSearchParams(location.search);
-const m = createMatch({ seed: +(Q.get('seed') || 4), home: { name: 'Mersin Demirspor', short: 'Mersin', abbr: 'MER', colors: ['#C8102E', '#FFFFFF'] }, away: { name: 'Çorum Kartalspor', short: 'Çorum', abbr: 'ÇOR', colors: ['#14181F', '#F5F5F5'], kit: { stripes: true, main: '#F5F5F5', sec: '#14181F', shorts: '#14181F', socks: '#F5F5F5' } } });
+const m = Q.get('mock') ? mockMatch({ seed: +(Q.get('seed') || 4), home: HOME, away: AWAY })
+  : wrapEngine(createMatch({ home: HOME, away: AWAY, seed: +(Q.get('seed') || 4), attendance: 18000, pauseAtBreaks: true }), { home: HOME, away: AWAY });
 const kits = resolveKits(m.state.teams[0], m.state.teams[1]);
 const d = createDirector(m, { mode: Q.get('mode') || 'full' });
 const cv = document.getElementById('cv');

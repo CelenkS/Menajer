@@ -10,7 +10,7 @@ import { teamLevel } from './valuation.js';
 /** Match news for one club's point of view. r: {gf, ga, home, oppId, derby, cup, late, comeback, scorer, hatTrick, redUs, redThem} */
 export function matchNews(W, ctx, clubId, fixture, r) {
   const club = W.clubs[clubId]; const opp = W.clubs[r.oppId];
-  const user = W.me && W.me.clubId === clubId;
+  const user = (W.me && W.me.clubId != null && W.me.clubId === clubId);
   const notable = user || r.derby || ((club.rep >= 75 || opp.rep >= 75) && Math.abs(r.gf - r.ga) >= 3);
   if (!notable) return null;
   if (!user && r.gf < r.ga) return null; // one report per AI match (from the winner's or home side's view)
@@ -46,14 +46,14 @@ export function derbyBuild(W, ctx, clubId, oppId) {
 export function seasonNews(W, ctx, finals) {
   for (const cid in finals) {
     const f = finals[cid]; const club = W.clubs[cid]; if (!club) continue;
-    const big = club.rep >= 60 || (W.me && W.me.clubId === +cid);
+    const big = club.rep >= 60 || (W.me && W.me.clubId != null && W.me.clubId === +cid);
     const c = { kulup: club.name, yil: String(W.date.slice(0, 4)), hoca: W.people[club.managerId]?.name || '' };
     let t = null;
     if (f.champion) t = safe('news.title.champion', c);
     else if (f.promoted) t = safe('news.relegation.promoted', c);
     else if (f.relegated) t = safe('news.relegation.relegated', c);
     else if (f.survived && big) t = safe('news.relegation.survived', c);
-    if (t) news(W, ctx, { kind: 'season', ...t, clubIds: [+cid], importance: f.champion || (W.me && W.me.clubId === +cid) ? 3 : 2 });
+    if (t) news(W, ctx, { kind: 'season', ...t, clubIds: [+cid], importance: f.champion || (W.me && W.me.clubId != null && W.me.clubId === +cid) ? 3 : 2 });
   }
 }
 /** Awards (T1 decides winners; this formats). kind: potm|pots|young|topScorer|manager */

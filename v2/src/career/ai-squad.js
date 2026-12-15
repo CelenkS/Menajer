@@ -3,9 +3,9 @@
 // respects budgets, wage structure, squad size and foreign-player limits, never hoards (hard caps per slot and squad),
 // sells surplus, loans out youngsters who need minutes, and signs age/value-appropriate players for its size
 // (no 30-year-old stars arriving at small clubs: their wage demand and the club's age policy both forbid it).
-import { clamp, ageOf, money, slotOf, squadOf, SLOT_DEPTH, daysBetween, seasonOf, seasonEnd } from './util.js';
+import { clamp, ageOf, money, slotOf, squadOf, SLOT_DEPTH, daysBetween, seasonOf, seasonEnd, isHuman } from './util.js';
 import { rulesFor, clubWealth } from './config.js';
-import { teamLevel, caOf, paOf, playerValue, wageDemand, interestIn } from './valuation.js';
+import { teamLevel, caOf, paOf, playerValue, wageDemand, interestIn, rankAtSlot } from './valuation.js';
 import { wageBill, init as initFinance } from './finance.js';
 import { askingPrice, aiDeal, isOpen, isDeadlineDay, ensure as ensureTransfers, makeOffer } from './transfers.js';
 import { autoRoles } from './contracts.js';
@@ -20,12 +20,12 @@ export function plan(W, clubId) {
   for (const p of sq) (by[slotOf(p)] = by[slotOf(p)] || []).push(p);
   for (const s in by) by[s].sort((a, b) => caOf(b) - caOf(a));
   const needs = [], surplus = [], loanOut = [];
-  const useful = (p) => caOf(p) >= lvl - 15 || (ageOf(W, p) <= 21 && paOf(p) >= lvl);
+  const useful = (p) => caOf(p) >= lvl - 20 || (ageOf(W, p) <= 21 && paOf(p) >= lvl);
   for (const s in SLOT_DEPTH) {
     const [min, ideal] = SLOT_DEPTH[s];
     const u = by[s].filter(useful);
     if (u.length < min) needs.push({ slot: s, pr: 3 + (min - u.length), kind: 'depth', minCa: lvl - 10, text: 'Kadro derinliği eksik' });
-    else if (u.length < ideal && s !== 'GK') needs.push({ slot: s, pr: 1, kind: 'depth', minCa: lvl - 8, text: 'Rotasyon oyuncusu' });
+    else if (u.length < ideal && s !== 'GK' && sq.length < 25) needs.push({ slot: s, pr: 1, kind: 'depth', minCa: lvl - 8, text: 'Rotasyon oyuncusu' });
     const best = by[s][0];
     if (best && caOf(best) < lvl - 6 && s !== 'AM' && s !== 'DM') needs.push({ slot: s, pr: 2, kind: 'quality', minCa: caOf(best) + 5, text: 'İlk 11 kalitesi düşük' });
     const top2 = by[s].slice(0, 2);
@@ -33,10 +33,19 @@ export function plan(W, clubId) {
     // surplus: beyond ideal+1 at the slot, or dead weight
     by[s].forEach((p, i) => {
       if (p.loan && p.loan.to === clubId) return;
+      if (p.lastMove && daysBetween(p.lastMove.date, W.date) < 180) return;
       const age = ageOf(W, p);
       if (age <= 21 && i >= 2 && paOf(p) >= lvl - 5 && caOf(p) < lvl - 4) loanOut.push(p);
       else if (i >= ideal + 1 || (caOf(p) < lvl - 22 && age >= 23)) surplus.push(p);
     });
+  }
+  // upgrade: a club with money looks to improve its weakest regular starter (normal churn, FM-like ambition)
+  const tb = club.finance ? club.finance.transferBudget || 0 : 0;
+  if (!needs.some((n) => n.kind === 'quality') && tb > playerValue(W, { ca: lvl, pa: lvl, born: `${seasonOf(W.date) - 25}-01-01`, clubId: clubId, con: { until: seasonEnd(seasonOf(W.date) + 3) } }) * 0.6) {
+    const starters = [['GK', 1], ['DC', 2], ['FB', 2], ['MC', 2], ['W', 2], ['ST', 1]];
+    let worst = null;
+    for (const [s, n] of starters) { const p = by[s][n - 1]; if (p && (!worst || caOf(p) < caOf(worst.p))) worst = { s, p }; }
+    if (worst && caOf(worst.p) < lvl - 1) needs.push({ slot: worst.s, pr: 0.5, kind: 'quality', minCa: caOf(worst.p) + 4, text: 'İlk 11 için takviye' });
   }
   needs.sort((a, b) => b.pr - a.pr);
   const rules = rulesFor(W, club.country);
@@ -52,7 +61,7 @@ export function agePolicy(club, need) {
 }
 
 // ---------- player index (per daily call) ----------
-function buildIndex(W) {
+export function buildIndex(W) {
   const idx = {};
   for (const id in W.players) {
     const p = W.players[id];
@@ -76,35 +85,40 @@ export function findTarget(W, clubId, need, idx, ctx, opts = {}) {
   const lo = lowerBound(arr, Math.max(need.minCa, lvl - 10));
   const hiCa = lvl + (club.rep >= 75 ? 14 : 10);
   const room = Math.max(0, (f.wageBudget || 0) - wageBill(W, clubId));
-  const budget = Math.max(0, f.transferBudget || 0);
+  const budget = Math.max(0, Math.min(f.transferBudget || 0, Math.max(0, f.balance) + 0.1 * (f.model?.revenue || 0)));
   const maxAge = agePolicy(club, need);
   const rules = opts.rules || rulesFor(W, club.country);
   const foreignFull = rules.foreignMax != null && opts.foreign >= rules.foreignMax;
   let best = null, bs = -Infinity;
-  let checked = 0;
+  let checked = 0; const D = opts.diag || null;
   for (let i = lo; i < arr.length && checked < 60; i++) {
     const p = arr[i];
     if (caOf(p) > hiCa) break;
     if (ctx.rng() < 0.45) continue; // sample: AI does not see every player (scouting is imperfect)
     if (p.clubId === clubId || (p.loan && p.loan.from === clubId)) continue;
-    if (p.inj && p.inj.until > W.date) continue;
-    if (foreignFull && p.nat !== club.country) continue;
+    if (p.inj && p.inj.until > W.date) { if (D) D['inj'] = (D['inj'] || 0) + 1; continue; }
+    if (foreignFull && p.nat !== club.country) { if (D) D['foreign'] = (D['foreign'] || 0) + 1; continue; }
     const age = ageOf(W, p);
     const free = p.clubId == null;
-    if (!free && age > maxAge) continue;
-    if (free && age > maxAge + 4) continue;
-    if (p.clubId != null && W.me && p.clubId === W.me.clubId && ctx.rng() < 0.6) continue; // fewer bids for the user's players
+    if (!free && age > maxAge) { if (D) D['age'] = (D['age'] || 0) + 1; continue; }
+    if (free && age > maxAge + 4) { if (D) D['age'] = (D['age'] || 0) + 1; continue; }
+    if (p.clubId != null && (W.me && W.me.clubId != null && p.clubId === W.me.clubId) && ctx.rng() < 0.6) continue; // fewer bids for the user's players
     checked++;
     const seller = p.clubId != null ? W.clubs[p.clubId] : null;
-    if (seller && seller.rep > club.rep + 20 && !(p.listed && p.listed.transfer)) continue; // big clubs don't sell to small ones unless listed
+    if (seller && seller.rep > club.rep + 20 && !(p.listed && p.listed.transfer)) { if (D) D['bigSeller'] = (D['bigSeller'] || 0) + 1; continue; } // big clubs don't sell to small ones unless listed
+    if (p.lastMove && p.lastMove.from === clubId && daysBetween(p.lastMove.date, W.date) < 365) continue; // never buy back a player just sold
+    const listed = p.listed && p.listed.transfer;
+    // depth/succession needs: no poaching of regular starters from clubs of similar or bigger size
+    if (seller && need.kind !== 'quality' && !listed && seller.rep >= club.rep - 5 && rankAtSlot(W, seller.id, p) <= 1) { if (D) D['starter'] = (D['starter'] || 0) + 1; continue; }
     const a = free ? { price: 0, notForSale: false } : askingPrice(W, p, clubId);
-    if (a.notForSale) continue;
+    if (a.notForSale) { if (D) D['nfs'] = (D['nfs'] || 0) + 1; continue; }
+    if (!free && a.price > a.value * (need.kind === 'quality' ? 2 : 1.5)) { if (D) D['price'] = (D['price'] || 0) + 1; continue; } // value for money
     const fee = a.price;
-    if (fee > budget) continue;
+    if (fee > budget) { if (D) D['budget'] = (D['budget'] || 0) + 1; continue; }
     const wage = wageDemand(W, p, club);
-    if (wage > room || wage > (f.wageBudget || 1) * 0.16) continue; // wage structure: no single player > 16% of wage budget
+    if (wage > room || wage > (f.wageBudget || 1) * 0.16) { if (D) D['wage'] = (D['wage'] || 0) + 1; continue; } // wage structure: no single player > 16% of wage budget
     const it = interestIn(W, p, club);
-    if (it.v < 0.35) continue;
+    if (it.v < 0.35) { if (D) D['interest'] = (D['interest'] || 0) + 1; continue; }
     const years = age <= 27 ? 4 : age <= 29 ? 3 : 2;
     const total = fee + wage * 52 * years;
     const gain = caOf(p) - (need.kind === 'quality' ? need.minCa - 5 : lvl - 10);
@@ -122,7 +136,7 @@ export function findTarget(W, clubId, need, idx, ctx, opts = {}) {
  */
 export function clubStep(W, ctx, clubId, idx) {
   const club = W.clubs[clubId];
-  if (W.me && W.me.clubId === clubId) return null;
+  if (isHuman(W, clubId)) return null;
   const pl = plan(W, clubId);
   const cap = Math.min(pl.rules.squadMax, 28);
   club.aiWin = club.aiWin || { key: '', n: 0 };
@@ -130,7 +144,7 @@ export function clubStep(W, ctx, clubId, idx) {
   if (club.aiWin.key !== wkey) club.aiWin = { key: wkey, n: 0 };
   const maxBuys = club.rep >= 70 ? 5 : 4;
   let rec = null;
-  const need = pl.needs[0];
+  const need = pl.needs.find((n) => (pl.bySlot[n.slot] || 0) < SLOT_DEPTH[n.slot][1] + 2);
   if (need && pl.size < cap && club.aiWin.n < maxBuys && (need.pr >= 2 || ctx.rng() < 0.35)) {
     const t = findTarget(W, clubId, need, idx, ctx, { lvl: pl.lvl, rules: pl.rules, foreign: pl.foreign });
     if (t) {
@@ -143,7 +157,22 @@ export function clubStep(W, ctx, clubId, idx) {
   // surplus: list; deadline/late window: accept smaller fees
   for (const p of pl.surplus) if (!p.listed) p.listed = { transfer: true, loan: ageOf(W, p) <= 24, fee: null, since: W.date, ai: true };
   for (const p of pl.loanOut) if (!p.listed) p.listed = { transfer: false, loan: true, fee: null, since: W.date, ai: true };
+  // deadline day: unsold surplus beyond 26 senior players is released by mutual consent (50% of the remaining contract)
+  if (isDeadlineDay(W, club.country) && pl.size > 26) {
+    const extra = pl.surplus.filter((p) => !(p.loan && p.loan.to === clubId)).sort((a, b) => caOf(a) - caOf(b)).slice(0, pl.size - 26);
+    for (const p of extra) release(W, clubId, p);
+  }
   return rec;
+}
+/** Mutual termination: pay half the remaining contract, player becomes a free agent. */
+export function release(W, clubId, p) {
+  const club = W.clubs[clubId];
+  const weeks = p.con ? Math.max(0, daysBetween(W.date, p.con.until) / 7) : 0;
+  const pay = money((p.con ? p.con.wage : 0) * weeks * 0.5);
+  if (club.finance) { club.finance.balance -= pay; club.finance.spend.wages = (club.finance.spend.wages || 0) + pay; }
+  club.squad = club.squad.filter((x) => x !== p.id);
+  p.clubId = null; p.con = null; p.freeSince = W.date; p.listed = null; p.lastMove = { from: clubId, to: null, date: W.date };
+  return pay;
 }
 /** Low-budget clubs fill depth with loans of youngsters from bigger clubs (wage split 50–100%). */
 function loanIn(W, ctx, clubId, need, idx) {
@@ -154,7 +183,7 @@ function loanIn(W, ctx, clubId, need, idx) {
   for (let i = lo; i < arr.length && caOf(arr[i]) <= lvl + 6; i++) {
     const p = arr[i];
     if (!p.listed || !p.listed.loan || p.clubId == null || p.clubId === clubId || p.loan) continue;
-    if (W.me && p.clubId === W.me.clubId) continue;
+    if (W.me && W.me.clubId != null && p.clubId === W.me.clubId) continue;
     const share = clamp(0.5 + (club.rep - W.clubs[p.clubId].rep) / 100, 0.4, 1);
     const r = aiDeal(W, ctx, { pid: p.id, to: clubId, kind: 'loan', loan: { until: seasonEnd(seasonOf(W.date)), wageShare: share, fee: 0, recall: ctx.rng() < 0.4 } });
     if (r.ok) return r.record;
@@ -177,7 +206,7 @@ export function daily(W, ctx) {
     const dd = isDeadlineDay(W, club.country);
     if (!dd && rng() > 0.25) continue;
     clubStep(W, ctx, +cid, idx);
-    autoRoles(W, +cid);
+    if (!isHuman(W, +cid)) autoRoles(W, +cid);
   }
   // emergency: any AI club under the registration minimum signs free agents (allowed outside windows too)
 }
@@ -185,7 +214,7 @@ export function daily(W, ctx) {
 export function weeklyFreeAgents(W, ctx) {
   const idx = buildIndex(W);
   for (const cid in W.clubs) {
-    if (W.me && W.me.clubId === +cid) continue;
+    if (isHuman(W, +cid)) continue;
     const pl = plan(W, +cid);
     if (pl.size >= pl.rules.squadMin && !pl.needs.some((n) => n.pr >= 4)) continue;
     const need = pl.needs[0] || { slot: 'MC', minCa: pl.lvl - 15, pr: 3 };

@@ -8,14 +8,14 @@
 
 /**
  * @param {{t:number}} e goal event
- * @param {{buildUp:number, goalX:number}} o
+ * @param {{buildUp:number, goalX:number, compact?:boolean}} o  compact: shorter cut (fast speeds, demo reels)
  * @returns {{t0:number,t1:number,cam:string,zoom:number,rate:number,label:string}[]}
  */
 export function planGoalReplay(e, o) {
-  const t0 = Math.min(e.t - 3, Math.max(e.t - 9, o.buildUp));
+  const t0 = o.compact ? e.t - 3 : Math.min(e.t - 3, Math.max(e.t - 9, o.buildUp));
   return [
-    { t0, t1: e.t + 1.3, cam: 'tv', zoom: 2, rate: 1, label: 'Tekrar' },
-    { t0: e.t - 3.4, t1: e.t + 1.0, cam: o.goalX > 52 ? 'endR' : 'endL', zoom: 1, rate: 0.5, label: 'Kale arkası · ağır çekim' },
+    { t0, t1: e.t + (o.compact ? 0.9 : 1.3), cam: 'tv', zoom: 2, rate: 1, label: 'Tekrar' },
+    { t0: e.t - (o.compact ? 2.2 : 3.4), t1: e.t + (o.compact ? 0.7 : 1.0), cam: o.goalX > 52 ? 'endR' : 'endL', zoom: 1, rate: 0.5, label: 'Kale arkası · ağır çekim' },
   ];
 }
 

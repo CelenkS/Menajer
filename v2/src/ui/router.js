@@ -30,3 +30,5 @@ export function match(hash) {
 }
 export const go = (hash) => { if (location.hash === hash) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = hash; };
 export const back = () => { if (history.length > 1) history.back(); else go('#/merkez'); };
+/** Re-render the current screen in place (local UI state changed). Sheets showing screens refresh too. */
+export const refresh = () => window.dispatchEvent(new CustomEvent('k-rerender'));

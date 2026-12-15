@@ -28,6 +28,7 @@ import { seedText } from './text.js';
 export const DAILY = [
   ['career.injuries', injuries.daily, 20],
   ['career.training', training.daily, 30],
+  ['career.development', development.daily, 32],
   ['career.youth', youth.daily, 31],
   ['career.transfers', transfers.daily, 40],
   ['career.aiSquad', aiSquad.daily, 41],
@@ -40,7 +41,6 @@ export const DAILY = [
   ['career.dynamics', dynamics.daily, 97],
 ];
 export const WEEKLY = [
-  ['career.development', development.weekly, 10],
   ['career.morale.weekly', morale.weekly, 20],
   ['career.dynamics.weekly', dynamics.weekly, 30],
   ['career.rumours', transfers.weeklyRumours, 40],
@@ -113,7 +113,7 @@ export function initWorld(W, ctx) {
   for (const cid in W.clubs) { contracts.autoRoles(W, +cid); finance.init(W, W.clubs[cid]); staff.fillStaff(W, rng, +cid, ctx.nameFn); }
   for (const cid in W.clubs) {
     const club = W.clubs[cid];
-    if (club.managerId == null || !W.people[club.managerId]) { if (W.me && W.me.clubId === +cid) continue; const m = jobs.genManager(W, rng, clamp(jobs.needRep(W, club) + 5 + gauss(rng) * 5, 3, 92), club.country, ctx.nameFn); m.clubId = +cid; m.since = W.date; m.contract = { wage: jobs.managerWage(W, club, m.rep), until: seasonEndDate(seasonOf(W.date) + Math.floor(rng() * 3)) }; club.managerId = m.id; }
+    if (club.managerId == null || !W.people[club.managerId]) { if (W.me && W.me.clubId != null && W.me.clubId === +cid) continue; const m = jobs.genManager(W, rng, clamp(jobs.needRep(W, club) + 5 + gauss(rng) * 5, 3, 92), club.country, ctx.nameFn); m.clubId = +cid; m.since = W.date; m.contract = { wage: jobs.managerWage(W, club, m.rep), until: seasonEndDate(seasonOf(W.date) + Math.floor(rng() * 3)) }; club.managerId = m.id; }
   }
   staff.topUpMarket(W, rng, 14, ctx.nameFn);
   jobs.seasonRollover(W, { rng, emit: null });
@@ -129,7 +129,7 @@ export function seasonStart(W, ctx, opts = {}) {
   for (const comp of comps) { const ranks = board.strengthRanks(W, comp); for (const id of board.leagueTeams(W, comp)) board.setExpectation(W, id, ranks); }
   for (const cid in W.clubs) {
     board.setBudgets(W, ctx, +cid, { silent: opts.silent });
-    if (!(W.me && W.me.clubId === +cid)) contracts.autoRoles(W, +cid);
+    if (!(W.me && W.me.clubId != null && W.me.clubId === +cid) || W.career.autopilot) contracts.autoRoles(W, +cid);
     const b = W.clubs[cid].board; b.played = 0; b.form = '';
   }
   if (!opts.silent) { staff.seasonRollover(W, ctx.rng); staff.topUpMarket(W, ctx.rng, 14, ctx.nameFn); jobs.seasonRollover(W, ctx); }
@@ -192,7 +192,7 @@ export function onMatch(W, ctx, result) {
     board.afterMatch(W, ctx, cid, res);
     jobs.afterMatch(W, cid, gf, ga, opp);
     news.matchNews(W, ctx, cid, fx, Object.assign({}, res, { late: result.late, comeback: result.comeback }));
-    if (W.me && W.me.clubId === cid) { W.career.lastResult = { clubId: cid, gf, ga, late: result.late, fixture: fx }; news.streakNews(W, ctx, cid); }
+    if (W.me && W.me.clubId != null && W.me.clubId === cid) { W.career.lastResult = { clubId: cid, gf, ga, late: result.late, fixture: fx }; news.streakNews(W, ctx, cid); }
   }
   finance.matchday(W, W.clubs[fx.home], { att: result.att, derby, cup: !!fx.cup });
   const t = W.clubs[fx.home].training; if (t && t.prep) t.prep = null;

@@ -1,7 +1,9 @@
 // Menajer 26 — player generation for career needs (youth intakes, regens, free-agent top-ups, sandbox) (T4).
-// World creation is T1's (world/gen-*.js). This generator follows the same schema and the db scale:
-// key attribute ≈ 2.3 + 0.058·(ca + 85), other attributes ≈ 5 lower.
-import { clamp, gauss, pick, KEY_ATTR, ALL_ATTR, ATTR, SLOT_OF, newEntityId, seasonOf } from './util.js';
+// World creation is T1's (world/gen-*.js); this delegates to T1's genPlayer so the CA scale is T1's
+// (CA = 10 × importance-weighted attribute mean, world/ability.js).
+import { pick, seasonOf } from './util.js';
+import { genPlayer as t1GenPlayer } from '../world/gen-common.js';
+import { Rng } from '../core/rng.js';
 
 const NAMES = {
   TR: { f: 'Ahmet Mehmet Mustafa Emre Burak Can Kaan Arda Kerem Yusuf Eren Berk Mert Onur Hakan Oğuz Furkan Enes Batuhan Umut Cenk Barış Doğukan Alper Taha Efe Ömer Halil Sinan Tolga Emirhan Yiğit Selim Bora Deniz Koray Uğur Ozan Çağan Rüzgar'.split(' '), l: 'Yılmaz Kaya Demir Şahin Çelik Yıldız Yıldırım Öztürk Aydın Özdemir Arslan Doğan Kılıç Aslan Çetin Kara Koç Kurt Özkan Şimşek Polat Korkmaz Güneş Aktaş Tekin Bulut Keskin Ünal Turan Ekinci Akın Bozkurt Sarı Avcı Uçar Tuna Kaplan Altun Taş Erdem'.split(' ') },
@@ -14,41 +16,34 @@ const NAMES = {
 export const nameFor = (nat, rng) => { const n = NAMES[nat] || NAMES.TR; return `${pick(rng, n.f)} ${pick(rng, n.l)}`; };
 const POS_W = [['GK', 8], ['DC', 16], ['DL', 7], ['DR', 7], ['DM', 8], ['MC', 14], ['ML', 4], ['MR', 4], ['AMC', 7], ['AML', 6], ['AMR', 6], ['ST', 13]];
 export function randomPos(rng) { let t = 0; for (const [, w] of POS_W) t += w; let r = rng() * t; for (const [p, w] of POS_W) { r -= w; if (r <= 0) return p; } return 'MC'; }
-const SECOND = { DC: ['DM', 'DR', 'DL'], DL: ['ML', 'DC'], DR: ['MR', 'DC'], DM: ['MC', 'DC'], MC: ['DM', 'AMC'], ML: ['AML', 'DL'], MR: ['AMR', 'DR'], AMC: ['MC', 'ST'], AML: ['ML', 'ST', 'AMR'], AMR: ['MR', 'ST', 'AML'], ST: ['AMC', 'AML', 'AMR'], GK: [] };
+const SECOND_UNUSED = { DC: ['DM', 'DR', 'DL'], DL: ['ML', 'DC'], DR: ['MR', 'DC'], DM: ['MC', 'DC'], MC: ['DM', 'AMC'], ML: ['AML', 'DL'], MR: ['AMR', 'DR'], AMC: ['MC', 'ST'], AML: ['ML', 'ST', 'AMR'], AMR: ['MR', 'ST', 'AML'], ST: ['AMC', 'AML', 'AMR'], GK: [] };
 
-export const keyLevel = (ca) => 2.3 + 0.058 * (ca + 85);
+/** Approximate key-attribute level for a CA on T1's scale (CA = 10 × weighted attribute mean). */
+export const keyLevel = (ca) => ca / 10 + 1.5;
+
+/** Wrap a plain `() => float` rng into T1's Rng interface (next/int/float/chance/pick/weighted/normal) without touching W.rng. */
+export function rngShim(rng) {
+  if (rng && typeof rng.next === 'function') return rng;
+  return new Rng({ s: Math.floor(rng() * 4294967296) | 0 });
+}
 
 /**
- * Create a Player entity (schema of ARCHITECTURE §2) and insert it into W.players.
- * @param {{age:number, ca:number, pa:number, pos?:string, nat?:string, clubId?:number|null, born?:string, nameFn?:Function}} o
+ * Create a Player via T1's generator (world/gen-common.genPlayer) so attributes, CA (computeCA), positions,
+ * traits, face and contract shape are identical to world-generated players. Names come from
+ * `o.nameFn(nat, rng)` / ctx.nameFn (T1 can pass its pools) or the small built-in pools.
+ * @param {{age:number, ca:number, pa:number, pos?:string, nat?:string, clubId?:number|null, born?:string, nameFn?:Function, youth?:boolean}} o
  */
 export function genPlayer(W, rng, o) {
   const pos = o.pos || randomPos(rng);
-  const slot = SLOT_OF[pos];
-  const key = new Set(KEY_ATTR[slot]);
-  const kl = keyLevel(o.ca);
-  const at = {};
-  for (const k of ALL_ATTR) {
-    const gkAttr = ATTR.gk.includes(k);
-    let base = key.has(k) ? kl : kl - 5;
-    if (slot === 'GK' && !gkAttr && ATTR.tech.includes(k)) base = kl - 9;
-    if (slot !== 'GK' && gkAttr) base = 2;
-    at[k] = clamp(Math.round(base + gauss(rng) * 1.8), 1, 20);
-  }
-  const h = () => clamp(Math.round(10 + gauss(rng) * 3.6), 1, 20);
-  const hid = { prof: h(), amb: h(), loy: h(), pres: h(), temp: h(), cons: h(), imp: h(), inj: h(), adapt: h(), spor: h() };
-  const y = seasonOf(W.date) - o.age;
-  const born = o.born || `${y}-${String(1 + Math.floor(rng() * 12)).padStart(2, '0')}-${String(1 + Math.floor(rng() * 28)).padStart(2, '0')}`;
-  const id = newEntityId(W);
   const nat = o.nat || 'TR';
-  const name = (o.nameFn || nameFor)(nat, rng);
-  const posList = [pos]; if (SECOND[pos].length && rng() < 0.55) posList.push(pick(rng, SECOND[pos]));
-  const p = {
-    id, name, short: name.split(' ').slice(-1)[0], born, nat, nat2: null, pos: posList, foot: rng() < 0.24 ? 'L' : rng() < 0.08 ? 'B' : 'R',
-    height: Math.round(slot === 'GK' ? 188 + gauss(rng) * 4 : slot === 'DC' ? 186 + gauss(rng) * 4 : 179 + gauss(rng) * 6),
-    clubId: o.clubId ?? null, squadNo: null, at, hid, ca: o.ca, pa: Math.max(o.ca, o.pa), rep: { local: 0, world: 0 },
-    con: null, value: 0, cond: 100, sharp: 60, morale: 65, happy: {}, inj: null, ban: 0, stats: {}, traits: [],
-  };
-  W.players[id] = p;
+  const full = (o.nameFn || nameFor)(nat, rng);
+  const name = typeof full === 'object' ? full : (() => { const parts = String(full).split(' '); const last = parts.slice(1).join(' ') || parts[0]; const first = parts.length > 1 ? parts[0] : ''; return { first, last, name: full, short: first ? `${first[0]}. ${last}` : last }; })();
+  const r = rngShim(rng);
+  if (W.seq == null) W.seq = W.nextId || 1;
+  const born = o.born || `${seasonOf(W.date) - o.age}-${String(1 + Math.floor(rng() * 12)).padStart(2, '0')}-${String(1 + Math.floor(rng() * 28)).padStart(2, '0')}`;
+  const p = t1GenPlayer(W, r, { pos, born, age: o.age, ca: Math.round(o.ca), pa: o.pa ? Math.round(o.pa) : null, nat, clubId: null, name, youth: !!o.youth });
+  p.clubId = o.clubId ?? null;
+  p.con = null; p.value = 0;
+  if (p.pa < p.ca) p.pa = p.ca;
   return p;
 }

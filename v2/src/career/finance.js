@@ -121,7 +121,7 @@ function monthlyClub(W, ctx, club) {
     add(f, 'out', 'interest', i);
     f.debt = -f.balance;
   } else f.debt = 0;
-  const user = W.me && W.me.clubId === club.id;
+  const user = (W.me && W.me.clubId != null && W.me.clubId === club.id);
   if (user && f.balance < -0.2 * f.model.revenue && !f.warnedDebt) {
     f.warnedDebt = true;
     mail(W, ctx, { from: 'Yönetim kurulu', subject: 'Mali durum alarm veriyor', body: 'Kulübün borcu yıllık gelirin beşte birini aştı. Yönetim maaş yükünü azaltmanızı ve transfer harcamalarını durdurmanızı bekliyor.', kind: 'board' });

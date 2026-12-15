@@ -86,7 +86,7 @@ export function daily(W, ctx) {
     const early = ['sozlesme', 'ilk11', 'takviye', 'rol'].includes(pr.k) && passes(pr, m);
     if (early) { resolve(W, ctx, pr, true); continue; }
     const left = daysBetween(W.date, pr.until);
-    if (left === 7 && W.me && pr.clubId === W.me.clubId) {
+    if (left === 7 && W.me && W.me.clubId != null && pr.clubId === W.me.clubId) {
       const txt = S().promise.remind(pr.k, { oyuncu: p ? p.name : '', gun: '7' });
       mail(W, ctx, { from: 'Yardımcı antrenör', subject: 'Verdiğiniz sözün süresi doluyor', body: txt || `${pr.n}: 7 gün kaldı.`, kind: 'promiseDue', stop: false, important: true, refs: { playerId: pr.pid, promiseId: pr.id } });
     }
@@ -118,7 +118,7 @@ export function resolve(W, ctx, pr, kept) {
     if (!kept) { p.happy.broken = (p.happy.broken || 0) + 1; p.happy.brokenAt = W.date; }
     if (r.wantAway) { p.happy.wantAway = true; p.happy.wantAwaySince = W.date; p.happy.wantAwayWhy = 'Söz tutulmadı'; }
   }
-  if (W.me && pr.clubId === W.me.clubId) mail(W, ctx, { from: p ? p.name : 'Takım kaptanı', subject: kept ? 'Söz tutuldu' : 'Söz tutulmadı', body: (r.mail || '') + (r.say ? `\n\n"${r.say}"` : ''), kind: 'promise', stop: !kept, important: true, refs: { playerId: pr.pid, promiseId: pr.id } });
+  if (W.me && W.me.clubId != null && pr.clubId === W.me.clubId) mail(W, ctx, { from: p ? p.name : 'Takım kaptanı', subject: kept ? 'Söz tutuldu' : 'Söz tutulmadı', body: (r.mail || '') + (r.say ? `\n\n"${r.say}"` : ''), kind: 'promise', stop: !kept, important: true, refs: { playerId: pr.pid, promiseId: pr.id } });
   return r;
 }
 

@@ -2,6 +2,7 @@
 // Pure functions only. Randomness: every simulation function receives an `rng()` (0..1) from the caller
 // (T1's core/rng.js in the game, `makeRng(seed)` in tests). `noise()` gives stable per-entity jitter without
 // consuming the stream, so repeated reports on the same player stay consistent.
+import { ATTR_TECH, ATTR_MENT, ATTR_PHYS, ATTR_GK, ATTRS } from '../world/schema.js';
 
 /** @param {number} v @param {number} a @param {number} b */
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -94,13 +95,9 @@ export const GROUP_OF = { GK: 'GK', DC: 'DEF', DL: 'DEF', DR: 'DEF', WBL: 'DEF',
 export const SLOT_DEPTH = { GK: [2, 3], DC: [3, 4], FB: [3, 4], DM: [1, 2], MC: [3, 4], W: [3, 4], AM: [1, 2], ST: [2, 3] };
 export const slotOf = (p) => SLOT_OF[(p.pos && p.pos[0]) || 'MC'] || 'MC';
 
-export const ATTR = {
-  tech: ['fin', 'lon', 'pas', 'cro', 'dri', 'fir', 'tec', 'hea', 'tck', 'mar', 'fk', 'pen', 'cor'],
-  ment: ['dec', 'ant', 'pos', 'otb', 'vis', 'com', 'cmp', 'con', 'wor', 'agg', 'bra', 'ldr', 'tea', 'fla', 'det'],
-  phys: ['pac', 'acc', 'sta', 'str', 'agi', 'bal', 'jum', 'nat'],
-  gk: ['ref', 'han', 'one', 'aer', 'kic', 'thr', 'cmd', 'ecc'],
-};
-export const ALL_ATTR = [...ATTR.tech, ...ATTR.ment, ...ATTR.phys, ...ATTR.gk];
+/** Attribute groups — T1's schema lists (world/schema.js). */
+export const ATTR = { tech: ATTR_TECH, ment: ATTR_MENT, phys: ATTR_PHYS, gk: ATTR_GK };
+export const ALL_ATTR = ATTRS;
 /** Turkish labels for UI / search. */
 export const ATTR_TR = {
   fin: 'Bitiricilik', lon: 'Uzaktan şut', pas: 'Pas', cro: 'Orta', dri: 'Dribling', fir: 'İlk kontrol', tec: 'Teknik', hea: 'Kafa vuruşu', tck: 'Top kapma', mar: 'Markaj', fk: 'Serbest vuruş', pen: 'Penaltı', cor: 'Korner',
@@ -137,7 +134,7 @@ export const P = (W, id) => W.players[id];
 export const C = (W, id) => W.clubs[id];
 export const person = (W, id) => (W.people ? W.people[id] : undefined);
 export const squadOf = (W, clubId) => (W.clubs[clubId]?.squad || []).map((id) => W.players[id]).filter(Boolean);
-export const isUserClub = (W, clubId) => !!(W.me && W.me.clubId === clubId);
+export const isUserClub = (W, clubId) => !!(W.me && W.me.clubId != null && W.me.clubId === clubId);
 export const compOf = (W, club) => (club && W.comps ? W.comps[club.compId] : undefined);
 export const countryOf = (W, club) => (W.countries ? W.countries[club.country] : undefined);
 export const nextId = (W, kind = 'career') => {
@@ -148,9 +145,11 @@ export const nextId = (W, kind = 'career') => {
 };
 /** Integer id for a new world entity (players/people). Uses T1's W.nextId counter if present. */
 export function newEntityId(W) {
-  if (typeof W.nextId === 'number') return W.nextId++;
+  if (typeof W.seq === 'number' || typeof W.nextId === 'number') { const id = Math.max(W.seq || 0, W.nextId || 0); W.seq = W.nextId = id + 1; return id; }
   W._maxId = W._maxId || Math.max(0, ...Object.keys(W.players).map(Number), ...Object.keys(W.people || {}).map(Number));
   return ++W._maxId;
 }
 /** Club "level" 0..1 used everywhere: club rep blended with league quality. */
 export function clubLevel(W, club) { return clamp((club.rep || 50) / 100, 0, 1); }
+/** True when the club is run by the human (autopilot in tests makes the user's club behave like AI). */
+export const isHuman = (W, clubId) => !!(W.me && W.me.clubId != null && W.me.clubId === clubId && !(W.career && W.career.autopilot));

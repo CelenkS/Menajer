@@ -31,7 +31,7 @@ export function baseKnowledge(W, p) {
   const sc = S(W);
   const rk = c ? sc.regionKnow[c.country] || 0 : 0;
   b = Math.max(b, rk * 0.5);
-  if ((p.rep && p.rep.world >= 75) || caOf(p) >= 165) b = Math.max(b, 0.4);
+  if ((p.rep && p.rep.world >= 75) || caOf(p) >= 185) b = Math.max(b, 0.4);
   return Math.min(1, b + (uc.facilities?.recruit ?? 10) / 200);
 }
 export const knowledge = (W, pid) => { const p = W.players[pid]; if (!p) return 0; return Math.max(baseKnowledge(W, p), (W.knowledge && W.knowledge[pid]) || 0); };
@@ -69,7 +69,8 @@ export function paRange(W, pid, kn = null) {
   return [Math.round(paOf(p) - off), Math.round(paOf(p) - off + w)];
 }
 /** Suggested display scale for T5 (same as db rating scale). */
-export const ovrOf = (ca) => Math.round((ca + 85) / 3.06);
+/** 0–99 rating shown in lists (same mapping as T5's UI: 0.45·CA + 2). */
+export const ovrOf = (ca) => Math.max(25, Math.min(96, Math.round(ca * 0.45 + 2)));
 
 // ---------------- scouts & assignments ----------------
 /** Scout's daily knowledge gain multiplier: 0.5 + ja/20, times region familiarity 0.6 + 0.4·rk. */

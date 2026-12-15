@@ -76,7 +76,15 @@ export function slotTable(W, clubId) {
   return t;
 }
 /** Average CA of a club's best 11 by a 4-4-2-ish slot template; the "team level" used by AI, board and players. */
+const TL = new WeakMap();
 export function teamLevel(W, clubId) {
+  const club = W.clubs[clubId]; const sqIds = club?.squad || [];
+  let sig = sqIds.length; for (const id of sqIds) sig = (sig * 31 + id) % 1e9;
+  let c = TL.get(W); if (!c || c.date !== W.date) { c = { date: W.date, m: new Map() }; TL.set(W, c); }
+  const hit = c.m.get(clubId); if (hit && hit.sig === sig) return hit.v;
+  const v = teamLevelRaw(W, clubId); c.m.set(clubId, { sig, v }); return v;
+}
+function teamLevelRaw(W, clubId) {
   const sq = squadOf(W, clubId).filter((p) => !(p.loan && p.loan.from === clubId));
   if (!sq.length) return 80;
   const cas = sq.map(caOf).sort((a, b) => b - a);

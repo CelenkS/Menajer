@@ -50,7 +50,8 @@ export function leagueAvgRep(W, compId) {
 
 // ---------- player market ----------
 /** Value anchor: a 26-year-old with ca 130 on a long contract ≈ 10M €. Value doubles every 9 ca points. */
-export const VALUE_ANCHOR = { ca: 130, value: 10e6, doubling: 9 };
+/** T1 scale (world/valuation.js): €10M ≈ CA 150 for a 25-year-old, value doubles every ≈9.35 CA. */
+export const VALUE_ANCHOR = { ca: 150, value: 10e6, doubling: 9.35 };
 export const AGE_VALUE = (age) => (age <= 27 ? 1 : age === 28 ? 0.9 : age === 29 ? 0.8 : age === 30 ? 0.65 : age === 31 ? 0.5 : age === 32 ? 0.38 : age === 33 ? 0.28 : age === 34 ? 0.2 : 0.12);
 export const CONTRACT_VALUE = (yl) => (yl < 0.5 ? 0.45 : yl < 1 ? 0.65 : yl < 2 ? 0.88 : 1);
 /** Minimum weekly wage by league wealth. */

@@ -19,7 +19,7 @@ export function table(o) {
       h('span', null, c.l), active && icon(o.sort.dir === 1 ? 'up' : 'down', { size: 12 })) : h('span', { class: 'k-th' }, c.l);
     return h('th', { scope: 'col', class: [c.num && 'ra', c.sticky && 'is-sticky', c.cls, c.phone === false && 'k-nophone', active && 'is-sorted'], style: c.w ? { width: c.w } : null,
       'aria-sort': active ? (o.sort.dir === 1 ? 'ascending' : 'descending') : null, 'data-tip': c.tip || null }, lab);
-  })));
+  }), o.chooser ? h('th', { class: 'k-th-ch', 'aria-hidden': 'true' }) : null));
   const tbody = h('tbody');
   let lastG = null;
   for (const r of rows) {
@@ -29,7 +29,7 @@ export function table(o) {
     const tr = h('tr', { class: [o.rowClass && o.rowClass(r), o.onRow && 'is-click'], tabindex: o.onRow ? 0 : null, 'data-key': o.rowKey ? o.rowKey(r) : null,
       onclick: o.onRow ? (e) => { if (/** @type {HTMLElement} */ (e.target).closest('button,a,input,select,label')) return; o.onRow(r); } : null,
       onkeydown: o.onRow ? (e) => { if (/** @type {KeyboardEvent} */ (e).key === 'Enter') o.onRow(r); } : null },
-    cols.map((c) => h('td', { class: [c.num && 'ra num', c.sticky && 'is-sticky', c.cls, c.phone === false && 'k-nophone'] }, c.cell(r))));
+    cols.map((c) => h('td', { class: [c.num && 'ra num', c.sticky && 'is-sticky', c.cls, c.phone === false && 'k-nophone'] }, c.cell(r))), o.chooser ? h('td', { class: 'k-th-ch' }) : null);
     tbody.appendChild(tr);
   }
   const tb = h('table', { class: ['k-tbl', o.dense && 'k-tbl--dense'] }, o.caption && h('caption', { class: 'sr' }, o.caption), thead, tbody);
@@ -46,7 +46,7 @@ function loadHidden(id, cols) {
   return new Set(cols.filter((c) => c.hide).map((c) => c.k));
 }
 function chooserBtn(o, hidden) {
-  const d = h('details', { class: 'k-colch' }, h('summary', { 'aria-label': 'Sütunları seç', 'data-tip': 'Sütunları seç' }, icon('columns', { size: 16 }), h('span', null, 'Sütunlar')));
+  const d = h('details', { class: 'k-colch' }, h('summary', { 'aria-label': 'Sütunları seç', 'data-tip': 'Sütunları seç' }, icon('columns', { size: 16 }), h('span', { class: 'sr' }, 'Sütunlar')));
   const list = h('div', { class: 'k-colch__m' });
   for (const c of o.cols) {
     if (c.sticky) continue;

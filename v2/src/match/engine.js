@@ -18,6 +18,12 @@ const PERIOD_START = [0, 0, 2700, 5400, 6300];
 const PERIOD_LEN = [0, 2700, 2700, 900, 900];
 /** Home advantage on non-physical attributes (scaled by crowd). */
 const HOME_ADV = 0.028;
+/** Global open-play chance-quality scale (defensive pressure beyond the nearest defender, keeper set position). */
+const XG_SCALE = 0.68;
+/** Team-gap compression and individual spread (see compressAttrs). */
+export const TUNE = { TCMP: 0.55, ACMP: 0.85 };
+let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
+const GK_KEYS = new Set(['ref', 'han', 'one', 'aer', 'kic', 'thr', 'cmd', 'ecc']);
 
 const INJ_TYPES = [['Darbe', 1, 5, 30], ['Kas yorgunluğu', 3, 8, 16], ['Baldır zorlanması', 7, 16, 12], ['Hamstring zorlanması', 14, 30, 12], ['Ayak bileği burkulması', 7, 24, 12],
   ['Kasık gerilmesi', 10, 22, 7], ['Diz bağı zedelenmesi', 28, 90, 5], ['Omuz çıkığı', 21, 45, 2], ['Burun kırığı', 14, 24, 2], ['Ön çapraz bağ kopması', 180, 270, 1]];
@@ -40,7 +46,7 @@ let EV_ID = 0;
 export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
-    this.o = o;
+    this.o = o; TCMP = o.tune?.TCMP ?? TUNE.TCMP; ACMP = o.tune?.ACMP ?? TUNE.ACMP;
     this.seed = o.seed ?? 1;
     this.rng = makeRng(this.seed);
     this.neutral = !!o.neutral;
@@ -54,6 +60,7 @@ export class Match {
     this.refStrict = 0.85 + this.rng() * 0.3;
     this.teams = [this.mkTeam(o.home, o.tactics?.home, 0), this.mkTeam(o.away, o.tactics?.away, 1)];
     this.ps = [...this.teams[0].xi, ...this.teams[1].xi];
+    this.compressAttrs();
     this.ball = { x: L / 2, y: CY, z: 0, vx: 0, vy: 0, vz: 0, owner: null, flight: null, held: false, last: null, lastSide: 0, prev: null };
     this.poss = 0; this.possT = [0, 0]; this.lastPossChange = 0; this.chain = []; this.lastPass = null;
     this.restart = null; this.ctx = [null, null]; this.tickN = 0;
@@ -79,7 +86,7 @@ export class Match {
     const pl = { id: src.id, side: T.side, T, src, name: src.name, short: src.short, num: src.num, si, sd, role: '', duty: '', rp: null, pi: {},
       x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, urg: 0.3, face: 0, cond: src.cond, yel: 0, red: false, off: si < 0, knock: 0, beaten: 0, act: '', actT: 0,
       run: null, mark: null, decT: 0, e: {}, st: newPStats(), minIn: si < 0 ? null : 0, minOut: null, isGK: false, carry: null, lockT: 0, injured: null,
-      press: false, ovl: 0, sweep: false, mustGo: false, used: false, subbed: false, emergencyGK: false, vmax: 7, amax: 4 };
+      press: false, ovl: 0, sweep: false, _bd: 0, mustGo: false, used: false, subbed: false, emergencyGK: false, vmax: 7, amax: 4 };
     if (sd) this.assignSlot(pl, si, sd);
     this.refreshEff(pl);
     return pl;
@@ -105,9 +112,31 @@ export class Match {
     pl.rp = rp; pl.isGK = sd.g === 'GK';
   }
 
+  /**
+   * Team-gap compression (lesson from the old engine: attribute gaps amplify convexly).
+   * nb = matchMean + (teamMean - matchMean) * TCMP + (raw - teamMean) * ACMP.
+   * Individual stars stay distinct (ACMP), whole-team gaps are damped (TCMP).
+   */
+  compressAttrs() {
+    const keys = Object.keys(this.teams[0].xi[0].src.n);
+    const tm = [{}, {}], mm = {};
+    for (const k of keys) {
+      const gkKey = GK_KEYS.has(k);
+      for (const T of this.teams) { const xs = T.xi.filter((p) => gkKey ? p.isGK : !p.isGK).map((p) => p.src.n[k]); tm[T.side][k] = xs.reduce((a, b) => a + b, 0) / (xs.length || 1); }
+      mm[k] = (tm[0][k] + tm[1][k]) / 2;
+    }
+    this.attrMeans = { tm, mm };
+    for (const T of this.teams) for (const p of [...T.xi, ...T.bench]) this.compressPlayer(p);
+  }
+  compressPlayer(p) {
+    const { tm, mm } = this.attrMeans; const t = tm[p.side]; p.nb = {};
+    for (const k in p.src.n) p.nb[k] = clamp(mm[k] + (t[k] - mm[k]) * TCMP + (p.src.n[k] - t[k]) * ACMP, 0.03, 1.05);
+    this.refreshEff(p);
+  }
+
   /** Effective normalized attributes with fatigue, home crowd, morale and knocks. */
   refreshEff(pl) {
-    const n = pl.src.n, e = pl.e;
+    const n = pl.nb || pl.src.n, e = pl.e;
     const cf = clamp((pl.cond - 25) / 65, 0, 1);
     const phys = (0.72 + 0.28 * cf) * (pl.knock ? 0.86 : 1);
     const home = pl.side === 0 && !this.neutral ? 1 + HOME_ADV * this.crowd : 1;
@@ -229,7 +258,7 @@ export class Match {
     const p = this.period; const end = PERIOD_START[p] + PERIOD_LEN[p];
     if (!this.addShown && this.clock >= end - 30) {
       const extra = p === 1 || p === 3 ? 0.5 : 2;
-      const add = clamp(Math.round(this.addAcc / 60 * 0.9 + extra + this.rng() * 1.2), p >= 3 ? 0 : 1, p === 2 ? 10 : 5);
+      const add = clamp(Math.round(this.addAcc / 60 * 0.42 + extra + this.rng() * 1.4), p >= 3 ? 0 : 1, p === 2 ? 10 : 5);
       this.added[p] = add; this.addShown = true; this.state.added = add;
       this.emit({ type: 'added', add });
     }
@@ -278,7 +307,7 @@ export class Match {
   // ───────────── play tick ─────────────
   playTick() {
     const b = this.ball;
-    if (this.tickN % 2 === 0) { this.ctx[0] = teamContext(this, 0); this.ctx[1] = teamContext(this, 1); offBallTargets(this); }
+    if (this.tickN % 3 === 0 || !this.ctx[0]) { this.ctx[0] = teamContext(this, 0); this.ctx[1] = teamContext(this, 1); offBallTargets(this); }
     // owner logic
     if (b.owner) this.ownerTick(b.owner);
     this.movePlayers();
@@ -298,7 +327,7 @@ export class Match {
       if (pl.lockT > 0) { pl.lockT -= DT; pl.vx *= 0.7; pl.vy *= 0.7; pl.x += pl.vx * DT; pl.y += pl.vy * DT; continue; }
       let dx = pl.tx - pl.x, dy = pl.ty - pl.y; const d = hyp(dx, dy);
       let vmax = pl.vmax * (0.32 + 0.68 * pl.urg);
-      if (this.ball.owner === pl) vmax = Math.min(vmax, pl.vmax * (0.68 + 0.2 * pl.e.dri) * (pl.carry && pl.carry.fast ? 1.08 : 1));
+      if (this.ball.owner === pl) { const [, od] = this.nearestOpp(pl); vmax = Math.min(vmax, pl.vmax * (0.68 + 0.2 * pl.e.dri) * (pl.carry && pl.carry.fast ? 1.08 : 1) * (od < 3 ? 0.62 + 0.1 * od : 1)); }
       if (pl.knock) vmax *= 0.9;
       const want = Math.min(vmax, d * 1.8);
       let wx = d > 0.05 ? dx / d * want : 0, wy = d > 0.05 ? dy / d * want : 0;
@@ -378,9 +407,9 @@ export class Match {
       if (o.isGK && this.inOwnBoxP(o)) { if (this.rng() > 0.04) continue; }
       const P = O.P;
       const eager = d.press ? 1 : 0.3;
-      let rate = 0.42 * eager * P.pressRate * P.tackleRate * (0.7 + 0.6 * d.e.agg) * (d.rp.tackle ? 1 + 0.25 * d.rp.tackle : 1) * (O.shout === 'demand' ? 1.1 : 1);
+      let rate = 0.85 * eager * P.pressRate * P.tackleRate * (0.7 + 0.6 * d.e.agg) * (d.rp.tackle ? 1 + 0.25 * d.rp.tackle : 1) * (O.shout === 'demand' ? 1.1 : 1);
       if (this.isBehind(d, o)) rate *= 0.45;
-      if (this.inOwnBoxP(d)) rate *= 0.6; // defenders are careful in their own box
+      if (this.inOwnBoxP(d)) rate *= 0.8; // a little more careful in their own box
       rate *= 0.2; // per 0.2 s window
       if (this.rng() < rate) { this.tackle(d, o); return this.ball.owner !== o; }
     }
@@ -397,7 +426,7 @@ export class Match {
     const fromBehind = this.isBehind(d, o);
     let pWin = sig(5.2 * (def - att) + 0.05 + P.tackleWin + (takeOn ? -0.35 + takeOn.bonus : 0) - (fromBehind ? 0.5 : 0));
     // foul: careless lunges more likely with aggression, poor technique, fatigue, hard tackling, from behind
-    let pFoul = 0.12 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
+    let pFoul = 0.075 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
     if (o.side === 0 && !this.neutral) pFoul *= 1 + 0.06 * this.crowd; else if (!this.neutral) pFoul *= 1 - 0.05 * this.crowd;
     if (O.shout === 'calm') pFoul *= 0.85; if (O.shout === 'demand') pFoul *= 1.1;
     if (o.src.traits.has('diver')) pFoul *= 1.1;
@@ -405,7 +434,7 @@ export class Match {
     // tactical foul to stop a counter
     const counter = this.clock - this.lastPossChange < 6 && oAx > 45 && oAx < 85 && this.countBehind(o) <= 3;
     if (counter) pFoul *= 1.6;
-    if (oAx > L - BOX_D && Math.abs(this.ay(o) - CY) < BOX_HW) pFoul *= 0.55;
+    if (oAx > L - BOX_D && Math.abs(this.ay(o) - CY) < BOX_HW) pFoul *= 0.33;
     const u = r();
     d.st.tackles++; d.act = 'tackle'; d.actT = 0.6;
     if (u < pFoul) { this.foul(d, o, { counter, fromBehind }); return; }
@@ -414,14 +443,17 @@ export class Match {
       d.st.tackleOk++;
       this.emit({ type: 'tackle', side: d.side, by: d.id, vs: o.id, ok: true, x: o.x, y: o.y });
       if (takeOn) this.emit({ type: 'dribble', side: o.side, by: o.id, vs: d.id, ok: false, x: o.x, y: o.y });
+      const edge = Math.min(o.y, W - o.y);
+      if (edge < 9 && r() < 0.5) { this.setRestart({ type: 'throw', side: r() < 0.6 ? d.side : o.side, x: o.x, y: o.y < CY ? 0 : W }); o.lockT = 0.4; return; }
       if (r() < 0.55 + 0.25 * d.e.tec) this.setOwner(d, 'tackle');
-      else this.looseFrom(o.x, o.y, (r() - 0.5) * 8, (r() - 0.5) * 8, 0, d);
+      else { const ang = r() * Math.PI * 2, sp = 3 + r() * 7; this.looseFrom(o.x, o.y, Math.cos(ang) * sp, Math.sin(ang) * sp, r() < 0.3 ? 1.5 : 0, d); }
       o.lockT = 0.4;
       this.maybeError(o, 'dispossessed');
     } else if (!takeOn && r() < 0.62 + 0.25 * (d.e.pos - 0.5)) {
       // contained: carrier keeps the ball but is slowed and has to turn away
       this.emit({ type: 'tackle', side: d.side, by: d.id, vs: o.id, ok: false, x: o.x, y: o.y, held: true });
       o.vx *= 0.3; o.vy *= 0.3; o.carry = null; o.decT = Math.min(o.decT, 0.25); d.lockT = 0.2;
+      if (Math.min(o.y, W - o.y) < 6 && r() < 0.3) this.setRestart({ type: 'throw', side: r() < 0.5 ? d.side : o.side, x: o.x, y: o.y < CY ? 0 : W });
     } else {
       // beaten: defender off balance
       d.beaten = 1.0 + 0.6 * (1 - d.e.agi) + (takeOn ? 0.4 : 0); d.lockT = 0.25;
@@ -641,8 +673,11 @@ export class Match {
     // accuracy error
     const skill = lofted ? 0.5 * p.e.pas + 0.25 * p.e.tec + 0.25 * (opt.kind === 'through' || opt.kind === 'switch' ? p.e.vis : p.e.pas) : 0.62 * p.e.pas + 0.25 * p.e.tec + 0.13 * p.e.cmp;
     const pmul = press < 1.5 ? 1.55 : press < 3 ? 1.25 : 1;
-    const sd = (0.35 + d * (lofted ? 0.065 : 0.04)) * (1.45 - skill) * pmul * T.P.passErr * (p.isGK ? (1.3 - 0.4 * p.e.kic) : 1) * (this.restart ? 0.85 : 1);
+    const sd = (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * pmul * T.P.passErr * (p.isGK ? (1.3 - 0.4 * p.e.kic) : 1) * (this.restart ? 0.85 : 1);
     let ex = r.gauss() * sd, ey = r.gauss() * sd;
+    // occasional badly hit pass (over/under-hit, slice): heavier tails, more balls out of play
+    const pBad = (0.02 + 0.09 * (1 - skill)) * (press < 2 ? 1.6 : 1) * (lofted ? 1.6 : 1) * T.P.passErr;
+    if (r() < pBad) { const k = 2.5 + r() * 3; ex *= k; ey *= k; }
     let tx = clamp(opt.x + ex, -2, L + 2), ty = clamp(opt.y + ey, -2, W + 2);
     const speed = lofted ? clamp(13 + d * 0.22, 14, 28) : clamp(11 + d * 0.32, 10, 24);
     const Tm = lofted ? 0.6 + d / speed * 1.05 : d / speed * 1.18 + 0.1;
@@ -728,6 +763,11 @@ export class Match {
       return;
     }
     if (this.checkOut()) { this.passEvent(f, false, null); return; }
+    // high balls: aerial duel when an opponent can challenge
+    if (f.h > 2.5 && bestO && bso < 2.6) {
+      const mine = best && bs < 2.6 ? best : null;
+      return this.aerialDuel(f, mine, bestO);
+    }
     const reachT = 1.7, reachO = 1.5;
     if (best && bs < reachT && (!bestO || bso > 0.6 || bs < bso - 0.4)) {
       // receive: first touch under pressure
@@ -777,7 +817,7 @@ export class Match {
     const ax = this.ax(p), ay = this.ay(p);
     const d = goalDist(ax, ay);
     const header = !!ctx.header;
-    let xg = xgBase(ax, ay, header);
+    let xg = xgBase(ax, ay, header) * XG_SCALE;
     // pressure on shooter
     const [, pd] = this.nearestOpp(p);
     if (ctx.kind !== 'fk' && ctx.kind !== 'pen') xg *= pressureMul(pd, header);
@@ -795,9 +835,9 @@ export class Match {
         const cone = 0.6 + (GOAL_HW * (bx - ax) / Math.max(1, gx - ax));
         if (s1 > cone + 0.5 || c1 > 1) continue;
         const near = clamp(1 - (bx - ax) / 22, 0.15, 1);
-        let pb = (ctx.kind === 'fk' ? 0.22 : 0.27) * near * (0.75 + 0.25 * dd.e.pos + 0.2 * dd.e.bra) * clamp(1 - s1 / (cone + 0.5), 0.2, 1) * 1.6;
+        let pb = (ctx.kind === 'fk' ? 0.3 : 0.44) * near * (0.75 + 0.25 * dd.e.pos + 0.2 * dd.e.bra) * clamp(1 - s1 / (cone + 0.5), 0.2, 1) * 1.6;
         if (dd.beaten > 0) pb *= 0.4;
-        pb = clamp(pb, 0, 0.6); blockers.push([dd, pb]); pBlockKeep *= 1 - pb;
+        pb = clamp(pb, 0, 0.7); blockers.push([dd, pb]); pBlockKeep *= 1 - pb;
       }
     }
     void gy1; void gy2;
@@ -868,7 +908,7 @@ export class Match {
         const bl = f.blocker; bl.st.blocks++;
         this.emit({ type: 'block', side: bl.side, by: bl.id, shooter: p.id, x: b.x, y: b.y });
         const [, sgn] = [0, Math.sign(b.y - CY) || 1];
-        const toCorner = r() < 0.3;
+        const toCorner = r() < 0.5;
         const [dx, dy] = this.tf(p.side, toCorner ? 6 : -4 - r() * 10, (r() - 0.5) * 14 + sgn * 2);
         const dirx = this.dirOf(p.side) * (toCorner ? 1 : -1);
         this.looseFrom(b.x, b.y, toCorner ? dirx * 9 : dx * 0.6, toCorner ? (r() - 0.5) * 8 : dy * 0.4, toCorner ? 2 : r() * 3, bl);
@@ -935,11 +975,11 @@ export class Match {
     const press = this.pressureOn(p);
     // blocked at source
     const [o, od] = this.nearestOpp(p);
-    if (o && od < 1.8 && r() < 0.24 * (1.2 - q)) {
+    if (o && od < 1.8 && r() < 0.36 * (1.2 - q)) {
       this.emit({ type: 'cross', side: p.side, by: p.id, ok: false, kind: tgt.kind, blocked: true, x: p.x, y: p.y });
       o.st.blocks++;
       const dirx = this.dirOf(p.side);
-      if (r() < 0.45) { this.setRestart({ type: 'corner', side: p.side, x: dirx > 0 ? L : 0, y: p.y < CY ? 0 : W }); return; }
+      if (r() < 0.6) { this.setRestart({ type: 'corner', side: p.side, x: dirx > 0 ? L : 0, y: p.y < CY ? 0 : W }); return; }
       this.looseFrom(p.x, p.y, -dirx * (2 + r() * 6), (CY - p.y) * 0.15, r() * 3, o); return;
     }
     const sd = (tgt.kind === 'low' ? 1.6 : 2.4) * (1.5 - q) * (press < 2 ? 1.3 : 1) * p.T.P.passErr * (1 - (tgt.bonus || 0));
@@ -980,7 +1020,7 @@ export class Match {
       if (p.off || p.isGK) continue;
       const d = hyp(p.x - b.x, p.y - b.y);
       if (d > (low ? 2.2 : 3.2)) continue;
-      const sc = (low ? 0.5 * p.e.acc + 0.3 * p.e.ant + 0.2 * p.e.otb : this.aerialScore(p)) * 1.2 - d * 0.22 + (p.side === att ? (0.1 * p.e.otb - 0.04) : 0.1 * p.e.mar + 0.06 * p.e.pos) + r() * 0.35;
+      const sc = (low ? 0.5 * p.e.acc + 0.3 * p.e.ant + 0.2 * p.e.otb : this.aerialScore(p)) * 1.2 - d * 0.22 + (p.side === att ? (0.16 * p.e.otb + (p === f.target ? 0.1 : 0)) : 0.1 * p.e.mar + 0.06 * p.e.pos) + r() * 0.35;
       cand.push([p, sc]);
     }
     if (!cand.length) {
@@ -1017,12 +1057,34 @@ export class Match {
     this.emit({ type: 'clearance', side: w.side, by: w.id, head: !low, x: b.x, y: b.y });
     const dirx = this.dirOf(w.side);
     const quality = 0.5 * (low ? w.e.tec : w.e.hea) + 0.5 * w.e.str;
-    if (r() < 0.16 * (1.2 - quality)) { // sliced behind for a corner
+    if (r() < 0.45 * (1.2 - quality)) { // sliced behind for a corner
       this.setRestart({ type: 'corner', side: att, x: this.dirOf(att) > 0 ? L : 0, y: b.y < CY ? 0 : W }); return;
     }
     const sp = 9 + quality * 12;
     const ang = (r() - 0.5) * 1.6;
     this.looseFrom(b.x, b.y, dirx * Math.cos(ang) * sp, Math.sin(ang) * sp + (b.y < CY ? -3 : 3), low ? 1 : 5, w);
+  }
+
+  /** Open-play aerial duel at the landing point of a long ball. */
+  aerialDuel(f, att, def) {
+    const r = this.rng; const b = this.ball;
+    if (!att) { // uncontested defensive header: clear it
+      this.passEvent(f, false, def); def.st.clear++; def.st.aerialW++;
+      this.emit({ type: 'header', side: def.side, by: def.id, k: 'clear', x: b.x, y: b.y });
+      const dir = this.dirOf(def.side), ang = (r() - 0.5) * 2.2, sp = 8 + 8 * def.e.hea;
+      this.looseFrom(b.x, b.y, dir * Math.cos(ang) * sp, Math.sin(ang) * sp, 3 + r() * 3, def); return;
+    }
+    // pushing in the air
+    if (r() < 0.045 * this.refStrict) { const [fo, vi] = r() < 0.55 ? [def, att] : [att, def]; this.passEvent(f, false, null); this.foul(fo, vi, { aerial: true }); return; }
+    const sa = this.aerialScore(att) + r() * 0.45 + (att === f.target ? 0.03 : 0), sd = this.aerialScore(def) + r() * 0.45 + 0.05;
+    const w = sa > sd ? att : def, l = w === att ? def : att;
+    w.st.aerialW++; l.st.aerialL++;
+    this.emit({ type: 'aerial', side: w.side, by: w.id, vs: l.id, won: true, x: b.x, y: b.y });
+    this.passEvent(f, w === att && r() < 0.5, w === att ? w : def);
+    // headed on: to a team-mate's area or away
+    const dir = this.dirOf(w.side); const ang = (r() - 0.5) * 2.6; const sp = 5 + 7 * w.e.hea * r();
+    if (w === att && r() < 0.42) { this.setOwner(w, 'pass'); return; } // chest/head down and keep it
+    this.looseFrom(b.x, b.y, dir * Math.cos(ang) * sp, Math.sin(ang) * sp, 1.5 + r() * 2.5, w);
   }
 
   crowdedNear(x, y, side, rad) { let n = 0; for (const p of this.ps) if (!p.off && hyp(p.x - x, p.y - y) < rad) n++; return n; }
@@ -1057,9 +1119,9 @@ export class Match {
     }
     b.x = r.x; b.y = r.y;
     const T = this.teams[r.side];
-    const base = { ko: r.afterGoal ? 38 : 2, throw: 6, gk: 11, corner: 17, fk: 12, pen: 35, drop: 3 }[r.type] ?? 8;
+    const base = { ko: r.afterGoal ? 70 : 2, throw: 13, gk: 27, corner: 37, fk: 30, pen: 60, drop: 8 }[r.type] ?? 12;
     let tm = base * (0.75 + 0.5 * this.rng()) * this.wasteMul(T);
-    if (r.type === 'fk') { const [ax] = this.tf(r.side, r.x, r.y); if (ax > 70) tm += 10; }
+    if (r.type === 'fk') { const [ax] = this.tf(r.side, r.x, r.y); if (ax > 70) tm += 14; }
     // pending forced substitutions are made during the stoppage
     r.timer = tm; r.t0 = this.clock;
     this.addAcc += Math.max(0, tm - base) * 0.6 + (r.type === 'gk' || r.type === 'throw' ? 0 : 3);

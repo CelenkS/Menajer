@@ -9,7 +9,7 @@
 //      └──▶ agreed ──personal terms──▶ medical ──▶ done   (or terms failed → 'collapsed', medical fail → 'collapsed')
 //   outbid: a rival bid beat ours; the buyer has until respondOn to improve.
 //   Agreed deals outside a window wait as 'waiting' and complete on the window's first day.
-import { clamp, ageOf, money, addDays, daysBetween, seasonOf, seasonEnd, slotOf, squadOf, gauss, feeStep, nextId, year } from './util.js';
+import { clamp, ageOf, money, addDays, daysBetween, seasonOf, seasonEnd, slotOf, squadOf, gauss, feeStep, nextId, year, isHuman } from './util.js';
 import { windowsFor, rulesFor, clubWealth, ROLE_TR } from './config.js';
 import { playerValue, teamLevel, caOf, paOf, interestIn, rankAtSlot, marketWage } from './valuation.js';
 import { payFee, credit, debit, wageBill, init as initFinance } from './finance.js';
@@ -70,7 +70,7 @@ export function askingPrice(W, p, buyerId = null) {
   if (rank === 0 && ca >= lvl + 6 && !(p.listed && p.listed.transfer) && !(p.happy && p.happy.wantAway) && p.con && daysBetween(W.date, p.con.until) > 500) {
     if (buyer && (buyer.rep < seller.rep - 5 || (seller.rivals || []).includes(buyer.id))) nfs = true;
   }
-  if (p.con && p.con.since && daysBetween(p.con.since, W.date) < 60 && !(p.listed && p.listed.transfer)) { nfs = true; reason = 'Yeni transfer edildi'; }
+  if (p.lastMove && daysBetween(p.lastMove.date, W.date) < 180) { nfs = true; reason = 'Yeni transfer edildi'; }
   if (rc && buyer) nfs = false;
   return { price, notForSale: nfs, reason, value: v, release: rc || null };
 }
@@ -107,7 +107,7 @@ export function makeOffer(W, ctx, o) {
   const p = W.players[o.pid]; const buyer = W.clubs[o.to];
   if (!p || !buyer) return { ok: false, msg: 'Geçersiz teklif.' };
   if (p.clubId === o.to) return { ok: false, msg: 'Oyuncu zaten kulübünüzde.' };
-  const userBuy = W.me && W.me.clubId === o.to;
+  const userBuy = isHuman(W, o.to);
   const kind = p.clubId == null ? 'free' : o.kind || 'transfer';
   const seller = p.clubId != null ? W.clubs[p.clubId] : null;
   // windows: free agents any time; pre-contracts from Jan 1 for players in the last 6 months and a club abroad
@@ -125,7 +125,7 @@ export function makeOffer(W, ctx, o) {
   if (kind === 'loan' && (!o.loan || !o.loan.until)) o.loan = Object.assign({ until: seasonEnd(seasonOf(W.date)), wageShare: 1, fee: 0, recall: false }, o.loan || {});
   if (o.sellOn) o.sellOn.pct = clamp(o.sellOn.pct || 0, 0, 0.5);
   const id = 'o' + nextId(W, 'offer');
-  const off = Object.assign({}, OFFER_DEFAULTS, o, { id, kind, from: p.clubId, status: kind === 'free' || kind === 'precontract' ? 'agreed' : 'pending', round: 0, created: W.date, history: [], respondOn: addDays(W.date, userBuy ? 1 + Math.floor(ctx.rng() * 2) : 0), buyerUser: !!userBuy, sellerUser: !!(seller && W.me && W.me.clubId === seller.id) });
+  const off = Object.assign({}, OFFER_DEFAULTS, o, { id, kind, from: p.clubId, status: kind === 'free' || kind === 'precontract' ? 'agreed' : 'pending', round: 0, created: W.date, history: [], respondOn: addDays(W.date, userBuy ? 1 + Math.floor(ctx.rng() * 2) : 0), buyerUser: !!userBuy, sellerUser: !!(seller && isHuman(W, seller.id)) });
   off.history.push({ by: 'buyer', date: W.date, fee: off.fee, kind });
   W.transfers.offers[id] = off;
   if (off.sellerUser) {
@@ -364,7 +364,7 @@ export function complete(W, ctx, o) {
           const amt = money(base * so.pct);
           if (amt > 0 && W.clubs[so.clubId]) { debit(seller, 'transfers', amt); credit(W.clubs[so.clubId], 'other', amt); }
         }
-        if (seller.finance) seller.finance.transferBudget = (seller.finance.transferBudget || 0) + money(o.fee * (seller.finance.salesShare ?? 0.5));
+        if (seller.finance) seller.finance.transferBudget = Math.min(Math.max(seller.finance.transferBudget || 0, (seller.finance.model?.revenue || 0) * 0.6), (seller.finance.transferBudget || 0) + money(o.fee * (seller.finance.salesShare ?? 0.5)));
       }
     }
     p.sellOn = o.sellOn && o.sellOn.pct && seller ? [{ clubId: seller.id, pct: o.sellOn.pct, profitOnly: !!o.sellOn.profitOnly, base: o.fee }] : [];
@@ -374,6 +374,7 @@ export function complete(W, ctx, o) {
     p.listed = null; p.happy = Object.assign({}, p.happy, { wantAway: false, blocked: null, settledFrom: W.date });
   }
   if (o.kind === 'loan') { p.con = p.con || { wage: terms.wage, until: o.loan.until, role: 'rotation' }; }
+  p.lastMove = { from: seller ? seller.id : null, to: buyer.id, date: W.date };
   p.clubId = buyer.id; buyer.squad.push(p.id); p.preContract = null;
   p.newArrival = W.date; p.morale = clamp((p.morale ?? 60) + 5, 0, 100);
   buyer.dyn = buyer.dyn || {}; buyer.dyn.gel = clamp((buyer.dyn.gel ?? 0.8) - 0.04, 0.4, 1);
@@ -432,7 +433,7 @@ function maybeRumour(W, ctx, o) {
   if (!notable || ctx.rng() > 0.5) return;
   W.transfers.rumours.push({ date: W.date, pid: p.id, clubId: buyer.id, fromId: p.clubId, truth: 0.8, src: 'gazete' });
   if (W.transfers.rumours.length > 300) W.transfers.rumours.splice(0, 100);
-  const userRel = W.me && (p.clubId === W.me.clubId);
+  const userRel = W.me && W.me.clubId != null && p.clubId === W.me.clubId;
   if (userRel) news(W, ctx, Object.assign({ kind: 'rumour', clubIds: [buyer.id, p.clubId], playerIds: [p.id] }, newsText('news.transfer.rumourOut', { kulup: W.clubs[p.clubId].name, talipKulup: buyer.name, oyuncu: p.name }, `${buyer.name} ${p.name} için devrede`)));
 }
 /** Fake rumours (weekly) — about 1 in 4 rumours is false; the UI can show a "güvenilirlik" chip. */
@@ -448,7 +449,7 @@ export function weeklyRumours(W, ctx) {
     if (!cands.length) continue;
     const to = cands[Math.floor(rng() * cands.length)];
     W.transfers.rumours.push({ date: W.date, pid: p.id, clubId: to.id, fromId: from.id, truth: 0.25, src: 'sosyal medya' });
-    if (W.me && p.clubId === W.me.clubId) {
+    if (W.me && W.me.clubId != null && p.clubId === W.me.clubId) {
       news(W, ctx, Object.assign({ kind: 'rumour', clubIds: [to.id, from.id], playerIds: [p.id] }, newsText('news.transfer.rumourOut', { kulup: from.name, talipKulup: to.name, oyuncu: p.name }, `${to.name} ${p.name} ile ilgileniyor`)));
       p.happy = Object.assign(p.happy || {}, { rumour: W.date });
     }
@@ -541,7 +542,7 @@ function loansDaily(W, ctx) {
     if (L.until > W.date) continue;
     const buyer = W.clubs[L.to], seller = W.clubs[L.from];
     let fee = L.convert || null;
-    if (!fee && L.option && !(W.me && buyer.id === W.me.clubId)) {
+    if (!fee && L.option && !(W.me && W.me.clubId != null && buyer.id === W.me.clubId)) {
       const good = caOf(p) >= teamLevel(W, buyer.id) - 4 && L.apps >= 10 && (buyer.finance?.transferBudget || 0) >= L.option.fee;
       if (good) fee = L.option.fee;
     }

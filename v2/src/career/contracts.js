@@ -2,7 +2,7 @@
 // squad roles, release clauses, expiry, AI renewals (T4).
 // UX contract (competitors.md §3b-F): offers are built from a few chips; a live acceptance meter replaces blind rounds;
 // at most 2–4 rounds (agent patience); wage demands are checked against the club's wage scale (no 3× spikes).
-import { clamp, ageOf, money, seasonEnd, seasonOf, daysBetween, squadOf, slotOf, addDays } from './util.js';
+import { clamp, ageOf, money, seasonEnd, seasonOf, daysBetween, squadOf, slotOf, addDays, isHuman } from './util.js';
 import { ROLE_SHARE, ROLE_TR, clubWealth, minWage } from './config.js';
 import { wageDemand, interestIn, teamLevel, caOf, playerValue, marketWage, rankAtSlot } from './valuation.js';
 import { feeDemand, agentOf, rounds as agentRounds, concession } from './agents.js';
@@ -202,7 +202,7 @@ export function daily(W, ctx) {
     if (!p.con || p.clubId == null || (p.loan && p.loan.to === p.clubId && p.loan.from != null)) continue;
     const club = W.clubs[p.clubId]; if (!club) continue;
     const left = daysBetween(W.date, p.con.until);
-    const user = W.me && W.me.clubId === p.clubId;
+    const user = isHuman(W, p.clubId);
     if (user) {
       if ((left <= 185 && left > 150) || (left <= 95 && left > 62)) {
         const key = caOf(p) >= teamLevel(W, club.id) - 10;
@@ -232,7 +232,7 @@ export function expireAll(W, ctx) {
     club.squad = (club.squad || []).filter((x) => x !== p.id);
     club.youthSquad = (club.youthSquad || []).filter((x) => x !== p.id);
     (p.history = p.history || []).push({ clubId: p.clubId, to: W.date, how: 'contractEnd' });
-    if (W.me && W.me.clubId === club.id) mail(W, ctx, { from: 'Sportif direktörlük', subject: `${p.name} kulüpten ayrıldı`, body: `${p.name} ile sözleşme sona erdi; oyuncu serbest kaldı.`, kind: 'transfer', stop: false, refs: { playerId: p.id } });
+    if (W.me && W.me.clubId != null && W.me.clubId === club.id) mail(W, ctx, { from: 'Sportif direktörlük', subject: `${p.name} kulüpten ayrıldı`, body: `${p.name} ile sözleşme sona erdi; oyuncu serbest kaldı.`, kind: 'transfer', stop: false, refs: { playerId: p.id } });
     p.clubId = null; p.con = null; p.freeSince = W.date; p.listed = null;
   }
 }
@@ -243,6 +243,6 @@ export function endLoan(W, ctx, p) {
   if (to) to.squad = (to.squad || []).filter((x) => x !== p.id);
   if (from) { from.loanedOut = (from.loanedOut || []).filter((x) => x !== p.id); if (!from.squad.includes(p.id)) from.squad.push(p.id); }
   p.clubId = L.from; p.loan = null;
-  if (W.me && (W.me.clubId === L.from)) mail(W, ctx, { from: 'Sportif direktörlük', subject: `${p.name} kiralıktan döndü`, body: `${p.name} kiralık süresini tamamlayarak kulübe döndü.`, kind: 'transfer', stop: false, refs: { playerId: p.id } });
+  if ((W.me && W.me.clubId != null && W.me.clubId === L.from)) mail(W, ctx, { from: 'Sportif direktörlük', subject: `${p.name} kiralıktan döndü`, body: `${p.name} kiralık süresini tamamlayarak kulübe döndü.`, kind: 'transfer', stop: false, refs: { playerId: p.id } });
 }
 export { minWage, clubWealth, marketWage, news, newsText, slotOf };

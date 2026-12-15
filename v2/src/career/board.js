@@ -103,7 +103,7 @@ export function monthly(W, ctx, positions = {}) {
     b.confidence += (55 - b.confidence) * 0.03;
     b.confidence = clamp(b.confidence, 0, 100);
     if (club.fans) club.fans.mood = clamp(club.fans.mood + ((club.fans.base ?? 60) - club.fans.mood) * 0.08, 0, 100);
-    const user = W.me && W.me.clubId === +cid;
+    const user = (W.me && W.me.clubId != null && W.me.clubId === +cid);
     if (user && b.confidence < threshold(W, club) + 12 && !b.ultimatum && (b.played || 0) >= 6) {
       b.ultimatum = { since: W.date, matches: 6 };
       mail(W, ctx, { from: 'Yönetim kurulu', subject: 'Yönetimden uyarı', body: `Sonuçlar beklentimizin (${b.expectation ? b.expectation.text.toLowerCase() : 'hedef'}) altında. Önümüzdeki 6 maçta toparlanma görmek istiyoruz.`, kind: 'board' });
@@ -199,7 +199,7 @@ export function setBudgets(W, ctx, clubId, opts = {}) {
   f.transferBudget = money(Math.max(0, (0.5 * Math.max(0, surplus) + 0.35 * Math.max(0, f.balance)) * amb * debtF + (opts.newManager ? R * 0.03 : 0)));
   f.salesShare = clamp(0.5 + (debtF - 0.5) * 0.4, 0.3, 0.8); // share of sales returned to transfer budget
   b.budgetSet = W.date;
-  if (W.me && W.me.clubId === clubId && !opts.silent) {
+  if ((W.me && W.me.clubId != null && W.me.clubId === clubId) && !opts.silent) {
     mail(W, ctx, { from: 'Yönetim kurulu', subject: 'Sezon bütçesi belirlendi', body: `Transfer bütçesi: ${fmt(f.transferBudget)}. Haftalık maaş bütçesi: ${fmt(f.wageBudget)} (şu anki maaş yükü ${fmt(wb)}). Satışlardan gelen paranın %${Math.round(f.salesShare * 100)}'i transfer bütçesine eklenecek.`, kind: 'board', stop: false, important: true });
   }
   return { transferBudget: f.transferBudget, wageBudget: f.wageBudget };

@@ -1,5 +1,5 @@
 // Menajer 26 — youth academy: annual intake day, golden generations, mentoring, promotion/release (T4).
-import { clamp, gauss, ageOf, seasonEnd, seasonOf, squadOf, money } from './util.js';
+import { clamp, gauss, ageOf, seasonEnd, seasonOf, squadOf, money, isHuman } from './util.js';
 import { effects } from './staff.js';
 import { countryRep, clubWealth, minWage } from './config.js';
 import { teamLevel } from './valuation.js';
@@ -42,7 +42,7 @@ export function intake(W, ctx, clubId) {
     out.push(p);
   }
   const best = out.slice().sort((a, b) => b.pa - a.pa)[0];
-  const user = W.me && W.me.clubId === clubId;
+  const user = (W.me && W.me.clubId != null && W.me.clubId === clubId);
   (W.career.intakeStats = W.career.intakeStats || []).push({ season: seasonOf(W.date), clubId, n, maxPa: best ? best.pa : 0, meanPa: Math.round(out.reduce((s, p) => s + p.pa, 0) / Math.max(1, n)), golden });
   if (W.career.intakeStats.length > 3000) W.career.intakeStats.splice(0, 1000);
   if (user) {
@@ -114,7 +114,7 @@ export function promote(W, clubId, pid) {
 export function seasonEnd_(W, ctx) {
   for (const cid in W.clubs) {
     const club = W.clubs[cid];
-    const user = W.me && W.me.clubId === +cid;
+    const user = isHuman(W, +cid);
     const lvl = teamLevel(W, +cid);
     for (const pid of (club.youthSquad || []).slice()) {
       const p = W.players[pid]; if (!p) { club.youthSquad = club.youthSquad.filter((x) => x !== pid); continue; }

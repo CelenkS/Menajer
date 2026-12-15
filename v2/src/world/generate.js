@@ -1,0 +1,391 @@
+/**
+ * World generation (T1): real mode (data/db.json: 38 leagues, 670 clubs, 19,920 players) and virtual mode
+ * (same real countries and cities, fictional clubs/players/people/stadiums, calibrated on the real distributions).
+ *
+ *   import { generateWorld } from './world/generate.js';
+ *   const W = await generateWorld({ mode: 'real' | 'virtual', seed: 12345 });
+ *
+ * Both modes produce the same shapes (world/schema.js) and then call season/setup.js to create the 2026/27 season.
+ * @module world/generate
+ */
+import { createWorld, createClub } from './schema.js';
+import { stream } from '../core/rng.js';
+import { nextId } from '../core/ids.js';
+import { clamp } from '../core/util.js';
+import { loadData } from './data.js';
+import { buildCountries, nationIndex } from './countries.js';
+import { makeName } from './names.js';
+import { caFromReal, marketValue } from './valuation.js';
+import { DB_POS, genPlayer, ageAt, assignSquadRoles, assignNumbers, staffClub, genPerson, colorsFor, kitFor, crestFor, abbrFor, initFinances, clubRep, START_DATE, repFor } from './gen-common.js';
+import { setupWorldSeason } from '../season/setup.js';
+
+const SEASON = 2026;
+/** Typical first-XI CA of tier-2 leagues without player data (calibrated against their tier-1). */
+const TIER2_LEVEL = { EN: 120, DE: 112, ES: 107, IT: 104, FR: 99, TR: 93 };
+const NEED = { GK: 3, DC: 4, DL: 2, DR: 2, DM: 2, MC: 3, AMC: 2, AML: 2, AMR: 2, ST: 3 };
+/** Historically big clubs: reputation bonus in real mode (identity, not data). */
+const HISTORY_BONUS = { 'Galatasaray': 6, 'Fenerbahçe': 6, 'Beşiktaş': 5, 'Trabzonspor': 3, 'Real Madrid': 5, 'Barcelona': 4, 'Bayern Münih': 4, 'Juventus': 4, 'Milan': 5, 'Inter': 3,
+  'Manchester United': 4, 'Liverpool': 3, 'Ajax': 6, 'Benfica': 5, 'Porto': 5, 'Sporting CP': 3, 'Celtic': 5, 'Rangers': 5, 'Boca Juniors': 6, 'River Plate': 6, 'Flamengo': 4,
+  'Olympiakos': 4, 'Panathinaikos': 3, 'PSV Eindhoven': 3, 'Feyenoord': 3, 'Anderlecht': 3, 'Club Brugge': 2, 'Dinamo Zagreb': 3, 'Kızılyıldız': 4, 'Partizan': 3, 'Dinamo Kiev': 4,
+  'Şahtar Donetsk': 3, 'Spartak Moskova': 3, 'Sparta Prag': 2, 'Slavia Prag': 2, 'Kopenhag': 2, 'Marsilya': 3, 'Napoli': 2, 'Roma': 2, 'Atlético Madrid': 2, 'Borussia Dortmund': 3, 'Arsenal': 2, 'Chelsea': 2, 'Al-Hilal': 3 };
+
+/**
+ * @param {{mode:'real'|'virtual', seed:number, data?:Object}} opt
+ * @returns {Promise<Object>} W
+ */
+export async function generateWorld(opt) {
+  const data = opt.data || await loadData();
+  const W = createWorld({ seed: opt.seed >>> 0, mode: opt.mode, date: START_DATE, season: SEASON });
+  buildCountries(W, data);
+  const rng = stream(W, 'world');
+  const ctx = makeCtx(W, data, rng);
+  if (opt.mode === 'virtual') buildVirtual(ctx); else buildReal(ctx);
+  finishClubs(ctx);
+  genAgents(ctx);
+  genFreeAgents(ctx);
+  genFreeStaff(ctx);
+  setupWorldSeason(W, { initial: true, leagueDefs: ctx.leagueDefs, data });
+  return W;
+}
+
+function makeCtx(W, data, rng) {
+  const lc = data.countries.leagueCountries;
+  const realToCountry = {};
+  for (const code in lc) lc[code].real.forEach((r, i) => { realToCountry[r] = { code, tier: i + 1 }; });
+  const pools = data.names;
+  const poolOf = nat => pools[W.countries[nat]?.nameStyle] || pools.en;
+  const league = code => ({ valueLevel: lc[code].valueLevel, wage: lc[code].wage, money: lc[code].money, fans: lc[code].fans });
+  return { W, data, rng, lc, realToCountry, poolOf, league, leagueDefs: [], natIdx: nationIndex(data), realClubs: data.realclubs.clubs };
+}
+
+// =====================================================================================================
+// Real-data derivation (also used as virtual-mode calibration templates)
+// =====================================================================================================
+/** Per db club: derived player templates [{pos, age, ca, nat, raw}] */
+function deriveTemplates(ctx) {
+  const { data, realToCountry, lc } = ctx;
+  const byClub = new Map();
+  const clubLg = new Map(data.db.clubs.map(c => [c[0], c[2]]));
+  for (const r of data.db.players) {
+    const [srcId, name, dob, pos, foot, height, natName, vk, peakK, contract, club, apps, mins, goals, ast, yc, rc, caps] = r;
+    const lgKey = clubLg.get(club); if (!lgKey) continue;
+    const L = realToCountry[lgKey]; if (!L) continue;
+    const born = /^\d{4}-\d{2}-\d{2}$/.test(dob) ? dob : '1998-01-01';
+    const age = ageAt(born);
+    const ca = caFromReal({ vk, peakK, age, mins, apps, caps, valueLevel: lc[L.code].valueLevel * (L.tier === 2 ? 0.95 : 1) });
+    const nat = ctx.natIdx.byDb[natName] || L.code;
+    const t = { srcId, name, born, age, pos: DB_POS[pos] || 'MC', dbPos: pos, foot, height, nat, vk, peakK, contract, mins, apps, goals, ast, yc, rc, caps, ca };
+    if (!byClub.has(club)) byClub.set(club, []);
+    byClub.get(club).push(t);
+  }
+  return byClub;
+}
+
+/** Stat-based attribute tilts from real numbers. */
+function tiltOf(t) {
+  if (!t.mins || t.mins < 500) return null;
+  const m90 = t.mins / 90, g90 = t.goals / m90, a90 = t.ast / m90;
+  const st = t.pos === 'ST', gk = t.pos === 'GK';
+  return {
+    fin: clamp((g90 - (st ? 0.38 : gk ? 0 : 0.12)) * 6, -2, 3), otb: clamp((g90 - (st ? 0.38 : 0.12)) * 3, -1, 2),
+    pas: clamp((a90 - 0.12) * 5, -1, 2), vis: clamp((a90 - 0.12) * 6, -1, 2.5), cro: clamp((a90 - 0.1) * 4, -1, 2),
+    agg: clamp(((t.yc + 3 * t.rc) / m90) * 7, 0, 4), sta: clamp((t.mins / Math.max(1, t.apps) - 65) / 10, -1.5, 1.5)
+  };
+}
+function splitName(full) {
+  const parts = String(full).trim().split(/\s+/);
+  if (parts.length === 1) return { first: '', last: parts[0], name: parts[0], short: parts[0] };
+  const first = parts[0], last = parts.slice(1).join(' ');
+  return { first, last, name: full, short: `${first[0]}. ${last}` };
+}
+
+// =====================================================================================================
+// Real mode
+// =====================================================================================================
+function buildReal(ctx) {
+  const { W, data, rng, realToCountry, lc } = ctx;
+  const templates = deriveTemplates(ctx);
+  // leagues
+  for (const [key, , , tier] of data.db.leagues) {
+    const L = realToCountry[key]; if (!L) continue;
+    ctx.leagueDefs.push({ key, country: L.code, tier: tier || L.tier, teams: [] });
+  }
+  const defByKey = Object.fromEntries(ctx.leagueDefs.map(d => [d.key, d]));
+  for (const [srcId, name, lgKey, valK, stad, seats, coach, full] of data.db.clubs) {
+    const L = realToCountry[lgKey]; if (!L) continue;
+    const known = ctx.realClubs[name];
+    const colors = known ? [known[0], known[1], '#FFFFFF'] : colorsFor(rng);
+    if (known && colors[2] === colors[0]) colors[2] = '#111827';
+    const city = known ? known[2] : guessCity(name, W.countries[L.code].cities, stad) || W.countries[L.code].cities[0];
+    const club = makeClub(ctx, { name, full: full || name, country: L.code, city, colors, stadium: stad || `${city} Stadyumu`, seats: seats || 8000 + rng.int(0, 12000) });
+    club.ext.srcId = srcId;
+    club.ext.coach = coach || null;
+    club.ext.valK = valK;
+    defByKey[lgKey].teams.push(club.id);
+    const lg = ctx.league(L.code);
+    const used = new Set();
+    for (const t of templates.get(srcId) || []) {
+      const nm = splitName(t.name);
+      const untilYear = t.contract && t.contract >= 2027 ? t.contract : 2027 + rng.int(0, 2);
+      const p = genPlayer(W, rng, { pos: t.pos, born: t.born, age: t.age, ca: t.ca, nat: t.nat, clubId: club.id, height: t.height || null, foot: t.foot === 'B' ? 'B' : t.foot === 'L' ? 'L' : 'R',
+        name: nm, pool: ctx.poolOf(t.nat), league: lg, tilt: tiltOf(t), value: t.vk * 1000, peak: (t.peakK || 0) * 1000, untilYear, caps: t.caps, cards90: t.mins > 500 ? (t.yc + 3 * t.rc) / (t.mins / 90) : 0,
+        real: { srcId: t.srcId }, talentBias: t.vk > 5000 && t.age < 22 ? 0.2 : 0 });
+      if (t.dbPos === 'SS') { p.posR.AMC = Math.max(p.posR.AMC || 0, 17); }
+      if (t.dbPos === 'SS') p.pos = Object.keys(p.posR).filter(k => p.posR[k] >= 15).sort((a, b) => p.posR[b] - p.posR[a]);
+      used.add(p.last);
+      p.career = [];
+      club.squad.push(p.id);
+    }
+    // squad level used for fillers
+    const cas = club.squad.map(id => W.players[id].ca).sort((a, b) => b - a);
+    const level = cas.length >= 14 ? cas.slice(0, 11).reduce((s, x) => s + x, 0) / 11 : (L.tier === 2 ? TIER2_LEVEL[L.code] || 95 : 110) + rng.normal(0, 5);
+    fillSquad(ctx, club, level, used, cas.length >= 14 ? 6 : 0);
+  }
+  // tier-2 clubs with partial real squads: bring weak "fill" clubs into a sensible spread
+}
+
+function guessCity(name, cities, stad) {
+  for (const c of cities) if (name.includes(c) || (stad && stad.includes(c))) return c;
+  const first = name.replace(/^(FC|AC|AS|SC|SV|SK|FK|NK|HNK|KV|CD|UD|RC|1\. FC|Real|Atlético|Deportivo|Club)\s+/i, '').split(/[\s-]/)[0];
+  return first && first.length > 3 ? first.replace(/spor$/i, '') : null;
+}
+
+function makeClub(ctx, s) {
+  const { W, rng } = ctx;
+  const id = nextId(W);
+  const short = s.name.length <= 14 ? s.name : s.name.replace(/^(FC|AC|AS|SC|SV|SK|FK|NK|HNK|KV|CD|UD|RC)\s+/, '').slice(0, 14);
+  const club = createClub({ id, name: s.name, short, abbr: abbrFor(s.name), full: s.full || s.name, colors: s.colors, country: s.country, city: s.city, founded: s.founded || rng.int(1890, 1985) });
+  club.kit = kitFor(rng, s.colors);
+  club.stadium = { name: s.stadium, seats: s.seats, kind: s.seats > 40000 ? 'modern' : s.seats > 15000 ? (rng.chance(0.5) ? 'modern' : 'classic') : rng.chance(0.25) ? 'athletics' : 'small', age: rng.int(3, 70), owned: rng.chance(0.6), pitch: rng.int(12, 19) };
+  club.identity = { nameStyle: W.countries[s.country].nameStyle, youthNat: s.country, profile: 'balanced' };
+  W.clubs[id] = club;
+  return club;
+}
+
+/** Fill a club up to the NEED template with generated players around `level` (first-XI CA). */
+function fillSquad(ctx, club, level, used, below = 0) {
+  const { W, rng } = ctx;
+  const have = {};
+  for (const id of club.squad) { const p = W.players[id]; have[p.pos[0]] = (have[p.pos[0]] || 0) + 1; }
+  // map near-equivalents so a club with ML/MR does not get extra wingers
+  have.AML = (have.AML || 0) + (have.ML || 0) * 0.5; have.AMR = (have.AMR || 0) + (have.MR || 0) * 0.5;
+  have.DL = (have.DL || 0) + (have.WBL || 0); have.DR = (have.DR || 0) + (have.WBR || 0);
+  const lg = ctx.league(club.country);
+  const pool = ctx.poolOf(club.country);
+  let slot = 0;
+  for (const pos in NEED) {
+    const n = Math.ceil(NEED[pos] - (have[pos] || 0));
+    for (let i = 0; i < n; i++, slot++) {
+      const starter = (have[pos] || 0) + i < Math.ceil(NEED[pos] / 2);
+      const age = clamp(Math.round(rng.normal(starter ? 26 : 23, 4)), 17, 35);
+      const ca = clamp(Math.round(level - below + (starter ? rng.normal(0, 7) : rng.normal(-12, 8)) - (age < 21 ? (21 - age) * 3 : 0)), 35, 185);
+      const nat = rng.chance(foreignShare(club.country)) ? foreignNat(ctx, club.country) : club.country;
+      const p = genPlayer(W, rng, { pos, age, ca, nat, clubId: club.id, pool: nat === club.country ? pool : ctx.poolOf(nat), league: lg, used });
+      club.squad.push(p.id);
+    }
+  }
+}
+const FOREIGN = { EN: .62, ES: .4, IT: .6, DE: .55, FR: .5, TR: .45, PT: .6, NL: .45, BE: .6, SC: .5, SA: .35, US: .5, AT: .4, CH: .45, GR: .6, CY: .7 };
+const foreignShare = code => FOREIGN[code] ?? 0.25;
+const FOREIGN_SRC = { EU: [['BR', 6], ['AR', 3], ['FR', 5], ['PT', 3], ['ES', 4], ['NL', 2], ['SN', 2], ['CI', 2], ['NG', 2], ['RS', 3], ['HR', 2], ['DK', 1], ['SE', 1], ['GH', 1], ['MA', 2], ['BE', 2], ['DE', 2], ['PL', 1], ['CO', 1], ['UY', 1], ['BA', 1], ['AL', 1], ['GE', 1], ['ML', 1], ['CM', 1], ['AT', 1], ['CH', 1], ['NO', 1], ['IT', 1], ['EN', 1], ['SK', 1], ['CZ', 1], ['UA', 1], ['JP', 1]],
+  SA: [['AR', 3], ['UY', 2], ['CO', 2], ['PY', 2], ['VE', 1], ['CL', 1], ['EC', 1], ['BR', 2]], NA: [['US', 1], ['MX', 1], ['AR', 2], ['CO', 2], ['BR', 1], ['UY', 1], ['EN', 1], ['JM', 1], ['CA', 1], ['VE', 1], ['ES', 1], ['FR', 1]],
+  AS: [['BR', 4], ['KR', 1], ['JP', 1], ['AU', 1], ['AR', 1], ['FR', 1], ['PT', 1], ['NG', 1], ['MA', 1], ['EG', 1], ['ES', 1], ['RS', 1], ['CO', 1]] };
+function foreignNat(ctx, code) {
+  const conf = ctx.W.countries[code].conf;
+  let n = ctx.rng.weighted(FOREIGN_SRC[conf] || FOREIGN_SRC.EU);
+  if (n === code) n = 'BR';
+  return n;
+}
+
+// =====================================================================================================
+// Virtual mode
+// =====================================================================================================
+function buildVirtual(ctx) {
+  const { W, data, rng, lc } = ctx;
+  const templates = deriveTemplates(ctx);
+  // real league → clubs sorted by derived strength: calibration only (no names reused)
+  const realByLeague = {};
+  for (const c of data.db.clubs) (realByLeague[c[2]] ||= []).push(c);
+  const strength = c => { const t = (templates.get(c[0]) || []).map(x => x.ca).sort((a, b) => b - a); return t.length >= 11 ? t.slice(0, 11).reduce((s, x) => s + x, 0) / 11 : 0; };
+  for (const code in lc) {
+    const cfg = lc[code];
+    const usedNames = new Set();
+    const cityW = cfg.cities.map(s => { const [n, w] = s.split(':'); return { n, w: +w || 1, used: 0 }; });
+    cfg.virtual.forEach((size, ti) => {
+      const tier = ti + 1;
+      const realKey = cfg.real[ti];
+      const def = { key: realKey || `${code}${tier}`, country: code, tier, teams: [] };
+      ctx.leagueDefs.push(def);
+      const realClubs = (realByLeague[realKey] || []).map(c => ({ c, s: strength(c) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s);
+      for (let k = 0; k < size; k++) {
+        const tpl = realClubs.length >= size * 0.6 ? realClubs[Math.min(realClubs.length - 1, Math.floor(k * realClubs.length / size))] : null;
+        const { name, city } = virtualClubName(ctx, code, cityW, usedNames, tier);
+        const colors = colorsFor(rng);
+        const seats = tpl ? Math.round(tpl.c[5] * rng.float(0.8, 1.2) / 100) * 100 : Math.round(rng.float(5000, 22000) / 100) * 100;
+        const club = makeClub(ctx, { name, full: name, country: code, city, colors, stadium: stadiumName(ctx, code, city), seats: seats || 10000 });
+        def.teams.push(club.id);
+        const lg = ctx.league(code);
+        const used = new Set();
+        if (tpl && templates.get(tpl.c[0])) {
+          const tset = templates.get(tpl.c[0]);
+          const shift = rng.normal(0, 3);
+          for (const t of tset.slice().sort((a, b) => b.ca - a.ca).slice(0, 30)) {
+            const age = clamp(t.age + rng.int(-1, 1), 16, 39);
+            const ca = clamp(Math.round(t.ca + shift + rng.normal(0, 4)), 35, 192);
+            const nat = t.nat === code ? code : (rng.chance(0.7) ? t.nat : foreignNat(ctx, code));
+            const p = genPlayer(W, rng, { pos: t.pos, age, ca, nat, clubId: club.id, pool: ctx.poolOf(nat), league: lg, used, untilYear: 2027 + rng.int(0, 3) });
+            club.squad.push(p.id);
+          }
+          fillSquad(ctx, club, strength(tpl.c) + shift, used, 6);
+        } else {
+          const base = tier === 1 ? 108 : (TIER2_LEVEL[code] || 95);
+          const level = base + (size - k) / size * 14 - 7 + rng.normal(0, 3);
+          fillSquad(ctx, club, level, used, 0);
+          // squad depth: a few extra youngsters
+          for (let i = 0; i < 3; i++) { const pos = rng.pick(Object.keys(NEED)); const p = genPlayer(W, rng, { pos, age: rng.int(18, 21), ca: clamp(Math.round(level - 25 + rng.normal(0, 8)), 35, 150), nat: code, clubId: club.id, pool: ctx.poolOf(code), league: lg, used }); club.squad.push(p.id); }
+        }
+      }
+    });
+  }
+}
+
+function virtualClubName(ctx, code, cityW, usedNames, tier) {
+  const { rng, data } = ctx;
+  const st = data.styles.styles[code] || data.styles.styles.EN;
+  for (let tries = 0; tries < 40; tries++) {
+    const c = rng.weighted(cityW, x => x.used >= x.w ? 0.05 : x.w - x.used * 0.7);
+    let name;
+    const districts = st.districts && st.districts[c.n];
+    if (c.used > 0 && districts && districts.length && rng.chance(0.75)) name = fillPattern(rng.pick(st.bigCity), { d: rng.pick(districts), c: c.n }, st, ctx, code);
+    else name = fillPattern(rng.pick(st.club), { c: c.n }, st, ctx, code);
+    if (usedNames.has(name)) continue;
+    usedNames.add(name); c.used++;
+    return { name, city: c.n };
+  }
+  const c = rng.pick(cityW); const name = `${c.n} ${usedNames.size + 1}`; usedNames.add(name); return { name, city: c.n };
+}
+function fillPattern(pat, v, st, ctx, code) {
+  return pat.replace('{c}', v.c || '').replace('{d}', v.d || v.c || '').replace('{w}', () => ctx.rng.pick(st.words && st.words.length ? st.words : ['Spor']))
+    .replace('{p}', () => makeName(ctx.rng, ctx.poolOf(code)).last).replace('{y}', String(ctx.rng.int(1900, 1980))).replace(/\s+/g, ' ').trim();
+}
+function stadiumName(ctx, code, city) {
+  const st = ctx.data.styles.styles[code] || ctx.data.styles.styles.EN;
+  return fillPattern(ctx.rng.pick(st.stadium), { c: city }, st, ctx, code);
+}
+
+// =====================================================================================================
+// Shared finishing
+// =====================================================================================================
+function finishClubs(ctx) {
+  const { W, rng, lc, data } = ctx;
+  const leagueRep = (code, tier) => clamp(W.countries[code].rep - (tier === 2 ? 22 : 0) - (W.countries[code].conf === 'EU' ? 0 : 8), 10, 99);
+  for (const def of ctx.leagueDefs) {
+    const cfg = lc[def.country];
+    for (const cid of def.teams) {
+      const club = W.clubs[cid];
+      // move surplus young players to the youth squad, keep senior squad realistic
+      const sq = club.squad.map(id => W.players[id]);
+      const maxSenior = 34;
+      if (sq.length > maxSenior) {
+        const young = sq.filter(p => ageAt(p.born) <= 19).sort((a, b) => a.ca - b.ca);
+        for (const p of young) { if (club.squad.length <= maxSenior - 2) break; club.squad.splice(club.squad.indexOf(p.id), 1); club.youthSquad.push(p.id); p.youth = true; if (p.con) p.con.role = 'youth'; }
+      }
+      const value = club.squad.reduce((s, id) => s + W.players[id].value, 0);
+      club.rep = clubRep(value, leagueRep(def.country, def.tier), W.mode === 'real' ? (HISTORY_BONUS[club.name] || 0) : 0);
+    }
+  }
+  // virtual mode: give the biggest clubs of each country a history bonus so giants feel like giants
+  if (W.mode === 'virtual') for (const def of ctx.leagueDefs) if (def.tier === 1) {
+    const top = def.teams.map(id => W.clubs[id]).sort((a, b) => b.rep - a.rep).slice(0, 3);
+    top.forEach((c, i) => { c.rep = clamp(c.rep + 4 - i, 3, 99); });
+  }
+  for (const def of ctx.leagueDefs) {
+    const cfg = lc[def.country];
+    const pool = ctx.poolOf(def.country);
+    for (const cid of def.teams) {
+      const club = W.clubs[cid];
+      // youth squad
+      const yN = clamp(Math.round(8 + club.rep / 12 + rng.int(-2, 2)), 7, 18);
+      const lg = ctx.league(def.country);
+      for (let i = 0; i < yN; i++) {
+        const age = rng.int(15, 18);
+        const ca = clamp(Math.round(30 + club.rep * 0.45 + (age - 15) * 9 + rng.normal(0, 9)), 25, 120);
+        const pos = rng.weighted([['GK', 1], ['DC', 2], ['DL', 1], ['DR', 1], ['DM', 1], ['MC', 2], ['AMC', 1], ['AML', 1], ['AMR', 1], ['ST', 2]]);
+        const nat = rng.chance(0.9) ? def.country : foreignNat(ctx, def.country);
+        const p = genPlayer(W, rng, { pos, age, ca, nat, clubId: club.id, pool: ctx.poolOf(nat), league: lg, youth: true, talentBias: (club.rep - 50) / 150, untilYear: 2027 + rng.int(0, 2) });
+        club.youthSquad.push(p.id);
+      }
+      // people: real-mode manager from the data pack when present
+      let managerName = null;
+      if (W.mode === 'real' && club.ext.coach) managerName = splitName(club.ext.coach);
+      staffClub(W, rng, club, { pool, nat: def.country, managerName, wageMul: lc[def.country].wage });
+      delete club.ext.coach;
+      // reputation of players now that club rep is known
+      for (const id of club.squad.concat(club.youthSquad)) { const p = W.players[id]; p.rep = repFor(p, ageAt(p.born), club.rep, 0); }
+      assignSquadRoles(W, club);
+      assignNumbers(W, club, rng);
+      initFinances(W, rng, club, { money: cfg.money, wage: cfg.wage, tvPool: cfg.tv[def.tier - 1] || cfg.tv[0] * 0.08, teams: def.teams.length, fans: cfg.fans, tier: def.tier });
+    }
+  }
+  // rivals: known derbies (real mode), then same-city clubs, then nearest in reputation within the league
+  const byName = {}; for (const c of Object.values(W.clubs)) byName[c.name] = c;
+  if (W.mode === 'real') for (const [a, b] of data.realclubs.derbies) { const A = byName[a], B = byName[b]; if (A && B) { A.rivals.push(B.id); B.rivals.push(A.id); } }
+  const byCity = {};
+  for (const c of Object.values(W.clubs)) (byCity[c.country + '|' + c.city] ||= []).push(c);
+  for (const list of Object.values(byCity)) if (list.length > 1) for (const a of list) for (const b of list) if (a !== b && !a.rivals.includes(b.id) && a.rivals.length < 4) a.rivals.push(b.id);
+  for (const def of ctx.leagueDefs) {
+    const cl = def.teams.map(id => W.clubs[id]);
+    for (const c of cl) if (!c.rivals.length) {
+      const near = cl.filter(x => x !== c).sort((x, y) => Math.abs(x.rep - c.rep) - Math.abs(y.rep - c.rep))[0];
+      if (near) { c.rivals.push(near.id); }
+    }
+  }
+  for (const c of Object.values(W.clubs)) c.crest = crestFor(rng, c);
+}
+
+function genAgents(ctx) {
+  const { W, rng } = ctx;
+  const agents = [];
+  const codes = Object.keys(ctx.lc);
+  for (let i = 0; i < 420; i++) {
+    const nat = rng.chance(0.75) ? rng.pick(codes) : rng.pick(['BR', 'AR', 'FR', 'PT', 'NG', 'RS', 'NL']);
+    const a = genPerson(W, rng, { role: 'agent', nat, level: clamp(Math.round(rng.normal(10, 4)), 2, 20), pool: ctx.poolOf(nat) });
+    agents.push(a);
+  }
+  const byNat = {}; for (const a of agents) (byNat[a.nat] ||= []).push(a);
+  // top agents get the most valuable clients
+  const big = agents.filter(a => a.sat.negotiation >= 14);
+  for (const id in W.players) {
+    const p = W.players[id];
+    if (p.youth && p.ca < 80) continue;
+    if (p.value < 150000 && rng.chance(0.5)) continue;
+    const a = p.value > 15e6 && big.length && rng.chance(0.6) ? rng.pick(big) : (byNat[p.nat] && rng.chance(0.7) ? rng.pick(byNat[p.nat]) : rng.pick(agents));
+    p.agentId = a.id; a.agent.clients.push(p.id);
+  }
+  for (const a of agents) a.rep = clamp(Math.round(20 + Math.log10(1 + a.agent.clients.reduce((s, id) => s + W.players[id].value, 0) / 1e5) * 15), 1, 100);
+}
+
+function genFreeAgents(ctx) {
+  const { W, rng } = ctx;
+  const codes = Object.keys(ctx.lc);
+  for (let i = 0; i < 320; i++) {
+    const nat = rng.chance(0.7) ? rng.pick(codes) : foreignNat(ctx, 'TR');
+    const age = clamp(Math.round(rng.normal(28, 5)), 19, 37);
+    const ca = clamp(Math.round(rng.normal(98, 20)), 45, 165);
+    const pos = rng.weighted([['GK', 2], ['DC', 3], ['DL', 1.5], ['DR', 1.5], ['DM', 2], ['MC', 3], ['AMC', 1.5], ['AML', 1.5], ['AMR', 1.5], ['ST', 3]]);
+    const p = genPlayer(W, rng, { pos, age, ca, nat, clubId: null, pool: ctx.poolOf(nat), league: { valueLevel: 0.8, wage: 0.5, money: 0.3 } });
+    p.value = Math.round(p.value * 0.6 / 5000) * 5000;
+    p.rep = repFor(p, age, 25, 0);
+  }
+}
+
+function genFreeStaff(ctx) {
+  const { W, rng } = ctx;
+  const codes = Object.keys(ctx.lc);
+  const roles = [['manager', 160], ['assistant', 60], ['coach', 90], ['gkcoach', 25], ['setpiece', 20], ['fitness', 30], ['physio', 30], ['scout', 80], ['analyst', 25], ['dof', 20], ['youthcoach', 25]];
+  for (const [role, n] of roles) for (let i = 0; i < n; i++) {
+    const nat = rng.chance(0.8) ? rng.pick(codes) : rng.pick(['BR', 'AR', 'RS', 'HR', 'UY']);
+    const level = clamp(Math.round(rng.normal(role === 'manager' ? 10 : 9, 3.5)), 2, 19);
+    genPerson(W, rng, { role, nat, level, clubId: null, pool: ctx.poolOf(nat) });
+  }
+}
