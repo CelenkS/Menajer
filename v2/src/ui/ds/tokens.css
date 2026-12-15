@@ -1,0 +1,195 @@
+/* ==========================================================================
+   Futbol Menajer 26: design tokens ("Çini Gece" identity)
+   Owner: visual design. T5 builds components and screens on these variables only.
+   Rules: no colour literals in components; read everything from here.
+   Spec and usage rules: studio/visual/visual-system.md (copy in v2/docs when shipped).
+   Fonts (SIL OFL 1.1): Archivo (Omnibus-Type), Source Serif 4 (Adobe). Credits in credits.js.
+   ========================================================================== */
+
+/* ---------- Fonts ---------- */
+@font-face{font-family:"Archivo";font-style:normal;font-display:swap;font-weight:100 900;font-stretch:62% 125%;
+  src:url("../../../assets/brand/fonts/archivo-latin-wdth-normal.woff2") format("woff2-variations");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Archivo";font-style:normal;font-display:swap;font-weight:100 900;font-stretch:62% 125%;
+  src:url("../../../assets/brand/fonts/archivo-latin-ext-wdth-normal.woff2") format("woff2-variations");
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Source Serif 4";font-style:normal;font-display:swap;font-weight:200 900;
+  src:url("../../../assets/brand/fonts/source-serif-4-latin-standard-normal.woff2") format("woff2-variations");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Source Serif 4";font-style:normal;font-display:swap;font-weight:200 900;
+  src:url("../../../assets/brand/fonts/source-serif-4-latin-ext-standard-normal.woff2") format("woff2-variations");
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Source Serif 4";font-style:italic;font-display:swap;font-weight:200 900;
+  src:url("../../../assets/brand/fonts/source-serif-4-latin-standard-italic.woff2") format("woff2-variations");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Source Serif 4";font-style:italic;font-display:swap;font-weight:200 900;
+  src:url("../../../assets/brand/fonts/source-serif-4-latin-ext-standard-italic.woff2") format("woff2-variations");
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+
+/* ---------- Theme-independent tokens ---------- */
+:root{
+  /* families: one sans with a width axis (hierarchy by WIDTH), one serif for long reading */
+  --f-sans:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-serif:"Source Serif 4",Georgia,"Times New Roman",serif;
+
+  /* widths (font-stretch). Wide = headlines and hero numbers, normal = UI, narrow = dense data */
+  --w-wide:125%; --w-semiwide:112%; --w-normal:100%; --w-semi:87%; --w-narrow:75%;
+
+  /* type scale (px). Ratio ~1.25 from 14 */
+  --fs-hero:64px;   /* live score, start-menu wordmark numerals */
+  --fs-d1:40px;     /* page title on hero pages, player name */
+  --fs-d2:30px;     /* page title, KPI numbers */
+  --fs-d3:22px;     /* plate titles, team names in a fixture */
+  --fs-h:17px;      /* section title, sentence case */
+  --fs-b:14px;      /* body, controls, table cells */
+  --fs-d:13px;      /* dense table cells (narrow width) */
+  --fs-s:12px;      /* meta, column headers, captions */
+  --fs-xs:11px;     /* chart axis, badge text: the floor, nothing smaller */
+  --fs-prose:16px;  /* serif reading text */
+  --lh-tight:1.0; --lh-head:1.15; --lh-ui:1.4; --lh-prose:1.62;
+  --fw-reg:420; --fw-med:520; --fw-semi:620; --fw-bold:720; --fw-black:820;
+  --ls-wide:-0.01em;  /* expanded display: tighten slightly */
+  --ls-caps:0.04em;   /* only for 2-4 letter codes (MVK, KL, GS): never for words */
+
+  /* spacing: 4px base */
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-7:32px; --sp-8:40px; --sp-9:56px; --sp-10:72px;
+
+  /* radii. The signature is the KORNER: one corner cut as a quarter circle, like the pitch corner arc */
+  --r-xs:2px;  /* attribute cells, bars */
+  --r-s:4px;   /* chips, badges, inputs */
+  --r-m:6px;   /* buttons, panels */
+  --r-l:10px;  /* sheets, dialogs */
+  --r-k:18px;  /* korner radius (used on ONE corner only) */
+  --korner:var(--r-k) var(--r-m) var(--r-m) var(--r-m);          /* top-left korner: stage elements */
+  --korner-s:12px var(--r-s) var(--r-s) var(--r-s);              /* small stage elements (avatars, crest tiles) */
+  --korner-btn:14px var(--r-s) var(--r-s) var(--r-s);            /* primary action button */
+
+  /* layout */
+  --rail-w:232px;          /* desktop left rail */
+  --rail-w-compact:72px;   /* phone landscape / narrow desktop rail */
+  --top-h:64px;            /* page bar */
+  --tab-h:44px;            /* context tabs */
+  --botnav-h:64px;         /* phone portrait bottom bar (+ safe area) */
+  --row:36px; --row-dense:30px; --row-touch:44px;
+  --content-max:1480px;
+  --gutter:20px; --pad-page:28px; --pad-page-m:14px;
+
+  /* motion */
+  --ease-out:cubic-bezier(.2,.7,.2,1);
+  --ease-io:cubic-bezier(.6,0,.3,1);
+  --ease-kick:cubic-bezier(.3,1.4,.5,1);   /* small overshoot: goal, signing confirmed. Never on loops */
+  --t-1:90ms; --t-2:160ms; --t-3:260ms; --t-4:420ms; --t-5:700ms;
+
+  /* z */
+  --z-sticky:10; --z-rail:20; --z-top:30; --z-pop:60; --z-sheet:80; --z-toast:90;
+
+  /* match event colours: fixed, theme-independent (cards are real-world objects) */
+  --ev-yellow:#F4C744; --ev-red:#E5483A; --ev-goal:#E9F0EE;
+
+  /* pitch (mockup + canvas). Broadcast green, slightly desaturated so UI colours stay readable on it */
+  --turf-a:#24603F; --turf-b:#2A6A46; --turf-night-a:#1B4A31; --turf-night-b:#205338;
+  --chalk:rgba(244,248,246,.86); --chalk-dim:rgba(244,248,246,.35);
+
+  /* club colours: set per career/club from JS (style.setProperty). Defaults are neutral */
+  --club-1:#B9C6C3; --club-2:#0C191B; --club-ui:var(--club-1);
+  /* JS contrast guard: --club-ui = club-1 if contrast(club-1, --s1) >= 3 else club-2 if that passes else mix toward --tx */
+}
+
+/* ---------- Dark: "Gece" (default) ---------- */
+:root,:root[data-theme=dark]{
+  color-scheme:dark;
+  /* surfaces: cool ink, not navy, not graphite */
+  --bg:#0E1416;     /* page */
+  --s1:#151D20;     /* sheet / panel */
+  --s2:#1C262A;     /* raised row, input, hover */
+  --s3:#253236;     /* active control, badge */
+  --s4:#2F3E43;     /* pressed, selected strong */
+  --rule:#27353A;   /* hairline */
+  --rule2:#36474D;  /* strong hairline, input border */
+  /* ink */
+  --tx:#E9F0EE;     /* primary, cool chalk */
+  --tx2:#AEBDBA;    /* secondary */
+  --mu:#82938F;     /* labels, meta (>=4.5:1 on s1/s2) */
+  --dim:#566664;    /* disabled, decorative only (never text that matters) */
+  /* signal: ÇİNİ turquoise. The only brand accent: primary action, selection, "good" */
+  --acc:#38D3B7;    /* fill */
+  --acc-tx:#62E2CB; /* as text / icon / line on surfaces */
+  --acc-on:#03211B; /* text on acc fill */
+  --acc-soft:rgba(56,211,183,.14);
+  --acc-line:rgba(56,211,183,.45);
+  /* negative: MERCAN coral. Loss, injury, over budget, error */
+  --neg:#FF7D5E; --neg-tx:#FF957A; --neg-on:#2A0A02; --neg-soft:rgba(255,125,94,.14);
+  /* caution: card yellow. Warnings only (expiring, fatigue, risk) */
+  --warn:#F4C744; --warn-tx:#F6D36A; --warn-on:#2A2000; --warn-soft:rgba(244,199,68,.14);
+  /* data: sequential ramp (one hue, CVD-safe), 0..5 */
+  --q0:#1C262A; --q1:#1E3B3A; --q2:#1F5650; --q3:#237A6D; --q4:#2BA68F; --q5:#38D3B7;
+  /* attribute cells 1-20: bands. Text colour + fill */
+  --at1-bg:transparent; --at1-tx:#7C8C89;   /* 1-5  */
+  --at2-bg:transparent; --at2-tx:#C9D4D2;   /* 6-10 */
+  --at3-bg:#1F4A45;     --at3-tx:#DDF7F1;   /* 11-15 */
+  --at4-bg:#38D3B7;     --at4-tx:#03211B;   /* 16-20 */
+  /* categorical series (charts): turquoise, card yellow, periwinkle, coral, chalk; validated for deut/prot/trit */
+  --c1:#38D3B7; --c2:#F4C744; --c3:#9AA7FF; --c4:#FF7D5E; --c5:#E9F0EE;
+  /* diverging (heat: cold..hot) for heatmaps on pitch */
+  --heat-0:rgba(56,211,183,0); --heat-1:rgba(56,211,183,.35); --heat-2:rgba(244,199,68,.6); --heat-3:rgba(255,125,94,.85);
+  /* elevation: tone first, shadow only for floating layers */
+  --e-pop:0 10px 30px rgba(2,6,7,.55),0 0 0 1px var(--rule2);
+  --e-sheet:0 24px 64px rgba(2,6,7,.65);
+  --scrim:rgba(4,8,9,.68);
+  --focus:0 0 0 2px var(--bg),0 0 0 4px var(--acc);
+  --grain-op:.05;
+}
+
+/* ---------- Light: "Gündüz" ---------- */
+:root[data-theme=light]{
+  color-scheme:light;
+  --bg:#E8EEEC; --s1:#FFFFFF; --s2:#F3F6F5; --s3:#E1E8E6; --s4:#D3DCDA;
+  --rule:#D6DFDD; --rule2:#B7C5C2;
+  --tx:#0C191B; --tx2:#38494B; --mu:#5D6E70; --dim:#97A5A4;
+  --acc:#2BC7AC; --acc-tx:#06766A; --acc-on:#03211B; --acc-soft:rgba(19,168,144,.12); --acc-line:rgba(6,118,106,.45);
+  --neg:#E0552F; --neg-tx:#B93A17; --neg-on:#FFFFFF; --neg-soft:rgba(224,85,47,.10);
+  --warn:#E9B400; --warn-tx:#8A6100; --warn-on:#221800; --warn-soft:rgba(233,180,0,.14);
+  --q0:#F3F6F5; --q1:#D7F1EB; --q2:#A9E3D7; --q3:#6CCDBB; --q4:#2BB39B; --q5:#0B8E7C;
+  --at1-bg:transparent; --at1-tx:#8A9A9A;
+  --at2-bg:transparent; --at2-tx:#2A3B3D;
+  --at3-bg:#D2EFE8;     --at3-tx:#05544B;
+  --at4-bg:#13A890;     --at4-tx:#FFFFFF;
+  --c1:#13A890; --c2:#D99A00; --c3:#4F5FD6; --c4:#E0552F; --c5:#0C191B;
+  --heat-0:rgba(19,168,144,0); --heat-1:rgba(19,168,144,.35); --heat-2:rgba(233,180,0,.6); --heat-3:rgba(224,85,47,.85);
+  --e-pop:0 10px 28px rgba(12,25,27,.14),0 0 0 1px var(--rule2);
+  --e-sheet:0 24px 60px rgba(12,25,27,.22);
+  --scrim:rgba(12,25,27,.42);
+  --focus:0 0 0 2px var(--bg),0 0 0 4px var(--acc-tx);
+  --grain-op:.035;
+}
+@media (prefers-color-scheme:light){ :root[data-theme=auto]{
+  color-scheme:light;
+  --bg:#E8EEEC; --s1:#FFFFFF; --s2:#F3F6F5; --s3:#E1E8E6; --s4:#D3DCDA; --rule:#D6DFDD; --rule2:#B7C5C2;
+  --tx:#0C191B; --tx2:#38494B; --mu:#5D6E70; --dim:#97A5A4;
+  --acc:#2BC7AC; --acc-tx:#06766A; --acc-on:#03211B; --acc-soft:rgba(19,168,144,.12); --acc-line:rgba(6,118,106,.45);
+  --neg:#E0552F; --neg-tx:#B93A17; --neg-on:#FFFFFF; --neg-soft:rgba(224,85,47,.10);
+  --warn:#E9B400; --warn-tx:#8A6100; --warn-on:#221800; --warn-soft:rgba(233,180,0,.14);
+  --q0:#F3F6F5; --q1:#D7F1EB; --q2:#A9E3D7; --q3:#6CCDBB; --q4:#2BB39B; --q5:#0B8E7C;
+  --at1-tx:#8A9A9A; --at2-tx:#2A3B3D; --at3-bg:#D2EFE8; --at3-tx:#05544B; --at4-bg:#13A890; --at4-tx:#FFFFFF;
+  --c1:#13A890; --c2:#D99A00; --c3:#4F5FD6; --c4:#E0552F; --c5:#0C191B;
+  --e-pop:0 10px 28px rgba(12,25,27,.14),0 0 0 1px var(--rule2); --e-sheet:0 24px 60px rgba(12,25,27,.22);
+  --scrim:rgba(12,25,27,.42); --focus:0 0 0 2px var(--bg),0 0 0 4px var(--acc-tx); --grain-op:.035;
+}}
+
+/* Match HUD, pitch overlays, scoreboard and scenes are ALWAYS night ink, whatever the theme. */
+.on-pitch,.hud{
+  --tx:#F2F7F5; --tx2:#C3D0CD; --mu:#93A4A0; --acc-tx:#62E2CB; --neg-tx:#FF957A; --warn-tx:#F6D36A;
+  --hud-glass:rgba(9,15,16,.78); --hud-line:rgba(233,240,238,.16);
+}
+
+/* Base behaviour every screen inherits */
+html{font-family:var(--f-sans);font-size:var(--fs-b);line-height:var(--lh-ui);font-weight:var(--fw-reg);
+  font-variant-numeric:tabular-nums lining-nums;font-stretch:var(--w-normal);
+  color:var(--tx);background:var(--bg);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+:focus-visible{outline:none;box-shadow:var(--focus);border-radius:var(--r-s)}
+::selection{background:var(--acc);color:var(--acc-on)}
+@media (prefers-reduced-motion:reduce){
+  :root{--t-1:0ms;--t-2:0ms;--t-3:0ms;--t-4:0ms;--t-5:0ms}
+  *,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}
+}
+@media (pointer:coarse){ :root{ --row:var(--row-touch); } }

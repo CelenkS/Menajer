@@ -1,0 +1,326 @@
+// Menajer 26 — backroom staff: roles, quality, hiring, contracts and MEASURABLE effects (T4).
+// Every role maps to 1–2 numbers the UI can show in the "Personel etkisi" panel (competitors.md §3b-C).
+import { clamp, avg, pick, gauss, money, addDays, ageAt, newEntityId, seasonEnd, seasonOf, AREAS } from './util.js';
+import { clubWealth } from './config.js';
+import { mail } from './events.js';
+
+/** Staff attribute keys (1..20). */
+export const SAT = ['attacking', 'defending', 'technical', 'tactical', 'fitness', 'goalkeeping', 'setPieces', 'mental', 'youth', 'motivation', 'manMgmt', 'discipline', 'judgingAbility', 'judgingPotential', 'analysis', 'physiotherapy', 'sportsScience', 'negotiation', 'adaptability'];
+export const SAT_TR = { attacking: 'Hücum çalıştırma', defending: 'Savunma çalıştırma', technical: 'Teknik çalıştırma', tactical: 'Taktik bilgi', fitness: 'Kondisyon', goalkeeping: 'Kaleci çalıştırma', setPieces: 'Duran top', mental: 'Zihinsel çalıştırma', youth: 'Gençlerle çalışma', motivation: 'Motivasyon', manMgmt: 'İnsan yönetimi', discipline: 'Disiplin', judgingAbility: 'Yetenek değerlendirme', judgingPotential: 'Potansiyel değerlendirme', analysis: 'Analiz', physiotherapy: 'Fizyoterapi', sportsScience: 'Spor bilimi', negotiation: 'Pazarlık', adaptability: 'Uyum' };
+
+/** Role definitions: key attributes (weights sum 1), Turkish name, max count is board-limited (see limits()). */
+export const ROLES = {
+  assistant: { n: 'Yardımcı antrenör', key: { tactical: 0.35, judgingAbility: 0.3, manMgmt: 0.2, motivation: 0.15 }, fx: 'Kadro ve oyuncu değişikliği önerileri, taktik uyum hızı' },
+  coach: { n: 'Antrenör', key: { attacking: 0.2, defending: 0.2, technical: 0.2, tactical: 0.2, mental: 0.1, motivation: 0.1 }, fx: 'Atandığı antrenman alanlarında gelişim hızı' },
+  gkcoach: { n: 'Kaleci antrenörü', key: { goalkeeping: 0.85, motivation: 0.15 }, fx: 'Kalecilerin gelişimi' },
+  setpiece: { n: 'Duran top antrenörü', key: { setPieces: 0.75, tactical: 0.25 }, fx: 'Duran top etkinliği ve uyum hızı' },
+  fitness: { n: 'Kondisyoner', key: { fitness: 0.6, sportsScience: 0.4 }, fx: 'Toparlanma, fiziksel gelişim, antrenman sakatlık riski' },
+  physio: { n: 'Fizyoterapist', key: { physiotherapy: 0.85, sportsScience: 0.15 }, fx: 'Sakatlık süreleri ve tekrar sakatlanma riski' },
+  scout: { n: 'Gözlemci', key: { judgingAbility: 0.45, judgingPotential: 0.4, adaptability: 0.15 }, fx: 'Bilgi kazanma hızı ve rapor doğruluğu' },
+  analyst: { n: 'Performans analisti', key: { analysis: 0.7, tactical: 0.3 }, fx: 'Rakip raporu derinliği, maç hazırlığı bonusu' },
+  dof: { n: 'Sportif direktör', key: { negotiation: 0.4, judgingAbility: 0.3, judgingPotential: 0.2, manMgmt: 0.1 }, fx: 'Devredilen pazarlıklarda kazanç, kadro planı önerileri' },
+  youth: { n: 'Altyapı sorumlusu', key: { youth: 0.5, judgingPotential: 0.3, discipline: 0.2 }, fx: 'Altyapı grubunun sayısı ve kalitesi, gençlerin gelişimi' },
+};
+/** Which staff attribute drives each training area. */
+export const AREA_SAT = { attack: 'attacking', technical: 'technical', defence: 'defending', tactical: 'tactical', physical: 'fitness', setpiece: 'setPieces', gk: 'goalkeeping', mental: 'mental' };
+
+/** Role quality 1..20 (weighted key attributes). */
+export function quality(s, role = s.role) {
+  const R = ROLES[role]; if (!R || !s.sat) return 1;
+  let q = 0; for (const k in R.key) q += (s.sat[k] || 1) * R.key[k];
+  return Math.round(q * 10) / 10;
+}
+export const stars = (q) => clamp(Math.round(q / 2) / 2, 0.5, 5);
+
+/** Board-approved staff limits by club rep. */
+export function limits(club) {
+  const r = club.rep || 50;
+  return { assistant: 1, coach: clamp(2 + Math.floor(r / 18), 2, 7), gkcoach: r >= 25 ? 1 : 0, setpiece: r >= 40 ? 1 : 0, fitness: clamp(1 + Math.floor(r / 60), 1, 2), physio: clamp(1 + Math.floor(r / 55), 1, 2), scout: clamp(1 + Math.floor(r / 20), 1, 6), analyst: r >= 35 ? clamp(Math.floor(r / 45), 1, 2) : 0, dof: r >= 45 ? 1 : 0, youth: 1 };
+}
+
+export const staffOf = (W, clubId, role) => (W.clubs[clubId]?.staffIds || []).map((id) => W.people[id]).filter((s) => s && (!role || s.role === role));
+const best = (arr, role) => arr.reduce((b, s) => Math.max(b, quality(s, role)), 0);
+
+/**
+ * Effective coaching quality per training area (1..20).
+ * Coaches are assigned to areas in club.staffAssign[area] = [ids]; unassigned → auto (best fit).
+ * Workload: a coach covering more than 2 areas loses 1.5 quality per extra area (FM-like dilution, but visible).
+ * No coach → 4 (the manager runs it).
+ */
+export function areaQuality(W, clubId) {
+  const club = W.clubs[clubId];
+  const coaches = staffOf(W, clubId).filter((s) => s.role === 'coach' || s.role === 'gkcoach' || s.role === 'fitness' || s.role === 'setpiece' || s.role === 'assistant');
+  const assign = (club.staffAssign && Object.keys(club.staffAssign).length) ? club.staffAssign : autoAssign(W, clubId);
+  const load = {}; for (const a in assign) for (const id of assign[a]) load[id] = (load[id] || 0) + 1;
+  const out = {};
+  for (const area of AREAS) {
+    const ids = assign[area] || [];
+    const vals = ids.map((id) => W.people[id]).filter(Boolean).map((s) => (s.sat[AREA_SAT[area]] || 1) - Math.max(0, (load[s.id] || 1) - 2) * 1.5);
+    out[area] = vals.length ? clamp(Math.max(...vals) * 0.75 + avg(vals) * 0.25, 1, 20) : 4;
+  }
+  void coaches;
+  return out;
+}
+/** Default assignment: each area to the best available coach by that area's attribute, spreading load. */
+export function autoAssign(W, clubId) {
+  const pool = staffOf(W, clubId).filter((s) => ['coach', 'gkcoach', 'fitness', 'setpiece', 'assistant'].includes(s.role));
+  const load = {}; const out = {};
+  const order = ['gk', 'physical', 'setpiece', 'defence', 'attack', 'technical', 'tactical', 'mental'];
+  for (const area of order) {
+    const k = AREA_SAT[area];
+    let cand = pool.filter((s) => (area === 'gk' ? s.role === 'gkcoach' || s.role === 'coach' : area === 'physical' ? s.role === 'fitness' || s.role === 'coach' : area === 'setpiece' ? s.role !== 'assistant' : s.role === 'coach' || s.role === 'assistant'));
+    cand.sort((a, b) => ((b.sat[k] || 0) - Math.max(0, (load[b.id] || 0) - 1) * 1.5) - ((a.sat[k] || 0) - Math.max(0, (load[a.id] || 0) - 1) * 1.5));
+    if (cand[0]) { out[area] = [cand[0].id]; load[cand[0].id] = (load[cand[0].id] || 0) + 1; } else out[area] = [];
+  }
+  return out;
+}
+
+/**
+ * The single source of staff effects. Formulas (q = quality 1..20, average staff = 10 → neutral 1.0):
+ *  train[area]     development multiplier          0.75 + q/40         (q20 → 1.25, none → 0.85)
+ *  facilities      development multiplier          0.85 + train/66
+ *  recovery        daily condition recovery mult   0.86 + fit/72
+ *  injuryRisk      training/match injury risk mult 1.25 − fit/40      (fitness coach blended with sportsScience)
+ *  injuryDays      injury length multiplier        1.3 − phy/33
+ *  reinjury        re-injury risk mult             1.2 − phy/50
+ *  setPiece        in-match delivery & marking add (sp − 10) · 0.035  → T2 hook
+ *  spFamiliarity   set-piece familiarity growth    0.7 + sp/33
+ *  tacFamiliarity  tactical familiarity growth     0.75 + asst/40
+ *  scoutSpeed      knowledge gain mult (best scout) 0.5 + ja/20
+ *  analyst         opposition-report insights      1 + floor(q/5); prep bonus when q > 8
+ *  youthIntake     intake quality add / count add  (q−10)·1.2 CA, +round((q−10)/6)
+ *  youthDev        youth (≤19) development mult    0.78 + q/45
+ *  negotiation     DoF fee discount (delegated)    (neg−10)·0.6 %
+ *  assistantQ      quality of suggestions (1..20)  → lineup/sub advice accuracy
+ */
+export function effects(W, clubId) {
+  const club = W.clubs[clubId];
+  const all = staffOf(W, clubId);
+  const by = (r) => all.filter((s) => s.role === r);
+  const aq = areaQuality(W, clubId);
+  const train = {}; for (const a of AREAS) train[a] = 0.75 + aq[a] / 40;
+  const fitQ = by('fitness').length ? avg(by('fitness').map((s) => (s.sat.fitness || 1) * 0.6 + (s.sat.sportsScience || 1) * 0.4)) : 5;
+  const phyQ = best(by('physio'), 'physio') || 5;
+  const spQ = best(by('setpiece'), 'setpiece') || Math.max(5, best(by('coach'), 'setpiece') - 2);
+  const asstQ = best(by('assistant'), 'assistant') || 5;
+  const scouts = by('scout');
+  const scoutJA = scouts.length ? Math.max(...scouts.map((s) => s.sat.judgingAbility || 1)) : 4;
+  const anQ = best(by('analyst'), 'analyst') || 0;
+  const yQ = best(by('youth'), 'youth') || 5;
+  const dofQ = by('dof').length ? Math.max(...by('dof').map((s) => s.sat.negotiation || 1)) : 0;
+  const fac = club.facilities || { train: 10, youth: 10, recruit: 10 };
+  return {
+    q: { areas: aq, fitness: fitQ, physio: phyQ, setpiece: spQ, assistant: asstQ, scout: scoutJA, analyst: anQ, youth: yQ, dof: dofQ },
+    train,
+    facilities: 0.85 + (fac.train || 10) / 66,
+    recovery: 0.86 + fitQ / 72,
+    injuryRisk: clamp(1.25 - fitQ / 40, 0.7, 1.25),
+    injuryDays: clamp(1.3 - phyQ / 33, 0.68, 1.3),
+    reinjury: clamp(1.2 - phyQ / 50, 0.8, 1.2),
+    setPiece: (spQ - 10) * 0.035,
+    spFamiliarity: 0.7 + spQ / 33,
+    tacFamiliarity: 0.75 + asstQ / 40,
+    scoutSpeed: 0.5 + scoutJA / 20,
+    analystInsights: anQ ? 1 + Math.floor(anQ / 5) : 0,
+    prepBonus: anQ > 8 ? (anQ - 8) * 0.004 : 0,
+    youthIntakeCA: (yQ - 10) * 1.2 + ((fac.youth || 10) - 10) * 1.5,
+    youthIntakeCount: Math.round((yQ - 10) / 6),
+    youthDev: 0.78 + yQ / 45,
+    negotiation: dofQ ? (dofQ - 10) * 0.006 : 0,
+    assistantQ: asstQ,
+  };
+}
+
+/** Plain-Turkish "Personel etkisi" lines for the UI (each against an average staff member). */
+export function effectLines(W, clubId) {
+  const e = effects(W, clubId);
+  const pct = (m) => `${m >= 1 ? '+' : '−'}%${Math.abs(Math.round((m - 1) * 100))}`;
+  const lines = [];
+  const AR = { attack: 'Hücum', technical: 'Teknik', defence: 'Savunma', tactical: 'Taktik', physical: 'Fiziksel', setpiece: 'Duran top', gk: 'Kaleci', mental: 'Zihinsel' };
+  for (const a in e.train) lines.push({ k: 'train.' + a, label: `${AR[a]} gelişimi`, value: pct(e.train[a]), good: e.train[a] >= 1 });
+  lines.push({ k: 'recovery', label: 'Toparlanma hızı', value: pct(e.recovery), good: e.recovery >= 1 });
+  lines.push({ k: 'injuryRisk', label: 'Sakatlık riski', value: pct(e.injuryRisk), good: e.injuryRisk <= 1 });
+  lines.push({ k: 'injuryDays', label: 'Sakatlık süresi', value: pct(e.injuryDays), good: e.injuryDays <= 1 });
+  lines.push({ k: 'setPiece', label: 'Duran top etkinliği', value: `${e.setPiece >= 0 ? '+' : '−'}%${Math.abs(Math.round(e.setPiece * 100))}`, good: e.setPiece >= 0 });
+  lines.push({ k: 'scoutSpeed', label: 'Gözlem hızı', value: pct(e.scoutSpeed), good: e.scoutSpeed >= 1 });
+  lines.push({ k: 'analyst', label: 'Rakip raporu', value: e.analystInsights ? `${e.analystInsights} içgörü` : 'Analist yok', good: e.analystInsights >= 2 });
+  lines.push({ k: 'youthDev', label: 'Genç gelişimi', value: pct(e.youthDev), good: e.youthDev >= 1 });
+  return lines;
+}
+
+// ---------------- generation & market ----------------
+const FIRST = ['Ahmet', 'Mehmet', 'Mustafa', 'Emre', 'Burak', 'Can', 'Kaan', 'Arda', 'Kerem', 'Yusuf', 'Serkan', 'Hakan', 'Oğuz', 'Tolga', 'Volkan', 'Sinan', 'Cenk', 'Levent', 'Erkan', 'Tamer', 'Murat', 'Orhan', 'Selçuk', 'Bülent', 'Gökhan'];
+const LAST = ['Yılmaz', 'Kaya', 'Demir', 'Şahin', 'Çelik', 'Yıldız', 'Öztürk', 'Aydın', 'Arslan', 'Doğan', 'Kılıç', 'Aslan', 'Çetin', 'Kara', 'Koç', 'Kurt', 'Özkan', 'Polat', 'Korkmaz', 'Güneş', 'Aktaş', 'Tekin', 'Keskin', 'Turan', 'Bozkurt'];
+
+/** Generate a staff Person of target quality q (1..20). Names come from T1's name packs if the world provides `nameFn`. */
+export function genStaff(W, rng, role, q, nat = 'TR', nameFn = null) {
+  const R = ROLES[role];
+  const sat = {};
+  for (const k of SAT) sat[k] = clamp(Math.round(q * 0.55 + gauss(rng) * 2.5 + 2), 1, 20);
+  for (const k in R.key) sat[k] = clamp(Math.round(q + gauss(rng) * 1.6 * (1.2 - R.key[k])), 1, 20);
+  const age = role === 'scout' ? 28 + Math.floor(rng() * 32) : 32 + Math.floor(rng() * 30);
+  const born = `${seasonOf(W.date) - age}-${String(1 + Math.floor(rng() * 12)).padStart(2, '0')}-${String(1 + Math.floor(rng() * 28)).padStart(2, '0')}`;
+  const id = newEntityId(W);
+  const s = { id, name: nameFn ? nameFn(nat, rng) : `${pick(rng, FIRST)} ${pick(rng, LAST)}`, born, nat, role, sat, rep: 0, clubId: null, contract: null, history: [] };
+  if (role === 'scout') s.regions = { [nat]: 0.6 + rng() * 0.3 };
+  s.rep = clamp(Math.round(quality(s) * 4.6 + gauss(rng) * 6), 3, 98);
+  W.people[id] = s;
+  return s;
+}
+
+/** Weekly wage a staff member asks from a club. */
+export function staffWageDemand(W, s, club) {
+  const q = quality(s);
+  const roleMul = s.role === 'assistant' || s.role === 'dof' ? 1.6 : s.role === 'scout' ? 0.75 : 1;
+  const M = clubWealth(W, club);
+  return money(Math.max(250, (120 + Math.pow(q, 2.5) * 2.4) * roleMul * clamp(Math.pow(M, 0.35), 0.35, 2.2)));
+}
+/** Will this person work for this club? Good staff refuse much smaller clubs. 0..1 */
+export function staffInterest(W, s, club) {
+  const need = quality(s) * 4.2 - 10; // q15 → wants rep ≥ ~53
+  return clamp(0.6 + (club.rep - need) / 40, 0, 1);
+}
+
+/**
+ * Hire (user or AI). Validates limits, budget and interest.
+ * @returns {{ok:boolean, msg:string}}
+ */
+export function hire(W, ctx, clubId, personId, terms = {}) {
+  const club = W.clubs[clubId], s = W.people[personId];
+  if (!club || !s) return { ok: false, msg: 'Kişi bulunamadı.' };
+  if (s.clubId != null && s.clubId !== clubId) {
+    // poaching: needs compensation, only for staff whose current club is smaller
+    const cur = W.clubs[s.clubId];
+    if (cur && cur.rep >= club.rep) return { ok: false, msg: `${s.name} şu an ${cur.name} ile sözleşmeli ve ayrılmak istemiyor.` };
+  }
+  const lim = limits(club)[s.role] ?? 1;
+  if (staffOf(W, clubId, s.role).length >= lim) return { ok: false, msg: `Yönetim bu görev için en fazla ${lim} kişiye izin veriyor.` };
+  if (staffInterest(W, s, club) < 0.25) return { ok: false, msg: `${s.name} kulübünüzün projesini yeterli bulmuyor.` };
+  const demand = staffWageDemand(W, s, club);
+  const wage = terms.wage ?? demand;
+  if (wage < demand * 0.9) return { ok: false, msg: `${s.name} haftalık en az ${Math.round(demand * 0.9)} € istiyor.`, demand };
+  const years = clamp(terms.years ?? 2, 1, 4);
+  if (s.clubId != null && s.clubId !== clubId) release(W, s.clubId, personId);
+  s.clubId = clubId; s.contract = { wage, until: seasonEnd(seasonOf(W.date) + years - 1), since: W.date };
+  club.staffIds = club.staffIds || []; if (!club.staffIds.includes(personId)) club.staffIds.push(personId);
+  if (club.staffAssign) club.staffAssign = {}; // re-auto-assign
+  return { ok: true, msg: `${s.name} ${ROLES[s.role].n.toLowerCase()} olarak göreve başladı.`, wage };
+}
+/** Release a staff member. Pays off 50% of remaining contract (compensation). */
+export function release(W, clubId, personId) {
+  const club = W.clubs[clubId], s = W.people[personId];
+  if (!club || !s) return 0;
+  club.staffIds = (club.staffIds || []).filter((x) => x !== personId);
+  let comp = 0;
+  if (s.contract && s.contract.until > W.date) {
+    const weeks = Math.max(0, (new Date(s.contract.until) - new Date(W.date)) / 6048e5);
+    comp = Math.round(s.contract.wage * weeks * 0.5);
+    if (club.finance) { club.finance.balance -= comp; club.finance.spend = club.finance.spend || {}; club.finance.spend.staffComp = (club.finance.spend.staffComp || 0) + comp; }
+  }
+  (s.history = s.history || []).push({ clubId, to: W.date });
+  s.clubId = null; s.contract = null;
+  if (club.staffAssign) for (const a in club.staffAssign) club.staffAssign[a] = club.staffAssign[a].filter((x) => x !== personId);
+  return comp;
+}
+
+/** Staff candidates for a role, sorted by quality (free agents first, then poachable from smaller clubs). */
+export function candidates(W, clubId, role, limit = 30) {
+  const club = W.clubs[clubId];
+  const out = [];
+  for (const id in W.people) {
+    const s = W.people[id];
+    if (s.role !== role || s.clubId === clubId) continue;
+    if (s.clubId != null) { const c = W.clubs[s.clubId]; if (!c || c.rep >= club.rep - 5) continue; }
+    out.push({ id: s.id, name: s.name, q: quality(s), stars: stars(quality(s)), free: s.clubId == null, wage: staffWageDemand(W, s, club), interest: staffInterest(W, s, club) });
+  }
+  out.sort((a, b) => (b.interest >= 0.25) - (a.interest >= 0.25) || b.q - a.q);
+  return out.slice(0, limit);
+}
+/** Delta of effects if `personId` replaced the current worst staff member of that role (or filled an empty slot). */
+export function compare(W, clubId, personId) {
+  const s = W.people[personId]; const club = W.clubs[clubId];
+  const before = effects(W, clubId);
+  const saved = { ids: club.staffIds.slice(), sClub: s.clubId, assign: club.staffAssign };
+  const same = staffOf(W, clubId, s.role).sort((a, b) => quality(a) - quality(b));
+  if (same.length >= (limits(club)[s.role] ?? 1)) club.staffIds = club.staffIds.filter((x) => x !== same[0].id);
+  club.staffIds.push(s.id); s.clubId = clubId; club.staffAssign = {};
+  const after = effects(W, clubId);
+  club.staffIds = saved.ids; s.clubId = saved.sClub; club.staffAssign = saved.assign;
+  const d = {};
+  for (const k of ['facilities', 'recovery', 'injuryRisk', 'injuryDays', 'setPiece', 'scoutSpeed', 'analystInsights', 'youthDev', 'tacFamiliarity']) d[k] = +(after[k] - before[k]).toFixed(3);
+  for (const a in after.train) d['train.' + a] = +(after.train[a] - before.train[a]).toFixed(3);
+  return d;
+}
+
+/** Ensure every club has a sensible staff (AI and initial worlds). Quality scales with club rep and wealth. */
+export function fillStaff(W, rng, clubId, nameFn = null) {
+  const club = W.clubs[clubId];
+  club.staffIds = club.staffIds || [];
+  const lim = limits(club);
+  const baseQ = clamp(3 + (club.rep || 50) / 7, 3, 17);
+  const want = { assistant: 1, coach: Math.max(2, lim.coach - 1), gkcoach: lim.gkcoach, setpiece: lim.setpiece, fitness: 1, physio: 1, scout: Math.max(1, lim.scout - 1), analyst: lim.analyst ? 1 : 0, dof: lim.dof, youth: 1 };
+  for (const role in want) {
+    let have = staffOf(W, clubId, role).length;
+    while (have < want[role]) {
+      const s = genStaff(W, rng, role, clamp(baseQ + gauss(rng) * 2, 1, 20), club.country, nameFn);
+      s.clubId = clubId; s.contract = { wage: staffWageDemand(W, s, club), until: seasonEnd(seasonOf(W.date) + Math.floor(rng() * 3)), since: W.date };
+      club.staffIds.push(s.id); have++;
+    }
+  }
+}
+
+/** Generate the free-agent staff pool (call at world creation and each summer to top up). */
+export function topUpMarket(W, rng, perRole = 14, nameFn = null) {
+  const counts = {};
+  for (const id in W.people) { const s = W.people[id]; if (s.clubId == null && ROLES[s.role]) counts[s.role] = (counts[s.role] || 0) + 1; }
+  const nats = Object.keys(W.countries || { TR: 1 });
+  for (const role in ROLES) {
+    for (let i = counts[role] || 0; i < perRole; i++) genStaff(W, rng, role, clamp(4 + rng() * 14 + (rng() < 0.1 ? 3 : 0), 1, 20), pick(rng, nats), nameFn);
+  }
+}
+
+/** Monthly: staff contract expiry (AI renews good staff, user gets a mail 2 months before). */
+export function monthly(W, ctx) {
+  const rng = ctx.rng;
+  for (const id in W.people) {
+    const s = W.people[id];
+    if (!ROLES[s.role] || s.clubId == null || !s.contract) continue;
+    const club = W.clubs[s.clubId]; if (!club) continue;
+    const left = (new Date(s.contract.until) - new Date(W.date)) / 864e5;
+    const user = W.me && W.me.clubId === s.clubId;
+    if (user && left > 0 && left <= 62 && !s.contract.warned) {
+      s.contract.warned = true;
+      mail(W, ctx, { from: 'Sportif direktörlük', subject: `${s.name} sözleşmesi bitiyor`, body: `${ROLES[s.role].n} ${s.name} ile sözleşme ${s.contract.until} tarihinde bitiyor. Teknik ekip ekranından uzatabilir ya da yolları ayırabilirsiniz.`, kind: 'staff', refs: { personId: s.id } });
+    }
+    if (left <= 0) {
+      if (!user && quality(s) >= 7 && rng() < 0.7) { s.contract.until = seasonEnd(seasonOf(W.date) + 1 + Math.floor(rng() * 2)); s.contract.warned = false; }
+      else if (user && s.contract.autoRenew) { s.contract.until = seasonEnd(seasonOf(W.date) + 1); s.contract.warned = false; }
+      else release(W, s.clubId, s.id);
+    }
+  }
+  // AI fills vacancies
+  for (const cid in W.clubs) {
+    if (W.me && W.me.clubId === +cid) continue;
+    const club = W.clubs[cid];
+    if (rng() < 0.25) aiFill(W, rng, +cid, club);
+  }
+}
+function aiFill(W, rng, clubId, club) {
+  const lim = limits(club);
+  for (const role of ['assistant', 'coach', 'fitness', 'physio', 'scout', 'gkcoach', 'youth']) {
+    if (staffOf(W, clubId, role).length >= Math.max(1, role === 'coach' ? lim.coach - 1 : lim[role])) continue;
+    const c = candidates(W, clubId, role, 8).find((x) => x.free && x.interest >= 0.4);
+    if (c) hire(W, null, clubId, c.id, {});
+  }
+}
+
+/** Retire very old staff and age the pool (called each summer). */
+export function seasonRollover(W, rng) {
+  for (const id in W.people) {
+    const s = W.people[id];
+    if (!ROLES[s.role]) continue;
+    const age = ageAt(s.born, W.date);
+    if (age >= 68 || (s.clubId == null && age >= 63 && rng() < 0.4)) { if (s.clubId != null) release(W, s.clubId, s.id); s.retired = true; delete W.people[id]; }
+  }
+}
+export { addDays };
