@@ -72,7 +72,7 @@ export function frameKey(anims, anim, phase, vx, vy) {
 }
 
 /** Sprite runtime state (one per page). */
-const S = { atlas: null, base: '', data: {}, loading: {}, sheets: new Map(), bytes: 0, budget: 28 << 20, ready: false, hi: false, stats: { builds: 0, buildMs: 0 }, gc: 0 };
+const S = { atlas: null, base: '', data: {}, loading: {}, sheets: new Map(), bytes: 0, budget: 28 << 20, ready: false, hi: false, lite: false, stats: { builds: 0, buildMs: 0 }, gc: 0 };
 
 /**
  * Load the atlas JSON and the core 1x page. Everything else streams in on demand.
@@ -81,7 +81,7 @@ const S = { atlas: null, base: '', data: {}, loading: {}, sheets: new Map(), byt
  */
 export async function load(base, opts = {}) {
   if (S.ready && S.base === base) { S.hi = !!opts.hi; return S; }
-  S.base = base; if (opts.budgetMB) S.budget = opts.budgetMB << 20;
+  S.base = base; if (opts.budgetMB) S.budget = opts.budgetMB << 20; S.lite = !!opts.lite;
   S.atlas = await (await fetch(base + 'players_atlas.json')).json();
   pageData('1', 'core'); await S.loading['1:core'];
   S.ready = true; S.hi = !!opts.hi;
@@ -100,8 +100,10 @@ function pageData(sc, pg) {
   }
   return null;
 }
-/** Free decoded planes of non-core pages unused for 4 s (tinted sheets stay cached). */
-function gcPages() { const t = now(); for (const k in S.data) if (!k.endsWith(':core') && t - S.data[k].t > 4000) delete S.data[k]; }
+/** Free decoded planes of the rarer pages (skill, gk, 2x) unused for 8 s. 1x core and act stay resident: passes, shots and
+ * tackles happen every few seconds and re-decoding a page is a visible hitch on phones. Tinted sheets stay cached. */
+const RESIDENT = new Set(['1:core', '1:act', '2:core']);
+function gcPages() { const t = now(); for (const k in S.data) if (!RESIDENT.has(k) && t - S.data[k].t > 8000) delete S.data[k]; }
 /** Ask for a page in advance (e.g. 'skill' when a dribble duel approaches). */
 export function prefetch(pg, sc = '1') { if (S.atlas) pageData(sc, pg); }
 
@@ -181,7 +183,7 @@ export function drawPlayer(g, x, y, h, vx, vy, anim, phase, kit, look, isGK) {
 function drawFrame(g, x, y, h, sc, key, mir, kit, look, isGK) {
   const A = S.atlas.scales[sc], F = A.frames[key] || A.frames['idle_d_0']; if (!F) return false;
   const an = F.a, P = A.regions[an]; if (!P) return false;
-  const bs = baseSheet(sc, an, look.skin || '#C68E66'); if (!bs) return false;
+  const bs = baseSheet(sc, an, skinFor(look.skin)); if (!bs) return false;
   const ks = kitSheet(sc, an, kit, !!isGK); if (!ks) return false;
   const st = HAIRMAP[look.style || 'short'], hr = F.h; const hs = st && hr ? hairSheet(sc, an, st, look.hair || '#2E1E14') : null;
   const s = h / A.refH, b = F.b, sy = b[1] - P.bodyY;
@@ -192,19 +194,35 @@ function drawFrame(g, x, y, h, sc, key, mir, kit, look, isGK) {
   g.restore(); return true;
 }
 
+/** Phones (lite) share 3 skin tones so the skin-tinted body sheets (the largest) fit the cache: 7 → 3 sheets per anim. */
+const SKIN3 = { '#F3D2B8': '#E8BE9C', '#E8BE9C': '#E8BE9C', '#D6A27B': '#B97F57', '#B97F57': '#B97F57', '#8E5B3A': '#6B4228', '#6B4228': '#6B4228', '#4C2E1C': '#6B4228' };
+export function skinFor(skin, lite = S.lite) { const c = skin || '#C68E66'; return lite ? (SKIN3[c] || c) : c; }
+
 /**
  * Warm the tinted-sheet cache for a set of kits during idle time (avoids first-sight hitches).
  * @param {{kit:any, gk:boolean, look:any}[]} combos @param {string[]} anims
  */
 export function prewarm(combos, animList) {
-  if (!S.ready) return;
-  const jobs = [];
-  for (const an of animList) for (const c of combos) jobs.push(() => { const P = S.atlas.scales['1'].regions[an]; if (!P) return true; const D = pageData('1', P.page); if (!D) return false;
-    baseSheet('1', an, c.look.skin || '#C68E66'); kitSheet('1', an, c.kit, c.gk); const st = HAIRMAP[c.look.style || 'short']; if (st) hairSheet('1', an, st, c.look.hair || '#2E1E14'); return true; });
-  const idle = typeof requestIdleCallback === 'function' ? requestIdleCallback : (f) => setTimeout(() => f({ timeRemaining: () => 8 }), 30);
-  const run = (dl) => { let n = 0; while (jobs.length && (dl.timeRemaining() > 3 || n === 0)) { const j = jobs[0]; if (j()) jobs.shift(); else { jobs.push(jobs.shift()); break; } n++; } if (jobs.length) idle(run); };
-  idle(run);
+  if (!S.ready) return Promise.resolve(0);
+  const jobs = []; const seen = new Set();
+  for (const an of animList) for (const c of combos) {
+    const sk = skinFor(c.look.skin), st = HAIRMAP[c.look.style || 'short'], hc = c.look.hair || '#2E1E14';
+    const key = an + '|' + JSON.stringify(c.kit) + c.gk + sk + st + hc; if (seen.has(key)) continue; seen.add(key);
+    jobs.push(() => { const P = S.atlas.scales['1'].regions[an]; if (!P) return true; const D = pageData('1', P.page); if (!D) return false;
+      baseSheet('1', an, sk); kitSheet('1', an, c.kit, c.gk); if (st) hairSheet('1', an, st, hc); return true; });
+  }
+  // runs in ~10 ms slices on timers (not idle callbacks): it is meant for the intro card, where the main thread is ours
+  const total = jobs.length;
+  return new Promise((res) => {
+    const run = () => { const t0 = now(); let waited = 0;
+      while (jobs.length && now() - t0 < 10) { const j = jobs[0]; if (j()) { jobs.shift(); waited = 0; } else { jobs.push(jobs.shift()); if (++waited >= jobs.length) break; } }
+      if (!jobs.length) res(total); else setTimeout(run, waited >= jobs.length ? 40 : 0);   // every remaining job waits for a page still decoding
+    };
+    setTimeout(run, 0);
+  });
 }
+/** Distinct looks of the players in a sample (for prewarm). */
+export function looksOf(players) { const m = new Map(); for (const q of players || []) { const l = lookFor(q); const k = skinFor(l.skin) + l.style + l.hair; if (!m.has(k)) m.set(k, l); } return [...m.values()]; }
 
 /** Memory/cost report for the debug overlay and notes. */
 export function memory() {

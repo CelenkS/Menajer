@@ -3,7 +3,7 @@
 // screen is not registered, post-match data hub, week summary and press conference.
 import { h, icon, btn, panel, pageHead, face, ovr, posChip, tag, empty, crest, formRow, duel, seg } from '../ds/ui.js';
 import { pitchSvg, xgTimeline, shotMap } from '../ds/charts.js';
-import { fmt } from '../ds/football.js';
+import { fmt, styleOf } from '../ds/football.js';
 import { sheet, toast } from '../ds/overlay.js';
 import { sel, act } from '../port.js';
 import { register, go, allScreens, refresh } from '../router.js';
@@ -129,7 +129,7 @@ function prematch(params) {
             : empty('check', 'İlk 11 hazır', 'Sakat, cezalı ya da mevkisi dışında oynayan oyuncu yok.')))),
       h('aside', { class: 'pm-side' },
         panel('Rakip', { action: h('a', { class: 'k-link', href: '#/taktik/rakip' }, 'Rapor', icon('right', { size: 14 })) },
-          h('dl', { class: 'pm-opp' }, h('div', null, h('dt', null, 'Oyun tarzı'), h('dd', null, (typeof mgr?.style === 'string' ? mgr.style : mgr?.style?.philosophy) || 'Dengeli')), h('div', null, h('dt', null, 'Teknik direktör'), h('dd', null, mgr?.name || '–')), h('div', null, h('dt', null, 'Diziliş'), h('dd', null, opp.tactics?.formation || '4-4-2'))),
+          h('dl', { class: 'pm-opp' }, h('div', null, h('dt', null, 'Oyun tarzı'), h('dd', null, styleOf(mgr) || 'Dengeli')), h('div', null, h('dt', null, 'Teknik direktör'), h('dd', null, mgr?.name || '–')), h('div', null, h('dt', null, 'Diziliş'), h('dd', null, opp.tactics?.formation || '4-4-2'))),
           oppTop ? h('a', { class: 'pm-star', href: `#/oyuncu/${oppTop.id}` }, face(oppTop.id, opp, 44), h('span', null, h('b', null, oppTop.name), h('small', null, `${oppTop.stats.g} gol, ${oppTop.stats.apps} maç`))) : null),
         h('section', { class: 'k-pn pm-go' }, h('h2', { class: 't-h' }, 'Hazır mısın?'),
           h('p', { class: 'mu' }, hard.length ? `Başlamadan önce ${hard.length} sorunu çözmelisin: ${hard.map((x) => x.text).join(', ')}.` : `İlk 11 tamam. Taktik uyumu %${t.familiarity}.${ui.pressed[f.id] ? ' Basın toplantısı bitti.' : ''}`),

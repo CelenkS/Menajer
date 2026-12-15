@@ -39,7 +39,8 @@ export function lineFor(e, c) {
     case 'miss': return e.xg > 0.25 ? { txt: pick([`İnanılmaz! ${n(e.by)} bu pozisyonu kaçırdı.`, `${n(e.by)} büyük fırsatı harcadı!`], s), kind: 'chance' } : { txt: e.k === 'high' ? `${n(e.by)} topu auta yolladı, üstten dışarı.` : `${n(e.by)} çerçeveyi bulamadı.`, kind: 'n' };
     case 'post': return { txt: e.bar ? `Üst direk! ${n(e.by)} şanssız!` : `Direk! ${n(e.by)} golü kıl payı kaçırdı!`, kind: 'chance' };
     case 'block': return { txt: `${n(e.by)} araya girdi, şut engellendi.`, kind: 'n' };
-    case 'gk': return e.k === 'punch' ? { txt: `${n(e.by)} çıktı, yumrukla uzaklaştırdı.`, kind: 'n' } : { txt: `${n(e.by)} havada topu aldı.`, kind: 'n' };
+    case 'gk': if (e.k === 'gather') return { txt: `${n(e.by)} seken topun üzerine atlayıp kontrol etti.`, kind: 'save' };
+      return e.k === 'punch' ? { txt: `${n(e.by)} çıktı, yumrukla uzaklaştırdı.`, kind: 'n' } : { txt: `${n(e.by)} havada topu aldı.`, kind: 'n' };
     case 'skill': return e.success ? { txt: `${n(e.by)}, ${e.name} ile ${ek(n(e.vs), 'ı')} geçti!`, kind: 'skill' } : null;
     case 'foul': return e.pen ? null : (s % 3 === 0 ? { txt: `${n(e.by)} faul yaptı, serbest vuruş.`, kind: 'n' } : null);
     case 'penalty': return { txt: `PENALTI! ${T(e.side)} penaltı kazandı!`, kind: 'big' };

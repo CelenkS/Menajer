@@ -184,9 +184,9 @@ function shardIds(W, shard) {
 }
 function runDev(W, ctx, shard) {
   const rng = ctx.rng;
-  const fxCache = {};
+  const fxCache = {}, fwCache = {};
   const ym = W.date.slice(0, 7);
-  // level of detail: players outside the user's country develop every 3rd week with a tripled step (same expectation)
+  // level of detail: players outside the user's country develop every 4th week with a 4× step (same expectation)
   const wk = Math.floor(Date.parse(W.date + 'T12:00:00Z') / 6048e5);
   const uc = W.me && W.me.clubId != null && W.clubs[W.me.clubId] ? W.clubs[W.me.clubId].country : null;
   for (const id of shardIds(W, shard)) {
@@ -194,23 +194,29 @@ function runDev(W, ctx, shard) {
     if (!p || p.retired) continue;
     const club = p.clubId != null ? W.clubs[p.clubId] : null;
     const full = shard < 0 || (club ? club.country === uc : p.nat === uc);
-    if (!full && (wk + id) % 3) continue;
-    const k = full ? 1 : 3;
+    if (!full && (wk + id) % 4) continue;
+    const k = full ? 1 : 4;
     const logMonth = !p.devHist || !p.devHist.length || p.devHist[p.devHist.length - 1].m !== ym;
     const fx = p.clubId != null ? (fxCache[p.clubId] = fxCache[p.clubId] || effects(W, p.clubId)) : null;
     const r = weekDelta(W, p, fx, rng, full || logMonth);
     // attributes are integers: the weekly change is pooled and distributed once it is worth ≥0.5 CA (same expected
     // outcome, ~10× cheaper on a 30k-player world)
     const pend = (p.devPend || 0) + r.delta * k;
-    if (pend >= 0.5 || pend <= -0.5) { applyCaDelta(p, pend, focusWeightsFrom(W, p)); p.devPend = 0; } else p.devPend = pend;
+    if (pend >= 0.5 || pend <= -0.5) {
+      // focus weights depend only on the club's team training unless the player has individual focus points
+      let fw;
+      if (p.tp || p.clubId == null) fw = focusWeightsFrom(W, p);
+      else { const key = p.clubId + (p.pos && p.pos[0] === 'GK' ? 'g' : 'o'); fw = fwCache[key] || (fwCache[key] = focusWeightsFrom(W, p)); }
+      applyCaDelta(p, pend, fw); p.devPend = 0;
+    } else p.devPend = pend;
     if ((p.pa ?? 0) < p.ca) p.pa = Math.round(p.ca);
     p.devAcc = (p.devAcc || 0) + r.delta * k;
     if (r.why) p.lastWhy = r.why;
-    if (p.pt) p.pt.recent *= k === 1 ? 0.88 : 0.681472;
+    if (p.pt) p.pt.recent *= k === 1 ? 0.88 : 0.59969536;
     p.tp = null;
     if (logMonth) {
       p.devHist = p.devHist || [];
-      p.devHist.push(Object.assign({ m: W.date.slice(0, 7), d: r2(p.devAcc || 0) }, r.why));
+      p.devHist.push(Object.assign({ m: ym, d: r2(p.devAcc || 0) }, r.why));
       if (p.devHist.length > 12) p.devHist.shift();
       p.devAcc = 0;
     }

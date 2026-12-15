@@ -231,3 +231,21 @@ test('the score bug keeps the live score while a goal replay runs', () => {
   assert.deepEqual(during.score, [1, 0]);
   assert.deepEqual(after.score, [1, 0]);
 });
+
+test('after a parry the keeper springs onto the spilled ball instead of collecting it like an outfield player', () => {
+  // Arrange: real engine through the adapter; seed 4 has a parry the engine hands straight back to the keeper
+  const W = wrapEngine(createMatch({ home: HOME, away: AWAY, seed: 4, attendance: 20000 }), { home: HOME, away: AWAY });
+  let save = null, gather = null, spill = null;
+  W.on((e) => { if (e.type === 'save' && !e.catch) save = e; if (e.type === 'gk' && e.k === 'gather' && !gather) gather = e; });
+  // Act
+  let n = 0; while (!gather && W.state.phase !== 'ft' && n++ < 20000) { if (W.state.phase === 'ht') W.resume(); W.step(0.1);
+    if (save && !gather && W.state.t - save.t > 0.2 && W.state.t - save.t < 0.6) spill = { owner: W.state.ball.owner, z: W.state.ball.z }; }
+  // Assert: a gather follows the parry, the ball is loose (not at his feet) while he goes for it, the anim is a smother
+  assert.ok(gather, 'gather event');
+  assert.ok(gather.t - save.t > 0.5 && gather.t - save.t < 1.2);
+  assert.equal(spill.owner, null);
+  const tr = createAnimTrack({ isGK: () => true, pos: () => [3, 34], goalX: () => 105, teamOf: () => 1, mates: () => [] });
+  tr.add(gather);
+  assert.equal(tr.query(gather.by, gather.t).anim, 'gk_smother');
+  assert.equal(tr.holding(gather.by, gather.t + 2), true);
+});

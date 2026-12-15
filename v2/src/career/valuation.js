@@ -1,6 +1,6 @@
 // Menajer 26 — player market model: value, wages, interest (T4).
 // Calibrated against the db scale (value doubles every ~9 CA points; ca 130 ≈ 10M €, ca 160 ≈ 100M €).
-import { clamp, ageOf, yearsLeft, avg, slotOf, money, squadOf, loanOf } from './util.js';
+import { clamp, ageOf, yearsLeft, avg, slotOf, money, squadOf, loanOf, idShard } from './util.js';
 import { VALUE_ANCHOR, AGE_VALUE, CONTRACT_VALUE, clubWealth, leagueWealth, minWage } from './config.js';
 
 export const caOf = (p) => p.ca ?? 100;
@@ -162,7 +162,7 @@ export function refreshValues(W, ids = Object.keys(W.players)) {
 /** Daily slice of the monthly value refresh (players with id % 28 === day − 1). */
 export function refreshValuesSlice(W) {
   const dd = +W.date.slice(8); if (dd > 28) return;
-  for (const id in W.players) { if (id % 28 !== dd - 1) continue; const p = W.players[id]; if (!p.retired) p.value = playerValue(W, p); }
+  for (const id of idShard(W, 28, dd - 1)) { const p = W.players[id]; if (p && !p.retired) p.value = playerValue(W, p); }
 }
 export { leagueWealth };
 export const avgCa = (arr) => avg(arr, caOf);

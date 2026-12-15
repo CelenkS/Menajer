@@ -86,11 +86,11 @@ export function daily(W, ctx) {
   const userCountry = W.me && W.me.clubId != null && W.clubs[W.me.clubId] ? W.clubs[W.me.clubId].country : null;
   for (const cid in W.clubs) {
     const club = W.clubs[cid];
+    const full = club.country === userCountry;
+    if (!full && (+cid + dn) % 3 && daysToNextMatch(W, +cid) > 1) continue; // LOD skip before any other work
     const t = ensure(club);
     const ss = sessionsToday(W, +cid);
     if (ss[0] === 'match') { t.lastTrain = dn; continue; } // match load handled in onMatch
-    const full = club.country === userCountry;
-    if (!full && (+cid + dn) % 3 && daysToNextMatch(W, +cid) > 1) continue;
     const k = Math.max(1, Math.min(4, t.lastTrain != null ? dn - t.lastTrain : 1));
     t.lastTrain = dn;
     const fx = effects(W, +cid);

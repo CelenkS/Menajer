@@ -1,6 +1,6 @@
 // Team tactics, instructions and shouts for Menajer 26.
 // Every instruction maps to engine parameters (teamParams) with a benefit AND a cost.
-import { FORMATIONS, DEFAULT_ROLE, ROLES, roleRating, posFit } from './roles.js';
+import { FORMATIONS, DEFAULT_ROLE, ROLES, roleRating, posFit, slotSide } from './roles.js';
 import { makeRng } from './geom.js';
 
 /**
@@ -77,7 +77,7 @@ export function teamParams(t) {
     // Bodies forward in possession (m). Cost: fewer players behind the ball on turnovers.
     push: 7 * m, restBias: -0.35 * m,
     // Tempo: decision speed and hold time. Cost: lower pass accuracy, more stamina drain.
-    hold: 1 - 0.28 * tp, passErr: 1 + 0.16 * tp + 0.05 * m, staminaT: 1 + 0.07 * tp,
+    hold: 1 - 0.28 * tp, passErr: 1 + 0.22 * tp + (m > 0 ? 0.05 * m : 0), rush: 1 + 0.25 * tp, staminaT: 1 + 0.08 * tp,
     // Width in possession. Cost: longer passes between lines, more vulnerable to central counters.
     width: 1 + 0.13 * wd,
     // Directness: longer, more vertical passing. Cost: lower completion, less control.
@@ -140,7 +140,13 @@ export function pickXI(players, t) {
     if (out[i]) continue;
     const g = slots[i].g, role = t.slots?.[i]?.role;
     let best = null, bv = -1;
-    for (const p of avail) { if (used.has(p.id)) continue; const v = roleRating(p, g, role) * (0.88 + 0.12 * (p.cond ?? 100) / 100); if (v > bv) { bv = v; best = p; } }
+    const ss = slotSide(slots[i].slot);
+    for (const p of avail) {
+      if (used.has(p.id)) continue;
+      let v = roleRating(p, g, role) * (0.88 + 0.12 * (p.cond ?? 100) / 100);
+      if (ss) { const sides = (p.pos || []).map((c) => (/L$/.test(c) && c !== 'DC' ? -1 : /R$/.test(c) ? 1 : 0)); if (!sides.includes(ss) && sides.includes(-ss) && !sides.includes(0)) v *= 0.93; }
+      if (v > bv) { bv = v; best = p; }
+    }
     if (best) { out[i] = best; used.add(best.id); }
   }
   return out;

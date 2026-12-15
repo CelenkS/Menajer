@@ -1,10 +1,10 @@
 // Merkez: home portal, inbox, news + fan feed, calendar.
 import { h, icon, btn, panel, pageHead, crest, face, formRow, meter10, tag, empty, ovr, posChip, seg } from '../ds/ui.js';
 import { table } from '../ds/table.js';
-import { fmt, addDays, styleOf } from '../ds/football.js';
+import { fmt, addDays, styleOf, expText } from '../ds/football.js';
 import { sel, act } from '../port.js';
 import { register, go } from '../router.js';
-import { SESSIONS } from './training-data.js';
+import { catalogue } from './training-data.js';
 
 const ui = { newsTab: 'all', calMonth: null };
 export const oppOf = (f) => { const me = sel.me().club.id; return sel.club(f.home === me ? f.away : f.home); };
@@ -38,7 +38,7 @@ function nextMatchStage() {
       h('div', { class: 'hm-actions' }, days <= 0 ? btn('Maç önü', { kind: 'pri', icon: 'whistle', href: `#/mac/${f.id}` }) : btn('Rakip raporu', { kind: 'sec', icon: 'scout', href: '#/taktik/rakip' }), btn('Taktik', { kind: 'ghost', icon: 'tactic', href: '#/taktik' }))),
     h('ol', { class: 'hm-rib', 'aria-label': 'Önümüzdeki 14 gün' }, cal.map((d, i) => {
       const m = d.items.find((x) => x.kind === 'match'); const other = d.items.find((x) => x.kind !== 'match');
-      const sess = (d.training || []).filter(Boolean).map((x) => SESSIONS[x]?.n).filter(Boolean);
+      const sess = (d.training || []).filter(Boolean).map((x) => catalogue(sel.training())[x]?.n).filter(Boolean);
       return h('li', { class: [i === 0 && 'is-today', m && 'is-match', other && 'is-event'], 'data-tip': m ? `${fmt.dm(d.date)}: ${oppOf(m.f).name} (${isHome(m.f) ? 'İç saha' : 'Deplasman'})` : other ? `${fmt.dm(d.date)}: ${other.label}` : `${fmt.dm(d.date)}: ${sess.join(', ') || 'Dinlenme'}` },
         h('span', { class: 'hm-rib__d' }, fmt.day3(d.date)), h('b', { class: 'num' }, fmt.dayNum(d.date)),
         m ? h('span', { class: 'hm-rib__m' }, crest(oppOf(m.f), 18), h('small', null, isHome(m.f) ? 'İ' : 'D')) : other ? h('span', { class: 'hm-rib__e' }, icon(other.kind === 'deadline' ? 'clock' : 'flag', { size: 14 })) : h('span', { class: 'hm-rib__t' }, h('i', { style: { width: `${Math.min(100, sess.length * 34)}%` } })));
@@ -88,7 +88,7 @@ function pulse() {
   return panel('Kulüp nabzı', {}, h('div', { class: 'hm-pulse' }, row('Yönetim güveni', c.board.confidence, w(c.board.confidence), '#/kulup'), row('Taraftar', c.fans.mood, w(c.fans.mood), '#/kulup'), row('Takım morali', c.morale, w(c.morale), '#/kadro/dinamik'), row('Takım uyumu', c.harmony, w(c.harmony), '#/kadro/dinamik')));
 }
 function trainingMini() {
-  const t = sel.training(); const today = (new Date(sel.date() + 'T12:00:00Z').getUTCDay() + 6) % 7;
+  const t = sel.training(); const SESSIONS = catalogue(t); const today = (new Date(sel.date() + 'T12:00:00Z').getUTCDay() + 6) % 7;
   const days = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
   return panel('Bu hafta antrenman', { action: h('a', { class: 'k-link', href: '#/antrenman' }, 'Plan', icon('right', { size: 14 })) },
     h('ol', { class: 'hm-tw' }, t.week.map((d, i) => h('li', { class: i === today ? 'is-today' : '' }, h('span', null, days[i]), h('div', null, d.filter(Boolean).map((sid) => h('i', { class: `hm-tw__s hm-tw--${SESSIONS[sid]?.cat || 'x'}`, 'data-tip': SESSIONS[sid]?.n || sid })))))));
@@ -116,7 +116,7 @@ function topPerformers() {
 function home() {
   const me = sel.me(); const fin = sel.finance();
   return h('div', { class: 'hm' },
-    pageHead({ title: me.club.name, sub: `${me.comp.name}, beklenti: ${me.club.board.expectation}`, kpis: [{ l: 'Transfer bütçesi', v: fmt.money(fin.transferBudget) }, { l: 'Maaşlar', v: fmt.money(fin.wages), sub: `/ ${fmt.money(fin.wageBudget)} hf` }, { l: 'Kasa', v: fmt.money(fin.balance), tone: fin.balance < 0 ? 'neg' : '' }] }),
+    pageHead({ title: me.club.name, sub: `${me.comp.name}, beklenti: ${expText(me.club.board.expectation).toLocaleLowerCase('tr')}`, kpis: [{ l: 'Transfer bütçesi', v: fmt.money(fin.transferBudget) }, { l: 'Maaşlar', v: fmt.money(fin.wages), sub: `/ ${fmt.money(fin.wageBudget)} hf` }, { l: 'Kasa', v: fmt.money(fin.balance), tone: fin.balance < 0 ? 'neg' : '' }] }),
     h('div', { class: 'hm-grid' },
       h('div', { class: 'hm-main' }, nextMatchStage(), onboardingPanel(), h('div', { class: 'hm-two' }, inboxMini(), newsMini()), resultsMini(), topPerformers()),
       h('div', { class: 'hm-rail' }, tableMini(), pulse(), trainingMini(), fanMini())));

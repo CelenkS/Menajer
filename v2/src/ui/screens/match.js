@@ -244,7 +244,7 @@ export function mountMatch(root, o) {
 
   // ---------- loop ----------
   let last = performance.now(), raf = 0, sndT = 0, statT = 0, introT = 3.5;
-  let spritesOk = false, assetsOk = false; const t0Mount = performance.now(); const s0 = D.update(0); pitch.ready.then(() => { spritesOk = true; }, () => { spritesOk = true; });
+  let spritesOk = false, assetsOk = false; const t0Mount = performance.now(); const s0 = D.update(0); let baseOk = false; pitch.ready.then(() => { baseOk = true; performance.mark('mx-sprites'); return pitch.warm(S.players); }).then(() => { spritesOk = true; performance.mark('mx-warm'); }, () => { spritesOk = true; });   // sheets tinted behind the intro card
   const resize = () => pitch.resize();
   addEventListener('resize', resize);
   let celebE = null;
@@ -259,7 +259,7 @@ export function mountMatch(root, o) {
     if (st.destroyed) return; if (!o.manualClock) raf = requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     // presentation card while sprites and the crowd stream in (never start play with placeholder players)
-    if (!assetsOk) { const cr = pitch.crowd(); assetsOk = spritesOk && (!cr || cr.done || now - t0Mount > 6000); if (!assetsOk) { hud.intro(true); if (spritesOk && s0) pitch.render({ s: s0, t: D.viewTime(), track: D.track, info, jumped: true, emphasis: null, replay: false }, dt); return; } }
+    if (!assetsOk) { const cr = pitch.crowd(); if (cr) cr.urgent = true; assetsOk = (spritesOk && (!cr || cr.done || now - t0Mount > 6000)) || now - t0Mount > 12000; if (cr && cr.done && !st.crowdMark) { st.crowdMark = 1; performance.mark('mx-crowd'); } if (assetsOk) { performance.mark('mx-play'); if (cr) cr.urgent = false; } if (!assetsOk) { hud.intro(true); if (baseOk && s0) pitch.render({ s: s0, t: D.viewTime(), track: D.track, info, jumped: true, emphasis: null, replay: false }, dt); return; } }
     if (introT > 0) { if (D.ph > 5) introT = 0; introT -= dt; hud.intro(introT > 0.4); }
     if (st.reel) { const r = reelStep(dt); if (r && r.s) { pitch.setView('tv'); pitch.setZoom(1); pitch.render({ s: r.s, t: r.t, track: D.track, info, jumped: r.jumped, replay: true }, dt); } return; }
     const s = D.update(introT > 0 ? 0 : dt);

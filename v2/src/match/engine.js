@@ -7,7 +7,7 @@ import { xgBase, xT, goalDist, PEN_BASE } from './model.js';
 import { FORMATIONS, roleParams } from './roles.js';
 import { normTactics, teamParams, SHOUTS } from './tactics.js';
 import { adaptTeam, ATTR_KEYS } from './adapt.js';
-import { offBallTargets, decide, teamContext } from './brain.js';
+import { offBallTargets, decide, teamContext, PASS_SD } from './brain.js';
 import { planRestart, pickTaker, cornerRoutine, applyRestartTargets } from './setpieces.js';
 import { aiManage } from './manager.js';
 import { computeRatings } from './ratings.js';
@@ -25,7 +25,7 @@ const HOME_ADV = 0.018;
 /** Condition points lost per unit of drain per second (≈25–40 over 90 min for an outfield player). */
 const FATIGUE_K = 1.9;
 /** Chance-quality multiplier base for the number of defenders in front of the shooter (0.92 per body). */
-const DENSITY_K0 = 1.12;
+const DENSITY_K0 = 0.98;
 const XG_SCALE = 0.6;
 /** Team-gap compression and individual spread (see compressAttrs). */
 export const TUNE = { TCMP: 0.45, ACMP: 0.85 };
@@ -117,6 +117,10 @@ export class Match {
     if (tr.has('runsbehind')) rp.run += 0.25; if (tr.has('longshots')) rp.long = 1.6; else rp.long = 1;
     if (tr.has('cutsinside')) rp.inside = Math.max(rp.inside, 0.7); if (tr.has('killerballs')) rp.risk *= 1.2;
     if (tr.has('dwells')) rp.dwell = 1;
+    if (tr.has('runswithball')) rp.dribble *= 1.2; if (tr.has('hugsline')) rp.width = Math.max(rp.width, 0.6);
+    if (tr.has('getsforward')) rp.push += 3; if (tr.has('staysback')) { rp.push -= 3; rp.rest = Math.max(rp.rest, 0.6); }
+    if (tr.has('markstight')) rp.tight = true; if (tr.has('divesin') && !rp.tackle) rp.tackle = 1; if (tr.has('staysonfeet') && !rp.tackle) rp.tackle = -1;
+    if (tr.has('poacher')) { rp.push += 2; rp.long *= 0.8; } if (tr.has('playslong')) rp.risk *= 1.1; if (tr.has('playsshort')) rp.risk *= 0.92;
     pl.rp = rp; pl.isGK = sd.g === 'GK';
   }
 
@@ -374,7 +378,9 @@ export class Match {
     if (this.chain[this.chain.length - 1] !== pl.id) { this.chain.push(pl.id); if (this.chain.length > 12) this.chain.shift(); }
     pl.st.touches++;
     const pressure = this.pressureOn(pl);
-    pl.decT = (how === 'restart' ? 0.3 : 0.25 + (1 - pl.e.fir) * 0.35 + (1 - pl.e.dec) * 0.25) * (1 - 0.38 * clamp((3.6 - pressure) / 2.4, 0, 1)) * pl.T.P.hold * (pl.rp.dwell ? 1.4 : 1) * (0.7 + 0.6 * this.rng());
+    // pressure, tempo and counter speed-ups never stack below 0.55 × the base decision time (old-engine lesson)
+    const speed = Math.max(0.55, (1 - 0.38 * clamp((3.6 - pressure) / 2.4, 0, 1)) * pl.T.P.hold * (pl.T.counterUntil > this.clock ? 0.85 : 1));
+    pl.decT = (how === 'restart' ? 0.3 : 0.25 + (1 - pl.e.fir) * 0.35 + (1 - pl.e.dec) * 0.25) * speed * (pl.rp.dwell ? 1.4 : 1) * (0.7 + 0.6 * this.rng());
     pl.carry = null;
   }
 
@@ -420,7 +426,7 @@ export class Match {
       if (dd > 1.9) continue;
       if (o.isGK && this.inOwnBoxP(o)) { if (this.rng() > 0.04) continue; }
       const P = O.P;
-      const eager = d.press ? 1 : 0.3;
+      const eager = d.press ? 1 : this.ax(o) > L - 30 ? 0.8 : 0.3; // near our goal everybody goes for the ball
       let rate = 0.85 * eager * P.pressRate * P.tackleRate * (0.7 + 0.6 * d.e.agg) * (d.rp.tackle ? 1 + 0.25 * d.rp.tackle : 1) * (O.shout === 'demand' ? 1.1 : 1);
       if (this.isBehind(d, o)) rate *= 0.45;
       if (this.inOwnBoxP(d)) rate *= 0.8; // a little more careful in their own box
@@ -449,7 +455,7 @@ export class Match {
     // tactical foul to stop a counter
     const counter = this.clock - this.lastPossChange < 6 && oAx > 45 && oAx < 85 && this.countBehind(o) <= 3;
     if (counter) pFoul *= 1.6;
-    if (oAx > L - BOX_D && Math.abs(this.ay(o) - CY) < BOX_HW) pFoul *= 0.22;
+    if (oAx > L - BOX_D && Math.abs(this.ay(o) - CY) < BOX_HW) pFoul *= 0.13;
     const u = r();
     d.st.tackles++; d.act = 'tackle'; d.actT = 0.6;
     if (u < pFoul) { this.foul(d, o, { counter, fromBehind }); return; }
@@ -693,7 +699,7 @@ export class Match {
     // accuracy error
     const skill = lofted ? 0.5 * p.e.pas + 0.25 * p.e.tec + 0.25 * (opt.kind === 'through' || opt.kind === 'switch' ? p.e.vis : p.e.pas) : 0.62 * p.e.pas + 0.25 * p.e.tec + 0.13 * p.e.cmp;
     const pmul = press < 1.5 ? 1.55 : press < 3 ? 1.25 : 1;
-    const sd = (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * pmul * T.P.passErr * (T.counterUntil > this.clock ? 1.15 : 1) * (p.isGK ? (1.3 - 0.4 * p.e.kic) : 1) * (this.restart ? 0.85 : 1);
+    const sd = PASS_SD * (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * pmul * T.P.passErr * (T.counterUntil > this.clock ? 1.15 : 1) * (p.isGK ? (1.3 - 0.4 * p.e.kic) : 1) * (this.restart ? 0.85 : 1);
     let ex = r.gauss() * sd, ey = r.gauss() * sd;
     // occasional badly hit pass (over/under-hit, slice): heavier tails, more balls out of play
     const pBad = (0.02 + 0.09 * (1 - skill)) * (press < 2 ? 1.6 : 1) * (lofted ? 1.6 : 1) * T.P.passErr;
@@ -837,7 +843,7 @@ export class Match {
     const ax = this.ax(p), ay = this.ay(p);
     const d = goalDist(ax, ay);
     const header = !!ctx.header;
-    let xg = xgBase(ax, ay, header) * (header ? 0.85 : d > 20 ? 1 : d > 16 ? XG_SCALE + (1 - XG_SCALE) * (d - 16) / 4 : XG_SCALE);
+    let xg = xgBase(ax, ay, header) * (header ? 1.05 : d > 20 ? 1 : d > 16 ? XG_SCALE + (1 - XG_SCALE) * (d - 16) / 4 : XG_SCALE);
     // pressure on shooter
     const [, pd] = this.nearestOpp(p);
     if (ctx.kind !== 'fk' && ctx.kind !== 'pen') xg *= pressureMul(pd, header);
@@ -855,7 +861,7 @@ export class Match {
         const cone = 0.6 + (GOAL_HW * (bx - ax) / Math.max(1, gx - ax));
         if (s1 > cone + 0.5 || c1 > 1) continue;
         const near = clamp(1 - (bx - ax) / 22, 0.15, 1);
-        let pb = (ctx.kind === 'fk' ? 0.3 : 0.56) * near * (0.75 + 0.25 * dd.e.pos + 0.2 * dd.e.bra) * clamp(1 - s1 / (cone + 0.5), 0.2, 1) * 1.6;
+        let pb = (ctx.kind === 'fk' ? 0.3 : 0.72) * near * (0.75 + 0.25 * dd.e.pos + 0.2 * dd.e.bra) * clamp(1 - s1 / (cone + 0.5), 0.2, 1) * 1.6;
         if (dd.beaten > 0) pb *= 0.4;
         pb = clamp(pb, 0, 0.7); blockers.push([dd, pb]); pBlockKeep *= 1 - pb;
       }

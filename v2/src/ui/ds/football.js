@@ -77,4 +77,7 @@ export const ageOf = (born, now) => { const b = D(born), n = D(now); let a = n.g
 /** ISO add days */
 export const addDays = (iso, n) => { const d = D(iso); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 /** Manager's playing style as text (mock: string; game: {philosophy}). */
-export const styleOf = (m) => (typeof m?.style === 'string' ? m.style : m?.style?.philosophy) || '';
+const STYLE_TR = { possession: 'Topa sahip olma', counter: 'Kontra atak', press: 'Yüksek pres', pressing: 'Yüksek pres', gegenpress: 'Yüksek pres', direct: 'Direkt oyun', wing: 'Kanat oyunu', wings: 'Kanat oyunu', defensive: 'Savunma bloğu', park: 'Savunma bloğu', balanced: 'Dengeli', attacking: 'Hücum futbolu' };
+export const styleOf = (m) => { const v = (typeof m?.style === 'string' ? m.style : m?.style?.philosophy) || ''; return STYLE_TR[v] || v; };
+/** Board expectation as text (mock: string; game: {text, league, cup}). */
+export const expText = (e) => (typeof e === 'string' ? e : e?.text || (e?.league ? `${e.league}. sıra ve üstü` : 'Belirtilmedi'));

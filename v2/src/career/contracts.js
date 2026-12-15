@@ -2,7 +2,7 @@
 // squad roles, release clauses, expiry, AI renewals (T4).
 // UX contract (competitors.md §3b-F): offers are built from a few chips; a live acceptance meter replaces blind rounds;
 // at most 2–4 rounds (agent patience); wage demands are checked against the club's wage scale (no 3× spikes).
-import { clamp, ageOf, money, seasonEnd, seasonOf, daysBetween, squadOf, slotOf, addDays, isHuman, setListed, loanOf } from './util.js';
+import { clamp, ageOf, money, seasonEnd, seasonOf, daysBetween, squadOf, slotOf, addDays, isHuman, setListed, loanOf, idShard } from './util.js';
 import { ROLE_SHARE, ROLE_TR, clubWealth, minWage } from './config.js';
 import { wageDemand, interestIn, teamLevel, caOf, playerValue, marketWage, rankAtSlot } from './valuation.js';
 import { feeDemand, agentOf, rounds as agentRounds, concession } from './agents.js';
@@ -199,10 +199,9 @@ export function daily(W, ctx) {
   // spread over the month: each day handles players with id % 28 === day − 1 (every player once a month)
   const dd = +W.date.slice(8); if (dd > 28) return;
   const rng = ctx.rng;
-  for (const id in W.players) {
-    if (id % 28 !== dd - 1) continue;
+  for (const id of idShard(W, 28, dd - 1)) {
     const p = W.players[id];
-    if (!p.con || p.clubId == null || (loanOf(p) && loanOf(p).fromClubId != null)) continue;
+    if (!p || !p.con || p.clubId == null || (loanOf(p) && loanOf(p).fromClubId != null)) continue;
     const club = W.clubs[p.clubId]; if (!club) continue;
     const left = daysBetween(W.date, p.con.until);
     const user = isHuman(W, p.clubId);
@@ -233,6 +232,8 @@ export function expireAll(W, ctx) {
     if (p.con.until > W.date) continue;
     if (p.preContract) continue; // handled by transfers (moves on Jul 1)
     const club = W.clubs[p.clubId];
+    // academy players are on rolling youth deals: the youth season-end review promotes or releases them, expiry does not
+    if (club && (club.youthSquad || []).includes(p.id) && !isHuman(W, club.id)) { p.con.until = seasonEnd(seasonOf(W.date) + 1); continue; }
     club.squad = (club.squad || []).filter((x) => x !== p.id);
     club.youthSquad = (club.youthSquad || []).filter((x) => x !== p.id);
     (p.history = p.history || []).push({ clubId: p.clubId, to: W.date, how: 'contractEnd' });

@@ -1,4 +1,4 @@
-STATUS: PLAYABLE END TO END (T1 side) — createWorld (real + virtual), season fixtures/competitions, game.continue day loop, match.quick / match.finish, save/load and src/game/ui-port.js are published; GAME_PORT switched on (requested by T5). Open: T4 day-tick speed (~330 ms/day), T2 engine calibration (5.7 goals/match), save size (~40 MB).
+STATUS: PLAYABLE END TO END + ROUND 2 DONE: saves packed column by column and gzipped (T1 world 3–4.6 MB; real career worst case 6.9 MB until T4 trims its fields), world generation and Devam run in short slices with progress events, staffEffects wired to T4, virtual mode uses invented towns, T1 day share 23 ms. 43/43 tests pass (all teams).
 
 # T1 Core & World — notes
 
@@ -7,6 +7,7 @@ STATUS: PLAYABLE END TO END (T1 side) — createWorld (real + virtual), season f
 import { newCareer, loadCareer } from './src/game/game.js';
 const game = await newCareer({ mode: 'real' | 'virtual', seed: 42, clubName: 'Galatasaray' /* or clubId / clubAbbr / none = unemployed */,
                                manager: { name: 'Ad Soyad', nat: 'TR', born: '1985-03-01' } });
+await game.continueAsync({ maxDays, onProgress })   // UI: same loop in ~40 ms slices
 game.continue()                 // → { stop: 'match'|'offer'|'mail'|'onboarding'|'day'|'seasonEnd'|'gameOver', fixture?, mail?, offer?, days, date }
 game.quickMatch(fixtureId)      // fast model ({engine:true} = T2 engine headless)
 game.finishMatch(fixtureId, engineResult)   // after the live screen
@@ -21,13 +22,30 @@ Tests: `node --test tests/core.test.mjs tests/world-gen.test.mjs tests/season-ru
 - season: `fixtures.js` (circle round robin, date planner around breaks), `tables.js` (pts → h2h for h2h countries → gd → gf → wins → ga), `ko.js` (ties, aggregate, ET/pens context), `cups.js` (domestic cups with byes, super cups, promotion/relegation play-offs), `continental.js` (ASK/AK/AFK/ESC), `coefficients.js`, `awards.js`, `history.js`, `setup.js`, `run.js`.
 - game: `game.js` (Game, newCareer, loadCareer, takeJob), `results.js` (fast model, engine conversion, applyResult), `tactics.js` (T2-format tactics for the human club, AI match tactics), `selectors.js`, `actions.js`, `ui-port.js`.
 
+## Round 2 (save size, no freezes, staff effects, invented towns)
+- **Save codec v2** (core/store.js). Players, people, fixtures and clubs are stored column-major (one array per field path, nested objects flattened two levels deep, sparse columns, delta ids). Attributes are packed as characters. Derivable names and face seeds (now `faceSeed(id)`) are dropped. T4's development logs go into one table for the whole world. The JSON is then gzipped with CompressionStream and stored as bytes. Lossy only in: non-integer numbers stored to 1/1000, and `p.atx` stored to 1/50. Old v1 saves still load. `store.exportBytes(slot)` gives the gzip bytes. Old AI-vs-AI results lose ratings, line-ups and substitutions after 28 days (`slimOldResults`, every Monday). Season stats keep that information.
+- **No freezes**: `core/sched.js` (drain/runSliced/yieldNow).
+  - `generateWorld` is a sliced generator with `onProgress(f, label)`. The longest block is 91 ms (real) / 75 ms (virtual).
+  - `Game.continueGen` yields between season processing, each career hook, every 40 matches and each day; `continueAsync` runs it in 40 ms slices.
+  - Save and load are sliced too.
+  - Port: `act.cont`/`simulateDays` are async; `'progress'` events have kind world/load/days.
+  - The season-close day went from 1.9 s to under 200 ms: awards sorted with trophy counts computed once, and the h2h list uses comp.fx.
+  - I chose slicing over a Web Worker: the game state lives on the main thread, and moving W back from a worker costs a structured clone of about 50 MB.
+- **staffEffects** = T4 `career/staff.js effects()` mapped to the mock's shape (+ `staffEffectLines`).
+- **Virtual towns**: `world/towns.js`. There are 18 language styles. Every name is checked against real places and club names (cities and districts from the data, words of db.json club names, a hand list). Clubs, towns, districts and `W.countries[c].cities` in virtual mode are all invented. Covered by a test.
+
 ## Numbers (measured in node 22 on this container)
 - Generation: real ≈2.6–2.8 s (670 clubs, 32,660 players incl. generated tier-2/youth/free agents, 11,759 people, 106 comps, 11,218 fixtures); virtual ≈2.7 s (666 clubs, 30,238 players). validate(W) = 0 errors both modes.
 - Calibration (real, first-XI mean CA top/median/bottom): EN1 178/163/152, ES1 180/149/136, DE1 177/148/135, IT1 173/154/138, FR1 183/151/139, TR1 169/137/128, TR2 123/99/90. Top players: Mbappé 193, Haaland 191, Kvaratskhelia 191, Vitinha 190, Olise 189.
-- Full world season, T1 systems only (career:false): ≈8 s for 13 months (≈25 ms/day avg; matchdays ≈100–250 ms; the Jun 30 close-of-season day ≈1.8 s). 3 seasons virtual test ≈72 s incl. generation.
+- Full world season, T1 systems only (career:false): **5.4 s** for 367 days (14.8 ms/day average, no day above 200 ms, the season-close day included). Earlier: 8–10 s, with a 1.9 s close day.
+- With career (real, 90 days, continueAsync): **102 ms/day**, of which T4 hooks are 79 ms and T1 + onMatch/setTable 23 ms. The longest slice is 208 ms (one weekly T4 hook).
 - Fast model, one real season: 10,968 league matches, 2.79 goals/match, home 44–46 %, draws 22–25 %; champions 76–99 pts (ES1 had a 99 before the tanh damping, re-tuned since).
-- With T4 career hooks: ≈330 ms per in-game day (T4 share ≈97 %, profile in requests/t4.md) → ≈2 min per season. Day-tick budget (150 ms) is met by T1 alone, not with career on.
-- Save: encoded world ≈40 MB JSON (players 29 MB, people 7 MB), encode ≈0.75 s.
+- Save (gzip):
+  - virtual career, start: 3.2 MB
+  - real world, T1 only: 4.4 MB in October, 4.5 MB on 5 August after a full season
+  - real career: 6.9 MB worst case (3 July), of which T4's devHist and atx are ≈1.75 MB (request in requests/t4.md)
+  - Before: ≈40 MB raw JSON
+  - Pack ≈3 s and unpack ≈3.5 s for the biggest world, both sliced so the page keeps painting
 - T2 engine on T1 worlds: 0.5–2 s per match, 5.67 goals / 38 shots per match (needs calibration, requests/t2.md).
 
 ## Competition model
@@ -43,14 +61,15 @@ Tests: `node --test tests/core.test.mjs tests/world-gen.test.mjs tests/season-ru
 - T5: ui-port.js; GAME_PORT set to '../game/ui-port.js' (T5's request allowed T1 to set that line).
 
 ## Gaps (honest)
-1. Career layer speed (T4) makes a season ≈2 min instead of < 60 s; requested optimisation (requests/t4.md).
+1. Career layer: ≈102 ms/day with career on (T4 79 ms) → a season ≈37 s. T1's share is 23 ms.
+1b. A real career save is above 5 MB (6.9 MB worst case) until T4 trims devHist/atx (requests/t4.md). The T1 world alone is under 5 MB.
 2. T2 engine over-scores on T1 worlds; quick-sim of the human's matches uses T1's fast model until T2 calibrates (live screen still uses the engine).
 3. No relegation below tier 2 and no promotion into single-tier countries (data has no tier 3); non-European countries have league + cup only (no continental club competition for SA/NA/AS/OC yet).
 4. No national teams / international tournaments yet (international breaks exist in the calendar, no matches).
-5. Save ≈40 MB per slot (IndexedDB copes; export JSON is large). Next step: strip default fields in the codec and prune old fixtures more aggressively.
-6. staffEffects() selector returns [] (needs T4 numbers); training view is T4's club.training with aliases.
-7. Season close day ≈1.8 s (awards + history over all players) — one stop per season, but above the 150 ms tick.
-8. World gen is on the main thread in the browser (≈3 s + data fetch of db.json 2.3 MB); a worker would keep the UI responsive.
+5. Saves round non-integers to 1/1000 and `atx` to 1/50, so a reloaded game drifts very slightly from one that was never saved (no gameplay effect). Results of AI matches older than 28 days keep score/goals/cards/stats only.
+6. Virtual names are checked against the real places the game knows plus a hand list. A tiny village somewhere may still share a name.
+7. Not tested in a real browser this round (CompressionStream exists in Chrome 80+, Firefox 113+, Safari 16.4+; without it the save is stored as plain text).
+8. Unpacking the biggest save takes ≈3.5 s in total, sliced so the page keeps painting. JSON.parse of ≈36 MB is still one block of ≈0.4 s.
 9. Women's football, editor/mod tools, multiplayer: not started (not T1 scope today).
 
 ## Competitor checklist (competitors.md → T1 scope)
@@ -67,7 +86,10 @@ Tests: `node --test tests/core.test.mjs tests/world-gen.test.mjs tests/season-ru
 | FM: AI squad building / rotation | AI XI by ability with injuries, bans and fitness; T4 owns AI transfers | Partial (T4) |
 | FM: long-save structure (Club Vision) | Board expectations from T4; T1 provides finals (pos, cups, continental reach) each season | Done via T4 |
 | FM: reliable saves (FM26 lost routines) | IndexedDB slots, 2 rolling backups, autosave (daily/weekly/monthly), migrations | Done |
-| WLF: fast, light seasons | T1 season ≈8 s; with career ≈2 min | Partial (T4 speed) |
+| WLF: fast, light seasons | T1 season 5.4 s; with career ≈37 s; Devam never freezes the page (sliced, progress) | Done (T4 tuning continues) |
+| Mobile-friendly saves | gzip columnar saves 3–7 MB | Partial (career save > 5 MB until T4 trims) |
+| WLF: fictional world that feels local | invented towns/districts per language, no real names | Done |
+| FM: staff screen with measurable effects | staffEffects from T4's formulas | Done |
 | WLF/FM: international football | Calendar breaks only | Gap (future: national teams) |
 | FM: women's football | — | Gap (not scheduled) |
 | WLF: mod support | Data-driven JSON (countries, names, club styles, real clubs) | Partial (no editor) |

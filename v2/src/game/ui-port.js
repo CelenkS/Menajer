@@ -26,6 +26,7 @@ import * as scouting from '../career/scouting.js';
 import * as training from '../career/training.js';
 import * as morale from '../career/morale.js';
 import * as jobs from '../career/jobs.js';
+import * as staffFx from '../career/staff.js';
 import { contComp } from '../season/continental.js';
 
 /** @type {Game|null} */ let G = null;
@@ -226,7 +227,33 @@ export const sel = {
   },
   staff: (clubId = myId()) => C(clubId).staffIds.map(id => W.people[id]).filter(Boolean),
   staffMarket: () => Object.values(W.people).filter(p => p.clubId == null && !p.human && !['agent', 'chairman', 'manager'].includes(p.role)).slice(0, 300),
-  staffEffects: () => [],
+  /** Each staff role's effect from T4's numbers (career/staff.js effects), in the mock's shape plus T4's own lines. */
+  staffEffects(clubId = myId()) {
+    if (clubId == null) return [];
+    const e = staffFx.effects(W, clubId), q = e.q || {}, a = q.areas || {};
+    const pct = m => Math.round((m - 1) * 100), r1 = x => Math.round((x || 0) * 10) / 10;
+    const sgn = n => `${n >= 0 ? '+' : '−'}%${Math.abs(n)}`;
+    const rows = [
+      { k: 'assistant', role: 'Yardımcı antrenör', what: 'Taktik öğrenme hızı', v: pct(e.tacFamiliarity), q: r1(q.assistant) },
+      { k: 'coachAtt', role: 'Hücum antrenörleri', what: 'Hücum özelliklerinde gelişim', v: pct(e.train.attack), q: r1(a.attack) },
+      { k: 'coachTec', role: 'Teknik antrenörler', what: 'Teknik özelliklerde gelişim', v: pct(e.train.technical), q: r1(a.technical) },
+      { k: 'coachDef', role: 'Savunma antrenörleri', what: 'Savunma özelliklerinde gelişim', v: pct(e.train.defence), q: r1(a.defence) },
+      { k: 'coachTac', role: 'Taktik antrenörleri', what: 'Taktik ve zihinsel gelişim', v: pct((e.train.tactical + e.train.mental) / 2), q: r1(((a.tactical || 0) + (a.mental || 0)) / 2) },
+      { k: 'gk', role: 'Kaleci antrenörü', what: 'Kaleci gelişimi', v: pct(e.train.gk), q: r1(a.gk) },
+      { k: 'fitness', role: 'Kondisyoner', what: 'Toparlanma hızı', v: pct(e.recovery), q: r1(q.fitness), extra: `Sakatlık riski ${sgn(pct(e.injuryRisk))}, fiziksel gelişim ${sgn(pct(e.train.physical))}` },
+      { k: 'physio', role: 'Fizyoterapist', what: 'Sakatlık süresi', v: pct(e.injuryDays), q: r1(q.physio), inverse: true, extra: `Tekrar sakatlanma riski ${sgn(pct(e.reinjury))}` },
+      { k: 'setpiece', role: 'Duran top antrenörü', what: 'Duran top uyumu', v: pct(e.spFamiliarity), q: r1(q.setpiece), extra: `Maçta duran toplardan ${sgn(Math.round(e.setPiece * 100))} etkinlik` },
+      { k: 'analyst', role: 'Performans analisti', what: 'Maç hazırlığı', v: Math.round((e.prepBonus || 0) * 100), q: r1(q.analyst), extra: e.analystInsights ? `Rakip raporunda ${e.analystInsights} içgörü` : 'Analist yok: rakip raporu sınırlı' },
+      { k: 'scout', role: 'Gözlemciler', what: 'Bilgi toplama hızı', v: pct(e.scoutSpeed), q: r1(q.scout) },
+      { k: 'youth', role: 'Altyapı sorumlusu', what: 'Gençlerin gelişimi', v: pct(e.youthDev), q: r1(q.youth), extra: `Altyapı adaylarının kalitesi ${e.youthIntakeCA >= 0 ? '+' : '−'}${Math.abs(Math.round(e.youthIntakeCA))} YK` },
+      { k: 'facilities', role: 'Antrenman tesisleri', what: 'Gelişime tesis katkısı', v: pct(e.facilities), q: null }
+    ];
+    if (q.dof) rows.push({ k: 'dof', role: 'Sportif direktör', what: 'Devredilen pazarlıklarda kazanç', v: Math.round((e.negotiation || 0) * 100), q: r1(q.dof) });
+    for (const x of rows) { x.label = x.what; x.value = sgn(x.v); x.good = x.inverse ? x.v <= 0 : x.v >= 0; }
+    return rows;
+  },
+  /** T4's own effect lines (label/value strings). */
+  staffEffectLines: (clubId = myId()) => (clubId == null ? [] : staffFx.effectLines(W, clubId)),
   search(f = {}) {
     const out = [], me = myId();
     const budget = me != null ? (C(me).finance.transferBudget || 0) : Infinity;
@@ -318,21 +345,23 @@ export const act = {
   async newCareer(o = {}) {
     const st = await getStore();
     const slot = await st.newSlotId();
-    const game = await startCareer({ ...o, store: st, slot });
+    const game = await startCareer({ ...o, store: st, slot, onProgress: (f, label) => emit('progress', { kind: 'world', f, label }) });
     bind(game);
     await game.save();
     emit('world');
     return slot;
   },
-  async load(id) { const game = await loadCareer(id, { store: await getStore() }); if (!game) return false; bind(game); emit('world'); return true; },
+  async load(id) { const game = await loadCareer(id, { store: await getStore(), onProgress: (f, label) => emit('progress', { kind: 'load', f, label }) }); if (!game) return false; bind(game); emit('world'); return true; },
   async del(id) { await (await getStore()).remove(id); await refreshCareers(); },
   async save() { if (G) { await G.save(); } },
   async close() { if (G) await G.save(); G = null; W = null; emit('world'); },
   setSettings(patch) { const s = { ...settings(), ...patch }; try { globalThis.localStorage?.setItem('menajer2_settings', JSON.stringify(s)); } catch { /* private mode */ } emit('settings', s); return s; },
 
   /** Devam: advance until something needs the user. */
-  cont({ ignoreOnboarding = false, maxDays = 60 } = {}) {
-    const r = G.continue({ ignoreOnboarding, maxDays });
+  async cont({ ignoreOnboarding = false, maxDays = 60 } = {}) {
+    // runs in short slices so the page keeps painting; listeners get ('progress', {kind:'days', date, days, maxDays, label})
+    const r = await G.continueAsync({ ignoreOnboarding, maxDays,
+      onProgress: p => emit('progress', { kind: 'days', ...p, label: `${formatDate(p.date)}` }) });
     emit('world');
     if (r.fixture) r.fixture = fx(r.fixture);
     if (r.stop === 'offer' && !r.offer && r.mail?.refs?.offerId) r.offer = W.transfers.offers[r.mail.refs.offerId];
@@ -430,7 +459,7 @@ export const act = {
   pressDone(effects = {}) { const c = C(myId()); if (c.board) c.board.confidence = clamp((c.board.confidence ?? 60) + (effects.board || 0), 0, 100); if (c.fans) c.fans.mood = clamp((c.fans.mood ?? 60) + (effects.fans || 0), 0, 100); for (const id of c.squad) { const p = P(id); p.morale = clamp((p.morale ?? 60) + (effects.team || 0), 0, 100); } touch(); },
   talkDone(res = {}) { const c = C(myId()); const d = Math.round((res.avg || 0) * 4); for (const id of c.squad) { const p = P(id); p.morale = clamp((p.morale ?? 60) + d, 0, 100); } touch(); },
   /** Holiday / test helper: advance n days, auto-playing the human's matches. */
-  simulateDays(n) { const end = addDays(W.date, n); W.ui.onboarding.done = true; while (W.date < end) { const r = G.continue({ ignoreOnboarding: true, autoMatch: true, maxDays: Math.max(1, Math.round((Date.parse(end) - Date.parse(W.date)) / 864e5)) }); if (r.stop === 'gameOver') break; if (r.mail) r.mail.read = true; } touch(); }
+  async simulateDays(n) { const end = addDays(W.date, n); W.ui.onboarding.done = true; while (W.date < end) { const r = await G.continueAsync({ ignoreOnboarding: true, autoMatch: true, maxDays: Math.max(1, Math.round((Date.parse(end) - Date.parse(W.date)) / 864e5)) }); if (r.stop === 'gameOver') break; if (r.mail) r.mail.read = true; } touch(); }
 };
 
 function keepPlayers(oldT, newT) {

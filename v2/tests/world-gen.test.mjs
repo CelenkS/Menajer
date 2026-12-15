@@ -44,3 +44,18 @@ for (const mode of ['real', 'virtual']) {
     if (mode === 'virtual') for (const c of clubs) assert.ok(!data.realclubs.clubs[c.name], 'real name in virtual: ' + c.name);
   });
 }
+
+test('virtual mode: invented towns, no real place or club names', { timeout: 120000 }, async () => {
+  const { loadData } = await import('../src/world/data.js');
+  const { generateWorld } = await import('../src/world/generate.js');
+  const { realPlaceNames, normPlace } = await import('../src/world/towns.js');
+  const data = await loadData();
+  const W = await generateWorld({ mode: 'virtual', seed: 11, data });
+  const real = realPlaceNames(data);
+  const realClubs = new Set(data.db.clubs.map(c => normPlace(c[1])));
+  for (const c of Object.values(W.clubs)) {
+    assert.ok(!real.has(normPlace(c.city)), `real town ${c.city}`);
+    assert.ok(!realClubs.has(normPlace(c.name)), `real club ${c.name}`);
+  }
+  for (const code in data.countries.leagueCountries) for (const t of W.countries[code].cities) assert.ok(!real.has(normPlace(t)), t);
+});

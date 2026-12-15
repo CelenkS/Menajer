@@ -124,8 +124,8 @@ export function seasonEnd_(W, ctx) {
       if (age >= 17 && (p.ca >= lvl - 28 || (age >= 18 && size < 22 && p.ca >= lvl - 45) || (age >= 18 && p.pa >= lvl - 5 && size < 28))) promote(W, +cid, pid);
       else if (age >= 19) {
         club.youthSquad = club.youthSquad.filter((x) => x !== pid);
-        // most released academy players leave professional football; only real prospects (PA ≥ level − 20 and ≥ 115, CA ≥ 70) enter the free market
-        if (p.pa < Math.max(lvl - 20, 115) || p.ca < 70) { delete W.players[pid]; if (W.knowledge) delete W.knowledge[pid]; continue; }
+        // most released academy players leave professional football; only real prospects (PA ≥ level − 10 and ≥ 120, CA ≥ 75) enter the free market
+        if (p.pa < Math.max(lvl - 10, 120) || p.ca < 75) { delete W.players[pid]; if (W.knowledge) delete W.knowledge[pid]; continue; }
         p.clubId = null; p.con = null; p.freeSince = W.date;
       }
     }

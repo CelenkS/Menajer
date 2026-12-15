@@ -130,7 +130,7 @@ export function startSeason(W, Y) {
       const comp = W.comps[lid];
       comp.season = Y; comp.winner = null; comp.cur = 0; comp.active = comp.teams.length >= 2;
       comp.stages = [createStage({ key: 'L', name: 'Lig', type: 'league', teams: comp.teams.slice() })];
-      comp.stages[0].table = undefined;
+      delete comp.stages[0].table;
       comp.table = initTable(comp.teams);
       comp.format.rr = comp.teams.length > 24 ? 1 : 2;
       comp.places.continental = comp.tier === 1 && cc ? continentalZones(cc.rank) : [];

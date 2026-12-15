@@ -4,7 +4,9 @@ import { L, W, CY, clamp, hyp, segDist, BOX_D, BOX_HW } from './geom.js';
 import { xgBase, xT, goalDist } from './model.js';
 
 /** Shot appetite calibration (shots per match). */
-export const K_SHOT = 0.52;
+export const K_SHOT = 0.45;
+/** Global pass-error scale (calibrated: completion 80–84%). */
+export const PASS_SD = 0.88;
 /** Decision temperature base. */
 const TAU = 0.0045;
 
@@ -318,7 +320,7 @@ export function decide(m, p, o = {}) {
       if (d > 20) mul *= 0.75 * p.rp.long * (0.55 + 0.9 * p.e.lon) * (press < 3 ? 0.8 : 1.15);
       else mul *= 0.75 + 0.5 * p.e.fin;
       // long-range shooting: a real option when the box is crowded (players do shoot from 20-28 m)
-      const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? 0.0105 * p.rp.long * (0.4 + 1.2 * p.e.lon) * P.shoot * (nb <= 1 ? 1.3 : 1) : 0;
+      const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? 0.016 * p.rp.long * (0.4 + 1.2 * p.e.lon) * P.shoot * (nb <= 1 ? 1.3 : 1) : 0;
       const v = xgEff * mul * 1.0 + longBonus - (1 - xgEff) * 0.004;
       opts.push({ k: 'shoot', v: v + (d < 9 ? 0.05 : 0) });
     }
@@ -406,7 +408,7 @@ export function decide(m, p, o = {}) {
         const types = P.crossType === 'low' ? ['low', 'cutback'] : P.crossType === 'high' ? ['high'] : ['high', 'low', 'cutback'];
         for (const k of types) {
           if (k === 'cutback' && ax < L - 14) continue;
-          const v = share * (k === 'high' ? 0.14 : k === 'low' ? 0.095 : 0.09) * crossMul - 0.55 * lc(ax, ay) * 0.4;
+          const v = share * (k === 'high' ? 0.16 : k === 'low' ? 0.105 : 0.095) * crossMul - 0.55 * lc(ax, ay) * 0.4;
           opts.push({ k: 'cross', v, kind: k });
         }
       }
@@ -423,7 +425,7 @@ export function decide(m, p, o = {}) {
     opts.push({ k: 'pass', v: 0, to: null, x: tx, y: ty, lofted: true, kind: 'long', ps: 0.5, gk: true, noOff: true });
   }
   // choose: softmax; better decision-makers pick the best more often
-  const tau = TAU * (1.5 - p.e.dec) * (1 + 0.25 * clamp((3.6 - press) / 2.4, 0, 1));
+  const tau = TAU * (1.5 - p.e.dec) * (1 + 0.25 * clamp((3.6 - press) / 2.4, 0, 1)) * P.rush; // fast tempo: hurried, noisier choices
   let mx = -1e9; for (const op of opts) { op.v += r.gauss() * 0.0025 * (1.3 - p.e.dec); if (op.v > mx) mx = op.v; }
   const w = opts.map((op) => Math.exp((op.v - mx) / tau));
   const ch = opts[r.wpick(w)];
@@ -456,7 +458,7 @@ function passProb(m, p, q, tx, ty, d, lofted, thr, press, throwIn) {
   let mk = 0; for (const o of m.teams[1 - p.side].xi) { if (!o.off && hyp(o.x - tx, o.y - ty) < 2.2) mk++; }
   keep *= Math.pow(0.82, mk);
   const skill = lofted ? 0.5 * p.e.pas + 0.25 * p.e.tec + 0.25 * p.e.vis : 0.62 * p.e.pas + 0.25 * p.e.tec + 0.13 * p.e.cmp;
-  const sd = (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * (1 + 0.5 * clamp((3.6 - press) / 2.4, 0, 1)) * p.T.P.passErr * (p.T.counterUntil > m.clock ? 1.15 : 1);
+  const sd = PASS_SD * (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * (1 + 0.5 * clamp((3.6 - press) / 2.4, 0, 1)) * p.T.P.passErr * (p.T.counterUntil > m.clock ? 1.15 : 1);
   const acc = 1 - Math.exp(-(2.6 * 2.6) / (2 * sd * sd + 1e-6));
   const ctrl = clamp(0.985 - (lofted ? 0.06 : 0) * (1.2 - q.e.fir), 0.6, 0.99);
   let ps = keep * (0.35 + 0.65 * acc) * ctrl;
@@ -483,7 +485,7 @@ function pickSkill(m, p) {
   const flair = 0.5 * e.fla + 0.3 * e.tec + 0.2 * e.dri;
   let pr = Math.pow(flair, 2.2) * 0.55 * (p.rp.dribble > 1.1 ? 1.25 : 1);
   let hasTrait = false; for (const k in SKILLS) if (tr.has(k)) hasTrait = true;
-  if (hasTrait) pr *= 1.6;
+  if (hasTrait) pr *= 1.25;
   if (m.rng() > pr) return null;
   const ks = Object.keys(SKILLS); const w = ks.map((k) => Math.max(0, SKILLS[k](e)) * (tr.has(k) ? 4 : 1));
   return ks[m.rng.wpick(w)];

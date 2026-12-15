@@ -141,10 +141,26 @@ export function wrapEngine(api, o = {}) {
       bench: T.bench.filter((p) => !p.used && !(T.used || []).includes(p.id)).map(mkP), xiIds: T.xi.map((p) => p.id) }));
     if (m.pens) { S.pens = { score: m.pens.score, kicks: m.pens.kicks, n: m.pens.n }; stagePens(); }
     if (celeb) stageCelebration();
+    if (pounce) stagePounce();
   }
   // goal celebration staging: the engine walks everyone back for the kick-off at once and puts the ball on the
   // centre spot. For the view, the ball stays in the net, the scorer runs to the corner flag and team-mates join him;
   // positions blend smoothly back to the engine's over the last seconds (weight w: 0 → 1 → 0 over 8.5 s).
+  // parry → pounce: the engine hands a parried ball straight to the keeper (next tick). For the view the ball spills a
+  // couple of metres off his hands, he springs onto it and gathers it on the ground (a 'gk' gather event at the gather time).
+  let pounce = null;
+  const POUNCE_T = 0.75;
+  function stagePounce() {
+    const c = pounce; const u = S.t - c.t0;
+    if (S.ball.owner !== c.gk && S.ball.owner != null) { pounce = null; return; }      // someone else got there first
+    if (S.ball.owner === c.gk) c.ok = true;
+    if (!c.ok) { if (u > 0.3) pounce = null; return; }                                  // ball ran loose / out: show the engine's ball
+    if (u >= POUNCE_T) return;
+    const e = u / POUNCE_T, b = 1 - e;
+    S.ball.x = c.to[0] + (c.from[0] - c.to[0]) * b * b; S.ball.y = c.to[1] + (c.from[1] - c.to[1]) * b * b;   // decelerating spill
+    S.ball.z = Math.max(0, Math.sin(Math.min(1, e * 1.6) * Math.PI) * 0.45); S.ball.owner = null;
+    const k = byId.get(c.gk); if (k) { const w = Math.min(1, e * 1.3); k.x = c.kp[0] + (c.to[0] - c.kp[0]) * w * 0.85; k.y = c.kp[1] + (c.to[1] - c.kp[1]) * w * 0.85; }
+  }
   let celeb = null;
   function stageCelebration() {
     const c = celeb; const u = S.t - c.t0; if (u > 8.5 || S.phase === 'live') { celeb = null; return; }
@@ -193,9 +209,16 @@ export function wrapEngine(api, o = {}) {
         ctx.t = S.t; ctx.flight = m.ball.flight; ctx.ball = m.ball;
         refresh(); ctx.minute = S.minute;
         if (m.poss !== poss) { poss = m.poss; ctx.chainStart[poss] = S.t; }
+        // the pounce ends with the keeper gathering the spilled ball (only when the engine gave him the ball)
+        if (pounce && pounce.armed && S.t - pounce.t0 >= POUNCE_T) { const p = pounce; pounce = null;
+          if (p.ok && m.ball.owner && m.ball.owner.id === p.gk) { ctx.held.add(p.gk); const e = { t: S.t, min: S.minute, type: 'gk', k: 'gather', by: p.gk, side: p.side, x: p.to[0], y: p.to[1] }; W.events.push(e); for (const f of listeners) { try { f(e); } catch (err) { console.error(err); } } } }
         for (; evIdx < m.events.length; evIdx++) { const i = evIdx;
           const raw = m.events[i]; const list = normalizeEvent(raw, ctx);
           for (const e of list) { if (e.type === 'goal' && !e.og) { const sc = byId.get(e.by); const gx = S.dir[e.side] > 0 ? 105 : 0; celeb = { t0: S.t, side: e.side, scorer: e.by, gx, dir: S.dir[e.side] > 0 ? 1 : -1, cy: sc && sc.y < 34 ? 2.5 : 65.5, ny: e.net ? e.net.y : 34, nz: e.net ? e.net.z : 0.5, from: new Map() }; }
+            if (e.type === 'save' && !e.catch && e.kind !== 'smother') { const k = byId.get(e.by); const gx = k ? (k.x < 52.5 ? 0 : 105) : 0; const out = gx ? -1 : 1;
+              const from = [S.ball.x, S.ball.y], dy = e.dive === 'N' ? -1 : e.dive === 'S' ? 1 : (hashI(e.by + S.t * 10) % 2 ? 1 : -1);
+              pounce = { t0: S.t, gk: e.by, side: e.side, from, kp: k ? [k.x, k.y] : from, to: [Math.min(104, Math.max(1, from[0] + out * 2.2)), Math.min(60, Math.max(8, from[1] + dy * 1.8))], armed: true }; }
+            if (e.type === 'pass' && pounce && e.by === pounce.gk) pounce = null;
             if (e.type === 'penkick') penKick = { t: S.t, dive: e.dive, scored: e.scored, how: e.how }; W.events.push(e); for (const f of listeners) { try { f(e); } catch (err) { console.error(err); } } }
         }
       }

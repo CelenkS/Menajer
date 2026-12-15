@@ -236,3 +236,5 @@
 .k-cellname__t{display:grid;min-width:0}
 .k-ibtn.is-on{color:var(--acc-tx)}
 .k-ibtn:hover{background:var(--s2);color:var(--tx)}
+/* colour-blind-safe palette: win/loss and good/bad pairs move to blue/orange; shapes and letters already differ */
+:root[data-cb=on]{--acc:#4C9BE8;--acc-tx:#7DB6F0;--acc-soft:rgba(76,155,232,.16);--acc-line:rgba(76,155,232,.5);--neg:#F08A24;--neg-tx:#F5A452;--neg-soft:rgba(240,138,36,.16)}

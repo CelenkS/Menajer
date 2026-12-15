@@ -107,13 +107,14 @@ export function createCrowd(o) {
     }
     return new Promise((res) => {
       const work = (dl) => {
-        const tEnd = performance.now() + Math.max(4, Math.min(12, dl.timeRemaining ? dl.timeRemaining() : 8));
+        // out.urgent: the intro card is up and the main thread is ours, so build in larger timer slices
+        const tEnd = performance.now() + (out.urgent ? 16 : Math.max(4, Math.min(12, dl.timeRemaining ? dl.timeRemaining() : 8)));
         while (fi < fans.length && performance.now() < tEnd) {
           const f = fans[fi++];
           for (let k = 0; k < bufs.length; k++) { const standing = k >= 4 || (k < 2 ? f.stand : true); paint(bufs[k], f, animFor(f, k), yOf(f, standing)); }
         }
         if (fi % 600 < 60 || fi >= fans.length) flush();
-        if (fi < fans.length) idle(work); else { flush(); out.done = true; out.buildMs = +(performance.now() - t0).toFixed(1); makeSlices(); res(out); }
+        if (fi < fans.length) { if (out.urgent) setTimeout(() => work({}), 0); else idle(work); } else { flush(); out.done = true; out.buildMs = +(performance.now() - t0).toFixed(1); makeSlices(); res(out); }
       };
       makeSlices(); idle(work);
     });

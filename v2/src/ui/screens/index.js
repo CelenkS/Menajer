@@ -11,5 +11,6 @@ import './club.js';
 import './career.js';
 import './gameday.js';
 import './settings.js';
+import './credits.js';
 import { MATCH_SCREEN } from '../port-config.js';
 if (MATCH_SCREEN) { try { await import(MATCH_SCREEN); } catch (e) { console.warn('Canlı maç ekranı yüklenemedi', e); } }

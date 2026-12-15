@@ -47,7 +47,7 @@ export function createPitch(canvas, o) {
   // ---------------- assets ----------------
   const ready = (async () => {
     const hi = !lite && (window.devicePixelRatio || 1) >= 1.25;
-    await SP.load(base, { hi, budgetMB: lite ? 14 : 28 });
+    await SP.load(base, { hi, lite, budgetMB: lite ? 28 : 32 });
     tex = bakeGround(); boardsTex = bakeBoards();
     try { const gm = await (await fetch(base + 'goal.json')).json(); const sfx = lite ? '1x' : '2x';
       const [L, R] = await Promise.all(['L', 'R'].map(s => SP.loadImg(`${base}goal_${s}_${sfx}.png`))); goals = { L, R, meta: gm, scale: lite ? 0.5 : 1 }; } catch (e) { /* procedural goals still draw */ }
@@ -55,10 +55,20 @@ export function createPitch(canvas, o) {
       const c = o.crowd; crowdFar = createCrowd(Object.assign({ base, lite, seed: 3 }, c));
       if (!lite) crowdNear = createCrowd(Object.assign({ base, lite: true, seed: 9, back: true, noAway: true }, c, { name: null }));
     }
-    // prewarm kits for locomotion anims in idle time
-    const combos = []; for (const t of [0, 1]) { combos.push({ kit: kits[t], gk: false, look: { skin: '#B97F57', style: 'short' } }); combos.push({ kit: kits[t], gk: true, look: { skin: '#B97F57', style: 'short' } }); }
-    SP.prewarm(combos, ['run', 'idle']);
+    // the first-seconds anims are tinted while the intro card shows (see warm()), so play starts without build hitches
   })();
+  /** Build the tinted sheets for these players' real looks and both kits. Resolves when done. */
+  let warmP = null;
+  function warm(players) {
+    if (warmP) return warmP;
+    warmP = ready.then(() => {
+      const looks = SP.looksOf(players), combos = [];
+      for (const t of [0, 1]) for (const l of looks) combos.push({ kit: kits[t], gk: false, look: l });
+      const gkC = (players || []).filter((q) => q.gk).map((q) => ({ kit: kits[q.side], gk: true, look: SP.lookFor(q) }));
+      return SP.prewarm(combos, ['run', 'idle', 'dribble', 'pass', 'tackle']).then(() => SP.prewarm(gkC, ['idle', 'run', 'gk_ready', 'gkcatch']));
+    });
+    return warmP;
+  }
 
   function bakeGround() {
     const tw = Math.round((TEX.X1 - TEX.X0) * ppm), th = Math.round((TEX.Y1 - TEX.Y0) * ppm);
@@ -468,7 +478,7 @@ export function createPitch(canvas, o) {
   const side0x = (s) => (s ? 105 : 0);
 
   return {
-    ready, cam, render, resize,
+    ready, warm, cam, render, resize,
     setView(m) { CAM.setMode(cam, m); }, setZoom(z) { CAM.setZoom(cam, z); }, get view() { return cam.mode; }, get zoom() { return cam.zoom; },
     shake(a) { CAM.kick(cam, a); },
     crowd: () => crowdFar, crowdNear: () => crowdNear,

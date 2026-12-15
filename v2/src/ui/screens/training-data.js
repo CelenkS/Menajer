@@ -30,3 +30,19 @@ export function weekRisk(week, intensity = 'normal') {
   return { p: Math.min(0.95, p), days, risky };
 }
 export const INTENSITY = { low: { n: 'Hafif', fx: 'Gelişim −%16, sakatlık riski −%25, yorgunluk yok' }, normal: { n: 'Normal', fx: 'Temel değerler' }, high: { n: 'Yoğun', fx: 'Gelişim +%16, sakatlık riski +%70, kondisyon her gün belirgin düşer' } };
+
+const AREA_CAT = { attack: 'tac', defence: 'tac', tactical: 'tac', technical: 'tec', physical: 'fit', setpiece: 'sp', mental: 'rec', gk: 'tec' };
+const cap = (x) => (x ? x[0].toLocaleUpperCase('tr') + x.slice(1) : x);
+/** Session catalogue in the UI shape: the game's (sel.training().sessions) when present, else the local library. */
+export function catalogue(t) {
+  if (!t || !t.sessions) return SESSIONS;
+  const out = {};
+  for (const [k, s] of Object.entries(t.sessions)) {
+    const a = Object.keys(s.areas || {})[0];
+    out[k] = { n: s.n, cat: s.prep ? 'prep' : (s.recover || !a) ? 'rec' : (AREA_CAT[a] || 'tac'), load: s.load, fx: String(s.fx || '').split(/;\s*/).filter(Boolean).map(cap), cost: [cap(String(s.cost || ''))].filter(Boolean) };
+  }
+  out.match = SESSIONS.match;
+  return out;
+}
+/** Training areas for individual focus (game: career/util AREA_ATTR keys). */
+export const AREAS_TR = { attack: 'Hücum', technical: 'Teknik', defence: 'Savunma', tactical: 'Taktik', physical: 'Fiziksel', setpiece: 'Duran top', gk: 'Kalecilik', mental: 'Zihinsel' };

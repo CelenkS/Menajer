@@ -60,7 +60,7 @@ export function sortTable(W, comp, rows, stage = 0) {
 /** Zone labels for display (champion, continental places, promotion, play-off, relegation). */
 export function markZones(comp, rows, continental = []) {
   const n = rows.length, pl = comp.places || {};
-  for (const r of rows) r.zone = undefined;
+  for (const r of rows) delete r.zone;
   if (comp.kind === 'league') {
     if (comp.tier === 1 && rows[0]) rows[0].zone = 'champion';
     for (const z of continental) for (let p = z.from; p <= z.to; p++) if (rows[p - 1] && !rows[p - 1].zone) rows[p - 1].zone = z.zone;

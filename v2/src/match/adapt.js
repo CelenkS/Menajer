@@ -11,7 +11,18 @@ export const ATTR_KEYS = ['fin', 'lon', 'pas', 'cro', 'dri', 'fir', 'tec', 'hea'
 /** Trait ids the engine understands (player preferred moves). */
 export const TRAITS = ['stepover', 'roulette', 'elastico', 'nutmeg', 'heel', 'rabona', 'feint', 'dragback', 'croqueta',
   'longshots', 'cutsinside', 'runsbehind', 'killerballs', 'dwells', 'onetwos', 'longthrow', 'powershot', 'finesse', 'chip',
-  'divesin', 'staysonfeet', 'headers', 'holdsup', 'diver', 'flair'];
+  'divesin', 'staysonfeet', 'headers', 'holdsup', 'diver', 'flair', 'runswithball', 'hugsline', 'getsforward', 'staysback', 'playsshort', 'playslong',
+  'switches', 'markstight', 'poacher', 'comesforcrosses', 'sweeper', 'quickdist', 'argues'];
+
+/** World schema trait ids (src/world/schema.js TRAITS) → engine trait ids. Unknown ids pass through unchanged. */
+export const TRAIT_MAP = {
+  stepOver: 'stepover', heelFlick: 'heel', cutsInside: 'cutsinside', shootsFromDistance: 'longshots', placesShots: 'finesse', curlsBall: 'finesse',
+  powerShots: 'powershot', triesKillerBalls: 'killerballs', dwellsOnBall: 'dwells', divesIntoTackles: 'divesin', staysOnFeet: 'staysonfeet',
+  chipsKeeper: 'chip', beatsOffside: 'runsbehind', targetMan: 'holdsup', longThrow: 'longthrow', runsWithBall: 'runswithball', hugsLine: 'hugsline',
+  getsForward: 'getsforward', staysBack: 'staysback', playsShort: 'playsshort', playsLong: 'playslong', switchesPlay: 'switches', marksTight: 'markstight',
+  penaltyBoxPoacher: 'poacher', comesForCrosses: 'comesforcrosses', sweeperKeeper: 'sweeper', distributesQuickly: 'quickdist', arguesWithOfficials: 'argues',
+};
+const mapTraits = (ts) => new Set((ts || []).map((t) => TRAIT_MAP[t] || t));
 
 /**
  * @param {any} p world Player
@@ -26,7 +37,7 @@ export function adaptPlayer(p) {
   const short = p.short || String(name).split(' ').slice(-1)[0];
   return {
     id: p.id, name, short, num: p.squadNo ?? null, pos: p.pos && p.pos.length ? p.pos : ['MC'], foot: p.foot || 'R', height: p.height || 180,
-    at, n, cond: p.cond ?? 100, sharp: p.sharp ?? 100, morale: p.morale ?? 60, traits: new Set(p.traits || []),
+    at, n, cond: p.cond ?? 100, sharp: p.sharp ?? 100, morale: p.morale ?? 60, traits: mapTraits(p.traits),
     injProne: (p.hid?.inj ?? 10) / 20, cons: (p.hid?.cons ?? 10) / 20, imp: (p.hid?.imp ?? 10) / 20, temp: (p.hid?.temp ?? 10) / 20, pres: (p.hid?.pres ?? 10) / 20,
     avail: !(p.inj && p.inj.type) && !(p.ban > 0) && p.avail !== false,
   };

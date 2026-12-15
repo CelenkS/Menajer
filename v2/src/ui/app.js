@@ -26,7 +26,8 @@ const state = { current: null, scrollKey: '', devamBusy: false };
 // ------------------------------------------------------------------ theming
 export function applySettings(st = sel.settings()) {
   const r = document.documentElement;
-  r.dataset.theme = st.theme;
+  r.dataset.theme = st.theme === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : st.theme;
+  if (st.cb) r.dataset.cb = 'on'; else delete r.dataset.cb;
   r.dataset.nav = st.nav;
   r.dataset.density = st.density;
   r.style.setProperty('--ui-zoom', String({ m: 1, l: 1.1, xl: 1.22 }[st.text] || 1));
@@ -214,7 +215,8 @@ function render(isNav) {
   if (m.sc.onboarding) act.visit(m.sc.onboarding);
   const main = document.getElementById('main');
   const keepScroll = !isNav && main && state.scrollKey === hash ? main.scrollTop : 0;
-  if (m.sc.noShell) { app.className = 'sh sh--bare'; mount(app, h('main', { id: 'main', class: 'sh-main sh-main--bare', tabindex: -1 }, body)); }
+  const bare = typeof m.sc.noShell === 'function' ? m.sc.noShell() : m.sc.noShell;
+  if (bare) { app.className = 'sh sh--bare'; mount(app, h('main', { id: 'main', class: 'sh-main sh-main--bare', tabindex: -1 }, body)); }
   else {
     const { rail, top, tabs, bot } = renderShell(m.sc, hash);
     app.className = 'sh';

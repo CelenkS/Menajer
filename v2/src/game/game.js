@@ -20,6 +20,7 @@ import { nextId, syncSeq } from '../core/ids.js';
 import { addDays, weekday, formatDate, seasonLabel } from '../core/time.js';
 import { Bus } from '../core/bus.js';
 import { openStore, metaOf } from '../core/store.js';
+import { drain, runSliced, yieldNow } from '../core/sched.js';
 import { makeName } from '../world/names.js';
 import { seasonDay, afterResults, knockedOut } from '../season/run.js';
 import { koContext } from '../season/ko.js';
@@ -105,7 +106,20 @@ export class Game {
    * @param {{maxDays?:number, ignoreOnboarding?:boolean, autoMatch?:boolean}} [o] autoMatch = quick-sim the human's matches (tests/holiday)
    * @returns {StopInfo}
    */
-  continue(o = {}) {
+  continue(o = {}) { return drain(this.continueGen(o)); }
+
+  /**
+   * Same as continue() but runs in short slices so the page keeps painting; o.onProgress({date, days, maxDays})
+   * is called at each pause. Use this from the UI.
+   * @param {{maxDays?:number, ignoreOnboarding?:boolean, autoMatch?:boolean, sliceMs?:number, onProgress?:Function}} [o]
+   * @returns {Promise<StopInfo>}
+   */
+  continueAsync(o = {}) {
+    return runSliced(this.continueGen(o), { sliceMs: o.sliceMs ?? 40, onTick: o.onProgress ? v => v && o.onProgress(v) : undefined });
+  }
+
+  /** The loop as a generator: yields {date, days, maxDays} at safe points (between hooks, match batches and days). */
+  *continueGen(o = {}) {
     const W = this.W, maxDays = o.maxDays ?? 120;
     const ob = W.ui.onboarding || {};
     if (!o.ignoreOnboarding && W.me.clubId != null && ob.active && !ob.done && !(ob.squad && ob.tactics && ob.training)) return { stop: 'onboarding', days: 0, date: W.date };
@@ -113,7 +127,7 @@ export class Game {
     const weekStart = W.date;
     while (days < maxDays) {
       if (W.ext.game?.morningOf !== W.date) {
-        this.morning();
+        yield* this.morningGen({ days, maxDays });
         if (this.pending.length) return this.flushStop(days);
       }
       const uf = this.userFixtureToday();
@@ -121,7 +135,7 @@ export class Game {
         if (o.autoMatch) this.quickMatch(uf.id, { engine: false, advance: false });
         else { this.weekSummary(weekStart); return { stop: 'match', fixture: uf, days, date: W.date }; }
       }
-      const seasonEnded = this.evening();
+      const seasonEnded = yield* this.eveningGen({ days, maxDays });
       days++;
       if (this.pending.length) return this.flushStop(days);
       if (seasonEnded && W.me.clubId != null && !o.autoMatch) return { stop: 'seasonEnd', days, date: W.date };
@@ -136,32 +150,39 @@ export class Game {
   }
 
   /** Season processing + career hooks for W.date (once per date). */
-  morning() {
+  morning() { drain(this.morningGen()); }
+  *morningGen(pr = {}) {
     const W = this.W, ctx = this.ctx;
+    const tick = () => ({ date: W.date, days: pr.days || 0, maxDays: pr.maxDays || 0 });
     W.ext.game = W.ext.game || {};
     W.ext.game.morningOf = W.date;
     const evs = seasonDay(W);
+    yield tick();
     for (const e of evs) this.seasonEvent(e);
-    for (const h of this.hooks.daily) h.fn(W, ctx);
+    for (const h of this.hooks.daily) { h.fn(W, ctx); yield tick(); }
     if (weekday(W.date) === 1) {
-      for (const h of this.hooks.weekly) h.fn(W, ctx);
+      for (const h of this.hooks.weekly) { h.fn(W, ctx); yield tick(); }
       slimOldResults(W, addDays(W.date, -28), new Set(W.me.clubId != null ? [W.me.clubId] : []));
     }
-    if (W.date.endsWith('-01')) for (const h of this.hooks.monthly) h.fn(W, ctx);
+    if (W.date.endsWith('-01')) for (const h of this.hooks.monthly) { h.fn(W, ctx); yield tick(); }
     syncSeq(W);
     if (W.me.clubId != null && W.clubs[W.me.clubId].tactics) repairTactics(W, W.me.clubId);
   }
 
   /** Play the day's remaining matches, progress competitions, advance the date. Returns true if the season closed today. */
-  evening() {
+  evening() { return drain(this.eveningGen()); }
+  *eveningGen(pr = {}) {
     const W = this.W, ctx = this.ctx;
+    const tick = () => ({ date: W.date, days: pr.days || 0, maxDays: pr.maxDays || 0 });
     const todays = this.fixturesOn(W.date).filter(f => !f.result);
     const payloads = [];
-    for (const f of todays) {
+    for (let i = 0; i < todays.length; i++) {
+      const f = todays[i];
       const sim = quickSim(W, f);
       payloads.push([f, applyResult(W, f, sim)]);
+      if (i % 40 === 39) yield tick();
     }
-    this.finishBatch(payloads);
+    yield* this.finishBatchGen(payloads, tick);
     W.date = addDays(W.date, 1);
     W.meta.playDays = (W.meta.playDays || 0) + 1;
     this.dirty = true;
@@ -170,13 +191,16 @@ export class Game {
   }
 
   /** Tables/ties after results, then T4 onMatch (needs knockout info), then league tables to T4. */
-  finishBatch(payloads) {
+  finishBatch(payloads) { drain(this.finishBatchGen(payloads, () => null)); }
+  *finishBatchGen(payloads, tick) {
     const W = this.W, ctx = this.ctx;
     if (!payloads.length) return;
     const { events, leagues } = afterResults(W, payloads.map(x => x[0]));
+    yield tick();
+    let i = 0;
     for (const [f, pl] of payloads) {
       const ko = knockedOut(W, f); if (ko != null) pl.knockedOut = ko;
-      if (this.useCareer) career.onMatch(W, ctx, pl);
+      if (this.useCareer) { career.onMatch(W, ctx, pl); if (++i % 40 === 0) yield tick(); }
     }
     if (this.useCareer) for (const id of leagues) {
       const c = W.comps[id];
@@ -333,9 +357,12 @@ function nameFor(W, nat, rf) {
 export async function newCareer(o) {
   const data = o.data || await loadData();
   NAMES = data.names;
-  const W = o.world || await generateWorld({ mode: o.mode || 'real', seed: o.seed ?? (Date.now() >>> 0), data });
+  const prog = o.onProgress || (() => {});
+  const W = o.world || await generateWorld({ mode: o.mode || 'real', seed: o.seed ?? (Date.now() >>> 0), data, onProgress: (f, l) => prog(f * 0.85, l) });
+  prog(0.86, 'Kariyer hazırlanıyor'); await yieldNow();
   const game = new Game(W, { store: o.store, slot: o.slot, career: o.career });
   if (game.useCareer) career.initWorld(W, game.ctx);
+  prog(0.95, 'Kulübün hazırlanıyor'); await yieldNow();
   syncSeq(W);
   // the human manager
   const m = o.manager || {};
@@ -355,6 +382,7 @@ export async function newCareer(o) {
   W.ui.onboarding = { active: clubId != null, squad: false, tactics: false, training: false, done: false };
   W.meta.created = W.date;
   game.engine = await game.loadEngine();
+  prog(1, 'Hazır');
   return game;
 }
 
@@ -382,12 +410,16 @@ export function takeJob(W, ctx, person, clubId) {
 /** Load a saved career. */
 export async function loadCareer(slot, o = {}) {
   const store = o.store || await openStore();
-  const W = await store.load(slot);
+  const prog = o.onProgress || (() => {});
+  prog(0.05, 'Kayıt okunuyor');
+  const W = await store.load(slot, { onTick: () => prog(0.5, 'Kayıt açılıyor') });
   if (!W) return null;
+  prog(0.9, 'Kariyer hazırlanıyor'); await yieldNow();
   const data = o.data || await loadData();
   NAMES = data.names;
   const game = new Game(W, { store, slot, career: o.career });
   game.engine = await game.loadEngine();
+  prog(1, 'Hazır');
   return game;
 }
 

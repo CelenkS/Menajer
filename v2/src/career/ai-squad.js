@@ -210,6 +210,7 @@ function loanIn(W, ctx, clubId, need, idx) {
   return null;
 }
 
+const FOREIGN_STEPS = 40;
 /** Daily AI transfer activity during windows (each club ~every 4 days; deadline day: every club). */
 export function daily(W, ctx) {
   ensureTransfers(W);
@@ -223,13 +224,20 @@ export function daily(W, ctx) {
   if (!any) return;
   const idx = buildIndex(W);
   const userCountry = W.me && W.me.clubId != null ? W.clubs[W.me.clubId].country : null;
-  for (const cid in W.clubs) {
+  // cost budget: clubs abroad take at most FOREIGN_STEPS turns a day (the opening rush is spread over the first weeks;
+  // clubs left out keep their place and act on a later day). The user's country and deadline days are never throttled.
+  const ids = Object.keys(W.clubs); const n = ids.length;
+  const off = n ? (Math.floor(Date.parse(W.date + 'T12:00:00Z') / 864e5) * 97) % n : 0;
+  let foreign = 0;
+  for (let j = 0; j < n; j++) {
+    const cid = ids[(j + off) % n];
     const club = W.clubs[cid];
     if (!open[club.country]) continue;
     const dd = isDeadlineDay(W, club.country);
     if (dd && club.country === userCountry) continue; // handled hour by hour (live deadline day)
     if (!dd && club.aiWin && club.aiWin.next && club.aiWin.next > W.date) continue;
     if (!dd && rng() > 0.4) continue;
+    if (!dd && club.country !== userCountry && ++foreign > FOREIGN_STEPS) continue;
     const rec = clubStep(W, ctx, +cid, idx);
     if (rec && !isHuman(W, +cid)) autoRoles(W, +cid);
   }

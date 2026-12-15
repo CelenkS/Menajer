@@ -85,6 +85,22 @@ export const ageOf = (W, p) => ageAt(p.born, W.date);
  * option (buy fee | null), obligation (bool), recall (bool)} plus T4 fields {toClubId, since, apps, offerId,
  * obligationApps, obligationFee, convert, obligationDone}. While on loan p.clubId is the borrowing club.
  */
+/**
+ * Player ids with id % mod === r, from a cached split of W.players (rebuilt every 7 days or when W.players is replaced;
+ * new players join at the next rebuild). Avoids a for-in over 30k+ players for sliced daily work.
+ */
+const SHARD = new WeakMap();
+export function idShard(W, mod, r) {
+  let m = SHARD.get(W); if (!m || m.ref !== W.players) { m = { ref: W.players }; SHARD.set(W, m); }
+  let c = m[mod];
+  const dn = dayNum(W.date);
+  if (!c || dn - c.dn >= 7 || dn < c.dn) {
+    const sh = Array.from({ length: mod }, () => []);
+    for (const id in W.players) sh[id % mod].push(+id);
+    c = m[mod] = { dn, sh };
+  }
+  return c.sh[r];
+}
 export const loanOf = (p) => (p && p.con && p.con.loan) || null;
 /** Contract years left (fractional) from W.date to contract end. */
 export const yearsLeft = (W, until) => (until ? daysBetween(W.date, until) / 365 : 0);

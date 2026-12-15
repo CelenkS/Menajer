@@ -1,5 +1,6 @@
 // Calibration harness: N AI-vs-AI full-engine matches (parallel workers), every ARCHITECTURE §4 target.
-// Usage: node tests/match-calibrate.mjs [N=200] [workers=4] [--json out.json]
+// Usage: node tests/match-calibrate.mjs [N=200] [workers=4] [--json out.json] [--world virtual|real]
+//   --world: real game inputs — fixtures of a T1 generated world through game.engineOptions() (AI tactics, real squads).
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
@@ -30,6 +31,38 @@ export async function playOne(i, opt = {}) {
     skills: ev.filter((e) => e.type === 'skill').length, keeperHold: ev.filter((e) => e.type === 'save' && e.held).length,
     errGoals: goals.filter((g) => g.err).length, injuriesOff: ev.filter((e) => e.type === 'injury' && e.severity === 'off').length,
     added: ev.filter((e) => e.type === 'added').map((e) => e.add), endClock: match.clock,
+  };
+}
+
+let GAME = null, FIX = null;
+/** Play fixture i of a T1 generated world (same inputs the game passes to the engine). */
+export async function playWorld(i, mode = 'virtual') {
+  if (!GAME) {
+    const { newCareer } = await import('../src/game/game.js');
+    GAME = await newCareer({ mode, seed: 7 });
+    // league fixtures only (round-robin comps), interleaved across competitions
+    const by = {}; for (const f of Object.values(GAME.W.fixtures)) if (!f.result && !f.tieId) (by[f.compId] ||= []).push(f);
+    const lists = Object.values(by).filter((l) => l.length >= 90); FIX = [];
+    for (let k = 0; FIX.length < 4000 && k < 400; k++) for (const l of lists) if (l[k]) FIX.push(l[k]);
+  }
+  const { simulateMatch } = await import('../src/match/engine.js');
+  const { teamLevel } = await import('./match-fixtures.mjs');
+  const f = FIX[(i * 7) % FIX.length];
+  const o = GAME.engineOptions(f.id);
+  const t0 = performance.now();
+  const { result, match } = simulateMatch({ ...o, lite: true });
+  const ms = performance.now() - t0;
+  const ev = match.events;
+  const goals = ev.filter((e) => e.type === 'goal'); const shots = ev.filter((e) => e.type === 'shot');
+  const lvl = (T) => T.xi.reduce((a, p) => a + Object.values(p.src.at).reduce((x, y) => x + y, 0) / Object.keys(p.src.at).length, 0) / T.xi.length;
+  void teamLevel;
+  return {
+    ms, hg: result.hg, ag: result.ag, lh: lvl(match.teams[0]), la: lvl(match.teams[1]), s: result.stats,
+    goalMins: goals.map((g) => g.t / 60), bigShots: shots.filter((s) => s.big).length, bigGoals: shots.filter((s) => s.big && s.outcome === 'goal').length,
+    skills: ev.filter((e) => e.type === 'skill').length, keeperHold: ev.filter((e) => e.type === 'save' && e.held).length,
+    errGoals: goals.filter((g) => g.err).length, injuriesOff: ev.filter((e) => e.type === 'injury' && e.severity === 'off').length,
+    added: ev.filter((e) => e.type === 'added').map((e) => e.add), endClock: match.clock,
+    tac: [o.home.tactics, o.away.tactics].map((t) => { t = t || {}; return [t.formation, t.mentality, t.tempo, t.engage, t.line, t.press, t.direct, t.counter ? 1 : 0, t.cpress ? 1 : 0].join(','); }),
   };
 }
 
@@ -85,10 +118,11 @@ function summarize(R) {
 if (isMainThread && process.argv[1] === SELF) {
   const N = Number(process.argv[2] || 200), NW = Number(process.argv[3] || Math.min(4, os.cpus().length));
   const base = process.argv.includes('--base') ? process.argv[process.argv.indexOf('--base') + 1] : '';
+  const world = process.argv.includes('--world') ? process.argv[process.argv.indexOf('--world') + 1] : '';
   const out = []; let next = 0, done = 0;
   await new Promise((res) => {
     for (let w = 0; w < NW; w++) {
-      const wk = new Worker(SELF, { workerData: { base } });
+      const wk = new Worker(SELF, { workerData: { base, world } });
       const feed = () => { if (next < N) wk.postMessage(next++); else wk.terminate(); };
       wk.on('message', (r) => { out.push(r); done++; if (done === N) res(); feed(); });
       wk.on('error', (e) => { console.error(e); process.exit(1); });
@@ -96,12 +130,12 @@ if (isMainThread && process.argv[1] === SELF) {
     }
   });
   const { n, rows } = summarize(out);
-  console.log(`\nCalibration over ${n} AI-vs-AI matches\n`);
+  console.log(`\nCalibration over ${n} AI-vs-AI matches${world ? ' (T1 ' + world + ' world fixtures)' : ' (synthetic squads)'}\n`);
   console.log('| Measure | Engine | Target |\n|---|---|---|');
   for (const r of rows) console.log(`| ${r[0]} | ${r[1]} | ${r[2]} |`);
   if (process.argv.includes('--json')) { const fs = await import('node:fs'); fs.writeFileSync(process.argv[process.argv.indexOf('--json') + 1], JSON.stringify(out)); }
 } else if (!isMainThread) {
-  parentPort.on('message', async (i) => { parentPort.postMessage(await playOne(i, { base: workerData.base })); });
+  parentPort.on('message', async (i) => { parentPort.postMessage(workerData.world ? await playWorld(i, workerData.world) : await playOne(i, { base: workerData.base })); });
 }
 
 export { summarize };
