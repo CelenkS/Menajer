@@ -1,7 +1,7 @@
 // Merkez: home portal, inbox, news + fan feed, calendar.
 import { h, icon, btn, panel, pageHead, crest, face, formRow, meter10, tag, empty, ovr, posChip, seg } from '../ds/ui.js';
 import { table } from '../ds/table.js';
-import { fmt, addDays, styleOf, expText } from '../ds/football.js';
+import { fmt, addDays, styleOf, expText, teamMood } from '../ds/football.js';
 import { sel, act } from '../port.js';
 import { register, go } from '../router.js';
 import { catalogue } from './training-data.js';
@@ -21,7 +21,7 @@ function nextMatchStage() {
   const home = sel.club(f.home), away = sel.club(f.away);
   const opp = oppOf(f); const today = sel.date();
   const tbl = sel.comp(f.compId).kind === 'league' ? sel.table(f.compId) : null;
-  const posOf = (id) => tbl?.find((r) => r.clubId === id)?.pos;
+  const posOf = (id) => { const i = tbl ? tbl.findIndex((r) => r.clubId === id) : -1; return i < 0 ? undefined : tbl[i].pos || i + 1; };
   const formOf = (id) => sel.form(id, 5).map((x) => x.r);
   const mgr = sel.person(opp.managerId);
   const side = (c) => h('div', { class: ['hm-team', c.id === me.club.id && 'is-me'] }, crest(c, 56),
@@ -78,14 +78,15 @@ function tableMini() {
   const next = sel.nextFixture(); const nextOpp = next ? oppOf(next).id : null;
   return panel(comp.name, { flush: true, action: h('a', { class: 'k-link', href: '#/maclar/lig' }, 'Tablo', icon('right', { size: 14 })) },
     table({ id: 'home-table', dense: true, rows, rowClass: (r) => (r.clubId === me.club.id ? 'is-own' : r.clubId === nextOpp ? 'is-next' : ''), onRow: (r) => go(`#/kulupler/${r.clubId}`),
-      cols: [{ k: 'pos', l: '#', num: true, w: '30px', cell: (r) => r.pos }, { k: 'club', l: 'Takım', cell: (r) => h('span', { class: 'k-cellname' }, crest(r.club, 18), h('b', null, r.club.short)) },
+      cols: [{ k: 'pos', l: '#', num: true, w: '30px', cell: (r, i) => r.pos || (i ?? 0) + 1 }, { k: 'club', l: 'Takım', cell: (r) => h('span', { class: 'k-cellname' }, crest(r.club, 18), h('b', null, r.club.short)) },
         { k: 'p', l: 'O', num: true, cell: (r) => r.p }, { k: 'av', l: 'Av', num: true, cell: (r) => fmt.signed(r.gf - r.ga) }, { k: 'pts', l: 'P', num: true, cell: (r) => h('b', null, r.pts) }] }));
 }
 function pulse() {
   const c = sel.me().club;
   const row = (l, v, word, href) => h('a', { class: 'hm-pulse__r', href }, h('span', null, l), h('b', { class: 'num' }, v), meter10(v, { label: l }), h('small', null, word));
   const w = (v) => (v >= 75 ? 'Çok iyi' : v >= 60 ? 'İyi' : v >= 45 ? 'Normal' : v >= 30 ? 'Gergin' : 'Kritik');
-  return panel('Kulüp nabzı', {}, h('div', { class: 'hm-pulse' }, row('Yönetim güveni', c.board.confidence, w(c.board.confidence), '#/kulup'), row('Taraftar', c.fans.mood, w(c.fans.mood), '#/kulup'), row('Takım morali', c.morale, w(c.morale), '#/kadro/dinamik'), row('Takım uyumu', c.harmony, w(c.harmony), '#/kadro/dinamik')));
+  const tm = teamMood(c, sel.squad(), sel.season());
+  return panel('Kulüp nabzı', {}, h('div', { class: 'hm-pulse' }, row('Yönetim güveni', c.board.confidence, w(c.board.confidence), '#/kulup'), row('Taraftar', c.fans.mood, w(c.fans.mood), '#/kulup'), row('Takım morali', tm.morale, w(tm.morale), '#/kadro/dinamik'), row('Takım uyumu', tm.harmony, w(tm.harmony), '#/kadro/dinamik')));
 }
 function trainingMini() {
   const t = sel.training(); const SESSIONS = catalogue(t); const today = (new Date(sel.date() + 'T12:00:00Z').getUTCDay() + 6) % 7;

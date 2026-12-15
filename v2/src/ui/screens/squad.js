@@ -1,7 +1,7 @@
 // Kadro: player list (views, line filter, grouped by line, side preview), team dynamics, youth academy.
 import { h, icon, btn, panel, pageHead, face, ovr, pot, posChip, tag, seg, empty, meter10, attr, formRow, facts } from '../ds/ui.js';
 import { table } from '../ds/table.js';
-import { fmt, LINE, LINE_NAME, POS_ORDER, KEY_ATTR, ATTR } from '../ds/football.js';
+import { fmt, LINE, LINE_NAME, POS_ORDER, KEY_ATTR, ATTR, teamMood } from '../ds/football.js';
 import { sel, act } from '../port.js';
 import { register, go, refresh } from '../router.js';
 
@@ -127,10 +127,7 @@ function dynamics() {
   const leaders = sq.slice().sort((a, b) => (b.p.hid?.lead || 0) + b.age / 3 - (a.p.hid?.lead || 0) - a.age / 3).slice(0, 4);
   const unhappy = sq.filter((p) => p.morale < 45 || p.wantsAway);
   const happy = sq.filter((p) => p.morale >= 70).length;
-  const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 60);
-  const mor = c.morale ?? avg(sq.map((p) => p.morale ?? 60));
-  // Harmony: average morale pulled down by unhappy players and squad turnover (new arrivals this season).
-  const har = c.harmony ?? Math.max(0, Math.min(100, Math.round(mor - unhappy.length * 3 - sq.filter((p) => p.p?.joined && String(p.p.joined).slice(0, 4) >= String(sel.season())).length * 1.5)));
+  const { morale: mor, harmony: har } = teamMood(c, sq, sel.season());
   const w = (v) => (v >= 75 ? 'Çok iyi' : v >= 60 ? 'İyi' : v >= 45 ? 'Normal' : v >= 30 ? 'Gergin' : 'Kritik');
   return h('div', null,
     pageHead({ title: 'Takım dinamikleri', sub: 'Moral, uyum ve soyunma odası liderleri', kpis: [{ l: 'Takım morali', v: `${mor}`, sub: w(mor) }, { l: 'Uyum', v: `${har}`, sub: w(har) }, { l: 'Mutlu oyuncu', v: `${happy}/${sq.length}` }] }),

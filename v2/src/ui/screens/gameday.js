@@ -23,7 +23,7 @@ const hasLive = () => allScreens().some((s) => s.id === 'live');
 export function scriptCtx(f, extra = {}) {
   const me = sel.me(); const opp = oppClub(f); const us = usSide(f);
   const tbl = sel.comp(f.compId)?.kind === 'league' ? sel.table(f.compId) : null;
-  const pos = (id) => tbl?.find((r) => r.clubId === id)?.pos;
+  const pos = (id) => { const i = tbl ? tbl.findIndex((r) => r.clubId === id) : -1; return i < 0 ? undefined : tbl[i].pos || i + 1; };
   const fav = (opp.rep != null && me.club.rep != null) ? (me.club.rep - opp.rep) * 1.2 + (us === 0 ? 4 : -4) : 0;
   const c = { kulup: me.club.name, rakip: opp.name, hoca: me.person.name, home: us === 0, derby: (me.club.rivals || []).includes(opp.id), cup: sel.comp(f.compId)?.kind !== 'league', fav,
     sira: pos(me.club.id), rakipSira: pos(opp.id), conf: me.club.board.confidence, fans: me.club.fans.mood, stad: sel.club(f.home).stadium?.name, ...extra };

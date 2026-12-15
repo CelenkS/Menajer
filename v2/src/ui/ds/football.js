@@ -81,3 +81,13 @@ const STYLE_TR = { possession: 'Topa sahip olma', counter: 'Kontra atak', press:
 export const styleOf = (m) => { const v = (typeof m?.style === 'string' ? m.style : m?.style?.philosophy) || ''; return STYLE_TR[v] || v; };
 /** Board expectation as text (mock: string; game: {text, league, cup}). */
 export const expText = (e) => (typeof e === 'string' ? e : e?.text || (e?.league ? `${e.league}. sıra ve üstü` : 'Belirtilmedi'));
+
+/** Team morale and harmony: the club's own values when the game keeps them, else derived from the squad. */
+export function teamMood(c, sq, season) {
+  const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 60);
+  const morale = c?.morale ?? avg(sq.map((p) => p.morale ?? 60));
+  const unhappy = sq.filter((p) => p.morale < 45 || p.wantsAway).length;
+  const fresh = sq.filter((p) => p.p?.joined && +String(p.p.joined).slice(0, 4) >= +season).length;
+  const harmony = c?.harmony ?? Math.max(0, Math.min(100, Math.round(morale - unhappy * 3 - fresh * 1.5)));
+  return { morale, harmony };
+}
