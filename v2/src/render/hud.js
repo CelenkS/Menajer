@@ -73,7 +73,10 @@ const STAT_ROWS = [['poss', 'Topa sahip olma', (v) => `%${v}`], ['shots', 'Şut'
 /** Team stats → display numbers (pure). */
 export function statPairs(teams) {
   const g = (i, k) => { const s = teams[i].stats || {}; if (k === 'passPct') return s.passes ? Math.round(100 * (s.passOk || 0) / s.passes) : 0; return s[k] != null ? s[k] : 0; };
-  return STAT_ROWS.map(([k, label, f]) => ({ k, label, a: g(0, k), b: g(1, k), fa: f ? f(g(0, k)) : String(g(0, k)), fb: f ? f(g(1, k)) : String(g(1, k)) }));
+  // before the first pass, possession (whoever touched first) and pass accuracy are meaningless: show "–"
+  const noPass = !((teams[0].stats || {}).passes || (teams[1].stats || {}).passes);
+  return STAT_ROWS.map(([k, label, f]) => { if (noPass && (k === 'poss' || k === 'passPct')) return { k, label, a: 0, b: 0, fa: '–', fb: '–' };
+    return { k, label, a: g(0, k), b: g(1, k), fa: f ? f(g(0, k)) : String(g(0, k)), fb: f ? f(g(1, k)) : String(g(1, k)) }; });
 }
 
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };

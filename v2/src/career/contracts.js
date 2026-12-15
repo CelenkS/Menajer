@@ -2,6 +2,7 @@
 // squad roles, release clauses, expiry, AI renewals (T4).
 // UX contract (competitors.md §3b-F): offers are built from a few chips; a live acceptance meter replaces blind rounds;
 // at most 2–4 rounds (agent patience); wage demands are checked against the club's wage scale (no 3× spikes).
+import { eurWk } from './util.js';
 import { clamp, ageOf, money, seasonEnd, seasonOf, daysBetween, squadOf, slotOf, addDays, isHuman, setListed, loanOf, idShard } from './util.js';
 import { ROLE_SHARE, ROLE_TR, clubWealth, minWage } from './config.js';
 import { wageDemand, interestIn, teamLevel, caOf, playerValue, marketWage, rankAtSlot } from './valuation.js';
@@ -95,7 +96,7 @@ export function openTalk(W, ctx, pid, clubId, kind, extra = {}) {
   const a = agentOf(W, p);
   const id = 't' + (Object.keys(W.career.talks).length + 1) + '_' + pid;
   const tier = !interest ? null : interest.v > 0.72 ? 'hot' : interest.v > 0.48 ? 'warm' : interest.v > 0.26 ? 'cool' : 'cold';
-  const ctxT = { oyuncu: p.name, menajer: a ? a.name : 'Menajer', kulup: club.name, maas: Math.round(d.wage) + ' €', sure: String(d.years) };
+  const ctxT = { oyuncu: p.name, menajer: a ? a.name : 'Menajer', kulup: club.name, maas: eurWk(d.wage), sure: String(d.years) };
   const open = kind === 'renew' ? negoText('renewOpen.' + ((p.hid?.loy ?? 10) >= 14 ? 'loyal' : p.happy?.wantAway ? 'leaving' : 'unsure'), ctxT) : negoText('agentOpen.' + tier, ctxT);
   W.career.talks[id] = { id, pid, clubId, kind, offerId: extra.offerId || null, demand: d, round: 0, maxRounds: agentRounds(a), status: 'open', history: [{ by: 'agent', text: open, demand: { ...d } }], opened: W.date, expires: addDays(W.date, 10), interest: interest ? interest.v : null };
   return { ok: true, talk: W.career.talks[id] };
@@ -120,7 +121,7 @@ export function propose(W, ctx, talkId, offer) {
   const it = t.kind === 'renew' ? null : interestIn(W, p, club);
   const e = evaluate(W, p, club, t.demand, offer, t.kind, it);
   t.round++;
-  const tctx = { oyuncu: p.name, menajer: a ? a.name : 'Menajer', kulup: club.name, karsiTeklif: Math.round(t.demand.wage) + ' €' };
+  const tctx = { oyuncu: p.name, menajer: a ? a.name : 'Menajer', kulup: club.name, karsiTeklif: eurWk(t.demand.wage) };
   if (e.score >= 0) {
     t.status = 'accepted'; t.agreed = Object.assign({}, t.demand, offer);
     const text = negoText('agentAccept', tctx, 'Anlaştık.');
@@ -141,7 +142,7 @@ export function propose(W, ctx, talkId, offer) {
   if (offer.signingBonus != null && offer.signingBonus < d.signingBonus) d.signingBonus = money(d.signingBonus - (d.signingBonus - offer.signingBonus) * c);
   if (offer.role && roleIdx(offer.role) > roleIdx(d.role) && t.round >= 2 && c > 0.25) d.role = ROLES[roleIdx(d.role) + 1];
   if (d.release && offer.release) d.release = money(Math.max(offer.release, d.release * (1 - c * 0.3)));
-  tctx.karsiTeklif = Math.round(d.wage) + ' €';
+  tctx.karsiTeklif = eurWk(d.wage);
   const text = (e.score < -0.25 ? negoText('agentFar', tctx, 'Aramızda büyük fark var.') : negoText('agentCounter', tctx, 'Biraz daha yaklaşmamız lazım.')) + (t.round === t.maxRounds - 1 ? ' ' + negoText('agentThreat', tctx, '') : '');
   t.history.push({ by: 'user', offer }, { by: 'agent', text, demand: { ...d } });
   return { ok: true, status: 'counter', text, demand: { ...d }, reasons: e.reasons, roundsLeft: t.maxRounds - t.round };

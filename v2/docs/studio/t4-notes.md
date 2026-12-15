@@ -224,6 +224,8 @@ Other real-world results:
   - Board: the loan counts at 30% in the budget squeeze, and a loan above 0.6 × revenue costs 1 board confidence a month.
   - Test 8 (watched failing without servicing).
 
+- Round 3d: every career message, mail and news item formats money with `util.eur`/`eurWk`, the same short form as the UI's `fmt.money` (€617B, €12,5M, €45B/hf). Career's `para()` returns it too. No raw `toLocaleString` money is left in career.
+
 **Fan feed** (`career/fans.js`, new): posts are made after each user match (onMatch) and by the daily hook `career.fans` (order 99).
 - Daily-hook triggers: pre-season / new-manager voices, transfers in and out (from `W.transfers.log`), the day before a match (derbies get 2), a long injury to the best player, and a window 10 days from closing with no signing.
 - What a result triggers: a main result voice (derby / late winner / big win / away win / draw / loss / big loss). After a bad result:

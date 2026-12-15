@@ -97,7 +97,9 @@
 .mx-dlg p{margin:0 0 14px;font-size:15px}
 .mx-dlg__b{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .mx-end{text-align:center;min-width:280px} .mx-end__k{font-size:12px;letter-spacing:.12em;color:var(--mx-mu);font-weight:var(--mx-bold)}
-.mx-end__s{display:flex;gap:14px;justify-content:center;align-items:center;margin:10px 0 14px} .mx-end__s span{font-size:40px;font-weight:var(--mx-black);font-stretch:var(--mx-wide)} .mx-end__s b{font-size:17px}
+.mx-end__s{display:flex;gap:14px;justify-content:center;align-items:center;margin:10px 0 14px} .mx-end__s>span{font-size:40px;font-weight:var(--mx-black);font-stretch:var(--mx-wide);white-space:nowrap;flex:none}
+.mx-end__t{display:flex;align-items:center;gap:8px;font-size:17px;white-space:nowrap;min-width:0} .mx-end__t svg{flex:none;width:26px;height:26px}
+.mx-end__ab{display:none;font-weight:var(--mx-black);font-stretch:var(--mx-wide)}
 .mx-end__p{margin:-8px 0 12px;color:var(--mx-tx2)}
 .mx-resume{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);z-index:20;height:44px;padding:0 22px;border-radius:var(--mx-korner-btn)}
 
@@ -181,6 +183,11 @@
 }
 /* ---------- phone portrait: stage on top (bug overlays it), side panel below, controls at the bottom ---------- */
 @media (max-width:760px) and (orientation:portrait){
+  .mx-dlg{left:8px;right:8px;top:auto;bottom:8px;transform:none;max-width:none;border-radius:var(--mx-korner);padding:16px}
+  .mx-dlg__b .mx-btn{flex:1;height:44px}
+  .mx-end{left:8px;right:8px;transform:translateY(-50%);min-width:0;max-width:none;padding:16px 12px}
+  .mx-end__nm{display:none} .mx-end__ab{display:inline}
+  .mx-end__s{gap:10px} .mx-end__s>span{font-size:34px}
   .mx{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"stage" "side" "ctl"}
   .mx-stage{aspect-ratio:16/12;max-height:52vh}
   .mx-side{border-left:0;border-top:1px solid var(--mx-rule)}
@@ -205,6 +212,8 @@
 }
 /* ---------- phone landscape: pitch full-bleed, side panel slides in on demand ---------- */
 @media (max-height:520px) and (orientation:landscape){
+  .mx-dlg{max-width:min(460px,80%);width:460px}
+  .mx-end__nm{display:none} .mx-end__ab{display:inline}
   .mx{grid-template-columns:1fr;grid-template-areas:"stage" "ctl"}
   .mx-side{position:fixed;right:0;top:0;bottom:0;width:min(340px,46vw);z-index:30;transform:translateX(100%);transition:transform .25s;box-shadow:-12px 0 40px rgba(0,0,0,.5)}
   .mx--side .mx-side{transform:none}
@@ -220,4 +229,11 @@
   .mh-wh{top:56px;left:10px}
   .mh-l3{bottom:8px;min-width:0} .mh-l3__k{font-size:16px;padding:0 12px} .mh-l3--goal .mh-l3__k,.mh-l3--goalop .mh-l3__k{font-size:18px} .mh-l3__t{padding:7px 14px 7px 10px} .mh-l3__t b{font-size:14px} .mh-l3__t span{font-size:11.5px} .mh-l3__c{display:none}
   .mh-replay{top:56px}
+}
+
+/* touch: every control is at least a 44×44 px target (WCAG 2.5.5); the bar scrolls sideways if it must */
+@media (pointer:coarse){
+  .mx .mx-ib,.mx .mx-play,.mx .mx-util .mx-ib:not(.mx-skipbtn),.mx .mx-util .mx-skipbtn{min-width:44px;min-height:44px;height:44px}
+  .mx .mx-ctl .mx-btn{min-height:44px} .mx .mx-seg .mx-btn{min-height:38px}
+  .mx-ctl{overflow-x:auto}
 }

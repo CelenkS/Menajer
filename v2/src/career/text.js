@@ -1,5 +1,6 @@
 // Menajer 26 — thin adapter over src/text/script-tr.js for career code (T4).
 // script-tr.js is an IIFE that sets globalThis.Script; importing it for side effects works in node and the browser.
+import { eur } from './util.js';
 import '../text/script-tr.js';
 import { ageOf } from './util.js';
 
@@ -35,5 +36,6 @@ export function negoText(cat, ctx, fallback = '') {
   try { const r = S().nego(cat, ctx); if (r) return typeof r === 'string' ? r : r.t || r.text || fallback; } catch (e) { /* ignore */ }
   return fallback;
 }
-export const para = (v) => S().para(Math.round(v));
+/** Money in career text: the game's short form (€12,5M), shared with the UI. */
+export const para = (v) => eur(v);
 export const ek = (w, s) => S().ek(w, s);

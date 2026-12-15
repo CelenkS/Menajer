@@ -14,6 +14,7 @@
  * @module game/game
  */
 import { generateWorld } from '../world/generate.js';
+import { shortName } from '../world/gen-common.js';
 import { createPerson, validate } from '../world/schema.js';
 import { stream, rngFrom, seedFor } from '../core/rng.js';
 import { nextId, syncSeq } from '../core/ids.js';
@@ -453,6 +454,10 @@ export async function loadCareer(slot, o = {}) {
   const W = await store.load(slot, { onTick: () => prog(0.5, 'Kayıt açılıyor') });
   if (!W) return null;
   prog(0.9, 'Kariyer hazırlanıyor'); await yieldNow();
+  // older worlds cut club.short at 14 characters mid-word: rebuild those word-safe
+  for (const c of Object.values(W.clubs)) {
+    if (c.name && c.name.length > 14 && c.short === c.name.replace(/^(FC|AC|AS|SC|SV|SK|FK|NK|HNK|KV|CD|UD|RC)\s+/, '').slice(0, 14)) c.short = shortName(c.name);
+  }
   const data = o.data || await loadData();
   NAMES = data.names;
   const game = new Game(W, { store, slot, career: o.career });

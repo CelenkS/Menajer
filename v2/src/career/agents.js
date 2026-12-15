@@ -1,6 +1,7 @@
 // Menajer 26 — player agents and intermediaries (T4).
 // Agents: greed (fee %), toughness (concessions), patience (rounds). They hawk unsettled clients and, on request,
 // act as intermediaries who find buyers for a commission (FM24-style brokers, made explicit).
+import { eur, eurWk } from './util.js';
 import { clamp, gauss, money, noise, pick, newEntityId, ageOf, addDays, daysBetween } from './util.js';
 import { nameFor } from './playergen.js';
 import { marketWage, playerValue, interestIn, caOf, teamLevel } from './valuation.js';
@@ -85,7 +86,7 @@ export function monthly(W, ctx) {
     const a = agentOf(W, p); if (!a) continue;
     sent++;
     const free = p.clubId == null;
-    mail(W, ctx, { from: `Menajer ${a.name}`, subject: `${p.name} için teklif bekliyoruz`, body: `${free ? 'Serbest oyuncu' : W.clubs[p.clubId].name + ' oyuncusu'} ${p.name} (${ageOf(W, p)}, ${p.pos[0]}) kulübünüzle ilgileniyor. ${free ? 'Bonservis bedeli yok.' : `Tahmini değeri ${Math.round(playerValue(W, p) / 1e5) / 10} milyon €.`} Maaş beklentisi haftalık ~${marketWage(W, p)} €.`, kind: 'agent', stop: false, refs: { playerId: p.id } });
+    mail(W, ctx, { from: `Menajer ${a.name}`, subject: `${p.name} için teklif bekliyoruz`, body: `${free ? 'Serbest oyuncu' : W.clubs[p.clubId].name + ' oyuncusu'} ${p.name} (${ageOf(W, p)}, ${p.pos[0]}) kulübünüzle ilgileniyor. ${free ? 'Bonservis bedeli yok.' : `Tahmini değeri ${eur(playerValue(W, p))}.`} Maaş beklentisi haftalık ~${eurWk(marketWage(W, p))}.`, kind: 'agent', stop: false, refs: { playerId: p.id } });
   }
 }
 

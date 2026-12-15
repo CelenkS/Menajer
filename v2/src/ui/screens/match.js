@@ -11,7 +11,7 @@
 import { createDirector, MODES } from '../../render/highlights.js';
 import { createPitch } from '../../render/pitch.js';
 import { resolveKits, lookFor } from '../../render/sprites.js';
-import { createHud, hudFrame, momentumSeries, pendingReceiver, keyEvents, clubUi, statPairs } from '../../render/hud.js';
+import { createHud, hudFrame, momentumSeries, pendingReceiver, keyEvents, clubUi, statPairs, abbrOf } from '../../render/hud.js';
 export { statPairs };
 import { crest } from '../ds/ui.js';
 import { lstar } from '../../render/palette.js';
@@ -317,7 +317,7 @@ export function mountMatch(root, o) {
     sndT += dt; if (sndT > 0.25) { sndT = 0; const bx = s ? s.ball.x : 52.5; const dirH = S.dir ? S.dir[0] : 1; const adv = dirH > 0 ? bx / 105 : 1 - bx / 105;
       SFX.setAmb(D.paused || st.ht ? 0.04 : 0.12 + 0.14 * adv); SFX.setTension(Math.max(0, (adv - 0.7) / 0.3)); for (const c of [pitch.crowd(), pitch.crowdNear()]) if (c && c.setTension) c.setTension(Math.max(0, (adv - 0.72) / 0.28));
       SFX.update({ playing: !D.paused, live: S.phase === 'live' || S.phase === 'restart', fast: st.speed >= 4 || D.skipping, score: S.score, minute: S.minute, homeShots: (teams[0].stats || {}).shots || 0 }); }
-    statT += dt; if (statT > 1) { statT = 0; drawMomentum(); { const sp = statPairs(teams)[0]; hud.possession(userSide ? sp.b : sp.a); } if (st.tab === 'stats') renderStats(); else if (st.tab === 'players' && !st.pickOut) renderPlayersSoon(); if (!D.paused && st.subQ.length && S.phase === 'restart') flushSubs(false); }
+    statT += dt; if (statT > 1) { statT = 0; drawMomentum(); { const sp = statPairs(teams)[0]; hud.possession(sp.fa === '–' ? null : userSide ? sp.b : sp.a); } if (st.tab === 'stats') renderStats(); else if (st.tab === 'players' && !st.pickOut) renderPlayersSoon(); if (!D.paused && st.subQ.length && S.phase === 'restart') flushSubs(false); }
   }
 
   // ---------- keyboard ----------
@@ -335,6 +335,9 @@ export function mountMatch(root, o) {
   addEventListener('keydown', onKey);
 
   // ---------- end ----------
+  /** full-time card team: crest + full short name, or crest + abbreviation on a phone (CSS picks one; never cut mid-word) */
+  const endTeam = (i) => h('b', { class: 'mx-end__t', title: teams[i].name }, crest({ name: teams[i].name, colors: teams[i].colors, abbr: teams[i].abbr }, 26),
+    h('span', { class: 'mx-end__nm' }, teams[i].short), h('span', { class: 'mx-end__ab' }, abbrOf(teams[i])));
   function endMatch() {
     if (st.ended) return; st.ended = true; renderControls(); renderPane();
     let result = null, report = null; try { result = match.result(); report = match.report(); } catch (e) { /* engine without report */ }
@@ -343,7 +346,7 @@ export function mountMatch(root, o) {
     const reel = buildReel(D.goals);
     const card = h('div', { class: 'mx-end', role: 'dialog', 'aria-label': 'Maç sonu' },
       h('div', { class: 'mx-end__k' }, 'MAÇ SONU'),
-      h('div', { class: 'mx-end__s' }, h('b', null, teams[0].short), h('span', null, `${S.score[0]}–${S.score[1]}`), h('b', null, teams[1].short)),
+      h('div', { class: 'mx-end__s' }, endTeam(0), h('span', null, `${S.score[0]}–${S.score[1]}`), endTeam(1)),
       S.pens ? h('div', { class: 'mx-end__p' }, `Penaltılar ${S.pens.score[0]}–${S.pens.score[1]}`) : null,
       h('div', { class: 'mx-dlg__b' }, reel.length ? btn('Gol özetini izle', () => { card.remove(); playReel(reel); }) : null, btn('Maç raporu', () => leave(), { cls: 'mx-btn--pri' })));
     stage.appendChild(card);

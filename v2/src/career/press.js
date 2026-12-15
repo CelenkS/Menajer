@@ -1,6 +1,7 @@
 // Menajer 26 — press conferences (pre/post-match) with real effects; skippable (assistant attends) (T4).
 // Questions come from script-tr (situation-aware topics, anti-repeat). Effects: team morale, board confidence, fan mood,
 // media relationship, rival manager reaction, harmony, single-player morale, fines for referee criticism.
+import { eur } from './util.js';
 import { clamp, squadOf, slotOf, ageOf, daysBetween, seasonOf } from './util.js';
 import { FACTOR_TR } from './morale.js';
 import { registerLines } from './lines-tr.js';
@@ -239,7 +240,7 @@ function apply(W, ctx, fx, pc) {
   if (fx.fine && ctx.rng() < fx.fine) {
     const amt = Math.round(Math.max(10000, (club.finance?.model?.revenue || 1e7) * 0.0015));
     if (club.finance) { club.finance.balance -= amt; club.finance.spend.other = (club.finance.spend.other || 0) + amt; }
-    mail(W, ctx, { from: 'Disiplin Kurulu', subject: 'Hakem açıklaması cezası', body: `Basın toplantısındaki hakem eleştiriniz nedeniyle ${amt.toLocaleString('tr-TR')} € para cezası verildi.`, kind: 'board', stop: false, important: true });
+    mail(W, ctx, { from: 'Disiplin Kurulu', subject: 'Hakem açıklaması cezası', body: `Basın toplantısındaki hakem eleştiriniz nedeniyle ${eur(amt)} para cezası verildi.`, kind: 'board', stop: false, important: true });
   }
   if (fx.risk) W.career.pressRisk = (W.career.pressRisk || 0) + fx.risk;
   pc.fxTotal = pc.fxTotal || {};

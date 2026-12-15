@@ -1,6 +1,6 @@
 // Menajer 26 — backroom staff: roles, quality, hiring, contracts and MEASURABLE effects (T4).
 // Every role maps to 1–2 numbers the UI can show in the "Personel etkisi" panel (competitors.md §3b-C).
-import { clamp, avg, pick, gauss, money, addDays, ageAt, newEntityId, seasonEnd, seasonOf, AREAS, daysBetween } from './util.js';
+import { eur, eurWk, clamp, avg, pick, gauss, money, addDays, ageAt, newEntityId, seasonEnd, seasonOf, AREAS, daysBetween } from './util.js';
 import { clubWealth } from './config.js';
 import { mail, news } from './events.js';
 import { staffHired } from './fans.js';
@@ -251,7 +251,7 @@ export function hire(W, ctx, clubId, personId, terms = {}) {
   if (staffInterest(W, s, club) < 0.25) return { ok: false, msg: `${s.name} kulübünüzün projesini yeterli bulmuyor.` };
   const demand = staffWageDemand(W, s, club);
   const wage = terms.wage ?? demand;
-  if (wage < demand * 0.9) return { ok: false, msg: `${s.name} haftalık en az ${Math.round(demand * 0.9)} € istiyor.`, demand };
+  if (wage < demand * 0.9) return { ok: false, msg: `${s.name} haftalık en az ${eurWk(demand * 0.9)} istiyor.`, demand };
   const years = clamp(terms.years ?? 2, 1, 4);
   if (s.clubId != null && s.clubId !== clubId) release(W, s.clubId, personId);
   s.clubId = clubId; s.contract = { wage, until: seasonEnd(seasonOf(W.date) + years - 1), since: W.date };
@@ -294,12 +294,12 @@ export function offer(W, clubId, personId, terms = {}) {
     return { ok: false, code: 'interest', msg: `${s.name} ${why}.`, ...out };
   }
   const wage = Math.round(terms.wage ?? ask);
-  if (wage > room.room) return { ok: false, code: 'budget', msg: `Yönetim teknik ekip maaşları için haftalık ${room.room.toLocaleString('tr-TR')} € daha onaylıyor; ${s.name} ${ask.toLocaleString('tr-TR')} € istiyor.`, ...out };
-  if (wage < ask * 0.9) return { ok: false, code: 'wage', msg: `${s.name} haftalık en az ${Math.round(ask * 0.9).toLocaleString('tr-TR')} € istiyor.`, ...out };
+  if (wage > room.room) return { ok: false, code: 'budget', msg: `Yönetim teknik ekip maaşları için haftalık ${eurWk(room.room)} daha onaylıyor; ${s.name} ${eurWk(ask)} istiyor.`, ...out };
+  if (wage < ask * 0.9) return { ok: false, code: 'wage', msg: `${s.name} haftalık en az ${eurWk(ask * 0.9)} istiyor.`, ...out };
   // the board's stance: a club in the red may still hire inside the approved wage room, but the board says so
   const red = inRed(club);
   const warning = red ? 'Yönetim onay verdi ama kulübün borç yükü nedeniyle her harcamayı yakından izliyor.' : null;
-  return { ok: true, code: 'ok', msg: `${s.name} haftalık ${wage.toLocaleString('tr-TR')} € ve ${years} yıllık sözleşmeyi kabul ediyor.`, ...out, wage, warning };
+  return { ok: true, code: 'ok', msg: `${s.name} haftalık ${eurWk(wage)} ve ${years} yıllık sözleşmeyi kabul ediyor.`, ...out, wage, warning };
 }
 
 /** The main effect a role changes, for "what do I gain" in the market (vs the current staff). */
@@ -342,7 +342,7 @@ export function releaseForUser(W, ctx, personId) {
   if (!s || s.clubId !== clubId || !(W.clubs[clubId].staffIds || []).includes(personId)) return { ok: false, msg: 'Bu kişi teknik ekibinizde değil.' };
   const paid = release(W, clubId, personId);
   autoAssign(W, clubId);
-  return { ok: true, paid, msg: paid ? `${s.name} ile yollar ayrıldı. Sözleşme tazminatı: ${paid.toLocaleString('tr-TR')} €.` : `${s.name} ile yollar ayrıldı.` };
+  return { ok: true, paid, msg: paid ? `${s.name} ile yollar ayrıldı. Sözleşme tazminatı: ${eur(paid)}.` : `${s.name} ile yollar ayrıldı.` };
 }
 /**
  * Staff market rows for the human's club (free staff, best first): the person's fields plus

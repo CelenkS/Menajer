@@ -392,6 +392,51 @@ export function crestFor(rng, club) {
     symbol: rng.pick(SYMBOLS), stars: 0, initials, ring: rng.chance(0.4), year: club.founded };
 }
 /** 3-letter abbreviation. */
+/** Long words in club names and their usual abbreviations (same table as the UI's clubShort). */
+export const CLUB_ABBR = { 'İdmanyurdu': 'İY', 'Idmanyurdu': 'İY', 'İdman': 'İY', 'Belediyespor': 'Bld.', 'Belediye': 'Bld.', 'Gençlik': 'Genç.', 'Gençlerbirliği': 'GB',
+  'Sportif': 'Sp.', 'Spor': 'S.', 'Kulübü': 'K.', 'Birliği': 'B.', 'Athletic': 'Ath.', 'United': 'Utd', 'Rovers': 'R.', 'Borough': 'Boro', 'Wanderers': 'W.',
+  'Albion': 'Alb.', 'Racing': 'Rac.', 'Deportivo': 'Dep.', 'Atlético': 'Atl.', 'Sporting': 'Sp.', 'Hotspur': 'H.', 'Olympique': 'OL', 'Real': 'R.', 'Borussia': 'B.', 'Internacional': 'Int.', 'Independiente': 'Ind.', 'Universidad': 'U.', 'Universitario': 'U.', 'Dinamo': 'D.', 'Dynamo': 'D.' };
+const CLUB_PREFIX = /^(FC|AC|AS|SC|SV|SK|FK|NK|HNK|KV|CD|UD|RC|SS|US|SD|CF|VfB|VfL|TSG|RCD|OGC|AFC|AJ|BSC|FSV|IF|BK|AIK)\s+/;
+const CLUB_SUFFIX = /\s+(FC|SC|CF|SK|FK|AC|AFC|IF|BK|JK|SV|CD)$/;
+const PARTICLES = new Set(['de', 'do', 'da', 'dos', 'das', 'del', 'la', 'le', 'les', 'el', 'di', 'of', 'the', 'y', 'i', 'e', 'et', 'und', 'van', 'von', 'der', 'den']);
+const abbrWord = w => /^\d/.test(w) ? null : CLUB_ABBR[w] || (w.includes('-') ? w.split('-').map(x => x[0]).join('').toLocaleUpperCase('tr') : `${w[0]}.`);
+
+/**
+ * Word-safe short club name (never cut mid-word): the full name when it fits, else the name without a leading
+ * club-type prefix, keeping whole words and abbreviating the rest ("Gümüşalan İdmanyurdu" → "Gümüşalan İY",
+ * "Manchester United" → "Manchester Utd", "Paris Saint-Germain" → "Paris SG"). At most max + 2 characters,
+ * except a single first word longer than that, which is kept whole.
+ * @param {string} name @param {number} [max]
+ */
+export function shortName(name, max = 14) {
+  name = String(name || '').trim();
+  if (name.length <= max) return name;
+  const bare = name.replace(CLUB_PREFIX, '').replace(CLUB_SUFFIX, '');
+  if (bare.length <= max) return bare;
+  let words = bare.split(/\s+/);
+  const core = words.filter((w, i) => i === 0 || !PARTICLES.has(w.toLocaleLowerCase('tr')));
+  if (core.length) words = core;
+  if (words.join(' ').length <= max) return words.join(' ');
+  // known long words first ("Deportivo La Coruña" → "Dep. La Coruña", "Gümüşalan İdmanyurdu" → "Gümüşalan İY")
+  const known = words.slice();
+  for (let i = 0; i < known.length; i++) {
+    if (!CLUB_ABBR[known[i]]) continue;
+    known[i] = CLUB_ABBR[known[i]];
+    if (known.join(' ').length <= max) return known.join(' ');
+  }
+  // keep whole words that fit, abbreviate the rest; years and numbers ("1910") are dropped rather than abbreviated
+  let out = '';
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i], tryW = out ? `${out} ${w}` : w;
+    if (tryW.length <= max) { out = tryW; continue; }
+    const ab = abbrWord(w), tryA = `${out} ${ab}`;
+    out = !out ? w : ab && tryA.length <= max + 2 ? tryA : out;
+    for (const r of words.slice(i + 1)) { const a2 = abbrWord(r); if (a2 && `${out} ${a2}`.length <= max + 2) out = `${out} ${a2}`; }
+    break;
+  }
+  return out;
+}
+
 export function abbrFor(name) {
   const clean = name.replace(/^(FC|AC|AS|SC|SV|SK|FK|NK|HNK|KV|KRC|RSC|CD|UD|SD|CF|US|SS|VfB|VfL|TSV|IFK|AIK|GD|RC|OGC|AJ|1\.)\s+/i, '').replace(/\s+(FC|SK|FK|CF|IF|FF|BK|IL|SC|AFC|EC)$/i, '');
   const words = clean.split(/[\s-]+/).filter(w => w.length > 1);

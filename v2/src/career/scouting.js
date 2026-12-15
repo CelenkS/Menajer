@@ -7,7 +7,7 @@
 // Fog rules (ui-v2-notes §5): kn < 0.25 → attributes hidden and never match attribute filters;
 // range width = round((1−kn)·8) attribute points, stable offset per player+attribute, always contains the true value;
 // potential known only with a report or kn ≥ 0.7.
-import { clamp, ageOf, noise, snoise, addDays, daysBetween, slotOf, ALL_ATTR, ATTR_TR, ATTR, KEY_ATTR, squadOf, avg, money, loanOf } from './util.js';
+import { eur, clamp, ageOf, noise, snoise, addDays, daysBetween, slotOf, ALL_ATTR, ATTR_TR, ATTR, KEY_ATTR, squadOf, avg, money, loanOf } from './util.js';
 import { quality as staffQuality, staffOf } from './staff.js';
 import { teamLevel, caOf, paOf, playerValue, marketWage, interestIn, INTEREST_TR } from './valuation.js';
 import { askingPrice } from './transfers.js';
@@ -221,7 +221,7 @@ export function report(W, scoutId, pid) {
     valueEst: money(playerValue(W, p) * (1 + snoise(scoutId, pid, 'v') * (1 - kn) * 0.3)), askEst: money(ask.price * (1 + snoise(scoutId, pid, 'a') * (1 - kn) * 0.2)),
     wageEst: marketWage(W, p), interest: INTEREST_TR(it.v),
   };
-  r.summary = `${p.name} (${age}, ${r.pos}) — ${grade}: ${r.recText}. Şu anki seviye ${r.stars.cur}★, potansiyel ${r.stars.pot}★ (güven: ${r.confidence}). Artıları: ${pros.join(', ') || '-'}. Eksileri: ${cons.join(', ') || '-'}. Tahmini bedel ~${Math.round(r.askEst / 1e5) / 10} milyon €.`;
+  r.summary = `${p.name} (${age}, ${r.pos}) — ${grade}: ${r.recText}. Şu anki seviye ${r.stars.cur}★, potansiyel ${r.stars.pot}★ (güven: ${r.confidence}). Artıları: ${pros.join(', ') || '-'}. Eksileri: ${cons.join(', ') || '-'}. Tahmini bedel ~${eur(r.askEst)}.`;
   const asg = sc.assign.find((a) => a.kind === 'player' && a.target === pid && a.scoutId === scoutId);
   if (asg && asg.knFrom != null) r.knFrom = asg.knFrom;
   sc.reports[pid] = r;

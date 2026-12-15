@@ -16,7 +16,7 @@ import { loadData } from './data.js';
 import { buildCountries, nationIndex } from './countries.js';
 import { makeName } from './names.js';
 import { caFromReal, marketValue } from './valuation.js';
-import { DB_POS, genPlayer, ageAt, assignSquadRoles, assignNumbers, staffClub, genPerson, colorsFor, kitFor, crestFor, abbrFor, initFinances, clubRep, START_DATE, repFor } from './gen-common.js';
+import { DB_POS, genPlayer, ageAt, assignSquadRoles, assignNumbers, staffClub, genPerson, colorsFor, kitFor, crestFor, abbrFor, initFinances, shortName, clubRep, START_DATE, repFor } from './gen-common.js';
 import { setupWorldSeason } from '../season/setup.js';
 import { townNamer, realPlaceNames, normPlace } from './towns.js';
 import { runSliced, drain } from '../core/sched.js';
@@ -177,7 +177,7 @@ function guessCity(name, cities, stad) {
 function makeClub(ctx, s) {
   const { W, rng } = ctx;
   const id = nextId(W);
-  const short = s.name.length <= 14 ? s.name : s.name.replace(/^(FC|AC|AS|SC|SV|SK|FK|NK|HNK|KV|CD|UD|RC)\s+/, '').slice(0, 14);
+  const short = shortName(s.name);
   const club = createClub({ id, name: s.name, short, abbr: abbrFor(s.name), full: s.full || s.name, colors: s.colors, country: s.country, city: s.city, founded: s.founded || rng.int(1890, 1985) });
   club.kit = kitFor(rng, s.colors);
   club.stadium = { name: s.stadium, seats: s.seats, kind: s.seats > 40000 ? 'modern' : s.seats > 15000 ? (rng.chance(0.5) ? 'modern' : 'classic') : rng.chance(0.25) ? 'athletics' : 'small', age: rng.int(3, 70), owned: rng.chance(0.6), pitch: rng.int(12, 19) };

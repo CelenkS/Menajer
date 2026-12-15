@@ -5,7 +5,7 @@
 // Lines come from Script.data.fans plus the career extras in lines-tr.js; Script's history keeps lines from repeating.
 import { S } from './text.js';
 import { buildCtx, findFixture } from './press.js';
-import { squadOf, daysBetween, makeRng, hash } from './util.js';
+import { squadOf, daysBetween, makeRng, hash, eur } from './util.js';
 import { teamLevel, caOf } from './valuation.js';
 import { windowOf } from './transfers.js';
 import './lines-tr.js';
@@ -156,7 +156,7 @@ export function daily(W, ctx) {
     post(W, F, fanCtx(W, clubId, null, {}, 'pre'), ['quietWindow'], 2, rng);
   }
 }
-const fmtFee = (v) => (v >= 1e6 ? `${(Math.round(v / 1e5) / 10).toLocaleString('tr-TR')} milyon €` : `${Math.round(v / 1e3)} bin €`);
+const fmtFee = (v) => eur(v);
 
 /** A staff member joined the user's club. */
 export function staffHired(W, s, roleName) {

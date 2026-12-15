@@ -85,3 +85,26 @@ for (const [mode, seed] of [['real', 7], ['virtual', 21]]) {
     for (const c of top) assert.ok((c.finance.loan?.principal || 0) <= (c.finance.model?.revenue ?? c.finance.revenueEst), `${c.name} loan vs model ${c.finance.model?.revenue}`);
   });
 }
+
+test('club short names are word-safe (never cut mid-word)', { timeout: 120000 }, async () => {
+  const { shortName, CLUB_ABBR } = await import('../src/world/gen-common.js');
+  assert.equal(shortName('Gümüşalan İdmanyurdu'), 'Gümüşalan İY');
+  assert.equal(shortName('Manchester United'), 'Manchester Utd');
+  assert.equal(shortName('Paris Saint-Germain'), 'Paris SG');
+  assert.equal(shortName('Galatasaray'), 'Galatasaray');
+  assert.equal(shortName('Deportivo de La Coruña'), 'Dep. Coruña');
+  assert.equal(shortName('Fontebello 1910'), 'Fontebello');
+  assert.equal(shortName('FC Internazionale Milano'), 'Internazionale');
+  assert.equal(shortName('Borussia Mönchengladbach'), 'Borussia M.');
+  const abbrs = new Set(Object.values(CLUB_ABBR));
+  for (const [mode, seed] of [['real', 7], ['virtual', 21]]) {
+    const W = await generateWorld({ mode, seed, data });
+    let long = 0;
+    for (const c of Object.values(W.clubs)) {
+      const words = c.name.split(/\s+/), sw = c.short.split(/\s+/);
+      if (c.short.length > 16) { long++; assert.equal(sw.length, 1, `${c.name} → ${c.short}`); }
+      for (const w of sw) assert.ok(words.includes(w) || abbrs.has(w) || /^\p{Lu}+\.?$/u.test(w) || /^\p{L}\.$/u.test(w), `${mode}: "${c.name}" → "${c.short}" ("${w}" is cut)`);
+    }
+    assert.ok(long < 5, `${long} single words over 16 chars`);
+  }
+});

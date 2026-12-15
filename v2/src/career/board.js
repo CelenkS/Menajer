@@ -1,5 +1,6 @@
 // Menajer 26 — board: expectations, confidence, budgets, meetings, objectives, ultimatums and sacking (T4).
 // Same rules for the user and for AI managers; patience comes from the country culture table.
+import { eur } from './util.js';
 import { clamp, money, seasonOf, avg } from './util.js';
 import { patienceOf, clubWealth } from './config.js';
 import { teamLevel } from './valuation.js';
@@ -211,7 +212,7 @@ export function setBudgets(W, ctx, clubId, opts = {}) {
   }
   return { transferBudget: f.transferBudget, wageBudget: f.wageBudget };
 }
-const fmt = (v) => (v >= 1e6 ? (v / 1e6).toFixed(1).replace('.', ',') + ' milyon €' : Math.round(v / 1000) + ' bin €');
+const fmt = (v) => eur(v);
 
 /** Budget shift (user): move transfer money into weekly wages or back. 1 € weekly wage ≡ 78 € of transfer budget (1.5 seasons). */
 export const SHIFT_RATE = 78;

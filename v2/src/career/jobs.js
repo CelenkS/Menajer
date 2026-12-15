@@ -2,6 +2,7 @@
 // Balance rule (owner): rise gradually. A club only considers managers whose reputation reaches its need
 // (need = 0.9·club rep − 8, −4 below the top flight) and whose licence allows the club's level. Reputation itself
 // moves toward the level of the club you manage plus over-performance, so a second-tier manager cannot jump to elite.
+import { eurWk } from './util.js';
 import { clamp, gauss, pick, addDays, daysBetween, seasonOf, seasonEnd, money, ageAt, newEntityId } from './util.js';
 import { LICENCES, repText, clubWealth } from './config.js';
 import { teamLevel } from './valuation.js';
@@ -247,7 +248,7 @@ export function offerToUser(W, ctx, clubId, via) {
   const o = { id: W.career.jobOffers.length + 1, clubId, via, date: W.date, until: addDays(W.date, 6), status: 'open', wage: managerWage(W, club, me.rep), years: 2, expectation: club.board.expectation, interview: via === 'approach' ? 'pending' : 'done' };
   W.career.jobOffers.push(o);
   (W.career.offerLog = W.career.offerLog || []).push({ date: W.date, clubId, clubRep: club.rep, tier: tierOf(W, club), userRep: me.rep, via });
-  mail(W, ctx, { from: `${club.name} başkanlığı`, subject: via === 'approach' ? `${club.name} sizinle görüşmek istiyor` : `${club.name} başvurunuzu kabul etti`, body: `${club.name} teknik direktörlük görevi için size ${o.years} yıllık, haftalık ${o.wage} € teklif ediyor. Yönetimin beklentisi: ${o.expectation.text}. ${W.me.clubId != null ? 'Mevcut kulübünüz tazminatı karşılanırsa sizi bırakmak zorunda.' : ''}`, kind: 'jobOffer', refs: { clubId, jobOfferId: o.id }, actions: [{ id: 'accept', label: 'Kabul et' }, { id: 'reject', label: 'Reddet' }] });
+  mail(W, ctx, { from: `${club.name} başkanlığı`, subject: via === 'approach' ? `${club.name} sizinle görüşmek istiyor` : `${club.name} başvurunuzu kabul etti`, body: `${club.name} teknik direktörlük görevi için size ${o.years} yıllık, haftalık ${eurWk(o.wage)} teklif ediyor. Yönetimin beklentisi: ${o.expectation.text}. ${W.me.clubId != null ? 'Mevcut kulübünüz tazminatı karşılanırsa sizi bırakmak zorunda.' : ''}`, kind: 'jobOffer', refs: { clubId, jobOfferId: o.id }, actions: [{ id: 'accept', label: 'Kabul et' }, { id: 'reject', label: 'Reddet' }] });
   return o;
 }
 /** User responds to a job offer. */

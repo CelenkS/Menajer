@@ -8,7 +8,7 @@ import { CLIP, createAnimTrack, gkSaveKind, diveAnim } from '../../src/render/an
 import { highlightTail, buildUpStart } from '../../src/render/highlights.js';
 import { planGoalReplay } from '../../src/render/replay.js';
 import { normalizeEvent, wrapEngine } from '../../src/render/adapter.js';
-import { clockText, pensRows, hudFrame, abbrOf, clubUi, pendingReceiver, keyEvents, momentumSeries } from '../../src/render/hud.js';
+import { clockText, pensRows, hudFrame, abbrOf, clubUi, pendingReceiver, keyEvents, momentumSeries, statPairs } from '../../src/render/hud.js';
 import { seatColors, lstar, mix, hex, stadiumPalette, NEUTRALS } from '../../src/render/palette.js';
 import { boardPanels, labelFont, PITCH } from '../../src/render/pitch.js';
 import { neutralWear } from '../../src/render/crowd.js';
@@ -448,4 +448,17 @@ test('the fixture squads have colliding surnames and the live screen tells them 
   const N = displayNames(all);
   // Assert: within a team no two players share a display name
   for (const side of [0, 1]) { const shown = all.filter((p) => p.side === side).map((p) => N.get(p.id)); assert.equal(new Set(shown).size, shown.length, shown.join(', ')); }
+});
+
+test('possession and pass accuracy read "–" until the first pass, not %100 / %0', () => {
+  // Arrange: kick-off, the home side touched the ball first
+  const teams = [{ stats: { poss: 100, passes: 0, passOk: 0 } }, { stats: { poss: 0, passes: 0, passOk: 0 } }];
+  // Act
+  const r = statPairs(teams); const poss = r.find((x) => x.k === 'poss'), pp = r.find((x) => x.k === 'passPct');
+  // Assert
+  assert.equal(poss.fa, '–'); assert.equal(poss.fb, '–'); assert.equal(pp.fa, '–'); assert.equal(pp.fb, '–');
+  assert.equal(poss.a, 0); assert.equal(poss.b, 0);
+  // and real numbers once the ball has been passed
+  const later = statPairs([{ stats: { poss: 58, passes: 10, passOk: 8 } }, { stats: { poss: 42, passes: 6, passOk: 3 } }]);
+  assert.equal(later[0].fa, '%58'); assert.equal(later.find((x) => x.k === 'passPct').fb, '%50');
 });
