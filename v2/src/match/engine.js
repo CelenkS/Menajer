@@ -379,6 +379,8 @@ export class Match {
   setOwner(pl, how) {
     const b = this.ball; const prevSide = this.poss;
     b.owner = pl; b.flight = null; b.vx = b.vy = b.vz = 0; b.z = 0; b.held = false; b.loose = false;
+    // a player collecting the ball just over a line (stretching for an interception) steps back onto the pitch with it
+    if (how !== 'restart') { pl.x = clamp(pl.x, 0.3, L - 0.3); pl.y = clamp(pl.y, 0.3, W - 0.3); b.x = clamp(b.x, 0.3, L - 0.3); b.y = clamp(b.y, 0.3, W - 0.3); }
     if (b.last && b.last !== pl) b.prev = b.last;
     b.last = pl; b.lastSide = pl.side;
     if (prevSide !== pl.side || how === 'restart') this.possChange(pl.side, how);

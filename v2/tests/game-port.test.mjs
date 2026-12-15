@@ -56,3 +56,28 @@ test('port: wizard, staff market, hire/release, scouting, fan feed', { timeout: 
   assert.ok(Array.isArray(feed) && feed.length <= 5);
   if (feed.length) assert.ok(feed[0].text && feed[0].date);
 });
+
+test('port: match-viz block stored on the user fixture, survives save/load, pruned after a year; deadline entries', { timeout: 300000 }, async () => {
+  const { normViz } = await import('../src/game/results.js');
+  const { slimOldResults } = await import('../src/season/fixtures.js');
+  const { encodeWorld, decodeWorld } = await import('../src/core/store.js');
+  assert.equal(typeof sel.deadline, 'function'); assert.equal(typeof act.deadlineHour, 'function');
+  assert.equal(act.deadlineHour().ok, false); // not deadline day
+  const W = sel.world();
+  const f = Object.values(W.fixtures).filter(x => !x.result && (x.home === W.me.clubId || x.away === W.me.clubId)).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
+  assert.ok(f, 'user fixture');
+  const viz = { v: 1, shots: [[0, 12, 92.5, 30, 0.31, 'g', 7], [1, 50, 80, 40.5, 0.05, 'o', 9]], heat: [Array(96).fill(1), Array(96).fill(2)],
+    avg: [[[7, 60, 34]], [[9, 50, 30]]], links: [[[7, 8, 12]], [[9, 10, 4]]] };
+  // T2-report shapes are converted
+  const conv = normViz({ shots: [{ side: 'h', min: '45+1', x: 90.2, y: 33.1, xg: 0.456, outcome: 'goal', by: 7 }], passNet: { '7>8': 3 } });
+  assert.deepEqual(conv.shots[0], [0, 45, 90, 33, 0.46, 'g', 7]); assert.deepEqual(conv.links, [[[7, 8, 3]], []]);
+  W.date = f.date;
+  const view = act.finishMatch(f.id, { result: { hg: 1, ag: 0, ev: [{ t: 'g', m: 12, side: 'h', p: 7 }], stats: null, ratings: {}, lineups: { h: [], a: [] }, motm: null }, players: {}, viz });
+  assert.deepEqual(view.events.viz, viz);
+  const W2 = decodeWorld(encodeWorld(W));
+  assert.deepEqual(W2.fixtures[f.id].result.viz, viz, 'viz survives the save codec');
+  slimOldResults(W, '1900-01-01', new Set([W.me.clubId]), '1900-01-01');
+  assert.ok(W.fixtures[f.id].result.viz, 'kept within a year');
+  slimOldResults(W, '1900-01-01', new Set([W.me.clubId]), '2999-01-01');
+  assert.equal(W.fixtures[f.id].result.viz, undefined, 'pruned after a year');
+});

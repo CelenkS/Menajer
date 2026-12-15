@@ -18,6 +18,8 @@ const { chromium } = require('playwright');
     return { scoreH: s.getBoundingClientRect().height, fs: lh, names }; });
   chk(end.scoreH < end.fs * 1.6, 'full-time score stays on one line', end);
   chk(end.names.every((n) => !n.cut && n.lines <= 1 && n.t.trim().length >= 3), 'club names on one line, never cut mid-word', end.names);
+  const ft = await p.evaluate(() => { const v = window.__ft && window.__ft.result && window.__ft.result.viz; return v ? { v: v.v, heat: v.heat.map((g) => g.length + ':' + g.reduce((a, b) => a + b, 0)), avg: v.avg.map((a) => a.length), shots: v.shots.length, links: v.links.map((l) => l.length) } : null; });
+  chk(ft && ft.v === 1 && ft.avg[0] >= 10 && ft.avg[1] >= 10 && ft.links[0] > 0, 'full-time result carries the viz block for the post-match maps', ft);
   await p.screenshot({ path: process.env.SHOT || '/dev/null' }).catch(() => {});
   chk(errs.length === 0, 'no page errors', errs);
   await b.close(); process.exit(ok ? 0 : 1);

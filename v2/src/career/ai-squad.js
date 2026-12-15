@@ -121,10 +121,10 @@ export function findTarget(W, clubId, need, idx, ctx, opts = {}) {
     if (!free && (p.value || 0) * 0.8 > budget) { if (D) D['budget'] = (D['budget'] || 0) + 1; continue; }
     const listed = p.listed && p.listed.transfer;
     // depth/succession needs: no poaching of regular starters from clubs of similar or bigger size
-    if (seller && need.kind !== 'quality' && !listed && seller.rep >= club.rep - 5 && rankAtSlot(W, seller.id, p) <= 1) { if (D) D['starter'] = (D['starter'] || 0) + 1; continue; }
+    if (!opts.panic && seller && need.kind !== 'quality' && !listed && seller.rep >= club.rep - 5 && rankAtSlot(W, seller.id, p) <= 1) { if (D) D['starter'] = (D['starter'] || 0) + 1; continue; }
     const a = free ? { price: 0, notForSale: false } : askingPrice(W, p, clubId);
     if (a.notForSale) { if (D) D['nfs'] = (D['nfs'] || 0) + 1; continue; }
-    if (!free && a.price > a.value * (need.kind === 'quality' ? 2 : 1.5)) { if (D) D['price'] = (D['price'] || 0) + 1; continue; } // value for money
+    if (!free && a.price > a.value * (opts.panic ? 2.4 : need.kind === 'quality' ? 2 : 1.5)) { if (D) D['price'] = (D['price'] || 0) + 1; continue; } // value for money
     const fee = a.price;
     if (fee > budget) { if (D) D['budget'] = (D['budget'] || 0) + 1; continue; }
     const wage = wageDemand(W, p, club);
@@ -258,8 +258,12 @@ export function deadlineHour(W, ctx, late = false) {
   const before = W.transfers.log.length;
   for (const cid in W.clubs) {
     const club = W.clubs[cid];
-    if (club.country !== D.country || cid % DEADLINE_HOURS !== D.hour) continue;
-    const rec = clubStep(W, ctx, +cid, idx, { forceDeadline: true });
+    if (club.country !== D.country || isHuman(W, +cid)) continue;
+    // each club has its own hour, and some come back later in the day (late business is common on deadline day)
+    if (cid % DEADLINE_HOURS !== D.hour && ctx.rng() > 0.22) continue;
+    let rec = clubStep(W, ctx, +cid, idx, { forceDeadline: true });
+    D.moves = D.moves || {};
+    if (!rec && (D.moves[cid] || 0) < 2) { rec = deadlineMove(W, ctx, +cid, idx, D.hour); if (rec) D.moves[cid] = (D.moves[cid] || 0) + 1; }
     if (rec && !isHuman(W, +cid)) autoRoles(W, +cid);
   }
   const time = `${String(10 + Math.floor(D.hour * 14 / DEADLINE_HOURS)).padStart(2, '0')}:${D.hour === DEADLINE_HOURS - 1 ? '59' : '00'}`;
@@ -267,6 +271,56 @@ export function deadlineHour(W, ctx, late = false) {
   D.hour++;
   if (D.hour >= DEADLINE_HOURS) D.closed = true;
   return { hour: D.hour, time, feed: D.feed.slice(-20), closed: !!D.closed, late };
+}
+/**
+ * Deadline-day business for a club whose normal step did nothing (squads are usually full by then):
+ * 1) a young surplus player goes out on loan to a smaller club in the country that would play him;
+ * 2) an unwanted senior is sold cheaply (deadline discount) to a smaller club that needs depth;
+ * 3) late in the day, a club with money and a real need makes a panic buy (premium accepted, starters poached).
+ * @returns {object|null} deal record
+ */
+export function deadlineMove(W, ctx, clubId, idx, hour = 0) {
+  const club = W.clubs[clubId]; const pl = plan(W, clubId);
+  const pool = Object.values(W.clubs).filter((c) => c.country === club.country && c.id !== clubId && !isHuman(W, c.id) && (c.rep || 50) < (club.rep || 50) + 3);
+  const room = (c) => (c.squad || []).length < 30; // hard squad ceiling (registration rules are about the 25 named, not the club's players)
+  // same league first, then the tier below (that is where deadline loans and cheap sales usually go)
+  const tierOf = (c) => W.comps?.[c.compId]?.tier ?? 9; const myTier = tierOf(club);
+  const shuffled = pool.map((c) => [ctx.rng() - (c.compId === club.compId ? 0.35 : tierOf(c) === myTier + 1 ? 0.2 : 0), c]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).slice(0, 30);
+  // 1) loans out
+  const young = pl.loanOut.concat(pl.surplus.filter((p) => ageOf(W, p) <= 23)).filter((p) => !loanOf(p) && !p.preContract && !(p.inj && p.inj.until > W.date));
+  for (const p of young.slice(0, 2)) {
+    for (const b of shuffled) {
+      if (!room(b) || caOf(p) < teamLevel(W, b.id) - 8) continue;
+      const share = clamp(0.3 + ((club.rep || 50) - (b.rep || 50)) / 150, 0.2, 0.8); // on deadline day the parent club pays more of the wage
+      const r = aiDeal(W, ctx, { pid: p.id, to: b.id, kind: 'loan', loan: { until: seasonEnd(seasonOf(W.date)), wageShare: share, fee: 0, recall: ctx.rng() < 0.5 }, relax: true });
+      if (r.ok) return r.record || { pending: true };
+      break; // one try per player per hour
+    }
+  }
+  // 2) cheap sale of an unwanted senior
+  const old = pl.surplus.filter((p) => ageOf(W, p) > 23 && !loanOf(p) && !p.preContract && p.con).sort((a, b) => caOf(b) - caOf(a));
+  for (const p of old.slice(0, 2)) {
+    const val = p.value || playerValue(W, p);
+    for (const b of shuffled) {
+      if (!room(b) || caOf(p) < teamLevel(W, b.id) - 6) continue;
+      const ask = askingPrice(W, p, b.id).price || val; // listed surplus: the seller's own (already discounted) ask
+      const fee = money(Math.min(ask, val * 0.9) * (0.85 + ctx.rng() * 0.1));
+      if ((b.finance?.transferBudget || 0) < fee) continue;
+      const r = aiDeal(W, ctx, { pid: p.id, to: b.id, kind: 'transfer', fee, maxFee: money(ask), relax: true });
+      if (r.ok) return r.record || { pending: true };
+      break;
+    }
+  }
+  // 3) panic buy (afternoon/evening): a real need and money in the bank
+  const need = pl.needs.find((n) => n.pr >= 2) || (hour >= 6 ? pl.needs[0] : null);
+  if (need && hour >= 4 && (club.finance?.transferBudget || 0) > 0 && pl.size < 30) {
+    const t = findTarget(W, clubId, need, idx, ctx, { lvl: pl.lvl, rules: pl.rules, foreign: pl.foreign, panic: true });
+    if (t) {
+      const r = aiDeal(W, ctx, { pid: t.p.id, to: clubId, kind: 'transfer', fee: t.fee, maxFee: money(t.fee * 1.3) });
+      if (r.ok) { club.aiWin = club.aiWin || {}; club.aiWin.n = (club.aiWin.n || 0) + 1; const rec = r.record || { pending: true }; rec.panic = true; return rec; }
+    }
+  }
+  return null;
 }
 /** Outside windows: squads below minimum sign free agents (any time). Weekly. */
 /** Free agents grouped by slot, rebuilt every 3 days (users of the list re-check clubId). */

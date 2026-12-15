@@ -163,6 +163,30 @@ function shootout(rng) {
 }
 
 /**
+ * Compact match-viz block for the result screen (format agreed with T5/T2, requests/t2.md):
+ * {v:1, shots:[[side,min,x,y,xg,o,by]], heat:[[96],[96]], avg:[[[id,x,y]],[...]], links:[[[a,b,n]],[...]]}.
+ * Also accepts T2's report shapes (shot objects with outcome; passNet as {'a>b': n} or per side) and converts them.
+ * Returns null when there is nothing usable or the block is implausibly big (> 12 KB as JSON).
+ * @param {any} v @returns {Object|null}
+ */
+export function normViz(v) {
+  if (!v || typeof v !== 'object') return null;
+  const r1 = x => Math.round(+x * 2) / 2, OUT = { goal: 'g', saved: 's', save: 's', blocked: 'b', block: 'b' };
+  const out = { v: 1 };
+  if (Array.isArray(v.shots)) out.shots = v.shots.map(s => Array.isArray(s) ? s
+    : [s.side === 'a' || s.side === 1 ? 1 : 0, mins(s.min ?? s.m).m, r1(s.x ?? 0), r1(s.y ?? 0), Math.round((+s.xg || 0) * 100) / 100,
+      OUT[s.outcome ?? s.o] || (s.goal ? 'g' : 'o'), s.by ?? s.pid ?? null]);
+  if (Array.isArray(v.heat)) out.heat = v.heat;
+  if (Array.isArray(v.avg)) out.avg = v.avg;
+  const linksOf = n => Array.isArray(n) ? n : Object.entries(n || {}).map(([k, c]) => { const [a, b] = k.split('>'); return [+a, +b, c]; });
+  const L = v.links ?? v.passNet;
+  if (Array.isArray(L) && (L.length === 0 || Array.isArray(L[0]) && (L[0].length === 0 || Array.isArray(L[0][0])))) out.links = L;
+  else if (L && typeof L === 'object' && !Array.isArray(L)) out.links = ('h' in L || 'a' in L || 0 in L) ? [linksOf(L.h ?? L[0]), linksOf(L.a ?? L[1])] : [linksOf(L), []];
+  if (Object.keys(out).length === 1) return null;
+  return JSON.stringify(out).length > 12000 ? null : out;
+}
+
+/**
  * Event minute → {m, ad?}: `m` is always a number (base minute, 45 for '45+2'), `ad` the added minutes.
  * Accepts numbers, '45+2', '90+4', '67'. @returns {{m:number, ad?:number}}
  */
@@ -194,6 +218,8 @@ export function fromEngine(r, f) {
   const lineups = { h: [], a: [] };
   for (const a of r.apps || []) lineups[S(a.side)].push(a.pid);
   const result = { hg: r.hg ?? r.score?.[0] ?? 0, ag: r.ag ?? r.score?.[1] ?? 0, et: !!r.et, pens, ev, stats: st, ratings, lineups, motm: r.motm != null ? +r.motm : null, src: 'engine' };
+  const viz = normViz(r.viz);
+  if (viz) result.viz = viz;
   return { result, players };
 }
 

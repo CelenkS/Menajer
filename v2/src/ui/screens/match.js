@@ -344,6 +344,8 @@ export function mountMatch(root, o) {
     let result = null, report = null; try { result = match.result(); report = match.report(); } catch (e) { /* engine without report */ }
     // the event log travels with the result (T2: store the log for replays; never re-simulate on another device)
     if (result && !result.log) try { result.log = compactLog(D.events); } catch (e) { /* keep the result */ }
+    // shot map, heat map and pass network for the result screen (T5's compact viz block)
+    if (result && !result.viz && match.viz) try { result.viz = match.viz(); } catch (e) { /* maps are optional */ }
     const reel = buildReel(D.goals);
     const card = h('div', { class: 'mx-end', role: 'dialog', 'aria-label': 'Maç sonu' },
       h('div', { class: 'mx-end__k' }, 'MAÇ SONU'),
@@ -401,7 +403,7 @@ async function routeRender(params, ctx, wrap) {
       onHalfTime: openTeamTalk ? (c) => new Promise((res) => { const sc = c && c.match ? c.match.state.score : null; const us = setup.userSide || 0;
         let r = null; try { r = openTeamTalk('ht', params.id, { score: sc ? [sc[us], sc[1 - us]] : undefined, onDone: () => res() }); } catch (e) { console.error(e); } if (!r) res(false); }) : undefined,   // false: no scene, the screen's own resume button
       openSheet: openScreenSheet || undefined,
-      onFullTime: (result) => { try { if (act && act.finishMatch) act.finishMatch(+params.id, result); } catch (e) { console.error(e); } },
+      onFullTime: (result, report) => { try { if (act && act.finishMatch) act.finishMatch(+params.id, result, report); } catch (e) { console.error(e); } },
       onLeave: () => { leaveLive(); ctx.nav(`#/mac/${params.id}/sonuc`); },
     }));
     if (live && live.wrap === wrap) live.ctl = ctl;

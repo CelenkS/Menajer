@@ -17,6 +17,7 @@
  * @module render/adapter
  */
 import { computeRatings } from '../match/ratings.js';
+import { createVizSampler } from './viz.js';
 
 const DT = 0.1;
 const SKILL_MAP = { dragback: 'feint', croqueta: 'elastico' };
@@ -125,6 +126,7 @@ export function normalizeEvent(e, c) {
 export function wrapEngine(api, o = {}) {
   const m = api.match; const listeners = [];
   const ctx = { t: 0, ball: m.ball, flight: null, lastShot: null, held: new Set(), gkHow: new Map(), chainStart: [0, 0], minute: 1, gkOf: (s) => S.players.find((p) => p.side === s && p.gk && p.on), posOf: (id) => byId.get(id) };
+  const vizS = createVizSampler();   // heat + average positions for the post-match maps
   const byId = new Map(); let poss = -1; let evIdx = 0; let ratT = -99; let ratings = {};
   const teamInfo = (T, i) => { const src = (i ? o.away : o.home) || {}; const inf = T.info || {}; return { name: src.name || inf.name, short: src.short || inf.short, abbr: src.abbr || inf.abbr, colors: src.colors || inf.colors, kit: src.kit, crest: src.crest, id: src.id ?? inf.id }; };
   const S = {
@@ -228,6 +230,7 @@ export function wrapEngine(api, o = {}) {
         if (m.phase === 'end') break;
         if ((m.phase === 'ht' || m.phase === 'ftb' || m.phase === 'etb')) { refresh(); break; }
         ctx.prevFlight = m.ball.flight || null; api.step(DT); S.t = +(m.tickN * DT).toFixed(1);
+        if (m.tickN % 50 === 0 && !m.pens && typeof m.ax === 'function') vizS.sample(m.ps.filter((p) => !p.off && !p.red).map((p) => (p.isGK || p === p.T?.gk ? Object.assign({}, p, { isGK: true }) : p)), (p) => m.ax(p), (p) => m.ay(p));   // every 5 s of match time
         ctx.t = S.t; ctx.flight = m.ball.flight; ctx.ball = m.ball;
         refresh(); ctx.minute = S.minute;
         if (m.poss !== poss) { poss = m.poss; ctx.chainStart[poss] = S.t; }
@@ -246,6 +249,8 @@ export function wrapEngine(api, o = {}) {
     },
     resume() { if (m.phase === 'ht' || m.phase === 'ftb' || m.phase === 'etb') { api.resume(); refresh(); } },
     result: () => api.result(), report: () => api.report(),
+    /** compact positional block for the post-match maps (T5 format); null if the engine has no report */
+    viz() { let rep = null; try { rep = api.report ? api.report() : null; } catch (e) { /* engine without report */ } return rep ? vizS.build(rep) : null; },
     setTactics: (side, t) => api.setTactics(side, t), sub: (side, out, inn) => api.sub(side, out, inn), shout: (side, k) => api.shout(side, k),
     ratings: () => ratings, raw: api,
   };

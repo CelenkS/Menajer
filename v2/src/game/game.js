@@ -27,7 +27,7 @@ import { seasonDay, afterResults, knockedOut } from '../season/run.js';
 import { koContext } from '../season/ko.js';
 import { slimOldResults } from '../season/fixtures.js';
 import { intlMorning, intlPlay } from '../season/nations.js';
-import { quickSim, applyResult, fromEngine, setTeamModifiers } from './results.js';
+import { quickSim, applyResult, fromEngine, normViz, setTeamModifiers } from './results.js';
 import { autoTactics, repairTactics, aiMatchTactics } from './tactics.js';
 import { teamStrength, pickXIFrom, unavailable } from './selectors.js';
 import { loadData } from '../world/data.js';
@@ -176,7 +176,7 @@ export class Game {
     for (const h of this.hooks.daily) { h.fn(W, ctx); yield tick(); }
     if (weekday(W.date) === 1) {
       for (const h of this.hooks.weekly) { h.fn(W, ctx); yield tick(); }
-      slimOldResults(W, addDays(W.date, -28), new Set(W.me.clubId != null ? [W.me.clubId] : []));
+      slimOldResults(W, addDays(W.date, -28), new Set(W.me.clubId != null ? [W.me.clubId] : []), addDays(W.date, -365));
     }
     if (W.date.endsWith('-01')) for (const h of this.hooks.monthly) { h.fn(W, ctx); yield tick(); }
     syncSeq(W);
@@ -315,6 +315,9 @@ export class Game {
   finishMatch(fid, res) {
     const f = this.W.fixtures[fid]; if (!f || f.result) return f;
     const sim = res && res.apps ? fromEngine(res, f) : res && res.result ? res : quickSim(this.W, f);
+    // position data for the result screen (shot/heat/pass maps) is kept on the user's fixtures only
+    const viz = normViz(res && (res.viz ?? res.result?.viz));
+    if (viz) sim.result.viz = viz; else if (sim.result) delete sim.result.viz;
     this.commitUserMatch(f, sim);
     return f;
   }

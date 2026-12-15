@@ -14,6 +14,7 @@ import { boardPanels, labelFont, PITCH } from '../../src/render/pitch.js';
 import { neutralWear } from '../../src/render/crowd.js';
 import { compactLog } from '../../src/render/replay.js';
 import { displayNames } from '../../src/render/names.js';
+import { createVizSampler } from '../../src/render/viz.js';
 import { lineFor, momentum } from '../../src/render/commentary.js';
 import { venueModel, displeasure } from '../../src/audio/sfx.js';
 import { barNotes } from '../../src/audio/music.js';
@@ -468,4 +469,34 @@ test('the stoppage chip is not repeated once the clock itself reads 90+7', () =>
   assert.equal(addedText("90+7'", 6), '');
   assert.equal(addedText('89:12', 6), '+6');
   assert.equal(addedText('45:00', 0), '');
+});
+
+test('a full live match yields the compact viz block for the post-match maps', () => {
+  // Arrange
+  const w = wrapEngine(createMatch({ home: HOME, away: AWAY, seed: 4, pauseAtBreaks: true }), { home: HOME, away: AWAY });
+  // Act
+  for (let i = 0; i < 80000 && w.state.phase !== 'ft'; i++) { w.step(0.1); if (w.state.brk) w.resume(); }
+  const v = typeof w.viz === 'function' ? w.viz() : null;
+  // Assert
+  assert.ok(v, 'wrapped match exposes viz()');
+  assert.equal(v.v, 1);
+  assert.equal(v.heat.length, 2); for (const g of v.heat) { assert.equal(g.length, 96); assert.ok(g.reduce((a, b) => a + b, 0) > 500); }
+  assert.ok(v.avg[0].length >= 10 && v.avg[1].length >= 10);
+  for (const s of v.shots) { assert.equal(s.length, 7); assert.ok('gsob'.includes(s[5])); assert.ok(s[2] >= 52.5 && s[2] <= 105, 'shots normalised to attack x=105'); }
+  assert.ok(v.links[0].length > 5 && v.links[0].every((l) => l.length === 3 && l[2] > 0));
+  for (const side of v.avg) for (const [, x, y] of side) { assert.ok(x >= 0 && x <= 105 && y >= 0 && y <= 68); assert.equal(x * 2, Math.round(x * 2)); }
+});
+
+test('viz block keeps only players with enough time on the pitch in the average positions', () => {
+  // Arrange
+  const smp = createVizSampler();
+  const a = { id: 1, side: 0 }, b = { id: 2, side: 0 };
+  // Act: player 2 is sampled once in 10
+  for (let i = 0; i < 10; i++) smp.sample(i ? [a] : [a, b], () => 80, () => 10);
+  const v = smp.build({ shots: [{ side: 1, min: 12, x: 20, y: 30, xg: 0.1234, outcome: 'saved', by: 9 }], passNet: [{ '1>2': 3 }, {}] });
+  // Assert
+  assert.deepEqual(v.avg[0], [[1, 80, 10]]);
+  assert.deepEqual(v.shots[0], [1, 12, 85, 38, 0.123, 's', 9]);
+  assert.deepEqual(v.links, [[[1, 2, 3]], []]);
+  assert.equal(v.heat[0][1 * 12 + 9], 11, "both players counted in the heat grid");
 });

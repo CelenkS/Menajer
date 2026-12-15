@@ -164,14 +164,16 @@ export function applyContract(W, p, clubId, terms, kind = 'transfer') {
 }
 
 /** AI-side terms: will the player accept the buying club's standard offer? Returns terms or null. */
-export function aiTerms(W, p, club, kind, fee = 0) {
+export function aiTerms(W, p, club, kind, fee = 0, opts = {}) {
   const d = demand(W, p, club, kind, fee);
   const it = kind === 'renew' ? null : interestIn(W, p, club);
-  if (it && it.refuses) return null;
+  // deadline day: a listed player who is not wanted where he is takes a step down rather than a season in the stands
+  const relax = !!(opts.relax && p.listed);
+  if (it && it.refuses && !relax) return null;
   const age = ageOf(W, p);
   const offer = { ...d, years: Math.min(d.years, clubMaxYears(age)), release: d.release };
   const e = evaluate(W, p, club, d, offer, kind, it);
-  if (e.score < -0.1 && !(kind === 'free' && p.freeSince && daysBetween(p.freeSince, W.date) > 45)) return null;
+  if (e.score < (relax ? -0.45 : -0.1) && !(kind === 'free' && p.freeSince && daysBetween(p.freeSince, W.date) > 45)) return null;
   return offer;
 }
 

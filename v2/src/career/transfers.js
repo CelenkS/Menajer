@@ -423,7 +423,7 @@ export function aiDeal(W, ctx, o) {
     off.status = 'agreed';
   }
   const p = W.players[off.pid]; const buyer = W.clubs[off.to];
-  const terms = aiTerms(W, p, buyer, off.kind === 'loan' ? 'loan' : off.kind === 'free' ? 'free' : 'transfer', off.fee);
+  const terms = aiTerms(W, p, buyer, off.kind === 'loan' ? 'loan' : off.kind === 'free' ? 'free' : 'transfer', off.fee, { relax: !!o.relax });
   if (!terms) { off.status = 'collapsed'; off.reason = 'Kişisel şartlarda anlaşılamadı'; return { ok: false, msg: off.reason }; }
   off.terms = terms;
   const m = medical(W, p, ctx.rng);

@@ -29,6 +29,8 @@ import * as morale from '../career/morale.js';
 import * as jobs from '../career/jobs.js';
 import * as staffFx from '../career/staff.js';
 import * as fans from '../career/fans.js';
+import * as aiSquad from '../career/ai-squad.js';
+import { ctxFor } from '../career/index.js';
 import { contComp } from '../season/continental.js';
 import { intlView } from '../season/nations.js';
 
@@ -104,6 +106,7 @@ function fx(f) {
       stats: { poss: pair('poss'), shots: pair('shots'), onT: pair('sot'), xg: pair('xg'), corners: pair('corners'), fouls: pair('fouls'), passes: pair('passes'), passPct: pair('passPct'), bigCh: pair('big') }
     };
     if (r.pens) v.pens = [r.pens.h, r.pens.a];
+    v.events.viz = r.viz || null;
   }
   const comp = W.comps[f.compId];
   v.compName = comp ? comp.name : '';
@@ -369,6 +372,8 @@ export const sel = {
     const ms = Object.values(W.intl.matches).filter(m => m.home === code || m.away === code).sort((a, b) => (a.date < b.date ? -1 : 1));
     return { ...t, name: W.countries[code]?.name, flag: W.countries[code]?.flag, players: t.squad.map(id => P(id)).filter(Boolean).map(p => ({ id: p.id, name: p.name, pos: p.pos[0], ca: p.ca, clubId: p.clubId, caps: p.ext?.intl?.caps || 0, goals: p.ext?.intl?.goals || 0 })), matches: ms };
   },
+  /** Transfer deadline day state (T4: W.career.deadline) or null. */
+  deadline: () => (W && W.career && W.career.deadline) || null,
   dateLabel: (d = W.date, o) => formatDate(d, o)
 };
 /** Event minute for the UI: min is a number (base minute), added the stoppage minutes (0 if none), label '45+2'. */
@@ -525,6 +530,12 @@ export const act = {
   pressDone(effects = {}) { const c = C(myId()); if (c.board) c.board.confidence = clamp((c.board.confidence ?? 60) + (effects.board || 0), 0, 100); if (c.fans) c.fans.mood = clamp((c.fans.mood ?? 60) + (effects.fans || 0), 0, 100); for (const id of c.squad) { const p = P(id); p.morale = clamp((p.morale ?? 60) + (effects.team || 0), 0, 100); } touch(); },
   talkDone(res = {}) { const c = C(myId()); const d = Math.round((res.avg || 0) * 4); for (const id of c.squad) { const p = P(id); p.morale = clamp((p.morale ?? 60) + d, 0, 100); } G.dirty = true; emit('talk', { d }); }, // no 'world': the live match screen stays mounted at half-time
   /** Holiday / test helper: advance n days, auto-playing the human's matches. */
+  /** Deadline day: advance one hour (T4 aiSquad.deadlineHour). Only on the window's last day. */
+  deadlineHour() {
+    const d = W.career && W.career.deadline;
+    if (!d || d.closed || d.date !== W.date) return { ok: false, msg: 'Bugün transfer döneminin son günü değil.' };
+    const r = aiSquad.deadlineHour(W, ctxFor(G)); touch(); return r ?? { ok: true };
+  },
   async simulateDays(n) { const end = addDays(W.date, n); W.ui.onboarding.done = true; while (W.date < end) { const r = await G.continueAsync({ ignoreOnboarding: true, autoMatch: true, maxDays: Math.max(1, Math.round((Date.parse(end) - Date.parse(W.date)) / 864e5)) }); if (r.stop === 'gameOver') break; if (r.mail) r.mail.read = true; } touch(); autosaveIfDue(); }
 };
 

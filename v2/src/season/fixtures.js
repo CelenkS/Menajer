@@ -120,10 +120,12 @@ export function fxChanged(W) { W.ext = W.ext || {}; W.ext.fxv = (W.ext.fxv || 0)
  * @param {Object} W @param {string} cutoff ISO date @param {Set<number>} keepClubs
  * @returns {number} fixtures slimmed
  */
-export function slimOldResults(W, cutoff, keepClubs) {
+export function slimOldResults(W, cutoff, keepClubs, vizCutoff = null) {
   let n = 0;
   for (const id in W.fixtures) {
     const f = W.fixtures[id], r = f.result;
+    // match-viz blocks (≈1.5 KB) live on the user's fixtures for a year, then go like the other details
+    if (r && r.viz && (vizCutoff == null ? f.date < cutoff && !keepClubs.has(f.home) && !keepClubs.has(f.away) : f.date < vizCutoff)) delete r.viz;
     if (!r || r.slim || f.date >= cutoff || keepClubs.has(f.home) || keepClubs.has(f.away) || (f.neutral && /Final/.test(f.rname || ''))) continue;
     delete r.ratings; delete r.lineups;
     if (r.ev) r.ev = r.ev.filter(e => e.t !== 'sub');

@@ -23,6 +23,10 @@ Tests: `node --test tests/core.test.mjs tests/world-gen.test.mjs tests/season-ru
 - game: `game.js` (Game, newCareer, loadCareer, takeJob), `results.js` (fast model, engine conversion, applyResult), `tactics.js` (T2-format tactics for the human club, AI match tactics), `selectors.js`, `actions.js`, `ui-port.js`.
 
 
+## Round 5 (port items)
+- ui-port: sel.deadline, act.deadlineHour (career ctxFor).
+- Match viz: normViz() in results.js; finishMatch and fromEngine keep `result.viz` on user fixtures; fx().events.viz; slimOldResults drops viz after 365 days. Tests in game-port.test.mjs (store, codec roundtrip, prune, T2-shape conversion).
+
 ## Round 3e (word-safe club short names)
 - gen-common `shortName()` replaces the hard 14-character cut, with the rules listed in requests/t5.md. loadCareer rebuilds old cut shorts.
 - Test in world-gen.test.mjs: unit cases, plus every club in real seed 7 and virtual seed 21 has only whole words, known abbreviations, initials or upper-case acronyms in `short`.
