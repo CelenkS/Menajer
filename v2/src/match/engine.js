@@ -858,7 +858,7 @@ export class Match {
     const [, pd] = this.nearestOpp(p);
     if (ctx.kind !== 'fk' && ctx.kind !== 'pen') xg *= pressureMul(pd, header);
     if (ctx.volley) xg *= 0.75;
-    if (!header && d > 18) xg *= ctx.kind === 'fk' ? 1.5 : 1.55; // long-range finishing (calibrated: 10–15% of goals from outside the box)
+    if (!header && d > 18) xg *= ctx.kind === 'fk' ? 1.5 : 1.9; // long-range finishing (calibrated: 10–15% of goals from outside the box)
     if (ctx.weak) xg *= 0.82;
     // blockers in the shooting cone
     const gx = L, gy1 = CY - GOAL_HW, gy2 = CY + GOAL_HW;
