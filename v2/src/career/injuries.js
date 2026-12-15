@@ -44,6 +44,7 @@ export function inflict(W, ctx, p, context = 'training', forcedType = null) {
   const prev = p.inj && p.inj.until > W.date ? p.inj : null;
   if (prev && daysBetween(W.date, prev.until) >= days) return prev; // already out longer
   p.inj = { type: t.k, name: t.n, since: W.date, until: addDays(W.date, days), days, context };
+  injuredList(W).add(p.id);
   p.injHist = p.injHist || [];
   p.injHist.push({ k: t.k, d: W.date, days });
   if (p.injHist.length > 12) p.injHist.shift();
@@ -59,13 +60,25 @@ export function inflict(W, ctx, p, context = 'training', forcedType = null) {
 }
 
 /** Daily: heal, return mails, rest condition for injured. */
+/** Ids of currently injured players (kept by inflict; rebuilt weekly from the world so loaded saves stay exact). */
+const INJ = new WeakMap();
+function injuredList(W) {
+  let c = INJ.get(W);
+  const wk = Math.floor(Date.parse(W.date + 'T12:00:00Z') / 6048e5);
+  if (!c || c.ref !== W.players || c.wk !== wk) {
+    const set = new Set(); for (const id in W.players) if (W.players[id].inj) set.add(+id);
+    c = { ref: W.players, wk, set }; INJ.set(W, c);
+  }
+  return c.set;
+}
 export function daily(W, ctx) {
-  for (const id in W.players) {
+  const set = injuredList(W);
+  for (const id of set) {
     const p = W.players[id];
-    if (!p.inj) continue;
+    if (!p || !p.inj) { set.delete(id); continue; }
     if (p.inj.until <= W.date) {
       const was = p.inj;
-      p.inj = null;
+      p.inj = null; set.delete(id);
       p.sharp = Math.min(p.sharp ?? 60, was.days >= 28 ? 35 : was.days >= 10 ? 55 : 70);
       p.returnedAt = W.date;
       if ((W.me && W.me.clubId != null && p.clubId === W.me.clubId) && was.days >= 7) mail(W, ctx, { from: 'Sağlık ekibi', subject: `${p.name} sahalara döndü`, body: `${p.name} tedavisini tamamladı. Maç formu düşük; ilk haftalarda süre kontrolü önerilir (tekrar sakatlanma riski yüksek).`, kind: 'injury', refs: { playerId: p.id } });

@@ -24,6 +24,8 @@ const HOME_ADV = 0.018;
 /** Global open-play chance-quality scale (defensive pressure beyond the nearest defender, keeper set position). */
 /** Condition points lost per unit of drain per second (≈25–40 over 90 min for an outfield player). */
 const FATIGUE_K = 1.9;
+/** Chance-quality multiplier base for the number of defenders in front of the shooter (0.92 per body). */
+const DENSITY_K0 = 1.12;
 const XG_SCALE = 0.6;
 /** Team-gap compression and individual spread (see compressAttrs). */
 export const TUNE = { TCMP: 0.45, ACMP: 0.85 };
@@ -80,7 +82,7 @@ export class Match {
   mkTeam(input, tac, side) {
     const a = adaptTeam(input, tac);
     const T = { side, info: a, tac: a.tactics, P: teamParams(a.tactics), xi: [], bench: [], subsLeft: 5, windows: 3, inWindow: false, used: [],
-      stats: newStats(), shout: null, shoutUntil: 0, cpressUntil: 0, counterUntil: 0, staff: a.staff, fam: a.familiarity, morale: a.morale, ai: a.ai };
+      stats: newStats(), shout: null, shoutUntil: 0, cpressUntil: 0, counterUntil: 0, progT: 0, staff: a.staff, fam: a.familiarity, morale: a.morale, ai: a.ai };
     const slots = FORMATIONS[T.tac.formation];
     T.xi = a.xi.map((src, i) => this.mkPlayer(src, T, i, slots[i]));
     T.bench = a.bench.map((src) => this.mkPlayer(src, T, -1, null));
@@ -366,6 +368,7 @@ export class Match {
     if (b.last && b.last !== pl) b.prev = b.last;
     b.last = pl; b.lastSide = pl.side;
     if (prevSide !== pl.side || how === 'restart') this.possChange(pl.side, how);
+    if (this.ax(pl) > 55) pl.T.progT = this.clock;
     if (pl.isGK && prevSide !== pl.side && (how === 'loose' || how === 'inter') && this.ax(pl) > 9) this.emit({ type: 'keeper', side: pl.side, by: pl.id, k: this.inOwnBoxP(pl) ? 'smother' : 'sweep', x: pl.x, y: pl.y, out: !this.inOwnBoxP(pl) });
     this.poss = pl.side;
     if (this.chain[this.chain.length - 1] !== pl.id) { this.chain.push(pl.id); if (this.chain.length > 12) this.chain.shift(); }
@@ -690,7 +693,7 @@ export class Match {
     // accuracy error
     const skill = lofted ? 0.5 * p.e.pas + 0.25 * p.e.tec + 0.25 * (opt.kind === 'through' || opt.kind === 'switch' ? p.e.vis : p.e.pas) : 0.62 * p.e.pas + 0.25 * p.e.tec + 0.13 * p.e.cmp;
     const pmul = press < 1.5 ? 1.55 : press < 3 ? 1.25 : 1;
-    const sd = (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * pmul * T.P.passErr * (p.isGK ? (1.3 - 0.4 * p.e.kic) : 1) * (this.restart ? 0.85 : 1);
+    const sd = (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * pmul * T.P.passErr * (T.counterUntil > this.clock ? 1.15 : 1) * (p.isGK ? (1.3 - 0.4 * p.e.kic) : 1) * (this.restart ? 0.85 : 1);
     let ex = r.gauss() * sd, ey = r.gauss() * sd;
     // occasional badly hit pass (over/under-hit, slice): heavier tails, more balls out of play
     const pBad = (0.02 + 0.09 * (1 - skill)) * (press < 2 ? 1.6 : 1) * (lofted ? 1.6 : 1) * T.P.passErr;
@@ -701,7 +704,7 @@ export class Match {
     const f = { kind: opt.kind === 'throw' ? 'throw' : opt.gk ? 'gk' : 'pass', pk: opt.kind, by: p, to: { x: tx, y: ty }, T: Tm, h: lofted ? clamp(1.5 + d * 0.11, 2, 14) : 0, ground: !lofted, speed, target: opt.to,
       res: {}, intended: { x: opt.x, y: opt.y }, offside: false, sp: opt.sp, est: opt.ps };
     // offside of the target at release (not from throw-ins, goal kicks, corners)
-    if (opt.to && !opt.noOff && this.isOffside(opt.to, p)) { f.offside = true; f.offInfo = { ra: +this.ax(opt.to).toFixed(1), line: +this.offLine(p.side).toFixed(1), pa: +this.ax(p).toFixed(1), slot: opt.to.sd.slot, kind: opt.kind }; }
+    if (opt.to && !opt.noOff && this.isOffside(opt.to, p)) { f.offside = true; }
     // interception along the lane
     const ints = this.laneRisks(p, tx, ty, lofted, speed, Tm, opt.to);
     let tot = 0; for (const it of ints) tot += it.p;
@@ -775,7 +778,7 @@ export class Match {
     // offside
     if (f.offside && tgt && best === tgt && bs < 3.5) {
       this.passEvent(f, false, null, true);
-      this.emit({ type: 'offside', side: tgt.side, by: tgt.id, x: tgt.x, y: tgt.y, dbg: f.offInfo });
+      this.emit({ type: 'offside', side: tgt.side, by: tgt.id, x: tgt.x, y: tgt.y });
       this.setRestart({ type: 'fk', side: 1 - tgt.side, x: tgt.x, y: tgt.y, ifk: true });
       return;
     }
@@ -859,6 +862,13 @@ export class Match {
     }
     void gy1; void gy2;
     const pBlock = 1 - pBlockKeep;
+    // bodies between shooter and goal (screening, narrowed angles, hurried finish): a compact deep block lowers chance quality,
+    // an exposed high line on the counter raises it
+    if (ctx.kind !== 'pen' && ctx.kind !== 'fk') {
+      let nb = 0;
+      for (const dd of O.xi) { if (dd.off || dd.isGK) continue; const bx = this.ax(dd) , by = this.ay(dd); const fx = L - bx, fy = W - by; if (fx <= ax + 0.3 || fx - ax > 14) continue; const cone = 2.5 + GOAL_HW * (fx - ax) / Math.max(1, L - ax); const [s1, c1] = segDist(fx, fy, ax, ay, L, CY); if (s1 < cone && c1 <= 1) nb++; }
+      xg *= clamp(DENSITY_K0 * Math.pow(0.92, nb), 0.6, 1.2);
+    }
     // keeper positioning / 1v1 / out of goal
     const gk = this.gk(O.side);
     let gkOff = 0;
@@ -1239,7 +1249,10 @@ export class Match {
     const how = scored ? 'goal' : this.rng() < 0.7 ? 'saved' : this.rng() < 0.5 ? 'post' : 'off';
     if (scored) P.score[side]++;
     P.kicks[side].push(scored ? 1 : 0); P.n++;
-    this.emit({ type: 'shootout', side, by: tk.id, scored, how, n: P.n, score: [...P.score], gk: gk?.id });
+    // animation data: shot side/height and the keeper's dive (saved = dived the right way)
+    const sdir = this.rng() < 0.12 ? 0 : this.rng() < 0.5 ? -1 : 1; const high = this.rng() < 0.3;
+    const gdir = how === 'saved' ? sdir : this.rng() < 0.12 ? 0 : (this.rng() < 0.45 ? sdir || 1 : -(sdir || 1));
+    this.emit({ type: 'shootout', side, by: tk.id, scored, how, n: P.n, score: [...P.score], gk: gk?.id, shotDir: sdir, high, dive: { dir: gdir, dive: gdir === 0 ? 'stand' : high ? 'high' : 'low' } });
     // decided?
     const a = P.kicks[0].length, bb = P.kicks[1].length;
     if (a <= 5 && bb <= 5) { const remA = 5 - a, remB = 5 - bb; if (P.score[0] > P.score[1] + remB || P.score[1] > P.score[0] + remA) return this.finish(); }

@@ -12,7 +12,7 @@ import { nextId } from '../core/ids.js';
 import { stream } from '../core/rng.js';
 import { buildCalendar, addDays } from '../core/time.js';
 import { calendarConfig } from '../world/countries.js';
-import { scheduleLeague } from './fixtures.js';
+import { scheduleLeague, fxChanged } from './fixtures.js';
 import { initTable, markZones } from './tables.js';
 import { createCups, startCup, startSuperCup } from './cups.js';
 import { createContinental, startContinental, slotsForRank } from './continental.js';
@@ -119,6 +119,7 @@ export function startSeason(W, Y) {
   W.cal.lpDraw = addDays([W.cal.ASK.po[1], W.cal.AK.po[1], W.cal.AFK.po[1]].sort().pop(), 1);
   W.cal.flags = { lp: false, po: {}, closed: false, rolled: false };
   for (const id in W.fixtures) if (W.fixtures[id].season < Y - 1) delete W.fixtures[id];
+  fxChanged(W);
   const prev = W.history.prev;
   for (const c of Object.values(W.comps)) if (c.kind === 'playoff') { c.active = false; c.teams = []; c.stages = []; c.table = []; }
   for (const code in W.countries) {
@@ -133,7 +134,7 @@ export function startSeason(W, Y) {
       comp.table = initTable(comp.teams);
       comp.format.rr = comp.teams.length > 24 ? 1 : 2;
       comp.places.continental = comp.tier === 1 && cc ? continentalZones(cc.rank) : [];
-      if (comp.active) scheduleLeague(W, comp, rng);
+      if (comp.active) comp.fx = scheduleLeague(W, comp, rng);
       markZones(comp, comp.table, comp.places.continental);
     }
     if (country.cupId) { startCup(W, code, Y, rng); startSuperCup(W, code, Y, prev); }

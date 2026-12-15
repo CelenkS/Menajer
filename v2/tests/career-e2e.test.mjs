@@ -93,3 +93,33 @@ test('live deadline day: morning hours run in the day tick, the rest hour by hou
   assert.ok(last.closed);
   assert.equal(dispatch(game, 'deadline.hour', {}).ok, false);
 });
+
+test('loan lives on con.loan (T1 schema): wage split, then the player returns to the parent club when it ends', async () => {
+  // Arrange: an AI-to-AI loan with an unmet obligation (5 apps) so the end of the loan sends him home
+  const transfers = await import('../src/career/transfers.js');
+  const { wageBill } = await import('../src/career/finance.js');
+  const { W, ctx } = makeGame();
+  const parent = W.clubs[1006], borrower = W.clubs[1007];
+  const p = W.players[parent.squad[3]];
+  const until = '2026-12-31';
+  const wage = p.con.wage, bBefore = wageBill(W, borrower.id), pBefore = wageBill(W, parent.id);
+  // Act: complete the loan
+  const o = { id: 990001, pid: p.id, from: parent.id, to: borrower.id, kind: 'loan', fee: 0, loan: { until, wageShare: 0.5, fee: 0, option: null, obligation: { apps: 5, fee: 2e6 }, recall: true } };
+  const r = transfers.complete(W, ctx, o);
+  // Assert: T1 fields on the contract, no legacy p.loan, wages split between the clubs
+  assert.notEqual(r && r.ok, false, r && r.msg);
+  const L = p.con.loan;
+  assert.equal(p.loan, undefined);
+  assert.equal(L.fromClubId, parent.id); assert.equal(L.until, until); assert.equal(L.wageShare, 0.5);
+  assert.equal(L.obligation, true); assert.equal(L.recall, true); assert.equal(L.option, null);
+  assert.equal(p.clubId, borrower.id); assert.ok(parent.loanedOut.includes(p.id)); assert.ok(borrower.squad.includes(p.id));
+  assert.ok(Math.abs(wageBill(W, borrower.id) - bBefore - wage * 0.5) < 1, 'borrower pays half');
+  assert.ok(Math.abs(pBefore - wageBill(W, parent.id) - wage * 0.5) < 1, 'parent keeps paying half');
+  // Act: the loan ends with the obligation unmet
+  W.date = '2027-01-01';
+  transfers.daily(W, ctx);
+  // Assert: home again, loan cleared
+  assert.equal(p.clubId, parent.id);
+  assert.equal(p.con.loan, null);
+  assert.ok(!parent.loanedOut.includes(p.id)); assert.ok(!borrower.squad.includes(p.id)); assert.ok(parent.squad.includes(p.id));
+});

@@ -89,7 +89,7 @@ function attackShape(m, T, c) {
     // runs in behind
     if (owner && rp.run > 0 && !boxSlots) {
       const run = p.run;
-      if (!run && carrierFree && bax > 35 && m.ax(p) > bax - 15 && r() < rp.run * 0.03 * (counter ? 2.5 : 1) * (T.shout === 'attack' ? 1.3 : 1)) {
+      if (!run && carrierFree && bax > 35 && m.ax(p) > bax - 15 && r() < rp.run * 0.03 * (counter ? 2 : 1) * (T.shout === 'attack' ? 1.3 : 1)) {
         const timing = 0.45 * p.e.otb + 0.35 * p.e.ant + 0.2 * p.e.dec;
         p.run = { t0: m.clock, hold: 0.25 + 0.9 * r() * (1.2 - timing), early: r() > 0.72 + 0.22 * timing, ay: clamp(m.ay(p) + (CY - m.ay(p)) * 0.4 + (r() - 0.5) * 8, 8, W - 8) };
       }
@@ -162,22 +162,26 @@ function defendShape(m, T, c) {
   const halfW = 34 * P.dwidth;
   const shift = clamp((by - CY) * 0.5, -13, 13);
   // pressing decisions
-  const engage = cpress || bd < P.engageX || bd < 28;
+  // pressing trigger: an opponent recycling the ball deep for a long time draws the block up
+  const oStall = carrier ? m.clock - Math.max(m.lastPossChange, O.progT || 0) : 0;
+  const engage = cpress || bd < P.engageX + (oStall > 10 ? clamp((oStall - 10) * 1.5, 0, 16) : 0) || bd < 28;
   const xi = T.xi.filter((p) => !p.off);
   const bx = m.ball.x, byA = m.ball.y;
   const nearest = xi.filter((p) => !p.isGK); for (const p of nearest) p._bd = hyp(p.x - bx, p.y - byA); nearest.sort((a, b) => a._bd - b._bd);
   let nPress = engage ? (cpress ? 3 : P.pressers + (T.shout === 'press' ? 1 : 0)) : 1;
+  const collapse = carrier && bd < 26 && Math.abs(by - CY) < 22; // near our box: two players close the ball down
+  if (collapse) nPress = Math.max(nPress, 2);
   const pressers = new Set();
   let primary = null;
   for (const p of nearest) { if (pressers.size >= nPress) break; if (p.sd.g === 'CB' && bd > 30 && pressers.size > 0) continue; if (!primary) primary = p; pressers.add(p); }
   // secondary pressers do not double-team: they cut the passing lane to the carrier's nearest options (cover shadow)
   const lanes = [];
-  if (carrier && pressers.size > 1) {
+  if (carrier && pressers.size > 1 && !collapse) {
     const ca = L - carrier.fx, cy = W - carrier.fy;
     const opts = [];
     for (const q of O.xi) { if (q.off || q === carrier || q.isGK) continue; const qa = L - q.fx, qy = W - q.fy; const dd = hyp(qa - ca, qy - cy); if (dd < 28) opts.push([dd - (ca - qa) * 0.15, qa, qy]); }
     opts.sort((a, b) => a[0] - b[0]);
-    for (const o of opts) lanes.push([ca + (o[1] - ca) * 0.55, cy + (o[2] - cy) * 0.55]);
+    for (const o of opts) lanes.push([ca + (o[1] - ca) * 0.7, cy + (o[2] - cy) * 0.7]);
   }
   let laneI = 0;
   for (const p of T.xi) p.press = false;
@@ -225,7 +229,7 @@ function defendShape(m, T, c) {
       urg = 1;
     } else {
       // marking: goal-side of nearest dangerous opponent in my zone
-      let tgt = null, td = P.man || rp.tight ? 16 : 11;
+      let tgt = null, td = P.man || rp.tight ? 13 : 11;
       if (P.man && p.mark && !p.mark.off) tgt = p.mark;
       else for (const q of O.xi) {
         if (q.off || q.isGK) continue;
@@ -235,7 +239,7 @@ function defendShape(m, T, c) {
       if (tgt) {
         const qa = L - tgt.fx, qy = W - tgt.fy;
         const danger = qa < 22 && Math.abs(qy - CY) < 20;
-        const w = P.man ? 0.8 : rp.tight ? 0.75 : danger ? 0.7 : 0.45;
+        const w = P.man ? 0.66 : rp.tight ? 0.7 : danger ? 0.7 : 0.45;
         const gs = 1.6; const dx = -qa, dy = CY - qy; const dn = hyp(dx, dy) || 1;
         ax = ax * (1 - w) + (qa + dx / dn * gs) * w; ay = ay * (1 - w) + (qy + dy / dn * gs) * w;
       }
@@ -296,6 +300,9 @@ export function decide(m, p, o = {}) {
   const myOpen = clamp(press / 7, 0, 1);
   const V0 = xT(ax, ay) * (0.6 + 0.4 * myOpen);
   const counter = T.counterUntil > m.clock;
+  // patience runs out: the longer a possession stalls in our own half, the more forward options are valued
+  const stall = m.clock - Math.max(m.lastPossChange, T.progT || 0);
+  const stallBonus = ax < 55 ? clamp(stall - 8, 0, 25) * 0.00028 * (1.2 - 0.4 * P.m) : 0;
   const restartType = rs ? rs.type : null;
   const throwIn = restartType === 'throw';
   const gkRestart = restartType === 'gk' || o.gkHands;
@@ -350,7 +357,7 @@ export function decide(m, p, o = {}) {
       const fwd = ta - ax;
       // style: directness, tempo, risk, counters
       v += P.longBias * 0.004 * (d > 26 ? 1 : 0) * (fwd > 0 ? 1 : 0) + P.shortBias * 0.003 * (d > 26 ? 1 : 0);
-      if (fwd > 8) v += 0.0018 * (P.risk - 1) * 10 * (thr ? 1.5 : 1) * p.rp.risk + (counter ? 0.006 : 0);
+      if (fwd > 8) v += 0.018 * (P.risk - 1) * (P.risk < 1 ? 0.35 : 1) * (thr ? 1.5 : 1) * p.rp.risk + (counter ? 0.004 : 0) + stallBonus;
       if (fwd < -5 && press > 4) v -= 0.0015;
       if (gkRestart && P.playOut) v += d < 30 ? 0.006 : -0.004;
       if (gkRestart && !P.playOut && d > 35) v += 0.003;
@@ -420,6 +427,7 @@ export function decide(m, p, o = {}) {
   let mx = -1e9; for (const op of opts) { op.v += r.gauss() * 0.0025 * (1.3 - p.e.dec); if (op.v > mx) mx = op.v; }
   const w = opts.map((op) => Math.exp((op.v - mx) / tau));
   const ch = opts[r.wpick(w)];
+  if (globalThis.__decLog) globalThis.__decLog(m, p, ch, opts, ax, ay, press);
   execute(m, p, ch, o);
 }
 
@@ -448,7 +456,7 @@ function passProb(m, p, q, tx, ty, d, lofted, thr, press, throwIn) {
   let mk = 0; for (const o of m.teams[1 - p.side].xi) { if (!o.off && hyp(o.x - tx, o.y - ty) < 2.2) mk++; }
   keep *= Math.pow(0.82, mk);
   const skill = lofted ? 0.5 * p.e.pas + 0.25 * p.e.tec + 0.25 * p.e.vis : 0.62 * p.e.pas + 0.25 * p.e.tec + 0.13 * p.e.cmp;
-  const sd = (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * (1 + 0.5 * clamp((3.6 - press) / 2.4, 0, 1)) * p.T.P.passErr;
+  const sd = (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * (1 + 0.5 * clamp((3.6 - press) / 2.4, 0, 1)) * p.T.P.passErr * (p.T.counterUntil > m.clock ? 1.15 : 1);
   const acc = 1 - Math.exp(-(2.6 * 2.6) / (2 * sd * sd + 1e-6));
   const ctrl = clamp(0.985 - (lofted ? 0.06 : 0) * (1.2 - q.e.fir), 0.6, 0.99);
   let ps = keep * (0.35 + 0.65 * acc) * ctrl;

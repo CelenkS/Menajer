@@ -8,7 +8,7 @@ import { CLIP, createAnimTrack, gkSaveKind, diveAnim } from '../../src/render/an
 import { highlightTail, buildUpStart } from '../../src/render/highlights.js';
 import { planGoalReplay } from '../../src/render/replay.js';
 import { normalizeEvent, wrapEngine } from '../../src/render/adapter.js';
-import { clockText, pensRows } from '../../src/render/hud.js';
+import { clockText, pensRows, hudFrame } from '../../src/render/hud.js';
 import { lineFor, momentum } from '../../src/render/commentary.js';
 import { venueModel, displeasure } from '../../src/audio/sfx.js';
 import { barNotes } from '../../src/audio/music.js';
@@ -194,4 +194,40 @@ test('the beaten keeper dives toward the corner the goal went in', () => {
   // Assert
   const q = tr.query(12, 79.9);
   assert.match(q.anim, /dive/);
+});
+
+test('the first frame of a goal replay shows the replay start, not the live kick-off', async () => {
+  // Arrange: mock match in full mode with replays; play until a replay starts
+  const { createDirector } = await import('../../src/render/highlights.js');
+  const m = mockMatch({ seed: 3, home: HOME, away: AWAY });
+  const D = createDirector(m, { mode: 'full', speed: 1 });
+  let s = null, n = 0;
+  // Act
+  while (!D.replay && n++ < 200000) s = D.update(0.1);
+  // Assert: the sample returned on the frame the replay begins is taken at the replay time
+  assert.ok(D.replay, 'a replay started');
+  assert.ok(Math.abs(s.t - D.replay.t) < 0.11, `sample t ${s.t} vs replay t ${D.replay.t}`);
+});
+
+test('a zoomed-in tv camera keeps a player on the near touchline inside the frame', async () => {
+  // Arrange
+  const CAM = await import('../../src/render/camera.js');
+  const c = CAM.createCamera('tv', 1); CAM.resize(c, 920, 590);
+  // Act: skill emphasis zoom on a player 6 m from the near touchline
+  CAM.follow(c, { x: 50, y: 62 }, 0.016, { snap: true, zoomBoost: 0.8 });
+  const p = CAM.project(c, 50, 62, 0); const head = CAM.project(c, 50, 62, 1.9);
+  // Assert: feet and head both on screen with a margin
+  assert.ok(p && p[1] < 590 - 40, `feet at ${p && p[1]}`);
+  assert.ok(head && head[1] > 40, `head at ${head && head[1]}`);
+});
+
+test('the score bug keeps the live score while a goal replay runs', () => {
+  // Arrange: live frame after the goal (1-0), replay sample from before it (0-0)
+  const live = { score: [1, 0], clock: 790 }; const old = { frame: { score: [0, 0], clock: 760 } };
+  // Act
+  const during = hudFrame({ replay: { t: 760 }, frame: live }, old);
+  const after = hudFrame({ replay: null, frame: live }, { frame: live });
+  // Assert
+  assert.deepEqual(during.score, [1, 0]);
+  assert.deepEqual(after.score, [1, 0]);
 });

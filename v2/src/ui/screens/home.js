@@ -13,6 +13,8 @@ export const compName = (f) => sel.comp(f.compId)?.name || '';
 export const roundName = (f) => { const c = sel.comp(f.compId); if (c.kind === 'league') return `${f.round}. hafta`; if (c.kind === 'cup') return c.rounds?.[f.round - 1] || `${f.round}. tur`; if (c.kind === 'continental') return `Lig aşaması ${f.round}. maç`; return 'Final'; };
 
 /** Next-match stage block with the 14-day ribbon. */
+/** Supporter posts (mock: sel.fans(); game port: sel.fanFeed() when offered). */
+const fanFeed = () => { const x = sel.fanFeed ? sel.fanFeed() : sel.fans(); return Array.isArray(x) ? x : []; };
 function nextMatchStage() {
   const me = sel.me(); const f = sel.nextFixture();
   if (!f) return panel('Sıradaki maç', { stage: true }, empty('calendar', 'Planlanmış maç yok', 'Sezon bitti ya da fikstür henüz çekilmedi.'));
@@ -92,7 +94,7 @@ function trainingMini() {
     h('ol', { class: 'hm-tw' }, t.week.map((d, i) => h('li', { class: i === today ? 'is-today' : '' }, h('span', null, days[i]), h('div', null, d.filter(Boolean).map((sid) => h('i', { class: `hm-tw__s hm-tw--${SESSIONS[sid]?.cat || 'x'}`, 'data-tip': SESSIONS[sid]?.n || sid })))))));
 }
 function fanMini() {
-  const f = sel.fans().slice(0, 3);
+  const f = fanFeed().slice(0, 3);
   if (!f.length) return null;
   return panel('Tribünden', { action: h('a', { class: 'k-link', href: '#/haberler?t=fans' }, 'Akış', icon('right', { size: 14 })) }, h('ul', { class: 'hm-fans' }, f.map((p) => h('li', null, h('b', null, p.user || p.u || 'taraftar'), h('p', null, p.text || p.t || '')))));
 }
@@ -149,7 +151,7 @@ function mailActions(m) {
 function news(params, ctx) {
   const tab = ctx.query?.t || ui.newsTab;
   const items = sel.news().filter((n) => (tab === 'mine' ? n.mine : true));
-  const fans = sel.fans();
+  const fans = fanFeed();
   return h('div', null, pageHead({ title: 'Haberler', sub: 'Lig, transfer ve kulüp gündemi' }),
     h('div', { class: 'nw' },
       h('div', { class: 'nw-main' }, seg([{ v: 'all', l: 'Tümü' }, { v: 'mine', l: 'Kulübüm' }], tab === 'fans' ? 'all' : tab, (v) => { ui.newsTab = v; go(`#/haberler?t=${v}`); }, { label: 'Haber filtresi' }),

@@ -9,7 +9,7 @@
 //      └──▶ agreed ──personal terms──▶ medical ──▶ done   (or terms failed → 'collapsed', medical fail → 'collapsed')
 //   outbid: a rival bid beat ours; the buyer has until respondOn to improve.
 //   Agreed deals outside a window wait as 'waiting' and complete on the window's first day.
-import { clamp, ageOf, money, addDays, daysBetween, seasonOf, seasonEnd, slotOf, squadOf, gauss, feeStep, nextId, year, isHuman, setListed } from './util.js';
+import { clamp, ageOf, money, addDays, daysBetween, seasonOf, seasonEnd, slotOf, squadOf, gauss, feeStep, nextId, year, isHuman, setListed, loanOf } from './util.js';
 import { windowsFor, rulesFor, clubWealth, ROLE_TR } from './config.js';
 import { playerValue, teamLevel, caOf, paOf, interestIn, rankAtSlot, marketWage } from './valuation.js';
 import { payFee, credit, debit, wageBill, init as initFinance } from './finance.js';
@@ -345,12 +345,18 @@ export function complete(W, ctx, o) {
   if (seller) {
     seller.squad = seller.squad.filter((x) => x !== p.id);
     seller.youthSquad = (seller.youthSquad || []).filter((x) => x !== p.id);
+    if (seller.aiWin) seller.aiWin.next = null; // a sale creates a need: the selling club re-plans at once
   }
   if (o.kind === 'loan') {
     const L = o.loan;
     if (L.fee) { debit(buyer, 'loans', L.fee); credit(seller, 'loans', L.fee); }
     seller.loanedOut = seller.loanedOut || []; seller.loanedOut.push(p.id);
-    p.loan = { from: seller.id, to: buyer.id, since: W.date, until: L.until, wageShare: L.wageShare ?? 1, option: L.option || null, obligation: L.obligation || null, recall: !!L.recall, apps: 0, offerId: o.id };
+    // T1 schema: the loan lives on the (parent-club) contract; the player's clubId becomes the borrower
+    const optFee = typeof L.option === 'number' ? L.option : L.option && L.option.fee != null ? L.option.fee : null;
+    const ob = L.obligation && typeof L.obligation === 'object' ? L.obligation : null;
+    p.con = p.con || { wage: terms.wage, until: L.until, role: 'rotation', bonuses: {}, release: null };
+    p.con.loan = { fromClubId: seller.id, until: L.until, wageShare: L.wageShare ?? 1, fee: L.fee || 0, option: optFee, obligation: !!L.obligation, recall: !!L.recall,
+      toClubId: buyer.id, since: W.date, apps: 0, offerId: o.id, obligationApps: ob ? ob.apps || 0 : 0, obligationFee: ob ? ob.fee : L.obligation ? optFee : null };
     p.loanRole = terms.role || deservedRole(W, p, buyer);
   } else {
     if (o.fee > 0) {
@@ -373,7 +379,6 @@ export function complete(W, ctx, o) {
     applyContract(W, p, buyer.id, terms, o.kind);
     setListed(p, null); p.happy = Object.assign({}, p.happy, { wantAway: false, blocked: null, settledFrom: W.date });
   }
-  if (o.kind === 'loan') { p.con = p.con || { wage: terms.wage, until: o.loan.until, role: 'rotation' }; }
   p.lastMove = { from: seller ? seller.id : null, to: buyer.id, date: W.date };
   p.clubId = buyer.id; buyer.squad.push(p.id); p.preContract = null;
   p.newArrival = W.date; p.morale = clamp((p.morale ?? 60) + 5, 0, 100);
@@ -535,23 +540,26 @@ function rivalAwareDecision(W, ctx, o) {
 }
 
 function loansDaily(W, ctx) {
-  for (const id in W.players) {
-    const p = W.players[id]; const L = p.loan; if (!L) continue;
+  // only loaned players are visited: each parent club's loanedOut list (no scan of the whole world)
+  const ids = [];
+  for (const cid in W.clubs) { const lo = W.clubs[cid].loanedOut; if (lo && lo.length) for (const id of lo) ids.push(id); }
+  for (const id of ids) {
+    const p = W.players[id]; const L = loanOf(p); if (!L) continue;
     // obligation triggers as soon as the condition is met; option is decided by the AI near the end
-    if (L.obligation && !L.obligationDone && L.apps >= (L.obligation.apps || 0)) { L.obligationDone = true; L.convert = L.obligation.fee; }
+    if (L.obligation && !L.obligationDone && (L.apps || 0) >= (L.obligationApps || 0) && L.obligationFee) { L.obligationDone = true; L.convert = L.obligationFee; }
     if (L.until > W.date) continue;
-    const buyer = W.clubs[L.to], seller = W.clubs[L.from];
+    const buyer = W.clubs[L.toClubId != null ? L.toClubId : p.clubId], seller = W.clubs[L.fromClubId];
     let fee = L.convert || null;
     if (!fee && L.option && !(W.me && W.me.clubId != null && buyer.id === W.me.clubId)) {
-      const good = caOf(p) >= teamLevel(W, buyer.id) - 4 && L.apps >= 10 && (buyer.finance?.transferBudget || 0) >= L.option.fee;
-      if (good) fee = L.option.fee;
+      const good = caOf(p) >= teamLevel(W, buyer.id) - 4 && L.apps >= 10 && (buyer.finance?.transferBudget || 0) >= L.option;
+      if (good) fee = L.option;
     }
     if (fee && seller) {
       const terms = aiTerms(W, p, buyer, 'transfer', fee);
       if (terms) {
         seller.loanedOut = (seller.loanedOut || []).filter((x) => x !== p.id);
         payFee(W, buyer, seller, fee, null);
-        p.loan = null; applyContract(W, p, buyer.id, terms, 'transfer');
+        p.con.loan = null; applyContract(W, p, buyer.id, terms, 'transfer');
         W.transfers.log.push({ date: W.date, season: seasonOf(W.date), pid: p.id, name: p.name, age: ageOf(W, p), ca: Math.round(caOf(p)), from: seller.id, to: buyer.id, fee, kind: 'loanBuy' });
         continue;
       }
@@ -561,19 +569,19 @@ function loansDaily(W, ctx) {
 }
 /** User: trigger an option to buy on a player loaned in. */
 export function triggerOption(W, ctx, pid) {
-  const p = W.players[pid]; const L = p && p.loan;
-  if (!L || !L.option || !W.me || L.to !== W.me.clubId) return { ok: false, msg: 'Satın alma opsiyonu yok.' };
-  const buyer = W.clubs[L.to];
-  if ((buyer.finance.transferBudget || 0) < L.option.fee) return { ok: false, msg: 'Transfer bütçesi opsiyon bedeline yetmiyor.' };
-  L.convert = L.option.fee; L.until = W.date;
-  buyer.finance.transferBudget -= L.option.fee;
+  const p = W.players[pid]; const L = loanOf(p);
+  if (!L || !L.option || !W.me || p.clubId !== W.me.clubId) return { ok: false, msg: 'Satın alma opsiyonu yok.' };
+  const buyer = W.clubs[p.clubId];
+  if ((buyer.finance.transferBudget || 0) < L.option) return { ok: false, msg: 'Transfer bütçesi opsiyon bedeline yetmiyor.' };
+  L.convert = L.option; L.until = W.date;
+  buyer.finance.transferBudget -= L.option;
   return { ok: true, msg: `${p.name} için satın alma opsiyonu kullanıldı; kiralık bitiminde bonservisi alınacak.` };
 }
 /** User: recall a loaned-out player (only with recall clause, in a window). */
 export function recall(W, ctx, pid) {
-  const p = W.players[pid]; const L = p && p.loan;
-  if (!L || !L.recall || !W.me || L.from !== W.me.clubId) return { ok: false, msg: 'Geri çağırma maddesi yok.' };
-  if (!isOpen(W, W.clubs[L.from].country)) return { ok: false, msg: 'Geri çağırma yalnızca transfer döneminde yapılabilir.' };
+  const p = W.players[pid]; const L = loanOf(p);
+  if (!L || !L.recall || !W.me || L.fromClubId !== W.me.clubId) return { ok: false, msg: 'Geri çağırma maddesi yok.' };
+  if (!isOpen(W, W.clubs[L.fromClubId].country)) return { ok: false, msg: 'Geri çağırma yalnızca transfer döneminde yapılabilir.' };
   L.until = W.date; endLoan(W, ctx, p);
   return { ok: true, msg: `${p.name} kiralıktan geri çağrıldı.` };
 }

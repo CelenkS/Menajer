@@ -72,7 +72,7 @@ export function teamParams(t) {
   return {
     m,
     // Risk appetite in decisions: forward value vs turnover cost. Cost: more turnovers, exposed rest-defence.
-    risk: 1 + 0.32 * m,
+    risk: 1 + (m > 0 ? 0.32 : 0.12) * m,
     loseCost: 1 - 0.32 * m,
     // Bodies forward in possession (m). Cost: fewer players behind the ball on turnovers.
     push: 7 * m, restBias: -0.35 * m,
@@ -81,9 +81,9 @@ export function teamParams(t) {
     // Width in possession. Cost: longer passes between lines, more vulnerable to central counters.
     width: 1 + 0.13 * wd,
     // Directness: longer, more vertical passing. Cost: lower completion, less control.
-    direct: dr, longBias: 0.55 * dr, shortBias: -0.35 * dr,
+    direct: dr, longBias: 0.55 * dr - 0.45 * m, shortBias: -0.35 * dr,
     // Line of engagement: where pressing starts (defending-frame x of the ball beyond which we press).
-    engageX: 62 + 16 * en, frontX: 62 + 10 * en,
+    engageX: 62 + 10 * en, frontX: 62 + 10 * en,
     // Defensive line height (defending-frame x of back line when ball is in midfield). Cost (high): space behind; (low): concede territory.
     lineX: 33 + 8 * ln, lineMin: 12 + 3 * ln,
     // Pressing intensity: closing-down distance & tackle eagerness & pressers. Cost: stamina, fouls, gaps when bypassed.

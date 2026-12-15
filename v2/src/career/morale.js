@@ -1,7 +1,7 @@
 // Menajer 26 — player happiness and morale; one-to-one talks (T4).
 // Morale (0..100) drifts each day toward a TARGET built from visible happiness factors, so shocks fade and morale can
 // always recover (no FM-style death spirals). Each unhappy player has explicit fix paths (dynamics.unhappy()).
-import { clamp, ageOf, addDays, daysBetween, squadOf, avg, setListed } from './util.js';
+import { clamp, ageOf, addDays, daysBetween, squadOf, avg, setListed, loanOf } from './util.js';
 import { ROLE_SHARE, ROLE_TR } from './config.js';
 import { teamLevel, caOf, marketWage } from './valuation.js';
 import { isInjured } from './injuries.js';
@@ -25,7 +25,7 @@ export function happiness(W, p) {
   const h = Object.assign({}, p.happy || {});
   const f = { playtime: 0, contract: 0, club: 0, manager: h.rel || 0, team: 0, promises: 0, transfer: 0 };
   if (!club || !p.con) return { f, target: 60, h };
-  const role = (p.loan && p.loan.to === club.id ? p.loanRole : p.con.role) || 'rotation';
+  const role = (loanOf(p) && loanOf(p).toClubId === club.id ? p.loanRole : p.con.role) || 'rotation';
   const age = ageOf(W, p);
   const share = startShare(p);
   if (share != null && !isInjured(W, p)) {
@@ -49,12 +49,17 @@ export function happiness(W, p) {
 
 /** Weekly: update factors, wantAway (after 4 weeks of low target), transfer requests. */
 export function weekly(W, ctx, shard = -1) {
+  const wk = Math.floor(Date.parse(W.date + 'T12:00:00Z') / 6048e5);
+  const uc = W.me && W.me.clubId != null && W.clubs[W.me.clubId] ? W.clubs[W.me.clubId].country : null;
   for (const cid in W.clubs) {
     if (shard >= 0 && cid % 7 !== shard) continue;
+    // level of detail: clubs outside the user's country are re-evaluated every 3rd week (k = 3 folds the skipped weeks)
+    const k = W.clubs[cid].country === uc ? 1 : 3;
+    if (k === 3 && (wk + +cid) % 3) continue;
     for (const p of squadOf(W, +cid)) {
       const { f, target } = happiness(W, p);
       p.happy = Object.assign(p.happy || {}, { f, target });
-      if (target < 38) p.happy.lowWeeks = (p.happy.lowWeeks || 0) + 1; else p.happy.lowWeeks = Math.max(0, (p.happy.lowWeeks || 0) - 1);
+      if (target < 38) p.happy.lowWeeks = (p.happy.lowWeeks || 0) + k; else p.happy.lowWeeks = Math.max(0, (p.happy.lowWeeks || 0) - k);
       if (!p.happy.wantAway && p.happy.lowWeeks >= 4 && (p.hid?.loy ?? 10) < 15) {
         p.happy.wantAway = true; p.happy.wantAwaySince = W.date;
         const worst = Object.entries(f).sort((a, b) => a[1] - b[1])[0][0];
@@ -63,17 +68,26 @@ export function weekly(W, ctx, shard = -1) {
         if (!(W.me && W.me.clubId != null && +cid === W.me.clubId)) setListed(p, p.listed || { transfer: true, loan: false, since: W.date, ai: true });
       }
       if (p.happy.wantAway && target >= 58 && p.happy.lowWeeks === 0) { p.happy.wantAway = false; p.happy.wantAwayWhy = null; }
-      if (p.happy.rel) p.happy.rel *= 0.92;
+      if (p.happy.rel) p.happy.rel *= k === 1 ? 0.92 : 0.778688;
     }
   }
 }
 /** Daily: morale moves 6% toward target (recovery always possible). */
 export function daily(W) {
-  for (const id in W.players) {
-    const p = W.players[id];
-    if (p.clubId == null) continue;
-    const t = p.happy && p.happy.target != null ? p.happy.target : 62;
-    p.morale = clamp((p.morale ?? 60) + (t - (p.morale ?? 60)) * 0.06, 0, 100);
+  // every club every 3rd day (rotating thirds), drift folded: 1 − 0.94³ ≈ 0.1694; the user's club daily
+  const dn = Math.floor(Date.parse(W.date + 'T12:00:00Z') / 864e5);
+  const mine = W.me && W.me.clubId != null ? W.me.clubId : null;
+  for (const cid in W.clubs) {
+    const daily = +cid === mine;
+    if (!daily && (+cid + dn) % 3) continue;
+    const r = daily ? 0.06 : 0.169416;
+    const sq = W.clubs[cid].squad || [];
+    for (let i = 0; i < sq.length; i++) {
+      const p = W.players[sq[i]]; if (!p) continue;
+      const t = p.happy && p.happy.target != null ? p.happy.target : 62;
+      const m = p.morale ?? 60;
+      p.morale = m + (t - m) * r;
+    }
   }
 }
 /** After a match: result for all, minutes/rating for individuals. Called by index.onMatch. */

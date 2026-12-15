@@ -23,6 +23,7 @@ import { openStore, metaOf } from '../core/store.js';
 import { makeName } from '../world/names.js';
 import { seasonDay, afterResults, knockedOut } from '../season/run.js';
 import { koContext } from '../season/ko.js';
+import { slimOldResults } from '../season/fixtures.js';
 import { quickSim, applyResult, fromEngine, setTeamModifiers } from './results.js';
 import { autoTactics, repairTactics, aiMatchTactics } from './tactics.js';
 import { teamStrength } from './selectors.js';
@@ -84,11 +85,11 @@ export class Game {
   fixturesOn(date) {
     const W = this.W;
     let ix = this._fx;
-    const n = Object.keys(W.fixtures).length;
-    if (!ix || ix.seq !== W.seq || ix.n !== n || ix.fx !== W.fixtures) {
+    const v = W.ext.fxv || 0;
+    if (!ix || ix.v !== v || ix.fx !== W.fixtures) {
       const m = new Map();
       for (const k in W.fixtures) { const f = W.fixtures[k]; (m.get(f.date) || m.set(f.date, []).get(f.date)).push(f.id); }
-      ix = this._fx = { seq: W.seq, n, fx: W.fixtures, m };
+      ix = this._fx = { v, fx: W.fixtures, m };
     }
     return (ix.m.get(date) || []).map(id => W.fixtures[id]).filter(Boolean).sort((a, b) => a.id - b.id);
   }
@@ -142,7 +143,10 @@ export class Game {
     const evs = seasonDay(W);
     for (const e of evs) this.seasonEvent(e);
     for (const h of this.hooks.daily) h.fn(W, ctx);
-    if (weekday(W.date) === 1) for (const h of this.hooks.weekly) h.fn(W, ctx);
+    if (weekday(W.date) === 1) {
+      for (const h of this.hooks.weekly) h.fn(W, ctx);
+      slimOldResults(W, addDays(W.date, -28), new Set(W.me.clubId != null ? [W.me.clubId] : []));
+    }
     if (W.date.endsWith('-01')) for (const h of this.hooks.monthly) h.fn(W, ctx);
     syncSeq(W);
     if (W.me.clubId != null && W.clubs[W.me.clubId].tactics) repairTactics(W, W.me.clubId);

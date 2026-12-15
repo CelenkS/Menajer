@@ -1,6 +1,6 @@
 // Menajer 26 — club finance: every income and cost line, instalments, add-ons, sell-on, debt (T4).
 // Rule: wages are ONLY a cost. Nothing is derived from the wage bill as income (the old `wages*0.62` exploit).
-import { clamp, dow, day, month, money, addMonths, seasonOf, squadOf } from './util.js';
+import { clamp, dow, day, month, money, addMonths, seasonOf, squadOf, loanOf } from './util.js';
 import { clubWealth, leagueWealth, leagueAvgRep } from './config.js';
 import { mail } from './events.js';
 
@@ -15,11 +15,11 @@ export function formulaRevenue(W, club) {
 }
 export function wageBill(W, clubId) {
   let w = 0;
-  for (const p of squadOf(W, clubId)) if (p.con) w += p.con.wage * (p.loan && p.loan.from !== clubId && p.loan.wageShare != null ? p.loan.wageShare : 1);
+  for (const p of squadOf(W, clubId)) if (p.con) w += p.con.wage * (loanOf(p) && loanOf(p).fromClubId !== clubId && loanOf(p).wageShare != null ? loanOf(p).wageShare : 1);
   const club = W.clubs[clubId];
   for (const id of club.youthSquad || []) { const p = W.players[id]; if (p && p.con) w += p.con.wage; }
   // our players out on loan: we still pay (1 − wageShare)
-  for (const id of club.loanedOut || []) { const p = W.players[id]; if (p && p.con && p.loan) w += p.con.wage * (1 - (p.loan.wageShare ?? 1)); }
+  for (const id of club.loanedOut || []) { const p = W.players[id]; if (p && p.con && loanOf(p)) w += p.con.wage * (1 - (loanOf(p).wageShare ?? 1)); }
   return w;
 }
 export function staffBill(W, clubId) {

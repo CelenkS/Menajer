@@ -158,7 +158,7 @@ export function createDirector(match, o = {}) {
     // half/full time reached on screen
     const f = tape.frameAt(D.ph);
     if (stalled && D.ph >= tape.end - 0.05) { const k = S.phase; if (k === 'ht' && D.state !== 'ht') { D.state = 'ht'; dispatch(1e9, { skipping: false }); o.onPhase && o.onPhase('ht'); } else if (k === 'ft' && D.state !== 'ft') { D.state = 'ft'; dispatch(1e9, { skipping: false }); o.onPhase && o.onPhase('ft'); } }
-    if (D.pendingReplay && D.ph >= D.pendingReplay.at) { startReplay(D.pendingReplay.e); D.pendingReplay = null; }
+    if (D.pendingReplay && D.ph >= D.pendingReplay.at) { startReplay(D.pendingReplay.e); D.pendingReplay = null; captureGoals(D); D.frame = f; D.sample = tape.sample(D.replay.t, D.sample || undefined); return D.sample; }   // first replay frame: camera snaps to the replay, not the live play
     captureGoals(D);
     D.sample = tape.sample(D.ph, D.sample || undefined); D.frame = f;
     return D.sample;

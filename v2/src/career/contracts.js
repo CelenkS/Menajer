@@ -2,7 +2,7 @@
 // squad roles, release clauses, expiry, AI renewals (T4).
 // UX contract (competitors.md §3b-F): offers are built from a few chips; a live acceptance meter replaces blind rounds;
 // at most 2–4 rounds (agent patience); wage demands are checked against the club's wage scale (no 3× spikes).
-import { clamp, ageOf, money, seasonEnd, seasonOf, daysBetween, squadOf, slotOf, addDays, isHuman, setListed } from './util.js';
+import { clamp, ageOf, money, seasonEnd, seasonOf, daysBetween, squadOf, slotOf, addDays, isHuman, setListed, loanOf } from './util.js';
 import { ROLE_SHARE, ROLE_TR, clubWealth, minWage } from './config.js';
 import { wageDemand, interestIn, teamLevel, caOf, playerValue, marketWage, rankAtSlot } from './valuation.js';
 import { feeDemand, agentOf, rounds as agentRounds, concession } from './agents.js';
@@ -151,7 +151,8 @@ export function propose(W, ctx, talkId, offer) {
 export function applyContract(W, p, clubId, terms, kind = 'transfer') {
   const years = clamp(terms.years || 2, 1, 5);
   const start = W.date.slice(5) >= '07-01' || W.date.slice(5) < '01-01' ? seasonOf(W.date) : seasonOf(W.date);
-  p.con = { wage: money(terms.wage), until: seasonEnd(start + years - 1), release: terms.release || null, role: terms.role || 'rotation', bonuses: { apps: terms.appsBonus || 0, goals: terms.goalBonus || 0, signing: terms.signingBonus || 0, loyalty: terms.loyaltyBonus || 0 }, since: W.date, clubId };
+  const keepLoan = kind === 'renew' ? loanOf(p) : null;
+  p.con = { wage: money(terms.wage), until: seasonEnd(start + years - 1), release: terms.release || null, role: terms.role || 'rotation', bonuses: { apps: terms.appsBonus || 0, goals: terms.goalBonus || 0, signing: terms.signingBonus || 0, loyalty: terms.loyaltyBonus || 0 }, since: W.date, clubId, loan: keepLoan };
   if (kind === 'renew') { p.happy = Object.assign(p.happy || {}, { renewedAt: W.date }); p.morale = clamp((p.morale ?? 60) + 6, 0, 100); }
   const club = W.clubs[clubId];
   if (club && club.finance) {
@@ -186,7 +187,7 @@ export function setRole(W, pid, role) {
 /** AI: assign roles by rank so expectations match reality (prevents FM-style hoarded unhappy benchwarmers). */
 export function autoRoles(W, clubId) {
   const club = W.clubs[clubId];
-  for (const p of squadOf(W, clubId)) if (p.con && !(p.loan && p.loan.from === clubId)) p.con.role = deservedRole(W, p, club);
+  for (const p of squadOf(W, clubId)) if (p.con && !(loanOf(p) && loanOf(p).fromClubId === clubId)) p.con.role = deservedRole(W, p, club);
 }
 
 /**
@@ -201,7 +202,7 @@ export function daily(W, ctx) {
   for (const id in W.players) {
     if (id % 28 !== dd - 1) continue;
     const p = W.players[id];
-    if (!p.con || p.clubId == null || (p.loan && p.loan.to === p.clubId && p.loan.from != null)) continue;
+    if (!p.con || p.clubId == null || (loanOf(p) && loanOf(p).fromClubId != null)) continue;
     const club = W.clubs[p.clubId]; if (!club) continue;
     const left = daysBetween(W.date, p.con.until);
     const user = isHuman(W, p.clubId);
@@ -227,7 +228,7 @@ export function daily(W, ctx) {
 export function expireAll(W, ctx) {
   for (const id in W.players) {
     const p = W.players[id];
-    if (p.loan && p.loan.until <= W.date) endLoan(W, ctx, p);
+    if (loanOf(p) && loanOf(p).until <= W.date) endLoan(W, ctx, p);
     if (!p.con || p.clubId == null) continue;
     if (p.con.until > W.date) continue;
     if (p.preContract) continue; // handled by transfers (moves on Jul 1)
@@ -241,11 +242,11 @@ export function expireAll(W, ctx) {
 }
 /** End a loan: player returns to the parent club (obligation/option handled in transfers). */
 export function endLoan(W, ctx, p) {
-  const L = p.loan; if (!L) return;
-  const to = W.clubs[p.clubId], from = W.clubs[L.from];
+  const L = loanOf(p); if (!L) return;
+  const to = W.clubs[p.clubId], from = W.clubs[L.fromClubId];
   if (to) to.squad = (to.squad || []).filter((x) => x !== p.id);
   if (from) { from.loanedOut = (from.loanedOut || []).filter((x) => x !== p.id); if (!from.squad.includes(p.id)) from.squad.push(p.id); }
-  p.clubId = L.from; p.loan = null;
-  if ((W.me && W.me.clubId != null && W.me.clubId === L.from)) mail(W, ctx, { from: 'Sportif direktörlük', subject: `${p.name} kiralıktan döndü`, body: `${p.name} kiralık süresini tamamlayarak kulübe döndü.`, kind: 'transfer', stop: false, refs: { playerId: p.id } });
+  p.clubId = L.fromClubId; p.con.loan = null;
+  if ((W.me && W.me.clubId != null && W.me.clubId === L.fromClubId)) mail(W, ctx, { from: 'Sportif direktörlük', subject: `${p.name} kiralıktan döndü`, body: `${p.name} kiralık süresini tamamlayarak kulübe döndü.`, kind: 'transfer', stop: false, refs: { playerId: p.id } });
 }
 export { minWage, clubWealth, marketWage, news, newsText, slotOf };

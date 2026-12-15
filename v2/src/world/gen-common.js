@@ -166,11 +166,13 @@ export function makeTraits(rng, pos, at, archTraits, foot) {
 }
 
 const SKIN = { EU: [0.75, 0.2, 0.05], SA: [0.35, 0.4, 0.25], NA: [0.4, 0.35, 0.25], AF: [0.05, 0.15, 0.8], AS: [0.25, 0.7, 0.05], OC: [0.6, 0.3, 0.1] };
+/** Face seed derived from the player id (saves store nothing for it). */
+export const faceSeed = id => (Math.imul(id + 1, 2654435761) >>> 0) % 1000000000;
 /** Procedural portrait parameters (renderer decides the look). */
-export function makeFace(rng, conf, age) {
+export function makeFace(rng, conf, age, id = 0) {
   const w = SKIN[conf] || SKIN.EU;
   const tone = rng.weighted([[rng.int(0, 1), w[0]], [rng.int(2, 3), w[1]], [rng.int(4, 5), w[2]]]);
-  return { skin: tone, hair: rng.int(0, 11), hairColor: tone >= 4 ? 0 : rng.weighted([[0, 4], [1, 3], [2, 2], [3, 1]]), beard: rng.weighted([[0, 5], [1, 3], [2, 2]]), bald: age > 30 && rng.chance(0.15), seed: rng.int(0, 1e9) };
+  return { skin: tone, hair: rng.int(0, 11), hairColor: tone >= 4 ? 0 : rng.weighted([[0, 4], [1, 3], [2, 2], [3, 1]]), beard: rng.weighted([[0, 5], [1, 3], [2, 2]]), bald: age > 30 && rng.chance(0.15), seed: faceSeed(id) };
 }
 
 /** Birth date for an age on START_DATE. */
@@ -210,7 +212,7 @@ export function genPlayer(W, rng, s) {
   p.pa = s.pa != null ? Math.max(p.ca, s.pa) : derivePA(p.ca, age, rng, s.talentBias || 0);
   p.traits = makeTraits(rng, pos, at, arch[3], foot);
   p.personality = personalityLabel(hid, at);
-  p.face = makeFace(rng, W.countries[s.nat]?.conf || 'EU', age);
+  p.face = makeFace(rng, W.countries[s.nat]?.conf || 'EU', age, id);
   p.ext.arch = arch[0];
   const lg = s.league || { valueLevel: 1, wage: 0.5, money: 0.3 };
   const untilYear = s.untilYear || (2027 + rng.int(0, 3));

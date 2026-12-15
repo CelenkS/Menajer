@@ -29,7 +29,7 @@ export function intake(W, ctx, clubId) {
   club.youthSquad = club.youthSquad || [];
   for (let i = 0; i < n; i++) {
     const age = rng() < 0.6 ? 16 : 15;
-    let pa = paMean + gauss(rng) * 18;
+    let pa = paMean + gauss(rng) * 20; // wide tail: each year a few academies produce a real wonderkid (keeps the top end stocked)
     if (rng() < 0.04) pa += 35;
     pa = clamp(Math.round(pa), 45, 195);
     const ca = clamp(Math.round(pa * (0.42 + rng() * 0.12)), 25, pa);
@@ -124,8 +124,8 @@ export function seasonEnd_(W, ctx) {
       if (age >= 17 && (p.ca >= lvl - 28 || (age >= 18 && size < 22 && p.ca >= lvl - 45) || (age >= 18 && p.pa >= lvl - 5 && size < 28))) promote(W, +cid, pid);
       else if (age >= 19) {
         club.youthSquad = club.youthSquad.filter((x) => x !== pid);
-        // most released academy players leave professional football; only real prospects enter the free market
-        if (p.pa < lvl - 30) { delete W.players[pid]; if (W.knowledge) delete W.knowledge[pid]; continue; }
+        // most released academy players leave professional football; only real prospects (PA ≥ level − 20 and ≥ 115, CA ≥ 70) enter the free market
+        if (p.pa < Math.max(lvl - 20, 115) || p.ca < 70) { delete W.players[pid]; if (W.knowledge) delete W.knowledge[pid]; continue; }
         p.clubId = null; p.con = null; p.freeSince = W.date;
       }
     }

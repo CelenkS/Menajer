@@ -59,3 +59,28 @@ test('store: save → load roundtrip (memory backend) with backups', async () =>
   const b = await st.restoreBackup('slot1', 0);
   assert.ok(b);
 });
+
+test('save codec: columnar + gzip roundtrip of a full generated world (< 5 MB)', { timeout: 120000 }, async () => {
+  const { generateWorld } = await import('../src/world/generate.js');
+  const { loadData } = await import('../src/world/data.js');
+  const { packSave, unpackSave } = await import('../src/core/store.js');
+  const W = await generateWorld({ mode: "real", seed: 3, data: await loadData() });
+  // a few float fields like the career layer writes
+  const ids = Object.keys(W.players).slice(0, 50);
+  for (const id of ids) { const p = W.players[id]; p.morale = 61.23456; p.atx = { fin: 0.123, pas: -0.31 }; p.devHist = [{ m: '2026-08', d: 0.4, coachF: 1.21 }, { m: '2026-09', d: -0.2 }]; }
+  const rec = await packSave(W);
+  assert.ok(rec.size < 5e6, `save ${(rec.size / 1e6).toFixed(2)} MB`);
+  const L = await unpackSave(rec);
+  const X = JSON.parse(JSON.stringify(W));
+  let bad = 0;
+  const cmp = (a, b) => {
+    if (typeof a === 'number' && typeof b === 'number') { if (Math.abs(a - b) > 0.0101) bad++; return; }
+    if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') { if (a !== b) bad++; return; }
+    if (Array.isArray(a) !== Array.isArray(b)) { bad++; return; }
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) cmp(a[k], b[k]);
+  };
+  cmp(L, X);
+  assert.equal(bad, 0);
+  assert.deepEqual(L.players[ids[0]].devHist, [{ m: '2026-08', d: 0.4, coachF: 1.21 }, { m: '2026-09', d: -0.2 }]);
+  assert.equal(L.players[ids[0]].morale, 61.235);
+});

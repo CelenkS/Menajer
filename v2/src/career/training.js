@@ -80,11 +80,19 @@ export function dayLoad(sessions, intensity = 'normal') {
 export function daily(W, ctx) {
   const rng = ctx.rng;
   const stats = (W.career = W.career || {}).trainStats = W.career.trainStats || { sessions: 0, injuries: 0 };
+  // level of detail: clubs outside the user's country train every 3rd day (missed days are folded in with k ≤ 4);
+  // the day before a match is always simulated so condition going into it is exact
+  const dn = Math.floor(Date.parse(W.date + 'T12:00:00Z') / 864e5);
+  const userCountry = W.me && W.me.clubId != null && W.clubs[W.me.clubId] ? W.clubs[W.me.clubId].country : null;
   for (const cid in W.clubs) {
     const club = W.clubs[cid];
     const t = ensure(club);
     const ss = sessionsToday(W, +cid);
-    if (ss[0] === 'match') continue; // match load handled in onMatch
+    if (ss[0] === 'match') { t.lastTrain = dn; continue; } // match load handled in onMatch
+    const full = club.country === userCountry;
+    if (!full && (+cid + dn) % 3 && daysToNextMatch(W, +cid) > 1) continue;
+    const k = Math.max(1, Math.min(4, t.lastTrain != null ? dn - t.lastTrain : 1));
+    t.lastTrain = dn;
     const fx = effects(W, +cid);
     const load = dayLoad(ss, t.intensity);
     let recover = 0, fam = { tactical: 0, setpiece: 0 }, cohesion = 0, morale = 0, prep = false;
@@ -96,9 +104,9 @@ export function daily(W, ctx) {
       if (S.fam) for (const k in S.fam) fam[k] += S.fam[k];
     }
     // familiarity (team level)
-    t.fam.tactical = clamp(t.fam.tactical + fam.tactical * fx.tacFamiliarity - 0.0015, 0.3, 1);
-    t.fam.setpiece = clamp(t.fam.setpiece + fam.setpiece * fx.spFamiliarity - 0.0015, 0.3, 1);
-    t.cohesionPts = (t.cohesionPts || 0) + cohesion;
+    t.fam.tactical = clamp(t.fam.tactical + k * (fam.tactical * fx.tacFamiliarity - 0.0015), 0.3, 1);
+    t.fam.setpiece = clamp(t.fam.setpiece + k * (fam.setpiece * fx.spFamiliarity - 0.0015), 0.3, 1);
+    t.cohesionPts = (t.cohesionPts || 0) + cohesion * k;
     if (prep && daysToNextMatch(W, +cid) <= 3) t.prep = { until: addDays(W.date, daysToNextMatch(W, +cid)), bonus: 0.015 + fx.prepBonus };
     stats.sessions++;
     // per-club precomputed training points: outfield and goalkeeper variants (GKs turn attack/defence/technical into gk work)
@@ -106,9 +114,10 @@ export function daily(W, ctx) {
     for (const a in areaPts) { const ga = a === 'attack' || a === 'defence' || a === 'technical' ? 'gk' : a; ptsGk[ga] = (ptsGk[ga] || 0) + areaPts[a]; }
     // team training points as a rolling ~7-day sum (players share them; only individual focus is stored per player)
     const tpo = t.tpOut || (t.tpOut = {}), tpg = t.tpGk || (t.tpGk = {});
-    for (const a in tpo) tpo[a] *= 6 / 7; for (const a in tpg) tpg[a] *= 6 / 7;
-    for (const a in areaPts) tpo[a] = (tpo[a] || 0) + areaPts[a];
-    for (const a in ptsGk) tpg[a] = (tpg[a] || 0) + ptsGk[a];
+    const dec = Math.pow(6 / 7, k);
+    for (const a in tpo) tpo[a] *= dec; for (const a in tpg) tpg[a] *= dec;
+    for (const a in areaPts) tpo[a] = (tpo[a] || 0) + areaPts[a] * k;
+    for (const a in ptsGk) tpg[a] = (tpg[a] || 0) + ptsGk[a] * k;
     const riskBase = load > 0 ? 0.00012 + 0.0007 * Math.max(0, load - 4) : 0;
     for (const pid of club.squad || []) {
       const p = W.players[pid]; if (!p) continue;
@@ -118,17 +127,17 @@ export function daily(W, ctx) {
       const nat = (p.at && p.at.nat) || 10;
       // condition
       const rec = 8 * fx.recovery * (0.8 + nat / 50) + recover;
-      p.cond = clamp((p.cond ?? 90) + rec - load * 2.2 * it.load, 20, 100);
+      p.cond = clamp((p.cond ?? 90) + k * (rec - load * 2.2 * it.load), 20, 100);
       // sharpness: training keeps it up to ~72; only matches take it higher
       const sh = p.sharp ?? 60;
-      if (load > 0) p.sharp = sh < 72 ? Math.min(72, sh + 0.45) : sh - 0.35; else p.sharp = Math.max(15, sh - 0.6);
-      if (morale) p.morale = clamp((p.morale ?? 60) + morale, 0, 100);
+      if (load > 0) p.sharp = sh < 72 ? Math.min(72, sh + 0.45 * k) : sh - 0.35 * k; else p.sharp = Math.max(15, sh - 0.6 * k);
+      if (morale) p.morale = clamp((p.morale ?? 60) + morale * k, 0, 100);
       // training points for development (GKs convert technical/attack/defence work into goalkeeping)
-      if (ind.focus) { p.tp = p.tp || {}; p.tp['focus:' + ind.focus] = (p.tp['focus:' + ind.focus] || 0) + 1.2 * it.dev; }
+      if (ind.focus) { p.tp = p.tp || {}; p.tp['focus:' + ind.focus] = (p.tp['focus:' + ind.focus] || 0) + 1.2 * it.dev * k; }
       // injury risk: small ambient (non-contact) + extra only above daily load 4
       if (riskBase > 0) {
         // draw first; the (costlier) individual multiplier is only evaluated when the roll could matter (mult ≤ 6)
-        const u = rng(); const lim = riskBase * it.risk;
+        const u = rng(); const lim = riskBase * it.risk * k;
         if (u < lim * 6 && u < lim * riskMult(W, p, fx)) { inflict(W, ctx, p, 'training'); stats.injuries++; }
       }
     }

@@ -44,6 +44,7 @@ export function sortTable(W, comp, rows, stage = 0) {
       let j = i + 1;
       while (j < rows.length && base(rows[i], rows[j]) === 0) j++;
       if (j - i > 1) {
+        if (!list && stage === 0 && Array.isArray(comp.fx)) { list = []; for (const id of comp.fx) { const f = W.fixtures[id]; if (f && f.result && f.season === comp.season) list.push(f); } }
         if (!list) { list = []; for (const k in W.fixtures) { const f = W.fixtures[k]; if (f.compId === comp.id && f.stage === stage && f.result && f.season === comp.season) list.push(f); } }
         const grp = rows.slice(i, j), m = h2h(list, grp.map(r => r.clubId));
         grp.sort((a, b) => m[b.clubId].pts - m[a.clubId].pts || m[b.clubId].gd - m[a.clubId].gd || m[b.clubId].gf - m[a.clubId].gf || rest(a, b));

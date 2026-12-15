@@ -19,6 +19,7 @@ import { addDays } from '../core/time.js';
 import { addTie, settleStage, loserOf } from './ko.js';
 import { initTable, sortTable, markZones } from './tables.js';
 import { createFixture } from '../world/schema.js';
+import { fxChanged } from './fixtures.js';
 import { clubCoeff, entered, lpBonus, addClubPts } from './coefficients.js';
 
 export const CONT = {
@@ -316,7 +317,7 @@ function leaguePhaseDraw(W, comp, teams, rng) {
   edges.forEach(([h, a], i) => {
     const r = colours[i];
     const f = createFixture({ id: nextId(W), compId: comp.id, season: comp.season, stage: 1, round: r + 1, rname: `Lig aşaması ${r + 1}. maç`, date: st.dates[r], home: h, away: a });
-    W.fixtures[f.id] = f;
+    W.fixtures[f.id] = f; fxChanged(W);
   });
 }
 

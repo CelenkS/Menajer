@@ -53,10 +53,18 @@ export function poisson(rng, lambda) {
 
 // ---------- dates (ISO 'YYYY-MM-DD', UTC) ----------
 const D = (s) => new Date(s + 'T12:00:00Z');
+// day number cache: date strings repeat constantly in the day tick (contract ends, birthdays, W.date)
+const DN = new Map();
+/** Days since epoch for an ISO date (memoised). */
+export function dayNum(s) {
+  let v = DN.get(s);
+  if (v === undefined) { v = Math.round(Date.parse(s + 'T12:00:00Z') / 864e5); if (DN.size > 200000) DN.clear(); DN.set(s, v); }
+  return v;
+}
 export const iso = (d) => d.toISOString().slice(0, 10);
 export const addDays = (s, n) => { const d = D(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
 export const addMonths = (s, n) => { const d = D(s); d.setUTCMonth(d.getUTCMonth() + n); return iso(d); };
-export const daysBetween = (a, b) => Math.round((D(b) - D(a)) / 86400000);
+export const daysBetween = (a, b) => dayNum(b) - dayNum(a);
 export const dow = (s) => D(s).getUTCDay(); // 0 = Sunday
 export const month = (s) => +s.slice(5, 7);
 export const day = (s) => +s.slice(8, 10);
@@ -72,6 +80,12 @@ export function ageAt(born, date) {
   return a;
 }
 export const ageOf = (W, p) => ageAt(p.born, W.date);
+/**
+ * The player's active loan, stored on the contract as in T1's schema: con.loan {fromClubId, until, wageShare, fee,
+ * option (buy fee | null), obligation (bool), recall (bool)} plus T4 fields {toClubId, since, apps, offerId,
+ * obligationApps, obligationFee, convert, obligationDone}. While on loan p.clubId is the borrowing club.
+ */
+export const loanOf = (p) => (p && p.con && p.con.loan) || null;
 /** Contract years left (fractional) from W.date to contract end. */
 export const yearsLeft = (W, until) => (until ? daysBetween(W.date, until) / 365 : 0);
 export const seasonEnd = (season) => `${season + 1}-06-30`;

@@ -59,7 +59,8 @@ export function setup(c) {
   }
   const B = BASIS[c.mode] || BASIS.tv; c.F = B.F; c.R = B.R;
   if (c.mode === 'tv') {
-    const lx = Math.min(98, Math.max(7, c.x)); const ly = 34 + (Math.min(64, Math.max(4, c.y)) - 34) * 0.55;
+    const lx = Math.min(98, Math.max(7, c.x)); // look-at follows the ball across the pitch more closely the tighter the shot, so a zoomed-in subject never slides off the frame
+    const fy = Math.min(0.9, Math.max(0.55, 0.55 + (c.zf - 1.45) * 0.3)); const ly = 34 + (Math.min(64, Math.max(4, c.y)) - 34) * fy;
     c.px = lx; c.py = 68 + 24; c.pz = 26; c.lx = lx; c.ly = ly;
     const dh = c.py - ly; c.th = Math.atan2(c.pz, dh); c.dist = Math.hypot(dh, c.pz);
     const visW = 78 / c.zf; c.f = W / visW * c.dist; c.cx0 = W / 2; c.cy0 = H * 0.54;

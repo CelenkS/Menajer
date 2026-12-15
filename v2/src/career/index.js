@@ -2,7 +2,7 @@
 // T1's game loop integrates through `register(game)` (processors in the ARCHITECTURE order) and calls
 // `onMatch` after every fixture, `seasonEnd` after the last league round and `seasonStart` on Jul 1.
 // Without T1, `tick(W, ctx)` runs one day (daily + Monday weekly + 1st-of-month monthly) — used by the sandbox and tests.
-import { clamp, dow, day, squadOf, ageOf, seasonOf, seasonEnd as seasonEndDate, gauss, money, slotOf } from './util.js';
+import { clamp, dow, day, squadOf, ageOf, seasonOf, seasonEnd as seasonEndDate, gauss, money, slotOf, loanOf } from './util.js';
 import { clubWealth } from './config.js';
 import * as injuries from './injuries.js';
 import * as training from './training.js';
@@ -56,6 +56,7 @@ export const MONTHLY = [
   ['career.agents', agents.monthly, 30],
   ['career.scouting.monthly', scouting.monthly, 40],
   ['career.youth.monthly', youth.monthly, 50],
+  ['career.faDropout', aiSquad.faDropout, 60],
 ];
 
 /** Mail kinds → T1 STOP_REASONS (world/schema.js). */
@@ -175,6 +176,16 @@ export function initWorld(W, ctx) {
   const rng = ctx.rng;
   W.career = W.career || {}; W.people = W.people || {}; W.knowledge = W.knowledge || {}; W.ui = W.ui || {};
   transfers.ensure(W);
+  // saves from before the loan field moved to T1's con.loan: convert p.loan once
+  if (!W.career.loanMigrated) {
+    for (const id in W.players) {
+      const p = W.players[id], L = p.loan; if (!L) continue;
+      if (p.con) p.con.loan = { fromClubId: L.from, until: L.until, wageShare: L.wageShare ?? 1, fee: 0, option: L.option ? L.option.fee : null, obligation: !!L.obligation, recall: !!L.recall,
+        toClubId: L.to, since: L.since, apps: L.apps || 0, offerId: L.offerId, obligationApps: L.obligation ? L.obligation.apps || 0 : 0, obligationFee: L.obligation ? L.obligation.fee : null, convert: L.convert, obligationDone: L.obligationDone };
+      delete p.loan;
+    }
+    W.career.loanMigrated = true;
+  }
   if (W.career.initDone) return W;
   agents.ensurePool(W, rng, ctx.nameFn);
   for (const cid in W.clubs) {
@@ -266,7 +277,7 @@ export function onMatch(W, ctx, result) {
         p.cond = clamp(r.cond != null ? r.cond : (p.cond ?? 95) - mins / 90 * (34 - sta * 0.9), 20, 100);
         p.sharp = clamp((p.sharp ?? 60) + mins / 90 * 9, 0, 100);
         p.form = p.form == null ? r.rating ?? 6.7 : p.form * 0.7 + (r.rating ?? 6.7) * 0.3;
-        if (p.loan && p.loan.to === cid) p.loan.apps++;
+        if (loanOf(p) && loanOf(p).toClubId === cid) loanOf(p).apps = (loanOf(p).apps || 0) + 1;
         transfers.addonProgress(W, ctx, p.id, 'apps', 1);
         if (r.goals) transfers.addonProgress(W, ctx, p.id, 'goals', r.goals);
         if (r.started && p.returnedAt && !(p.happy && p.happy.firstStartAfterInjury >= p.returnedAt)) p.happy = Object.assign(p.happy || {}, { firstStartAfterInjury: W.date });

@@ -2,7 +2,7 @@
 // Weekly growth toward PA: age curve × personality × playing time × coaches (by trained area) × facilities × league ×
 // individual intensity, with noise. Decline from ~30, physical attributes first. Every week stores a "why" record so
 // the UI can say: "+2 Pas bu ay: antrenör 4★, odak Teknik, 820 dakika" (competitors.md §3b-E).
-import { clamp, ageOf, gauss, slotOf, AREA_ATTR, ATTR, ALL_ATTR, month } from './util.js';
+import { clamp, ageOf, gauss, slotOf, AREA_ATTR, ATTR, ALL_ATTR, month, loanOf } from './util.js';
 import { POS_WEIGHTS, computeCA } from '../world/ability.js';
 import { effects } from './staff.js';
 import { clubWealth } from './config.js';
@@ -38,12 +38,25 @@ export function personalityMult(p) {
  * @returns {{delta:number, grow:number, decline:number, why:object}}
  */
 const r2 = (x) => Math.round(x * 100) / 100;
-export function weekDelta(W, p, fx, rng) {
+// per-club caches: youth-squad membership (keyed by array identity + length) and the league wealth factor (monthly)
+const YS = new WeakMap(), WF = new WeakMap();
+function inYouth(club, id) {
+  const ys = club.youthSquad; if (!ys || !ys.length) return false;
+  let c = YS.get(club);
+  if (!c || c.ref !== ys || c.n !== ys.length) { c = { ref: ys, n: ys.length, set: new Set(ys) }; YS.set(club, c); }
+  return c.set.has(id);
+}
+function wealthF(W, club) {
+  const m = W.date.slice(0, 7); let c = WF.get(club);
+  if (!c || c.m !== m) { c = { m, v: clamp(1 + 0.03 * Math.log2(Math.max(0.01, clubWealth(W, club))), 0.9, 1.08) }; WF.set(club, c); }
+  return c.v;
+}
+export function weekDelta(W, p, fx, rng, withWhy = true) {
   const age = ageOf(W, p);
   const ca = p.ca ?? 100, pa = Math.max(p.pa ?? ca, ca);
   const club = p.clubId != null ? W.clubs[p.clubId] : null;
   const injured = isInjured(W, p);
-  const youthTeam = club && (club.youthSquad || []).includes(p.id);
+  const youthTeam = club && inYouth(club, p.id);
   // playing time
   let r = (p.pt ? p.pt.recent : 0) / FULL_MINS;
   if (youthTeam || age <= 18) r = Math.max(r, 0.55);
@@ -55,7 +68,7 @@ export function weekDelta(W, p, fx, rng) {
   if (!club) coachF = 0.8;
   if (fx && age <= 19) coachF *= fx.youthDev;
   const facF = club ? (youthTeam ? 0.85 + ((club.facilities?.youth) || 10) / 66 : fx.facilities) : 0.85;
-  const leagueF = club && age <= 23 ? clamp(1 + 0.03 * Math.log2(Math.max(0.01, clubWealth(W, club))), 0.9, 1.08) : 1;
+  const leagueF = club && age <= 23 ? wealthF(W, club) : 1;
   const ind = club && club.training && club.training.ind[p.id];
   const intF = ind && ind.intensity ? INTENSITY[ind.intensity].dev : 1;
   const persF = personalityMult(p);
@@ -65,7 +78,8 @@ export function weekDelta(W, p, fx, rng) {
   let decline = DECLINE(age) * clamp(1.3 - (nat + prof) / 40 * 0.6, 0.7, 1.3) / 52;
   if (injured && p.inj.days >= 60) decline += 0.04;
   const delta = grow - decline;
-  return { delta, grow, decline, why: { ptF: r2(ptF), coachF: r2(coachF), facF: r2(facF), persF: r2(persF), leagueF: r2(leagueF), intF, mins: Math.round(p.pt ? p.pt.recent : 0) } };
+  // the explanation object is only built when asked for (user-country players, monthly log): saves allocation/GC
+  return { delta, grow, decline, why: withWhy ? { ptF: r2(ptF), coachF: r2(coachF), facF: r2(facF), persF: r2(persF), leagueF: r2(leagueF), intF, mins: Math.round(p.pt ? p.pt.recent : 0) } : null };
 }
 
 /**
@@ -172,20 +186,27 @@ function runDev(W, ctx, shard) {
   const rng = ctx.rng;
   const fxCache = {};
   const ym = W.date.slice(0, 7);
+  // level of detail: players outside the user's country develop every 3rd week with a tripled step (same expectation)
+  const wk = Math.floor(Date.parse(W.date + 'T12:00:00Z') / 6048e5);
+  const uc = W.me && W.me.clubId != null && W.clubs[W.me.clubId] ? W.clubs[W.me.clubId].country : null;
   for (const id of shardIds(W, shard)) {
     const p = W.players[id];
     if (!p || p.retired) continue;
+    const club = p.clubId != null ? W.clubs[p.clubId] : null;
+    const full = shard < 0 || (club ? club.country === uc : p.nat === uc);
+    if (!full && (wk + id) % 3) continue;
+    const k = full ? 1 : 3;
     const logMonth = !p.devHist || !p.devHist.length || p.devHist[p.devHist.length - 1].m !== ym;
     const fx = p.clubId != null ? (fxCache[p.clubId] = fxCache[p.clubId] || effects(W, p.clubId)) : null;
-    const r = weekDelta(W, p, fx, rng);
+    const r = weekDelta(W, p, fx, rng, full || logMonth);
     // attributes are integers: the weekly change is pooled and distributed once it is worth ≥0.5 CA (same expected
     // outcome, ~10× cheaper on a 30k-player world)
-    const pend = (p.devPend || 0) + r.delta;
+    const pend = (p.devPend || 0) + r.delta * k;
     if (pend >= 0.5 || pend <= -0.5) { applyCaDelta(p, pend, focusWeightsFrom(W, p)); p.devPend = 0; } else p.devPend = pend;
     if ((p.pa ?? 0) < p.ca) p.pa = Math.round(p.ca);
-    p.devAcc = (p.devAcc || 0) + r.delta;
-    p.lastWhy = r.why;
-    if (p.pt) p.pt.recent *= 0.88;
+    p.devAcc = (p.devAcc || 0) + r.delta * k;
+    if (r.why) p.lastWhy = r.why;
+    if (p.pt) p.pt.recent *= k === 1 ? 0.88 : 0.681472;
     p.tp = null;
     if (logMonth) {
       p.devHist = p.devHist || [];
@@ -229,7 +250,7 @@ export function retirements(W, ctx) {
 }
 export function retire(W, p) {
   if (p.clubId != null) { const c = W.clubs[p.clubId]; if (c) { c.squad = (c.squad || []).filter((x) => x !== p.id); c.youthSquad = (c.youthSquad || []).filter((x) => x !== p.id); } }
-  if (p.loan && p.loan.from != null) { const f = W.clubs[p.loan.from]; if (f) f.loanedOut = (f.loanedOut || []).filter((x) => x !== p.id); }
+  if (loanOf(p) && loanOf(p).fromClubId != null) { const f = W.clubs[loanOf(p).fromClubId]; if (f) f.loanedOut = (f.loanedOut || []).filter((x) => x !== p.id); }
   (W.career.retired = W.career.retired || []).push({ id: p.id, name: p.name, date: W.date, clubId: p.clubId });
   if (W.career.retired.length > 400) W.career.retired.shift();
   delete W.players[p.id];

@@ -61,14 +61,19 @@ export function daily(W) {
 }
 /** Weekly: store harmony and propagate leader moods (an unhappy captain drags the room; a happy one lifts it). */
 export function weekly(W, ctx, shard = -1) {
+  const wk = Math.floor(Date.parse(W.date + 'T12:00:00Z') / 6048e5);
+  const uc = W.me && W.me.clubId != null && W.clubs[W.me.clubId] ? W.clubs[W.me.clubId].country : null;
   for (const cid in W.clubs) {
     if (shard >= 0 && cid % 7 !== shard) continue;
+    // level of detail: clubs outside the user's country are re-evaluated every 3rd week (k = 3 folds the skipped weeks)
+    const k = W.clubs[cid].country === uc ? 1 : 3;
+    if (k === 3 && (wk + +cid) % 3) continue;
     const club = W.clubs[cid];
     club.dyn = club.dyn || {};
     club.dyn.harmony = Math.round(harmony(W, +cid));
     const h = hierarchy(W, +cid).slice(0, 3);
     const leaderMood = avg(h, (r) => r.morale);
-    for (const p of squadOf(W, +cid)) p.morale = clamp((p.morale ?? 60) + (leaderMood - 60) * 0.02, 0, 100);
+    for (const p of squadOf(W, +cid)) p.morale = clamp((p.morale ?? 60) + (leaderMood - 60) * 0.02 * k, 0, 100);
   }
 }
 

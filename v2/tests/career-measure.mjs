@@ -23,7 +23,7 @@ export function measure(seasons = 5, seed = 11, opts = {}) {
   while (W.date < end) {
     const d0 = Date.now();
     runDay(W, ctx);
-    if (W.date.slice(5) === '09-15') { const z = Object.values(W.clubs).map((c) => c.squad.length).sort((a, b) => a - b); seasonStats.sizesSep = { min: z[0], p10: z[Math.floor(z.length * 0.1)], p50: z[z.length >> 1], max: z[z.length - 1] }; }
+    if (W.date.slice(5) === '09-15') { const z = Object.values(W.clubs).map((c) => c.squad.length).sort((a, b) => a - b); seasonStats.faSep = faProfile(W); seasonStats.sizesSep = { min: z[0], p10: z[Math.floor(z.length * 0.1)], p50: z[z.length >> 1], max: z[z.length - 1] }; }
     const dt = Date.now() - d0;
     if (W.date.slice(5) !== '07-02') out.dayMs.push(dt);
     for (const id in W.players) { const p = W.players[id]; const a = ageOf(W, p); const pk = peak[id]; if (!pk || p.ca > pk.ca) peak[id] = { ca: p.ca, age: a }; }
@@ -39,6 +39,18 @@ export function measure(seasons = 5, seed = 11, opts = {}) {
 }
 function newSeasonStats(W) {
   return { logStart: W.transfers.log.length, sackStart: (W.career.sackings || []).length, injStart: { ...(W.career.injStats || { match: 0, training: 0, illness: 0, days: 0 }) }, intakeStart: (W.career.intakeStats || []).length, caBy: snapshotCa(W) };
+}
+/** Top-end stability: best-XI level of the 10 strongest clubs, median club, and the best 100 / 10 players. */
+export function topEnd(W) {
+  const lv = Object.keys(W.clubs).map((id) => teamLevel(W, +id)).sort((a, b) => b - a);
+  const ca = Object.values(W.players).filter((p) => !p.retired).map(caOf).sort((a, b) => b - a);
+  return { lvlTop10: r1(avg(lv.slice(0, 10))), lvlMedian: r1(pct(lv, 0.5)), lvlP10: r1(pct(lv, 0.1)), caTop10: r1(avg(ca.slice(0, 10))), caTop100: r1(avg(ca.slice(0, 100))), caTop1000: r1(avg(ca.slice(0, 1000))) };
+}
+/** Who the free agents are. */
+export function faProfile(W) {
+  const fa = Object.values(W.players).filter((p) => p.clubId == null && !p.retired);
+  const ages = fa.map((p) => ageOf(W, p)), cas = fa.map(caOf);
+  return { n: fa.length, medAge: pct(ages, 0.5), share32plus: r1(ages.filter((a) => a >= 32).length / Math.max(1, fa.length) * 100), medCa: pct(cas, 0.5), shareUnder21: r1(ages.filter((a) => a <= 20).length / Math.max(1, fa.length) * 100), longFree: fa.filter((p) => p.freeSince && (Date.parse(W.date) - Date.parse(p.freeSince)) > 180 * 864e5).length };
 }
 function snapshotCa(W) { const m = {}; for (const id in W.players) m[id] = W.players[id].ca; return m; }
 function closeSeason(W, s, season) {
@@ -71,6 +83,7 @@ function closeSeason(W, s, season) {
     finance: { negBalance: fin.filter((f) => f.bal < 0).length, medWageRatio: r1(pct(fin.map((f) => f.wr), 0.5) * 100), p90WageRatio: r1(pct(fin.map((f) => f.wr), 0.9) * 100) },
     foreignViolationsTR: foreignViol, caDeltaMedian: r1(pct(caDelta, 0.5)), youngGrowthMedian: r1(pct(youngGrowth, 0.5)), youngGrowthP90: r1(pct(youngGrowth, 0.9)),
     players: Object.keys(W.players).length, freeAgents: Object.values(W.players).filter((p) => p.clubId == null).length,
+    top: topEnd(W), fa: faProfile(W), faSep15: s.faSep || null, faDropouts: W.career.faDropouts || 0,
   };
 }
 if (import.meta.url === `file://${process.argv[1]}`) {

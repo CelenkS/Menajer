@@ -88,7 +88,7 @@ export function scheduleLeague(W, comp, rng) {
     pairs.forEach(([h, a], i) => {
       const f = createFixture({ id: nextId(W), compId: comp.id, season: comp.season, stage: 0, round: r + 1, rname: `${r + 1}. hafta`,
         date: matchDay(dates[r].date, i, comp.teams.length, dates[r].midweek, rng), home: h, away: a });
-      W.fixtures[f.id] = f; ids.push(f.id);
+      W.fixtures[f.id] = f; ids.push(f.id); fxChanged(W);
     });
   });
   return ids;
@@ -105,7 +105,29 @@ export function tieFixtures(W, comp, stageIdx, tie, o) {
     const f = createFixture({ id: nextId(W), compId: comp.id, season: comp.season, stage: stageIdx, round: leg, leg: legs === 1 ? 0 : leg,
       rname: legs === 1 ? o.rname : `${o.rname} ${leg === 1 ? 'ilk maç' : 'rövanş'}`, date: o.dates[leg - 1] || o.dates[0], home, away, neutral: !!o.neutral, tieId: tie.id });
     if (o.venue) f.venue = o.venue;
-    W.fixtures[f.id] = f; tie.fixtures.push(f.id);
+    W.fixtures[f.id] = f; tie.fixtures.push(f.id); fxChanged(W);
   }
 }
 export { onOrAfter, weekday, diffDays };
+
+/** Mark that fixtures were added or removed (date indexes rebuild lazily). Call after any W.fixtures insert/delete. */
+export function fxChanged(W) { W.ext = W.ext || {}; W.ext.fxv = (W.ext.fxv || 0) + 1; }
+
+/**
+ * Archive detail of old results to keep saves small: AI-vs-AI results older than `cutoff` keep score, goals,
+ * cards, team stats and man of the match, but drop per-player ratings, line-ups and substitutions (those already
+ * live on in each player's season stats). Fixtures of `keepClubs` and finals keep everything.
+ * @param {Object} W @param {string} cutoff ISO date @param {Set<number>} keepClubs
+ * @returns {number} fixtures slimmed
+ */
+export function slimOldResults(W, cutoff, keepClubs) {
+  let n = 0;
+  for (const id in W.fixtures) {
+    const f = W.fixtures[id], r = f.result;
+    if (!r || r.slim || f.date >= cutoff || keepClubs.has(f.home) || keepClubs.has(f.away) || (f.neutral && /Final/.test(f.rname || ''))) continue;
+    delete r.ratings; delete r.lineups;
+    if (r.ev) r.ev = r.ev.filter(e => e.t !== 'sub');
+    r.slim = 1; n++;
+  }
+  return n;
+}

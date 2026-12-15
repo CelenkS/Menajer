@@ -7,7 +7,7 @@
 // Fog rules (ui-v2-notes §5): kn < 0.25 → attributes hidden and never match attribute filters;
 // range width = round((1−kn)·8) attribute points, stable offset per player+attribute, always contains the true value;
 // potential known only with a report or kn ≥ 0.7.
-import { clamp, ageOf, noise, snoise, addDays, daysBetween, slotOf, ALL_ATTR, ATTR_TR, ATTR, KEY_ATTR, squadOf, avg, money } from './util.js';
+import { clamp, ageOf, noise, snoise, addDays, daysBetween, slotOf, ALL_ATTR, ATTR_TR, ATTR, KEY_ATTR, squadOf, avg, money, loanOf } from './util.js';
 import { quality as staffQuality, staffOf } from './staff.js';
 import { teamLevel, caOf, paOf, playerValue, marketWage, interestIn, INTEREST_TR } from './valuation.js';
 import { askingPrice } from './transfers.js';
@@ -24,7 +24,7 @@ export function baseKnowledge(W, p) {
   const uc = userClub(W);
   if (!uc) return p.clubId == null ? 0.15 : 0.2;
   if (p.clubId === uc.id) return 1;
-  if (p.loan && p.loan.from === uc.id) return 0.9;
+  if (loanOf(p) && loanOf(p).fromClubId === uc.id) return 0.9;
   const c = p.clubId != null ? W.clubs[p.clubId] : null;
   let b = 0.12;
   if (c && c.compId === uc.compId) b = 0.45; else if (c && c.country === uc.country) b = 0.3; else if (!c && p.nat === uc.country) b = 0.25;

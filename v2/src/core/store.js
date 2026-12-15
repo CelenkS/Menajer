@@ -12,36 +12,206 @@
  * @module core/store
  */
 import { ATTRS, HIDDEN, SCHEMA_VERSION } from '../world/schema.js';
+import { faceSeed } from '../world/gen-common.js';
 
 export const DB_NAME = 'menajer2';
 const DB_VERSION = 1;
 const BACKUPS = 2;
 
 // ------------------------------------------------------------------ codec
-// Attributes (1..20) and hidden attributes are packed into short strings: ~20× smaller than objects in IDB.
+// Save format v2 (≈4–5 MB gzip for a full real world instead of ≈40 MB raw JSON):
+//  1. per-entity packing: attributes / hidden attributes as one char per value, names that follow the
+//     generator rule ("First Last", "F. Last") are dropped and rebuilt, match ratings as flat arrays;
+//  2. the big id maps (players, people, fixtures, clubs) are stored column-major: one array per field path
+//     (nested plain objects are flattened two levels deep), ids delta-encoded. Similar values sit next to each
+//     other, which is what makes gzip effective;
+//  3. the JSON text is gzip-compressed with CompressionStream (browser + node ≥ 18) and stored as bytes.
+// Why not "diff against db.json + generator seed": a load would have to regenerate the whole world first
+// (≈3 s) and every later change to the generator would silently corrupt old saves. The columnar codec is
+// self-contained and still lands under the 5 MB budget (numbers in t1-notes.md).
 const enc = (o, keys) => { let s = ''; for (const k of keys) s += String.fromCharCode(64 + (o[k] | 0)); return s; };
 const dec = (s, keys) => { const o = {}; for (let i = 0; i < keys.length; i++) o[keys[i]] = s.charCodeAt(i) - 64; return o; };
+const ABS = '\u0000', OBJ = '\u0001', SEP = '\u0002';
+const MAPS = ['players', 'people', 'fixtures', 'clubs'];
+const isFlat = o => {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return false;
+  let n = 0; for (const k in o) { if (k.charCodeAt(0) >= 48 && k.charCodeAt(0) <= 57) return false; n++; }
+  return n > 0;
+};
 
-/** @returns {Object} a packed shallow copy of W (W itself is not modified) */
-export function encodeWorld(W) {
-  const players = {};
-  for (const id in W.players) {
-    const p = W.players[id];
-    players[id] = { ...p, at: enc(p.at, ATTRS), hid: enc(p.hid, HIDDEN) };
+const CHUNK = 4000;
+/** Column-major packing of an id → record map (generator: yields every CHUNK records so callers can stay responsive). */
+function* packMapGen(m, pre, maxDepth = 2) {
+  const keys = Object.keys(m), n = keys.length, cols = new Map();
+  // non-integer numbers (morale, form, progress accumulators…) are stored to 1/1000: invisible in play, far smaller after gzip
+  const put = (path, i, v) => { let c = cols.get(path); if (!c) { c = new Array(n).fill(ABS); cols.set(path, c); } c[i] = typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v; };
+  const walk = (i, o, pfx, d) => {
+    for (const k in o) {
+      const v = o[k]; if (v === undefined) continue;
+      const p = pfx + k;
+      if (d < maxDepth && isFlat(v)) { put(p, i, OBJ); walk(i, v, p + SEP, d + 1); } else put(p, i, v);
+    }
+  };
+  for (let i = 0; i < n; i++) {
+    walk(i, pre ? pre(m[keys[i]]) : m[keys[i]], '', 0);
+    if (i % CHUNK === CHUNK - 1) yield i;
   }
-  return { ...W, players, __codec: { v: 1, attrs: ATTRS, hidden: HIDDEN } };
+  const numeric = keys.every(k => String(+k) === k);
+  let ids;
+  if (numeric) { ids = new Array(n); let prev = 0; for (let i = 0; i < n; i++) { const v = +keys[i]; ids[i] = v - prev; prev = v; } }
+  else ids = keys;
+  // columns that are mostly absent are stored sparse: {s: index deltas, v: values}
+  const vals = [];
+  for (const c of cols.values()) {
+    let present = 0; for (let i = 0; i < n; i++) if (c[i] !== ABS) present++;
+    if (present * 3 < n) { const sI = [], sV = []; let prev = 0; for (let i = 0; i < n; i++) if (c[i] !== ABS) { sI.push(i - prev); sV.push(c[i]); prev = i; } vals.push({ s: sI, v: sV }); }
+    else vals.push(c);
+  }
+  return { n, delta: numeric, ids, cols: [...cols.keys()], vals };
 }
-/** @returns {Object} unpacked world (mutates and returns the given object) */
-export function decodeWorld(X) {
-  if (!X.__codec) return X;
-  const attrs = X.__codec.attrs, hidden = X.__codec.hidden;
-  for (const id in X.players) {
-    const p = X.players[id];
-    if (typeof p.at === 'string') { const a = dec(p.at, attrs); p.at = {}; for (const k of ATTRS) p.at[k] = a[k] ?? 1; }
-    if (typeof p.hid === 'string') { const h = dec(p.hid, hidden); p.hid = {}; for (const k of HIDDEN) p.hid[k] = h[k] ?? 10; }
+/** Inverse of packMapGen (generator: yields every few columns). */
+function* unpackMapGen(P, post) {
+  const out = {}, recs = new Array(P.n);
+  let prev = 0;
+  for (let i = 0; i < P.n; i++) { const k = P.delta ? String(prev += P.ids[i]) : P.ids[i]; out[k] = recs[i] = {}; }
+  const budget = Math.max(1, Math.floor(CHUNK * 30 / Math.max(1, P.n)));
+  for (let c = 0; c < P.cols.length; c++) {
+    const path = P.cols[c].split(SEP), last = path[path.length - 1], vals = P.vals[c], depth = path.length - 1;
+    if (Array.isArray(vals)) {
+      for (let i = 0; i < P.n; i++) {
+        const v = vals[i]; if (v === ABS) continue;
+        let o = recs[i];
+        for (let j = 0; j < depth; j++) o = o[path[j]];
+        o[last] = v === OBJ ? {} : v;
+      }
+    } else {
+      let i = 0;
+      for (let x = 0; x < vals.s.length; x++) {
+        i += vals.s[x]; const v = vals.v[x];
+        let o = recs[i];
+        for (let j = 0; j < depth; j++) o = o[path[j]];
+        o[last] = v === OBJ ? {} : v;
+      }
+    }
+    P.vals[c] = null;
+    if (c % budget === budget - 1) yield c;
   }
+  if (post) for (let i = 0; i < P.n; i++) { post(recs[i]); if (i % CHUNK === CHUNK - 1) yield i; }
+  return out;
+}
+const drain = g => { let r; do r = g.next(); while (!r.done); return r.value; };
+/** Column-major packing of an id → record map. */
+export const packMap = (m, pre) => drain(packMapGen(m, pre));
+/** Inverse of packMap. */
+export const unpackMap = (P, post) => drain(unpackMapGen(P, post));
+
+// Fractional attribute progress (T4's p.atx, in [-0.5, 0.5)) is stored to 1/50 (unbiased rounding; at most ±0.01 of an attribute point lost per load): one char per attribute.
+const encX = o => { let s = ''; for (const k of ATTRS) { const v = o[k]; s += v == null ? '!' : String.fromCharCode(35 + Math.max(0, Math.min(50, Math.round((v + 0.5) * 50)))); } return s; };
+const decX = s => { const o = {}; for (let i = 0; i < ATTRS.length; i++) { const c = s.charCodeAt(i); if (c >= 35) o[ATTRS[i]] = Math.min(0.49, (c - 35) / 50 - 0.5); } return o; };
+// Arrays of same-shaped small objects (development log) → header + rows.
+// Arrays of same-shaped small objects (development log) → key header + one array per key (repeating factors compress well).
+const rnd3 = v => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v);
+const encRows = a => { const keys = []; for (const r of a) for (const k in r) if (!keys.includes(k)) keys.push(k); return { k: keys.join('|'), c: keys.map(k => a.map(r => (k in r ? rnd3(r[k]) : ABS))) }; };
+const decRows = o => { if (typeof o.k === 'string') o.k = o.k.split('|'); const n = o.c.length ? o.c[0].length : 0, out = []; for (let i = 0; i < n; i++) { const r = {}; o.k.forEach((k, j) => { const v = o.c[j][i]; if (v !== ABS) r[k] = v; }); out.push(r); } return out; };
+function packPlayer(p) {
+  const q = { ...p };
+  if (p.atx && typeof p.atx === 'object') q.atx = encX(p.atx);
+  if (Array.isArray(p.devHist) && p.devHist.length && p.devHist.every(r => r && typeof r === 'object' && !Array.isArray(r))) q.devHist = encRows(p.devHist);
+  if (p.at && typeof p.at === 'object') q.at = enc(p.at, ATTRS);
+  if (p.face && p.face.seed === faceSeed(p.id)) { const { seed, ...f } = p.face; q.face = f; q._f = 1; }
+  if (p.hid && typeof p.hid === 'object') q.hid = enc(p.hid, HIDDEN);
+  if (p.first != null && p.last != null) {
+    if (p.name === (p.first ? `${p.first} ${p.last}` : p.last)) { delete q.name; q._n = 1; }
+    if (p.short != null && p.short === (p.first ? `${p.first[0]}. ${p.last}` : p.last)) { delete q.short; q._s = 1; }
+  }
+  return q;
+}
+function unpackPlayer(p) {
+  if (typeof p.atx === 'string') p.atx = decX(p.atx);
+  if (p.devHist && p.devHist.k) p.devHist = decRows(p.devHist);
+  if (typeof p.at === 'string') { const a = dec(p.at, ATTRS); p.at = {}; for (const k of ATTRS) p.at[k] = a[k] ?? 1; }
+  if (typeof p.hid === 'string') { const h = dec(p.hid, HIDDEN); p.hid = {}; for (const k of HIDDEN) p.hid[k] = h[k] ?? 10; }
+  if (p._f && p.face) { p.face.seed = faceSeed(p.id); delete p._f; }
+  if (p._n) { p.name = p.first ? `${p.first} ${p.last}` : p.last; delete p._n; }
+  if (p._s) { p.short = p.first ? `${p.first[0]}. ${p.last}` : p.last; delete p._s; }
+  return p;
+}
+function packFixture(f) {
+  const r = f.result;
+  if (!r || !r.ratings || Array.isArray(r.ratings)) return f;
+  const a = []; for (const k in r.ratings) a.push(+k, r.ratings[k]);
+  return { ...f, result: { ...r, ratings: a, _ra: 1 } };
+}
+function unpackFixture(f) {
+  const r = f.result;
+  if (r && r._ra) { const o = {}; for (let i = 0; i < r.ratings.length; i += 2) o[r.ratings[i]] = r.ratings[i + 1]; r.ratings = o; delete r._ra; }
+  return f;
+}
+const PRE = { players: packPlayer, fixtures: packFixture }, POST = { players: unpackPlayer, fixtures: unpackFixture };
+
+function* encodeGen(W) {
+  const X = { ...W, __codec: { v: 2, attrs: ATTRS, hidden: HIDDEN } };
+  for (const k of MAPS) if (W[k]) X[k] = yield* packMapGen(W[k], PRE[k]);
+  return X;
+}
+function* decodeGen(X) {
+  if (!X.__codec) return X;
+  if (X.__codec.v === 1) { for (const id in X.players) unpackPlayer(X.players[id]); } // legacy: attribute strings only
+  else for (const k of MAPS) if (X[k] && X[k].cols) X[k] = yield* unpackMapGen(X[k], POST[k]);
   delete X.__codec;
   return X;
+}
+/** @returns {Object} a packed copy of W (W itself is not modified) */
+export const encodeWorld = W => drain(encodeGen(W));
+/** @returns {Object} unpacked world (mutates and returns the given object) */
+export const decodeWorld = X => drain(decodeGen(X));
+
+/** Yield to the event loop (browser: lets the UI paint; node: next macrotask). */
+export const yieldNow = () => new Promise(r => (typeof setTimeout === 'function' ? setTimeout(r, 0) : r()));
+/** Run a generator, yielding to the event loop every ~sliceMs. onProgress(fraction?) is called on each yield. */
+export async function runSliced(gen, { sliceMs = 40, onTick } = {}) {
+  let t = Date.now(), r;
+  for (;;) {
+    r = gen.next();
+    if (r.done) return r.value;
+    if (Date.now() - t >= sliceMs) { if (onTick) onTick(r.value); await yieldNow(); t = Date.now(); }
+  }
+}
+
+const hasCS = () => typeof CompressionStream === 'function' && typeof Response === 'function';
+/** gzip a string (or array of string parts) → Uint8Array (falls back to the plain string where CompressionStream is missing). */
+export async function gzipText(text) {
+  if (!hasCS()) return Array.isArray(text) ? text.join('') : text;
+  const cs = new Blob(Array.isArray(text) ? text : [text]).stream().pipeThrough(new CompressionStream('gzip'));
+  return new Uint8Array(await new Response(cs).arrayBuffer());
+}
+/** Inverse of gzipText. Accepts Uint8Array, ArrayBuffer, Blob or string. */
+export async function gunzipText(bytes) {
+  if (typeof bytes === 'string') return bytes;
+  const blob = bytes instanceof Blob ? bytes : new Blob([bytes]);
+  const ds = blob.stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Response(ds).text();
+}
+/** Packed + gzipped save record. @returns {Promise<{z:1, bytes:Uint8Array|string, size:number}>} */
+export async function packSave(W, opt = {}) {
+  const X = await runSliced(encodeGen(W), opt);
+  // stringify map by map so no single blocking step is large
+  const parts = ['{'];
+  let first = true;
+  for (const k in X) {
+    if (X[k] === undefined) continue;
+    parts.push((first ? '' : ',') + JSON.stringify(k) + ':' + JSON.stringify(X[k]));
+    first = false;
+    if (MAPS.includes(k)) await yieldNow();
+  }
+  parts.push('}');
+  const bytes = await gzipText(parts);
+  return { z: 1, bytes, size: bytes.length };
+}
+/** Any stored record (v2 gzip, v2/v1 object) → world object (not yet migrated). */
+export async function unpackSave(rec, opt = {}) {
+  const X = rec && rec.z === 1 ? JSON.parse(await gunzipText(rec.bytes)) : rec;
+  return runSliced(decodeGen(X), opt);
 }
 
 // ------------------------------------------------------------------ migrations
@@ -144,8 +314,9 @@ export class Store {
         await this.be.put('backups', `${slotId}:0`, prev);
       }
     }
-    await this.be.put('worlds', slotId, encodeWorld(W));
-    const meta = metaOf(W, slotId);
+    const rec = await packSave(W);
+    await this.be.put('worlds', slotId, rec);
+    const meta = { ...metaOf(W, slotId), bytes: rec.size };
     await this.be.put('slots', slotId, meta);
     return { ms: Date.now() - t0, meta };
   }
@@ -153,14 +324,14 @@ export class Store {
   async load(slotId) {
     const X = await this.be.get('worlds', slotId);
     if (!X) return null;
-    return migrate(decodeWorld(X));
+    return migrate(await unpackSave(X));
   }
   /** Restore backup n (0 = newest) into the slot. */
   async restoreBackup(slotId, n = 0) {
     const b = await this.be.get('backups', `${slotId}:${n}`);
     if (!b) return false;
     await this.be.put('worlds', slotId, b);
-    const W = migrate(decodeWorld(b));
+    const W = migrate(await unpackSave(b));
     await this.be.put('slots', slotId, metaOf(W, slotId));
     return true;
   }
@@ -168,11 +339,16 @@ export class Store {
     await this.be.del('worlds', slotId); await this.be.del('slots', slotId);
     for (let i = 0; i < BACKUPS; i++) await this.be.del('backups', `${slotId}:${i}`);
   }
-  /** JSON string of a slot (for file export / cloud backup by the UI). */
-  async exportJSON(slotId) { const X = await this.be.get('worlds', slotId); return X ? JSON.stringify(X) : null; }
+  /** JSON string of a slot (packed codec, not gzipped) for file export / cloud backup by the UI. */
+  async exportJSON(slotId) {
+    const X = await this.be.get('worlds', slotId); if (!X) return null;
+    return X.z === 1 ? gunzipText(X.bytes) : JSON.stringify(X);
+  }
+  /** gzip bytes of a slot (smallest export; the UI can offer it as a .mj2 file). */
+  async exportBytes(slotId) { const X = await this.be.get('worlds', slotId); if (!X) return null; return X.z === 1 ? X.bytes : gzipText(JSON.stringify(X)); }
   /** Import a JSON export into slotId. @returns {Promise<Object>} meta */
   async importJSON(json, slotId) {
-    const X = JSON.parse(json);
+    const X = typeof json === 'string' ? JSON.parse(json) : JSON.parse(await gunzipText(json));
     const W = migrate(decodeWorld(X));
     await this.save(slotId, W, { backup: false });
     return metaOf(W, slotId);

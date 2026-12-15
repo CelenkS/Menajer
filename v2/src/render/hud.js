@@ -78,3 +78,10 @@ export function createHud(host, o) {
   };
   return api;
 }
+
+/**
+ * Frame whose score and clock the HUD shows: the live frame during a replay (a replay of a goal must not
+ * turn the score bug back), otherwise the frame on screen.
+ * @param {{replay:any, frame:any}} D director @param {{frame?:any}|null} s sample on screen
+ */
+export function hudFrame(D, s) { return D.replay && D.frame ? D.frame : (s && s.frame) || null; }

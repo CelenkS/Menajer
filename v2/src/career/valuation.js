@@ -1,6 +1,6 @@
 // Menajer 26 — player market model: value, wages, interest (T4).
 // Calibrated against the db scale (value doubles every ~9 CA points; ca 130 ≈ 10M €, ca 160 ≈ 100M €).
-import { clamp, ageOf, yearsLeft, avg, slotOf, money, squadOf } from './util.js';
+import { clamp, ageOf, yearsLeft, avg, slotOf, money, squadOf, loanOf } from './util.js';
 import { VALUE_ANCHOR, AGE_VALUE, CONTRACT_VALUE, clubWealth, leagueWealth, minWage } from './config.js';
 
 export const caOf = (p) => p.ca ?? 100;
@@ -100,7 +100,7 @@ export function slotTableCached(W, clubId) {
   return h.slots;
 }
 function teamLevelRaw(W, clubId) {
-  const sq = squadOf(W, clubId).filter((p) => !(p.loan && p.loan.from === clubId));
+  const sq = squadOf(W, clubId).filter((p) => !(loanOf(p) && loanOf(p).fromClubId === clubId));
   if (!sq.length) return 80;
   const cas = sq.map(caOf).sort((a, b) => b - a);
   const gk = sq.filter((p) => slotOf(p) === 'GK').map(caOf).sort((a, b) => b - a)[0] ?? cas[0] - 20;
