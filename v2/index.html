@@ -18,10 +18,10 @@
 <link rel="stylesheet" href="src/ui/css/screens.css">
 <link rel="stylesheet" href="src/ui/css/scenes.css">
 <link rel="stylesheet" href="src/ui/css/match.css">
-<script>try{var s=JSON.parse(localStorage.getItem('menajer2_settings')||'{}');if(s.theme)document.documentElement.dataset.theme=s.theme;if(s.nav)document.documentElement.dataset.nav=s.nav}catch(e){}</script>
+<script>try{var s=JSON.parse(localStorage.getItem('menajer2_settings')||'{}');if(s.theme)document.documentElement.dataset.theme=s.theme==='auto'?(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):s.theme;if(s.nav)document.documentElement.dataset.nav=s.nav}catch(e){}</script>
 </head>
 <body>
-<div id="app" class="sh sh--bare" aria-live="off"><noscript>Futbol Menajer 26 için JavaScript gerekir.</noscript></div>
+<div id="app" class="sh sh--bare" aria-live="off"><div class="sh-boot" role="status"><img src="assets/brand/mark.svg" alt="" width="56" height="56"><b>Futbol Menajer 26</b><span>Yükleniyor</span><i aria-hidden="true"></i></div><noscript>Futbol Menajer 26 için JavaScript gerekir.</noscript></div>
 <div id="overlays"></div>
 <div id="toasts" aria-live="polite"></div>
 <script type="module" src="src/ui/app.js"></script>

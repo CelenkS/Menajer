@@ -94,7 +94,7 @@ export function createAnimTrack(ctx) {
           if (p == null) break; closeHold(p, ctx.isGK(p) ? t - 0.02 : t - 0.5);
           const lng = e.kind === 'long' || e.kind === 'cross' || Math.hypot((e.x1 || 0) - (e.x0 || 0), (e.y1 || 0) - (e.y0 || 0)) > 30;
           const f = e.x1 != null ? faceTo(p, t, e.x1, e.y1) : null;
-          if (ctx.isGK(p)) { const how = e.how || (lng ? 'kick' : 'kick'); clip(p, how === 'roll' ? 'gk_roll' : how === 'throw' ? 'gkthrow' : 'gkkick', t, f); break; }
+          if (ctx.isGK(p)) { const how = e.how || 'kick'; if (how === 'goalkick') { clip(p, 'longpass', t, f); break; } clip(p, how === 'roll' ? 'gk_roll' : how === 'throw' ? 'gkthrow' : 'gkkick', t, f); break; }
           clip(p, lng ? 'longpass' : 'pass', t, f); break;
         }
         case 'throwin': if (p != null) clip(p, 'throwin', t, null); break;
@@ -105,7 +105,10 @@ export function createAnimTrack(ctx) {
         case 'header': if (p != null) clip(p, 'header', t, null); break;
         case 'gk': {   // keeper comes for a cross: claim (catch high, then hold) or punch clear
           if (p == null) break; const f = e.x != null ? faceTo(p, t, e.x, e.y) : null;
-          if (e.k === 'gather') {   // spilled ball after a parry: spring onto it, smother it on the ground, keep it in the hands
+          if (e.k === 'sweep') break;
+          if (e.k === 'pickup') {   // loose ball on the ground in his box: bend and gather it, then keep it in the hands
+            clip(p, 'gkcatch', t, f, { pri: 2 }); const H = holds.get(p) || []; H.push({ t0: t, t1: t + 6 }); holds.set(p, H); break; }   // keeper off his line plays it with his feet: ordinary locomotion
+          if (e.k === 'gather' || e.k === 'smother') {   // spilled ball after a parry / loose ball at his feet: spring onto it, smother it on the ground, keep it in the hands
             clip(p, 'gk_smother', t, f, { pri: 3 }); const H = holds.get(p) || []; H.push({ t0: t, t1: t + 6 }); holds.set(p, H); break; }
           clip(p, e.k === 'punch' ? 'gk_punch' : 'gk_claim', t, f, { pri: 2 });
           if (e.k === 'claim') { const H = holds.get(p) || []; H.push({ t0: t, t1: t + 6 }); holds.set(p, H); clip(p, 'gkcatch', t + 0.3, null, { t0: t + 0.3, dur: 6, hold: 0, holdPose: true, pri: 0 }); }

@@ -127,9 +127,13 @@ function dynamics() {
   const leaders = sq.slice().sort((a, b) => (b.p.hid?.lead || 0) + b.age / 3 - (a.p.hid?.lead || 0) - a.age / 3).slice(0, 4);
   const unhappy = sq.filter((p) => p.morale < 45 || p.wantsAway);
   const happy = sq.filter((p) => p.morale >= 70).length;
+  const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 60);
+  const mor = c.morale ?? avg(sq.map((p) => p.morale ?? 60));
+  // Harmony: average morale pulled down by unhappy players and squad turnover (new arrivals this season).
+  const har = c.harmony ?? Math.max(0, Math.min(100, Math.round(mor - unhappy.length * 3 - sq.filter((p) => p.p?.joined && String(p.p.joined).slice(0, 4) >= String(sel.season())).length * 1.5)));
   const w = (v) => (v >= 75 ? 'Çok iyi' : v >= 60 ? 'İyi' : v >= 45 ? 'Normal' : v >= 30 ? 'Gergin' : 'Kritik');
   return h('div', null,
-    pageHead({ title: 'Takım dinamikleri', sub: 'Moral, uyum ve soyunma odası liderleri', kpis: [{ l: 'Takım morali', v: `${c.morale}`, sub: w(c.morale) }, { l: 'Uyum', v: `${c.harmony}`, sub: w(c.harmony) }, { l: 'Mutlu oyuncu', v: `${happy}/${sq.length}` }] }),
+    pageHead({ title: 'Takım dinamikleri', sub: 'Moral, uyum ve soyunma odası liderleri', kpis: [{ l: 'Takım morali', v: `${mor}`, sub: w(mor) }, { l: 'Uyum', v: `${har}`, sub: w(har) }, { l: 'Mutlu oyuncu', v: `${happy}/${sq.length}` }] }),
     h('div', { class: 'k-grid2' },
       panel('Soyunma odası liderleri', { sub: 'Sözü geçen oyuncular. Onları kızdırmak takımı da etkiler.' },
         h('ul', { class: 'dy-lead' }, leaders.map((p, i) => h('li', null, face(p.id, p.club, 40), h('div', null, h('a', { href: `#/oyuncu/${p.id}` }, h('b', null, p.name)), h('small', null, i === 0 ? 'Takım lideri' : 'Etkili oyuncu')), h('span', { class: 'sq-m' }, meter10(p.morale, { label: 'Moral' }), h('small', null, moraleWord(p.morale))))))),

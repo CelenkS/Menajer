@@ -32,3 +32,15 @@ export function findDemoSegs(createMatch, home, away, seed) {
   picks.sort((x, y) => x.t0 - y.t0);
   return { segs: picks.map((p) => [+p.t0.toFixed(1), +p.t1.toFixed(1)]), picks };
 }
+
+/**
+ * Segment around the first event matching a predicate (for checking one animation in the harness: ?find=gather).
+ * @param {(o:any)=>any} createMatch @param {any} home @param {any} away @param {number} seed @param {(e:any)=>boolean} pred
+ * @returns {{segs:number[][], picks:any[]}|null}
+ */
+export function findEventSeg(createMatch, home, away, seed, pred) {
+  const w = wrapEngine(createMatch({ home, away, seed, attendance: 21400, pauseAtBreaks: true }), { home, away });
+  let hit = null; w.on((e) => { if (!hit && pred(e)) hit = e; });
+  let g = 0; while (!hit && w.state.phase !== 'ft' && g++ < 120000) { w.step(0.1); if (w.state.phase === 'ht') w.resume(); }
+  return hit ? { segs: [[+(hit.t - 4).toFixed(1), +(hit.t + 4).toFixed(1)]], picks: [{ t0: hit.t - 4, t1: hit.t + 4, type: hit.type, k: hit.k }] } : null;
+}

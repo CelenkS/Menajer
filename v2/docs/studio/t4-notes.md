@@ -1,4 +1,4 @@
-STATUS: USABLE — all T4 career systems run inside T1's real game loop (game.js → career.register/onMatch/seasonEnd/seasonStart) on the real 670-club / 32.6k-player world. Tests pass: 12 (career-e2e, career-units, plus T1's game-career). Open items: performance on a busy machine, slow 5-season drift in average CA, deeper user-facing UI hooks (see Gaps).
+STATUS: USABLE — all T4 career systems run inside T1's real game loop on the real 670-club / 32.6k-player world. A full real season (Jul 2026 → Jul 2027) runs with 0 errors at 114 ms/day all-in (matches included). Career share is about 55–61 ms/day outside windows and about 91–95 ms/day on window days (busy 4-core box, load 5–8). Tests: 13 pass (career-e2e 6, career-units 6, T1 game-career 1). The loan field now uses T1's con.loan.
 
 # T4 Career Systems: notes for T1, T2, T5
 
@@ -48,39 +48,93 @@ Board, jobs and press:
 
 Selectors: `import { sel } from '../career/api.js'`. There are 42 read functions, including askingPrice, interest (meter + reasons), wageDemand, offers, describeOffer, talk, talkPreview (live acceptance meter), window, deadline, rumours, scouts, report, attrRange/caRange/paRange (fog), search, presets, opposition, trainingWeek, devExplain (the "why" of growth), medical, staffEffects, staffCandidates, staffCompare, dressingRoom, hierarchy, suggestXI, happiness, talkOptions, promises, board, finance, forecast, vacancies, jobChance, jobOffers, managerProfile and teamModifiers (T2 hook).
 
-## 3. Measured balance (sandbox: 6 leagues, 118 clubs, seed 11, 5 seasons, AI-only)
+## 3. Measured balance and performance
+
+### 3a. Sandbox (6 leagues, 118 clubs, seed 11, 5 seasons, AI only): `node v2/tests/career-measure.mjs 5 11`
+(Final run after the academy-contract fix: the free-agent row and squad sizes 23/22/20/20/19 min are from it. The other rows are from the run before it and match within ±1.)
 
 | metric | 2026 | 2027 | 2028 | 2029 | 2030 | target |
 |---|---|---|---|---|---|---|
-| sackings (118 clubs) | 32 | 24 | 23 | 28 | 34 | TR1 4–8/18, EN1 4–8/20 ✔ |
-| squad size on Sep 15 (min / p50 / max) | 22/25/28 | 22/24/29 | 20/23/29 | 20/23/28 | 20/22/26 | 20–28 ✔ (July dips to 10–15 right after expiries, then refills) |
-| avg fee by club tier, big / mid / small (€M) | 23.7 / 3.6 / 0.6 | 18 / 6.0 / 0.7 | 34 / 6.2 / 0.1 | 63 / 4.9 / 0.1 | 60 / 3.4 / 0.25 | scales with club size ✔ |
-| 30+ signings for >€1M by mid/small clubs | 0 | 0 | 0 | 0 | 0 | 0 ✔ |
+| sackings (118 clubs) | 31 | 28 | 24 | 33 | 40 | TR1 4–8/18, EN1 4–8/20 ✔ |
+| squad size on Sep 15 (min / p50 / max) | 23/25/29 | 22/25/29 | 20/25/28 | 20/24/27 | 18/23/27 | 20–28 (one club at 18 in 2030) |
+| avg fee by club tier, big / mid / small (€M) | 24.5 / 2.4 / 0.33 | 43.6 / 3.6 / 0.14 | 80 / 5.3 / 0.07 | 62 / 2.4 / 0.10 | 88 / 3.0 / 0.05 | scales with club size ✔ |
+| 30+ signings for >€1M (big / mid / small) | 0/0/0 | 0/0/0 | 0/0/0 | 0/0/0 | 2/0/0 | small and mid 0 ✔ |
+| share of big-club signings aged 30+ | 0% | 0% | 0% | 9.8% | 17.9% | was 5.6 → 41.6% before the age cap ✔ |
 | foreign-limit violations (TR) | 0 | 0 | 0 | 0 | 0 | 0 ✔ |
-| injuries per club-season (match + training) | 13.2 | 12.6 | 12.9 | 12.8 | 12.8 | 10–20 ✔ |
-| youth intake per club (players / mean best PA / golden generations) | 5.2 / 149 / 6 | 5.2 / 148 / 2 | 5.0 / 148 / 4 | 5.3 / 151 / 5 | 5.1 / 151 / 1 | ✔ |
-| young (≤20) CA growth per season (median / p90) | 7 / 13 | 8 / 14 | 7 / 14 | 8 / 14 | 8 / 14 | no runaway ✔ |
+| injuries per club-season | 13.0 | 13.0 | 13.0 | 12.9 | 13.0 | 10–20 ✔ |
+| youth intake (players / mean best PA / golden) | 5.2 / 151 / 1 | 5.3 / 155 / 4 | 5.3 / 152 / 4 | 5.4 / 153 / 3 | 5.3 / 148 / 1 | ✔ |
+| young (≤20) CA growth per season (median / p90) | 7 / 13 | 8 / 15 | 9 / 15 | 9 / 15 | 9 / 15 | no runaway ✔ |
+| **top end: best-XI level of top 10 clubs** | 184.9 | 184.4 | 183.8 | 183.0 | 183.0 | stable (−1%) ✔ |
+| **top end: mean CA of best 100 / best 1000 players** | 186.9 / 167.0 | 187.0 / 166.5 | 187.2 / 166.1 | 187.2 / 165.1 | 186.8 / 163.6 | best 100 flat ✔; best 1000 −2% |
+| **free agents on Sep 15 / at season end (Jul 1)** | 29 / 82 | 35 / 200 | 74 / 246 | 89 / 462 | 123 / 443 | no pile-up ✔ (was 146 → 892 and growing) |
+| players in world | 4415 | 4639 | 4562 | 4657 | 4598 | stable ✔ |
 
-Other results:
-- **Peak age:** median 27 (IQR 26–28) over 816 careers ✔.
-- **Average CA of all players:** 121 → 111 over 5 seasons. This is drift, and it is flagged in Gaps.
-- **Job offers to an unemployed user over 300 days (seed 13):**
+- Peak age: median 27 (IQR 26–28) over 850 careers ✔.
+- Average CA of all players goes 121 → 113. This is a population-mix effect: there are more academy players and the start world has no youth layer. The top end does not drift (see the rows above).
+- Sandbox day: average 18 ms, p95 53 ms.
 
-  | user rep | licence | offers | club reps offering | highest reachable club rep |
-  |---|---|---|---|---|
-  | 20 | b | 1 | 28 | 38 |
-  | 40 | b | 3 | 37–51 | 61 |
-  | 60 | pro | 9 | 43–69 | 79 |
-  | 80 | pro | 10 | 29–87 | 91 |
+### 3b. Real world through T1's loop (Kasımpaşa, seed 9, Jul 1 2026 → Jul 2 2027, auto quick-match): `scratchpad/t4seasons.mjs`
 
-  A low-reputation manager is never offered an elite club (unit-tested).
-- **Real world through T1's game loop (Kasımpaşa, Jul 1 → Sep 19):**
-  - 944 transfers, mail stops only for decisions, 0 errors.
-  - About 220 ms per day **including T1's AI match simulation**, on a 4-core box with load average 6–10 from other agents.
-  - Career processors alone (harness without T1 matches, 70 days Jul 1 → Sep 8, same busy machine): sum of per-processor means is about 230 ms per day.
-    - AI transfer step about 80 ms; training about 38; development about 35; morale about 33; dynamics about 12.
-    - Outside windows that leaves an estimated 150 ms (no clean off-window run was made).
-    - **The 150 ms budget is NOT met yet during windows**, and it needs re-measuring on an idle laptop.
+| snapshot | top-10 best XI | median club best XI | best 100 / 1000 CA | free agents (median age / CA) | players |
+|---|---|---|---|---|---|
+| 2026-07-01 | 176.7 | 125.4 | 179.0 / 163.6 | 320 (28 / 97) | 32655 |
+| 2026-09-20 | 176.9 | 125.5 | 179.1 / 163.7 | 2268 (24 / 81): one-off, oversized generated squads cut on deadline day | 32543 |
+| 2027-01-19 | 177.0 | 125.5 | 179.4 / 164.1 | 518 (25 / 99) | 30809 |
+| 2027-07-02 | 176.9 | 125.0 | 179.8 / 164.6 | 2573 (23 / 98): normal summer expiry market | 29920 |
+
+Other real-world results:
+- 2034 transfers in the season and 0 errors.
+- Big clubs (rep ≥ 70) made 446 signings. 21 of them were aged 30+, and 7 of those were paid moves over €1M (1.6% of big-club signings). Small clubs paid over €1M for a 30+ player 0 times in 45 signings.
+- 2402 free agents dropped out of football during the season.
+- The population falls by 8% in the first year. That is the generated 25–49-player squads normalising toward the 28 cap. The sandbox shows a steady population after that.
+
+### 3c. Day-tick cost, real world (`scratchpad/t4perf.mjs`, career hooks timed inside T1's loop, wall ms/day)
+
+| period | career total | AI transfers | development | training | others | whole day incl. T1 matches |
+|---|---|---|---|---|---|---|
+| before this round, Jul 1 → Sep 12 (window) | 214 | 65 | 35 | 30 | 84 | ~240 |
+| now, Jul 1 → Sep 12 (window) | 91–95 (136 at load 8) | 31–33 | 21 | 13 | 26 | 105–114 |
+| now, Oct 1 → Nov 22 (no window) | 55–61 | 0.5 | 20 | 12 | 23 | 79–89 |
+| now, full season Jul → Jul, all-in | – | – | – | – | – | 114 |
+
+- **Verdict:** the ~80 ms target is met outside windows. On window days the career share is still about 90–95 ms. The 150 ms budget is met everywhere.
+- Every number was taken on a shared 4-core box at load 5–8, so the same code varies by up to ±40% between runs.
+
+**How the cost came down:**
+- **Level of detail.** Clubs outside the user's country:
+  - train every 3rd day, and always on the day before a match;
+  - develop every 4th week;
+  - update morale every 3rd day;
+  - re-evaluate morale factors and dynamics every 3rd week.
+
+  The skipped steps are folded in with a factor k, so the expected values are unchanged. The user's country runs at full detail.
+- **AI transfer budget.** At most 40 AI club turns a day for clubs abroad, taken from a rotating start. This spreads the opening rush, which used to cost 240 ms on Jul 1. The user's country and deadline days are never throttled.
+- **Resting clubs.** A club that bought comes back after 2 days, a club that found nothing after 6, a club with nothing to do after 9, and a club that has finished its window after 30.
+- **Caches:**
+  - weekly team level and slot rank (keyed by squad signature);
+  - free-agent index;
+  - injured-player set;
+  - loaned-player walk via `loanedOut` lists;
+  - cached id shards for monthly-sliced work (`idShard`);
+  - memoised date numbers;
+  - per-club youth set, wealth factor and focus weights in development;
+  - the explanation object is built only when it is shown.
+
+## Loan field (resolved with T1's schema)
+- The active loan lives only on `p.con.loan`, which has T1's fields `{fromClubId, until, wageShare, fee, option (buy fee or null), obligation (bool), recall (bool)}`. T4 adds `{toClubId, since, apps, offerId, obligationApps, obligationFee, convert, obligationDone}`.
+- `p.clubId` is the borrower. `p.loan` is gone, and old saves are converted once in `initWorld`. Helper: `loanOf(p)`. Renewals keep an active loan.
+- Regression test: career-e2e "loan lives on con.loan". It was watched failing on the old code.
+
+## Free-agent flow (new)
+- **Monthly dropout** (`career.faDropout`):
+  - Players below the weakest clubs' level (P10 best XI − 15), except young prospects, leave at 50% a month after 4 weeks.
+  - Others leave after 3 months without a club, at 12–40% a month by age.
+  - Players with CA ≥ 140 wait longer.
+- **Academy releases:**
+  - Only real prospects enter the market: PA ≥ max(level − 10, 120) and CA ≥ 75. The rest leave football.
+  - Academy contracts roll over at Jun 30 for AI clubs, so youth are no longer dumped by contract expiry.
+- **Lower-league absorption:** clubs with rep < 55 and fewer than 26 players also sign bargain free agents (CA ≥ their level − 5) or young prospects (≤ 21, PA ≥ level), one a week.
+- **Big clubs:** may sign a free agent at most 2 years above their age policy (was 4).
 
 ## 4. Competitor checklist (FM24 and earlier, FM26, WLF) → Menajer 26 career systems
 
@@ -118,13 +172,11 @@ Other results:
 | Life simulation (WLF; optional) | not implemented, intentionally | out of scope |
 
 ## 5. Gaps and requests
-- **Performance.** On the full world, career CPU is about 230 ms per day during windows on a contended 4-core box (budget 150). Next steps:
-  - incremental transfer index per slot;
-  - skip findTarget for clubs with no money and no need;
-  - move training condition updates for AI clubs to every 2nd day.
-- **CA drift.** Average player CA falls by about 2 per season in the sandbox. It is partly the population mix (more youth), but the top-XI level should be checked on the real world over 5 seasons with T1's loop.
-- **T1 requests** are in `requests/t1.md` ("Requests from T4"):
-  - squads in real mode start at 25–49 players;
-  - a name pool for regens (T1 now passes nameFn ✔);
-  - `p.loan` vs `con.loan`: career uses `p.loan {from, to, until, wageShare, option, obligation, apps}`. Please treat `con.loan` as derived, or ask us to mirror it.
+- **Window-day cost** is about 90–95 ms against the ~80 target.
+  - Next step: an incremental per-slot transfer index; the weekly full rebuild costs about 30 ms.
+  - Or lower `FOREIGN_STEPS` from 40 to 30. That costs about 10% of foreign transfers; already 2034 per real season.
+- **Depth drift:** the best 1000 players lose about 2% over 5 sandbox seasons, while the top 100 and top-club levels are flat. The youth PA spread was widened from 18 to 20 to feed the tail. Re-check after 10 seasons.
+- **First real season:** 8% fewer players, and 2.3k free agents on Sep 20. Both come from the generated oversized squads.
+  - T1 request still open: move extras into youth or reserves at generation.
+- **T1:** loan field resolved (see the request note). No open blocker.
 - **T5:** build the deadline-day screen on `sel.deadline` + `deadline.hour`, and the deal card on `transfer.bid` + `sel.describeOffer` + `sel.talkPreview`.

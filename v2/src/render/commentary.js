@@ -40,6 +40,9 @@ export function lineFor(e, c) {
     case 'post': return { txt: e.bar ? `Üst direk! ${n(e.by)} şanssız!` : `Direk! ${n(e.by)} golü kıl payı kaçırdı!`, kind: 'chance' };
     case 'block': return { txt: `${n(e.by)} araya girdi, şut engellendi.`, kind: 'n' };
     case 'gk': if (e.k === 'gather') return { txt: `${n(e.by)} seken topun üzerine atlayıp kontrol etti.`, kind: 'save' };
+      if (e.k === 'pickup' || e.k === 'distribute') return null;   // routine: no line
+      if (e.k === 'smother') return { txt: `${n(e.by)} topun üzerine yattı.`, kind: 'n' };
+      if (e.k === 'sweep') return { txt: `${n(e.by)} kalesinden çıkıp topu süpürdü.`, kind: 'n' };
       return e.k === 'punch' ? { txt: `${n(e.by)} çıktı, yumrukla uzaklaştırdı.`, kind: 'n' } : { txt: `${n(e.by)} havada topu aldı.`, kind: 'n' };
     case 'skill': return e.success ? { txt: `${n(e.by)}, ${e.name} ile ${ek(n(e.vs), 'ı')} geçti!`, kind: 'skill' } : null;
     case 'foul': return e.pen ? null : (s % 3 === 0 ? { txt: `${n(e.by)} faul yaptı, serbest vuruş.`, kind: 'n' } : null);

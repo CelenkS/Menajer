@@ -4,7 +4,7 @@ import { L, W, CY, clamp, hyp, segDist, BOX_D, BOX_HW } from './geom.js';
 import { xgBase, xT, goalDist } from './model.js';
 
 /** Shot appetite calibration (shots per match). */
-export const K_SHOT = 0.45;
+export const K_SHOT = 0.3;
 /** Global pass-error scale (calibrated: completion 80–84%). */
 export const PASS_SD = 0.88;
 /** Decision temperature base. */
@@ -316,7 +316,7 @@ export function decide(m, p, o = {}) {
       // blockers in the cone (perceived)
       let nb = 0; for (const dd of m.teams[1 - p.side].xi) { if (dd.off || dd.isGK) continue; const [bx, by] = m.tf(p.side, dd.x, dd.y); if (bx <= ax) continue; const [s] = segDist(bx, by, ax, ay, L, CY); if (s < 1.2 + 3.66 * (bx - ax) / (L - ax)) nb++; }
       const xgEff = xg * Math.pow(0.85, nb);
-      let mul = K_SHOT * p.rp.shoot * P.shoot * (T.shout === 'attack' ? 1.1 : 1);
+      let mul = m.kShot * p.rp.shoot * P.shoot * (T.shout === 'attack' ? 1.1 : 1);
       if (d > 20) mul *= 0.75 * p.rp.long * (0.55 + 0.9 * p.e.lon) * (press < 3 ? 0.8 : 1.15);
       else mul *= 0.75 + 0.5 * p.e.fin;
       // long-range shooting: a real option when the box is crowded (players do shoot from 20-28 m)

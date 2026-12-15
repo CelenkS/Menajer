@@ -7,9 +7,11 @@
 import { mountMatch } from '../../src/ui/screens/match.js';
 import * as engine from '../../src/match/engine.js';
 import { HOME, AWAY } from '../fixtures/teams.js';
-import { findDemoSegs } from './demo-segs.js';
+import { findDemoSegs, findEventSeg } from './demo-segs.js';
 const Q = new URLSearchParams(location.search);
-let demo = null; if (Q.get('demo')) { demo = findDemoSegs(engine.createMatch, HOME, AWAY, +(Q.get('seed') || 9)); window.__demo = demo; }
+let demo = null; const FIND = { gather: (e) => e.type === 'gk' && e.k === 'gather', goal: (e) => e.type === 'goal', smother: (e) => e.type === 'save' && e.kind === 'smother', skill: (e) => e.type === 'skill' && e.success };
+if (Q.get('find') && FIND[Q.get('find')]) { demo = findEventSeg(engine.createMatch, HOME, AWAY, +(Q.get('seed') || 9), FIND[Q.get('find')]); window.__demo = demo; }
+else if (Q.get('demo')) { demo = findDemoSegs(engine.createMatch, HOME, AWAY, +(Q.get('seed') || 9)); window.__demo = demo; }
 const segsQ = demo ? demo.segs.map((x) => x.join('-')).join(',') : Q.get('segs');
 const euro = !!Q.get('euro');
 const ctl = mountMatch(document.getElementById('app'), {

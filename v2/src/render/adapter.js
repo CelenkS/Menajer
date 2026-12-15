@@ -39,7 +39,9 @@ export function normalizeEvent(e, c) {
       const d = Math.hypot((e.tx || 0) - (e.x || 0), (e.ty || 0) - (e.y || 0));
       let kind = e.kind === 'long' || e.kind === 'clear' ? 'long' : e.kind === 'cross' || e.kind === 'cutback' ? 'cross' : e.kind === 'through' ? 'through' : d > 30 ? 'long' : 'short';
       let how;
-      if (gk) { how = c.held.has(e.by) ? (d < 22 ? 'roll' : d < 40 ? 'throw' : 'kick') : 'kick'; c.held.delete(e.by); }
+      if (gk) { // the engine names the distribution (keeper 'distribute' just before the pass); older engines: infer from distance
+        const eh = c.gkHow && c.gkHow.get(e.by); if (c.gkHow) c.gkHow.delete(e.by);
+        how = eh ? (eh === 'roll' ? 'roll' : eh === 'throw' ? 'throw' : eh === 'goalkick' ? 'goalkick' : 'kick') : c.held.has(e.by) ? (d < 22 ? 'roll' : d < 40 ? 'throw' : 'kick') : 'kick'; c.held.delete(e.by); }
       if (e.kind === 'throw') { add({ type: 'throwin', by: e.by, to: e.to, side: e.side }); break; }
       add({ type: 'pass', by: e.by, to: e.to, side: e.side, ok: e.ok, kind, x0: e.x, y0: e.y, x1: e.tx, y1: e.ty, gk: gk || undefined, how });
       break;
@@ -73,7 +75,13 @@ export function normalizeEvent(e, c) {
     }
     case 'block': add({ type: 'block', by: e.by, vs: e.shooter, side: e.side }); break;
     case 'miss': add({ type: 'miss', by: e.by, side: e.side, xg: c.lastShot && c.lastShot.by === e.by ? c.lastShot.xg : 0.05, k: e.k }); break;
-    case 'keeper': if (e.k === 'claim') c.held.add(e.by); add({ type: 'gk', k: e.k, by: e.by, side: e.side, x: c.ball.x, y: c.ball.y }); break;
+    case 'keeper': {
+      if (e.k === 'distribute') { if (c.gkHow) c.gkHow.set(e.by, e.how); break; }        // carried on the pass that follows
+      if (e.k === 'claim' || e.k === 'smother') c.held.add(e.by);
+      // a claim of a ball on the ground (loose ball in the box) is a pick-up, not a high catch
+      const k = e.k === 'claim' && (c.ball.z || 0) < 0.9 ? 'pickup' : e.k;
+      add({ type: 'gk', k, by: e.by, side: e.side, x: c.ball.x, y: c.ball.y }); break;
+    }
     case 'aerial': add({ type: 'header', by: e.by, vs: e.vs, side: e.side }); break;
     case 'clearance': if (e.head) add({ type: 'header', by: e.by, side: e.side, clear: true }); else add({ type: 'pass', by: e.by, side: e.side, kind: 'long', x0: e.x, y0: e.y, x1: c.ball.x, y1: c.ball.y, clear: true }); break;
     case 'goal': {
@@ -115,7 +123,7 @@ export function normalizeEvent(e, c) {
  */
 export function wrapEngine(api, o = {}) {
   const m = api.match; const listeners = [];
-  const ctx = { t: 0, ball: m.ball, flight: null, lastShot: null, held: new Set(), chainStart: [0, 0], minute: 1, gkOf: (s) => S.players.find((p) => p.side === s && p.gk && p.on), posOf: (id) => byId.get(id) };
+  const ctx = { t: 0, ball: m.ball, flight: null, lastShot: null, held: new Set(), gkHow: new Map(), chainStart: [0, 0], minute: 1, gkOf: (s) => S.players.find((p) => p.side === s && p.gk && p.on), posOf: (id) => byId.get(id) };
   const byId = new Map(); let poss = -1; let evIdx = 0; let ratT = -99; let ratings = {};
   const teamInfo = (T, i) => { const src = (i ? o.away : o.home) || {}; const inf = T.info || {}; return { name: src.name || inf.name, short: src.short || inf.short, abbr: src.abbr || inf.abbr, colors: src.colors || inf.colors, kit: src.kit, crest: src.crest, id: src.id ?? inf.id }; };
   const S = {
@@ -146,20 +154,33 @@ export function wrapEngine(api, o = {}) {
   // goal celebration staging: the engine walks everyone back for the kick-off at once and puts the ball on the
   // centre spot. For the view, the ball stays in the net, the scorer runs to the corner flag and team-mates join him;
   // positions blend smoothly back to the engine's over the last seconds (weight w: 0 → 1 → 0 over 8.5 s).
-  // parry → pounce: the engine hands a parried ball straight to the keeper (next tick). For the view the ball spills a
-  // couple of metres off his hands, he springs onto it and gathers it on the ground (a 'gk' gather event at the gather time).
+  // parry → pounce. Two engine behaviours are handled:
+  //  - the parried ball runs loose (rebound) and the keeper reaches it: a 'gk' gather event at that moment (spring onto it);
+  //  - the engine hands the ball straight back to the keeper (next tick): for the view the ball spills a couple of metres off
+  //    his hands first and he springs onto it, with the gather at the end of the spill.
   let pounce = null;
   const POUNCE_T = 0.75;
   function stagePounce() {
     const c = pounce; const u = S.t - c.t0;
-    if (S.ball.owner !== c.gk && S.ball.owner != null) { pounce = null; return; }      // someone else got there first
-    if (S.ball.owner === c.gk) c.ok = true;
-    if (!c.ok) { if (u > 0.3) pounce = null; return; }                                  // ball ran loose / out: show the engine's ball
+    if (!c.spill) return;
+    if (S.ball.owner !== c.gk && S.ball.owner != null) { pounce = null; return; }
     if (u >= POUNCE_T) return;
     const e = u / POUNCE_T, b = 1 - e;
     S.ball.x = c.to[0] + (c.from[0] - c.to[0]) * b * b; S.ball.y = c.to[1] + (c.from[1] - c.to[1]) * b * b;   // decelerating spill
     S.ball.z = Math.max(0, Math.sin(Math.min(1, e * 1.6) * Math.PI) * 0.45); S.ball.owner = null;
     const k = byId.get(c.gk); if (k) { const w = Math.min(1, e * 1.3); k.x = c.kp[0] + (c.to[0] - c.kp[0]) * w * 0.85; k.y = c.kp[1] + (c.to[1] - c.kp[1]) * w * 0.85; }
+  }
+  let lastGather = null;
+  function emitGather(p, x, y) {
+    ctx.held.add(p.gk); lastGather = { gk: p.gk, t: S.t };
+    const e = { t: S.t, min: S.minute, type: 'gk', k: 'gather', by: p.gk, side: p.side, x, y }; W.events.push(e); for (const f of listeners) { try { f(e); } catch (err) { console.error(err); } }
+  }
+  /** Called each tick after the engine step. */
+  function pounceTick() {
+    const p = pounce; if (!p) return; const u = S.t - p.t0; const own = m.ball.owner ? m.ball.owner.id : null;
+    if (p.spill) { if (u >= POUNCE_T) { pounce = null; if (own === p.gk) emitGather(p, p.to[0], p.to[1]); } return; }
+    if (own === p.gk) { if (u < 0.25) { p.spill = true; const k = byId.get(p.gk); p.kp = k ? [k.x, k.y] : p.from; S.ball.owner = null; stagePounce(); } else { pounce = null; emitGather(p, m.ball.x, m.ball.y); } return; }
+    if ((own != null && own !== p.gk) || u > 3) pounce = null;
   }
   let celeb = null;
   function stageCelebration() {
@@ -209,16 +230,15 @@ export function wrapEngine(api, o = {}) {
         ctx.t = S.t; ctx.flight = m.ball.flight; ctx.ball = m.ball;
         refresh(); ctx.minute = S.minute;
         if (m.poss !== poss) { poss = m.poss; ctx.chainStart[poss] = S.t; }
-        // the pounce ends with the keeper gathering the spilled ball (only when the engine gave him the ball)
-        if (pounce && pounce.armed && S.t - pounce.t0 >= POUNCE_T) { const p = pounce; pounce = null;
-          if (p.ok && m.ball.owner && m.ball.owner.id === p.gk) { ctx.held.add(p.gk); const e = { t: S.t, min: S.minute, type: 'gk', k: 'gather', by: p.gk, side: p.side, x: p.to[0], y: p.to[1] }; W.events.push(e); for (const f of listeners) { try { f(e); } catch (err) { console.error(err); } } } }
+        pounceTick();
         for (; evIdx < m.events.length; evIdx++) { const i = evIdx;
           const raw = m.events[i]; const list = normalizeEvent(raw, ctx);
           for (const e of list) { if (e.type === 'goal' && !e.og) { const sc = byId.get(e.by); const gx = S.dir[e.side] > 0 ? 105 : 0; celeb = { t0: S.t, side: e.side, scorer: e.by, gx, dir: S.dir[e.side] > 0 ? 1 : -1, cy: sc && sc.y < 34 ? 2.5 : 65.5, ny: e.net ? e.net.y : 34, nz: e.net ? e.net.z : 0.5, from: new Map() }; }
-            if (e.type === 'save' && !e.catch && e.kind !== 'smother') { const k = byId.get(e.by); const gx = k ? (k.x < 52.5 ? 0 : 105) : 0; const out = gx ? -1 : 1;
+            if (e.type === 'save' && !e.catch && e.kind !== 'smother' && !(e.raw && e.raw.to === 'corner')) { const k = byId.get(e.by); const gx = k ? (k.x < 52.5 ? 0 : 105) : 0; const out = gx ? -1 : 1;
               const from = [S.ball.x, S.ball.y], dy = e.dive === 'N' ? -1 : e.dive === 'S' ? 1 : (hashI(e.by + S.t * 10) % 2 ? 1 : -1);
-              pounce = { t0: S.t, gk: e.by, side: e.side, from, kp: k ? [k.x, k.y] : from, to: [Math.min(104, Math.max(1, from[0] + out * 2.2)), Math.min(60, Math.max(8, from[1] + dy * 1.8))], armed: true }; }
+              pounce = { t0: S.t, gk: e.by, side: e.side, from, kp: k ? [k.x, k.y] : from, to: [Math.min(104, Math.max(1, from[0] + out * 2.2)), Math.min(60, Math.max(8, from[1] + dy * 1.8))] }; }
             if (e.type === 'pass' && pounce && e.by === pounce.gk) pounce = null;
+            if (e.type === 'gk' && (e.k === 'smother' || e.k === 'pickup' || e.k === 'claim') && lastGather && lastGather.gk === e.by && S.t - lastGather.t < 1) continue;
             if (e.type === 'penkick') penKick = { t: S.t, dive: e.dive, scored: e.scored, how: e.how }; W.events.push(e); for (const f of listeners) { try { f(e); } catch (err) { console.error(err); } } }
         }
       }

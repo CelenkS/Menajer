@@ -750,3 +750,4 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
 @media (max-width:760px){ .cl-hero{grid-template-columns:auto minmax(0,1fr);padding:var(--sp-4);gap:var(--sp-4)} .cl-hero>.k-crest,.cl-hero>.k-face{width:64px;height:64px} .cl-hero .k-kpis{grid-column:1/-1}
   .jb li{grid-template-columns:40px minmax(0,1fr) auto} .jb-ch{grid-column:2/-1} .cl-fac li{grid-template-columns:minmax(0,1fr) 60px} .cl-fac__b{grid-column:1/-1;order:3} }
 .cp-br--one{display:block}.cp-br--one .cp-col{width:auto}.cp-br--one .cp-col__l{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.set .k-tgl > span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

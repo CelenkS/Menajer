@@ -7,7 +7,7 @@ import { xgBase, xT, goalDist, PEN_BASE } from './model.js';
 import { FORMATIONS, roleParams } from './roles.js';
 import { normTactics, teamParams, SHOUTS } from './tactics.js';
 import { adaptTeam, ATTR_KEYS } from './adapt.js';
-import { offBallTargets, decide, teamContext, PASS_SD } from './brain.js';
+import { offBallTargets, decide, teamContext, PASS_SD, K_SHOT } from './brain.js';
 import { planRestart, pickTaker, cornerRoutine, applyRestartTargets } from './setpieces.js';
 import { aiManage } from './manager.js';
 import { computeRatings } from './ratings.js';
@@ -21,14 +21,18 @@ const PERIOD_START = [0, 0, 2700, 5400, 6300];
 const PERIOD_LEN = [0, 2700, 2700, 900, 900];
 /** Home advantage on non-physical attributes (scaled by crowd). */
 const HOME_ADV = 0.018;
-/** Global open-play chance-quality scale (defensive pressure beyond the nearest defender, keeper set position). */
+
 /** Condition points lost per unit of drain per second (≈25–40 over 90 min for an outfield player). */
 const FATIGUE_K = 1.9;
-/** Chance-quality multiplier base for the number of defenders in front of the shooter (0.92 per body). */
-const DENSITY_K0 = 0.98;
-const XG_SCALE = 0.6;
-/** Team-gap compression and individual spread (see compressAttrs). */
-export const TUNE = { TCMP: 0.45, ACMP: 0.85 };
+
+/**
+ * Calibration knobs. TCMP/ACMP: team-gap compression and individual spread (see compressAttrs).
+ * DENS: chance-quality base for bodies in front of the shooter (×0.92 each). XGS: open-play xG scale inside 16 m.
+ * PB: shot-block base probability. KSHOT: shot propensity in decisions.
+ */
+export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.62, XGS: 0.6, PB: 1.0, KSHOT: K_SHOT };
+/** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
+let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
 const GK_KEYS = new Set(['ref', 'han', 'one', 'aer', 'kic', 'thr', 'cmd', 'ecc']);
 
@@ -53,7 +57,7 @@ let EV_ID = 0;
 export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
-    this.o = o; TCMP = o.tune?.TCMP ?? TUNE.TCMP; ACMP = o.tune?.ACMP ?? TUNE.ACMP;
+    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT;
     this.seed = o.seed ?? 1;
     this.rng = makeRng(this.seed);
     this.neutral = !!o.neutral;
@@ -843,7 +847,7 @@ export class Match {
     const ax = this.ax(p), ay = this.ay(p);
     const d = goalDist(ax, ay);
     const header = !!ctx.header;
-    let xg = xgBase(ax, ay, header) * (header ? 1.05 : d > 20 ? 1 : d > 16 ? XG_SCALE + (1 - XG_SCALE) * (d - 16) / 4 : XG_SCALE);
+    let xg = xgBase(ax, ay, header) * (header ? 1.05 : d > 20 ? 1 : d > 16 ? K.XGS + (1 - K.XGS) * (d - 16) / 4 : K.XGS);
     // pressure on shooter
     const [, pd] = this.nearestOpp(p);
     if (ctx.kind !== 'fk' && ctx.kind !== 'pen') xg *= pressureMul(pd, header);
@@ -861,9 +865,9 @@ export class Match {
         const cone = 0.6 + (GOAL_HW * (bx - ax) / Math.max(1, gx - ax));
         if (s1 > cone + 0.5 || c1 > 1) continue;
         const near = clamp(1 - (bx - ax) / 22, 0.15, 1);
-        let pb = (ctx.kind === 'fk' ? 0.3 : 0.72) * near * (0.75 + 0.25 * dd.e.pos + 0.2 * dd.e.bra) * clamp(1 - s1 / (cone + 0.5), 0.2, 1) * 1.6;
+        let pb = (ctx.kind === 'fk' ? 0.3 : K.PB) * near * (0.75 + 0.25 * dd.e.pos + 0.2 * dd.e.bra) * clamp(1 - s1 / (cone + 0.5), 0.2, 1) * 1.6;
         if (dd.beaten > 0) pb *= 0.4;
-        pb = clamp(pb, 0, 0.7); blockers.push([dd, pb]); pBlockKeep *= 1 - pb;
+        pb = clamp(pb, 0, 0.8); blockers.push([dd, pb]); pBlockKeep *= 1 - pb;
       }
     }
     void gy1; void gy2;
@@ -873,7 +877,7 @@ export class Match {
     if (ctx.kind !== 'pen' && ctx.kind !== 'fk') {
       let nb = 0;
       for (const dd of O.xi) { if (dd.off || dd.isGK) continue; const bx = this.ax(dd) , by = this.ay(dd); const fx = L - bx, fy = W - by; if (fx <= ax + 0.3 || fx - ax > 14) continue; const cone = 2.5 + GOAL_HW * (fx - ax) / Math.max(1, L - ax); const [s1, c1] = segDist(fx, fy, ax, ay, L, CY); if (s1 < cone && c1 <= 1) nb++; }
-      xg *= clamp(DENSITY_K0 * Math.pow(0.92, nb), 0.6, 1.2);
+      xg *= clamp(K.DENS * Math.pow(0.92, nb), 0.5, 1.2);
     }
     // keeper positioning / 1v1 / out of goal
     const gk = this.gk(O.side);
