@@ -1,4 +1,6 @@
-# Menajer v2: rebuilt from zero
+# Futbol Menajer 26 (v2): rebuilt from zero
+
+**Name (owner decision):** "Futbol Menajer 26", short "Menajer 26". Never abbreviate it as "FM26", which clashes with Football Manager 26.
 
 The owner's words: "oyunu en baştan 0dan yapmak istiyorum, sakın şurayı değiştireyim burayı değiştireyim diye az az yaptırma, 0dan en iyi oyunu yapıcaz".
 So **no code is copied from the old game** (`/home/user/menajer/js`, or the old copy in `v2/js`). You may *read* the old code to learn what exists. Everything is written fresh against this document.
