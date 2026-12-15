@@ -14,6 +14,7 @@ import { resolveKits, lookFor } from '../../render/sprites.js';
 import { createHud, hudFrame, momentumSeries, pendingReceiver, keyEvents, clubUi } from '../../render/hud.js';
 import { crest } from '../ds/ui.js';
 import { lstar } from '../../render/palette.js';
+import { displayNames } from '../../render/names.js';
 import { lineFor, momentum } from '../../render/commentary.js';
 import { wrapEngine } from '../../render/adapter.js';
 import { buildReel, compactLog } from '../../render/replay.js';
@@ -91,10 +92,12 @@ export function mountMatch(root, o) {
   // ---------- state ----------
   const st = { speed: +(o.speed || LS('match_speed', 1)) || 1, mode: o.mode || LS('match_hl', 'full'), paused: o.autoplay === false, view: LS('match_view', 'tv'), zoom: +LS('match_zoom', 1), tab: 'stats', side: false, subQ: [], ended: false, ht: false, destroyed: false, lastStatT: 0, feedN: 0, pickOut: null };
   if (!MODES[st.mode]) st.mode = 'full'; if (!SPEEDS.includes(st.speed)) st.speed = 1;
+  // display names: surname, or first initial where two team-mates share it (render/names.js)
+  const disp = displayNames([...S.players, ...teams.flatMap((t, i) => (t.bench || []).map((q) => (q.side != null ? q : Object.assign({ side: i }, q))))]);
   const names = new Map(); const allRaw = () => (match.teams || []).flatMap((T) => [...(T.xi || []), ...(T.bench || [])]);
-  const nameOf = (id) => { if (names.has(id)) return names.get(id); const p = S.players.find((q) => q.id === id) || teams.flatMap((t) => t.bench || []).find((q) => q.id === id) || allRaw().find((q) => q.id === id); const n = p ? p.short || p.name : ''; if (p) names.set(id, n); return n; };
+  const nameOf = (id) => { if (names.has(id)) return names.get(id); const p = S.players.find((q) => q.id === id) || teams.flatMap((t) => t.bench || []).find((q) => q.id === id) || allRaw().find((q) => q.id === id); const n = disp.get(id) || (p ? p.short || p.name : ''); if (p) names.set(id, n); return n; };
   const infoMap = new Map();
-  const info = (id) => { let i = infoMap.get(id); if (!i) { const p = S.players.find((q) => q.id === id) || teams.flatMap((t) => t.bench || []).find((q) => q.id === id); if (!p) return null; i = { side: p.side, gk: !!p.gk, num: p.num, short: p.short, look: lookFor(p) }; infoMap.set(id, i); } return i; };
+  const info = (id) => { let i = infoMap.get(id); if (!i) { const p = S.players.find((q) => q.id === id) || teams.flatMap((t) => t.bench || []).find((q) => q.id === id); if (!p) return null; i = { side: p.side, gk: !!p.gk, num: p.num, short: disp.get(p.id) || p.short, look: lookFor(p) }; infoMap.set(id, i); } return i; };
   const feed = []; // {min, txt, kind, side}
 
   // ---------- director ----------
@@ -243,9 +246,9 @@ export function mountMatch(root, o) {
         return h('div', { class: 'mx-st__r' }, h('b', null, a.fa), h('div', { class: 'mx-st__m' }, h('small', null, rw.label), h('span', { class: 'mx-st__bar' }, h('i', { style: { flex: `${Math.max(0.02, fa / tot)}` } }), h('i', { style: { flex: `${Math.max(0.02, fb / tot)}` } }))), h('b', null, a.fb)); })),
       h('div', { class: 'mx-rt' }, h('h4', null, teams[me].short, h('span', null, 'Kondisyon, puan')),
         h('ul', { class: 'mx-pr' }, xi.map((p) => { const cond = Math.max(0, Math.min(100, p.cond ?? 100)); const rt = p.rating || 6;
-          return h('li', null, h('span', { class: 'mx-pr__n' }, p.num != null ? p.num : ''), h('span', { class: 'mx-pr__nm' }, p.short || p.name, p.card === 'y' ? h('i', { class: 'mx-card mx-card--y', 'aria-label': 'Sarı kart' }) : p.card === 'r' ? h('i', { class: 'mx-card mx-card--r', 'aria-label': 'Kırmızı kart' }) : null),
+          return h('li', null, h('span', { class: 'mx-pr__n' }, p.num != null ? p.num : ''), h('span', { class: 'mx-pr__nm' }, nameOf(p.id) || p.short || p.name, p.card === 'y' ? h('i', { class: 'mx-card mx-card--y', 'aria-label': 'Sarı kart' }) : p.card === 'r' ? h('i', { class: 'mx-card mx-card--r', 'aria-label': 'Kırmızı kart' }) : null),
             h('span', { class: 'mx-pr__c' + (cond < 62 ? ' lo' : ''), title: `Kondisyon %${Math.round(cond)}` }, h('i', { style: { width: `${cond}%` } })), h('b', { class: 'mx-pr__r' + (rt >= 7.5 ? ' hi' : rt < 6 ? ' lo' : '') }, rt.toFixed(1))); }))),
-      evs.length ? h('div', { class: 'mx-evl' }, h('h4', null, 'Olaylar'), evs.map((e) => h('div', { class: 'mx-evl__e' + (e.side !== me ? ' op' : '') }, h('b', null, `${e.min}'`), evIcon(e), h('span', null, evTxt(e))))) : null,
+      evs.length ? h('div', { class: 'mx-evl' }, h('h4', null, 'Olaylar'), evs.map((e) => h('div', { class: 'mx-evl__e' + (e.side !== me ? ' op' : '') }, h('b', null, `${e.min}'`), evIcon(e), h('span', null, evTxt(e) + (e.side !== me && teams[e.side] ? ` (${teams[e.side].short})` : ''))))) : null,
       h('div', { class: 'mx-evl' }, h('h4', null, 'Şut haritası'), shotMap)].filter(Boolean));
   }
   let pSoon = 0; function renderPlayersSoon() { if (st.tab !== 'players') return; clearTimeout(pSoon); pSoon = setTimeout(renderPlayers, 150); }
@@ -254,7 +257,7 @@ export function mountMatch(root, o) {
     const bench = T.bench || [];
     const row = (p, kind) => h('li', { class: 'mx-pl' + (st.pickOut === p.id ? ' mx-pl--sel' : '') + (st.subQ.some((q) => q.out === p.id || q.in === p.id) ? ' mx-pl--q' : '') },
       h('button', { type: 'button', class: 'mx-pl__b', disabled: st.ended || null, onclick: () => pickPlayer(p, kind) },
-        h('span', { class: 'mx-pl__n' }, p.num != null ? p.num : ''), h('span', { class: 'mx-pl__nm' }, p.short || p.name, p.card === 'y' ? h('i', { class: 'mx-card mx-card--y', 'aria-label': 'Sarı kart' }) : p.card === 'r' ? h('i', { class: 'mx-card mx-card--r', 'aria-label': 'Kırmızı kart' }) : null, p.inj ? h('i', { class: 'mx-inj', 'aria-label': 'Sakat' }, '+') : null),
+        h('span', { class: 'mx-pl__n' }, p.num != null ? p.num : ''), h('span', { class: 'mx-pl__nm' }, nameOf(p.id) || p.short || p.name, p.card === 'y' ? h('i', { class: 'mx-card mx-card--y', 'aria-label': 'Sarı kart' }) : p.card === 'r' ? h('i', { class: 'mx-card mx-card--r', 'aria-label': 'Kırmızı kart' }) : null, p.inj ? h('i', { class: 'mx-inj', 'aria-label': 'Sakat' }, '+') : null),
         h('span', { class: 'mx-pl__c', title: `Kondisyon %${Math.round(p.cond ?? 100)}` }, h('i', { style: { width: `${Math.max(0, Math.min(100, p.cond ?? 100))}%` } })),
         kind === 'xi' ? h('b', { class: 'mx-pl__r' + ((p.rating || 6) >= 7.5 ? ' hi' : (p.rating || 6) < 6 ? ' lo' : '') }, (p.rating || 6).toFixed(1)) : h('span', { class: 'mx-pl__pos' }, p.pos || '')));
     const q = st.subQ.map((s) => h('li', null, `${nameOf(s.out)} → ${nameOf(s.in)}`, h('button', { type: 'button', class: 'mx-x', 'aria-label': 'Kaldır', onclick: () => { st.subQ = st.subQ.filter((x) => x !== s); renderPlayers(); } }, '×')));

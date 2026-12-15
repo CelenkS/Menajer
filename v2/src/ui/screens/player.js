@@ -7,9 +7,27 @@ import { sheet, toast } from '../ds/overlay.js';
 import { sel, act } from '../port.js';
 import { register, refresh } from '../router.js';
 import { devBar, statusTags, moraleWord, slotOf } from './squad.js';
-import { openBid } from './transfer.js';
+import { openBid, scoutPlayer } from './transfer.js';
 
 const ui = { tab: 'gen', cmp: null };
+
+/** Scout report with live fog: knowledge (from → now), how many attributes are exact, ranged or hidden, age of the report. */
+function scoutPanel(p) {
+  const r = sel.scoutReport ? sel.scoutReport(p.id) : null;
+  const kn = Math.round(r?.kn != null ? r.kn * 100 : p.kn ?? 0);
+  const from = r?.knFrom != null ? Math.round(r.knFrom * 100) : null;
+  const fog = r?.fog; const tot = fog ? (fog.exact + fog.ranged + fog.hidden) || 1 : 1;
+  const again = btn(r ? 'Yeniden gözlemle' : 'Gözlemci gönder', { kind: 'sec', size: 's', icon: 'scout', onClick: () => scoutPlayer(p.id) });
+  if (!r) return panel('Gözlem raporu', { sub: 'Henüz rapor yok' }, h('p', { class: 't-prose pl-sc__p' }, kn < 25 ? 'Bu oyuncuyu tanımıyoruz. Özellikleri gizli; bir gözlemci gönderirsen her gün biraz daha netleşir.' : `Bilgimiz %${kn}. Özellikler tahmini aralık olarak görünüyor; bir gözlemci aralıkları daraltır.`), again);
+  return panel('Gözlem raporu', { sub: r.stale ? null : (r.date ? fmt.dm(r.date) : 'Güncel'), action: r.stale ? tag('Rapor eski', 'warn') : null },
+    h('div', { class: 'pl-sc' },
+      h('div', { class: 'pl-sc__kn' }, h('span', null, 'Bilgi'), h('b', { class: 'num' }, from != null && from < kn ? `%${from} → %${kn}` : `%${kn}`)),
+      fog ? h('div', { class: 'pl-sc__bar', role: 'img', 'aria-label': `${fog.exact} kesin, ${fog.ranged} aralık, ${fog.hidden} gizli özellik` },
+        h('i', { class: 'is-ex', style: { width: `${fog.exact / tot * 100}%` } }), h('i', { class: 'is-rg', style: { width: `${fog.ranged / tot * 100}%` } }), h('i', { class: 'is-hd', style: { width: `${fog.hidden / tot * 100}%` } })) : null,
+      fog ? h('ul', { class: 'pl-sc__l t-s' }, h('li', null, h('i', { class: 'is-ex' }), `Kesin ${fog.exact}`), h('li', null, h('i', { class: 'is-rg' }), `Aralık ${fog.ranged}${r.width ? ` (±${Math.ceil(r.width / 2)})` : ''}`), h('li', null, h('i', { class: 'is-hd' }), `Gizli ${fog.hidden}`)) : null,
+      h('p', { class: 't-prose pl-sc__p' }, r.stale ? 'Bu rapor 90 günden eski; bilgi her ay biraz azalır. Yeniden gözlemlemek iyi olur.' : r.pa == null ? 'Potansiyeli henüz okunamadı. Gözlem sürdükçe netleşir.' : 'Aralıklar her gün daralıyor; gerçek değer her zaman aralığın içinde.'),
+      again));
+}
 /** World position code → tactical slot group (roles.js). */
 export const POS_G = { GK: 'GK', DC: 'CB', DL: 'FB', DR: 'FB', WBL: 'WB', WBR: 'WB', DM: 'DM', MC: 'CM', ML: 'WM', MR: 'WM', AML: 'W', AMR: 'W', AMC: 'AM', ST: 'ST' };
 const NAT = { TR: 'Türkiye', EN: 'İngiltere', ES: 'İspanya', DE: 'Almanya', IT: 'İtalya', BR: 'Brezilya', FR: 'Fransa', NG: 'Nijerya', NL: 'Hollanda' };
@@ -45,7 +63,7 @@ function profile(params, ctx) {
   const actions = p.own
     ? [btn('Konuş', { kind: 'sec', icon: 'mic', onClick: () => openTalk(p) }), btn(p.listed ? 'Listeden çıkar' : 'Transfer listesine koy', { kind: 'ghost', icon: 'swap', onClick: () => { act.setListed?.(p.id, !p.listed); toast(p.listed ? 'Transfer listesinden çıkarıldı' : 'Transfer listesine konuldu'); } }), btn('Karşılaştır', { kind: 'ghost', icon: 'columns', onClick: () => openCompare(p.id) })]
     : [btn('Teklif yap', { kind: 'pri', icon: 'euro', onClick: () => openBid(p.id), attrs: { 'data-test': 'bid' } }), btn(p.shortlisted ? 'Takipten çıkar' : 'Takibe al', { kind: 'sec', icon: p.shortlisted ? 'check' : 'eye', onClick: () => { const on = act.toggleShortlist(p.id); toast(on ? 'Takip listesine eklendi' : 'Takip listesinden çıkarıldı'); } }),
-      btn('Gözlemci gönder', { kind: 'ghost', icon: 'scout', onClick: () => { act.scout({ pid: p.id, kind: 'player' }); toast('Gözlemci raporu hazırlanıyor. Bilgi düzeyi arttı.'); } }), btn('Karşılaştır', { kind: 'ghost', icon: 'columns', onClick: () => openCompare(p.id) })];
+      btn('Gözlemci gönder', { kind: 'ghost', icon: 'scout', onClick: () => scoutPlayer(p.id) }), btn('Karşılaştır', { kind: 'ghost', icon: 'columns', onClick: () => openCompare(p.id) })];
   const fog = !p.own && p.kn < 100;
   return h('div', { class: 'pl' },
     h('section', { class: 'pl-hero k-pn--stage' },
@@ -71,6 +89,7 @@ function profile(params, ctx) {
         h('div', { class: 'pl-acols' }, shownGroups.map((g) => attrColumn(g, p, key))),
         h('div', { class: 'k-legend pl-leg' }, [[4, '16–20'], [3, '11–15'], [2, '6–10'], [1, '1–5']].map(([b, l]) => h('span', null, h('i', { class: `k-at--b${b}` }), l)), h('span', null, h('i', { class: 'k-at--r' }), 'Tahmini'))),
       h('div', { class: 'pl-side' },
+        p.own ? null : scoutPanel(p),
         panel('Mevki', { sub: 'Doğal ve oynayabildiği' }, positionMap(p.pos)),
         panel('Rol uyumu', {}, h('ul', { class: 'pl-roles' }, roleFit(p).map(({ r, v }) => { const pct = Math.round(Math.max(0, Math.min(100, (v - 6) / 12 * 100))); return h('li', null, h('span', null, r.name), meter10(pct, { tone: 'acc', label: r.name }), h('b', { class: 'num' }, pct)); }))),
         panel('Kişilik', {}, fog && p.kn < 50 ? h('p', { class: 'mu t-s' }, 'Kişiliği öğrenmek için oyuncuyu bir süre izlemek gerekiyor.') : h('p', { class: 't-prose pl-pers' }, h('b', null, `${pers}. `), PERS_TXT[pers] || '')),

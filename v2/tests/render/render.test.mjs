@@ -13,6 +13,7 @@ import { seatColors, lstar, mix, hex, stadiumPalette, NEUTRALS } from '../../src
 import { boardPanels, labelFont, PITCH } from '../../src/render/pitch.js';
 import { neutralWear } from '../../src/render/crowd.js';
 import { compactLog } from '../../src/render/replay.js';
+import { displayNames } from '../../src/render/names.js';
 import { lineFor, momentum } from '../../src/render/commentary.js';
 import { venueModel, displeasure } from '../../src/audio/sfx.js';
 import { barNotes } from '../../src/audio/music.js';
@@ -416,4 +417,35 @@ test('engine advice events reach the presentation (assistant whisper)', () => {
   // Assert
   const a = (Array.isArray(out) ? out : [out]).find((e) => e && e.type === 'advice');
   assert.ok(a, JSON.stringify(out)); assert.equal(a.reason, 'tired'); assert.equal(a.cond, 58); assert.equal(a.pid, 5);
+});
+
+test('team-mates who share a surname are shown with their first initial, others by surname', () => {
+  // Arrange: two Doğans in one squad, a Polat in each team, a lone Kaya
+  const P = [{ id: 1, side: 0, name: 'Batuhan Doğan', short: 'Doğan' }, { id: 2, side: 0, name: 'Arda Doğan', short: 'Doğan' },
+    { id: 3, side: 0, name: 'Yusuf Polat', short: 'Polat' }, { id: 4, side: 1, name: 'Batuhan Polat', short: 'Polat' }, { id: 5, side: 0, name: 'Emre Kaya', short: 'Kaya' }];
+  // Act
+  const N = displayNames(P);
+  // Assert
+  assert.equal(N.get(1), 'B. Doğan'); assert.equal(N.get(2), 'A. Doğan');
+  assert.equal(N.get(3), 'Polat'); assert.equal(N.get(4), 'Polat'); assert.equal(N.get(5), 'Kaya');
+});
+
+test('when initials collide too, the full first name is used; Turkish initials are upper-cased', () => {
+  // Arrange
+  const P = [{ id: 1, side: 1, name: 'Batuhan Doğan', short: 'Doğan' }, { id: 2, side: 1, name: 'Barış Doğan', short: 'Doğan' }, { id: 3, side: 1, name: 'ilker Aslan', short: 'Aslan' }, { id: 4, side: 1, name: 'Umut Aslan', short: 'Aslan' }];
+  // Act
+  const N = displayNames(P);
+  // Assert
+  assert.equal(N.get(1), 'Batuhan Doğan'); assert.equal(N.get(2), 'Barış Doğan');
+  assert.equal(N.get(3), 'İ. Aslan'); assert.equal(N.get(4), 'U. Aslan');
+});
+
+test('the fixture squads have colliding surnames and the live screen tells them apart', async () => {
+  // Arrange: the real engine through the adapter, all players of both squads
+  const w = wrapEngine(createMatch({ home: HOME, away: AWAY, seed: 1 }), { home: HOME, away: AWAY });
+  const all = [...w.state.players, ...w.state.teams.flatMap((t) => t.bench || [])];
+  // Act
+  const N = displayNames(all);
+  // Assert: within a team no two players share a display name
+  for (const side of [0, 1]) { const shown = all.filter((p) => p.side === side).map((p) => N.get(p.id)); assert.equal(new Set(shown).size, shown.length, shown.join(', ')); }
 });

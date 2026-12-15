@@ -216,6 +216,7 @@ function search() {
     { k: 'ovr', l: 'Güç', num: true, sort: (p) => p.ovr, cell: (p) => ovr(p) },
     { k: 'pot', l: 'Pot.', num: true, sort: (p) => p.pot || 0, cell: (p) => pot(p) },
     ...attrCols,
+    { k: 'kn', l: 'Bilgi', num: true, tip: 'Oyuncu hakkında ne kadar bilgimiz var', sort: (p) => p.kn ?? 100, cell: knCell },
     { k: 'value', l: 'Değer', num: true, sort: (p) => p.value, cell: (p) => fmt.money(p.value) },
     { k: 'wage', l: 'Maaş', num: true, phone: false, sort: (p) => p.wage, cell: (p) => fmt.wage(p.wage) },
     { k: 'until', l: 'Sözl.', num: true, phone: false, sort: (p) => p.until || '', cell: (p) => h('span', { class: untilTone(p.until) }, p.until ? p.until.slice(0, 4) : '–') },
@@ -231,6 +232,20 @@ function search() {
           empty: empty('search', 'Bu filtrelerle oyuncu yok', 'Bir filtreyi gevşet ya da tahmini aralıkları da göster.') })))));
 }
 
+/** Send the best free scout to one player; the career answers with a Turkish message. */
+export function scoutPlayer(pid) {
+  const r = act.scout({ pid, kind: 'player' });
+  toast(r?.msg || (r?.ok === false ? 'Gözlemci gönderilemedi' : 'Gözlemci yola çıktı'), { tone: r?.ok === false ? 'neg' : '' });
+  refresh(); return r;
+}
+/** Knowledge cell: percentage, a three-step fog meter (unknown, ranged, exact) and a scout button. */
+export function knCell(p) {
+  const kn = Math.round(p.kn ?? 100); const lvl = kn >= 100 ? 3 : kn >= 60 ? 2 : kn >= 25 ? 1 : 0;
+  return h('span', { class: 'kn', 'data-tip': ['Tanımıyoruz: özellikler gizli', 'Kaba tahmin: geniş aralıklar', 'İyi biliyoruz: dar aralıklar', 'Tam bilgi'][lvl] },
+    h('span', { class: ['kn-m', `is-${lvl}`], 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { class: 'num' }, `%${kn}`),
+    kn < 100 && !p.own && act.scout ? h('button', { type: 'button', class: 'k-ibtn kn-go', 'aria-label': `${p.name}: gözlemci gönder`, 'data-tip': 'Gözlemci gönder', onclick: (e) => { e.stopPropagation(); scoutPlayer(p.id); } }, icon('scout', { size: 14 })) : null);
+}
+
 // ------------------------------------------------------------------ shortlist, scouting, offers
 function shortlist() {
   const rows = sel.shortlist();
@@ -238,7 +253,7 @@ function shortlist() {
     panel(null, { flush: true }, table({ id: 'shortlist', rows, onRow: (p) => go(`#/oyuncu/${p.id}`), sort: { k: 'ovr', dir: -1 },
       cols: [{ k: 'pos', l: 'Mvk', w: '58px', cell: (p) => posChip(p.pos[0]) }, { k: 'name', l: 'Oyuncu', sticky: true, cell: playerCell },
         { k: 'age', l: 'Yaş', num: true, sort: (p) => p.age, cell: (p) => p.age }, { k: 'ovr', l: 'Güç', num: true, sort: (p) => p.ovr, cell: (p) => ovr(p) }, { k: 'pot', l: 'Pot.', num: true, cell: (p) => pot(p) },
-        { k: 'kn', l: 'Bilgi', num: true, tip: 'Oyuncu hakkında ne kadar bilgimiz var', sort: (p) => p.kn, cell: (p) => `%${p.kn}` },
+        { k: 'kn', l: 'Bilgi', num: true, tip: 'Oyuncu hakkında ne kadar bilgimiz var', sort: (p) => p.kn, cell: knCell },
         { k: 'value', l: 'Değer', num: true, sort: (p) => p.value, cell: (p) => fmt.money(p.value) }, { k: 'until', l: 'Sözl.', num: true, cell: (p) => h('span', { class: untilTone(p.until) }, fmt.until(p.until)) },
         { k: 'act', l: '', cell: (p) => h('span', { class: 'row' }, btn('Teklif', { kind: 'sec', size: 's', onClick: () => openBid(p.id) }), eyeBtn(p)) }],
       empty: empty('eye', 'Takip listen boş', 'Arama sonuçlarında ya da profilde göz simgesine bas; oyuncunun değer ve sözleşme değişimlerini buradan izlersin.', btn('Oyuncu ara', { kind: 'sec', href: '#/transfer/arama' })) })));
@@ -247,10 +262,10 @@ function scouting() {
   const s = sel.scouting(); const scouts = sel.staff().filter((x) => x.role === 'scout');
   return h('div', null, transferHead('Gözlem ağı'),
     h('div', { class: 'k-grid2' },
-      panel('Gözlemciler', { flush: true }, scouts.length ? h('ul', { class: 'tr-offers' }, scouts.map((x) => h('li', null, face(x.id, sel.me().club, 36), h('div', { class: 'grow' }, h('b', null, x.name), h('small', null, `Yetenek okuma ${x.attrs?.judgingAbility ?? '–'}/20, potansiyel okuma ${x.attrs?.judgingPotential ?? '–'}/20`)))))
+      panel('Gözlemciler', { flush: true }, scouts.length ? h('ul', { class: 'tr-offers' }, scouts.map((x) => h('li', null, face(x.id, sel.me().club, 36), h('div', { class: 'grow' }, h('b', null, x.name), h('small', null, `Yetenek okuma ${x.sat?.judgingAbility ?? x.attrs?.judgingAbility ?? '–'}/20, potansiyel okuma ${x.sat?.judgingPotential ?? x.attrs?.judgingPotential ?? '–'}/20`)))))
         : h('div', { class: 'k-pn__b' }, empty('scout', 'Gözlemcin yok', 'Ekip ekranından gözlemci işe alabilirsin.', btn('Ekip', { kind: 'sec', href: '#/ekip' })))),
       panel('Yeni görev', {}, h('p', { class: 't-s mu' }, 'Bir ülkeye ya da lige gözlemci göndermek oradaki oyuncular hakkındaki bilgini artırır. Oyuncu bazlı rapor için profilden "Gözlemci gönder"i kullan.'),
-        h('div', { class: 'row' }, select(sel.leagues().map((c) => ({ v: c.id, l: c.name })), '', () => {}, { label: 'Lig', cls: 'grow' }), btn('Gönder', { kind: 'sec', icon: 'scout', onClick: (e) => { const v = e.target.closest('.row').querySelector('select').value; act.scout({ compId: +v, kind: 'league' }); toast('Gözlemci yola çıktı'); } }))),
+        h('div', { class: 'row' }, select(sel.leagues().map((c) => ({ v: c.id, l: c.name })), '', () => {}, { label: 'Lig', cls: 'grow' }), btn('Gönder', { kind: 'sec', icon: 'scout', onClick: (e) => { const v = e.target.closest('.row').querySelector('select').value; const r = act.scout({ kind: 'comp', target: +v, compId: +v }); toast(r?.msg || 'Gözlemci yola çıktı', { tone: r?.ok === false ? 'neg' : '' }); refresh(); } }))),
       panel('Raporlar', { flush: true, cls: 'k-span2' }, s.reports.length ? table({ id: 'reports', rows: s.reports, onRow: (r) => go(`#/oyuncu/${r.pid}`), cols: [
         { k: 'd', l: 'Tarih', cell: (r) => fmt.dm(r.date) }, { k: 'p', l: 'Oyuncu', cell: (r) => { const p = sel.player(r.pid); return p ? playerCell(p) : '–'; } }, { k: 'by', l: 'Gözlemci', cell: (r) => r.by },
         { k: 'g', l: 'Not', cell: (r) => tag({ A: 'A: Hemen al', B: 'B: İyi oyuncu', C: 'C: Takipte kal' }[r.grade] || r.grade, r.grade === 'A' ? 'acc' : r.grade === 'B' ? '' : 'mu') }, { k: 'o', l: 'Güç', num: true, cell: (r) => ovr(sel.player(r.pid)) }] })
