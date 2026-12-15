@@ -1,0 +1,167 @@
+// T4 round 3: staff market (hire/release with reputation, limits, wage room and real effects), the supporters' feed
+// (results, derbies, runs, transfers, anger when it goes badly) and scouting jobs that lift the attribute fog.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createWorld, runDay, runDays } from '../src/career/sandbox.js';
+import * as staff from '../src/career/staff.js';
+import * as fans from '../src/career/fans.js';
+import * as scouting from '../src/career/scouting.js';
+import { ACTIONS, sel } from '../src/career/api.js';
+
+const world = (o = {}) => createWorld({ seed: o.seed ?? 31, userClubId: o.club ?? 1005, userRep: o.rep ?? 55, licence: 'a' });
+const game = (W) => ({ W });
+const run = (g, type, p) => { const a = ACTIONS[type]; const err = a.validate && a.validate(g, p); return err ? { error: err } : a.run(g, p); };
+const freeOf = (W, role) => Object.values(W.people).filter((s) => s.clubId == null && s.role === role && !s.retired);
+
+test('staff market: each role hired through the action changes its real effect; release pays compensation', () => {
+  // Arrange: a mid club; make the wage room generous so only the person's answer decides
+  const { W, ctx } = world();
+  const g = game(W); const club = W.clubs[W.me.clubId];
+  club.finance.wageBudget = 1e6; club.finance.balance = 5e7;
+  const cases = [['physio', 'injuryDays', -1], ['fitness', 'recovery', 1], ['setpiece', 'setPiece', 1], ['gkcoach', 'train', 1], ['assistant', 'tacFamiliarity', 1], ['scout', 'scoutSpeed', 1]];
+  for (const [role, key, dir] of cases) {
+    // make room in the role, then put a top-class free agent on the market
+    const mine = club.staffIds.map((id) => W.people[id]).filter((s) => s.role === role);
+    for (const s of mine) run(g, 'staff.release', { personId: s.id });
+    const before = staff.effects(W, club.id);
+    const star = staff.genStaff(W, () => 0.5, role, 19, 'TR');
+    club.rep = 90; // a big club: the star is interested
+    // Act
+    const r = run(g, 'staff.hire', { personId: star.id });
+    // Assert
+    assert.equal(r.ok, true, role + ': ' + (r.error || r.msg));
+    assert.equal(W.people[star.id].clubId, club.id);
+    assert.ok(W.people[star.id].contract.wage >= r.wage && r.years >= 1 && r.years <= 4);
+    const after = staff.effects(W, club.id);
+    const v = (e) => (key === 'train' ? e.train.gk : e[key]);
+    assert.ok((v(after) - v(before)) * dir > 0, `${role}: ${key} ${v(before)} → ${v(after)}`);
+  }
+  // release with time left on the contract costs half the rest
+  const someone = club.staffIds.map((id) => W.people[id]).find((s) => s.contract && s.contract.until > W.date);
+  const bal = club.finance.balance;
+  const rel = run(g, 'staff.release', { personId: someone.id });
+  assert.equal(rel.ok, true);
+  assert.ok(rel.paid > 0 && club.finance.balance === bal - rel.paid);
+  assert.equal(W.people[someone.id].clubId, null);
+  assert.ok(run(g, 'staff.release', { personId: someone.id }).error, 'releasing someone not on the staff is refused');
+});
+
+test('staff market: reputation, role limit, board wage room and wage are all answered in Turkish', () => {
+  // Arrange
+  const { W } = world();
+  const g = game(W); const club = W.clubs[W.me.clubId];
+  club.finance.wageBudget = 1e6; club.finance.balance = 5e7;
+  // Act + Assert: a world-class coach turns a small club down
+  club.rep = 20;
+  const star = staff.genStaff(W, () => 0.5, 'fitness', 20, 'TR');
+  const mine = club.staffIds.filter((id) => W.people[id].role === 'fitness'); for (const id of mine) run(g, 'staff.release', { personId: id });
+  const o1 = sel.staffOffer(W, star.id);
+  assert.equal(o1.ok, false); assert.equal(o1.code, 'interest'); assert.match(o1.msg, /kulüp/);
+  assert.ok(run(g, 'staff.hire', { personId: star.id }).error);
+  // the same coach accepts a big club, but asks for what he is worth
+  club.rep = 92;
+  const o2 = sel.staffOffer(W, star.id); assert.equal(o2.ok, true, o2.msg);
+  const low = run(g, 'staff.hire', { personId: star.id, terms: { wage: Math.round(o2.ask * 0.5) } });
+  assert.match(low.error, /en az/);
+  // board wage room: a tiny budget blocks the hire
+  club.finance.wageBudget = 1000;
+  const o3 = sel.staffOffer(W, star.id); assert.equal(o3.code, 'budget'); assert.match(o3.msg, /Yönetim/);
+  club.finance.wageBudget = 1e6;
+  // role limit: fill the role, then one more is refused
+  const lim = staff.limits(club).fitness;
+  for (let i = 0; i < lim; i++) { const s = staff.genStaff(W, () => 0.5, 'fitness', 8, 'TR'); assert.equal(run(g, 'staff.hire', { personId: s.id }).ok, true); }
+  const o4 = sel.staffOffer(W, star.id); assert.equal(o4.code, 'limit'); assert.match(o4.msg, /serbest bırakın/);
+  // the market rows carry the answer for the UI
+  const rows = sel.staffMarket(W, null, 60);
+  assert.ok(rows.length > 0 && rows.every((r) => r.id != null && r.name && r.role && r.sat && typeof r.ask === 'number' && typeof r.willing === 'boolean' && r.code));
+  assert.ok(rows.every((r) => r.willing || r.why));
+});
+
+test('fan feed: a season of varied Turkish voices that follow results; anger, boos and protest in a bad run', () => {
+  // Arrange: a weak user club in a long losing run (CA cut), so the stands turn
+  const { W, ctx } = world({ seed: 7 });
+  const club = W.clubs[W.me.clubId];
+  const all = [];
+  let seen = 0;
+  const collect = () => { const F = W.career.fanFeed; if (!F) return; const fresh = F.posts.filter((p) => +p.id.slice(1) > seen); all.push(...fresh); if (F.posts.length) seen = Math.max(seen, ...F.posts.map((p) => +p.id.slice(1))); };
+  for (let i = 0; i < 120; i++) { runDay(W, ctx); collect(); }
+  // Assert: content, shape, variety
+  assert.ok(all.length >= 25, 'posts ' + all.length);
+  assert.ok(all.every((p) => p.id && p.date && p.user && p.handle.startsWith('@') && p.text && p.type && ['angry', 'happy', 'neutral'].includes(p.tone)));
+  const texts = all.map((p) => p.text);
+  assert.ok(new Set(texts).size / texts.length >= 0.9, `repeats: ${texts.length - new Set(texts).size}/${texts.length}`);
+  assert.ok(new Set(all.map((p) => p.type)).size >= 6, 'types ' + [...new Set(all.map((p) => p.type))]);
+  // voices follow the result: after a win no one boos; after a loss nobody celebrates the result
+  const byDate = {}; for (const p of all) (byDate[p.date] = byDate[p.date] || []).push(p);
+  for (const f of Object.values(W.fixtures).filter((x) => x.result && (x.home === club.id || x.away === club.id))) {
+    const posts = byDate[f.date] || []; const us = f.home === club.id;
+    const gf = us ? f.result.hg ?? f.result[0] : f.result.ag ?? f.result[1], ga = us ? f.result.ag ?? f.result[1] : f.result.hg ?? f.result[0];
+    if (gf > ga) assert.ok(!posts.some((p) => ['boo', 'protest', 'loss', 'bigLoss'].includes(p.type)), 'win booed');
+    if (gf < ga) assert.ok(!posts.some((p) => ['win', 'bigWin', 'lateWin', 'derbyWin', 'winStreak'].includes(p.type)), 'loss celebrated');
+  }
+  // Act: a bad run (heavy defeats) with an angry crowd
+  club.fans.mood = 22; club.board.confidence = 28; club.board.form = 'MMMM';
+  const fx = Object.values(W.fixtures).find((f) => !f.result && (f.home === club.id));
+  fx.result = { hg: 0, ag: 4 };
+  const fresh = fans.afterMatch(W, ctx, club.id, fx, { gf: 0, ga: 4, home: true });
+  // Assert: boos and resignation calls, newest first in the selector
+  assert.ok(fresh.some((p) => p.type === 'boo'), 'no boos: ' + fresh.map((p) => p.type));
+  assert.ok(fresh.some((p) => ['protest', 'managerOut', 'boardOut'].includes(p.type)), 'no protest: ' + fresh.map((p) => p.type));
+  assert.ok(fresh.filter((p) => p.tone === 'angry').length >= 3);
+  const feed = sel.fanFeed(W, 5);
+  assert.equal(feed[0].id, fresh[fresh.length - 1].id);
+});
+
+test('fan feed: transfers in and out and a new manager get their own voices', () => {
+  // Arrange
+  const { W, ctx } = world({ seed: 9 });
+  const club = W.clubs[W.me.clubId];
+  runDay(W, ctx);
+  assert.ok(W.career.fanFeed.posts.length >= 1, 'pre-season voices');
+  const seq0 = W.career.fanFeed.seq;
+  // Act: a signing and a sale land in the transfer log
+  const other = Object.values(W.clubs).find((c) => c.id !== club.id && c.compId === club.compId);
+  const pIn = W.players[other.squad[0]], pOut = W.players[club.squad.slice().sort((a, b) => W.players[b].ca - W.players[a].ca)[0]];
+  W.transfers.log.push({ date: W.date, pid: pIn.id, name: pIn.name, ca: pIn.ca, from: other.id, to: club.id, fee: 2.5e6, kind: 'transfer' });
+  W.transfers.log.push({ date: W.date, pid: pOut.id, name: pOut.name, ca: pOut.ca + 20, from: club.id, to: other.id, fee: 9e6, kind: 'transfer' });
+  runDay(W, ctx);
+  // Assert
+  const posts = W.career.fanFeed.posts.filter((p) => +p.id.slice(1) > seq0);
+  assert.ok(posts.some((p) => p.type === 'transferIn' && p.text.length > 0));
+  assert.ok(posts.some((p) => p.type === 'starSold' || p.type === 'transferOut'));
+  // the manager moves to another club: the feed starts again there with a welcome
+  const to = other; const me = W.people[W.me.personId];
+  W.me.clubId = to.id; me.clubId = to.id; to.managerId = me.id;
+  runDay(W, ctx);
+  assert.equal(W.career.fanFeed.clubId, to.id);
+  assert.ok(W.career.fanFeed.posts.some((p) => p.type === 'managerIn'), W.career.fanFeed.posts.map((p) => p.type).join());
+});
+
+test('scouting job: an action with a report that lifts the fog (ranges narrow and contain the truth), then fades', () => {
+  // Arrange
+  const { W, ctx } = world({ seed: 5 });
+  const g = game(W); const club = W.clubs[W.me.clubId];
+  // a far-away player: attributes hidden at first
+  const far = Object.values(W.players).find((p) => p.clubId != null && W.clubs[p.clubId].country !== club.country && scouting.knowledge(W, p.id) < 0.25);
+  assert.ok(far, 'a foreign player');
+  const v0 = sel.reportView(W, far.id);
+  assert.ok(v0.fog.hidden > 0 && v0.fog.exact === 0, JSON.stringify(v0.fog));
+  assert.ok(Object.values(v0.at).every((x) => x === null));
+  // Act: assign (no scout named → the best free scout is picked)
+  const r = run(g, 'scout.assign', { kind: 'player', target: far.id });
+  assert.equal(r.ok, true, r.error || r.msg); assert.ok(r.scoutId != null);
+  let mid = null;
+  for (let i = 0; i < 14; i++) { runDay(W, ctx); if (i === 3) mid = sel.reportView(W, far.id); }
+  const v1 = sel.reportView(W, far.id);
+  // Assert: knowledge rose, a report exists, the ranges narrowed step by step and always hold the true value
+  assert.ok(v1.kn > v0.kn + 0.4, `kn ${v0.kn} → ${v1.kn}`);
+  assert.ok(v1.grade && v1.knFrom != null && v1.knFrom < v1.kn);
+  assert.ok(mid.width > v1.width, `width ${mid.width} → ${v1.width}`);
+  for (const k in far.at) { const x = v1.at[k]; assert.ok(x != null); const lo = Array.isArray(x) ? x[0] : x, hi = Array.isArray(x) ? x[1] : x; assert.ok(lo <= far.at[k] && far.at[k] <= hi, k); }
+  assert.ok(v1.fog.hidden === 0);
+  // knowledge fades month by month when nobody watches
+  runDays(W, ctx, 95);
+  const v2 = sel.reportView(W, far.id);
+  assert.ok(v2.kn < v1.kn && v2.width >= v1.width, `fade ${v1.kn} → ${v2.kn}`);
+  assert.equal(v2.stale, true);
+});

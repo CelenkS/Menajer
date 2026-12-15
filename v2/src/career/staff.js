@@ -1,8 +1,9 @@
 // Menajer 26 — backroom staff: roles, quality, hiring, contracts and MEASURABLE effects (T4).
 // Every role maps to 1–2 numbers the UI can show in the "Personel etkisi" panel (competitors.md §3b-C).
-import { clamp, avg, pick, gauss, money, addDays, ageAt, newEntityId, seasonEnd, seasonOf, AREAS } from './util.js';
+import { clamp, avg, pick, gauss, money, addDays, ageAt, newEntityId, seasonEnd, seasonOf, AREAS, daysBetween } from './util.js';
 import { clubWealth } from './config.js';
-import { mail } from './events.js';
+import { mail, news } from './events.js';
+import { staffHired } from './fans.js';
 
 /** Staff attribute keys (1..20). */
 export const SAT = ['determination', 'attacking', 'defending', 'technical', 'tactical', 'fitness', 'goalkeeping', 'setPieces', 'mental', 'youth', 'motivation', 'manMgmt', 'discipline', 'judgingAbility', 'judgingPotential', 'analysis', 'physio', 'sportsScience', 'negotiation', 'adaptability'];
@@ -195,7 +196,13 @@ export function staffWageDemand(W, s, club) {
 /** Will this person work for this club? Good staff refuse much smaller clubs. 0..1 */
 export function staffInterest(W, s, club) {
   const need = quality(s) * 4.2 - 10; // q15 → wants rep ≥ ~53
-  return clamp(0.6 + (club.rep - need) / 40, 0, 1);
+  // the club's name counts most; the manager's own reputation a little (good staff want to work with a good manager)
+  const m = club.managerId != null && W.people ? W.people[club.managerId] : null;
+  const mRep = m && typeof m.rep === 'number' ? m.rep : club.rep;
+  const pull = club.rep * 0.8 + mRep * 0.2;
+  // out of work for a long time → less choosy
+  const idle = s.clubId == null && s.history && s.history.length ? Math.min(0.15, daysBetween(s.history[s.history.length - 1].to, W.date) / 2400) : 0;
+  return clamp(0.6 + (pull - need) / 40 + idle, 0, 1);
 }
 
 /**
@@ -223,6 +230,108 @@ export function hire(W, ctx, clubId, personId, terms = {}) {
   if (club.staffAssign) club.staffAssign = {}; // re-auto-assign
   return { ok: true, msg: `${s.name} ${ROLES[s.role].n.toLowerCase()} olarak göreve başladı.`, wage };
 }
+/** Board-approved weekly staff wage room: about 16% of the weekly wage budget (never below the current staff bill). */
+export function staffRoom(W, club) {
+  const f = club.finance || {};
+  const bill = (club.staffIds || []).reduce((t, id) => t + ((W.people[id] && W.people[id].contract && W.people[id].contract.wage) || 0), 0);
+  const cap = Math.max(bill, (f.wageBudget || 0) * 0.16 + 1500);
+  return { bill, cap: Math.round(cap), room: Math.max(0, Math.round(cap - bill)) };
+}
+
+/**
+ * How a staff member answers your club before any offer (no state change).
+ * code: ok | notFound | notStaff | same | contracted | limit | interest | budget | money | wage
+ * ask = what he wants (more when he is only half interested); interest 0..1; years offered 1..4.
+ */
+export function offer(W, clubId, personId, terms = {}) {
+  const club = W.clubs[clubId], s = W.people[personId];
+  if (!club || !s) return { ok: false, code: 'notFound', msg: 'Kişi bulunamadı.' };
+  const R = ROLES[s.role]; if (!R) return { ok: false, code: 'notStaff', msg: `${s.name} teknik ekip için uygun değil.` };
+  if (s.clubId === clubId) return { ok: false, code: 'same', msg: `${s.name} zaten ekibinizde.` };
+  const base = { name: s.name, role: s.role, roleName: R.n, q: quality(s), stars: stars(quality(s)) };
+  if (s.clubId != null) { const cur = W.clubs[s.clubId]; if (cur && cur.rep >= club.rep) return { ok: false, code: 'contracted', msg: `${s.name} şu an ${cur.name} ile sözleşmeli ve ayrılmak istemiyor.`, ...base }; }
+  const lim = limits(club)[s.role] ?? 1, have = staffOf(W, clubId, s.role).length;
+  const interest = Math.round(staffInterest(W, s, club) * 100) / 100;
+  const demand = staffWageDemand(W, s, club);
+  const ask = money(demand * (1 + Math.max(0, 0.6 - interest) * 0.6));
+  const years = clamp(Math.round(terms.years ?? (quality(s) >= 14 ? 3 : 2)), 1, 4);
+  const room = staffRoom(W, club);
+  const out = { ...base, interest, demand, ask, years, limit: lim, have, room: room.room };
+  if (lim === 0) return { ok: false, code: 'limit', msg: `Yönetim kulübün bu seviyesinde ${R.n.toLocaleLowerCase('tr-TR')} kadrosu onaylamıyor.`, ...out };
+  if (have >= lim) return { ok: false, code: 'limit', msg: `Yönetim bu görev için en fazla ${lim} kişiye izin veriyor. Önce ekipten birini serbest bırakın.`, ...out };
+  if (interest < 0.25) {
+    const why = club.rep < quality(s) * 4.2 - 20 ? 'daha büyük bir kulüpte çalışmak istiyor' : 'kulübünüzün projesini yeterli bulmuyor';
+    return { ok: false, code: 'interest', msg: `${s.name} ${why}.`, ...out };
+  }
+  const wage = Math.round(terms.wage ?? ask);
+  if (wage > room.room) return { ok: false, code: 'budget', msg: `Yönetim teknik ekip maaşları için haftalık ${room.room.toLocaleString('tr-TR')} € daha onaylıyor; ${s.name} ${ask.toLocaleString('tr-TR')} € istiyor.`, ...out };
+  if ((club.finance?.balance ?? 0) < wage * 8) return { ok: false, code: 'money', msg: 'Kulübün kasası yeni bir maaş yükünü kaldırmıyor.', ...out };
+  if (wage < ask * 0.9) return { ok: false, code: 'wage', msg: `${s.name} haftalık en az ${Math.round(ask * 0.9).toLocaleString('tr-TR')} € istiyor.`, ...out };
+  return { ok: true, code: 'ok', msg: `${s.name} haftalık ${wage.toLocaleString('tr-TR')} € ve ${years} yıllık sözleşmeyi kabul ediyor.`, ...out, wage };
+}
+
+/** The main effect a role changes, for "what do I gain" in the market (vs the current staff). */
+const MAIN_FX = { assistant: ['tacFamiliarity', 'Taktik öğrenme'], coach: ['train', 'Antrenman gelişimi'], gkcoach: ['train.gk', 'Kaleci gelişimi'], setpiece: ['setPiece', 'Duran top etkinliği'],
+  fitness: ['recovery', 'Toparlanma'], physio: ['injuryDays', 'Sakatlık süresi', -1], scout: ['scoutSpeed', 'Gözlem hızı'], analyst: ['analystInsights', 'Rakip raporu'],
+  dof: ['negotiation', 'Pazarlık'], youthcoach: ['youthDev', 'Genç gelişimi'] };
+function mainGain(W, clubId, s) {
+  const M = MAIN_FX[s.role]; if (!M) return null;
+  const d = compare(W, clubId, s.id);
+  let v;
+  if (M[0] === 'train') { const ks = Object.keys(d).filter((k) => k.startsWith('train.')); v = ks.length ? ks.reduce((t, k) => t + d[k], 0) / ks.length : 0; }
+  else v = d[M[0]] ?? 0;
+  const pct = M[0] === 'analystInsights' ? v : Math.round(v * 1000) / 10;
+  const good = (M[2] || 1) * v > 0.0005;
+  const txt = M[0] === 'analystInsights' ? `${v >= 0 ? '+' : '−'}${Math.abs(v)} içgörü` : `${pct >= 0 ? '+' : '−'}%${Math.abs(pct).toLocaleString('tr-TR')}`;
+  return { k: M[0], label: M[1], v: pct, text: txt, good };
+}
+
+/** Hire for the human's club: the staff member's answer (offer) decides; news and a fan voice follow. */
+export function hireForUser(W, ctx, personId, terms = {}) {
+  const clubId = W.me && W.me.clubId; if (clubId == null) return { ok: false, msg: 'Şu an bir kulübün yok.' };
+  const ev = offer(W, clubId, personId, terms);
+  if (!ev.ok) return ev;
+  const s = W.people[personId];
+  const gain = mainGain(W, clubId, s);
+  const r = hire(W, ctx, clubId, personId, { wage: ev.wage, years: ev.years });
+  if (!r.ok) return r;
+  autoAssign(W, clubId);
+  if (ctx) {
+    const club = W.clubs[clubId];
+    news(W, ctx, { kind: 'staff', title: `${s.name} ${club.name} teknik ekibinde`, body: `${club.name}, ${ROLES[s.role].n.toLocaleLowerCase('tr-TR')} olarak ${s.name} ile ${ev.years} yıllık sözleşme imzaladı.`, clubIds: [clubId], importance: 1 });
+  }
+  staffHired(W, s, ROLES[s.role].n);
+  return { ok: true, msg: r.msg, wage: ev.wage, years: ev.years, until: s.contract.until, gain };
+}
+/** Release from the human's club; pays half the remaining contract. */
+export function releaseForUser(W, ctx, personId) {
+  const clubId = W.me && W.me.clubId; if (clubId == null) return { ok: false, msg: 'Şu an bir kulübün yok.' };
+  const s = W.people[personId];
+  if (!s || s.clubId !== clubId || !(W.clubs[clubId].staffIds || []).includes(personId)) return { ok: false, msg: 'Bu kişi teknik ekibinizde değil.' };
+  const paid = release(W, clubId, personId);
+  autoAssign(W, clubId);
+  return { ok: true, paid, msg: paid ? `${s.name} ile yollar ayrıldı. Sözleşme tazminatı: ${paid.toLocaleString('tr-TR')} €.` : `${s.name} ile yollar ayrıldı.` };
+}
+/**
+ * Staff market rows for the human's club (free staff, best first): the person's fields plus
+ * {q, stars, roleName, ask, demand, interest, willing, why, code, years, gain:{label,text,good}}.
+ */
+export function marketRows(W, clubId, o = {}) {
+  const club = W.clubs[clubId]; if (!club) return [];
+  const rows = [];
+  for (const id in W.people) {
+    const s = W.people[id];
+    if (s.clubId != null || !ROLES[s.role] || s.retired || (o.role && s.role !== o.role)) continue;
+    rows.push(s);
+  }
+  rows.sort((a, b) => quality(b) - quality(a));
+  return rows.slice(0, o.limit || 150).map((s) => {
+    const ev = offer(W, clubId, s.id);
+    return { ...s, q: ev.q, stars: ev.stars, roleName: ev.roleName, ask: ev.ask, demand: ev.demand, interest: ev.interest, willing: ev.ok, why: ev.ok ? null : ev.msg, code: ev.code, years: ev.years,
+      gain: o.gain === false ? null : mainGain(W, clubId, s) };
+  });
+}
+
 /** Release a staff member. Pays off 50% of remaining contract (compensation). */
 export function release(W, clubId, personId) {
   const club = W.clubs[clubId], s = W.people[personId];
@@ -264,7 +373,7 @@ export function compare(W, clubId, personId) {
   const after = effects(W, clubId);
   club.staffIds = saved.ids; s.clubId = saved.sClub; club.staffAssign = saved.assign;
   const d = {};
-  for (const k of ['facilities', 'recovery', 'injuryRisk', 'injuryDays', 'setPiece', 'scoutSpeed', 'analystInsights', 'youthDev', 'tacFamiliarity']) d[k] = +(after[k] - before[k]).toFixed(3);
+  for (const k of ['facilities', 'recovery', 'injuryRisk', 'injuryDays', 'setPiece', 'scoutSpeed', 'analystInsights', 'youthDev', 'tacFamiliarity', 'negotiation']) d[k] = +(after[k] - before[k]).toFixed(3);
   for (const a in after.train) d['train.' + a] = +(after.train[a] - before.train[a]).toFixed(3);
   return d;
 }

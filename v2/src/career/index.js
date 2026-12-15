@@ -23,6 +23,7 @@ import * as morale from './morale.js';
 import * as dynamics from './dynamics.js';
 import * as promises from './promises.js';
 import * as news from './news.js';
+import * as fans from './fans.js';
 import { refreshValues, refreshValuesSlice, marketWage, playerValue, teamLevel, caOf } from './valuation.js';
 import { seedText } from './text.js';
 import { stream } from '../core/rng.js';
@@ -48,6 +49,7 @@ export const DAILY = [
   ['career.morale', morale.daily, 96],
   ['career.dynamics', dynamics.daily, 97],
   ['career.values', (W) => refreshValuesSlice(W), 99],
+  ['career.fans', (W, ctx) => fans.daily(W, ctx), 99],
   ['career.textHist', (W) => { if (dayShard(W) === 0) press.saveTextHistory(W); }, 100],
 ];
 export const WEEKLY = [
@@ -295,7 +297,11 @@ export function onMatch(W, ctx, result) {
     board.afterMatch(W, ctx, cid, res);
     jobs.afterMatch(W, cid, gf, ga, opp);
     news.matchNews(W, ctx, cid, fx, Object.assign({}, res, { late: result.late, comeback: result.comeback }));
-    if (W.me && W.me.clubId != null && W.me.clubId === cid) { W.career.lastResult = { clubId: cid, gf, ga, late: result.late, fixture: fx }; news.streakNews(W, ctx, cid); }
+    if (W.me && W.me.clubId != null && W.me.clubId === cid) {
+      W.career.lastResult = { clubId: cid, gf, ga, late: result.late, fixture: fx }; news.streakNews(W, ctx, cid);
+      let scorer = null, best = 0; for (const p of squadOf(W, cid)) { const g = rows[p.id] && rows[p.id].goals; if (g > best) { best = g; scorer = p.name; } }
+      fans.afterMatch(W, ctx, cid, fx, { gf, ga, home, late: result.late, scorer });
+    }
   }
   finance.matchday(W, W.clubs[fx.home], { att: result.att, derby, cup: !!fx.cup });
   const t = W.clubs[fx.home].training; if (t && t.prep) t.prep = null;

@@ -132,6 +132,20 @@ const STAFF_TR = { attacking: 'Hücum', defending: 'Savunma', technical: 'Teknik
   physio: 'Fizyoterapi', sportsScience: 'Spor bilimi', analysis: 'Analiz', adaptability: 'Uyum', determination: 'Kararlılık' };
 
 // ------------------------------------------------------------------ history book
+/** The book's opening spread before any season is played: founding, ground, a serif introduction with a drop cap. */
+function bookSpread(c) {
+  const comp = sel.comp(c.compId); const tro = Object.values(c.trophies || {}).reduce((a, v) => a + (Array.isArray(v) ? v.length : +v || 0), 0);
+  const city = c.city || c.town || '';
+  const intro = `${c.founded ? `${c.founded} yılında ` : ''}${city ? `${city}'da ` : ''}kurulan ${c.name}, ${c.stadium?.name ? `maçlarını ${fmt.int(c.stadium.seats || 0)} kişilik ${c.stadium.name}'nda oynuyor` : 'yeni bir sayfa açıyor'}. ${comp ? `Bu sezon ${comp.name} sahnesinde. ` : ''}${tro ? `Müzede ${tro} kupa var; ` : 'Müze henüz boş; '}buradan sonrası senin yazacağın hikâye. Her sezonun sonunda şampiyonlar, küme düşenler, gol kralları ve bu kulübün yolculuğu bu kitaba bir sayfa olarak eklenecek.`;
+  return h('div', { class: 'hb-book' },
+    h('div', { class: 'hb-page hb-page--l' }, crest(c, 72), h('h2', { class: 't-d3' }, c.name),
+      h('dl', { class: 'hb-facts' }, c.founded ? h('div', null, h('dt', null, 'Kuruluş'), h('dd', { class: 'num' }, String(c.founded))) : null,
+        c.stadium?.name ? h('div', null, h('dt', null, 'Stat'), h('dd', null, c.stadium.name)) : null,
+        c.stadium?.seats ? h('div', null, h('dt', null, 'Kapasite'), h('dd', { class: 'num' }, fmt.int(c.stadium.seats))) : null,
+        city ? h('div', null, h('dt', null, 'Şehir'), h('dd', null, city)) : null)),
+    h('div', { class: 'hb-page hb-page--r' }, h('p', { class: 'hb-intro t-prose' }, intro)));
+}
+
 function history() {
   const hs = sel.history();
   const seasons = (hs.seasons || []).slice().reverse();
@@ -145,7 +159,7 @@ function history() {
         h('div', { class: 'hb-b' }, (s.champions || s.winners || []).length ? (s.champions || s.winners).map((w) => { const c = sel.club(w.clubId ?? w.club); const cp = sel.comp(w.compId ?? w.comp);
           return h('p', null, c ? crest(c, 18) : null, h('span', null, `${c?.name || '?'}`), h('small', { class: 'mu' }, cp?.name || w.name || '')); }) : h('p', { class: 'mu' }, s.note || 'Sezon tamamlandı'),
           s.me ? h('p', { class: 'hb-me' }, `${clubShort(me)}: ${s.me.pos ? `${s.me.pos}. sıra` : ''}${s.me.note ? `, ${s.me.note}` : ''}`) : null))))
-        : h('div', { class: 'k-pn__b hb-empty' }, h('p', { class: 't-prose' }, 'Bu kitabın ilk sayfası henüz yazılmadı. Sezon bittiğinde şampiyonlar, küme düşenler, gol kralları ve senin takımının hikâyesi buraya işlenir.'))),
+        : bookSpread(me)),
       panel('Rekorlar', {}, recs.length ? facts(recs.map(([k, v]) => [REC_TR[k] || k, typeof v === 'object' ? [v.value ?? v.v, v.name || (v.clubId != null ? sel.club(v.clubId)?.name : ''), v.season ? `(${v.season})` : ''].filter(Boolean).join(' ') : String(v)]))
         : empty('book', 'Rekor yok', 'İlk sezon oynandığında rekorlar tutulmaya başlar.'))));
 }

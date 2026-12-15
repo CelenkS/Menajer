@@ -12,8 +12,14 @@
  * @module render/crowd
  */
 import { loadPlanes, loadImg, mkCanvas, rgb } from './sprites.js';
+import { stadiumPalette, seatColors, NEUTRALS, MUTED, TROUSERS, boardFont } from './palette.js';
 
-const NEUT = ['#1E2329', '#262B31', '#2F3A4A', '#3A3F46', '#4A3B30', '#5B6168', '#6C1F2A', '#8A8F96', '#E9E6DF'];   // dark → light (pow-weighted to dark)
+/**
+ * A neutral (non-club) clothing colour from two uniform draws: ~4 % denim, ~4 % tan, otherwise the cool neutrals
+ * dark → light, weighted toward dark night-time jackets. Pure.
+ * @param {number} u0 @param {number} u1 @returns {string}
+ */
+export function neutralWear(u0, u1) { if (u0 < 0.04) return MUTED[0]; if (u0 < 0.08) return MUTED[1]; return NEUTRALS[Math.min(NEUTRALS.length - 1, Math.floor(Math.pow(u1, 1.6) * NEUTRALS.length))]; }
 const FSKIN = ['#F3D2B8', '#E8BE9C', '#D6A27B', '#B97F57', '#8E5B3A', '#6B4228', '#4C2E1C'];
 const FHAIR = ['#17110D', '#2E1E14', '#4B3020', '#6E4A2B', '#A0743F', '#D2B272', '#9A9A9A'];
 const BOOT = [27, 28, 32];
@@ -56,14 +62,27 @@ export function createCrowd(o) {
     const t0 = performance.now(); const T = S.stand, F = S.fans, FA = F.A, Hn = T.H, TW = T.W;
     const ppm = T.meta.ppm2x / 2; out.ppm = ppm;
     const Wn = Math.round(widthM * ppm); out.w = Wn; out.h = Hn;
-    // seats: the home club's colour (night-dimmed); the away block keeps the stadium's seats but is fenced off by an empty
-    // segregation strip. Concrete stair aisles every 9 m split the stand into blocks, as in a real ground.
-    const conc = rgb('#4A4843'), seatH = hc.map(v => v * 0.55 + 20), seatA = hc.map(v => v * 0.45 + 22);
+    // seats: the home club's colour mixed into the seat base (palette: never above L* 60 at night); the away block has the
+    // stadium's grey seats and is fenced off by an empty segregation strip under netting. Concrete stair aisles every 9 m
+    // split the stand into blocks, with a 1 px handrail down the middle and a front rail.
+    const PAL = stadiumPalette(o.night), SC = seatColors(o.hc || '#B22222', o.night);
+    const conc = rgb(PAL.conc), lip = rgb(PAL.lip), shd = rgb(PAL.shadow), rail = rgb(PAL.rail), netC = PAL.net.match(/[\d.]+/g).map(Number);
+    const seatH = SC.home, seatA = SC.away, seatSeg = SC.seg;
     const aisle = (x) => { const m = (x / ppm) % 9; return m >= 0 && m < 1.1; };
+    const railX = (x) => { const m = (x / ppm) % 9; return Math.abs(m - 0.55) * ppm < 0.5; };
+    const segW = 0.022;
+    /** concrete shade from the baked luminance: shadow → concrete → tier lip */
+    const concAt = (l, k) => (l < 0.55 ? shd[k] + (conc[k] - shd[k]) * Math.max(0, (l - 0.1) / 0.45) : conc[k] + (lip[k] - conc[k]) * Math.min(1, (l - 0.55) / 0.3));
     const base = new Float32Array(Wn * Hn * 4);
-    for (let y = 0; y < Hn; y++) { const sy = back ? Hn - 1 - y : y; const roof = 0.8 + 0.2 * (back ? 1 - y / Hn : y / Hn);
-      for (let x = 0; x < Wn; x++) { const si = (sy * TW + (x % TW)) * 4, l = T.d[si] / 255 * roof, sc = T.d[si + 1] / 255, al = T.d[si + 2] / 255, aw = x / Wn >= A0 && x / Wn <= A1;
-        const isle = aisle(x), s3 = isle ? conc : aw ? seatA : seatH, q = (y * Wn + x) * 4; for (let k = 0; k < 3; k++) base[q + k] = (conc[k] * (1 - sc) + s3[k] * sc) * l * al; base[q + 3] = al * 255; } }
+    for (let y = 0; y < Hn; y++) { const sy = back ? Hn - 1 - y : y; const roof = 0.85 + 0.15 * (back ? 1 - y / Hn : y / Hn);
+      for (let x = 0; x < Wn; x++) { const si = (sy * TW + (x % TW)) * 4, l = T.d[si] / 255 * roof, sc = T.d[si + 1] / 255, al = T.d[si + 2] / 255, xr = x / Wn, aw = xr >= A0 && xr <= A1;
+        const seg = !o.noAway && Math.abs(xr - A0) < segW, isle = aisle(x), q = (y * Wn + x) * 4; const s3 = isle ? null : seg ? seatSeg : aw ? seatA : seatH; const ls = Math.min(1.15, l / 0.72);
+        for (let k = 0; k < 3; k++) { const cc = concAt(l, k); let v = s3 ? cc * (1 - sc) + s3[k] * ls * sc : cc;
+          if (isle && railX(x) && sc > 0.2) v = rail[k];
+          if (seg && ((x + y) % 7 === 0 || (x - y + 700) % 7 === 0)) v += (netC[k] - v) * netC[3];
+          base[q + k] = v * al; }
+        base[q + 3] = al * 255; } }
+    if (!back) for (let x = 0; x < Wn; x++) { const q = ((Hn - 3) * Wn + x) * 4; if (base[q + 3] > 0) for (let k = 0; k < 3; k++) base[q + k] = rail[k]; }
     const bufs = []; for (let i = 0; i < (lite ? 4 : NF); i++) bufs.push(new Float32Array(base));
     const flush = () => { out.frames = bufs.map((b, i) => toCanvas(b, Wn, Hn, out.frames[i])); if (!out.cv) out.cv = mkCanvas(Wn, Hn); };
     flush();
@@ -72,19 +91,19 @@ export function createCrowd(o) {
     const fans = []; const nT = Math.ceil(Wn / TW) + 1;
     for (let ri = rows.length - 1; ri >= 0; ri--) for (let t = 0; t < nT; t++) for (const sx of seats) {
       const x = t * TW + sx + (r() - 0.5) * 1.2; if (x < -8 || x > Wn + 8) { r(); continue; }
-      const xr = x / Wn; if (Math.abs(xr - A0) < 0.022 || aisle(x)) continue; const away = xr >= A0 && xr <= A1;
+      const xr = x / Wn; if (Math.abs(xr - A0) < segW || aisle(x)) continue; const away = xr >= A0 && xr <= A1;
       const occ = away ? st.awayFill : Math.min(1, st.fill * (1.1 - Math.abs(xr - 0.42) * 0.4) * (1 - ri * 0.025));
       const rr = r(); if (r() > occ) continue;
       const c1 = away ? ac : hc, c2 = away ? ac2 : hc2;
       // realistic mix: the ultras behind the goal and the away end are mostly in club colours; the main stands are a minority in
       // shirts and a majority in dark night-time jackets
       const ultraZ = away || xr < 0.12 || ri < 2; const pShirt = ultraZ ? 0.62 : 0.3, pSec = ultraZ ? 0.14 : 0.09;
-      const shirt = rr < pShirt ? c1 : rr < pShirt + pSec ? c2 : rgb(NEUT[Math.floor(Math.pow(r(), 1.6) * NEUT.length)]);
+      const shirt = rr < pShirt ? c1 : rr < pShirt + pSec ? c2 : rgb(neutralWear(r(), r()));
       const scarf = r() < 0.2 + st.atmo * 0.32; const ultra = away || ri < 3 || (xr < 0.12);
       const stand = r() < (away ? 0.85 : ultra ? 0.35 + st.atmo * 0.45 : 0.06 + st.atmo * 0.14);
       const hs = r();
       fans.push({ x: Math.round(x), ri, away, stand, scarf, shirt, trim: scarf ? (r() < 0.5 ? c1 : c2) : shirt,
-        pants: rgb(['#23272E', '#2F3A4A', '#3B3631', '#1A1C20'][Math.floor(r() * 4)]), skin: rgb(FSKIN[Math.floor(r() * 7)]),
+        pants: rgb(TROUSERS[Math.floor(r() * 4)]), skin: rgb(FSKIN[Math.floor(r() * 7)]),
         hair: hs < 0.55 ? 'short' : hs < 0.68 ? 'long' : hs < 0.85 ? 'buzz' : null, hcol: rgb(FHAIR[Math.floor(r() * 7)]), ph: r(), clap: r() < 0.3,
         dim: 0.84 + 0.16 * (1 - ri / rows.length * 0.6) });
     }
@@ -189,7 +208,7 @@ export function createCrowd(o) {
       const up = f.away ? (awayAge < 10 ? 1 : 0.55) : (booAge < 6 ? 0.2 : 0.5 + exc * 0.5); if (up < 0.3) continue;
       const amp = 1.5 + up * 2.5, sp = 3 + up * 5, w = f.w * (f.big ? 1.8 : 1), h = f.h * (f.big ? 1.5 : 1);
       const px = f.x + Math.sin(t * 1.3 + f.ph) * 3 * up, py = f.y - up * 4;
-      g.strokeStyle = 'rgba(30,30,30,.8)'; g.lineWidth = 1; g.beginPath(); g.moveTo(px, py + h + 6); g.lineTo(px, py - 1); g.stroke();
+      g.strokeStyle = 'rgba(14,20,22,.8)'; g.lineWidth = 1; g.beginPath(); g.moveTo(px, py + h + 6); g.lineTo(px, py - 1); g.stroke();
       const N = 5; for (let i = 0; i < N; i++) {
         const u0 = i / N, u1 = (i + 1) / N; const o0 = Math.sin(t * sp + f.ph - u0 * 3) * amp * u0, o1 = Math.sin(t * sp + f.ph - u1 * 3) * amp * u1;
         const sh = 0.78 + 0.22 * Math.cos(t * sp + f.ph - (u0 + u1) * 1.5);
@@ -202,7 +221,7 @@ export function createCrowd(o) {
     // front-rail banner (home end, club colours, name) — a cue of the home support, not a real logo
     if (o.name && !back) { const bw = Math.min(out.w * 0.22, 240), bx = out.w * 0.06, by = Hn - 12;
       g.fillStyle = `rgb(${hc})`; g.fillRect(bx, by, bw, 9); g.fillStyle = `rgb(${hc2})`; g.fillRect(bx, by + 7, bw, 2);
-      g.fillStyle = `rgb(${hc2})`; g.font = '700 7px "Barlow Condensed",sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText(String(o.name).toLocaleUpperCase('tr'), bx + bw / 2, by + 4); }
+      g.fillStyle = `rgb(${hc2})`; boardFont(g, 7); g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText(String(o.name).toLocaleUpperCase('tr'), bx + bw / 2, by + 4); if ('fontStretch' in g) g.fontStretch = 'normal'; }
     return cv;
   };
   out.dispose = () => { out.frames = []; out.cv = null; };

@@ -46,7 +46,7 @@ function attackShape(m, T, c) {
   const P = T.P; const r = m.rng; const owner = m.ball.owner;
   const bax = c.bax, bay = c.bay;
   const shout = T.shout === 'attack' ? 4 : T.shout === 'tighten' ? -4 : 0;
-  const push = P.push + shout;
+  const push = P.push + shout + 6 * (T.urgency || 0); // score state after 75': chasers commit bodies, leaders sit
   const back = clamp(bax - 34 + push * 0.6, 12, 54);
   const front = clamp(Math.max(bax + 12 + push * 0.4, back + 28), 30, c.offL - 0.8);
   const halfW = clamp(30 * P.width, 22, 33.5);
@@ -152,7 +152,7 @@ function defendShape(m, T, c) {
   const carrier = m.ball.owner && m.ball.owner.side !== side ? m.ball.owner : null;
   const cpress = T.cpressUntil > m.clock;
   const free = carrier && c.carrierPress > 4;
-  let line = P.lineX + (T.shout === 'tighten' ? -4 : 0);
+  let line = P.lineX + (T.shout === 'tighten' ? -4 : 0) + 4 * (T.urgency || 0);
   if (bd > 60) line += (bd - 60) * 0.25;
   if (free && !P.trap && bd < 80) line -= 4; // drop off an unpressured passer
   if (P.trap && carrier && !free) line += 2;
@@ -231,7 +231,9 @@ function defendShape(m, T, c) {
       const [qa, qy] = boxMark.get(p);
       // tight, goal-side and slightly ball-side
       const gx = -qa, gy = CY - qy; const gn = hyp(gx, gy) || 1;
-      ax = qa + gx / gn * 1.1 + (bd - qa) * 0.04; ay = qy + gy / gn * 1.1 + (by - qy) * 0.05;
+      // late in the game tired / less focused markers leave more room (concentration and condition)
+      const slack = 1.1 + (m.period === 2 ? clamp((m.clock - 4200) / 1200, 0, 1) : m.period >= 3 ? 1 : 0) * (2.2 - 1.2 * p.e.con) * (1.3 - clamp(p.cond / 100, 0, 1));
+      ax = qa + gx / gn * slack + (bd - qa) * 0.04; ay = qy + gy / gn * slack + (by - qy) * 0.05;
       urg = 1;
     } else {
       // marking: goal-side of nearest dangerous opponent in my zone
@@ -245,7 +247,7 @@ function defendShape(m, T, c) {
       if (tgt) {
         const qa = L - tgt.fx, qy = W - tgt.fy;
         const danger = qa < 22 && Math.abs(qy - CY) < 20;
-        const w = P.man ? 0.66 : rp.tight ? 0.7 : danger ? 0.7 : 0.45;
+        const w = (P.man ? 0.66 : rp.tight ? 0.7 : danger ? 0.7 : 0.45) * (0.55 + 0.45 * clamp((p.cond - 40) / 50, 0, 1)); // tired legs lose their man
         const gs = 1.6; const dx = -qa, dy = CY - qy; const dn = hyp(dx, dy) || 1;
         ax = ax * (1 - w) + (qa + dx / dn * gs) * w; ay = ay * (1 - w) + (qy + dy / dn * gs) * w;
       }
@@ -328,7 +330,7 @@ export function decide(m, p, o = {}) {
       if (d > 20) mul *= 0.75 * p.rp.long * (0.55 + 0.9 * p.e.lon) * (press < 3 ? 0.8 : 1.15);
       else mul *= 0.75 + 0.5 * p.e.fin;
       // long-range shooting: a real option when the box is crowded (players do shoot from 20-28 m)
-      const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? 0.012 * p.rp.long * (0.4 + 1.2 * p.e.lon) * P.shoot * (nb <= 1 ? 1.3 : 1) : 0;
+      const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? 0.017 * p.rp.long * (0.4 + 1.2 * p.e.lon) * P.shoot * (nb <= 1 ? 1.3 : 1) : 0;
       const v = xgEff * mul * 1.0 + longBonus - (1 - xgEff) * 0.007;
       opts.push({ k: 'shoot', v: v + (d < 9 ? 0.05 : 0) });
     }
@@ -367,7 +369,7 @@ export function decide(m, p, o = {}) {
       const fwd = ta - ax;
       // style: directness, tempo, risk, counters
       v += P.longBias * 0.004 * (d > 26 ? 1 : 0) * (fwd > 0 ? 1 : 0) + P.shortBias * 0.003 * (d > 26 ? 1 : 0);
-      if (fwd > 8) v += 0.018 * (P.risk - 1) * (P.risk < 1 ? 0.35 : 1) * (thr ? 1.5 : 1) * p.rp.risk + (counter ? 0.004 : 0) + stallBonus;
+      if (fwd > 8) v += 0.004 * (T.urgency || 0) + 0.018 * (P.risk - 1) * (P.risk < 1 ? 0.35 : 1) * (thr ? 1.5 : 1) * p.rp.risk + (counter ? 0.004 : 0) + stallBonus;
       if (fwd < -5 && press > 4) v -= 0.0015;
       if (gkRestart && P.playOut) v += d < 30 ? 0.006 : -0.004;
       if (gkRestart && !P.playOut && d > 35) v += 0.003;
@@ -425,7 +427,7 @@ export function decide(m, p, o = {}) {
     if (ax < 30 && press < 3) opts.push({ k: 'clear', v: 0.004 + (press < 1.5 ? 0.008 : 0) - (P.playOut ? 0.004 : 0) + (1 - p.e.cmp) * 0.004 });
     // hold / shield
     const keep = press > 3 ? 0.99 : clamp(0.55 + 0.25 * p.e.str + 0.2 * p.e.bal + 0.15 * p.e.tec - (3 - press) * 0.08, 0.3, 0.95);
-    const holdT = T.P.waste && m.score[p.side] > m.score[1 - p.side] && m.clock > 4800 ? 0.003 : 0;
+    const holdT = T.P.waste && m.score[p.side] > m.score[1 - p.side] && m.clock > 4800 ? 0.0008 * T.P.waste : 0;
     opts.push({ k: 'hold', v: keep * V0 - (1 - keep) * lc(ax, ay) - 0.002 + (p.rp.hold ? 0.002 : 0) + holdT });
   }
   if (!opts.length) { // GK in hands with nobody: kick long
@@ -491,7 +493,7 @@ const SKILLS = {
 function pickSkill(m, p) {
   const e = p.e; const tr = p.src.traits;
   const flair = 0.5 * e.fla + 0.3 * e.tec + 0.2 * e.dri;
-  let pr = Math.pow(flair, 2.2) * 0.55 * (p.rp.dribble > 1.1 ? 1.25 : 1);
+  let pr = Math.pow(flair, 2.2) * 0.4 * (p.rp.dribble > 1.1 ? 1.25 : 1);
   let hasTrait = false; for (const k in SKILLS) if (tr.has(k)) hasTrait = true;
   if (hasTrait) pr *= 1.25;
   if (m.rng() > pr) return null;

@@ -83,16 +83,33 @@ export function scoutSpeed(W, scout, country) {
  * 'nextOpp' | 'focus' (filters only, anywhere in known regions). filters: {slot, ageMax, maxValue, minCa}
  */
 export function assign(W, scoutId, kind, target = null, filters = {}, days = 21) {
-  const sc = S(W); const s = W.people[scoutId];
+  const sc = S(W);
+  if (scoutId == null) scoutId = pickScout(W, kind, target);
+  const s = W.people[scoutId];
   if (!s || s.role !== 'scout' || !W.me || s.clubId !== W.me.clubId) return { ok: false, msg: 'Gözlemci kulübünüzde değil.' };
   if (kind === 'player') {
     if (!W.players[target]) return { ok: false, msg: 'Oyuncu yok.' };
     days = Math.min(days, 14);
   }
-  sc.assign = sc.assign.filter((a) => a.scoutId !== scoutId);
+  const prev = sc.assign.find((a) => a.scoutId === scoutId && !a.done);
+  sc.assign = sc.assign.filter((a) => a.scoutId !== scoutId || a.done);
   const a = { id: sc.nextId++, scoutId, kind, target, filters, since: W.date, until: addDays(W.date, days), seen: [], done: false };
+  if (kind === 'player') a.knFrom = +knowledge(W, target).toFixed(2);
   sc.assign.push(a);
-  return { ok: true, assignment: a, msg: `${s.name} göreve çıktı (${days} gün).` };
+  const who = kind === 'player' ? W.players[target].name : kind === 'region' ? (W.countries?.[target]?.name || target) : kind === 'comp' ? (W.comps?.[target]?.name || 'lig') : kind === 'nextOpp' ? 'sıradaki rakip' : 'genel tarama';
+  return { ok: true, assignment: a, scoutId, msg: `${s.name} göreve çıktı: ${who} (${days} gün).${prev ? ' Önceki görevi bırakıldı.' : ''}` };
+}
+/**
+ * Best scout of the user's club for a job: a free one first, then the one whose job ends soonest; among those the
+ * best judge, with region familiarity for the target's country.
+ */
+export function pickScout(W, kind, target) {
+  const uc = userClub(W); if (!uc) return null;
+  const list = staffOf(W, uc.id, 'scout'); if (!list.length) return null;
+  const sc = S(W);
+  const country = kind === 'player' ? (() => { const p = W.players[target]; return p ? (p.clubId != null ? W.clubs[p.clubId].country : p.nat) : uc.country; })() : kind === 'region' ? target : uc.country;
+  const busyUntil = (id) => { const a = sc.assign.find((x) => x.scoutId === id && !x.done); return a ? a.until : ''; };
+  return list.slice().sort((a, b) => busyUntil(a.id).localeCompare(busyUntil(b.id)) || scoutSpeed(W, b, country) - scoutSpeed(W, a, country))[0].id;
 }
 export function cancelAssign(W, id) { const sc = S(W); sc.assign = sc.assign.filter((a) => a.id !== id); return { ok: true }; }
 
@@ -205,8 +222,24 @@ export function report(W, scoutId, pid) {
     wageEst: marketWage(W, p), interest: INTEREST_TR(it.v),
   };
   r.summary = `${p.name} (${age}, ${r.pos}) — ${grade}: ${r.recText}. Şu anki seviye ${r.stars.cur}★, potansiyel ${r.stars.pot}★ (güven: ${r.confidence}). Artıları: ${pros.join(', ') || '-'}. Eksileri: ${cons.join(', ') || '-'}. Tahmini bedel ~${Math.round(r.askEst / 1e5) / 10} milyon €.`;
+  const asg = sc.assign.find((a) => a.kind === 'player' && a.target === pid && a.scoutId === scoutId);
+  if (asg && asg.knFrom != null) r.knFrom = asg.knFrom;
   sc.reports[pid] = r;
   return r;
+}
+/**
+ * A report with the LIVE fog: attribute values the club knows now ({key: n | [lo, hi] | null}, the shape T5's
+ * attr() cell takes), CA/potential ranges, knowledge now and when the job started, and how many attributes are
+ * hidden / ranged / exact. Knowledge fades 0.08 a month, so an old report's attributes widen again.
+ */
+export function reportView(W, pid) {
+  const p = W.players[pid]; if (!p) return null;
+  const r = S(W).reports[pid] || null;
+  const kn = knowledge(W, pid);
+  const at = {}; let hidden = 0, ranged = 0, exact = 0;
+  for (const k in p.at || {}) { const x = attrRange(W, pid, k, kn); at[k] = x == null ? null : x[0] === x[1] ? x[0] : x; if (x == null) hidden++; else if (x[0] === x[1]) exact++; else ranged++; }
+  return { ...(r || {}), pid, name: p.name, kn: +kn.toFixed(2), knFrom: r && r.knFrom != null ? r.knFrom : null, at, ca: caRange(W, pid, kn), pa: paRange(W, pid, kn),
+    width: kn >= 0.999 ? 0 : kn < MIN_KN_ATTR ? null : Math.max(0, Math.round((1 - kn) * 8)), fog: { hidden, ranged, exact }, stale: !!(r && daysBetween(r.date, W.date) > 90) };
 }
 export const getReport = (W, pid) => S(W).reports[pid] || null;
 export const assignments = (W) => S(W).assign.map((a) => ({ ...a, scout: W.people[a.scoutId]?.name, recs: (a.recs || []).map((id) => S(W).reports[id]).filter(Boolean) }));

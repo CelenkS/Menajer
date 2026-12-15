@@ -77,7 +77,7 @@ export function teamParams(t) {
     // Bodies forward in possession (m). Cost: fewer players behind the ball on turnovers.
     push: 7 * m, restBias: -0.35 * m,
     // Tempo: decision speed and hold time. Cost: lower pass accuracy, more stamina drain.
-    hold: 1 - 0.28 * tp, passErr: 1 + 0.22 * tp + (m > 0 ? 0.05 * m : 0), rush: 1 + 0.25 * tp, staminaT: 1 + 0.08 * tp,
+    hold: 1 - 0.28 * tp, passErr: 1 + 0.22 * tp + (m > 0 ? 0.05 * m : 0), rush: 1 + 0.25 * tp, staminaT: 1 + 0.08 * tp + 0.06 * Math.max(0, en) + 0.05 * Math.max(0, ln) + 0.05 * Math.max(0, m) + (t.cpress ? 0.04 : 0), // aggressive set-ups tire the whole team
     // Width in possession. Cost: longer passes between lines, more vulnerable to central counters.
     width: 1 + 0.13 * wd,
     // Directness: longer, more vertical passing. Cost: lower completion, less control.

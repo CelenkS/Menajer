@@ -41,10 +41,10 @@ export function seg(opts, value, onChange, o = {}) {
   return el;
 }
 
-/** Page header: kit tab + wide title + subline, KPI strip on the right. */
-export function pageHead({ title, sub, kpis, actions, kit = true, eyebrow }) {
+/** Page header: wide title + subline, KPI strip on the right. */
+export function pageHead({ title, sub, kpis, actions, eyebrow }) {
   return h('header', { class: 'k-ph' },
-    h('div', { class: 'k-ph__t' }, kit && h('i', { class: 'k-kit', 'aria-hidden': 'true' }), h('div', { class: 'k-ph__tx' }, eyebrow && h('div', { class: 'k-ph__eb' }, eyebrow), h('h1', { class: 't-d2' }, title), sub && h('p', { class: 'k-ph__sub' }, sub))),
+    h('div', { class: 'k-ph__t' }, h('div', { class: 'k-ph__tx' }, eyebrow && h('div', { class: 'k-ph__eb' }, eyebrow), h('h1', { class: 't-d2' }, title), sub && h('p', { class: 'k-ph__sub' }, sub))),
     kpis && kpis.length ? kpiStrip(kpis) : null,
     actions && h('div', { class: 'k-ph__act' }, actions));
 }
@@ -148,8 +148,9 @@ export function crest(club, size = 28) {
   const ab = esc((club.abbr || name.split(/\s+/).map((w) => w[0]).join('')).slice(0, 3).toLocaleUpperCase('tr'));
   const plate = contrast(c1, '#ffffff') > contrast(c1, '#0E1416') ? '#ffffff' : '#0E1416';
   const fs = ab.length > 2 ? 24 : 30;
-  const T = (x, y, sz, fill, w = 850) => `<text x="${x}" y="${y}" text-anchor="middle" font-family="Archivo" font-weight="${w}" font-stretch="118%" font-size="${sz}" fill="${fill}">`;
-  const mono = (y = 58, bg = true) => (bg ? `<circle cx="50" cy="${y - 9}" r="23" fill="${c3}" stroke="${c1}" stroke-width="3"/>` : '') + `${T(50, y, fs, bg ? (contrast(c3, c1) > 2.4 ? c1 : plate) : plate)}${ab}</text>`;
+  // fit: keep the monogram 2 px inside the 46 px roundel (textLength squeezes wide three-letter marks)
+  const T = (x, y, sz, fill, w = 850, fit = 0) => `<text x="${x}" y="${y}" text-anchor="middle" font-family="Archivo" font-weight="${w}" font-stretch="118%" font-size="${sz}" fill="${fill}"${fit ? ` textLength="${fit}" lengthAdjust="spacingAndGlyphs"` : ''}>`;
+  const mono = (y = 58, bg = true) => (bg ? `<circle cx="50" cy="${y - 9}" r="23" fill="${c3}" stroke="${c1}" stroke-width="3"/>` : '') + `${T(50, y, fs, bg ? (contrast(c3, c1) > 2.4 ? c1 : plate) : plate, 850, ab.length > 2 ? (bg ? 40 : 52) : ab.length === 2 ? 36 : 0)}${ab}</text>`;
   let c = '';
   if (ch === 'mono') c = mono();
   else if (ch === 'yil') c = `${mono(52)}${R(20, 70, 60, 12, c3)}${T(50, 79.5, 9.5, c1, 700)}${club.founded || 1923}</text>`;
@@ -221,7 +222,10 @@ export function face(seed, club, size = 40, o = {}) {
 
 /** Empty state: what is missing and what to do. */
 export function empty(iconName, title, text, action) {
-  return h('div', { class: 'k-empty' }, h('span', { class: 'k-empty__i' }, icon(iconName, { size: 22 })), h('p', { class: 'k-empty__t' }, title), text && h('p', { class: 'k-empty__x' }, text), action || null);
+  // One serif sentence plus one action; no icon box (iconName kept for the call signature).
+  void iconName;
+  const t = String(title || '').replace(/[.!?]$/, '');
+  return h('div', { class: 'k-empty' }, h('p', { class: 'k-empty__t' }, h('b', null, `${t}.`), text ? ` ${text}` : null), action || null);
 }
 /** Loading skeleton rows. */
 export const skeleton = (n = 4) => h('div', { class: 'k-skel', 'aria-busy': 'true', 'aria-label': 'Yükleniyor' }, Array.from({ length: n }, () => h('i')));

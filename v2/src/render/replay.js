@@ -33,3 +33,25 @@ export function captureGoals(director) {
 export function buildReel(goals) {
   return goals.filter(g => g.frames && g.frames.length > 5).map(g => ({ e: g.e, frames: g.frames, t0: g.frames[0].t, t1: g.frames[g.frames.length - 1].t, cam: 'tv', zoom: 1, rate: 1 }));
 }
+
+/**
+ * Compact event log stored with the result (T2: "store the event log for replays", since the same seed can diverge
+ * between Node and browsers). Keeps what the result screen, shot map, momentum and a later re-watch need: goals, shots,
+ * cards, substitutions, penalties and saves, with times, minutes, players and positions. Pure.
+ * @param {any[]} events normalised events (render/adapter.js)
+ * @returns {{t:number, min:any, type:string, side?:number, by?:any, pid?:any, ast?:any, in?:any, out?:any, x?:number, y?:number, xg?:number, outcome?:string, og?:boolean, how?:string, card?:string}[]}
+ */
+export function compactLog(events) {
+  const KEEP = new Set(['goal', 'shot', 'card', 'sub', 'penalty', 'save']);
+  const r2 = (v) => (v == null ? undefined : Math.round(v * 100) / 100);
+  const out = [];
+  for (const e of events || []) {
+    if (!KEEP.has(e.type)) continue;
+    const raw = e.raw || {};
+    const o = { t: r2(e.t), min: e.min, type: e.type };
+    for (const k of ['side', 'by', 'pid', 'ast', 'in', 'out', 'outcome', 'og', 'how', 'card']) if (e[k] != null && e[k] !== false) o[k] = e[k];
+    if (e.type === 'shot' || e.type === 'goal') { const x = e.x ?? raw.x, y = e.y ?? raw.y; if (x != null) { o.x = r2(x); o.y = r2(y); } if (e.xg != null) o.xg = r2(e.xg); }
+    out.push(o);
+  }
+  return out;
+}

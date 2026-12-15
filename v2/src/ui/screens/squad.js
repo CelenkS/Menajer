@@ -73,9 +73,9 @@ function playerCols(view) {
     { k: 'age', l: 'Yaş', num: true, sort: (p) => p.age, cell: (p) => p.age },
     ovrC,
     { k: 'dev', l: 'Gelişim', w: '110px', phone: false, tip: 'Dolu: bugünkü güç. Çerçeve: potansiyel.', sort: (p) => (p.pot ?? p.ovr) - p.ovr, cell: devBar },
-    { k: 'avg', l: 'Ort.', num: true, sort: (p) => p.stats.avgR || 0, cell: (p) => (p.stats.apps ? p.stats.avgR.toFixed(1) : h('span', { class: 'mu' }, '–')) },
+    { k: 'avg', l: 'Ort.', num: true, wide: false, sort: (p) => p.stats.avgR || 0, cell: (p) => (p.stats.apps ? p.stats.avgR.toFixed(1) : h('span', { class: 'mu' }, '–')) },
     { k: 'cond', l: 'Kond.', num: true, sort: (p) => p.cond, cell: (p) => h('span', { class: p.cond < 75 ? 'warn' : '' }, `%${p.cond}`) },
-    { k: 'st', l: 'Durum', cell: statusTags },
+    { k: 'st', l: 'Durum', wide: false, cell: statusTags },
     { k: 'val', l: 'Değer', num: true, phone: false, sort: (p) => p.value, cell: (p) => fmt.money(p.value) },
     { k: 'until', l: 'Sözl.', num: true, phone: false, sort: (p) => p.until, cell: (p) => h('span', { class: untilTone(p.until) }, p.until.slice(0, 4)) }];
 }
@@ -97,6 +97,22 @@ function preview(p) {
     h('div', { class: 'sq-pv__f' }, btn('Profili aç', { kind: 'pri', href: `#/oyuncu/${p.id}` }), btn('Taktikte göster', { kind: 'ghost', icon: 'tactic', href: '#/taktik' })));
 }
 
+/** Phone: a card list instead of a squeezed table (portrait, name, position, OVR, one status line). */
+function cardList(rows) {
+  const groups = [];
+  for (const p of rows.slice().sort((a, b) => POS_ORDER.indexOf(a.pos[0]) - POS_ORDER.indexOf(b.pos[0]) || b.ovr - a.ovr)) {
+    const g = lineOf(p); let last = groups[groups.length - 1];
+    if (!last || last.g !== g) groups.push(last = { g, list: [] });
+    last.list.push(p);
+  }
+  const status = (p) => p.inj ? ['neg', `Sakat, ${p.inj.until ? fmt.dm(p.inj.until) : ''} dönüş`] : p.ban ? ['neg', `Cezalı, ${p.ban} maç`] : p.wantsAway ? ['warn', 'Ayrılmak istiyor']
+    : p.cond < 80 ? ['warn', `Kondisyon %${p.cond}`] : [p.morale >= 70 ? 'acc' : 'mu', `${slotOf(p.id)?.name || ROLE_WORD[p.role] || 'Kadroda'}, moral ${moraleWord(p.morale).toLocaleLowerCase('tr')}`];
+  return h('div', { class: 'sq-cards' }, groups.map(({ g, list }) => h('section', null, h('h2', { class: 'sq-cards__g' }, LINE_NAME[g], h('small', null, String(list.length))),
+    h('ul', null, list.map((p) => { const [tone, txt] = status(p);
+      return h('li', null, h('a', { href: `#/oyuncu/${p.id}`, class: ['sq-card', (p.inj || p.ban) && 'is-dim'] }, face(p.id, p.club, 40),
+        h('span', { class: 'sq-card__t' }, h('b', null, p.name), h('small', { class: `is-${tone}` }, txt)), posChip(p.pos[0]), ovr(p))); })))));
+}
+
 function squad() {
   const all = sel.squad();
   const rows = all.filter((p) => ui.line === 'all' || lineOf(p) === ui.line);
@@ -113,6 +129,7 @@ function squad() {
         h('div', { class: 'sq-bar' },
           seg([{ v: 'all', l: 'Tümü' }, { v: 'gk', l: 'Kaleci' }, { v: 'def', l: 'Savunma' }, { v: 'mid', l: 'Orta saha' }, { v: 'att', l: 'Hücum' }], ui.line, (v) => { ui.line = v; refresh(); }, { label: 'Hat' }),
           seg([{ v: 'gen', l: 'Genel' }, { v: 'phys', l: 'Fizik ve moral' }, { v: 'stats', l: 'İstatistik' }, { v: 'con', l: 'Sözleşme' }], ui.view, (v) => { ui.view = v; refresh(); }, { label: 'Görünüm' })),
+        cardList(rows),
         panel(null, { flush: true, cls: 'sq-tbl' }, table({ id: `squad-${ui.view}`, chooser: true, rows, cols: playerCols(ui.view), sort: ui.sort, onSort: (s) => { ui.sort = s; refresh(); },
           group: (p) => lineOf(p), groupName: (g) => LINE_NAME[g], rowKey: (p) => p.id,
           rowClass: (p) => [p.id === ui.pick && 'is-own', (p.inj || p.ban) && 'is-dim', slotOf(p.id)?.name && 'is-xi'].filter(Boolean).join(' '),

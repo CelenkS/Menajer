@@ -105,6 +105,7 @@ export function normalizeEvent(e, c) {
     case 'shootout': add({ type: 'penkick', side: e.side, by: e.by, gk: e.gk, scored: !!e.scored, how: e.how, score: e.score, n: e.n, dive: hashI(e.id || e.n) % 2 ? 'N' : 'S', z: (hashI((e.id || e.n) + 7) % 100) / 60 }); break;
     case 'sub': add({ type: 'sub', side: e.side, out: e.out, in: e.in, reason: e.reason }); break;
     case 'shout': add({ type: 'shout', side: e.side, k: e.k }); break;
+    case 'advice': add({ type: 'advice', side: e.side, k: e.k, pid: e.pid, reason: e.reason, cond: e.cond }); break;
     case 'tactic': add({ type: 'tactics', side: e.side, change: e.change }); break;
     case 'offside': add({ type: 'offside', by: e.by, side: e.side }); add({ type: 'whistle', k: 'foul' }); break;
     case 'added': add({ type: 'added', add: e.add }); break;

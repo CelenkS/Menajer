@@ -101,10 +101,12 @@
   .sh-date{padding:0 4px} .sh-date b{font-size:var(--fs-xs)} .sh-date small{display:none}
   .sh-tabs{padding:0 var(--sp-2)} .sh-tabs a{font-size:var(--fs-s);padding:0 var(--sp-2)} .sh-save span{display:none}
   .sh-page{padding:var(--sp-4) var(--pad-page-m) var(--sp-8)}
-  .sh-bot{grid-area:bot;display:grid;grid-template-columns:repeat(5,1fr) 1.9fr;align-items:stretch;gap:2px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:var(--s1);border-top:1px solid var(--rule);z-index:var(--z-top)}
+  .sh-bot{grid-area:bot;display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,1.25fr) repeat(2,minmax(0,1fr));align-items:stretch;gap:2px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:var(--s1);border-top:1px solid var(--rule);z-index:var(--z-top)}
   .sh-bot>a,.sh-bot>button{display:grid;justify-items:center;align-content:center;gap:2px;border-radius:var(--r-m);color:var(--mu);font-size:10.5px;font-weight:var(--fw-semi)}
   .sh-bot>a.is-on,.sh-bot>button.is-on{color:var(--tx);background:var(--s3)}
-  .sh-bot>.sh-devam--bot{min-width:0;height:auto;padding:0 10px;border-radius:var(--korner-btn);color:var(--acc-on);justify-items:start;font-size:inherit}
+  .sh-bot>.sh-devam--bot{min-width:0;max-width:none;height:auto;min-height:48px;padding:4px 6px;margin:-14px 2px 0;border-radius:var(--korner-btn);color:var(--acc-on);justify-items:center;text-align:center;font-size:inherit;box-shadow:0 0 0 4px var(--s1)}
+  .sh-bot>.sh-devam--bot small{white-space:nowrap;opacity:.85}
+  .sh-more{display:inline-grid!important}
   .sh-devam--bot .sh-devam__l{font-size:var(--fs-b)}
   :root{--botnav-safe:72px}
   .k-ph{gap:var(--sp-3);margin-bottom:var(--sp-4)} .k-kpis{width:100%;overflow-x:auto} .k-kpi{padding:0 var(--sp-3)}
@@ -131,7 +133,8 @@
   .sh-bot{display:none!important}
   .sh-crumb span{display:none}
   .sh-page{padding:var(--sp-3) var(--sp-4) var(--sp-6)}
-  .k-ph{margin-bottom:var(--sp-3)} .k-ph .t-d2{font-size:var(--fs-d3)}
+  /* Landscape phone: the top bar already names the page; content starts at the top. Actions stay. */
+  .k-ph__t,.k-ph .k-kpis{display:none} .k-ph{margin-bottom:var(--sp-2);min-height:0} .k-ph:not(:has(.k-ph__act)){display:none}
 }
 
 /* ---------- shell sheets ---------- */
@@ -179,3 +182,6 @@
 .sh-devam.is-running{position:relative;overflow:hidden;pointer-events:none}
 .sh-devam.is-running::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:100%;transform-origin:left;transform:scaleX(var(--p,0));background:var(--acc-on);opacity:.55;transition:transform .2s linear}
 @media (prefers-reduced-motion:reduce){.sh-busy__bar::after,.sh-devam.is-running::after{transition:none}}
+:root[data-theme=light] .sh-rail{background:#0F1A1C;border-right-color:#0F1A1C;--tx:#E9F0EE;--tx2:#AEBDBA;--mu:#82938F;--s1:#152124;--s2:#1C262A;--s3:#253236;--rule:#27353A;--rule2:#33444A;--acc-tx:#62E2CB;color:var(--tx);color-scheme:dark}
+
+.sh-more{display:none}

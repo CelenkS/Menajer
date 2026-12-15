@@ -1,6 +1,6 @@
 // App shell: rail or top navigation, context tabs, always-visible Devam, global search, notifications, shortcuts, theming.
 import { h, mount, debounce } from './ds/dom.js';
-import { icon } from './ds/icons.js';
+import { icon, loadSprite } from './ds/icons.js';
 import { crest, face, kbd, lum } from './ds/ui.js';
 import { sheet, toast, installTooltips, topSheet, closeAllSheets } from './ds/overlay.js';
 import { fmt, clubShort } from './ds/football.js';
@@ -35,6 +35,16 @@ export function applySettings(st = sel.settings()) {
   if (st.density === 'compact') r.style.setProperty('--row', '30px'); else r.style.removeProperty('--row');
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(r).getPropertyValue('--bg').trim() || '#0E1416');
 }
+/** CIE76 colour difference between two hex colours (Lab, D65). */
+function deltaE(a, b) {
+  const lab = (hex) => {
+    const [r, g, bl] = String(hex).replace('#', '').match(/../g).map((x) => { const v = parseInt(x, 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    const X = (r * 0.4124 + g * 0.3576 + bl * 0.1805) / 0.95047, Y = r * 0.2126 + g * 0.7152 + bl * 0.0722, Z = (r * 0.0193 + g * 0.1192 + bl * 0.9505) / 1.08883;
+    const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+    return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
+  };
+  try { const p = lab(a), q = lab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); } catch { return 100; }
+}
 function applyClub() {
   const r = document.documentElement;
   const club = sel.active() ? sel.me().club : null;
@@ -44,8 +54,16 @@ function applyClub() {
   const dark = r.dataset.theme !== 'light';
   const surf = dark ? 0.012 : 0.95;
   const contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-  const ui = contrast(lum(c1), surf) >= 3 ? c1 : contrast(lum(c2), surf) >= 3 ? c2 : dark ? '#E9F0EE' : '#0C191B';
+  // Own colour must never read as a status colour: too close (ΔE < 15) to warning yellow or negative coral → next choice.
+  const st = getComputedStyle(r); const warn = st.getPropertyValue('--warn').trim() || '#F4C744'; const neg = st.getPropertyValue('--neg').trim() || '#FF7D5E';
+  const clash = (c) => deltaE(c, warn) < 15 || deltaE(c, neg) < 15;
+  const ok = (c) => contrast(lum(c), surf) >= 3 && !clash(c);
+  const ui = ok(c1) ? c1 : ok(c2) ? c2 : dark ? '#E9F0EE' : '#0C191B';
   r.style.setProperty('--club-ui', ui);
+  // Pitch discs: club-1 fill unless it clashes with a status colour; then club-2 fill with a club-1 ring.
+  const disc = clash(c1) ? c2 : c1;
+  r.style.setProperty('--club-disc', disc); r.style.setProperty('--club-disc-ring', disc === c1 ? 'transparent' : c1);
+  r.style.setProperty('--club-disc-tx', lum(disc) > 0.35 ? '#0C191B' : '#F4F8F7');
 }
 
 // ------------------------------------------------------------------ shell
@@ -59,10 +77,10 @@ function renderShell(sc, hash) {
   const navItem = (s) => h('a', { class: ['sh-nav__i', sec && sec.k === s.k && 'is-on'], href: s.href, 'aria-current': sec && sec.k === s.k ? 'page' : null, 'data-tip': s.l }, icon(s.i), h('span', null, s.l), s.k === 'home' && unread ? h('span', { class: 'sh-nav__n' }, unread) : null);
   const rail = h('aside', { class: 'sh-rail', 'aria-label': 'Ana menü' },
     h('a', { class: 'sh-brand', href: '#/merkez', 'aria-label': 'Futbol Menajer 26: Merkez' }, h('img', { src: 'assets/brand/mark.svg', alt: '', width: 30, height: 30 }), h('span', null, h('b', null, 'Menajer'), h('i', null, '26'))),
-    club && h('a', { class: 'sh-club', href: '#/kulup' }, crest(club, 34), h('span', { class: 'ell' }, h('b', { class: 'ell' }, club.name), h('small', { class: 'ell' }, me.comp.name))),
+    club && h('a', { class: 'sh-club', href: '#/kulup', 'data-tip': club.name }, crest(club, 34), h('span', { class: 'ell' }, h('b', { class: 'ell' }, clubShort(club, 16)), h('small', { class: 'ell' }, me.comp.name))),
     h('nav', { class: 'sh-nav' }, SECTIONS.map(navItem)),
     h('div', { class: 'sh-rail__f' },
-      h('a', { class: 'sh-me', href: '#/kariyer' }, face(me.person.id, club, 30, me.person.look || {}), h('span', { class: 'ell' }, h('b', { class: 'ell' }, me.person.name), h('small', null, 'Teknik direktör'))),
+      h('a', { class: 'sh-me', href: '#/kariyer' }, face(me.person.id, club, 30, me.person.ext?.look || me.person.look || {}), h('span', { class: 'ell' }, h('b', { class: 'ell' }, me.person.name), h('small', null, 'Teknik direktör'))),
       h('a', { class: 'k-ibtn', href: '#/ayarlar', 'aria-label': 'Ayarlar', 'data-tip': 'Ayarlar' }, icon('gear'))));
 
   const topSections = h('nav', { class: 'sh-topnav', 'aria-label': 'Bölümler' }, SECTIONS.map((s) => h('a', { href: s.href, class: sec && sec.k === s.k ? 'is-on' : '', 'aria-current': sec && sec.k === s.k ? 'page' : null }, s.l)));
@@ -84,10 +102,10 @@ function renderShell(sc, hash) {
   }), h('span', { class: 'grow' }), h('button', { type: 'button', class: 'sh-save', onclick: () => { act.save(); toast('Kariyer kaydedildi'); } }, icon('save', { size: 16 }), h('span', null, 'Kaydet'))) : h('nav', { class: 'sh-tabs sh-tabs--empty' });
 
   const more = SECTIONS.filter((s) => !MOBILE_TABS.includes(s.k));
-  const bot = h('nav', { class: 'sh-bot', 'aria-label': 'Ana menü' },
-    MOBILE_TABS.map((k) => { const s = SECTIONS.find((x) => x.k === k); return h('a', { href: s.href, class: sec && sec.k === k ? 'is-on' : '', 'aria-current': sec && sec.k === k ? 'page' : null }, icon(s.i), h('span', null, s.l)); }),
-    h('button', { type: 'button', class: more.some((s) => sec && s.k === sec.k) ? 'is-on' : '', onclick: () => openMore(more) }, icon('menu'), h('span', null, 'Diğer')),
-    devamButton(sc, 'bot'));
+  const tab = (k) => { const s = SECTIONS.find((x) => x.k === k); return h('a', { href: s.href, class: sec && sec.k === k ? 'is-on' : '', 'aria-current': sec && sec.k === k ? 'page' : null }, icon(s.i), h('span', null, s.l)); };
+  // Phone: Merkez, Kadro, [Devam], Taktik, Transfer. The other sections open from the menu button in the top bar.
+  const bot = h('nav', { class: 'sh-bot', 'aria-label': 'Ana menü' }, tab(MOBILE_TABS[0]), tab(MOBILE_TABS[1]), devamButton(sc, 'bot'), tab(MOBILE_TABS[2]), tab(MOBILE_TABS[3]));
+  top.insertBefore(h('button', { type: 'button', class: ['k-ibtn', 'sh-more', more.some((s) => sec && s.k === sec.k) && 'is-on'], 'aria-label': 'Diğer bölümler', 'data-tip': 'Diğer bölümler', onclick: () => openMore(more) }, icon('menu')), top.firstChild);
   return { rail, top, tabs, bot };
 }
 
@@ -101,8 +119,12 @@ function devamButton(sc, where) {
   else if (ne.kind === 'offer') sub = 'Bekleyen teklif';
   else sub = fmt.dm(ne.date);
   const label = custom ? custom.label : ne.kind === 'match' && ne.fixture.date === sel.date() ? 'Maç günü' : 'Devam';
+  // Phone bar: a short date only, never truncated ("9 Ağu", "Bugün").
+  const nd = ne.kind === 'match' ? ne.fixture.date : ne.date;
+  const botSub = custom ? '' : nd ? (nd === sel.date() ? 'Bugün' : fmt.dm(nd)) : '';
   return h('button', { type: 'button', class: ['sh-devam', `sh-devam--${where}`, ne.kind === 'match' && ne.fixture.date === sel.date() && 'is-match'], 'aria-keyshortcuts': 'Space', 'data-tip': 'Devam (Boşluk)',
-    onclick: () => (custom ? custom.run() : devam()), id: where === 'top' ? 'devam' : null }, h('span', { class: 'sh-devam__l' }, label, icon('next', { size: 18 })), h('small', { class: 'ell' }, sub));
+    onclick: () => (custom ? custom.run() : devam()), id: where === 'top' ? 'devam' : null, 'aria-label': `${label}${sub ? `, ${sub}` : ''}` },
+    h('span', { class: 'sh-devam__l' }, label, where === 'bot' ? null : icon('next', { size: 18 })), h('small', { class: where === 'bot' ? null : 'ell' }, where === 'bot' ? botSub : sub));
 }
 
 /** Run a heavy synchronous step after the busy indicator has painted. */
@@ -252,7 +274,7 @@ function render(isNav) {
 
 // ------------------------------------------------------------------ boot
 async function boot() {
-  const meta = await initPort();
+  const [meta] = await Promise.all([initPort(), loadSprite()]);
   document.documentElement.dataset.port = meta.kind;
   applySettings();
   installTooltips();

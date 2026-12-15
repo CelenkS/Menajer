@@ -1,4 +1,4 @@
-STATUS: PLAYABLE END TO END IN THE BROWSER: headless Chromium runs start → new career → hub → Devam → live match → result → quick match → Devam → save → reload → load with no console errors, for real and virtual worlds at 1440×900 and 390×844. Round 2: gzip saves of 3–4.6 MB for the T1 world (career up to 6.9 MB until T4 trims), sliced generation and Devam, staffEffects from T4, invented virtual towns. Round 3: national teams (qualifiers, friendlies, summer tournament). No third tier (db.json has no tier-3 data). 56/56 tests pass.
+STATUS: PLAYABLE END TO END IN THE BROWSER (real and virtual, desktop and phone, 0 console errors). Season-2 crash fixed: the continental league-phase draw backtracks, relaxes rules and falls back to a round robin, so it never throws; real seed 7 runs 3 seasons with and without the career layer. Event minutes are numbers plus `added`. Wizard licence maps to person.licence; no clubless wizard saves; autosave moved out of Devam jumps (21 days ≈ 2.1 s quiet box, 2.5–3.6 s loaded). National teams in; no third tier (no data). Tests: see the Round 3b section.
 
 # T1 Core & World — notes
 
@@ -22,6 +22,15 @@ Tests: `node --test tests/core.test.mjs tests/world-gen.test.mjs tests/season-ru
 - season: `fixtures.js` (circle round robin, date planner around breaks), `tables.js` (pts → h2h for h2h countries → gd → gf → wins → ga), `ko.js` (ties, aggregate, ET/pens context), `cups.js` (domestic cups with byes, super cups, promotion/relegation play-offs), `continental.js` (ASK/AK/AFK/ESC), `coefficients.js`, `awards.js`, `history.js`, `setup.js`, `run.js`.
 - game: `game.js` (Game, newCareer, loadCareer, takeJob), `results.js` (fast model, engine conversion, applyResult), `tactics.js` (T2-format tactics for the human club, AI match tactics), `selectors.js`, `actions.js`, `ui-port.js`.
 
+
+## Round 3b (priority fixes)
+- League-phase draw (season/continental.js): buildDraw now uses randomised backtracking (Hamiltonian cycle inside a pot, perfect matchings across pots, node budget) instead of blind redraws. If strict rules fail: level 1 drops the max-2-per-country cap, level 2 allows one same-country opponent, level 3 `fallbackDraw` (circle-method round robin, best of 40 shuffles, Euler-balanced home/away, bye for odd sizes). `st.meta.relaxed` records the level. Strict rules hold for realistic fields (20/20 seeds at level 0); a blocky AFK pot with 4 clubs of one country among 6 is infeasible strictly and resolves at level 2.
+- T3's repro (real, seed 7, no club) did not crash in node with the old code either; the new code ran it with the career layer to 2029-10-02 (148 s) without error.
+- tests/season-draw.test.mjs: strict draws, impossible fields (one-country field, crowded pot, odd size), fallback quality, and real seed 7 over three seasons (all 3 league phases drawn each season with 36×K/2 fixtures).
+- Minutes: results.js `mins()` turns '45+2' into {m:45, ad:2}; fromEngine stores numbers; ui-port events give min/added/label.
+- Licence: `licenceKey()` in game.js; newCareer and act.takeJob set person.licence and achievements.
+- Clubless wizard saves: newCareer without club does not save; orphan never-played clubless slots are removed on refresh. Slot meta now has manager and colors.
+- Devam: autosave marked due during the jump, run once after act.cont/simulateDays. Profile: most time in T4 processors (runDev, training.daily, clubCache/caOf, slotOf); sent to T4.
 
 ## Round 3 (browser run, fixes, national teams)
 - **Browser flow** (Playwright, headless Chromium, `python3 -m http.server` from v2/). The script is studio scratch `t1save/e2e.mjs <real|virtual> <desktop|phone>`. All four runs pass every step with no console errors. Screenshots are in `t1save/shots/{real,virtual}-{desktop,phone}/01-start … 15-continue-after-load.png`.

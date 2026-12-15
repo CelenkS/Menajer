@@ -169,14 +169,21 @@ function calendar() {
   const first = ui.calMonth || today.slice(0, 8) + '01';
   const start = addDays(first, -((new Date(first + 'T12:00:00Z').getUTCDay() + 6) % 7));
   const cal = sel.calendar(start, 42);
+  const tr = sel.training?.(); const cat = catalogue(tr);
   const month = first.slice(5, 7);
   const shift = (n) => { const d = new Date(first + 'T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); ui.calMonth = d.toISOString().slice(0, 10); go('#/takvim'); dispatchEvent(new HashChangeEvent('hashchange')); };
   return h('div', null, pageHead({ title: 'Takvim', sub: `${fmt.monthName(first)} ${first.slice(0, 4)}`, actions: [btn(null, { kind: 'ghost', icon: 'left', title: 'Önceki ay', onClick: () => shift(-1) }), btn('Bugün', { kind: 'ghost', size: 's', onClick: () => { ui.calMonth = null; dispatchEvent(new HashChangeEvent('hashchange')); } }), btn(null, { kind: 'ghost', icon: 'right', title: 'Sonraki ay', onClick: () => shift(1) })] }),
     h('div', { class: 'cal', role: 'grid', 'aria-label': 'Aylık takvim' }, ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'].map((d) => h('div', { class: 'cal-h', role: 'columnheader' }, d)),
       cal.map((d) => { const m = d.items.find((x) => x.kind === 'match'); const o = d.items.filter((x) => x.kind !== 'match');
-        return h('div', { role: 'gridcell', class: ['cal-d', d.date.slice(5, 7) !== month && 'is-out', d.date === today && 'is-today', d.date < today && 'is-past'] },
+        // training: the weekly plan repeats, so upcoming non-match days show the planned sessions as category dots
+        const wd = (new Date(d.date + 'T12:00:00Z').getUTCDay() + 6) % 7;
+        const ss = !m && d.date >= today && tr?.week ? (tr.week[wd] || []).filter((k) => k && k !== 'rest' && cat[k]) : [];
+        const opp = m ? oppOf(m.f) : null;
+        return h('div', { role: 'gridcell', class: ['cal-d', d.date.slice(5, 7) !== month && 'is-out', d.date === today && 'is-today', d.date < today && 'is-past', m && 'has-m'] },
           h('span', { class: 'cal-n num' }, fmt.dayNum(d.date)),
-          m ? h('a', { class: 'cal-m', href: m.f.result ? `#/mac/${m.f.id}/sonuc` : d.date === today ? `#/mac/${m.f.id}` : '#/taktik/rakip' }, crest(oppOf(m.f), 18), h('span', { class: 'ell' }, clubShort(oppOf(m.f))), h('small', null, m.f.result ? `${m.f.result[isHome(m.f) ? 0 : 1]}–${m.f.result[isHome(m.f) ? 1 : 0]}` : isHome(m.f) ? 'İ' : 'D')) : null,
+          m ? h('a', { class: 'cal-m', href: m.f.result ? `#/mac/${m.f.id}/sonuc` : d.date === today ? `#/mac/${m.f.id}` : '#/taktik/rakip', 'data-tip': `${opp.name}, ${isHome(m.f) ? 'iç saha' : 'deplasman'}` },
+            crest(opp, 30), h('span', { class: 'cal-m__t' }, h('b', null, (opp.abbr || clubShort(opp).slice(0, 3)).toLocaleUpperCase('tr')), h('small', null, m.f.result ? `${m.f.result[isHome(m.f) ? 0 : 1]}–${m.f.result[isHome(m.f) ? 1 : 0]}` : isHome(m.f) ? 'İç saha' : 'Deplasman'))) : null,
+          ss.length ? h('span', { class: 'cal-tr', 'aria-label': `Antrenman: ${ss.map((k) => cat[k].n).join(', ')}` }, ss.map((k) => h('i', { class: `tn-c--${cat[k].cat}` }))) : null,
           o.map((x) => h('span', { class: 'cal-e' }, icon(x.kind === 'deadline' ? 'clock' : 'flag', { size: 12 }), x.label))); })));
 }
 

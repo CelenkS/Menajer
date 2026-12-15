@@ -38,7 +38,7 @@ function jobs() {
   const list = sel.jobs();
   const meRep = Math.round(sel.me().person.rep ?? 30);
   return h('div', null,
-    h('header', { class: 'k-ph' }, h('div', { class: 'k-ph__t' }, h('i', { class: 'k-kit', 'aria-hidden': 'true' }), h('div', { class: 'k-ph__tx' }, h('h1', { class: 't-d2' }, 'İş ilanları'), h('p', { class: 'k-ph__sub' }, `Ünün ${meRep}. Şansın, kulübün ünü ve yönetimin beklentisiyle senin geçmişinin karşılaştırmasıdır.`)))),
+    h('header', { class: 'k-ph' }, h('div', { class: 'k-ph__t' }, h('div', { class: 'k-ph__tx' }, h('h1', { class: 't-d2' }, 'İş ilanları'), h('p', { class: 'k-ph__sub' }, `Ünün ${meRep}. Şansın, kulübün ünü ve yönetimin beklentisiyle senin geçmişinin karşılaştırmasıdır.`)))),
     panel(null, { flush: true }, list.length ? h('ul', { class: 'jb' }, list.map((v) => {
       const c = v.club && typeof v.club === 'object' ? v.club : sel.club(v.clubId);
       const ck = v.chance && typeof v.chance === 'object' ? v.chance : null;

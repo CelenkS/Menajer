@@ -360,6 +360,53 @@ const JOBS = {
     b: ['{kulup} yönetimi, {hoca} ile yola devam edeceğini açıkladı ve ayrılık iddialarını yalanladı.'] },
 };
 
+/**
+ * Extra supporter voices ("Tribünden"). Script.data.fans already has result/transfer/manager pools; these add the
+ * angry side (boos, resignation calls, board protests), the patient minority, runs, away days, a quiet window,
+ * a sold favourite and staff hires. Variables: kisa, etiket, rakip, skor, hoca, hocaSoyad, hocaSoyadEtiket, seri,
+ * pos, oyuncu, golcu, baskan, yeniOyuncu, ucret, personel, gorev.
+ */
+const FANS = {
+  boo: ['Son düdükle birlikte tribünler ıslıkladı. Hak edilmiş bir tepki.', 'Devre arasında soyunma odasına giderken yuhalandılar. Ben de yuhaladım.',
+    '{skor} sonrası stattan çıkarken tek bir ses vardı: Yönetim istifa!', 'Maç bitmeden yarım stat boşaldı. Bu tablo her şeyi anlatıyor.',
+    'Oyuncular tribüne selam vermeye geldi, tribün sırtını döndü. Yazık.', 'Bu formayı terletmeyen herkesi ıslıklamaya devam edeceğiz.',
+    '{hocaSoyad} oyuncu değişikliği yaptığında bütün tribün ıslıkladı. Bir mesaj varsa o da buydu.', 'Kale arkası "Formayı hak edin" diye bağırdı. Duydunuz mu?'],
+  protest: ['#{hocaSoyadEtiket}Out etiketi gündemde birinci. Gerisini yönetim düşünsün.', '{hocaSoyad} hocam, istifa da bir erdemdir.',
+    'Statta "{hocaSoyad} istifa" tezahüratı yükseldi. Bu artık geri dönmez.', 'Yarın tesislerin önünde toplanıyoruz. Bu gidişe dur demek lazım.',
+    '{seri} maçtır kazanamıyoruz. Hâlâ bekleyelim diyen var mı?', 'Hoca gitmeden bu takım düzelmez, kimse kendini kandırmasın.',
+    'Pankart hazır: "Sabrımızın sonu". Cumartesi tribündeyiz.', 'Bu oyunla küme hattından uzaklaşamayız. Karar zamanı geldi.'],
+  boardOut: ['Hoca bir yana, bu yönetim de istifa etmeli. Kulübü bu hale onlar getirdi.', '{baskan} bey, tribünden sesimizi duyuyor musunuz?',
+    'Transfer yok, plan yok, oyun yok. Yönetim istifa!', 'Kulüp bu yönetimden büyük. Olağanüstü kongre istiyoruz.',
+    'Her yaz aynı vaatler, her kış aynı hayal kırıklığı. Yeter artık yönetim!', 'Bu kadroyu kuranlar da hesap vermeli, sadece hoca değil.'],
+  patience: ['Herkes sakin olsun. Hoca değiştirmekle bir yere varamayız, sezon uzun.', 'Islıklamak kolay. Zor günde takımın arkasında durmak taraftarlıktır.',
+    'Biz bu kulübü kazanırken değil, kaybederken de sevdik. Devam {etiket}', 'Kadroda sakat çok, takvim ağır. Biraz zaman tanıyalım.',
+    'Kötü bir seri ama ikinci yarı oyuna bakın: Takımda ruh var.', 'Bağıranlar çok ama haklı olmak için bağırmak gerekmiyor. Sabır.',
+    'Bir maçla şampiyon olmuyoruz, bir maçla da küme düşmüyoruz. Hadi {kisa}!'],
+  winStreak: ['{seri} maç üst üste galibiyet! Bu takımı kimse durduramaz {etiket}', 'Seri devam ediyor. {hocaSoyad} hocam, kusura bakma, ilk haftalarda sana çok yüklendim.',
+    'Kazanmak alışkanlıktır, bu takım alıştı. {seri} maçtır kaybetmiyoruz.', 'Rakipler artık bizimle oynamaktan korkuyor. Seri sürsün!',
+    'Hafta sonu maçını iple çekiyorum. Uzun zamandır böyle hissetmemiştim.', 'Bu takımın hiçbir oyuncusunu değişmem şu an. Hepsi aslan gibi.',
+    '{seri}. galibiyet. Sakin olun diyorlar, olamıyorum!'],
+  loseStreak: ['{seri} maç üst üste yenilgi. Bu sezon bitti mi?', 'Takım kendine güvenini kaybetmiş. Her golde kafalar düşüyor.',
+    '{seri} yenilgi üst üste... Bunun adı kriz.', 'Kötü seriyi kimin bitireceğini merak ediyorum. Oyuncular mı, hoca mı, yönetim mi?',
+    'Bu kadar kötü bir seriyi hatırlamıyorum. Babam da hatırlamıyor.', 'Kazanmayı unuttuk. Bir galibiyet ilaç gibi gelir.',
+    'Hafta hafta aynı film. Senaryoyu değiştirin artık.'],
+  awayWin: ['Deplasmanda {rakip:ı} devirdik! Misafir tribünü bugün coştu {etiket}', 'Kilometrelerce yol geldik, değdi. Deplasmanda üç puan altın değerinde.',
+    'Deplasmanda bu kadar rahat oynadığımızı hatırlamıyorum. Bravo çocuklar.', 'Ev sahibi taraftar sustu, bizim tribün konuştu. {skor}!',
+    'Deplasman galibiyeti şampiyonluk galibiyetidir. Devam {etiket}'],
+  quietWindow: ['Transfer döneminin bitmesine az kaldı ve hâlâ tek imza yok. Yönetim uyuyor mu?', 'Rakipler kadro kuruyor, biz izliyoruz. #TransferYap',
+    'Bir stoper bile alamadık mı? Sezon uzun, kadro dar.', 'Yönetim "bütçe" diyor, taraftar "kadro" diyor. Kim haklı, sezon sonunda göreceğiz.',
+    'Transfer listesi diye bir şey var mı bu kulüpte? Merak ediyorum.'],
+  starSold: ['{oyuncu:ı} sattık, yerine kimseyi almadık. Plan bu mu?', '{oyuncu} gitti, formasıyla birlikte takımın yüreği de gitti.',
+    '{ucret:a} {oyuncu} satılır mı? Satılmaz! Ama satıldı işte.', 'Bir yıldızımızı daha uğurladık. Her yaz vitrin gibi kulüp.',
+    '{oyuncu:ın} attığı golleri kim atacak şimdi? Cevap verin.', 'Para kasaya girdi, kupalar rafa girmedi.'],
+  staffHire: ['Teknik ekibe {personel} geldi. Küçük ama doğru bir hamle.', 'Yeni {gorev} {personel}. Kulüpte bir şeyler kıpırdıyor.',
+    'Teknik ekip güçleniyor. {personel:a} hoş geldin diyoruz {etiket}', 'Oyuncu değil ama {personel} transferi de önemli. Arka planda iyi işler oluyor.'],
+  topScorer: ['{golcu} bugün yine konuştu. Bu çocuk başka bir seviye.', '{golcu:ı} kim durduracak? Hiç kimse!', 'Golü attı, tribüne koştu, hepimizi ağlattı. {golcu} {etiket}',
+    '{golcu:ın} sözleşmesini hemen uzatın, şaka yapmıyorum.'],
+  cleanSheet: ['Kalemizi gole kapattık. Savunma bugün kusursuzdu.', 'Gol yemeden kazanmak ayrı bir keyif. Arka dörtlü aslan gibi.',
+    'Rakip kaleyi bir kere bile ciddi zorlamadı. Disiplin dediğin budur.'],
+};
+
 let done = false;
 /** Register the extra lines into Script.data once (idempotent; safe to call from every entry point). */
 export function registerLines() {
@@ -368,7 +415,8 @@ export function registerLines() {
   for (const k in PRE) if (!D.press.pre[k]) D.press.pre[k] = PRE[k];
   for (const k in POST) if (!D.press.post[k]) D.press.post[k] = POST[k];
   D.news.jobs = Object.assign({}, JOBS, D.news.jobs || {});
+  for (const k in FANS) D.fans[k] = (D.fans[k] || []).concat(FANS[k].filter((x) => !(D.fans[k] || []).includes(x)));
   done = true;
 }
 registerLines();
-export const EXTRA_COUNTS = () => ({ pre: Object.keys(PRE).length, post: Object.keys(POST).length, jobNews: Object.keys(JOBS).length });
+export const EXTRA_COUNTS = () => ({ pre: Object.keys(PRE).length, post: Object.keys(POST).length, jobNews: Object.keys(JOBS).length, fanLines: Object.values(FANS).reduce((n, a) => n + a.length, 0) });

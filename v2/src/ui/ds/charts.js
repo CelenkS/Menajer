@@ -63,7 +63,7 @@ export function xgTimeline(shots, names, o = {}) {
   const g = s('svg', { class: 'k-chart', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.label || 'Beklenen gol (xG) zaman çizelgesi' });
   for (const v of [0, hi / 2, hi]) { g.appendChild(s('line', { x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), class: 'k-chart__grid' })); g.appendChild(s('text', { x: pl - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 'k-chart__ax' }, v.toFixed(1).replace('.', ','))); }
   for (const m of [0, 45, 90]) g.appendChild(s('text', { x: X(m), y: H - 5, 'text-anchor': 'middle', class: 'k-chart__ax' }, `${m}'`));
-  const cols = ['var(--c1)', 'var(--c3)'];
+  const cols = o.colors || ['var(--c1)', 'var(--c3)'];
   [0, 1].forEach((sd) => {
     g.appendChild(s('path', { d: pts[sd].map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join(''), fill: 'none', stroke: cols[sd], 'stroke-width': 2, 'stroke-linejoin': 'round' }));
     g.appendChild(s('text', { x: X(95) + 8, y: Y(tot[sd]) + 4 + (sd && Math.abs(Y(tot[0]) - Y(tot[1])) < 14 ? 14 : 0), class: 'k-chart__lbl' }, `${names[sd]} ${tot[sd].toFixed(2).replace('.', ',')}`));

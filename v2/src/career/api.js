@@ -11,6 +11,7 @@ import * as contracts from './contracts.js';
 import * as scouting from './scouting.js';
 import * as training from './training.js';
 import * as staff from './staff.js';
+import * as fans from './fans.js';
 import * as jobs from './jobs.js';
 import * as press from './press.js';
 import * as teamtalk from './teamtalk.js';
@@ -60,7 +61,7 @@ export const ACTIONS = {
   'contract.propose': { label: 'Şartları öner', run: (g, p) => R(contracts.propose(g.W, ctx(g), p.talkId, p.offer)) },
   'contract.setRole': { label: 'Kadro rolü', run: (g, p) => R(contracts.setRole(g.W, p.pid, p.role)) },
   // ---- scouting ----
-  'scout.assign': { label: 'Gözlemci görevi', run: (g, p) => R(scouting.assign(g.W, p.scoutId, p.kind, p.target ?? null, p.filters || {}, p.days || 21)) },
+  'scout.assign': { label: 'Gözlemci görevi', validate: needClub, run: (g, p) => R(scouting.assign(g.W, p.scoutId ?? null, p.kind, p.target ?? null, p.filters || {}, p.days || 21)) },
   'scout.cancel': { label: 'Görevi iptal', run: (g, p) => R(scouting.cancelAssign(g.W, p.id)) },
   'scout.trip': { label: 'Gözlem gezisi', run: (g, p) => R(scouting.managerTrip(g.W, p.country, p.pids || [])) },
   'scout.toggleShortlist': { label: 'Takip listesi', run: (g, p) => R(scouting.toggleShortlist(g.W, p.pid)) },
@@ -73,8 +74,9 @@ export const ACTIONS = {
   'training.setAuto': { label: 'Otomatik antrenman', validate: needClub, run: (g, p) => { const t = training.ensure(g.W.clubs[me(g)]); t.auto = !!p.auto; return t; } },
   'training.setIndividual': { label: 'Bireysel antrenman', validate: needClub, run: (g, p) => R(training.setIndividual(g.W.clubs[me(g)], p.pid, p)) },
   // ---- staff ----
-  'staff.hire': { label: 'Personel işe al', validate: needClub, run: (g, p) => R(staff.hire(g.W, ctx(g), me(g), p.personId, p.terms || {})) },
-  'staff.release': { label: 'Personel çıkar', validate: needClub, run: (g, p) => ({ paid: staff.release(g.W, me(g), p.personId) }) },
+  // staff market: the person answers by club/manager reputation, role limit, board wage room and wage (staff.offer)
+  'staff.hire': { label: 'Personel işe al', validate: needClub, run: (g, p) => R(staff.hireForUser(g.W, ctx(g), p.personId, p.terms || {})) },
+  'staff.release': { label: 'Personel çıkar', validate: needClub, run: (g, p) => R(staff.releaseForUser(g.W, ctx(g), p.personId)) },
   'staff.assign': { label: 'Çalıştırıcı görevleri', validate: needClub, run: (g, p) => { g.W.clubs[me(g)].staffAssign = p.assign || {}; return staff.areaQuality(g.W, me(g)); } },
   // ---- people management ----
   'player.talk': { label: 'Oyuncuyla görüşme', validate: (g, p) => needClub(g) || needPlayer(g, p), run: (g, p) => R(morale.talk(g.W, ctx(g), p.pid, p.topic, p.option)) },
@@ -114,6 +116,9 @@ export const sel = {
   scouts: (W) => scouting.scouts(W),
   assignments: (W) => (W.career.scouting && W.career.scouting.assignments) || [],
   report: (W, scoutId, pid) => scouting.report(W, scoutId, pid),
+  /** Stored report + live fog: at{key: n|[lo,hi]|null}, ca/pa ranges, kn, knFrom, fog{hidden,ranged,exact}. */
+  reportView: (W, pid) => scouting.reportView(W, pid),
+  knowledge: (W, pid) => scouting.knowledge(W, pid),
   attrRange: (W, pid, key) => scouting.attrRange(W, pid, key),
   caRange: (W, pid) => scouting.caRange(W, pid),
   paRange: (W, pid) => scouting.paRange(W, pid),
@@ -129,6 +134,11 @@ export const sel = {
   staffEffects: (W) => staff.effectLines(W, W.me.clubId),
   staffCandidates: (W, role) => staff.candidates(W, W.me.clubId, role),
   staffCompare: (W, personId) => staff.compare(W, W.me.clubId, personId),
+  staffMarket: (W, role = null, limit = 150) => staff.marketRows(W, W.me.clubId, { role, limit }),
+  staffOffer: (W, personId, terms = {}) => staff.offer(W, W.me.clubId, personId, terms),
+  staffRoom: (W) => staff.staffRoom(W, W.clubs[W.me.clubId]),
+  // supporters
+  fanFeed: (W, n = 20) => fans.feed(W, n),
   // squad & people
   dressingRoom: (W) => dynamics.dressingRoom(W, W.me.clubId),
   hierarchy: (W) => dynamics.hierarchy(W, W.me.clubId),

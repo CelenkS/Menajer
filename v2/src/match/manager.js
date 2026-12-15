@@ -18,9 +18,9 @@ export function aiManage(m, atBreak = false, stoppage = false) {
     T.aiStep = T.aiStep || {};
     const base = T.aiBase || (T.aiBase = { mentality: T.tac.mentality, waste: T.tac.waste });
     if (diff < 0 && min > 60 && !T.aiStep.chase1) { T.aiStep.chase1 = 1; m.setTactics(side, { mentality: Math.min(5, base.mentality + 1), tempo: Math.min(3, T.tac.tempo + 1) }); }
-    if (diff < 0 && min > 76 && !T.aiStep.chase2) { T.aiStep.chase2 = 1; m.setTactics(side, { mentality: 5, line: Math.min(3, T.tac.line + 1), cross: 2 }); }
-    if (diff === 1 && min > 78 && !T.aiStep.hold1) { T.aiStep.hold1 = 1; m.setTactics(side, { mentality: Math.max(2, base.mentality - 1), waste: 1 }); }
-    if (diff >= 2 && min > 70 && !T.aiStep.hold2) { T.aiStep.hold2 = 1; m.setTactics(side, { waste: 1, tempo: Math.max(1, T.tac.tempo - 1) }); }
+    if (diff < 0 && min > 72 && !T.aiStep.chase2) { T.aiStep.chase2 = 1; m.setTactics(side, { mentality: 5, line: Math.min(3, T.tac.line + 1), cross: 2 }); }
+    if (diff === 1 && min > 78 && !T.aiStep.hold1) { T.aiStep.hold1 = 1; m.setTactics(side, { mentality: Math.max(2, base.mentality - 1), line: Math.max(1, T.tac.line - 1) }); } // sit deeper: invites late pressure
+    if (diff >= 2 && min > 70 && !T.aiStep.hold2) { T.aiStep.hold2 = 1; m.setTactics(side, { waste: 1 }); }
     if (diff === 0 && T.aiStep.hold1 && !T.aiStep.reset) { T.aiStep.reset = 1; m.setTactics(side, { mentality: base.mentality, waste: base.waste }); }
     // ── substitutions: only during stoppages or at a break
     if (!(atBreak || stoppage)) continue;

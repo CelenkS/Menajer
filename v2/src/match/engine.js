@@ -20,17 +20,17 @@ const EFF_PHYS = EFF_KEYS.map((k) => PHYS.has(k));
 const PERIOD_START = [0, 0, 2700, 5400, 6300];
 const PERIOD_LEN = [0, 2700, 2700, 900, 900];
 /** Home advantage on non-physical attributes (scaled by crowd). */
-const HOME_ADV = 0.017;
+const HOME_ADV = 0.012;
 
 /** Condition points lost per unit of drain per second (≈25–40 over 90 min for an outfield player). */
-const FATIGUE_K = 1.9;
+const FATIGUE_K = 2.1;
 
 /**
  * Calibration knobs. TCMP/ACMP: team-gap compression and individual spread (see compressAttrs).
  * DENS: chance-quality base for bodies in front of the shooter (×0.92 each). XGS: open-play xG scale inside 16 m.
  * PB: shot-block base probability. KSHOT: shot propensity in decisions.
  */
-export const TUNE = { TCMP: 0.65, ACMP: 0.85, DENS: 0.54, XGS: 0.6, PB: 1.0, KSHOT: K_SHOT };
+export const TUNE = { TCMP: 0.55, ACMP: 0.85, DENS: 0.54, XGS: 0.6, PB: 1.0, KSHOT: K_SHOT, FAT: FATIGUE_K };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -154,14 +154,14 @@ export class Match {
   refreshEff(pl) {
     const n = pl.nb || pl.src.n, e = pl.e;
     const cf = clamp((pl.cond - 25) / 65, 0, 1);
-    const phys = (0.72 + 0.28 * cf) * (pl.knock ? 0.86 : 1);
+    const phys = (0.66 + 0.34 * cf) * (pl.knock ? 0.86 : 1);
     const home = pl.side === 0 && !this.neutral ? 1 + HOME_ADV * this.crowd : 1;
     const morale = 0.97 + 0.06 * ((pl.src.morale ?? 60) / 100) * (pl.T.morale ?? 0.6) / 0.6;
     const sharp = 0.94 + 0.06 * (pl.src.sharp ?? 100) / 100;
     const ment = (0.9 + 0.1 * cf) * home * morale * sharp * (pl.T.shout && SHOUTS[pl.T.shout]?.morale ? 1 + SHOUTS[pl.T.shout].morale * 0.5 : 1);
     for (let i = 0; i < EFF_KEYS.length; i++) { const k = EFF_KEYS[i]; e[k] = n[k] * (EFF_PHYS[i] ? phys : ment); }
     // late-game concentration lapses (both teams, tied to concentration & fitness): defenders drift after 60'
-    const late = clamp((this.clock - 3600) / 1800, 0, 1) * (1.15 - n.con) * (1.2 - 0.4 * cf) * 0.2;
+    const late = clamp((this.clock - 3300) / 2100, 0, 1) * (1.15 - n.con) * (1.3 - 0.6 * cf) * 0.55;
     if (late > 0) for (const k of LATE_KEYS) e[k] *= 1 - late;
     if (pl.T.shout === 'focus') e.con *= 1.06; if (pl.T.shout === 'calm') e.cmp *= 1.05;
     pl.vmax = 5.5 + 3.7 * e.pac; pl.amax = 2.6 + 4.2 * e.acc;
@@ -257,13 +257,19 @@ export class Match {
         let drain = 0.0058 * inten * (1.5 - 0.95 * pl.src.n.sta) * (1.12 - 0.25 * pl.src.n.nat) * P.staminaT * (pl.press ? P.staminaP : 1);
         if (T.shout === 'press') drain *= 1.12;
         drain *= 1.25 - 0.05 * (T.staff.fitness ?? 10) / 10 - 0.1;
-        pl.cond = clamp(pl.cond - drain * FATIGUE_K + (inten < 0.5 ? 0.0009 : 0), 5, 100);
+        pl.cond = clamp(pl.cond - drain * K.FAT + (inten < 0.5 ? 0.0009 : 0), 5, 100);
         if (this.tickN % 50 === 0) this.refreshEff(pl);
         // non-contact injury hazard (per second); fatigue and proneness raise it
         const hz = 3.2e-6 * (0.4 + 1.6 * pl.src.injProne) * (1 + 2.2 * Math.max(0, (70 - pl.cond) / 70)) * inten;
         if (this.phase === 'play' && this.rng() < hz) this.injure(pl, false);
       }
       if (T.shout && this.clock > T.shoutUntil) { T.shout = null; T.xi.forEach((p) => this.refreshEff(p)); }
+    }
+    // score-state urgency (behaviour only, no ability change): from 70' the trailing side pushes up (+1 at 85'), the leader drops off
+    for (const T of this.teams) {
+      const diff = this.score[T.side] - this.score[1 - T.side] + (this.comp.agg ? this.comp.agg[T.side] - this.comp.agg[1 - T.side] : 0);
+      const ramp = this.period === 2 || this.period === 4 ? clamp((this.clock - (this.period === 2 ? 4200 : 7800)) / 900, 0, 1) : 0;
+      T.urgency = diff < 0 ? ramp : diff > 0 ? -0.6 * ramp : 0;
     }
     const tot = this.possT[0] + this.possT[1] || 1; this.state.possPct[0] = Math.round(100 * this.possT[0] / tot); this.state.possPct[1] = 100 - this.state.possPct[0];
     const m = Math.floor(this.clock / 60);
@@ -450,7 +456,7 @@ export class Match {
     const fromBehind = this.isBehind(d, o);
     let pWin = sig(5.2 * (def - att) + 0.05 + P.tackleWin + (takeOn ? -0.35 + takeOn.bonus : 0) - (fromBehind ? 0.5 : 0));
     // foul: careless lunges more likely with aggression, poor technique, fatigue, hard tackling, from behind
-    let pFoul = 0.11 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
+    let pFoul = 0.1 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
     if (o.side === 0 && !this.neutral) pFoul *= 1 + 0.06 * this.crowd; else if (!this.neutral) pFoul *= 1 - 0.05 * this.crowd;
     if (d.yel) pFoul *= 0.6; // booked players are careful
     if (O.shout === 'calm') pFoul *= 0.85; if (O.shout === 'demand') pFoul *= 1.1;
@@ -459,7 +465,7 @@ export class Match {
     // tactical foul to stop a counter
     const counter = this.clock - this.lastPossChange < 6 && oAx > 45 && oAx < 85 && this.countBehind(o) <= 3;
     if (counter) pFoul *= 1.6;
-    if (oAx > L - BOX_D && Math.abs(this.ay(o) - CY) < BOX_HW) pFoul *= 0.09;
+    if (oAx > L - BOX_D && Math.abs(this.ay(o) - CY) < BOX_HW) pFoul *= 0.07;
     const u = r();
     d.st.tackles++; d.act = 'tackle'; d.actT = 0.6;
     if (u < pFoul) { this.foul(d, o, { counter, fromBehind }); return; }
@@ -507,7 +513,7 @@ export class Match {
     const lastMan = !inBox && oa > 72 && Math.abs(oy - CY) < 18 && this.countBehind(o) <= 1 && goalDist(oa, oy) < 28 && r() < 0.4;
     let card = null;
     const sev = r();
-    const yP = (f.counter ? 0.55 : 0.175) * this.refStrict * (d.yel ? 0.4 : 1) * (0.7 + 0.6 * d.e.agg) * (f.fromBehind ? 1.5 : 1) * (d.T.P.foulMul > 1 ? 1.15 : 1);
+    const yP = (f.counter ? 0.5 : 0.15) * this.refStrict * (d.yel ? 0.4 : 1) * (0.7 + 0.6 * d.e.agg) * (f.fromBehind ? 1.5 : 1) * (d.T.P.foulMul > 1 ? 1.15 : 1);
     if (lastMan && !adv) card = 'R';
     else if (sev < 0.0012 * this.refStrict * (0.5 + d.e.agg)) card = 'R';
     else if (sev < yP) card = 'Y';

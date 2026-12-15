@@ -1,7 +1,12 @@
 /**
- * Live match HUD islands drawn over the pitch canvas (DOM, always dark): score bug + clock, set-piece line,
- * lower-third commentary ticker (no typewriter), big flash (GOL / KIRMIZI KART / PENALTI), "TEKRAR" replay label,
- * pre-match presentation card (league night / European night), penalty shoot-out board.
+ * Live match HUD islands drawn over the pitch canvas (DOM, always night ink: `.hud` scope of src/ui/ds/tokens.css),
+ * laid out after the visual director's live-match mockup (studio/visual/mockups/live.html):
+ *  - score bug: korner plate, crest + three-letter abbreviation, wide tabular digits, turquoise clock block,
+ *    own-team underline in --club-ui; a sub-row of chips (possession, set piece) on desktop;
+ *  - momentum panel ("Oyunun akışı") top right;
+ *  - lower-third event card at the bottom centre, for events only (goal, red card, penalty, substitution...);
+ *  - assistant whisper card (T2 advice events) with actions;
+ *  - "TEKRAR" replay label, letterbox, skip note, pre-match presentation card, penalty shoot-out board.
  * Styles: src/ui/css/match.css (.mh-*). Pure helpers are exported for tests.
  * @module render/hud
  */
@@ -17,34 +22,70 @@ export function pensRows(kicks) {
   const n = Math.max(5, (kicks && kicks[0] ? kicks[0].length : 0), (kicks && kicks[1] ? kicks[1].length : 0));
   return [0, 1].map((s) => Array.from({ length: n }, (_, i) => { const k = kicks && kicks[s] ? kicks[s][i] : undefined; return k === 1 ? 'g' : k === 0 ? 'x' : '-'; }));
 }
+/**
+ * Three-letter club abbreviation for the bug, always upper case in Turkish rules (i → İ, ı → I).
+ * Falls back to the initials of the name. Pure.
+ * @param {{abbr?:string, short?:string, name?:string}} T
+ */
+export function abbrOf(T) {
+  const raw = (T && (T.abbr || (T.short || T.name || '').split(/\s+/).map((w) => w[0] || '').join('') || (T.name || '').slice(0, 3))) || '';
+  return String(raw).slice(0, 3).toLocaleUpperCase('tr');
+}
+/**
+ * Club colour for UI accents on the night HUD: the kit colour, lightened until it reads on the glass (contrast ≥ 3
+ * against #151D20). Pure.
+ * @param {string} hex
+ */
+export function clubUi(hex) {
+  const c = String(hex || '#6E9BE6').replace('#', '').match(/../g).map((x) => parseInt(x, 16));
+  const lum = (v) => { const l = v.map((x) => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
+  const bg = lum([0x15, 0x1D, 0x20]); let v = c;
+  for (let i = 0; i < 12 && (lum(v) + 0.05) / (bg + 0.05) < 3; i++) v = v.map((x) => x + (255 - x) * 0.18);
+  return '#' + v.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+/**
+ * Momentum series for the "Oyunun akışı" panel: n samples of fn(t) over [0, span], cut at `now`. Pure.
+ * @param {(t:number)=>number} fn value −1..1 at time t @param {number} now @param {number} span @param {number} n
+ * @returns {{t:number, v:number}[]}
+ */
+export function momentumSeries(fn, now, span, n) {
+  const out = []; for (let i = 0; i <= n; i++) { const t = i / n * span; if (t > now + 1e-6) break; out.push({ t, v: Math.max(-1, Math.min(1, fn(t))) }); }
+  return out;
+}
 
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 
 /**
  * @param {HTMLElement} host positioned container over the canvas
- * @param {{home:{name:string,short?:string,abbr:string,colors:string[]}, away:{name:string,short?:string,abbr:string,colors:string[]}, comp?:{name?:string, euro?:boolean, round?:string}, venue?:{stadium?:string, city?:string, attendance?:number, night?:boolean}}} o
+ * @param {{home:{name:string,short?:string,abbr:string,colors:string[]}, away:{name:string,short?:string,abbr:string,colors:string[]},
+ *   comp?:{name?:string, euro?:boolean, round?:string}, venue?:{stadium?:string, city?:string, attendance?:number, night?:boolean},
+ *   userSide?:number, crest?:(team:any, size:number)=>Node}} o
  */
 export function createHud(host, o) {
-  const root = el('div', 'mh'); host.appendChild(root);
+  const us = o.userSide ?? 0; const T = [o.home, o.away];
+  const root = el('div', 'mh hud'); root.style.setProperty('--club-ui', clubUi(T[us].colors && T[us].colors[0])); host.appendChild(root);
   // score bug
   const bug = el('div', 'mh-bug'); bug.setAttribute('role', 'status'); bug.setAttribute('aria-live', 'off');
-  const sw = (c) => { const i = el('i', 'mh-sw'); i.style.background = c[0]; i.style.borderColor = c[1] || c[0]; return i; };
-  const tH = el('span', 'mh-tm'); tH.append(sw(o.home.colors), el('b', null, o.home.abbr));
-  const sc = el('span', 'mh-sc', '0–0');
-  const tA = el('span', 'mh-tm'); tA.append(el('b', null, o.away.abbr), sw(o.away.colors));
-  const clk = el('span', 'mh-clk', '00:00'); const add = el('span', 'mh-add');
-  const line = el('div', 'mh-bug2'); const bar = el('div', 'mh-bar'); bar.style.setProperty('--c1', o.home.colors[0]); bar.style.setProperty('--c2', o.away.colors[0]);
-  bug.append(tH, sc, tA, clk, add, bar, line); root.appendChild(bug);
-  // ticker
-  const tick = el('div', 'mh-tick'); const tMin = el('span', 'mh-tick__m'); const tTxt = el('span', 'mh-tick__t'); tick.append(tMin, tTxt); tick.setAttribute('aria-live', 'polite'); root.appendChild(tick);
-  // flash
-  const flash = el('div', 'mh-flash'); const fK = el('b'); const fS = el('span'); flash.append(fK, fS); root.appendChild(flash);
+  const crestOf = (t) => { if (o.crest) { try { const c = o.crest(t, 30); if (c) { const w = el('span', 'mh-crest'); w.append(c); return w; } } catch (e) { /* no crest */ } } const i = el('i', 'mh-sw'); i.style.background = t.colors[0]; i.style.borderColor = t.colors[1] || t.colors[0]; return i; };
+  const tH = el('span', 'mh-tm' + (us === 0 ? ' mh-tm--me' : '')); tH.append(crestOf(T[0]), el('b', null, abbrOf(T[0])));
+  const sc = el('span', 'mh-sc'); const s0 = el('span', null, '0'), s1 = el('span', null, '0'); sc.append(s0, el('i', null, ':'), s1);
+  const tA = el('span', 'mh-tm mh-tm--a' + (us === 1 ? ' mh-tm--me' : '')); tA.append(el('b', null, abbrOf(T[1])), crestOf(T[1]));
+  const clk = el('span', 'mh-clk'); const clkT = el('span', null, '00:00'); const add = el('small', 'mh-add'); clk.append(clkT, add);
+  bug.append(tH, sc, tA, clk); root.appendChild(bug);
+  // chips under the bug: possession, set piece
+  const sub = el('div', 'mh-bugsub'); const cPoss = el('span', 'mh-chip'); const cSet = el('span', 'mh-chip mh-chip--set'); sub.append(cPoss, cSet); root.appendChild(sub);
+  // momentum panel
+  const mom = el('div', 'mh-mom'); const momH = el('div', 'mh-mom__h'); const momL = el('span', null, 'Oyunun akışı'), momA = el('span', 'mh-mom__a'); momH.append(momL, momA);
+  const momCv = el('canvas', 'mh-mom__cv'); momCv.setAttribute('aria-hidden', 'true'); const momAx = el('div', 'mh-mom__ax'); momAx.append(el('span', null, "0'"), el('span', null, "45'"), el('span', null, "90'"));
+  mom.append(momH, momCv, momAx); root.appendChild(mom);
+  // lower-third event card
+  const l3 = el('div', 'mh-l3'); l3.setAttribute('aria-live', 'polite'); const l3k = el('div', 'mh-l3__k'); const l3c = el('div', 'mh-l3__c'); const l3t = el('div', 'mh-l3__t'); const l3b = el('b'), l3s = el('span'); l3t.append(l3b, l3s); l3.append(l3k, l3c, l3t); root.appendChild(l3);
+  // assistant whisper / notes
+  const wh = el('div', 'mh-wh'); root.appendChild(wh);
   // replay
   const rep = el('div', 'mh-replay'); rep.append(el('i'), el('b', null, 'TEKRAR')); root.appendChild(rep);
   const lbTop = el('div', 'mh-lb mh-lb--t'), lbBot = el('div', 'mh-lb mh-lb--b'); root.append(lbTop, lbBot);
-  // skip-mode note
   const skip = el('div', 'mh-skip', 'Sonraki pozisyona geçiliyor'); root.appendChild(skip);
-  // pens
   const pens = el('div', 'mh-pens'); root.appendChild(pens);
   // intro card
   const intro = el('div', 'mh-intro');
@@ -54,28 +95,75 @@ export function createHud(host, o) {
   const v = o.venue || {}; const iBot = el('div', 'mh-intro__v', [v.stadium, v.city, v.attendance ? `${v.attendance.toLocaleString('tr-TR')} seyirci` : null].filter(Boolean).join(' · '));
   intro.append(iTop, iMid, iBot); root.appendChild(intro);
 
-  let tickTimer = 0, flashTimer = 0, last = { s: '', c: '', l: '' };
+  let l3Timer = 0, whTimer = 0; const last = { s: '', c: '', l: '', p: '' };
+  const pop = (e) => { e.classList.remove('mh-pop'); void e.offsetWidth; e.classList.add('mh-pop'); };
   const api = {
     root,
     /** @param {number[]} s */
-    score(s) { const t = `${s[0]}–${s[1]}`; if (t !== last.s) { last.s = t; sc.textContent = t; sc.classList.remove('mh-pop'); void sc.offsetWidth; sc.classList.add('mh-pop'); } },
-    clock(clockS, minLabel, added) { const t = clockText(clockS, minLabel); if (t !== last.c) { last.c = t; clk.textContent = t; } const a = added ? `+${added}` : ''; if (add.textContent !== a) add.textContent = a; },
-    setPiece(txt) { if (txt !== last.l) { last.l = txt || ''; line.textContent = txt || ''; bug.classList.toggle('mh-bug--2', !!txt); } },
-    /** lower-third line; kind 'goal' gets the accent bar + GOL label */
-    tick(min, txt, kind) { tMin.textContent = min != null ? `${min}'` : ''; tTxt.textContent = txt; tick.className = 'mh-tick mh-tick--on' + (kind ? ` mh-tick--${kind}` : ''); clearTimeout(tickTimer); tickTimer = setTimeout(() => tick.classList.remove('mh-tick--on'), kind === 'goal' ? 7000 : 4500); },
-    flash(kind, big, sub, ms = 2600) { fK.textContent = big; fS.textContent = sub || ''; flash.className = `mh-flash mh-flash--on mh-flash--${kind}`; clearTimeout(flashTimer); flashTimer = setTimeout(() => flash.classList.remove('mh-flash--on'), ms); },
+    score(s) { const t = `${s[0]}:${s[1]}`; if (t !== last.s) { const [a, b] = last.s ? last.s.split(':') : ['0', '0']; last.s = t; s0.textContent = String(s[0]); s1.textContent = String(s[1]); if (a !== String(s[0])) pop(s0); if (b !== String(s[1])) pop(s1); } },
+    clock(clockS, minLabel, added) { const t = clockText(clockS, minLabel); if (t !== last.c) { last.c = t; clkT.textContent = t; } const a = added ? `+${added}` : ''; if (add.textContent !== a) add.textContent = a; },
+    possession(p) { const t = p != null ? `Topa sahip olma %${p}` : ''; if (t !== last.p) { last.p = t; cPoss.textContent = t; cPoss.hidden = !t; } },
+    setPiece(txt) { if (txt !== last.l) { last.l = txt || ''; cSet.textContent = txt || ''; cSet.hidden = !txt; } },
+    /**
+     * Lower-third event card.
+     * @param {{k:string, title:string, sub?:string, em?:string, tone?:'goal'|'red'|'yellow'|'pen'|'sub'|'n', side?:number, ms?:number}} e
+     */
+    event(e) {
+      l3k.textContent = e.k; l3b.textContent = e.title; l3s.textContent = e.sub || ''; if (e.em) { const m = el('em', null, ' ' + e.em); l3s.append(m); }
+      l3c.replaceChildren(); if (e.side != null) l3c.append(crestOf(T[e.side])); l3c.hidden = e.side == null;
+      l3.className = `mh-l3 mh-l3--on mh-l3--${e.tone || 'n'}`; clearTimeout(l3Timer); l3Timer = setTimeout(() => l3.classList.remove('mh-l3--on'), e.ms || 4200);
+    },
+    /** kept for callers of the old flash: big word + sub line → event card */
+    flash(kind, big, subTxt, ms = 3200) { api.event({ k: big, title: subTxt || '', tone: kind, ms }); },
+    /**
+     * Assistant whisper (advice) or a short note. Actions are buttons; the card closes on any action or after `ms`.
+     * @param {{title?:string, text:string, actions?:{label:string, onClick:()=>void, pri?:boolean}[], ms?:number}} w
+     */
+    whisper(w) {
+      wh.replaceChildren(); if (w.title) { const b = el('b', 'mh-wh__h'); b.append(el('i', 'mh-wh__i', '!'), el('span', null, w.title)); wh.append(b); }
+      wh.append(el('p', null, w.text));
+      if (w.actions && w.actions.length) { const a = el('div', 'mh-wh__a'); for (const x of w.actions) { const b = el('button', 'mx-btn' + (x.pri ? ' mx-btn--sec' : ' mx-btn--ghost'), x.label); b.type = 'button'; b.addEventListener('click', () => { api.whisperOff(); x.onClick && x.onClick(); }); a.append(b); } wh.append(a); }
+      wh.classList.add('mh-wh--on'); clearTimeout(whTimer); whTimer = setTimeout(() => api.whisperOff(), w.ms || 12000);
+    },
+    whisperOff() { wh.classList.remove('mh-wh--on'); clearTimeout(whTimer); },
+    /** short status note (sub queued, etc.): a whisper without actions */
+    tick(min, txt) { api.whisper({ text: (min != null ? `${min}' ` : '') + txt, ms: 4000 }); },
+    /**
+     * Momentum chart: user's side up in --club-ui, the opponent down in grey; goal dots (çini for us, coral for them).
+     * @param {{t:number, v:number}[]} series v from the home side's view @param {{t:number, side:number}[]} goals @param {number} span seconds
+     * @param {string} [label] right-hand header ("X baskıda")
+     */
+    momentum(series, goals, span, label) {
+      if (momA.textContent !== (label || '')) momA.textContent = label || '';
+      const dpr = Math.min(2, (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1)); const W = Math.max(60, momCv.clientWidth || 276), H = Math.max(20, momCv.clientHeight || 46);
+      if (momCv.width !== Math.round(W * dpr) || momCv.height !== Math.round(H * dpr)) { momCv.width = Math.round(W * dpr); momCv.height = Math.round(H * dpr); }
+      const g = momCv.getContext('2d'); if (!g) return; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+      const cs = getComputedStyle(root); const cu = cs.getPropertyValue('--club-ui').trim() || '#6E9BE6';
+      const sg = us === 0 ? 1 : -1; const mid = H / 2; const X = (t) => Math.min(W, t / span * W); const Y = (v) => mid - v * sg * (mid - 3);
+      g.fillStyle = 'rgba(233,240,238,.14)'; g.fillRect(0, mid, W, 1);
+      if (series.length > 1) {
+        for (const up of [true, false]) {
+          g.beginPath(); g.moveTo(X(series[0].t), mid);
+          for (let i = 0; i < series.length; i++) { const p = series[i]; const y = Y(p.v); const yy = up ? Math.min(mid, y) : Math.max(mid, y); if (i === 0) g.lineTo(X(p.t), yy); else { const q = series[i - 1]; const xm = (X(q.t) + X(p.t)) / 2; const yq = up ? Math.min(mid, Y(q.v)) : Math.max(mid, Y(q.v)); g.bezierCurveTo(xm, yq, xm, yy, X(p.t), yy); } }
+          g.lineTo(X(series[series.length - 1].t), mid); g.closePath(); g.fillStyle = up ? cu : 'rgba(201,210,207,.55)'; g.globalAlpha = up ? 0.85 : 1; g.fill(); g.globalAlpha = 1;
+        }
+      }
+      for (const e of goals) { const mine = e.side === us; g.fillStyle = mine ? '#38D3B7' : '#FF7D5E'; g.beginPath(); g.arc(X(e.t), mine ? 4 : H - 4, 3.2, 0, Math.PI * 2); g.fill(); }
+      const ax = momAx.children; const end = Math.round(span / 60); if (ax[2] && ax[2].textContent !== `${end}'`) ax[2].textContent = `${end}'`; if (ax[1]) ax[1].textContent = `${Math.round(end / 2)}'`;
+    },
     replay(on) { root.classList.toggle('mh--replay', !!on); },
     skipping(on) { root.classList.toggle('mh--skip', !!on); },
-    intro(on) { intro.classList.toggle('mh-intro--on', !!on); },
+    intro(on) { intro.classList.toggle('mh-intro--on', !!on); root.classList.toggle('mh--intro', !!on); },
     /** @param {{score:number[], kicks:number[][]}|null} P */
     pens(P) {
       if (!P) { pens.classList.remove('mh-pens--on'); return; }
       pens.classList.add('mh-pens--on'); const rows = pensRows(P.kicks); pens.replaceChildren();
       const hd = el('div', 'mh-pens__h', 'SERİ PENALTILAR'); pens.appendChild(hd);
-      [o.home, o.away].forEach((T, s) => { const r = el('div', 'mh-pens__r'); r.append(el('b', null, T.abbr)); const d = el('span', 'mh-pens__d'); for (const k of rows[s]) d.append(el('i', `mh-pd mh-pd--${k}`)); r.append(d, el('b', 'mh-pens__s', String(P.score[s]))); pens.appendChild(r); });
+      [o.home, o.away].forEach((TT, s) => { const r = el('div', 'mh-pens__r'); r.append(el('b', null, abbrOf(TT))); const d = el('span', 'mh-pens__d'); for (const k of rows[s]) d.append(el('i', `mh-pd mh-pd--${k}`)); r.append(d, el('b', 'mh-pens__s', String(P.score[s]))); pens.appendChild(r); });
     },
-    destroy() { clearTimeout(tickTimer); clearTimeout(flashTimer); root.remove(); },
+    destroy() { clearTimeout(l3Timer); clearTimeout(whTimer); root.remove(); },
   };
+  api.possession(null); api.setPiece('');
   return api;
 }
 

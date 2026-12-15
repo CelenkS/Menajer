@@ -17,7 +17,7 @@ export function table(o) {
     const active = o.sort && o.sort.k === c.k;
     const lab = c.sort && o.onSort ? h('button', { type: 'button', class: 'k-th', onclick: () => o.onSort({ k: c.k, dir: active ? (o.sort.dir === 1 ? -1 : 1) : (c.num ? -1 : 1) }) },
       h('span', null, c.l), active && icon(o.sort.dir === 1 ? 'up' : 'down', { size: 12 })) : h('span', { class: 'k-th' }, c.l);
-    return h('th', { scope: 'col', class: [c.num && 'ra', c.sticky && 'is-sticky', c.cls, c.phone === false && 'k-nophone', active && 'is-sorted'], style: c.w ? { width: c.w } : null,
+    return h('th', { scope: 'col', class: [c.num && 'ra', c.sticky && 'is-sticky', c.cls, c.phone === false && 'k-nophone', c.wide === false && 'k-nowide', active && 'is-sorted'], style: c.w ? { width: c.w } : null,
       'aria-sort': active ? (o.sort.dir === 1 ? 'ascending' : 'descending') : null, 'data-tip': c.tip || null }, lab);
   }), o.chooser ? h('th', { class: 'k-th-ch', 'aria-hidden': 'true' }) : null));
   const tbody = h('tbody');
@@ -29,7 +29,7 @@ export function table(o) {
     const tr = h('tr', { class: [o.rowClass && o.rowClass(r), o.onRow && 'is-click'], tabindex: o.onRow ? 0 : null, 'data-key': o.rowKey ? o.rowKey(r) : null,
       onclick: o.onRow ? (e) => { if (/** @type {HTMLElement} */ (e.target).closest('button,a,input,select,label')) return; o.onRow(r); } : null,
       onkeydown: o.onRow ? (e) => { if (/** @type {KeyboardEvent} */ (e).key === 'Enter') o.onRow(r); } : null },
-    cols.map((c) => h('td', { class: [c.num && 'ra num', c.sticky && 'is-sticky', c.cls, c.phone === false && 'k-nophone'] }, c.cell(r, ri))), o.chooser ? h('td', { class: 'k-th-ch' }) : null);
+    cols.map((c) => h('td', { class: [c.num && 'ra num', c.sticky && 'is-sticky', c.cls, c.phone === false && 'k-nophone', c.wide === false && 'k-nowide'] }, c.cell(r, ri))), o.chooser ? h('td', { class: 'k-th-ch' }) : null);
     tbody.appendChild(tr);
   }
   const tb = h('table', { class: ['k-tbl', o.dense && 'k-tbl--dense'] }, o.caption && h('caption', { class: 'sr' }, o.caption), thead, tbody);
