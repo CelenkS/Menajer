@@ -1,36 +1,48 @@
-# Futbol Menajer 26: brand sheet
+# Futbol Menajer 26 brand: "Korner"
 
-Name: **Futbol Menajer 26**. Short form: **Menajer 26**. Never "FM26" (collides with another game's name).
+The short name is **Menajer 26**. Do not use "FM26".
 
-## Mark: "Koşu çizgisi"
-An M drawn in one stroke like a run on a tactics board, ending in a ball. The plan is yours, the finish happens on the pitch.
-- `mark.svg`: Saha tile, Tebeşir stroke, Nar ball. Default everywhere.
-- `mark-mono-dark.svg` / `mark-mono-light.svg`: one colour, no tile. Print, watermark, notification badge.
-- `favicon.svg`: heavier stroke for 16–32 px.
-- `mark-fullbleed.svg`, `apple-touch.svg`: square, no transparency, art inside the safe zone (maskable icons, iOS).
-- Minimum size 16 px (favicon), 24 px elsewhere. Clear space around the mark: 1/4 of its width.
+## The mark
+- The mark is a square tile with its top-left corner cut as a quarter circle (the "korner"). Inside it are a wide chalk **M** and a turquoise quarter arc: the pitch-corner arc.
+- The same cut corner is used across the UI (`--korner` in `src/ui/ds/tokens.css`) on the primary button, Devam, hero plates and avatars. Logo and interface share one shape.
+- The M is drawn in Archivo 840 weight at 118% width, outlined to paths, so the SVGs need no font.
 
-## Lockup
-`logo-dark.svg` (for dark backgrounds), `logo-light.svg` (for light backgrounds), `wordmark-*.svg` without the mark.
-"FUTBOL" small and tracked over "MENAJER", followed by "26" in Nar at regular weight. Text is outlined: no font needed.
-Do not: recolour the M stroke, put the mark on a club colour, add a shield or star around it, stretch or skew it, set "26" in the same weight as "MENAJER".
+## Files
+| File | Use |
+|---|---|
+| `mark.svg` | Default mark: night tile, chalk M, çini arc |
+| `mark-light.svg` | Mark for light surfaces (paper tile) |
+| `mark-cini.svg` | Ink mark for a turquoise surface |
+| `mark-mono-light.svg` / `mark-mono-dark.svg` | One-colour mark for dark / light backgrounds |
+| `favicon.svg` | Heavier arc and M, for 16–24 px |
+| `mark-fullbleed.svg`, `apple-touch.svg` | Art inside the maskable safe zone (scale 0.62) |
+| `wordmark-dark.svg` / `wordmark-light.svg` | "FUTBOL / MENAJER 26" type only |
+| `logo-dark.svg` / `logo-light.svg` | Mark + wordmark lockup |
+| `favicon-16/32/48.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-192/512.png`, `apple-touch-icon.png` (180) | PWA / manifest raster icons |
+
+The manifest should use `theme_color` and `background_color` `#0E1416`. Maskable icons carry `"purpose": "maskable"`.
 
 ## Colours
 | Name | Hex | Role |
 |---|---|---|
-| Saha | `#0E3B2C` | brand tile, primary button in light theme |
-| Gece | `#0A1411` | dark background, ink in light theme |
-| Tebeşir | `#F3F4EE` | ink in dark theme, primary button in dark theme |
-| Nar | `#F0463C` | the ball: brand moment, live/now marker, unread dot. Nothing else. |
-| Çim | `#47C987` | positive values, our side |
-| Kireç | `#ECEFE9` | light background |
+| Gece | `#0E1416` | Dark background, logo tile |
+| Çini | `#38D3B7` | Single accent; text-safe variant `#62E2CB` (dark), `#06766A` (light) |
+| Tebeşir | `#E9F0EE` | Text on dark |
+| Kağıt | `#E8EEEC` | Light theme background |
+| Mercan | `#FF7D5E` | Negative only |
+| Kart sarısı | `#F4C744` | Warning only |
 
-## Type
-**Archivo** (SIL OFL 1.1, Omnibus-Type), one variable family, widths 62–125 %, weights 100–900. Files in `fonts/`, licence in `fonts/OFL-Archivo.txt`.
-- Display: width 125 %, weight 700–800 (page titles, scores, big numbers).
-- UI: width 100 %, weight 500–650.
-- Dense tables and attribute labels: width 75–85 %.
-- Numbers always `font-variant-numeric: tabular-nums`.
+Çini against Mercan passes the deuteranopia, protanopia and tritanopia simulations.
 
-## Files
-icon-192.png, icon-512.png (any), icon-maskable-192.png, icon-maskable-512.png (maskable), apple-touch-icon.png (180), favicon-16.png, favicon-32.png, favicon.svg.
+## Rules
+- Below 24 px, use `favicon.svg`. Show the wordmark at least 96 px wide.
+- Leave clear space around the mark of a quarter of the tile.
+- The arc is always çini (or the mono colour). Never recolour the mark in club colours; club colour belongs to crests, kits and the user's own row.
+- Do not stretch or rotate the mark. The cut corner is always top-left.
+- Do not use real club crests or licensed competition marks anywhere.
+
+## Fonts (SIL Open Font License 1.1)
+- **Archivo** by Omnibus-Type: `fonts/archivo-*.woff2`, licence in `fonts/OFL-Archivo.txt`.
+- **Source Serif 4** by Adobe (Frank Grießhammer): `fonts/source-serif-4-*.woff2`, licence in `fonts/OFL-SourceSerif4.txt`. Used for long reading only (news, history book, dialogue).
+
+The previous "Koşu çizgisi" files are archived by the visual director outside the repo. See `studio/visual/brand-preview.png` for the comparison.

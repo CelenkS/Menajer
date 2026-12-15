@@ -982,7 +982,7 @@ export class Match {
       if (r() < 0.6) { this.setRestart({ type: 'corner', side: p.side, x: dirx > 0 ? L : 0, y: p.y < CY ? 0 : W }); return; }
       this.looseFrom(p.x, p.y, -dirx * (2 + r() * 6), (CY - p.y) * 0.15, r() * 3, o); return;
     }
-    const sd = (tgt.kind === 'low' ? 1.6 : 2.4) * (1.5 - q) * (press < 2 ? 1.3 : 1) * p.T.P.passErr * (1 - (tgt.bonus || 0));
+    const sd = (tgt.kind === 'low' ? 1.4 : 2.0) * (1.5 - q) * (press < 2 ? 1.3 : 1) * p.T.P.passErr * (1 - (tgt.bonus || 0));
     let tx = tgt.x + r.gauss() * sd, ty = tgt.y + r.gauss() * sd * 1.2;
     const d = hyp(tx - p.x, ty - p.y);
     const low = tgt.kind === 'low' || tgt.kind === 'cutback';
@@ -1020,7 +1020,7 @@ export class Match {
       if (p.off || p.isGK) continue;
       const d = hyp(p.x - b.x, p.y - b.y);
       if (d > (low ? 2.2 : 3.2)) continue;
-      const sc = (low ? 0.5 * p.e.acc + 0.3 * p.e.ant + 0.2 * p.e.otb : this.aerialScore(p)) * 1.2 - d * 0.22 + (p.side === att ? (0.16 * p.e.otb + (p === f.target ? 0.1 : 0)) : 0.1 * p.e.mar + 0.06 * p.e.pos) + r() * 0.35;
+      const sc = (low ? 0.5 * p.e.acc + 0.3 * p.e.ant + 0.2 * p.e.otb : this.aerialScore(p)) * 1.2 - d * 0.22 + (p.side === att ? (0.12 * p.e.otb + (p === f.target ? 0.04 : 0)) : 0.15 + 0.12 * p.e.mar + 0.08 * p.e.pos) + r() * 0.35;
       cand.push([p, sc]);
     }
     if (!cand.length) {
@@ -1041,7 +1041,7 @@ export class Match {
       const wa = this.ax(w), wy = this.ay(w);
       const d = goalDist(wa, wy);
       const contested = rival ? clamp(1 - (cand[0][1] - rival[1]) * 2.5, 0, 1) : 0;
-      if (d < (low ? 18 : 15) && Math.abs(wy - CY) < 15) {
+      if (d < (low ? 18 : 13.5) && Math.abs(wy - CY) < 14 && (low || r() < 0.55 + 0.3 * w.e.hea)) {
         b.x = w.x; b.y = w.y;
         this.doShotFrom(w, { header: !low, kind: f.sp || 'open', weak: contested > 0.6, volley: false, contested });
         return;

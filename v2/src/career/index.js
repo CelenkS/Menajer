@@ -23,6 +23,7 @@ import * as promises from './promises.js';
 import * as news from './news.js';
 import { refreshValues, marketWage, playerValue, teamLevel, caOf } from './valuation.js';
 import { seedText } from './text.js';
+import { stream } from '../core/rng.js';
 
 /** Daily processors in ARCHITECTURE order (lower runs first). */
 export const DAILY = [
@@ -55,23 +56,93 @@ export const MONTHLY = [
   ['career.values', (W) => refreshValues(W), 60],
 ];
 
-/** Register with T1's game object (game.registerDaily/Weekly/Monthly(name, fn(W, ctx), order)). */
-export function register(game) {
-  for (const [n, f, o] of DAILY) game.registerDaily(n, f, o);
-  if (game.registerWeekly) for (const [n, f, o] of WEEKLY) game.registerWeekly(n, f, o);
-  if (game.registerMonthly) for (const [n, f, o] of MONTHLY) game.registerMonthly(n, f, o);
+/** Mail kinds → T1 STOP_REASONS (world/schema.js). */
+const STOP_REASON = { transferOffer: 'offer', transferReply: 'offer', termsReply: 'offer', medical: 'offer', jobOffer: 'job', interview: 'job', sackedUser: 'job',
+  board: 'board', contractExpiry: 'contract', deadline: 'deadline', promiseDue: 'event', youth: 'youthIntake' };
+
+/**
+ * Career ctx for T1's game object: seeded rng from T1's persistent 'career' stream (saved in W.rng), and an emit
+ * that forwards mail/news to the bus and asks the loop to stop for decision mails. Storage stays in W.inbox/W.news.
+ */
+export function ctxFor(game) {
+  if (game.__careerCtx && game.__careerCtx.W === game.W) return game.__careerCtx;
+  const W = game.W;
+  const r = stream(W, 'career');
+  const ctx = {
+    W, rng: () => r.next(),
+    nameFn: game.nameFn || null,
+    emit: (evt) => {
+      if (evt.type === 'mail') {
+        game.bus && game.bus.emit('mail', { mail: evt });
+        if (evt.stop && typeof game.requestStop === 'function') game.requestStop(STOP_REASON[evt.kind] || 'mail', evt.id);
+      } else if (evt.type === 'news') game.bus && game.bus.emit('news', { news: evt });
+    },
+  };
+  game.__careerCtx = ctx;
+  return ctx;
 }
-/** One career day (standalone driver). Weekly hooks on Monday, monthly on the 1st. */
-export function tick(W, ctx) {
-  seedText(ctx.rng);
-  for (const [, f] of DAILY) f(W, ctx);
-  if (dow(W.date) === 1) for (const [, f] of WEEKLY) f(W, ctx);
-  if (day(W.date) === 1) for (const [, f] of MONTHLY) f(W, ctx);
+
+/**
+ * Register with T1's game object. Processors are adapted to T1's signature fn(game, date).
+ * Hooks used when present: registerDaily/Weekly/Monthly(name, fn, order), registerSeasonEnd/SeasonStart(name, fn),
+ * bus 'match:result' {fixture} (every fixture, AI included). Calls initWorld once.
+ */
+export function register(game) {
+  const wrap = (f) => (g) => { const G = g && g.W ? g : game; seedText(ctxFor(G).rng); return f(G.W, ctxFor(G)); };
+  initWorld(game.W, ctxFor(game));
+  for (const [n, f, o] of DAILY) game.registerDaily(n, wrap(f), o);
+  if (game.registerWeekly) for (const [n, f, o] of WEEKLY) game.registerWeekly(n, wrap(f), o);
+  else for (const [n, f, o] of WEEKLY) game.registerDaily(n, (g) => { const G = g && g.W ? g : game; if (dow(G.W.date) === 1) wrap(f)(G); }, o + 100);
+  if (game.registerMonthly) for (const [n, f, o] of MONTHLY) game.registerMonthly(n, wrap(f), o);
+  else for (const [n, f, o] of MONTHLY) game.registerDaily(n, (g) => { const G = g && g.W ? g : game; if (day(G.W.date) === 1) wrap(f)(G); }, o + 200);
+  if (game.registerSeasonEnd) game.registerSeasonEnd('career.seasonEnd', (g, info) => { const G = g && g.W ? g : game; seasonEnd(G.W, ctxFor(G), (info && info.finals) || (G.W.cal && G.W.cal.finals) || info || {}); });
+  if (game.registerSeasonStart) game.registerSeasonStart('career.seasonStart', (g) => { const G = g && g.W ? g : game; seasonStart(G.W, ctxFor(G)); });
+  if (game.bus) game.bus.on('match:result', (d) => {
+    const f = d && (d.fixture || d); if (!f || !f.result) return;
+    try { onMatch(game.W, ctxFor(game), fromT1Result(game.W, f)); } catch (e) { console.error('[career.onMatch]', e); }
+  });
+  return game;
+}
+
+/**
+ * Convert T1's fixture + MatchResult ({hg, ag, ev:[{t,m,side,p,a}], ratings:{pid:r×10}, lineups:{h:[XI..subs], a}, att})
+ * into the career result contract used by onMatch. Tolerant: missing parts just mean fewer details.
+ */
+export function fromT1Result(W, f) {
+  const R = f.result || {};
+  if (R.players) return Object.assign({ fixture: f }, R);
+  const players = {};
+  const comp = W.comps && W.comps[f.compId];
+  for (const side of ['h', 'a']) {
+    const ids = (R.lineups && R.lineups[side]) || [];
+    ids.forEach((pid, i) => { players[pid] = { side, mins: i < 11 ? 90 : 0, started: i < 11, rating: null, goals: 0, assists: 0, yellow: 0, red: 0 }; });
+  }
+  const row = (pid, side) => players[pid] || (players[pid] = { side, mins: 0, started: false, rating: null, goals: 0, assists: 0, yellow: 0, red: 0 });
+  for (const e of R.ev || []) {
+    if (e.p == null) continue;
+    const r = row(e.p, e.side);
+    if (e.t === 'g' || e.t === 'pen') { r.goals++; if (e.a != null) row(e.a, e.side).assists++; }
+    else if (e.t === 'yc') r.yellow++;
+    else if (e.t === 'rc') { r.red++; r.mins = Math.min(r.mins || 90, e.m); }
+    else if (e.t === 'inj') r.inj = { type: e.k || null };
+    else if (e.t === 'sub') {
+      // p = player coming on, a = player going off (either order tolerated)
+      const on = r.started && e.a != null ? row(e.a, e.side) : r; const off = on === r ? (e.a != null ? row(e.a, e.side) : null) : r;
+      on.mins = Math.max(on.mins, 90 - e.m); if (off) off.mins = Math.min(off.mins || 90, e.m);
+    }
+  }
+  for (const pid in R.ratings || {}) if (players[pid]) players[pid].rating = R.ratings[pid] / 10;
+  return {
+    fixture: { id: f.id, home: f.home, away: f.away, date: f.date, compId: f.compId, cup: !!(comp && comp.kind !== 'league') },
+    hg: R.hg, ag: R.ag, att: f.att ?? R.att, derby: f.derby, players,
+    late: (R.ev || []).some((e) => (e.t === 'g' || e.t === 'pen') && e.m >= 85),
+  };
 }
 
 /** League positions {clubId: pos} from W.career.lastTable (kept fresh by T1 via setTable or by the sandbox). */
 export function positions(W) {
   const out = {};
+  for (const id in W.comps || {}) { const c = W.comps[id]; if (c.kind === 'league' && c.table && c.table.length && c.table[0].clubId != null) for (const r of c.table) out[r.clubId] = r.pos; }
   for (const comp in W.career?.lastTable || {}) for (const r of W.career.lastTable[comp]) out[r.id] = r.pos;
   return out;
 }

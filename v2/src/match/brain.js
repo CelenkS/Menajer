@@ -471,9 +471,13 @@ function execute(m, p, ch, o) {
       else if (ch.kind === 'low') { tx = L - 5 - r() * 3; ty = CY + near * (r() * 4 - 1); }
       else { const zone = r(); tx = zone < 0.4 ? L - 6 : zone < 0.75 ? L - 7 : L - 11; ty = zone < 0.4 ? CY + near * 3 : zone < 0.75 ? CY - near * 4 : CY; }
       void ax;
+      // aim at a team-mate attacking the box (better crossers pick the right man more often)
+      const tg = []; for (const q of p.T.xi) { if (q === p || q.off || q.isGK) continue; const qa = m.ax(q), qy = m.ay(q); if (qa > L - 19 && Math.abs(qy - CY) < 17) tg.push(q); }
+      let aim = null;
+      if (tg.length && r() < 0.45 + 0.5 * p.e.cro) { aim = tg[r.wpick(tg.map((q) => (ch.kind === 'low' ? 0.5 + q.e.otb : m.aerialScore(q)) + 0.3))]; const qa = m.ax(aim) + (m.dirOf(p.side) * aim.vx) * 0.7, qy = m.ay(aim) + m.dirOf(p.side) * aim.vy * 0.7; tx = clamp(qa + 0.5, L - 16, L - 2.5); ty = clamp(qy, CY - 12, CY + 12); }
       const [x, y] = m.tf(p.side, tx, ty);
       if (ch.kind === 'cutback') { const q = nearestMate(m, p, x, y); return m.doPass(p, { to: q, x, y, lofted: false, kind: 'cutback' }); }
-      return m.doCross(p, { x, y, kind: ch.kind === 'low' ? 'low' : 'high' });
+      return m.doCross(p, { x, y, kind: ch.kind === 'low' ? 'low' : 'high', to: aim });
     }
     case 'clear': {
       // clear long and wide: safety first (often into touch)

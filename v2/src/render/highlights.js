@@ -139,7 +139,7 @@ export function createDirector(match, o = {}) {
       D.skipping = false;
     } else {
       // keep the engine ahead until the next highlight (and its tail) is on tape
-      const budget = performance.now() + 6; let guard = 0;
+      const budget = performance.now() + (D.skipping ? 14 : 6); let guard = 0;   // search harder while nothing is on screen
       while (!stalled && performance.now() < budget && guard++ < 2000) { const nx = inSeg(D.ph) || nextSeg(D.ph); if (nx && tape.end >= Math.min(nx.t1, D.ph + 30) + D.lead) break; if (!nx && tape.end > D.ph + 120) break; stepEngine(5); }
       const cur = inSeg(D.ph);
       if (cur) D.skipping = false;

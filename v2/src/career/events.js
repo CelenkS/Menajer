@@ -32,11 +32,16 @@ export function mail(W, ctx, m) {
   const evt = Object.assign({ type: 'mail', id: 'm' + nextId(W, 'mail'), date: W.date, from: 'Kulüp', kind: 'info', important: false, read: false, refs: {} }, m);
   evt.stop = m.stop != null ? m.stop : STOP_KINDS.has(evt.kind);
   if (evt.stop) evt.important = true;
+  // T1 mail fields (world/schema.js createMail): pri 0..3, actions, due, done
+  evt.pri = evt.stop ? 2 : evt.important ? 1 : 0; evt.actions = evt.actions || []; evt.due = evt.due || null; evt.done = false;
   return emit(W, ctx, evt);
 }
 
 export function news(W, ctx, n) {
   const evt = Object.assign({ type: 'news', id: 'n' + nextId(W, 'news'), date: W.date, kind: 'general', title: '', body: '', clubIds: [], playerIds: [], importance: 1 }, n);
+  // T1 news fields (createNews): cat, imp, refs, country
+  evt.cat = evt.kind; evt.imp = evt.importance; evt.refs = evt.refs || [...evt.clubIds.map((id) => ({ t: 'club', id })), ...evt.playerIds.map((id) => ({ t: 'player', id }))];
+  evt.country = evt.country || (evt.clubIds[0] != null && W.clubs[evt.clubIds[0]] ? W.clubs[evt.clubIds[0]].country : null);
   return emit(W, ctx, evt);
 }
 

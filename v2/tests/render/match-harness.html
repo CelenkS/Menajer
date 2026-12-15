@@ -16,6 +16,7 @@ const ctl = mountMatch(document.getElementById('app'), {
   assets: { sprites: '../../assets/sprites/', audio: '../../assets/audio/' },
   director: Q.get('segs') ? { fixedSegs: Q.get('segs').split(',').map((x) => x.split('-').map(Number)), compactReplay: true } : undefined,
   mode: Q.get('segs') ? 'key' : (Q.get('mode') || 'full'), speed: +(Q.get('speed') || 1),
+  onHalfTime: Q.get('segs') || Q.get('autoht') ? () => {} : undefined,
   onLeave: () => { document.getElementById('app').textContent = 'Maçtan çıkıldı.'; },
 });
 window.__ctl = ctl; window.__pr = ctl.pitch; window.__d = ctl.director;

@@ -5,8 +5,8 @@ import { clubWealth } from './config.js';
 import { mail } from './events.js';
 
 /** Staff attribute keys (1..20). */
-export const SAT = ['attacking', 'defending', 'technical', 'tactical', 'fitness', 'goalkeeping', 'setPieces', 'mental', 'youth', 'motivation', 'manMgmt', 'discipline', 'judgingAbility', 'judgingPotential', 'analysis', 'physiotherapy', 'sportsScience', 'negotiation', 'adaptability'];
-export const SAT_TR = { attacking: 'Hücum çalıştırma', defending: 'Savunma çalıştırma', technical: 'Teknik çalıştırma', tactical: 'Taktik bilgi', fitness: 'Kondisyon', goalkeeping: 'Kaleci çalıştırma', setPieces: 'Duran top', mental: 'Zihinsel çalıştırma', youth: 'Gençlerle çalışma', motivation: 'Motivasyon', manMgmt: 'İnsan yönetimi', discipline: 'Disiplin', judgingAbility: 'Yetenek değerlendirme', judgingPotential: 'Potansiyel değerlendirme', analysis: 'Analiz', physiotherapy: 'Fizyoterapi', sportsScience: 'Spor bilimi', negotiation: 'Pazarlık', adaptability: 'Uyum' };
+export const SAT = ['determination', 'attacking', 'defending', 'technical', 'tactical', 'fitness', 'goalkeeping', 'setPieces', 'mental', 'youth', 'motivation', 'manMgmt', 'discipline', 'judgingAbility', 'judgingPotential', 'analysis', 'physio', 'sportsScience', 'negotiation', 'adaptability'];
+export const SAT_TR = { attacking: 'Hücum çalıştırma', defending: 'Savunma çalıştırma', technical: 'Teknik çalıştırma', tactical: 'Taktik bilgi', fitness: 'Kondisyon', goalkeeping: 'Kaleci çalıştırma', setPieces: 'Duran top', mental: 'Zihinsel çalıştırma', youth: 'Gençlerle çalışma', motivation: 'Motivasyon', manMgmt: 'İnsan yönetimi', discipline: 'Disiplin', judgingAbility: 'Yetenek değerlendirme', judgingPotential: 'Potansiyel değerlendirme', analysis: 'Analiz', physio: 'Fizyoterapi', sportsScience: 'Spor bilimi', negotiation: 'Pazarlık', adaptability: 'Uyum' };
 
 /** Role definitions: key attributes (weights sum 1), Turkish name, max count is board-limited (see limits()). */
 export const ROLES = {
@@ -15,11 +15,11 @@ export const ROLES = {
   gkcoach: { n: 'Kaleci antrenörü', key: { goalkeeping: 0.85, motivation: 0.15 }, fx: 'Kalecilerin gelişimi' },
   setpiece: { n: 'Duran top antrenörü', key: { setPieces: 0.75, tactical: 0.25 }, fx: 'Duran top etkinliği ve uyum hızı' },
   fitness: { n: 'Kondisyoner', key: { fitness: 0.6, sportsScience: 0.4 }, fx: 'Toparlanma, fiziksel gelişim, antrenman sakatlık riski' },
-  physio: { n: 'Fizyoterapist', key: { physiotherapy: 0.85, sportsScience: 0.15 }, fx: 'Sakatlık süreleri ve tekrar sakatlanma riski' },
+  physio: { n: 'Fizyoterapist', key: { physio: 0.85, sportsScience: 0.15 }, fx: 'Sakatlık süreleri ve tekrar sakatlanma riski' },
   scout: { n: 'Gözlemci', key: { judgingAbility: 0.45, judgingPotential: 0.4, adaptability: 0.15 }, fx: 'Bilgi kazanma hızı ve rapor doğruluğu' },
   analyst: { n: 'Performans analisti', key: { analysis: 0.7, tactical: 0.3 }, fx: 'Rakip raporu derinliği, maç hazırlığı bonusu' },
   dof: { n: 'Sportif direktör', key: { negotiation: 0.4, judgingAbility: 0.3, judgingPotential: 0.2, manMgmt: 0.1 }, fx: 'Devredilen pazarlıklarda kazanç, kadro planı önerileri' },
-  youth: { n: 'Altyapı sorumlusu', key: { youth: 0.5, judgingPotential: 0.3, discipline: 0.2 }, fx: 'Altyapı grubunun sayısı ve kalitesi, gençlerin gelişimi' },
+  youthcoach: { n: 'Altyapı sorumlusu', key: { youth: 0.5, judgingPotential: 0.3, discipline: 0.2 }, fx: 'Altyapı grubunun sayısı ve kalitesi, gençlerin gelişimi' },
 };
 /** Which staff attribute drives each training area. */
 export const AREA_SAT = { attack: 'attacking', technical: 'technical', defence: 'defending', tactical: 'tactical', physical: 'fitness', setpiece: 'setPieces', gk: 'goalkeeping', mental: 'mental' };
@@ -35,7 +35,7 @@ export const stars = (q) => clamp(Math.round(q / 2) / 2, 0.5, 5);
 /** Board-approved staff limits by club rep. */
 export function limits(club) {
   const r = club.rep || 50;
-  return { assistant: 1, coach: clamp(2 + Math.floor(r / 18), 2, 7), gkcoach: r >= 25 ? 1 : 0, setpiece: r >= 40 ? 1 : 0, fitness: clamp(1 + Math.floor(r / 60), 1, 2), physio: clamp(1 + Math.floor(r / 55), 1, 2), scout: clamp(1 + Math.floor(r / 20), 1, 6), analyst: r >= 35 ? clamp(Math.floor(r / 45), 1, 2) : 0, dof: r >= 45 ? 1 : 0, youth: 1 };
+  return { assistant: 1, coach: clamp(2 + Math.floor(r / 18), 2, 7), gkcoach: r >= 25 ? 1 : 0, setpiece: r >= 40 ? 1 : 0, fitness: clamp(1 + Math.floor(r / 60), 1, 2), physio: clamp(1 + Math.floor(r / 55), 1, 2), scout: clamp(1 + Math.floor(r / 20), 1, 6), analyst: r >= 35 ? clamp(Math.floor(r / 45), 1, 2) : 0, dof: r >= 45 ? 1 : 0, youthcoach: 1 };
 }
 
 export const staffOf = (W, clubId, role) => (W.clubs[clubId]?.staffIds || []).map((id) => W.people[id]).filter((s) => s && (!role || s.role === role));
@@ -121,7 +121,7 @@ function computeEffects(W, clubId) {
   const scouts = by('scout');
   const scoutJA = scouts.length ? Math.max(...scouts.map((s) => s.sat.judgingAbility || 1)) : 4;
   const anQ = best(by('analyst'), 'analyst') || 0;
-  const yQ = best(by('youth'), 'youth') || 5;
+  const yQ = best(by('youthcoach'), 'youthcoach') || 5;
   const dofQ = by('dof').length ? Math.max(...by('dof').map((s) => s.sat.negotiation || 1)) : 0;
   const fac = club.facilities || { train: 10, youth: 10, recruit: 10 };
   return {
@@ -273,7 +273,7 @@ export function fillStaff(W, rng, clubId, nameFn = null) {
   club.staffIds = club.staffIds || [];
   const lim = limits(club);
   const baseQ = clamp(3 + (club.rep || 50) / 7, 3, 17);
-  const want = { assistant: 1, coach: Math.max(2, lim.coach - 1), gkcoach: lim.gkcoach, setpiece: lim.setpiece, fitness: 1, physio: 1, scout: Math.max(1, lim.scout - 1), analyst: lim.analyst ? 1 : 0, dof: lim.dof, youth: 1 };
+  const want = { assistant: 1, coach: Math.max(2, lim.coach - 1), gkcoach: lim.gkcoach, setpiece: lim.setpiece, fitness: 1, physio: 1, scout: Math.max(1, lim.scout - 1), analyst: lim.analyst ? 1 : 0, dof: lim.dof, youthcoach: 1 };
   for (const role in want) {
     let have = staffOf(W, clubId, role).length;
     while (have < want[role]) {
@@ -322,7 +322,7 @@ export function monthly(W, ctx) {
 }
 function aiFill(W, rng, clubId, club) {
   const lim = limits(club);
-  for (const role of ['assistant', 'coach', 'fitness', 'physio', 'scout', 'gkcoach', 'youth']) {
+  for (const role of ['assistant', 'coach', 'fitness', 'physio', 'scout', 'gkcoach', 'youthcoach']) {
     if (staffOf(W, clubId, role).length >= Math.max(1, role === 'coach' ? lim.coach - 1 : lim[role])) continue;
     const c = candidates(W, clubId, role, 8).find((x) => x.free && x.interest >= 0.4);
     if (c) hire(W, null, clubId, c.id, {});

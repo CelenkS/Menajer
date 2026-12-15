@@ -16,11 +16,21 @@ export const RULES = {
 };
 export function rulesFor(W, countryCode) {
   const c = W.countries && W.countries[countryCode];
-  return Object.assign({}, RULES.DEFAULT, RULES[countryCode] || {}, (c && c.rules) || {});
+  const r = Object.assign({}, RULES.DEFAULT, RULES[countryCode] || {});
+  if (c && c.rules) { // T1 shape {maxForeign, minHomegrown, squadMax}
+    if (c.rules.squadMax) r.squadMax = c.rules.squadMax;
+    if ('maxForeign' in c.rules) r.foreignMax = c.rules.maxForeign;
+    if (c.rules.minHomegrown != null) r.minHomegrown = c.rules.minHomegrown;
+  }
+  return r;
 }
 export function windowsFor(W, countryCode) {
   const c = W.countries && W.countries[countryCode];
-  return (c && c.windows) || WINDOWS[countryCode] || WINDOWS.DEFAULT;
+  if (c && c.windows && c.windows.summer) { // T1 shape {summer:['MM-DD','MM-DD'], winter:[...]}
+    if (!c.__win) Object.defineProperty(c, '__win', { value: [{ id: 'summer', open: c.windows.summer[0], close: c.windows.summer[1] }, { id: 'winter', open: c.windows.winter[0], close: c.windows.winter[1] }], enumerable: false });
+    return c.__win;
+  }
+  return (c && Array.isArray(c.windows) && c.windows) || WINDOWS[countryCode] || WINDOWS.DEFAULT;
 }
 
 /** Default country reputation when the world has none (fictional universe uses W.countries[].rep). */
