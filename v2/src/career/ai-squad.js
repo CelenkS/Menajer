@@ -260,10 +260,10 @@ export function deadlineHour(W, ctx, late = false) {
     const club = W.clubs[cid];
     if (club.country !== D.country || isHuman(W, +cid)) continue;
     // each club has its own hour, and some come back later in the day (late business is common on deadline day)
-    if (cid % DEADLINE_HOURS !== D.hour && ctx.rng() > 0.22) continue;
+    if (cid % DEADLINE_HOURS !== D.hour && ctx.rng() > 0.12 + D.hour * 0.035) continue; // more comebacks as midnight nears
     let rec = clubStep(W, ctx, +cid, idx, { forceDeadline: true });
     D.moves = D.moves || {};
-    if (!rec && (D.moves[cid] || 0) < 2) { rec = deadlineMove(W, ctx, +cid, idx, D.hour); if (rec) D.moves[cid] = (D.moves[cid] || 0) + 1; }
+    if (!rec && (D.moves[cid] || 0) < (D.hour >= 8 ? 3 : 2)) { rec = deadlineMove(W, ctx, +cid, idx, D.hour); if (rec) D.moves[cid] = (D.moves[cid] || 0) + 1; }
     if (rec && !isHuman(W, +cid)) autoRoles(W, +cid);
   }
   const time = `${String(10 + Math.floor(D.hour * 14 / DEADLINE_HOURS)).padStart(2, '0')}:${D.hour === DEADLINE_HOURS - 1 ? '59' : '00'}`;
@@ -286,6 +286,7 @@ export function deadlineMove(W, ctx, clubId, idx, hour = 0) {
   // same league first, then the tier below (that is where deadline loans and cheap sales usually go)
   const tierOf = (c) => W.comps?.[c.compId]?.tier ?? 9; const myTier = tierOf(club);
   const shuffled = pool.map((c) => [ctx.rng() - (c.compId === club.compId ? 0.35 : tierOf(c) === myTier + 1 ? 0.2 : 0), c]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).slice(0, 30);
+  if (hour >= 8) { const pb = panicBuy(W, ctx, clubId, idx, pl, hour); if (pb) return pb; }
   // 1) loans out
   const young = pl.loanOut.concat(pl.surplus.filter((p) => ageOf(W, p) <= 23)).filter((p) => !loanOf(p) && !p.preContract && !(p.inj && p.inj.until > W.date));
   for (const p of young.slice(0, 2)) {
@@ -311,16 +312,20 @@ export function deadlineMove(W, ctx, clubId, idx, hour = 0) {
       break;
     }
   }
-  // 3) panic buy (afternoon/evening): a real need and money in the bank
-  const need = pl.needs.find((n) => n.pr >= 2) || (hour >= 6 ? pl.needs[0] : null);
-  if (need && hour >= 4 && (club.finance?.transferBudget || 0) > 0 && pl.size < 30) {
-    const t = findTarget(W, clubId, need, idx, ctx, { lvl: pl.lvl, rules: pl.rules, foreign: pl.foreign, panic: true });
-    if (t) {
-      const r = aiDeal(W, ctx, { pid: t.p.id, to: clubId, kind: 'transfer', fee: t.fee, maxFee: money(t.fee * 1.3) });
-      if (r.ok) { club.aiWin = club.aiWin || {}; club.aiWin.n = (club.aiWin.n || 0) + 1; const rec = r.record || { pending: true }; rec.panic = true; return rec; }
-    }
-  }
+  // 3) panic buy (afternoon/evening)
+  if (hour >= 4 && hour < 8) return panicBuy(W, ctx, clubId, idx, pl, hour);
   return null;
+}
+function panicBuy(W, ctx, clubId, idx, pl, hour) {
+  const club = W.clubs[clubId];
+  const need = pl.needs.find((n) => n.pr >= 2) || (hour >= 6 ? pl.needs[0] : null);
+  if (!need || (club.finance?.transferBudget || 0) <= 0 || pl.size >= 30) return null;
+  const t = findTarget(W, clubId, need, idx, ctx, { lvl: pl.lvl, rules: pl.rules, foreign: pl.foreign, panic: true });
+  if (!t) return null;
+  const r = aiDeal(W, ctx, { pid: t.p.id, to: clubId, kind: 'transfer', fee: t.fee, maxFee: money(t.fee * 1.3) });
+  if (!r.ok) return null;
+  club.aiWin = club.aiWin || {}; club.aiWin.n = (club.aiWin.n || 0) + 1;
+  const rec = r.record || { pending: true }; rec.panic = true; return rec;
 }
 /** Outside windows: squads below minimum sign free agents (any time). Weekly. */
 /** Free agents grouped by slot, rebuilt every 3 days (users of the list re-check clubId). */

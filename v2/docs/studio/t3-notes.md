@@ -2,7 +2,7 @@
 
 **Status: done through round 3. It works on the real T2 engine and in the real career (live route end to end).**
 - The match screen, pitch, crowd, highlights and replays, HUD, stadium sound and music all run.
-- 49 unit tests pass: `node --test tests/render/render.test.mjs`. Three browser checks also pass: `NODE_PATH=$(npm root -g) node tests/render/mount.check.cjs` (needs the local server). A touch-phone check passes too: `NODE_PATH=$(npm root -g) node tests/render/phone.check.cjs`.
+- 51 unit tests pass: `node --test tests/render/render.test.mjs`. Three browser checks also pass: `NODE_PATH=$(npm root -g) node tests/render/mount.check.cjs` (needs the local server). A touch-phone check passes too: `NODE_PATH=$(npm root -g) node tests/render/phone.check.cjs`.
   - The canvas is sized after a detached mount.
   - No pane or control prints a stray null, undefined or NaN.
   - Team-mates who share a surname get distinct names.
@@ -16,6 +16,7 @@
   - a skill move (KROKET label) leading to a shot;
   - a diving parry save at 81'.
   - Engine snapshot: `src/match/engine.js` as of 23:38:51 (T2's balance round). If T2 changes the engine again, the seed may stop producing these moments. To re-record: `t3_demofind.js <seeds>` to pick a seed, then `t3_cap.js "<harness>?seed=N&demo=1&capture=1" outDir`, then ffmpeg at 30 fps. `t3_cap.js` exits with code 2 if the seed has no demo moments.
+- Post-match maps (T5 round 5): at full time the live screen puts `result.viz` on the result (format from requests/t2.md, built by `src/render/viz.js`, sampled every 5 s of match time in `wrapEngine`) and passes `report` as a third argument to `act.finishMatch`. Tests: 2 unit tests, plus a phone check that the full-time result carries the block.
 - Harness screenshots (round 3, no console errors or warnings):
   - `studio/t3-shot-desktop.png` (1440×900, an opponent's goal card on the lower third);
   - `t3-shot-phone-portrait.png` (390×844);
