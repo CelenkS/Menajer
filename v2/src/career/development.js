@@ -86,15 +86,13 @@ export function weekDelta(W, p, fx, rng, withWhy = true) {
  * Distribute a CA change over attributes. Growth: key attributes of the slot ×2, trained areas ×1.5, focus ×3.
  * Decline: physical ×3 first, technical ×1, mental may still rise slightly (experience).
  */
-export function applyCaDelta(p, delta, focusWeights = null) {
+export function applyCaDelta(p, delta, focusWeights = null, rng = null) {
   if (!p.at) { p.ca = clamp((p.ca ?? 100) + delta, 1, 200); return; }
+  if (p.atx) delete p.atx; // older saves: fractional carry is no longer kept (smaller saves)
   const pos = (p.pos && p.pos[0]) || 'MC';
   const base = baseWeights(pos, delta >= 0);
   const keys = base.keys, bw = base.w, pw = base.pw, at = p.at;
-  // fractional part of every attribute (true value = at + atx, atx in [-0.5, 0.5)); seeded per player so ticks are spread
-  let atx = p.atx;
-  if (!atx) { atx = p.atx = {}; for (let i = 0; i < keys.length; i++) atx[keys[i]] = ((Math.imul(p.id + 1, 2654435761) ^ Math.imul(i + 7, 40503)) >>> 0) % 1000 / 1000 - 0.5; }
-  const w = WBUF; let dot = 0, changed = false;
+  const w = WBUF; let dot = 0;
   for (let i = 0; i < keys.length; i++) {
     const k = keys[i];
     if (at[k] == null) { w[i] = 0; continue; }
@@ -105,20 +103,33 @@ export function applyCaDelta(p, delta, focusWeights = null) {
     w[i] = x; dot += pw[i] * x;
   }
   if (dot <= 0) return;
-  // d_k = c·w_k so that the position's weighted mean moves by delta/10 (T1: CA = 10 × weighted mean)
+  // d_k = c·w_k would move the position's weighted mean by delta/10 (T1: CA = 10 × weighted mean). Attributes are
+  // integers, so instead of storing fractional carry per attribute (≈0.8 MB per save), whole points are sampled:
+  // the expected change of every attribute is exactly c·w_k (unbiased), with no per-player state.
   const c = delta * base.pwSum / (10 * dot);
-  for (let i = 0; i < keys.length; i++) {
-    if (!w[i]) continue;
-    const k = keys[i];
-    const acc = (atx[k] || 0) + c * w[i];
-    if (acc >= 0.5 || acc < -0.5) {
-      const whole = Math.round(acc);
-      const cur = at[k]; const nv = cur + whole < 1 ? 1 : cur + whole > 20 ? 20 : cur + whole;
-      atx[k] = nv === cur + whole ? acc - whole : 0;
-      if (nv !== cur) { at[k] = nv; changed = true; }
-    } else atx[k] = acc;
+  const R = rng || hashRng(p.id * 7919 + (++HC) * 104729);
+  let changed = false;
+  for (const sign of [1, -1]) {
+    let tot = 0;
+    for (let i = 0; i < keys.length; i++) { const v = c * w[i] * sign; if (v > 0) tot += v; }
+    if (tot <= 0) continue;
+    let n = Math.floor(tot); if (R() < tot - n) n++;
+    for (let j = 0; j < n; j++) {
+      let r = R() * tot, i = 0;
+      for (; i < keys.length; i++) { const v = c * w[i] * sign; if (v > 0) { r -= v; if (r <= 0) break; } }
+      if (i >= keys.length) i = keys.length - 1;
+      const k = keys[i]; const step = sign;
+      const nv = clamp(at[k] + step, 1, 20);
+      if (nv !== at[k]) { at[k] = nv; changed = true; }
+    }
   }
   if (changed) p.ca = computeCA(p);
+}
+let HC = 0;
+/** Small deterministic generator for callers without a seeded stream (tests, UI previews). */
+function hashRng(seed) {
+  let s = (seed >>> 0) || 1;
+  return () => { s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9 | 0; s ^= s >>> 13; return ((s >>> 0) % 1e6) / 1e6; };
 }
 
 const BASE_W = {};
@@ -182,6 +193,18 @@ function shardIds(W, shard) {
   }
   return c.sh[shard];
 }
+/**
+ * Players the user can see in detail: his squad and academy, his players out on loan, his shortlist and players his
+ * scouts know well (knowledge ≥ 0.5). Built once per call.
+ */
+export function visibleSet(W) {
+  const set = new Set();
+  const me = W.me && W.me.clubId != null ? W.clubs[W.me.clubId] : null;
+  if (me) { for (const id of me.squad || []) set.add(+id); for (const id of me.youthSquad || []) set.add(+id); for (const id of me.loanedOut || []) set.add(+id); }
+  for (const id of (W.ui && W.ui.shortlist) || []) set.add(+id);
+  if (W.knowledge) for (const id in W.knowledge) if (W.knowledge[id] >= 0.5) set.add(+id);
+  return set;
+}
 function runDev(W, ctx, shard) {
   const rng = ctx.rng;
   const fxCache = {}, fwCache = {};
@@ -189,6 +212,7 @@ function runDev(W, ctx, shard) {
   // level of detail: players outside the user's country develop every 4th week with a 4× step (same expectation)
   const wk = Math.floor(Date.parse(W.date + 'T12:00:00Z') / 6048e5);
   const uc = W.me && W.me.clubId != null && W.clubs[W.me.clubId] ? W.clubs[W.me.clubId].country : null;
+  const vis = visibleSet(W);
   for (const id of shardIds(W, shard)) {
     const p = W.players[id];
     if (!p || p.retired) continue;
@@ -198,7 +222,8 @@ function runDev(W, ctx, shard) {
     const k = full ? 1 : 4;
     const logMonth = !p.devHist || !p.devHist.length || p.devHist[p.devHist.length - 1].m !== ym;
     const fx = p.clubId != null ? (fxCache[p.clubId] = fxCache[p.clubId] || effects(W, p.clubId)) : null;
-    const r = weekDelta(W, p, fx, rng, full || logMonth);
+    const seen = vis.has(id);
+    const r = weekDelta(W, p, fx, rng, seen);
     // attributes are integers: the weekly change is pooled and distributed once it is worth ≥0.5 CA (same expected
     // outcome, ~10× cheaper on a 30k-player world)
     const pend = (p.devPend || 0) + r.delta * k;
@@ -207,17 +232,21 @@ function runDev(W, ctx, shard) {
       let fw;
       if (p.tp || p.clubId == null) fw = focusWeightsFrom(W, p);
       else { const key = p.clubId + (p.pos && p.pos[0] === 'GK' ? 'g' : 'o'); fw = fwCache[key] || (fwCache[key] = focusWeightsFrom(W, p)); }
-      applyCaDelta(p, pend, fw); p.devPend = 0;
+      applyCaDelta(p, pend, fw, rng); p.devPend = 0;
     } else p.devPend = pend;
     if ((p.pa ?? 0) < p.ca) p.pa = Math.round(p.ca);
     p.devAcc = (p.devAcc || 0) + r.delta * k;
-    if (r.why) p.lastWhy = r.why;
+    if (r.why) p.lastWhy = r.why; else if (p.lastWhy) delete p.lastWhy;
     if (p.pt) p.pt.recent *= k === 1 ? 0.88 : 0.59969536;
     p.tp = null;
     if (logMonth) {
-      p.devHist = p.devHist || [];
-      p.devHist.push(Object.assign({ m: ym, d: r2(p.devAcc || 0) }, r.why));
-      if (p.devHist.length > 12) p.devHist.shift();
+      // full monthly history (12 rows with the "why") only for players the user can see in detail; everyone else
+      // keeps one compact row {m, d} (save size: ≈0.9 MB less on the real world)
+      if (seen) {
+        p.devHist = p.devHist || [];
+        p.devHist.push(Object.assign({ m: ym, d: r2(p.devAcc || 0) }, r.why));
+        if (p.devHist.length > 12) p.devHist.shift();
+      } else p.devHist = [{ m: ym, d: r2(p.devAcc || 0) }];
       p.devAcc = 0;
     }
   }

@@ -1,4 +1,4 @@
-STATUS: USABLE — all T4 career systems run inside T1's real game loop on the real 670-club / 32.6k-player world. A full real season (Jul 2026 → Jul 2027) runs with 0 errors at 114 ms/day all-in (matches included). Career share is about 55–61 ms/day outside windows and about 91–95 ms/day on window days (busy 4-core box, load 5–8). Tests: 13 pass (career-e2e 6, career-units 6, T1 game-career 1). The loan field now uses T1's con.loan.
+STATUS: USABLE — all T4 career systems run inside T1's real game loop on the real 670-club / 32.6k-player world. A full real season runs with 0 errors at 114 ms/day all-in. Career share: about 55–61 ms/day outside windows, about 91–95 ms/day on window days. A real-world Galatasaray save after a full season is 4.80 MB (target 5). Press, team talks and job-market news are context-aware, and no press question repeats within a season. Tests: 18 career tests pass (career-e2e 6, career-units 6, career-text 5, T1 game-career 1), plus T1's core.test 6.
 
 # T4 Career Systems: notes for T1, T2, T5
 
@@ -135,6 +135,72 @@ Other real-world results:
   - Academy contracts roll over at Jun 30 for AI clubs, so youth are no longer dumped by contract expiry.
 - **Lower-league absorption:** clubs with rep < 55 and fewer than 26 players also sign bargain free agents (CA ≥ their level − 5) or young prospects (≤ 21, PA ≥ level), one a week.
 - **Big clubs:** may sign a free agent at most 2 years above their age policy (was 4).
+
+## Save size (T1 request, round 2)
+- **devHist:** the full 12-month history with its "why" is kept only for players the user can see in detail: his squad and academy, players he has loaned out, his shortlist, and players his scouts know well (knowledge ≥ 0.5). Everyone else keeps a single row `{m, d}`.
+- **`lastWhy`:** kept only for those visible players.
+- **atx removed:** development now samples whole attribute points with probability equal to the fractional change, so the expected change is exact and no per-player state is needed. The rng comes from the seeded stream. Old saves drop `atx` on the player's next development step. The unit test (asked +4 CA → mean 3–5) still passes.
+- **Mentoring:** now gives +1 determination with a 20% chance a month instead of storing a fractional value.
+- **Smaller defaults:**
+  - `p.happy` is created on first use;
+  - the factor breakdown `happy.f` is kept only for the user's squad;
+  - `happy.target` is rounded to 0.1.
+- **Measured** (`scratchpad/t4save.mjs`, real world, Galatasaray, Jul 1 2026 → Jul 12 2027, T1's `packSave`): **4.78–4.80 MB** (two runs), down from T1's 6.9 MB worst case.
+  - Remaining career cost: devHist 0.04 MB, happy 0.05, `pt` 0.16, W.career 0.03, W.transfers 0.07, news + inbox 0.06.
+  - atx and lastWhy are about 0.
+
+## Press conferences, team talks, news (owner priority)
+- **Checked against `src/text/script-tr.js`.**
+  - Its pools were small: 156 question phrasings and 259 answers.
+  - Several situations had no topic at all: a player unhappy about minutes, a losing run that continues, the week after a big result or a late winner, board ultimatums, injury crisis after a result, and rumours after a match.
+  - The career layer never set the flags `rumour`, `starSlump`, `contractStandoff`, `late` or `comeback`.
+  - It also passed the DSL string instead of the parsed effects to `apply()`, so answers had no effect. That is now fixed.
+- **`career/lines-tr.js`** registers new content into `Script.data` without editing script-tr.js:
+  - 14 pre-match topics: sureSikayet, seriMaglubiyet, agirYenilgiSonrasi, buyukGalibiyetSonrasi, sonDakikaSonrasi, baskanBaskisi, taktikSorusu, macOnemi, haftaninGundemi, rakipAnalizi, kadroDurumu, hedefSorusu, deplasmanZorlugu, evSahibi.
+  - 13 post-match topics: sureSikayetPost, seriSurdu, kotuSeriSurdu, sakatlikKriziPost, baskiAltindaGalibiyet, soylentiPost, macAnaliziG/B/M, golcuSorusu, siradakiMac, taraftarSorusu, haftaninMaci.
+  - 7 job-news templates.
+  - Totals are now 296 question phrasings, 399 answers and 654 news templates.
+- **Context (`press.buildCtx` / `matchFacts`):**
+  - derby;
+  - form runs, and a run that has just ended;
+  - big win or big loss;
+  - late decisive goal at 85'+ and comebacks, read from T1's compact events;
+  - red cards, hat-trick, scorer, in-match injury, young player shining;
+  - injury crisis (≥ 4 key players out);
+  - a transfer rumour about one of our players in the last 3 weeks;
+  - board pressure (ultimatum or confidence < 22);
+  - an unhappy player (playing-time factor ≤ −5, or a transfer request over minutes);
+  - star slump, contract standoff;
+  - last week's result, next opponent, attendance.
+
+  Each player-specific topic gets its own player, so `pl` effects hit the right person.
+- **No repetition:**
+  - `W.career.pressSeen` keeps every question asked this season. Names and numbers are masked, so the same template against another opponent still counts as a repeat.
+  - The text library's own no-repeat memory is saved in `W.career.scriptHist`.
+  - Measured on 3 sandbox seasons: 0 repeated questions.
+  - Each conference asks 2 pre-match questions, or 3 when there is a story, and 2 post-match questions (3 for a derby).
+  - About 3–7 of 34 pre-match conferences late in a season get only one question rather than repeat one.
+- **Balanced effects:** the test checks that every new answer either costs something somewhere or is modest (≤ +6 total), and that the spread within one question is ≤ 16.
+- **Team talks (`career/teamtalk.js`):**
+  - Script.locker situation keys for pre-match, half-time and full-time, with per-player reactions by personality, rating and morale.
+  - Morale changes are real (×0.8).
+  - The same speech fades when repeated: ×1/(1 + 0.35 × uses in the last 6 talks).
+  - Harmony, board and fan effects come from the option.
+  - Match hints are stored for T2 (`W.career.talkHints`) and exposed as `dynamics.teamModifiers().talk`.
+  - Action: `teamTalk.give {stage, option, fixture?, extra?}`. Selector: `sel.teamTalkOptions(W, stage, fixture, extra)`.
+- **Match news** for the user's club now uses the post-match context, so late winners and comebacks are reported correctly.
+
+## Manager job market news feed
+- **Vacancy:** a `news.jobs.vacancy` story when a club opens a vacancy.
+- **Shortlist:** after 3 days the press publishes the club's shortlist, made of the top 3 by the club's own candidate score, so the names are realistic. If the user's manager fits (score > 0.25, 70% chance), he is put on the list and a "linked" story runs: `linkedUser`, or `linkedUserFree` when he is unemployed.
+- **Frontrunner:** two days before a big club decides, a frontrunner story.
+- **Sackings:** "X sacked" uses the existing news.board.sacked.
+- **Monthly rumours** (`career.jobRumours`):
+  - The user is linked to a vacant club, or to a club whose manager is under pressure. It must be a club he can actually reach (reputation, licence) and at least 3 reputation points above his current club.
+  - The chance is 12% + 5% per recent win, or 30% when unemployed.
+  - One AI manager in the user's country is linked to a shaky bigger club.
+- **Measured** (test, 12 months): a rep-20 manager is linked only to clubs below rep 50. A rep-80 manager is linked upward.
+- Links are kept in `W.career.userLinks` (`sel.jobLinks`).
 
 ## 4. Competitor checklist (FM24 and earlier, FM26, WLF) → Menajer 26 career systems
 

@@ -1,0 +1,10 @@
+<!doctype html><script type="module">
+import { createMatch } from '/src/match/engine.js';
+import { HOME, AWAY } from '/tests/fixtures/teams.js';
+const FN = ['exp', 'pow', 'sin', 'cos', 'atan2', 'hypot', 'sqrt', 'log', 'tan', 'atan', 'acos', 'asin', 'tanh', 'cbrt', 'log2', 'log10', 'expm1', 'log1p', 'sinh', 'cosh'];
+const used = {}; let rec = false;
+for (const f of FN) { const o = Math[f]; Math[f] = (...a) => { const r = o(...a); if (rec) { const k = f + '(' + a.join(',') + ')'; used[k] = r; } return r; }; }
+const api = createMatch({ home: HOME, away: AWAY, seed: 9, attendance: 20000 }); const m = api.match;
+for (let i = 0; i < 12000; i++) { rec = true; if (m.phase === 'ht' || m.phase === 'ftb') api.resume(); api.step(0.1); }
+window.__out = used;
+</script>

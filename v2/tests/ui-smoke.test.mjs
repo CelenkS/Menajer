@@ -1,0 +1,83 @@
+// UI smoke test (T5): serves v2 over HTTP, starts a career on the real game port, opens every
+// screen and plays one match through to the result. Skips when Playwright is not installed.
+// Slow (about two minutes): it builds a full world. Run alone with: node --test tests/ui-smoke.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { join, extname, normalize } from 'node:path';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg' };
+
+function loadPlaywright() {
+  const req = createRequire(import.meta.url);
+  try { return req('playwright'); } catch { /* try the global install */ }
+  try { return createRequire(join(execSync('npm root -g').toString().trim(), 'x.js'))('playwright'); } catch { return null; }
+}
+
+const ROUTES = ['merkez', 'gelen', 'haberler', 'takvim', 'kadro', 'kadro/dinamik', 'altyapi', 'taktik', 'taktik/talimat', 'taktik/duran', 'taktik/rakip',
+  'antrenman', 'antrenman/bireysel', 'maclar', 'maclar/lig', 'maclar/kupa', 'maclar/avrupa', 'maclar/katsayi',
+  'transfer', 'transfer/arama', 'transfer/gozlem', 'transfer/takip', 'transfer/teklifler', 'kulup', 'finans', 'ekip', 'kulup/tarih', 'kariyer', 'kariyer/isler', 'ayarlar', 'lisanslar'];
+
+const pw = loadPlaywright();
+
+test('every screen opens without errors and a match plays through to the result', { skip: !pw && 'Playwright not installed', timeout: 600000 }, async () => {
+  // Arrange: static server and a browser page that records console errors.
+  const server = createServer(async (rq, rs) => {
+    const p = normalize(decodeURIComponent(new URL(rq.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
+    try { const b = await readFile(join(ROOT, p === '/' ? 'index.html' : p)); rs.writeHead(200, { 'content-type': TYPES[extname(p)] || 'application/octet-stream' }); rs.end(b); } catch { rs.writeHead(404); rs.end(); }
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}/index.html`;
+  const browser = await pw.chromium.launch();
+  const errors = [];
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    page.setDefaultTimeout(120000);
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+    await page.goto(`${base}#/baslangic`);
+    await page.waitForSelector('[data-test=new-career]');
+
+    // Act 1: new career through the port, then visit every screen.
+    await page.evaluate(async () => {
+      const m = await import('/src/ui/port.js');
+      await m.act.newCareer({ mode: 'virtual', manager: { name: 'Deneme Hoca' }, seed: 11 });
+      const lg = m.sel.comps().filter((c) => c.kind === 'league').sort((a, b) => a.tier - b.tier)[0];
+      const id = lg.teams.map((t) => m.sel.club(t)).sort((a, b) => b.rep - a.rep)[3].id;
+      await m.act.newCareer({ mode: 'virtual', clubId: id, manager: { name: 'Deneme Hoca' }, world: m.sel.world() });
+    });
+    const failed = [];
+    for (const r of ROUTES) {
+      await page.evaluate((x) => { location.hash = `#/${x}`; }, r);
+      await page.waitForTimeout(400);
+      if (await page.$('text=Bu ekran açılamadı')) failed.push(r);
+      if (/undefined|NaN|\[object Object\]/.test(await page.evaluate(() => document.querySelector('main')?.innerText || ''))) failed.push(`${r} (raw value on screen)`);
+    }
+
+    // Act 2: play the next match and open its result.
+    const hash = await page.evaluate(async () => {
+      const m = await import('/src/ui/port.js');
+      // Continue day by day as the Devam button does, until the game stops on match day.
+      let r = null;
+      for (let i = 0; i < 12 && !(r && r.fixture); i++) { r = await m.act.cont({ maxDays: 21 }); if (r && r.mail) r.mail.read = true; }
+      const f = r && r.fixture ? r.fixture : m.sel.nextFixture();
+      m.act.playMatch(f.id); location.hash = `#/mac/${f.id}/sonuc`; return location.hash;
+    });
+    await page.waitForTimeout(1500);
+    const resultText = await page.evaluate(() => document.querySelector('main')?.innerText || '');
+
+    // Assert
+    assert.deepEqual(failed, [], `screens with problems: ${failed.join(', ')}`);
+    assert.match(hash, /\/sonuc$/);
+    assert.match(resultText, /Galibiyet|Beraberlik|Mağlubiyet|Maç sonu/);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});

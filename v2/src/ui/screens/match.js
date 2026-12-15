@@ -247,6 +247,8 @@ export function mountMatch(root, o) {
   let spritesOk = false, assetsOk = false; const t0Mount = performance.now(); const s0 = D.update(0); let baseOk = false; pitch.ready.then(() => { baseOk = true; performance.mark('mx-sprites'); return pitch.warm(S.players); }).then(() => { spritesOk = true; performance.mark('mx-warm'); }, () => { spritesOk = true; });   // sheets tinted behind the intro card
   const resize = () => pitch.resize();
   addEventListener('resize', resize);
+  // the router mounts screens detached and attaches them later; side panels and phone rotation change the box too
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize()) : null; if (ro) ro.observe(cv);
   let celebE = null;
   /** Camera focus during a goal celebration: drift from the ball in the net to the scorer and the team-mates around him. */
   function celebFocus(s, vt) {
@@ -311,7 +313,7 @@ export function mountMatch(root, o) {
   }
   function leave() { destroy(); if (o.onLeave) o.onLeave(); }
   function destroy() {
-    if (st.destroyed) return; st.destroyed = true; cancelAnimationFrame(raf); removeEventListener('keydown', onKey); removeEventListener('resize', resize);
+    if (st.destroyed) return; st.destroyed = true; cancelAnimationFrame(raf); removeEventListener('keydown', onKey); removeEventListener('resize', resize); if (ro) ro.disconnect();
     SFX.stop(); MUS.duck(false); pitch.destroy(); hud.destroy();
   }
 
@@ -335,7 +337,9 @@ async function routeRender(params, ctx) {
     let openTeamTalk = null; try { ({ openTeamTalk } = await import('./gameday.js')); } catch (e) { /* T5 scene not present */ }
     let openScreenSheet = null; try { ({ openScreenSheet } = await import('./sheet.js')); } catch (e) { /* optional */ }
     mountMatch(root, Object.assign({ engine }, setup, {
-      onHalfTime: openTeamTalk ? () => openTeamTalk('ht', params.id) : undefined,
+      // the dressing-room scene (T5) holds the second half until the talk is done
+      onHalfTime: openTeamTalk ? (c) => new Promise((res) => { const sc = c && c.match ? c.match.state.score : null; const us = setup.userSide || 0;
+        let r = null; try { r = openTeamTalk('ht', params.id, { score: sc ? [sc[us], sc[1 - us]] : undefined, onDone: () => res() }); } catch (e) { console.error(e); } if (!r) res(); }) : undefined,
       openSheet: openScreenSheet || undefined,
       onFullTime: (result) => { try { if (act && act.finishMatch) act.finishMatch(params.id, result); } catch (e) { console.error(e); } },
       onLeave: () => ctx.nav(`#/mac/${params.id}/sonuc`),

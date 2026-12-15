@@ -107,6 +107,11 @@ const dedupe = (a) => { const s = new Set(); return a.filter((x) => { const k = 
  *  tacticalFam / setPieceFam  0.3..1 (training)
  *  setPiece   additive (set-piece coach), prep additive (match preparation + analyst, valid until the match)
  */
+function talkToday(W, clubId) {
+  if (!W.me || W.me.clubId !== clubId || !W.career || !W.career.talkHints) return null;
+  for (const fid in W.career.talkHints) { const h = W.career.talkHints[fid]; if (h.date === W.date) return Object.assign({ fixtureId: +fid }, h); }
+  return null;
+}
 export function teamModifiers(W, clubId, xi = null) {
   const club = W.clubs[clubId];
   const t = ensureTraining(club);
@@ -121,6 +126,8 @@ export function teamModifiers(W, clubId, xi = null) {
     tacticalFam: t.fam.tactical, setPieceFam: t.fam.setpiece,
     setPiece: fx.setPiece, prep,
     sharpness: avg(ps, (p) => p.sharp ?? 60), condition: avg(ps, (p) => p.cond ?? 90),
+    // today's team talk (user club): mood and match hints {agg, focus, press, calm, tempo} for the engine
+    talk: talkToday(W, clubId),
   };
 }
 

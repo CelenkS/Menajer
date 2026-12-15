@@ -15,6 +15,8 @@ import * as scouting from './scouting.js';
 import * as finance from './finance.js';
 import * as board from './board.js';
 import * as jobs from './jobs.js';
+import * as press from './press.js';
+import './lines-tr.js';
 import * as staff from './staff.js';
 import * as agents from './agents.js';
 import * as morale from './morale.js';
@@ -46,6 +48,7 @@ export const DAILY = [
   ['career.morale', morale.daily, 96],
   ['career.dynamics', dynamics.daily, 97],
   ['career.values', (W) => refreshValuesSlice(W), 99],
+  ['career.textHist', (W) => { if (dayShard(W) === 0) press.saveTextHistory(W); }, 100],
 ];
 export const WEEKLY = [
   ['career.rumours', transfers.weeklyRumours, 40],
@@ -57,6 +60,7 @@ export const MONTHLY = [
   ['career.scouting.monthly', scouting.monthly, 40],
   ['career.youth.monthly', youth.monthly, 50],
   ['career.faDropout', aiSquad.faDropout, 60],
+  ['career.jobRumours', jobs.monthlyRumours, 70],
 ];
 
 /** Mail kinds → T1 STOP_REASONS (world/schema.js). */
@@ -176,6 +180,7 @@ export function initWorld(W, ctx) {
   const rng = ctx.rng;
   W.career = W.career || {}; W.people = W.people || {}; W.knowledge = W.knowledge || {}; W.ui = W.ui || {};
   transfers.ensure(W);
+  press.restoreTextHistory(W); // the text library's no-repeat memory travels with the save
   // saves from before the loan field moved to T1's con.loan: convert p.loan once
   if (!W.career.loanMigrated) {
     for (const id in W.players) {
@@ -198,7 +203,7 @@ export function initWorld(W, ctx) {
       const p = W.players[pid]; if (!p) continue;
       p.clubId = +cid;
       p.hid = Object.assign({ prof: 10, amb: 10, loy: 10, pres: 10, temp: 10, cons: 10, imp: 10, inj: 10, adapt: 10 }, p.hid || {});
-      p.cond = p.cond ?? 100; p.sharp = p.sharp ?? 65; p.morale = p.morale ?? 62; p.happy = p.happy || {};
+      p.cond = p.cond ?? 100; p.sharp = p.sharp ?? 65; p.morale = p.morale ?? 62; // p.happy is created on first use (absent fields cost nothing in saves)
       if (!p.con || !p.con.wage) {
         const yrs = 1 + Math.floor(rng() * 4);
         p.con = Object.assign({ wage: money(marketWage(W, p, clubWealth(W, club)) * (0.8 + rng() * 0.4)), until: seasonEndDate(seasonOf(W.date) + yrs - 1), release: null, bonuses: {}, role: 'rotation', since: W.date }, p.con || {});

@@ -155,7 +155,12 @@ export function playMatch(W, ctx, fx) {
     if (rng() < 0.3) { const ws = t.xi.map((p) => riskMult(W, p)); let r = rng() * ws.reduce((s, x) => s + x, 0); for (let i = 0; i < t.xi.length; i++) { r -= ws[i]; if (r <= 0) { players[t.xi[i].id].inj = {}; break; } } }
   };
   rate(H, 'h', hg, ag); rate(A, 'a', ag, hg);
-  fx.result = { hg, ag };
+  // compact events like T1's MatchResult (goal minutes, injuries) so press/talks can read late goals and comebacks
+  const ev = [];
+  for (const pid in players) { const r = players[pid]; for (let g = 0; g < (r.goals || 0); g++) ev.push({ t: 'g', m: 1 + Math.floor(rng() * 94), side: r.side, p: +pid }); if (r.inj) ev.push({ t: 'inj', m: 10 + Math.floor(rng() * 80), side: r.side, p: +pid }); }
+  ev.sort((x, y) => x.m - y.m);
+  const lineups = { h: H.xi.map((p) => p.id), a: A.xi.map((p) => p.id) };
+  fx.result = { hg, ag, ev, lineups };
   const res = { fixture: fx, hg, ag, players };
   career.onMatch(W, ctx, res);
   return res;

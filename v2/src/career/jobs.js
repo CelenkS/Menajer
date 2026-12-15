@@ -66,7 +66,10 @@ export function openVacancy(W, ctx, clubId, reason = 'sacked') {
   const club = W.clubs[clubId];
   const v = { clubId, since: W.date, reason, decideOn: addDays(W.date, 6 + Math.floor(ctx.rng() * 14)), applicants: [], approached: false, need: needRep(W, club) };
   W.career.vacancies[clubId] = v;
-  if (W.me && W.me.clubId !== clubId && club.rep >= 25) news(W, ctx, { kind: 'jobVacancy', title: `${club.name} teknik direktör arıyor`, body: `${club.name} yönetimi yeni teknik direktör için görüşmelere başladı. Kulüp en az "${repText(v.need).toLowerCase()}" düzeyde bir itibar arıyor.`, clubIds: [clubId], importance: club.rep >= 70 ? 2 : 1 });
+  if (W.me && W.me.clubId !== clubId && club.rep >= 25) {
+    const t = newsText('news.jobs.vacancy', { kulup: club.name }, `${club.name} teknik direktör arıyor`);
+    news(W, ctx, { kind: 'jobVacancy', title: t.title, body: (t.body ? t.body + ' ' : '') + `Kulüp en az "${repText(v.need).toLowerCase()}" düzeyde bir itibar arıyor.`, clubIds: [clubId], importance: club.rep >= 70 ? 2 : 1 });
+  }
   return v;
 }
 
@@ -127,12 +130,87 @@ export function daily(W, ctx) {
       const step = cur ? club.rep >= cur.rep + 4 : true;
       if (s > 0.4 && step && rng() < 0.55) offerToUser(W, ctx, +cid, 'approach');
     }
+    if (!v.listed && daysBetween(v.since, W.date) >= 3 && club.rep >= 35) jobShortlist(W, ctx, +cid, v, me);
+    if (v.shortlist && !v.front && club.rep >= 55 && daysBetween(W.date, v.decideOn) === 2) {
+      v.front = true; const m = W.people[v.shortlist.find((id) => !me || id !== me.id)];
+      if (m) news(W, ctx, Object.assign({ kind: 'jobRumour', clubIds: [+cid], importance: club.rep >= 70 ? 2 : 1 }, newsText('news.jobs.frontrunner', { kulup: club.name, hoca: m.name }, `${club.name} için favori ${m.name}`)));
+    }
     if (W.date < v.decideOn) continue;
     if ((W.career.jobOffers || []).some((o) => o.clubId === +cid && o.status === 'open')) continue;
     decide(W, ctx, +cid, v, me);
   }
   for (const o of W.career.jobOffers || []) if (o.status === 'open' && o.until < W.date) { o.status = 'expired'; const v = W.career.vacancies[o.clubId]; if (v) v.decideOn = W.date; }
 }
+/**
+ * Job-market news: three days into a vacancy the press publishes the club's shortlist (by the club's own candidate
+ * score, so names are realistic for its level). If the user's manager is on it, a rumour links him to the job.
+ */
+function jobShortlist(W, ctx, clubId, v, me) {
+  v.listed = true;
+  const club = W.clubs[clubId]; const rng = ctx.rng;
+  const pool = [];
+  for (const m of managersList(W)) { if (m.retired || (me && m.id === me.id)) continue; const sc = candidateScore(W, club, m, null); if (sc > -Infinity) pool.push({ m, sc }); }
+  pool.sort((a, b) => b.sc - a.sc);
+  const names = pool.slice(0, 3).map((x) => x.m);
+  const userIn = me && W.me.clubId !== clubId && candidateScore(W, club, me, null, true) > 0.25 && rng() < 0.7;
+  if (userIn) names.splice(Math.min(names.length, 1 + Math.floor(rng() * 2)), 0, me);
+  v.shortlist = names.map((m) => m.id);
+  const userCountry = W.me && W.me.clubId != null ? W.clubs[W.me.clubId]?.country : (me && me.nat) || null;
+  if (names.length >= 2 && (club.rep >= 60 || club.country === userCountry || userIn)) {
+    const t = newsText('news.jobs.shortlist', { kulup: club.name, adaylar: listTr(names.map((m) => m.name)) }, `${club.name} için adaylar belli oldu`);
+    news(W, ctx, Object.assign({ kind: 'jobRumour', clubIds: [clubId], importance: club.rep >= 70 ? 2 : 1 }, t));
+  }
+  if (userIn) {
+    const cur = W.me.clubId != null ? W.clubs[W.me.clubId] : null;
+    const t = newsText(cur ? 'news.jobs.linkedUser' : 'news.jobs.linkedUserFree', { kulup: club.name, hoca: me.name, eskiKulup: cur ? cur.name : '' }, `${me.name} ${club.name} listesinde`);
+    news(W, ctx, Object.assign({ kind: 'jobRumour', clubIds: [clubId], importance: 3, user: true }, t));
+    (W.career.userLinks = W.career.userLinks || []).push({ date: W.date, clubId, kind: 'shortlist' });
+  }
+}
+const listTr = (a) => (a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' ve ' + a[a.length - 1]);
+
+/**
+ * Monthly job rumours (user's manager and AI managers), driven by reputation:
+ * - the user is linked to a club one step up (club rep between current + 3 and his reach), more often after good form;
+ *   an unemployed user is linked to clubs his reputation fits (no elite links for a low-reputation manager);
+ * - one AI manager under pressure elsewhere in the user's country is linked with a move.
+ */
+export function monthlyRumours(W, ctx) {
+  const rng = ctx.rng; const me = W.me && W.me.personId != null ? W.people[W.me.personId] : null;
+  if (!me) return null;
+  const cur = W.me.clubId != null ? W.clubs[W.me.clubId] : null;
+  const form = cur && cur.board ? cur.board.form || '' : '';
+  const good = (form.match(/G/g) || []).length;
+  const chance = cur ? 0.12 + good * 0.05 + (me.rep >= 60 ? 0.05 : 0) : 0.3;
+  let out = null;
+  if (rng() < chance) {
+    const reach = (c) => candidateScore(W, c, me, null, true) > 0;
+    // vacant clubs, or clubs whose manager is under some pressure (confidence < 55; < 65 when the user is free)
+    const cands = Object.values(W.clubs).filter((c) => c.id !== (cur && cur.id) && reach(c) && (!cur || (c.rep >= cur.rep + 3)) && (c.managerId == null || !c.board || (c.board.confidence ?? 60) < (cur ? 55 : 65)));
+    if (cands.length) {
+      cands.sort((a, b) => b.rep - a.rep);
+      const c = cands[Math.floor(rng() * Math.min(4, cands.length))];
+      const t = newsText(cur ? 'news.jobs.linkedUser' : 'news.jobs.linkedUserFree', { kulup: c.name, hoca: me.name, eskiKulup: cur ? cur.name : '' }, `${me.name} ${c.name} ile anılıyor`);
+      out = news(W, ctx, Object.assign({ kind: 'jobRumour', clubIds: [c.id], importance: 2, user: true }, t));
+      (W.career.userLinks = W.career.userLinks || []).push({ date: W.date, clubId: c.id, kind: 'rumour' });
+      if (W.career.userLinks.length > 60) W.career.userLinks.shift();
+    }
+  }
+  // AI manager links in the user's country: a club whose manager is under pressure eyes a manager doing well elsewhere
+  const country = cur ? cur.country : me.nat;
+  const shaky = Object.values(W.clubs).filter((c) => c.country === country && c.managerId != null && (!cur || c.id !== cur.id) && c.board && (c.board.confidence ?? 60) < 40);
+  if (shaky.length && rng() < 0.6) {
+    const c = shaky[Math.floor(rng() * shaky.length)];
+    const pool = managersList(W).filter((m) => m.clubId != null && m.clubId !== c.id && m.id !== me.id && candidateScore(W, c, m, null) > -Infinity && W.clubs[m.clubId] && W.clubs[m.clubId].rep < c.rep);
+    if (pool.length) {
+      const m = pool.sort((a, b) => b.rep - a.rep)[Math.floor(rng() * Math.min(3, pool.length))];
+      const t = newsText('news.jobs.linkedAI', { kulup: c.name, hoca: m.name, eskiKulup: W.clubs[m.clubId].name }, `${c.name} ${m.name} ile ilgileniyor`);
+      news(W, ctx, Object.assign({ kind: 'jobRumour', clubIds: [c.id, m.clubId], importance: 1 }, t));
+    }
+  }
+  return out;
+}
+
 const MGR = new WeakMap();
 /** All manager persons (cached per day). */
 function managersList(W) {

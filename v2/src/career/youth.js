@@ -1,4 +1,5 @@
 // Menajer 26 — youth academy: annual intake day, golden generations, mentoring, promotion/release (T4).
+import { computeCA } from '../world/ability.js';
 import { clamp, gauss, ageOf, seasonEnd, seasonOf, squadOf, money, isHuman } from './util.js';
 import { effects } from './staff.js';
 import { countryRep, clubWealth, minWage } from './config.js';
@@ -78,7 +79,8 @@ export function daily(W, ctx) {
 }
 
 /** Monthly: mentoring (pairs set in club.mentors = { youngId: seniorId }). Young player's prof/det drift toward mentor's. */
-export function monthly(W) {
+export function monthly(W, ctx) {
+  const rng = (ctx && ctx.rng) || (() => 0.5);
   for (const cid in W.clubs) {
     const club = W.clubs[cid];
     for (const yid in club.mentors || {}) {
@@ -86,7 +88,8 @@ export function monthly(W) {
       if (!y || !m || y.clubId !== +cid || m.clubId !== +cid) { delete club.mentors[yid]; continue; }
       const step = (a, b) => (b > a ? Math.min(b, a + 0.25) : a);
       y.hid._prof = step(y.hid._prof ?? y.hid.prof, m.hid.prof); y.hid.prof = Math.round(y.hid._prof);
-      if (y.at && m.at) { y.atx = y.atx || {}; y.atx.det = (y.atx.det || 0) + (m.at.det > y.at.det ? 0.2 : 0); }
+      // mentoring: one point of determination about every 5 months while the mentor's is higher (no fractional state)
+      if (y.at && m.at && m.at.det > y.at.det && rng() < 0.2) { y.at.det = Math.min(20, y.at.det + 1); y.ca = computeCA(y); }
     }
   }
 }

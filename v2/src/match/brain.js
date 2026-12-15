@@ -202,6 +202,7 @@ function defendShape(m, T, c) {
   }
   // opponents' runners, for tracking
   const runners = []; for (const q of O.xi) if (!q.off && q.run && q.run.go) runners.push(q);
+  let stayUp = null;
   for (const p of xi) {
     if (m.ball.flight && m.ball.flight.res && m.ball.flight.res.inter === p) continue;
     if (p.isGK) { gkPos(m, p, c, line); continue; }
@@ -253,7 +254,11 @@ function defendShape(m, T, c) {
         }
       }
       // forwards with little defensive work stay up for the counter
-      if (sd.g === 'ST' && rp.track < 0.3 && !engage) ax = Math.max(ax, Math.min(front, 60));
+      // (only one stays up; a strike partner drops into the space in front of the midfield)
+      if (sd.g === 'ST' && !engage) {
+        if (rp.track < 0.3 && !stayUp) { stayUp = p; ax = Math.max(ax, Math.min(front, 60)); }
+        else if (stayUp && stayUp !== p) { ax = Math.min(ax, line + 0.72 * (front - line)); ay = CY + (ay - CY) * 0.5; }
+      }
       urg = Math.max(urg, clamp(hyp(m.ax(p) - ax, m.ay(p) - ay) / 10, 0.4, 1));
     }
     // goal-side recovery: if I'm upfield of the ball, sprint back
@@ -320,7 +325,7 @@ export function decide(m, p, o = {}) {
       if (d > 20) mul *= 0.75 * p.rp.long * (0.55 + 0.9 * p.e.lon) * (press < 3 ? 0.8 : 1.15);
       else mul *= 0.75 + 0.5 * p.e.fin;
       // long-range shooting: a real option when the box is crowded (players do shoot from 20-28 m)
-      const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? 0.016 * p.rp.long * (0.4 + 1.2 * p.e.lon) * P.shoot * (nb <= 1 ? 1.3 : 1) : 0;
+      const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? 0.022 * p.rp.long * (0.4 + 1.2 * p.e.lon) * P.shoot * (nb <= 1 ? 1.3 : 1) : 0;
       const v = xgEff * mul * 1.0 + longBonus - (1 - xgEff) * 0.004;
       opts.push({ k: 'shoot', v: v + (d < 9 ? 0.05 : 0) });
     }

@@ -13,7 +13,7 @@
  */
 import { loadPlanes, loadImg, mkCanvas, rgb } from './sprites.js';
 
-const NEUT = ['#20262D', '#3A3F46', '#5B6168', '#E9E6DF', '#2F3A4A', '#4A3B30', '#6C1F2A'];
+const NEUT = ['#1E2329', '#262B31', '#2F3A4A', '#3A3F46', '#4A3B30', '#5B6168', '#6C1F2A', '#8A8F96', '#E9E6DF'];   // dark → light (pow-weighted to dark)
 const FSKIN = ['#F3D2B8', '#E8BE9C', '#D6A27B', '#B97F57', '#8E5B3A', '#6B4228', '#4C2E1C'];
 const FHAIR = ['#17110D', '#2E1E14', '#4B3020', '#6E4A2B', '#A0743F', '#D2B272', '#9A9A9A'];
 const BOOT = [27, 28, 32];
@@ -56,11 +56,14 @@ export function createCrowd(o) {
     const t0 = performance.now(); const T = S.stand, F = S.fans, FA = F.A, Hn = T.H, TW = T.W;
     const ppm = T.meta.ppm2x / 2; out.ppm = ppm;
     const Wn = Math.round(widthM * ppm); out.w = Wn; out.h = Hn;
-    const conc = rgb('#4A4843'), seatH = hc.map(v => v * 0.55 + 20), seatA = rgb('#3A3F46');
+    // seats: the home club's colour (night-dimmed); the away block keeps the stadium's seats but is fenced off by an empty
+    // segregation strip. Concrete stair aisles every 9 m split the stand into blocks, as in a real ground.
+    const conc = rgb('#4A4843'), seatH = hc.map(v => v * 0.55 + 20), seatA = hc.map(v => v * 0.45 + 22);
+    const aisle = (x) => { const m = (x / ppm) % 9; return m >= 0 && m < 1.1; };
     const base = new Float32Array(Wn * Hn * 4);
     for (let y = 0; y < Hn; y++) { const sy = back ? Hn - 1 - y : y; const roof = 0.8 + 0.2 * (back ? 1 - y / Hn : y / Hn);
       for (let x = 0; x < Wn; x++) { const si = (sy * TW + (x % TW)) * 4, l = T.d[si] / 255 * roof, sc = T.d[si + 1] / 255, al = T.d[si + 2] / 255, aw = x / Wn >= A0 && x / Wn <= A1;
-        const s3 = aw ? seatA : seatH, q = (y * Wn + x) * 4; for (let k = 0; k < 3; k++) base[q + k] = (conc[k] * (1 - sc) + s3[k] * sc) * l * al; base[q + 3] = al * 255; } }
+        const isle = aisle(x), s3 = isle ? conc : aw ? seatA : seatH, q = (y * Wn + x) * 4; for (let k = 0; k < 3; k++) base[q + k] = (conc[k] * (1 - sc) + s3[k] * sc) * l * al; base[q + 3] = al * 255; } }
     const bufs = []; for (let i = 0; i < (lite ? 4 : NF); i++) bufs.push(new Float32Array(base));
     const flush = () => { out.frames = bufs.map((b, i) => toCanvas(b, Wn, Hn, out.frames[i])); if (!out.cv) out.cv = mkCanvas(Wn, Hn); };
     flush();
@@ -69,11 +72,14 @@ export function createCrowd(o) {
     const fans = []; const nT = Math.ceil(Wn / TW) + 1;
     for (let ri = rows.length - 1; ri >= 0; ri--) for (let t = 0; t < nT; t++) for (const sx of seats) {
       const x = t * TW + sx + (r() - 0.5) * 1.2; if (x < -8 || x > Wn + 8) { r(); continue; }
-      const xr = x / Wn; if (Math.abs(xr - A0) < 0.012) continue; const away = xr >= A0 && xr <= A1;
+      const xr = x / Wn; if (Math.abs(xr - A0) < 0.022 || aisle(x)) continue; const away = xr >= A0 && xr <= A1;
       const occ = away ? st.awayFill : Math.min(1, st.fill * (1.1 - Math.abs(xr - 0.42) * 0.4) * (1 - ri * 0.025));
       const rr = r(); if (r() > occ) continue;
       const c1 = away ? ac : hc, c2 = away ? ac2 : hc2;
-      const shirt = rr < 0.5 ? c1 : rr < 0.66 ? c2 : rgb(NEUT[Math.floor(r() * NEUT.length)]);
+      // realistic mix: the ultras behind the goal and the away end are mostly in club colours; the main stands are a minority in
+      // shirts and a majority in dark night-time jackets
+      const ultraZ = away || xr < 0.12 || ri < 2; const pShirt = ultraZ ? 0.62 : 0.3, pSec = ultraZ ? 0.14 : 0.09;
+      const shirt = rr < pShirt ? c1 : rr < pShirt + pSec ? c2 : rgb(NEUT[Math.floor(Math.pow(r(), 1.6) * NEUT.length)]);
       const scarf = r() < 0.2 + st.atmo * 0.32; const ultra = away || ri < 3 || (xr < 0.12);
       const stand = r() < (away ? 0.85 : ultra ? 0.35 + st.atmo * 0.45 : 0.06 + st.atmo * 0.14);
       const hs = r();

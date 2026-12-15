@@ -367,7 +367,7 @@ li.is-new .hm-mail__dot{background:var(--acc)}
 @media (max-width:760px){ .tc-fx{grid-template-columns:1fr} .tc-disc{width:70px} .tc-disc b{width:30px;height:30px;font-size:13px} .tc-disc em{display:none} .tc-taker{grid-template-columns:1fr} .tc-tabs{gap:var(--sp-4);overflow-x:auto;padding:0 var(--sp-4)} .tc-right__b{padding:var(--sp-2) var(--sp-4) var(--sp-4)} }
 
 /* ============================================================ PRE-MATCH */
-.pm-band{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:var(--sp-5);padding:var(--sp-5) var(--sp-6);background:var(--s1);margin-bottom:var(--gutter,20px)}
+.pm-band{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:var(--sp-5);padding:var(--sp-5) var(--sp-6);background:var(--s1);margin-bottom:var(--gutter,20px)}
 .pm-tm{display:flex;align-items:center;gap:var(--sp-4);min-width:0}
 .pm-tm--r{justify-content:flex-end;text-align:right}
 .pm-tm h2{margin:0;font-size:var(--fs-d3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -751,3 +751,6 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
   .jb li{grid-template-columns:40px minmax(0,1fr) auto} .jb-ch{grid-column:2/-1} .cl-fac li{grid-template-columns:minmax(0,1fr) 60px} .cl-fac__b{grid-column:1/-1;order:3} }
 .cp-br--one{display:block}.cp-br--one .cp-col{width:auto}.cp-br--one .cp-col__l{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
 .set .k-tgl > span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:760px){ .cl-hero__t h1{font-size:clamp(24px,7.4vw,34px);overflow-wrap:anywhere;hyphens:auto} .jb .jb-ch{grid-row:2;grid-column:2/-1} .jb li>:last-child{grid-row:1;grid-column:3} }
+@media (max-width:1100px){ .cl-hero__t h1{font-size:clamp(24px,3.6vw,40px);overflow-wrap:anywhere} .cl-hero{gap:var(--sp-4)} }
+.pm-tm>div{min-width:0} @media (max-width:1100px) and (min-width:761px){ .pm-tm h2{font-size:var(--fs-h);white-space:normal;overflow-wrap:anywhere} .pm-mid b{font-size:var(--fs-d3)} }

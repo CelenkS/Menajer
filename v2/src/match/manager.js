@@ -11,7 +11,7 @@ import { posFit } from './roles.js';
 export function aiManage(m, atBreak = false, stoppage = false) {
   if (m.phase === 'end' || m.phase === 'pens') return;
   for (const T of m.teams) {
-    if (!T.ai) continue;
+    if (!T.ai) { if (!atBreak) humanAdvice(m, T); continue; }
     const side = T.side; const min = m.clock / 60;
     const diff = m.score[side] - m.score[1 - side] + (m.comp.agg ? m.comp.agg[side] - m.comp.agg[1 - side] : 0);
     // ── tactic changes (game state), each step once
@@ -55,6 +55,27 @@ export function aiManage(m, atBreak = false, stoppage = false) {
     const tired = act.filter((p) => !p.isGK && (p.cond < 66 - (atBreak ? 10 : 0) || (p.yel && min > 60 && ['CB', 'FB', 'DM'].includes(p.sd.g) && T.subsLeft > 2)))
       .sort((a, b) => a.cond - b.cond);
     for (const p of tired) { if (made >= maxNow || T.subsLeft <= 0) break; if (min > 58 || atBreak) { if (doSub(p, p.yel ? 'card' : 'fatigue')) made++; } }
+  }
+}
+
+/**
+ * Assistant advice for the human side (no automatic action): emits {type:'advice', side, k:'sub', pid, reason}
+ * at most once per player per reason. Reasons: 'tired' (condition < 62), 'booked' (booked defender after 60'),
+ * 'injured' (carrying a knock), 'duel' (lost 4+ duels/tackles more than won after 30').
+ */
+function humanAdvice(m, T) {
+  const min = m.clock / 60; if (min < 25 || T.subsLeft <= 0) return;
+  T.advised = T.advised || new Set();
+  for (const p of T.xi) {
+    if (p.off || p.isGK) continue;
+    let reason = null;
+    if (p.knock) reason = 'injured';
+    else if (p.cond < 62) reason = 'tired';
+    else if (p.yel && min > 60 && ['CB', 'FB', 'DM', 'WB'].includes(p.sd.g)) reason = 'booked';
+    else if (min > 30 && (p.st.aerialL + p.st.tackles - p.st.tackleOk) - (p.st.aerialW + p.st.tackleOk) >= 4) reason = 'duel';
+    if (!reason || T.advised.has(p.id + reason)) continue;
+    T.advised.add(p.id + reason);
+    m.emit({ type: 'advice', side: T.side, k: 'sub', pid: p.id, reason, cond: Math.round(p.cond) });
   }
 }
 

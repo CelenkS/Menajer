@@ -13,6 +13,7 @@ import * as training from './training.js';
 import * as staff from './staff.js';
 import * as jobs from './jobs.js';
 import * as press from './press.js';
+import * as teamtalk from './teamtalk.js';
 import * as morale from './morale.js';
 import * as promises from './promises.js';
 import * as board from './board.js';
@@ -90,6 +91,7 @@ export const ACTIONS = {
   'press.open': { label: 'Basın toplantısı', run: (g, p) => R(press.conference(g.W, ctx(g), p.phase || 'pre', p.fixture || null, p.extra || {})) },
   'press.answer': { label: 'Basına yanıt', run: (g, p) => R(press.answer(g.W, ctx(g), p.q, p.a)) },
   'press.skip': { label: 'Basını gönder', run: (g) => R(press.skip(g.W, ctx(g))) },
+  'teamTalk.give': { label: 'Takım konuşması', validate: (g) => needClub(g), run: (g, p) => R(teamtalk.give(g.W, ctx(g), p.stage || 'pre', p.option, p.fixture ?? null, p.extra || {})) },
 };
 
 for (const [type, def] of Object.entries(ACTIONS)) defineAction(type, def);
@@ -144,4 +146,7 @@ export const sel = {
   jobOffers: (W) => (W.career.jobOffers || []).filter((o) => o.status === 'open'),
   managerProfile: (W) => jobs.profile(W),
   teamModifiers: (W, clubId) => dynamics.teamModifiers(W, clubId),
+  teamTalkOptions: (W, stage = 'pre', fixture = null, extra = {}) => { const o = teamtalk.options(W, stage, fixture, extra); if (o) delete o.ctx; return o; },
+  press: (W) => W.career.press || null,
+  jobLinks: (W) => (W.career.userLinks || []).slice(-20),
 };

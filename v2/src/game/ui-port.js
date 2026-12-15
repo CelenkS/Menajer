@@ -373,7 +373,8 @@ export const act = {
   /** Quick-play the human's match with the T2 engine (or the fast model). */
   playMatch(fid) { const f = G.quickMatch(fid, { engine: settings().quickEngine === true }); if (W.ui.onboarding) W.ui.onboarding.done = true; G.weekSummary(); touch(); return fx(f); },
   /** After the live match screen: engine result (createMatch().result()). */
-  finishMatch(fid, result) { const f = G.finishMatch(fid, result); if (W.ui.onboarding) W.ui.onboarding.done = true; G.weekSummary(); touch(); return fx(f); },
+  /** Live match ended. Emits 'match' (not 'world'): the live screen is still mounted and must not be re-rendered; the next navigation shows the new data. */
+  finishMatch(fid, result) { const f = G.finishMatch(+fid, result); if (W.ui.onboarding) W.ui.onboarding.done = true; G.weekSummary(); G.dirty = true; emit('match', { id: f && f.id }); return fx(f); },
   markRead(id) { const m = W.inbox.find(x => x.id === id); if (m && !m.read) { m.read = true; touch(); } },
   markAllRead() { for (const m of W.inbox) m.read = true; touch(); },
   respondOffer(id, choice, counterFee) {

@@ -50,6 +50,7 @@ export class Game {
     this.hooks = { daily: [], weekly: [], monthly: [] };
     this.dirty = false;
     this.pending = []; // stop-worthy events collected during the current day
+    this._lock = Promise.resolve(); // serialises sliced jobs (continueAsync, save)
     this.engine = null; // T2 engine module (lazy)
     this.useCareer = o.career !== false; // false: T1-only world simulation (tests/benchmarks)
     if (this.useCareer) career.register(this);
@@ -115,7 +116,17 @@ export class Game {
    * @returns {Promise<StopInfo>}
    */
   continueAsync(o = {}) {
-    return runSliced(this.continueGen(o), { sliceMs: o.sliceMs ?? 40, onTick: o.onProgress ? v => v && o.onProgress(v) : undefined });
+    return this.exclusive(() => runSliced(this.continueGen(o), { sliceMs: o.sliceMs ?? 40, onTick: o.onProgress ? v => v && o.onProgress(v) : undefined }));
+  }
+
+  /**
+   * Run sliced jobs one at a time: a save never packs the world while a sliced Devam is changing it (and vice versa).
+   * @template T @param {() => Promise<T>} fn @returns {Promise<T>}
+   */
+  exclusive(fn) {
+    const run = this._lock.then(fn, fn);
+    this._lock = run.then(() => {}, () => {});
+    return run;
   }
 
   /** The loop as a generator: yields {date, days, maxDays} at safe points (between hooks, match batches and days). */
@@ -327,13 +338,15 @@ export class Game {
   }
 
   // ------------------------------------------------------------------------------------------ persistence
-  async save() {
-    if (!this.store) this.store = await openStore();
-    if (!this.slot) { this.slot = await this.store.newSlotId(); this.W.me.slot = this.slot; }
-    await this.store.save(this.slot, this.W);
-    this.dirty = false;
-    this.bus.emit('saved', this.slot);
-    return metaOf(this.W, this.slot);
+  save() {
+    return this.exclusive(async () => {
+      if (!this.store) this.store = await openStore();
+      if (!this.slot) { this.slot = await this.store.newSlotId(); this.W.me.slot = this.slot; }
+      await this.store.save(this.slot, this.W);
+      this.dirty = false;
+      this.bus.emit('saved', this.slot);
+      return metaOf(this.W, this.slot);
+    });
   }
 }
 

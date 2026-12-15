@@ -233,22 +233,38 @@ test('the score bug keeps the live score while a goal replay runs', () => {
 });
 
 test('after a parry the keeper springs onto the spilled ball instead of collecting it like an outfield player', () => {
-  // Arrange: real engine through the adapter; the first seeds with a parry the engine hands straight back to the keeper
-  // (seeds are searched so T2's engine tuning cannot silently remove the case)
+  // Arrange: real engine through the adapter, with a parry injected at a known moment (engine tuning cannot remove the case):
+  // the engine hands the parried ball straight back to the keeper on the next tick
+  const api = createMatch({ home: HOME, away: AWAY, seed: 1, attendance: 20000 }); const m = api.match;
+  let inject = null; const fake = Object.assign({}, api, { step: (dt) => { api.step(dt); if (inject) inject(); } });
+  const W = wrapEngine(fake, { home: HOME, away: AWAY });
   let save = null, gather = null, spill = null;
+  W.on((e) => { if (e.type === 'save') save = e; if (e.type === 'gk' && e.k === 'gather' && !gather) gather = e; });
+  for (let i = 0; i < 60; i++) W.step(0.1);
+  const gk = m.ps.find((p) => p.isGK && p.side === 1), shooter = m.ps.find((p) => !p.isGK && p.side === 0);
+  let k = 0;
+  inject = () => { k++;
+    if (k === 1) { m.ball.owner = null; m.ball.x = gk.x + 0.5; m.ball.y = gk.y; m.events.push({ type: 'save', side: 1, by: gk.id, shooter: shooter.id, held: false, k: 'parry', to: 'rebound', t: m.clock }); }
+    else if (k < 30) { m.ball.owner = gk; m.ball.held = true; gk.decT = 9; m.ball.x = gk.x; m.ball.y = gk.y; } else inject = null; };
   // Act
-  for (let seed = 1; seed <= 10 && !gather; seed++) {
-    const W = wrapEngine(createMatch({ home: HOME, away: AWAY, seed, attendance: 20000 }), { home: HOME, away: AWAY });
-    W.on((e) => { if (e.type === 'save' && !e.catch) save = e; if (e.type === 'gk' && e.k === 'gather' && !gather) gather = e; });
-    let n = 0; while (!gather && W.state.phase !== 'ft' && n++ < 80000) { if (W.state.phase === 'ht') W.resume(); W.step(0.1);
-      if (save && !gather && W.state.t - save.t > 0.2 && W.state.t - save.t < 0.6) spill = { owner: W.state.ball.owner, z: W.state.ball.z }; }
-  }
-  // Assert: a gather follows the parry, the ball is loose (not at his feet) while he goes for it, the anim is a smother
-  assert.ok(gather, 'gather event');
-  assert.ok(gather.t - save.t > 0.5 && gather.t - save.t < 1.2);
+  for (let i = 0; i < 20; i++) { W.step(0.1); if (save && !spill && W.state.t - save.t > 0.25) spill = { owner: W.state.ball.owner, x: W.state.ball.x, gx: gk.x }; }
+  // Assert: the ball is loose off his hands for a moment, then a gather (spring onto it) that leaves it in his hands
+  assert.ok(save && gather, 'parry then gather');
+  assert.ok(gather.t - save.t > 0.5 && gather.t - save.t < 1.2, `gather after ${gather.t - save.t}s`);
   assert.equal(spill.owner, null);
   const tr = createAnimTrack({ isGK: () => true, pos: () => [3, 34], goalX: () => 105, teamOf: () => 1, mates: () => [] });
   tr.add(gather);
   assert.equal(tr.query(gather.by, gather.t).anim, 'gk_smother');
   assert.equal(tr.holding(gather.by, gather.t + 2), true);
+});
+
+test('a keeper distribution is shown as the throw or kick the engine names, never as a claim', () => {
+  // Arrange: adapter context with the keeper (id 1) in possession
+  const c = { t: 10, minute: 1, ball: { x: 5, y: 34, z: 0 }, flight: null, lastShot: null, held: new Set([1]), gkHow: new Map(), chainStart: [0, 0], gkOf: () => null, posOf: (id) => (id === 1 ? { gk: true } : { gk: false }) };
+  // Act
+  const d = normalizeEvent({ type: 'keeper', side: 0, by: 1, k: 'distribute', how: 'throw' }, c);
+  const p = normalizeEvent({ type: 'pass', side: 0, by: 1, to: 4, x: 5, y: 34, tx: 50, ty: 20, kind: 'short', ok: true }, c);
+  // Assert: no keeper animation event for the distribution; the pass carries the throw even though it is 47 m long
+  assert.equal(d.length, 0);
+  assert.equal(p[0].how, 'throw');
 });

@@ -78,8 +78,8 @@ export function normalizeEvent(e, c) {
     case 'keeper': {
       if (e.k === 'distribute') { if (c.gkHow) c.gkHow.set(e.by, e.how); break; }        // carried on the pass that follows
       if (e.k === 'claim' || e.k === 'smother') c.held.add(e.by);
-      // a claim of a ball on the ground (loose ball in the box) is a pick-up, not a high catch
-      const k = e.k === 'claim' && (c.ball.z || 0) < 0.9 ? 'pickup' : e.k;
+      // a claim that does not end an aerial ball (loose ball in the box, low cross) is a pick-up, not a high catch
+      const k = e.k === 'claim' && !(c.prevFlight && !c.prevFlight.ground) ? 'pickup' : e.k;
       add({ type: 'gk', k, by: e.by, side: e.side, x: c.ball.x, y: c.ball.y }); break;
     }
     case 'aerial': add({ type: 'header', by: e.by, vs: e.vs, side: e.side }); break;
@@ -226,7 +226,7 @@ export function wrapEngine(api, o = {}) {
       while (n-- > 0) {
         if (m.phase === 'end') break;
         if ((m.phase === 'ht' || m.phase === 'ftb' || m.phase === 'etb')) { refresh(); break; }
-        api.step(DT); S.t = +(m.tickN * DT).toFixed(1);
+        ctx.prevFlight = m.ball.flight || null; api.step(DT); S.t = +(m.tickN * DT).toFixed(1);
         ctx.t = S.t; ctx.flight = m.ball.flight; ctx.ball = m.ball;
         refresh(); ctx.minute = S.minute;
         if (m.poss !== poss) { poss = m.poss; ctx.chainStart[poss] = S.t; }

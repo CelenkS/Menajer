@@ -15,8 +15,9 @@ export function matchNews(W, ctx, clubId, fixture, r) {
   if (!notable) return null;
   if (!user && r.gf < r.ga) return null; // one report per AI match (from the winner's or home side's view)
   if (!user && r.gf === r.ga && !r.home) return null;
-  const base = user ? buildCtx(W, clubId, fixture, {}) : { kulup: club.name, rakip: opp.name, home: r.home, derby: r.derby };
-  const sctx = Object.assign(base, { gf: r.gf, ga: r.ga, late: r.late, comeback: r.comeback, hatTrick: r.hatTrick, golcu: r.scorer, cup: r.cup, redUs: r.redUs, redThem: r.redThem, fav: Math.round((teamLevel(W, clubId) - teamLevel(W, r.oppId)) / 2 + (r.home ? 4 : -4)) });
+  const base = user ? buildCtx(W, clubId, fixture, {}, fixture && fixture.result ? 'post' : 'pre') : { kulup: club.name, rakip: opp.name, home: r.home, derby: r.derby };
+  const def = (o) => { for (const k in o) if (o[k] === undefined) delete o[k]; return o; };
+  const sctx = Object.assign(base, def({ gf: r.gf, ga: r.ga, late: r.late, comeback: r.comeback, hatTrick: r.hatTrick, golcu: r.scorer, cup: r.cup, redUs: r.redUs, redThem: r.redThem, fav: Math.round((teamLevel(W, clubId) - teamLevel(W, r.oppId)) / 2 + (r.home ? 4 : -4)) }));
   let rep = null;
   try { rep = S().matchReport(sctx, ctx.rng); } catch (e) { rep = null; }
   if (!rep) return null;

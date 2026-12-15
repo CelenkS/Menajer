@@ -2,13 +2,30 @@
 // 1) plays N full-engine matches (workers) with random strengths, AI styles and crowds, recording unit ratings + xG + goals;
 // 2) least-squares fit of log(xG) on strength features (tactic modifiers from the effects table are offsets);
 // 3) replays the same fixtures with quickResult and prints engine vs fast aggregates.
-// Usage: node tests/match-fast-fit.mjs [N=300] [workers=4] [--data file.json] [--reuse]
+// Usage: node tests/match-fast-fit.mjs [N=300] [workers=4] [--data file.json] [--reuse] [--world] [--apply]
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 const SELF = fileURLToPath(import.meta.url);
 
+const WORLD = process.argv.includes('--world') || (process.env.FIT_WORLD === '1');
+let GAME = null, FIX = null;
+async function worldFixture(i) {
+  if (!GAME) {
+    const { newCareer } = await import('../src/game/game.js');
+    GAME = await newCareer({ mode: 'virtual', seed: 7 });
+    const by = {}; for (const f of Object.values(GAME.W.fixtures)) if (!f.result && !f.tieId) (by[f.compId] ||= []).push(f);
+    const lists = Object.values(by).filter((l) => l.length >= 90); FIX = [];
+    for (let k = 0; FIX.length < 4000 && k < 400; k++) for (const l of lists) if (l[k]) FIX.push(l[k]);
+  }
+  const o = GAME.engineOptions(FIX[(i * 7) % FIX.length].id);
+  const lvl = (t) => { const ps = t.players.slice().sort((a, b) => sum(b) - sum(a)).slice(0, 11); return ps.reduce((a, p) => a + sum(p), 0) / 11 / 44; };
+  const sum = (p) => Object.values(p.at || {}).reduce((x, y) => x + y, 0);
+  return { home: o.home, away: o.away, th: o.home.tactics, ta: o.away.tactics, neutral: o.neutral, attendance: o.attendance, lh: lvl(o.home), la: lvl(o.away), seed: o.seed };
+}
+
 async function fixture(i) {
+  if (WORLD) return worldFixture(i);
   const { aiTactics } = await import('../src/match/tactics.js');
   const { makeTeam } = await import('./match-fixtures.mjs');
   const { makeRng } = await import('../src/match/geom.js');
@@ -25,7 +42,7 @@ async function fixture(i) {
 async function playEngine(i) {
   const { simulateMatch } = await import('../src/match/engine.js');
   const f = await fixture(i);
-  const { result } = simulateMatch({ home: f.home, away: f.away, tactics: { home: f.th, away: f.ta }, seed: 'fit' + i, neutral: f.neutral, attendance: f.attendance, lite: true });
+  const { result } = simulateMatch({ home: f.home, away: f.away, tactics: { home: f.th, away: f.ta }, seed: f.seed ?? 'fit' + i, neutral: f.neutral, attendance: f.attendance, lite: true });
   return { i, hg: result.hg, ag: result.ag, xh: result.stats[0].xg, xa: result.stats[1].xg, sh: result.stats[0].shots, sa: result.stats[1].shots, ph: result.stats[0].poss };
 }
 
@@ -45,7 +62,7 @@ if (isMainThread && process.argv[1] === SELF) {
   if (dataFile && process.argv.includes('--reuse') && fs.existsSync(dataFile)) rows = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
   else {
     rows = []; let next = 0;
-    await new Promise((res) => { let live = NW; for (let w = 0; w < NW; w++) { const wk = new Worker(SELF); const feed = () => { if (next < N) wk.postMessage(next++); else { wk.terminate(); if (--live === 0) res(); } }; wk.on('message', (m) => { rows.push(m); feed(); }); wk.on('error', (e) => { console.error(e); process.exit(1); }); feed(); } });
+    await new Promise((res) => { let live = NW; for (let w = 0; w < NW; w++) { const wk = new Worker(SELF, { env: { ...process.env, FIT_WORLD: WORLD ? '1' : '0' } }); const feed = () => { if (next < N) wk.postMessage(next++); else { wk.terminate(); if (--live === 0) res(); } }; wk.on('message', (m) => { rows.push(m); feed(); }); wk.on('error', (e) => { console.error(e); process.exit(1); }); feed(); } });
     if (dataFile) fs.writeFileSync(dataFile, JSON.stringify(rows));
   }
   const { prep, tacticMods, FAST, quickResult } = await import('../src/match/fast.js');

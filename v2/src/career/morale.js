@@ -58,7 +58,10 @@ export function weekly(W, ctx, shard = -1) {
     if (k === 3 && (wk + +cid) % 3) continue;
     for (const p of squadOf(W, +cid)) {
       const { f, target } = happiness(W, p);
-      p.happy = Object.assign(p.happy || {}, { f, target });
+      // the factor breakdown is only kept where the user can open it (his own squad); others keep the target
+      p.happy = p.happy || {};
+      if (k === 1 && W.me && +cid === W.me.clubId) p.happy.f = f; else if (p.happy.f) delete p.happy.f;
+      p.happy.target = Math.round(target * 10) / 10;
       if (target < 38) p.happy.lowWeeks = (p.happy.lowWeeks || 0) + k; else p.happy.lowWeeks = Math.max(0, (p.happy.lowWeeks || 0) - k);
       if (!p.happy.wantAway && p.happy.lowWeeks >= 4 && (p.hid?.loy ?? 10) < 15) {
         p.happy.wantAway = true; p.happy.wantAwaySince = W.date;

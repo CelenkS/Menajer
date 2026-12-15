@@ -22,14 +22,14 @@ export function table(o) {
   }), o.chooser ? h('th', { class: 'k-th-ch', 'aria-hidden': 'true' }) : null));
   const tbody = h('tbody');
   let lastG = null;
-  for (const r of rows) {
+  for (const [ri, r] of rows.entries()) {
     const g = o.group && !o.sort?.k?.startsWith('__') ? o.group(r) : null;
     if (g && g !== lastG && (!o.sort || o.sort.k === 'pos' || o.sort.k === '__none')) { tbody.appendChild(h('tr', { class: 'k-tgrp' }, h('th', { colspan: cols.length, scope: 'rowgroup' }, o.groupName ? o.groupName(g) : g))); }
     lastG = g;
     const tr = h('tr', { class: [o.rowClass && o.rowClass(r), o.onRow && 'is-click'], tabindex: o.onRow ? 0 : null, 'data-key': o.rowKey ? o.rowKey(r) : null,
       onclick: o.onRow ? (e) => { if (/** @type {HTMLElement} */ (e.target).closest('button,a,input,select,label')) return; o.onRow(r); } : null,
       onkeydown: o.onRow ? (e) => { if (/** @type {KeyboardEvent} */ (e).key === 'Enter') o.onRow(r); } : null },
-    cols.map((c) => h('td', { class: [c.num && 'ra num', c.sticky && 'is-sticky', c.cls, c.phone === false && 'k-nophone'] }, c.cell(r))), o.chooser ? h('td', { class: 'k-th-ch' }) : null);
+    cols.map((c) => h('td', { class: [c.num && 'ra num', c.sticky && 'is-sticky', c.cls, c.phone === false && 'k-nophone'] }, c.cell(r, ri))), o.chooser ? h('td', { class: 'k-th-ch' }) : null);
     tbody.appendChild(tr);
   }
   const tb = h('table', { class: ['k-tbl', o.dense && 'k-tbl--dense'] }, o.caption && h('caption', { class: 'sr' }, o.caption), thead, tbody);

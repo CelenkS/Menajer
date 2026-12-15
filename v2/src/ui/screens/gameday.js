@@ -106,7 +106,7 @@ function prematch(params) {
   if (f.result) return result(params);
   const me = sel.me(); const opp = oppClub(f); const home = sel.club(f.home), away = sel.club(f.away);
   const tbl = sel.comp(f.compId).kind === 'league' ? sel.table(f.compId) : null;
-  const meta = (c) => { const r = tbl?.find((x) => x.clubId === c.id); const fm = sel.form(c.id, 5).map((x) => x.r); return h('span', { class: 'pm-tm__m' }, r ? `${r.pos}. sırada` : c.city, fm.length ? formRow(fm) : null); };
+  const meta = (c) => { const ri = tbl ? tbl.findIndex((x) => x.clubId === c.id) : -1; const r = ri < 0 ? null : { ...tbl[ri], pos: tbl[ri].pos || ri + 1 }; const fm = sel.form(c.id, 5).map((x) => x.r); return h('span', { class: 'pm-tm__m' }, r ? `${r.pos}. sırada` : c.city, fm.length ? formRow(fm) : null); };
   const isToday = f.date === sel.date();
   const probs = xiProblems(); const hard = probs.filter((p) => !p.soft);
   const t = sel.tactics(); const bench = t.bench.map((id) => sel.player(id)).filter(Boolean);
@@ -227,7 +227,13 @@ function reasons(f) {
   if (s.shots[us] - s.shots[th] >= 6) out.push(['acc', 'Baskı', `${s.shots[us]} şut çektik, rakip ${s.shots[th]}.`]);
   if (s.shots[th] - s.shots[us] >= 6) out.push(['neg', 'Savunma zorlandı', `Rakip ${s.shots[th]} şut çekti.`]);
   const reds = f.events.ev.filter((e) => e.t === 'red'); for (const e of reds) out.push([e.side === us ? 'neg' : 'acc', 'Kırmızı kart', `${sel.player(e.by)?.name || 'Bir oyuncu'} ${e.min}. dakikada oyundan atıldı.`]);
-  if (!out.length) out.push(['mu', 'Dengeli maç', 'İki takım da benzer pozisyonlar buldu; farkı küçük anlar yarattı.']);
+  const gl = f.events.ev.filter((e) => e.t === 'goal');
+  const byScorer = {}; for (const e of gl) if (e.side === us && e.by != null) byScorer[e.by] = (byScorer[e.by] || 0) + 1;
+  for (const [pid, n] of Object.entries(byScorer)) if (n >= 3) out.unshift(['acc', n === 3 ? 'Hat-trick' : `${n} gol`, `${sel.player(+pid)?.name || 'Golcümüz'} tek başına ${n} kez ağları buldu.`]);
+  const conv = (side) => (s.xg[side] > 0.05 ? f.result[side] / s.xg[side] : 0);
+  if (d >= 3 && !out.some((x) => x[1] === 'Verimlilik')) out.push(['acc', 'Acımasız bitiricilik', `${fmt.dec(s.xg[us])} gol beklentisinden ${f.result[us]} gol çıkardık${conv(us) > 1.8 ? '; her yarı pozisyon gole döndü' : ''}.`]);
+  if (d <= -3) out.push(['neg', 'Ağır yenilgi', `Rakip ${fmt.dec(s.xg[th])} gol beklentisinden ${f.result[th]} gol attı; savunma geçişlerde dağıldı.`]);
+  if (!out.length) out.push(d > 0 ? ['acc', 'İnce farklar', 'İki takım da benzer pozisyonlar buldu; anı yakalayan biz olduk.'] : d < 0 ? ['neg', 'İnce farklar', 'İki takım da benzer pozisyonlar buldu; anı yakalayan rakip oldu.'] : ['mu', 'Dengeli maç', 'İki takım da benzer pozisyonlar buldu; puanlar paylaşıldı.']);
   return out.slice(0, 4);
 }
 

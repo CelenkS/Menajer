@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../../src/ui/css/match.css">
+<body style="margin:0;background:#111"><script type="module">
+// Mounts the match screen into a detached element (as the app router does) and attaches it a moment later.
+import * as engine from '../../src/match/engine.js';
+import { HOME, AWAY } from '../fixtures/teams.js';
+import { mountMatch } from '../../src/ui/screens/match.js';
+const host = document.createElement('div'); host.style.cssText = 'width:1200px;height:700px';
+const ctl = mountMatch(host, { engine, home: HOME, away: AWAY, seed: 3, assets: { sprites: '../../assets/sprites/', audio: '../../assets/audio/' } });
+setTimeout(() => { document.body.append(host); setTimeout(() => { const c = host.querySelector('canvas'); window.__res = { css: Math.round(c.getBoundingClientRect().width), px: c.width / (window.devicePixelRatio || 1) }; ctl.destroy && ctl.destroy(); }, 800); }, 300);
+</script>

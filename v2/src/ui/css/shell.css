@@ -104,7 +104,7 @@
   .sh-bot{grid-area:bot;display:grid;grid-template-columns:repeat(5,1fr) 1.9fr;align-items:stretch;gap:2px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:var(--s1);border-top:1px solid var(--rule);z-index:var(--z-top)}
   .sh-bot>a,.sh-bot>button{display:grid;justify-items:center;align-content:center;gap:2px;border-radius:var(--r-m);color:var(--mu);font-size:10.5px;font-weight:var(--fw-semi)}
   .sh-bot>a.is-on,.sh-bot>button.is-on{color:var(--tx);background:var(--s3)}
-  .sh-devam--bot{min-width:0;height:auto;padding:0 10px;border-radius:var(--korner-btn)}
+  .sh-bot>.sh-devam--bot{min-width:0;height:auto;padding:0 10px;border-radius:var(--korner-btn);color:var(--acc-on);justify-items:start;font-size:inherit}
   .sh-devam--bot .sh-devam__l{font-size:var(--fs-b)}
   :root{--botnav-safe:72px}
   .k-ph{gap:var(--sp-3);margin-bottom:var(--sp-4)} .k-kpis{width:100%;overflow-x:auto} .k-kpi{padding:0 var(--sp-3)}

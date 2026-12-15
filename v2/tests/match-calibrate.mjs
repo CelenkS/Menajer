@@ -27,7 +27,7 @@ export async function playOne(i, opt = {}) {
   const shots = ev.filter((e) => e.type === 'shot');
   return {
     ms, hg: result.hg, ag: result.ag, lh: teamLevel(home), la: teamLevel(away), s: result.stats,
-    goalMins: goals.map((g) => g.t / 60), bigShots: shots.filter((s) => s.big).length, bigGoals: shots.filter((s) => s.big && s.outcome === 'goal').length,
+    goalMins: goals.map((g) => g.t / 60), bigShots: shots.filter((s) => s.big && s.kind !== 'pen').length, bigGoals: shots.filter((s) => s.big && s.kind !== 'pen' && s.outcome === 'goal').length,
     skills: ev.filter((e) => e.type === 'skill').length, keeperHold: ev.filter((e) => e.type === 'save' && e.held).length,
     errGoals: goals.filter((g) => g.err).length, injuriesOff: ev.filter((e) => e.type === 'injury' && e.severity === 'off').length,
     added: ev.filter((e) => e.type === 'added').map((e) => e.add), endClock: match.clock,
@@ -58,7 +58,7 @@ export async function playWorld(i, mode = 'virtual') {
   void teamLevel;
   return {
     ms, hg: result.hg, ag: result.ag, lh: lvl(match.teams[0]), la: lvl(match.teams[1]), s: result.stats,
-    goalMins: goals.map((g) => g.t / 60), bigShots: shots.filter((s) => s.big).length, bigGoals: shots.filter((s) => s.big && s.outcome === 'goal').length,
+    goalMins: goals.map((g) => g.t / 60), bigShots: shots.filter((s) => s.big && s.kind !== 'pen').length, bigGoals: shots.filter((s) => s.big && s.kind !== 'pen' && s.outcome === 'goal').length,
     skills: ev.filter((e) => e.type === 'skill').length, keeperHold: ev.filter((e) => e.type === 'save' && e.held).length,
     errGoals: goals.filter((g) => g.err).length, injuriesOff: ev.filter((e) => e.type === 'injury' && e.severity === 'off').length,
     added: ev.filter((e) => e.type === 'added').map((e) => e.add), endClock: match.clock,
@@ -92,7 +92,7 @@ function summarize(R) {
     ['r(strength, GD)', corr(xs, ys).toFixed(2), '~0.5'],
     ['Possession p10–p90 (home)', `${pct(0.1)}–${pct(0.9)} (min ${poss[0]}, max ${poss[n - 1]})`, '~30–70'],
     ['Error goals / match', avg((r) => r.errGoals).toFixed(2), '~0.1'],
-    ['Big-chance conversion %', (100 * sum((r) => r.bigGoals) / Math.max(1, sum((r) => r.bigShots))).toFixed(1), '38–45'],
+    ['Big-chance conversion % (excl. pens)', (100 * sum((r) => r.bigGoals) / Math.max(1, sum((r) => r.bigShots))).toFixed(1), '38–45'],
     ['Goals / xG', (totG / sum((r) => r.s[0].xg + r.s[1].xg)).toFixed(2), '~1.0'],
     ['Blocked % of shots', (100 * both('blocked') / shots).toFixed(1), '~25'],
     ['Header shots / match', both('headers').toFixed(1), '~4.5'],
