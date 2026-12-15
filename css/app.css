@@ -2229,3 +2229,15 @@ select.cs-native{display:none!important}
   .mx:not(.live) .hero .in{padding:8px 14px}
   .pm-xi{grid-template-columns:minmax(0,290px) minmax(0,1fr);gap:12px}
 }
+/* ===== genel puan rozeti (yüz üstünde) ===== */
+.fo{position:relative;display:inline-flex;flex:none;line-height:0}
+.fo>.ovn{position:absolute;right:-9px;top:-6px;margin:0;min-width:21px;height:16px;padding:0 3px;font-size:10.5px;border-radius:5px;box-shadow:0 0 0 2px var(--bg,#0E1520)}
+.ovn.unk{background:var(--s2,#1E2A36);color:var(--mu)}
+.tx-slot{position:absolute}
+.tx-slot>.tx-ov{position:absolute;left:50%;top:-7px;margin-left:8px;z-index:2;font-style:normal;line-height:0;pointer-events:none}
+.tx-slot>.tx-ov .ovn{margin:0;min-width:22px;height:17px;font-size:11px;box-shadow:0 0 0 2px rgba(10,30,18,.85)}
+.sq,.sq-h{grid-template-columns:36px minmax(0,1fr) 24px auto auto}
+@media(min-width:760px){.sq,.sq-h{grid-template-columns:40px minmax(0,1fr) 110px 40px 80px 74px 48px auto}}
+@media(min-width:1000px){.sq,.sq-h{grid-template-columns:44px minmax(0,1fr) 140px 50px 100px 90px 60px auto}}
+.rc-head>.btn{white-space:nowrap;flex:none}
+@media(max-width:560px){.rc-head{flex-direction:column;align-items:stretch!important}.rc-head>.btn{align-self:flex-start}}
