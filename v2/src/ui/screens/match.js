@@ -11,7 +11,8 @@
 import { createDirector, MODES } from '../../render/highlights.js';
 import { createPitch } from '../../render/pitch.js';
 import { resolveKits, lookFor } from '../../render/sprites.js';
-import { createHud, hudFrame, momentumSeries, pendingReceiver, keyEvents, clubUi } from '../../render/hud.js';
+import { createHud, hudFrame, momentumSeries, pendingReceiver, keyEvents, clubUi, statPairs } from '../../render/hud.js';
+export { statPairs };
 import { crest } from '../ds/ui.js';
 import { lstar } from '../../render/palette.js';
 import { displayNames } from '../../render/names.js';
@@ -26,8 +27,6 @@ import * as MUS from '../../audio/music.js';
 const SPEEDS = [1, 2, 4, 8];
 const SHOUT_TR = { encourage: 'Cesaretlendir', demand: 'Daha fazlasını iste', calm: 'Sakinleş', focus: 'Konsantre ol', press: 'Bastırın', tighten: 'Kapanın', attack: 'Hücuma çıkın', waste: 'Oyunu yavaşlat' };
 const MENT = [[1, 'Çok savunma'], [2, 'Savunma'], [3, 'Dengeli'], [4, 'Hücum'], [5, 'Çok hücum']];
-const STAT_ROWS = [['poss', 'Topa sahip olma', (v) => `%${v}`], ['shots', 'Şut'], ['sot', 'İsabetli şut'], ['xg', 'Gol beklentisi (xG)', (v) => (+v).toFixed(2)], ['big', 'Net fırsat'], ['corners', 'Korner'], ['fouls', 'Faul'],
-  ['passPct', 'Pas isabeti', (v) => `%${v}`], ['saves', 'Kurtarış'], ['offsides', 'Ofsayt'], ['yel', 'Sarı kart'], ['red', 'Kırmızı kart']];
 
 const LS = (k, d) => { try { const v = localStorage.getItem('menajer2_' + k); return v == null ? d : v; } catch (e) { return d; } };
 const LSset = (k, v) => { try { localStorage.setItem('menajer2_' + k, String(v)); } catch (e) { /* private */ } };
@@ -36,11 +35,6 @@ function h(tag, attrs, ...kids) {
   if (attrs) for (const k in attrs) { const v = attrs[k]; if (v == null || v === false) continue; if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'style') Object.assign(e.style, v); else e.setAttribute(k, v === true ? '' : v); }
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
   return e;
-}
-/** Team stats → display numbers (pure; exported for tests). */
-export function statPairs(teams) {
-  const g = (i, k) => { const s = teams[i].stats || {}; if (k === 'passPct') return s.passes ? Math.round(100 * (s.passOk || 0) / s.passes) : 0; return s[k] != null ? s[k] : 0; };
-  return STAT_ROWS.map(([k, label, f]) => ({ k, label, a: g(0, k), b: g(1, k), fa: f ? f(g(0, k)) : String(g(0, k)), fb: f ? f(g(1, k)) : String(g(1, k)) }));
 }
 const SHOUT_CHIPS = ['press', 'calm', 'attack', 'waste'];
 const CHIP_TR = { press: 'Baskı yap', calm: 'Sakin ol', attack: 'Hücum et', waste: 'Topu tut' };

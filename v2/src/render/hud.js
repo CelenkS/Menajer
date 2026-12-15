@@ -68,6 +68,14 @@ export function pendingReceiver(events, t, owner) {
 /** Key events for the "Olaylar" list: goals, cards and substitutions up to time t, oldest first. Pure. */
 export function keyEvents(events, t) { return events.filter((e) => e.t <= t && (e.type === 'goal' || e.type === 'card' || e.type === 'sub')); }
 
+const STAT_ROWS = [['poss', 'Topa sahip olma', (v) => `%${v}`], ['shots', 'Şut'], ['sot', 'İsabetli şut'], ['xg', 'Gol beklentisi (xG)', (v) => (+v).toFixed(2)], ['big', 'Net fırsat'], ['corners', 'Korner'], ['fouls', 'Faul'],
+  ['passPct', 'Pas isabeti', (v) => `%${v}`], ['saves', 'Kurtarış'], ['offsides', 'Ofsayt'], ['yel', 'Sarı kart'], ['red', 'Kırmızı kart']];
+/** Team stats → display numbers (pure). */
+export function statPairs(teams) {
+  const g = (i, k) => { const s = teams[i].stats || {}; if (k === 'passPct') return s.passes ? Math.round(100 * (s.passOk || 0) / s.passes) : 0; return s[k] != null ? s[k] : 0; };
+  return STAT_ROWS.map(([k, label, f]) => ({ k, label, a: g(0, k), b: g(1, k), fa: f ? f(g(0, k)) : String(g(0, k)), fb: f ? f(g(1, k)) : String(g(1, k)) }));
+}
+
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 
 /**
