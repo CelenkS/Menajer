@@ -102,7 +102,8 @@ function clubSource() {
     clubs: cp.teams.map((id) => sel.club(id)).filter(Boolean).map((c) => { const e = c.board?.expectation;
       return { key: c.id, id: c.id, abbr: c.abbr, name: c.name, short: c.short, city: c.city, colors: c.colors, rep: c.rep, seats: c.stadium?.seats, exp: e?.text || (e?.league ? `${e.league}. sıra ve üstü` : expText(c.rep)) }; }) })) };
 }
-const managerOf = () => ({ name: W8.name.trim(), born: `${W8.born}-04-12`, nat: W8.nat, look: W8.look, lic: W8.lic, past: W8.past, style: W8.style, rep: repOf() });
+const STYLE_KEY = { 'Topa sahip olma': 'possession', 'Yüksek pres': 'gegenpress', 'Kontra atak': 'counter', 'Kanat oyunu': 'wing', 'Savunma bloğu': 'defensive', 'Direkt oyun': 'direct' };
+const managerOf = () => ({ name: W8.name.trim(), born: `${W8.born}-04-12`, nat: W8.nat, look: W8.look, lic: W8.lic, past: W8.past, style: meta.kind === 'game' ? STYLE_KEY[W8.style] || 'balanced' : W8.style, rep: repOf() });
 /** Game port: the world is built before the club step (its clubs are generated). */
 async function buildWorld() {
   if (meta.kind !== 'game' || (W8.built && W8.built.mode === W8.mode && sel.active())) return;

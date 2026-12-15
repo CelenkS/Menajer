@@ -12,13 +12,14 @@ const repWord = (r) => (r >= 85 ? 'Dünya çapında' : r >= 70 ? 'Kıtada tanın
 function profile() {
   const { person: p, club } = sel.me();
   const rep = Math.round(p.rep ?? 30);
-  const lic = p.bg?.badge ?? p.lic; const past = p.bg?.playedAt ?? p.past;
+  const lic = p.licence ?? p.bg?.badge ?? p.lic; const past = p.bg?.playedAt ?? p.past;
   const hist = (p.history || []).slice().reverse();
-  const ach = p.achievements || [];
+  const ach = Array.isArray(p.achievements) ? p.achievements : [];
+  const achN = Array.isArray(p.achievements) ? ach.filter((a) => a.kind === 'trophy' || a.trophy).length : (p.achievements?.titles || 0) + (p.achievements?.cups || 0);
   return h('div', null,
     h('section', { class: 'cl-hero' }, face(p.id, club, 104, p.ext?.look || p.look || {}),
       h('div', { class: 'cl-hero__t' }, h('h1', { class: 't-d1' }, p.name), h('p', null, [club ? `${club.name} teknik direktörü` : 'Şu an boşta', p.born && `${ageOf(p.born, sel.date())} yaşında`].filter(Boolean).join(', '))),
-      h('dl', { class: 'k-kpis' }, [['Ün', String(rep)], ['Lisans', LIC_TR[lic] || lic || '–'], ['Kupa', String(ach.filter((a) => a.kind === 'trophy' || a.trophy).length)]].map(([l, v]) => h('div', { class: 'k-kpi' }, h('dt', null, l), h('dd', { class: 'num' }, v))))),
+      h('dl', { class: 'k-kpis' }, [['Ün', String(rep)], ['Lisans', LIC_TR[lic] || lic || '–'], ['Kupa', String(achN)]].map(([l, v]) => h('div', { class: 'k-kpi' }, h('dt', null, l), h('dd', { class: 'num' }, v))))),
     h('div', { class: 'cl-grid' },
       panel('Ün', { sub: repWord(rep) }, h('div', { class: 'cr-rep' }, h('b', { class: 'num' }, rep), bar(rep, { label: `Ün ${rep}` })),
         h('p', { class: 't-s mu' }, 'Ün kupalar, beklentiyi aşan sezonlar ve Avrupa başarısıyla artar; kulüplerin seninle görüşüp görüşmeyeceğini belirler.')),
