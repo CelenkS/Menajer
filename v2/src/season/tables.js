@@ -20,12 +20,11 @@ export function applyToTable(rows, f) {
 }
 
 /** Head-to-head mini table among tied clubs. */
-function h2h(W, compId, stage, ids, season) {
+function h2h(list, ids) {
   const set = new Set(ids), m = {};
   for (const id of ids) m[id] = { pts: 0, gd: 0, gf: 0 };
-  for (const k in W.fixtures) {
-    const f = W.fixtures[k];
-    if (f.compId !== compId || f.stage !== stage || !f.result || f.season !== season || !set.has(f.home) || !set.has(f.away)) continue;
+  for (const f of list) {
+    if (!set.has(f.home) || !set.has(f.away)) continue;
     const { hg, ag } = f.result;
     m[f.home].gf += hg; m[f.away].gf += ag; m[f.home].gd += hg - ag; m[f.away].gd += ag - hg;
     if (hg > ag) m[f.home].pts += 3; else if (hg < ag) m[f.away].pts += 3; else { m[f.home].pts++; m[f.away].pts++; }
@@ -40,12 +39,13 @@ export function sortTable(W, comp, rows, stage = 0) {
   rows.sort((a, b) => base(a, b) || rest(a, b));
   if (comp.tiebreak && comp.tiebreak.h2h && rows.some(r => r.p > 0)) {
     // resolve groups with equal points by head-to-head first
-    let i = 0;
+    let i = 0, list = null;
     while (i < rows.length) {
       let j = i + 1;
       while (j < rows.length && base(rows[i], rows[j]) === 0) j++;
       if (j - i > 1) {
-        const grp = rows.slice(i, j), m = h2h(W, comp.id, stage, grp.map(r => r.clubId), comp.season);
+        if (!list) { list = []; for (const k in W.fixtures) { const f = W.fixtures[k]; if (f.compId === comp.id && f.stage === stage && f.result && f.season === comp.season) list.push(f); } }
+        const grp = rows.slice(i, j), m = h2h(list, grp.map(r => r.clubId));
         grp.sort((a, b) => m[b.clubId].pts - m[a.clubId].pts || m[b.clubId].gd - m[a.clubId].gd || m[b.clubId].gf - m[a.clubId].gf || rest(a, b));
         for (let k = 0; k < grp.length; k++) rows[i + k] = grp[k];
       }

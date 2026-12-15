@@ -172,8 +172,47 @@ export function createPitch(canvas, o) {
       return;
     }
     if (!cv) return;
-    if (cam.mode === 'tv') standPlane(cv, 'y', STAND.far.y, -1, -14, 119, 0, cv.width);
+    if (cam.mode === 'tv') {
+      // end stands first (behind the goals), only when the camera looks toward that end
+      const sw = cv.width * 84 / 133, sx = (cv.width - sw) / 2;
+      if (cam.x > 62) endStand(cv, 1, sx, sw);
+      if (cam.x < 43) endStand(cv, -1, sx, sw);
+      standPlane(cv, 'y', STAND.far.y, -1, -14, 119, 0, cv.width);
+    }
     else { const s = cam.mode === 'endR' ? -1 : 1; const x0 = s < 0 ? -6 : 111; const sw = cv.width * 92 / 133; standPlane(cv, 'x', x0, s, -12, 80, (cv.width - sw) / 2, sw); }
+  }
+  /**
+   * End stand behind a goal in the broadcast view: the crowd texture mapped onto the inclined quad with affine
+   * triangles (perspective is approximated per cell, 6×5 cells, so there is no visible warping).
+   * @param {HTMLCanvasElement} cv @param {number} s +1 right end, −1 left end
+   */
+  function endStand(cv, s, sx, sw) {
+    const D = STAND.far.depth, Hs = STAND.far.rise, x0 = s > 0 ? 110 : -5, y0 = -8, y1 = 76;
+    const pt = (u, v) => P(x0 + s * D * v, y1 + (y0 - y1) * u, 1 + Hs * v);
+    const NU = lite ? 4 : 6, NV = lite ? 3 : 5, th = cv.height;
+    // concrete backing so the gaps between cells never show the void
+    const c00 = pt(0, 0), c10 = pt(1, 0), c11 = pt(1, 1), c01 = pt(0, 1);
+    if (!c00 || !c10 || !c11 || !c01) return;
+    g.fillStyle = '#1A1C1F'; g.beginPath(); g.moveTo(c00[0], c00[1]); g.lineTo(c10[0], c10[1]); g.lineTo(c11[0], c11[1]); g.lineTo(c01[0], c01[1]); g.closePath(); g.fill();
+    for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
+      const u0 = i / NU, u1 = (i + 1) / NU, v0 = j / NV, v1 = (j + 1) / NV;
+      const a = pt(u0, v0), b = pt(u1, v0), c = pt(u1, v1), d = pt(u0, v1); if (!a || !b || !c || !d) continue;
+      const tx0 = sx + sw * u0, tx1 = sx + sw * u1, ty0 = th * (1 - v0), ty1 = th * (1 - v1);
+      tri(cv, a, b, c, tx0, ty0, tx1, ty0, tx1, ty1); tri(cv, a, c, d, tx0, ty0, tx1, ty1, tx0, ty1);
+    }
+    const top0 = pt(0, 1), top1 = pt(1, 1); if (top0 && top1) { g.strokeStyle = '#0E1012'; g.lineWidth = Math.max(2, top0[2] * 0.6); g.beginPath(); g.moveTo(top0[0], top0[1]); g.lineTo(top1[0], top1[1]); g.stroke(); }
+  }
+  /** Draw a textured triangle (affine). Screen points a,b,c ↔ texture (u,v) pairs. */
+  function tri(img, a, b, c, u0, v0, u1, v1, u2, v2) {
+    const den = (u1 - u0) * (v2 - v0) - (u2 - u0) * (v1 - v0); if (Math.abs(den) < 1e-6) return;
+    const m11 = ((b[0] - a[0]) * (v2 - v0) - (c[0] - a[0]) * (v1 - v0)) / den, m12 = ((b[1] - a[1]) * (v2 - v0) - (c[1] - a[1]) * (v1 - v0)) / den;
+    const m21 = ((c[0] - a[0]) * (u1 - u0) - (b[0] - a[0]) * (u2 - u0)) / den, m22 = ((c[1] - a[1]) * (u1 - u0) - (b[1] - a[1]) * (u2 - u0)) / den;
+    const dx = a[0] - m11 * u0 - m21 * v0, dy = a[1] - m12 * u0 - m22 * v0;
+    // expand the clip triangle by ~0.6 px so neighbouring cells overlap (no seams)
+    const cx = (a[0] + b[0] + c[0]) / 3, cy = (a[1] + b[1] + c[1]) / 3; const ex = (p) => { const vx = p[0] - cx, vy = p[1] - cy, l = Math.hypot(vx, vy) || 1; return [p[0] + vx / l * 0.6, p[1] + vy / l * 0.6]; };
+    const A = ex(a), B = ex(b), C = ex(c);
+    g.save(); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.lineTo(C[0], C[1]); g.closePath(); g.clip();
+    g.transform(m11, m12, m21, m22, dx, dy); g.drawImage(img, 0, 0); g.restore();
   }
   /**
    * Map the crowd canvas onto an inclined stand plane rising away from the pitch.
