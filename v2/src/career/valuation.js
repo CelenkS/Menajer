@@ -77,12 +77,27 @@ export function slotTable(W, clubId) {
 }
 /** Average CA of a club's best 11 by a 4-4-2-ish slot template; the "team level" used by AI, board and players. */
 const TL = new WeakMap();
+/** Per-club cache for the day, keyed by a squad signature: {lvl, slots:{slot:[ca desc]}}. */
+function clubCache(W, clubId) {
+  const club = W.clubs[clubId]; const sqIds = (club && club.squad) || [];
+  let sig = sqIds.length; for (let i = 0; i < sqIds.length; i++) sig = (sig * 31 + sqIds[i]) % 1e9;
+  // CA moves slowly: entries live for a week unless the squad changes (signature)
+  const wk = Math.floor(Date.parse(W.date) / 6048e5);
+  let c = TL.get(W); if (!c || c.date !== wk) { c = { date: wk, m: new Map() }; TL.set(W, c); }
+  let hit = c.m.get(clubId);
+  if (!hit || hit.sig !== sig) { hit = { sig, lvl: null, slots: null }; c.m.set(clubId, hit); }
+  return hit;
+}
 export function teamLevel(W, clubId) {
-  const club = W.clubs[clubId]; const sqIds = club?.squad || [];
-  let sig = sqIds.length; for (const id of sqIds) sig = (sig * 31 + id) % 1e9;
-  let c = TL.get(W); if (!c || c.date !== W.date) { c = { date: W.date, m: new Map() }; TL.set(W, c); }
-  const hit = c.m.get(clubId); if (hit && hit.sig === sig) return hit.v;
-  const v = teamLevelRaw(W, clubId); c.m.set(clubId, { sig, v }); return v;
+  const h = clubCache(W, clubId);
+  if (h.lvl == null) h.lvl = teamLevelRaw(W, clubId);
+  return h.lvl;
+}
+/** Cached slot table (CA sorted descending per planning slot). */
+export function slotTableCached(W, clubId) {
+  const h = clubCache(W, clubId);
+  if (!h.slots) h.slots = slotTable(W, clubId);
+  return h.slots;
 }
 function teamLevelRaw(W, clubId) {
   const sq = squadOf(W, clubId).filter((p) => !(p.loan && p.loan.from === clubId));
@@ -134,8 +149,10 @@ export const INTEREST_TR = (v) => (v < 0.18 ? 'Reddediyor' : v < 0.35 ? 'İsteks
 
 /** Where the player would rank at his slot in `clubId` (0 = best). */
 export function rankAtSlot(W, clubId, p) {
-  const s = slotOf(p), ca = caOf(p);
-  return squadOf(W, clubId).filter((q) => q.id !== p.id && slotOf(q) === s && caOf(q) > ca).length;
+  const arr = slotTableCached(W, clubId)[slotOf(p)]; if (!arr) return 0;
+  const ca = caOf(p); let n = 0;
+  while (n < arr.length && arr[n] > ca) n++;
+  return n;
 }
 
 /** Recompute and store values for a set of players (monthly). */

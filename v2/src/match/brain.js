@@ -168,7 +168,18 @@ function defendShape(m, T, c) {
   const nearest = xi.filter((p) => !p.isGK); for (const p of nearest) p._bd = hyp(p.x - bx, p.y - byA); nearest.sort((a, b) => a._bd - b._bd);
   let nPress = engage ? (cpress ? 3 : P.pressers + (T.shout === 'press' ? 1 : 0)) : 1;
   const pressers = new Set();
-  for (const p of nearest) { if (pressers.size >= nPress) break; if (p.sd.g === 'CB' && bd > 30 && pressers.size > 0) continue; pressers.add(p); }
+  let primary = null;
+  for (const p of nearest) { if (pressers.size >= nPress) break; if (p.sd.g === 'CB' && bd > 30 && pressers.size > 0) continue; if (!primary) primary = p; pressers.add(p); }
+  // secondary pressers do not double-team: they cut the passing lane to the carrier's nearest options (cover shadow)
+  const lanes = [];
+  if (carrier && pressers.size > 1) {
+    const ca = L - carrier.fx, cy = W - carrier.fy;
+    const opts = [];
+    for (const q of O.xi) { if (q.off || q === carrier || q.isGK) continue; const qa = L - q.fx, qy = W - q.fy; const dd = hyp(qa - ca, qy - cy); if (dd < 28) opts.push([dd - (ca - qa) * 0.15, qa, qy]); }
+    opts.sort((a, b) => a[0] - b[0]);
+    for (const o of opts) lanes.push([ca + (o[1] - ca) * 0.55, cy + (o[2] - cy) * 0.55]);
+  }
+  let laneI = 0;
   for (const p of T.xi) p.press = false;
   // box danger: when the ball is in our final third, every attacker in/near the box gets a marker
   const boxMark = new Map();
@@ -192,7 +203,10 @@ function defendShape(m, T, c) {
     let ax = line + Math.max(0, sd.d) * (front - line);
     let ay = CY + sd.l * halfW + shift;
     let urg = 0.55;
-    if (pressers.has(p) && carrier) {
+    if (pressers.has(p) && carrier && p !== primary && lanes.length > laneI) {
+      const [lx, ly] = lanes[laneI++];
+      ax = lx; ay = ly; urg = engage ? 0.9 : 0.7; p.press = false;
+    } else if (pressers.has(p) && carrier) {
       p.press = true;
       const ca = L - carrier.fx, cy = W - carrier.fy;
       // close down from the goal side

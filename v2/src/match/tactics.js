@@ -98,6 +98,7 @@ export function teamParams(t) {
     man: t.marking === 'man',
     shoot: [0.68, 1, 1.4][t.shoot], dribble: [0.7, 1, 1.35][t.dribble],
     focus: t.focus,
+    ...(t._p || {}), // calibration-only parameter overrides (never set by the game)
   };
 }
 
