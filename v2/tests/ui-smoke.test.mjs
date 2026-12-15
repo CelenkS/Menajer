@@ -58,7 +58,7 @@ test('every screen opens without errors and a match plays through to the result'
       if (await page.$('text=Bu ekran açılamadı')) failed.push(r);
       if (/undefined|NaN|\[object Object\]/.test(await page.evaluate(() => document.querySelector('main')?.innerText || ''))) failed.push(`${r} (raw value on screen)`);
       // Content collapsed to nothing (e.g. a layout class clashing with the screen-reader-only .sr utility).
-      const tiny = await page.evaluate(() => [...document.querySelectorAll('main .sh-page > div > *')].filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.width < 40 && b.height < 40 && !e.matches('.sr,[hidden]'); }).map((e) => e.className));
+      const tiny = await page.evaluate(() => [...document.querySelectorAll('main div, main section')].filter((e) => e.querySelectorAll('*').length >= 10 && e.getBoundingClientRect().width <= 2).map((e) => e.className || e.tagName));
       if (tiny.length) failed.push(`${r} (collapsed: ${tiny.join(' ')})`);
     }
 

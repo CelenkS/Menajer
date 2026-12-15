@@ -8,7 +8,8 @@
  *     ASK qualifying losers drop into the AK league phase, AK losers into the AFK league phase.
  *   - League phase: ASK/AK 4 pots × 9, two opponents from each pot (one home, one away) = 8 matches;
  *     AFK 6 pots × 6, one opponent from each pot = 6 matches. No same-country opponents, max two from one country.
- *     Matchdays come from an edge colouring of the draw graph (Kempe-chain repair, redraw on failure).
+ *     Matchdays come from an edge colouring of the draw graph (Kempe-chain repair, redraw on failure;
+ *     relaxed rules and then a round-robin fallback, so the draw never fails).
  *   - 1–8 → last 16; 9–24 → knockout play-off (9 v 24 … 16 v 17, seeded side at home in the 2nd leg);
  *     fixed bracket to a single-match neutral final. ESC: last season's ASK winner v AK winner.
  * @module season/continental
@@ -191,13 +192,16 @@ function derangedCycle(arr, rng) {
 }
 
 /** Build the opponent graph: edges [home, away]. Returns null on failure. */
-function buildDraw(W, pots, perPot, rng) {
+function buildDraw(W, pots, perPot, rng, level = 0) {
   const country = id => W.clubs[id].country;
+  const cap = level >= 1 ? 99 : 2;
   const cnt = new Map(); // team → {country: n}
   const opp = new Map();
   const all = pots.flat();
   for (const t of all) { cnt.set(t, {}); opp.set(t, new Set()); }
-  const ok = (a, b) => a !== b && country(a) !== country(b) && !opp.get(a).has(b) && (cnt.get(a)[country(b)] || 0) < 2 && (cnt.get(b)[country(a)] || 0) < 2;
+  // level 0: no same-country opponent, max two from one country; 1: no cap; 2: same country allowed once
+  const ok = (a, b) => a !== b && !opp.get(a).has(b) && (country(a) !== country(b) ? (cnt.get(a)[country(b)] || 0) < cap && (cnt.get(b)[country(a)] || 0) < cap
+    : level >= 2 && (cnt.get(a)[country(b)] || 0) < 1 && (cnt.get(b)[country(a)] || 0) < 1);
   const add = (edges, a, b) => { edges.push([a, b]); opp.get(a).add(b); opp.get(b).add(a); cnt.get(a)[country(b)] = (cnt.get(a)[country(b)] || 0) + 1; cnt.get(b)[country(a)] = (cnt.get(b)[country(a)] || 0) + 1; };
   const undo = (edges, n) => { while (edges.length > n) { const [a, b] = edges.pop(); opp.get(a).delete(b); opp.get(b).delete(a); cnt.get(a)[country(b)]--; cnt.get(b)[country(a)]--; } };
   const edges = [];
@@ -300,20 +304,79 @@ export function colourEdges(edges, K, rng) {
   return null;
 }
 
-function leaguePhaseDraw(W, comp, teams, rng) {
+/**
+ * Last-resort draw that always succeeds: a circle-method round robin (1-factorisation of K_n) on a shuffled
+ * order; K of its n−1 rounds become the matchdays. Several shuffles are scored (same-country meetings weigh
+ * most, then >2 opponents from one country, then missing pot spread) and the best one is kept.
+ * Home/away is balanced with Euler orientation. Odd n gets a bye (that team plays one match fewer).
+ * @returns {{edges: Array<[number, number]>, colours: number[]}}
+ */
+export function fallbackDraw(W, teams, K, rng, potOf = () => 0) {
+  const country = id => W.clubs[id]?.country;
+  let best = null;
+  for (let t = 0; t < 40; t++) {
+    const ids = rng.shuffle(teams.slice()); if (ids.length % 2) ids.push(null);
+    const n = ids.length, rounds = [];
+    for (let r = 0; r < n - 1; r++) {
+      const pairs = [];
+      for (let i = 0; i < n / 2; i++) {
+        const a = i === 0 ? ids[0] : ids[1 + (r + i - 1) % (n - 1)], b = ids[1 + (r + n - 2 - i) % (n - 1)];
+        if (a != null && b != null) pairs.push([a, b]);
+      }
+      rounds.push(pairs);
+    }
+    // greedy round choice: lowest penalty given the rounds already taken
+    const cnt = new Map(teams.map(id => [id, {}])), pots = new Map(teams.map(id => [id, {}]));
+    const pen = pairs => pairs.reduce((s, [a, b]) => s + (country(a) === country(b) ? 100 : 0)
+      + ((cnt.get(a)[country(b)] || 0) >= 2 ? 5 : 0) + ((cnt.get(b)[country(a)] || 0) >= 2 ? 5 : 0)
+      + (pots.get(a)[potOf(b)] || 0) + (pots.get(b)[potOf(a)] || 0), 0);
+    const left = rng.shuffle(rounds.slice()), chosen = []; let score = 0;
+    for (let k = 0; k < Math.min(K, left.length); k++) {
+      let bi = 0, bp = Infinity;
+      left.forEach((pairs, i) => { const p = pen(pairs); if (p < bp) { bp = p; bi = i; } });
+      const pairs = left.splice(bi, 1)[0]; score += bp; chosen.push(pairs);
+      for (const [a, b] of pairs) {
+        cnt.get(a)[country(b)] = (cnt.get(a)[country(b)] || 0) + 1; cnt.get(b)[country(a)] = (cnt.get(b)[country(a)] || 0) + 1;
+        pots.get(a)[potOf(b)] = (pots.get(a)[potOf(b)] || 0) + 1; pots.get(b)[potOf(a)] = (pots.get(b)[potOf(a)] || 0) + 1;
+      }
+    }
+    if (!best || score < best.score) best = { score, chosen };
+    if (score === 0) break;
+  }
+  const colourOf = new Map(), und = [];
+  best.chosen.forEach((pairs, r) => pairs.forEach(([a, b]) => { colourOf.set(a < b ? a + ':' + b : b + ':' + a, r); und.push([a, b]); }));
+  const edges = eulerOrient(und);
+  return { edges, colours: edges.map(([a, b]) => colourOf.get(a < b ? a + ':' + b : b + ':' + a)) };
+}
+
+/**
+ * League-phase draw. Never throws: strict rules first (80 redraws), then the country cap is dropped,
+ * then one same-country opponent is allowed, and finally {@link fallbackDraw} builds a valid schedule.
+ * `st.meta.relaxed` records which level was needed (0 = strict).
+ */
+export function leaguePhaseDraw(W, comp, teams, rng) {
   const d = CONT[comp.key], st = comp.stages[1];
   const holderFirst = teams.slice().sort((a, b) => clubCoeff(W, b) - clubCoeff(W, a));
   const P = d.pots, size = teams.length / P;
-  let edges = null, colours = null;
-  for (let attempt = 0; attempt < 80 && !colours; attempt++) {
-    const pots = []; for (let i = 0; i < P; i++) pots.push(holderFirst.slice(i * size, (i + 1) * size));
-    edges = buildDraw(W, pots, d.perPot, rng);
-    if (!edges) continue;
-    if (d.perPot === 1) edges = eulerOrient(edges);
-    colours = colourEdges(edges, d.lpMatches, rng);
+  const pots = []; for (let i = 0; i < P; i++) pots.push(holderFirst.slice(Math.round(i * size), Math.round((i + 1) * size)));
+  let edges = null, colours = null, level = 0;
+  if (Number.isInteger(size)) {
+    for (const [lv, tries] of [[0, 80], [1, 30], [2, 30]]) {
+      for (let attempt = 0; attempt < tries && !colours; attempt++) {
+        edges = buildDraw(W, pots, d.perPot, rng, lv);
+        if (!edges) continue;
+        if (d.perPot === 1) edges = eulerOrient(edges);
+        colours = colourEdges(edges, d.lpMatches, rng);
+      }
+      if (colours) { level = lv; break; }
+    }
   }
-  if (!colours) throw new Error(`league phase draw failed for ${comp.key}`);
-  st.meta = { pots: Array.from({ length: P }, (_, i) => holderFirst.slice(i * size, (i + 1) * size)) };
+  if (!colours) {
+    const potIx = new Map(); pots.forEach((p, i) => p.forEach(id => potIx.set(id, i)));
+    ({ edges, colours } = fallbackDraw(W, teams, d.lpMatches, rng, id => potIx.get(id)));
+    level = 3;
+  }
+  st.meta = { pots, relaxed: level };
   edges.forEach(([h, a], i) => {
     const r = colours[i];
     const f = createFixture({ id: nextId(W), compId: comp.id, season: comp.season, stage: 1, round: r + 1, rname: `Lig aşaması ${r + 1}. maç`, date: st.dates[r], home: h, away: a });

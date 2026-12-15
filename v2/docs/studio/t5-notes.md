@@ -1,11 +1,88 @@
-STATUS: BRAND READY (preview: studio/brand/preview.png). Now building shell + design system + screens.
+STATUS: PLAYABLE START TO FINISH ON THE REAL GAME PORT. All 37 screens are wired. 210 screenshots (desktop, portrait and landscape; dark and light) show zero console errors. The UI tests pass.
 
-# T5 notes (UI, design system, brand, scenes)
+# T5 notes (UI, design system, brand use, scenes)
 
-## Brand (done)
-- Preview for the owner: /tmp/claude-0/s/646580330050/scratchpad/studio/brand/preview.png (2x), source preview.html next to it.
-- Three directions: A "Koşu çizgisi" (recommended, implemented), B "Tabela", C "Çubuk".
-- Files: /home/user/menajer/v2/assets/brand/ (mark, logo dark/light, wordmark, favicon svg/png, icons 192/512, maskable 192/512, apple-touch 180, brand.md, fonts/Archivo + OFL).
-- manifest.json updated (name "Futbol Menajer 26", short "Menajer 26").
-- Generator scripts (not shipped): /tmp/claude-0/s/646580330050/scratchpad/brandwork/ (gen.py, final.py, icons.js).
-- Note: the visual design director now owns assets/brand and ds/tokens.css; they may replace this.
+## How to run
+- Serve `v2/` over HTTP (for example `python3 -m http.server` inside v2) and open `index.html`.
+- Port switch: `v2/src/ui/port-config.js` sets `GAME_PORT = '../game/ui-port.js'` (T1's real port, now live).
+  - Set it to `''` to run the UI on the mock (`src/ui/mock/api.js`). I checked the mock again today and it still loads.
+- Live match: `MATCH_SCREEN = './match.js'` (T3). `index.html` now links `src/ui/css/match.css`.
+- Tests:
+  - `node --test tests/ui-units.test.mjs` runs the pure helpers.
+  - `node --test tests/ui-smoke.test.mjs` takes about 30 s. It serves v2, starts a career on the real port and opens 31 screens. On each it checks for the "Bu ekran açılamadı" fallback, for raw `undefined`, `NaN` or `[object Object]` on screen, for collapsed layouts and for console errors. Then it continues to match day, plays the match and opens the result.
+  - I watched the smoke test fail on two real bugs fixed today: dynamics showing `undefined`, and the search layout collapsing to 1 px. It passes now.
+
+## Playable flow (verified today, real port, 1440x900, no console errors)
+start → Yeni kariyer → wizard. Leaving step 2 builds the world, which takes about 8 s behind a busy indicator. Then: pick a club in the generated leagues → sign → Merkez → Devam (busy indicator, up to 21 days per press, stops on match day, mail and offers) → Maç önü → kick-off → T3 live screen → "Sonuca git" and confirm → `/sonuc` → Devam to the next match.
+- Screens from that run: `/tmp/claude-0/s/646580330050/scratchpad/t5/shots/s_1wiz.png` … `s_7after.png` (wizard, home, pre-match, live, end, result, after). The quick path, which uses playMatch instead of the live screen, is in `f_*.png` in the same folder.
+
+## Screenshot paths for review
+Folder: `/tmp/claude-0/s/646580330050/scratchpad/t5/shots/`
+- Naming: `<mode>_<theme>_<screen>.png`, with mode `d` = 1440x900, `p` = 390x844 portrait, `l` = 844x390 landscape, and theme `dark` or `light`.
+- Screens: start, wizard, home, inbox, news, calendar, squad, dynamics, youth, player, tactics, instructions, setpieces, opponent, training, individual, fixtures, league, cup, europe, coeff, transfer, search, scouting, shortlist, offers, club, finance, staff, history, career, jobs, settings, credits, prematch. That is 35 screens × 6 = 210 files.
+- Example: `d_dark_home.png`, `p_light_training.png`, `l_dark_league.png`.
+- Contact sheets: `shots/sheet_d_dark_*.png`, `sheet_d_light_*.png`, `sheet_p_dark_*.png`, `sheet_l_light_*.png`. These were built before the last CSS fixes, so prefer the single files.
+
+## Round-1 fix list: done
+1. Brand "Korner" is used: logo-dark/light on start, mark in the rail, favicon and manifest. Manifest colours are #0E1416.
+2. Credits list Source Serif 4 (Frank Grießhammer / Adobe, OFL) and Archivo (Omnibus-Type, OFL), plus every Freesound CC BY and CC0 author and transfermarkt-datasets (CC0).
+3. The left rail is the default; the top bar is an option in Ayarlar.
+4. Korner radius appears only on primary buttons, Devam, hero plates (stage panels, club and career hero, home stage, scenes), avatars and the start save card. I moved the inbox reader, squad preview, pitches, wizard world cards and the start left column to `--r-m`.
+5. No tracked uppercase labels. No `·` in UI strings (commas instead). No `→` in button text.
+6. Serif is used only for news and inbox bodies, the history book, contract clauses, credits prose and dialogue.
+7. Start screen rebuilt per start.html: logo, lede, continue card, menu (Yeni kariyer, Kariyer yükle, Ayarlar, Yapımcılar ve lisanslar), one theme toggle with the `tema` icon and a label, a version footer, and a night corner-flag scene.
+8. Wizard step 2: skin and hair colour swatches, hair style and beard as portrait thumbnails, and "Ad en az üç harf" next to the disabled button.
+9. Grids use `minmax(0,1fr)`. Every `1fr` single column in my CSS was converted. Checked at 390x844 and 844x390: no page-level horizontal overflow. Tactics instructions now wrap segment labels on phone.
+10. Icons: `icon()` maps to the director's sprite `assets/icons/sprite.svg`.
+11. Crests and portraits come from the director's kit.js generators: 6 silhouettes × 9 divisions × 6 charges; bust portraits with skin, hair, beard and age.
+
+## Scenes (done)
+- `v2/src/scenes/runtime.js` is the scenes agent runtime. Changes: asset base via import.meta.url, Archivo font, accent #38D3B7, and it respects `data-motion=off` and reduced motion.
+- `v2/src/scenes/scenes.js` is the wrapper (`mountScene`, `moodFor`). The 57 assets are in `v2/assets/scenes/`.
+- Wired into: the dressing room at pre-match, half-time and full-time (`gameday.js`, phase and mood from the score), the contract negotiation office (talk, deal, fail), and the signing reveal (`transfer.js`).
+
+## Competitor checklist (competitors.md UI items)
+| Competitor item | Our screen | Status |
+|---|---|---|
+| FM26 "menu labyrinth": clear, flat navigation | Left rail with 8 sections and tabs per section; phone bottom bar plus "Diğer" | Done |
+| Spacebar / Continue from anywhere (FM26 lost it) | Devam in the top bar and phone bar on every screen; Space shortcut; stops on match, mail and offers | Done |
+| Customisable UI | Ayarlar: theme (dark, light, auto), nav (rail or top), density, text size, motion, column chooser per table (saved) | Done |
+| Data hub (FM26 dropped it) | Merkez stage plus pulse; Maç sonu with xG timeline, shots, ratings, "Neden kazandık/kaybettik"; Rakip raporu | Done |
+| In-match stats, heat and pass maps | T3 live screen tabs (Anlatım, İstatistik, Oyuncular); result screen xG flow and ratings | Partial: no heat or pass maps in my result screen |
+| Saved searches and shortlists | Oyuncu arama: any attribute filter, presets, "Bu aramayı kaydet"; Takip listesi | Done |
+| Scouting views with knowledge fog and ± ranges | Gözlem (scouts, assignments, reports); ranges such as "83–91" and "?" potential until known | Done |
+| Alerts when a rival bids for a shortlisted player | Inbox via the game's mail | Depends on T4 mail; no special UI |
+| Deadline Day | Transfer merkezi "Son gün" stage panel; calendar marks; Devam can stop on deadline day (Ayarlar) | Partial: no hourly clock |
+| History book | Kulüp → Tarih kitabı (seasons, records, trophies; serif empty state) | Done (fills after season one) |
+| Youth intake | Kadro → Altyapı (potential, development bar, "A takıma al") | Done |
+| Player comparison | Player profile "Karşılaştır" sheet | Done |
+| Tooltips (every staff attribute explained) | `data-tip` tooltips across tables and KPIs; staff panels state the effect of each role | Done |
+| Onboarding | Season-prep checklist on Merkez ("Sezona hazırlık"), onboarding gate before Devam, empty states that say what to do | Done |
+| Accessibility: text size and colour-blind-safe | Text size 3 steps; colour-blind mode (blue and orange instead of green and red; letters and shapes on form chips); visible focus; reduced motion | Done |
+| Keyboard shortcuts | Space (Devam), `/` and Ctrl+K (search), Alt+1–8 (sections), Alt+← (back); listed in Ayarlar | Done |
+| Phone portrait and landscape | Bottom bar plus compact top bar; checked at 390x844 and 844x390 | Done |
+| Contract offers built from large chips, promises as cards | Negotiation sheet with office scene | Done for offer and counter; promise cards depend on T4 |
+| Training simple but deep | Weekly 7×3 grid, session catalogue with effects and costs, risk meter with "Öneriyi uygula", individual focus | Done |
+| Staff with effects | Teknik ekip panels (role, effect, key attributes), staff market | Partial: no hire action in the port (`act.hireStaff` missing) |
+| Manager career and job market | Kariyer profile and İş ilanları with chance label and Başvur | Done (chance is blocked by T1 issue 1 below) |
+
+## Known gaps (honest)
+1. **Licence bug (T1):** the wizard licence is saved only as `bg.badge`, but `jobs.licenceOf` reads `person.licence`. Every vacancy therefore shows "Lisansınız yetersiz". Requested in requests/t1.md (round 2).
+2. **No `act.takeJob`:** the wizard signs by calling `newCareer` again with the pre-built world and deleting the first slot. It works but saves twice.
+   - A world built but never signed leaves a clubless save. It is hidden from the load list, and game routes redirect to the wizard. It is not deleted.
+3. **Devam speed:** about 450 ms per day on the real world, so a 21-day jump takes about 9 s behind the busy indicator. Async or faster continue is requested from T1.
+4. **Missing selectors and actions:** `act.hireStaff` (staff market is view only) and `sel.fanFeed` (Merkez fan voices fall back to nothing).
+5. **Result screen:** the xG legend uses the game's `club.short`, which can be cut mid-word ("Pınarova Gençl").
+6. The first page load shows a boot splash (logo plus loading bar) while the game modules load. On slow machines this can take a few seconds.
+7. I retracted my earlier T3 note: the T3 skip works; my script had clicked the wrong button.
+
+## Fixed today (selection)
+- Search layout collapsed to 1 px everywhere. The class `.sr` clashed with the screen-reader utility; renamed to `.sr-lay`. Filters start collapsed on phones.
+- Takım dinamikleri and Merkez pulse showed `undefined` morale and harmony. They now come from the club or are derived from the squad (`teamMood`).
+- Table positions showed 0 before the season in league, home mini table, pre-match and opponent report.
+- Job chance showed `%NaN` and English reason codes; it now shows the chance label and Turkish reasons.
+- Wizard style was sent as a Turkish label; it is now an engine key (possession, gegenpress, …).
+- Phone bottom-bar Devam text had the wrong colour (specificity).
+- Club hero and pre-match names overlapped KPIs at 844 px.
+- Post-match "Neden kazandık?" said "Dengeli maç" after a 6–1. Reasons now fit the scoreline (hat-trick, clinical finishing, heavy defeat, fine margins).
+- `sw.js`: CORE shell plus best-effort WARM precache of all src modules, sprite, logos and fonts (VERSION `mj2-ui-2`); a renamed file can no longer break install. Theme `auto` is resolved before first paint.

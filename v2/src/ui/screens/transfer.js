@@ -12,7 +12,7 @@ import { mountScene } from '../../scenes/scenes.js';
 import { natName } from './player.js';
 
 const Sc = /** @type {any} */ (globalThis).Script;
-const ui = { f: { attrs: [], strict: false }, sort: null, filtOpen: true, offerTab: 'in' };
+const ui = { f: { attrs: [], strict: false }, sort: null, filtOpen: undefined, offerTab: 'in' };
 const POS_CHIPS = ['GK', 'DR', 'DC', 'DL', 'DM', 'MC', 'MR', 'ML', 'AMC', 'AMR', 'AML', 'ST'];
 const PRESETS = [
   { n: 'Bitirici forvet', f: { pos: ['ST'], attrs: [{ k: 'fin', min: 15, max: 20 }, { k: 'otb', min: 13, max: 20 }] } },
@@ -170,7 +170,7 @@ function filterPanel() {
   const leagues = sel.leagues();
   const nameIn = h('input', { class: 'k-in', value: f.q || '', placeholder: 'Oyuncu adı', 'aria-label': 'Oyuncu adı', id: 'srch-q', oninput: debounce((e) => { set('q', e.target.value.trim() || null); requestAnimationFrame(() => { const el = /** @type {HTMLInputElement} */ (document.getElementById('srch-q')); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }); }, 380) });
   const n = activeCount(f);
-  return h('details', { class: 'sr-f', open: ui.filtOpen || null, ontoggle: (e) => { ui.filtOpen = e.target.open; } },
+  return h('details', { class: 'sr-f', open: (ui.filtOpen ?? !matchMedia('(max-width: 1100px)').matches) || null, ontoggle: (e) => { ui.filtOpen = e.target.open; } },
     h('summary', null, icon('filter', { size: 16 }), h('b', null, `Filtreler${n ? ` (${n})` : ''}`)),
     h('div', { class: 'sr-f__b' },
       field('Ad', nameIn),
@@ -223,7 +223,7 @@ function search() {
     h('div', { class: 'sr-presets' }, h('span', { class: 't-s mu' }, 'Hazır aramalar'), PRESETS.map((x) => chip(x.n, { onClick: () => { ui.f = JSON.parse(JSON.stringify({ strict: false, ...x.f })); ui.sort = x.f.attrs?.length ? { k: `a:${x.f.attrs[0].k}`, dir: -1 } : null; refresh(); } })),
       saved.length ? h('span', { class: 't-s mu sr-sep' }, 'Kayıtlı') : null, saved.map((s) => h('span', { class: 'sr-saved' }, chip(s.name, { icon: 'save', onClick: () => { ui.f = JSON.parse(JSON.stringify(s.f)); refresh(); } }), h('button', { type: 'button', class: 'k-ibtn', 'aria-label': `${s.name} aramasını sil`, onclick: () => act.deleteSearch(s.id) }, icon('x', { size: 12 })))),
       activeCount(f) ? btn('Bu aramayı kaydet', { kind: 'ghost', size: 's', icon: 'plus', onClick: () => saveSearchSheet(f) }) : null),
-    h('div', { class: 'sr' }, filterPanel(),
+    h('div', { class: 'sr-lay' }, filterPanel(),
       h('div', { class: 'sr-res' },
         h('div', { class: 'sr-count' }, h('b', { class: 'num' }, fmt.int(all.length)), h('span', null, all.length === 1 ? 'oyuncu' : 'oyuncu bulundu'), all.length > 200 ? h('small', { class: 'mu' }, 'İlk 200 gösteriliyor. Filtreyi daraltabilirsin.') : null),
         panel(null, { flush: true }, table({ id: 'search', rows, cols, sort: ui.sort, onSort: (s) => { ui.sort = s; refresh(); }, onRow: (p) => go(`#/oyuncu/${p.id}`), rowClass: (p) => (p.approx ? 'is-dim' : ''),
