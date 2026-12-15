@@ -10,7 +10,7 @@
  * @module game/ui-port
  */
 import '../text/script-tr.js';
-import { Game, newCareer as startCareer, loadCareer } from './game.js';
+import { Game, newCareer as startCareer, loadCareer, takeJob as gameTakeJob } from './game.js';
 import { openStore } from '../core/store.js';
 import { addDays, windowState, formatDate } from '../core/time.js';
 import { ageOn, clamp } from '../core/util.js';
@@ -350,6 +350,23 @@ export const act = {
     await game.save();
     emit('world');
     return slot;
+  },
+  /** New-career wizard: the world is already built (club-less manager); sign the chosen club in the same world. */
+  async takeJob(clubId, m = {}) {
+    const person = W.people[W.me.personId]; if (!person || !C(clubId)) return false;
+    if (m.name) { const parts = String(m.name).trim().split(/\s+/); person.first = parts.length > 1 ? parts.slice(0, -1).join(' ') : ''; person.last = parts[parts.length - 1]; person.name = parts.join(' '); W.me.name = person.name; }
+    if (m.nat) person.nat = m.nat;
+    if (m.born) person.born = m.born;
+    if (m.look) (person.ext ||= {}).look = m.look;
+    if (m.style) person.style = { ...(person.style || {}), philosophy: m.style };
+    if (m.lic || m.past) person.bg = { ...(person.bg || {}), badge: m.lic || person.bg?.badge || 'A', playedAt: m.past || person.bg?.playedAt || null };
+    gameTakeJob(W, G.ctx, person, +clubId);
+    W.ui.onboarding = { active: true, squad: false, tactics: false, training: false, done: false };
+    G.dirty = true;
+    await G.save();
+    await refreshCareers();
+    emit('world');
+    return true;
   },
   async load(id) { const game = await loadCareer(id, { store: await getStore(), onProgress: (f, label) => emit('progress', { kind: 'load', f, label }) }); if (!game) return false; bind(game); emit('world'); return true; },
   async del(id) { await (await getStore()).remove(id); await refreshCareers(); },
