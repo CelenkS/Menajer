@@ -108,11 +108,10 @@ Game.myXI = function () {
   // Sadece kulüpten ayrılan, olmayan ya da iki kez yazılmış oyuncunun yeri doldurulur.
   const S = Game.S, sq = Game.squad(S.club), form = S.tactic.formation;
   let xi = (S.lineup || []).map(id => id && Game.P(id)); const seen = new Set();
-  const keep = Array.from({ length: 11 }, (_, i) => { const p = xi[i]; if (!p || p.club !== S.club || seen.has(p.id)) return null; seen.add(p.id); return p; });
-  if (xi.length !== 11 || keep.some(p => !p)) {
-    const fill = Game.pickXI(sq.filter(p => !seen.has(p.id)), form);
-    xi = keep.map((p, i) => p || fill[i] || null); S.lineup = xi.map(p => p && p.id);
-  } else xi = keep;
+  // Kadro hiç kurulmamışsa en iyi 11 seçilir. Kurulmuşsa ayrılan oyuncunun yeri BOŞ kalır (teknik direktör kendisi seçer).
+  if (!S.lineup || S.lineup.length !== 11) { xi = Game.pickXI(sq, form); S.lineup = xi.map(p => p && p.id); return xi; }
+  xi = Array.from({ length: 11 }, (_, i) => { const p = xi[i]; if (!p || p.club !== S.club || seen.has(p.id)) return null; seen.add(p.id); return p; });
+  S.lineup = xi.map(p => p && p.id);
   return xi;
 };
 // yardımcının önerisi: en uygun 11 ve mevcut kadroyla farkları
@@ -122,11 +121,16 @@ Game.assistXI = function () {
   const bad = cur.filter(p => p && !Game.avail(p));
   return { sug, ch, bad };
 };
-Game.myBench = function () {
+// oyuncu kulüpten ayrılınca yalnızca onun yeri boşalır; kadronun geri kalanı korunur
+Game.dropFromXI = function (pid) { const S = Game.S; if (S.lineup) S.lineup = S.lineup.map(id => id === pid ? null : id); if (S.bench) S.bench = S.bench.filter(id => id !== pid); };
+// boş/oynayamaz bir yer için en uygun 3 aday (kadrodaki diğerleri hariç)
+Game.slotCands = function (i, n) { const S = Game.S, xi = Game.myXI(), ids = new Set(xi.filter(Boolean).map(p => p.id)); const code = E.SLOT_POS[E.FORMATIONS[S.tactic.formation][i]];
+  return Game.squad(S.club).filter(p => !ids.has(p.id) && Game.avail(p)).map(p => [p, p.ca * DB.posFit(p, code) * (0.6 + 0.4 * p.cond / 100)]).sort((a, b) => b[1] - a[1]).slice(0, n || 3).map(x => x[0]); };
+Game.myBench = function (peek) {
   const S = Game.S, xi = Game.myXI(), ids = new Set(xi.map(p => p && p.id));
   let b = (S.bench || []).map(id => Game.P(id)).filter(p => p && p.club === S.club && !p.ban && !ids.has(p.id));
   if (b.length < 9) { const rest = Game.squad(S.club).filter(p => !ids.has(p.id) && Game.avail(p) && !b.includes(p)).sort((a, c) => c.ca - a.ca); const hasGK = b.some(p => p.pos === 'GK'); if (!hasGK) { const gk = rest.find(p => p.pos === 'GK'); if (gk) b.push(gk); } for (const p of rest) { if (b.length >= 9) break; if (!b.includes(p)) b.push(p); } }
-  b = b.slice(0, 9); S.bench = b.map(p => p.id); return b;
+  b = b.slice(0, 9); if (!peek) S.bench = b.map(p => p.id); return b;
 };
 Game.assignStatuses = function () {
   const S = Game.S, sq = Game.squad(S.club).sort((a, b) => b.ca - a.ca);
@@ -617,8 +621,8 @@ Game.transferPlayer = function (p, to, fee, wage, years) {
   p.wantAway = false; p.listed = false; p.morale = clamp(p.morale + 8, 0, 100); p.recentMins = [];
   S.transfers.unshift({ date: S.date, pid: p.id, name: p.name, from: from ? from.id : null, to, fee });
   if (S.transfers.length > 400) S.transfers.length = 400;
-  if (to === S.club) { S.lineup = null; S.harmony = clamp(S.harmony - 1, 0, 100); }
-  if (from && from.id === S.club) { delete S.status[p.id]; S.lineup = null; const inf = Game.influence(p); if (inf > 40) { S.harmony = clamp(S.harmony - 4, 0, 100); Game.mail('Yardımcı antrenör', 'Soyunma odasında hüzün', `${p.name}'in ayrılığı soyunma odasında üzüntü yarattı. Takımın sözü geçen isimlerindendi.`, 'staff'); } }
+  if (to === S.club) { S.harmony = clamp(S.harmony - 1, 0, 100); }
+  if (from && from.id === S.club) { delete S.status[p.id]; Game.dropFromXI(p.id); const inf = Game.influence(p); if (inf > 40) { S.harmony = clamp(S.harmony - 4, 0, 100); Game.mail('Yardımcı antrenör', 'Soyunma odasında hüzün', `${p.name}'in ayrılığı soyunma odasında üzüntü yarattı. Takımın sözü geçen isimlerindendi.`, 'staff'); } }
   if (fee > 5e6 || to === S.club || (from && from.id === S.club)) Game.news(`${p.name} ${dst.name}'e transfer oldu`, `${from ? from.name + ' forması giyen ' : 'Serbest oyuncu '}${p.name}, ${fee ? money(fee) + ' bonservis bedeliyle ' : 'bedelsiz olarak '}${dst.name}'e imza attı.`);
 };
 Game.aiTransfers = function () {

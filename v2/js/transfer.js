@@ -146,7 +146,7 @@ Game.completeDeal = function (o) {
   if (o.inst) S.debts = (S.debts || []).concat([{ to: o.seller, left: o.inst, each: pp.each, pid: p.id, name: p.name }]);
   if (o.bonus) p.addOn = { club: o.seller, amt: o.bonus, apps: 0, need: 25 };
   if (o.sellOn) p.sellOn = { club: o.seller, pct: o.sellOn };
-  if (o.type === 'loan') { p.loan = { from: p.club, wagePct: o.wagePct, ownerWage: p.wage }; const from = Game.C(p.club); from.players = from.players.filter(id => id !== p.id); me.players.push(p.id); p.club = S.club; p.wage = t.wage; S.status[p.id] = t.status; S.lineup = null; p.recentMins = [];
+  if (o.type === 'loan') { p.loan = { from: p.club, wagePct: o.wagePct, ownerWage: p.wage }; const from = Game.C(p.club); from.players = from.players.filter(id => id !== p.id); me.players.push(p.id); p.club = S.club; p.wage = t.wage; S.status[p.id] = t.status; p.recentMins = [];
     Game.news(`${p.name} kiralık olarak ${me.name}'de`, `${from.name}, ${p.name}'i sezon sonuna kadar ${me.name}'e kiraladı.`); }
   else { Game.transferPlayer(p, S.club, upfront, t.wage, t.years, upfront); if (S.transfers[0] && S.transfers[0].pid === p.id) S.transfers[0].fee = o.fee; p.clause = t.clause || 0; S.status[p.id] = t.status; }
   o.stage = 'done';
@@ -198,7 +198,7 @@ Game.respondOffer = function (oid, act, counter) {
   const p = Game.P(o.pid); const buyer = Game.C(o.from);
   if (p.club !== S.club) { o.stage = 'dead'; return 'Oyuncu artık kulübünüzde değil.'; }
   if (act === 'accept') {
-    if (o.type === 'loan') { o.stage = 'done'; p.loan = { from: S.club, wagePct: 100, ownerWage: p.wage }; Game.myClub().players = Game.myClub().players.filter(id => id !== p.id); buyer.players.push(p.id); p.club = buyer.id; delete S.status[p.id]; S.lineup = null; Game.news(`${p.name} kiralık olarak ${buyer.name}'e gitti`, ''); return `${p.name} sezon sonuna kadar ${buyer.name}'e kiralandı.`; }
+    if (o.type === 'loan') { o.stage = 'done'; p.loan = { from: S.club, wagePct: 100, ownerWage: p.wage }; Game.myClub().players = Game.myClub().players.filter(id => id !== p.id); buyer.players.push(p.id); p.club = buyer.id; delete S.status[p.id]; Game.dropFromXI(p.id); Game.news(`${p.name} kiralık olarak ${buyer.name}'e gitti`, ''); return `${p.name} sezon sonuna kadar ${buyer.name}'e kiralandı.`; }
     if (rnd() > Game.interest(p, buyer.id) + 0.25) { o.stage = 'dead'; return `Kulüpler anlaştı ancak ${p.name}, ${buyer.name}'e gitmek istemedi. Oyuncu kadroda kalıyor.`; }
     o.stage = 'done'; const spp = Game.payPlan(o.fee, o.inst, o.down); const now = spp.now;
     Game.transferPlayer(p, buyer.id, now, Game.demandsAI(p, buyer.id), 3);
@@ -218,7 +218,7 @@ Game.respondOffer = function (oid, act, counter) {
 Game.demandsAI = (p, cid) => Math.round(Math.max(DB.wageFor(p.value, Game.C(cid).lg, Game.age(p)), p.wage * 1.1) / 50) * 50;
 Game.setListed = function (pid, k) { const p = Game.P(pid); if (k === 'list') { p.listed = !p.listed; if (p.listed) { p.morale = clamp(p.morale - (Game.isKey(p) ? 12 : 4), 0, 100); } return p.listed ? `${p.name} transfer listesine kondu. Kulüpler daha düşük teklifle ilgilenebilir.` : `${p.name} transfer listesinden çıkarıldı.`; } if (k === 'loan') { p.loanListed = !p.loanListed; return p.loanListed ? `${p.name} kiralık listesine kondu.` : `${p.name} kiralık listesinden çıkarıldı.`; } };
 Game.releaseCost = p => Math.round(p.wage * Math.max(1, Game.contractLeft(p) * 52 + 12) * 0.6 / 1000) * 1000;
-Game.releasePlayer = function (pid) { const S = Game.S, p = Game.P(pid), me = Game.myClub(); const cost = Game.releaseCost(p); me.balance -= cost; me.players = me.players.filter(id => id !== p.id); p.club = null; p.free = true; delete S.status[p.id]; S.lineup = null; S.harmony = clamp(S.harmony - (Game.influence(p) > 40 ? 5 : 1), 0, 100); Game.news(`${me.name}, ${p.name}'in sözleşmesini feshetti`, ''); return `${p.name}'in sözleşmesi karşılıklı olarak feshedildi. Tazminat: ${money(cost)}.`; };
+Game.releasePlayer = function (pid) { const S = Game.S, p = Game.P(pid), me = Game.myClub(); const cost = Game.releaseCost(p); me.balance -= cost; me.players = me.players.filter(id => id !== p.id); p.club = null; p.free = true; delete S.status[p.id]; Game.dropFromXI(p.id); S.harmony = clamp(S.harmony - (Game.influence(p) > 40 ? 5 : 1), 0, 100); Game.news(`${me.name}, ${p.name}'in sözleşmesini feshetti`, ''); return `${p.name}'in sözleşmesi karşılıklı olarak feshedildi. Tazminat: ${money(cost)}.`; };
 
 // ---------- yapay zekâ transferleri: ihtiyaç, bütçe, itibar ----------
 Game.aiTransfers = function () {

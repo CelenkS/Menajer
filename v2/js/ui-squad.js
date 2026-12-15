@@ -11,7 +11,7 @@ UI.screen('squad', function () {
   const S = Game.S; if (!S.club) return UI.ph('Kadro', '', false) + `<div class="empty">Bir kulübünüz yok. İş merkezinden başvurun.</div>`;
   const [t, cur] = UI.tabs('squadT', [['gen', 'Genel'], ['cond', 'Kondisyon ve moral'], ['st', 'İstatistik'], ['con', 'Sözleşme']]);
   const [g, grp] = UI.seg('squadG', [['all', 'Tümü'], ['GK', 'Kaleci'], ['D', 'Savunma'], ['M', 'Orta saha'], ['A', 'Hücum']], 'all');
-  const xi = new Set(Game.myXI().map(p => p && p.id)); const bench = new Set(Game.myBench().map(p => p.id));
+  const xi = new Set(Game.myXI().map(p => p && p.id)); const bench = new Set(Game.myBench(true).map(p => p.id));
   const order = { GK: 0, CB: 1, LB: 2, RB: 3, DM: 4, CM: 5, LM: 6, RM: 7, AM: 8, LW: 9, RW: 10, ST: 11 };
   const sq = Game.squad(S.club).filter(p => grp === 'all' || UI.posGrp(p.pos) === grp).sort((a, b) => (order[a.pos] - order[b.pos]) || b.ca - a.ca);
   const val = sq.reduce((s, p) => s + Game.marketValue(p), 0);
@@ -324,12 +324,16 @@ UI.act('formpick', () => {
   pn.querySelectorAll('.fcard').forEach(b => b.onclick = () => { const f = b.dataset.f; UI.closeSheet(); changeFormation(f); });
 });
 function changeFormation(f, quiet) {
-  const S = Game.S; const cur = Game.myXI().filter(Boolean);
-  setTac(t => { t.formation = f; t.slots = []; });
-  const pick = Game.pickXI(cur, f); const used = new Set(pick.filter(Boolean).map(p => p.id));
-  const rest = Game.squad(S.club).filter(p => !used.has(p.id)); const fill = Game.pickXI(rest, f);
-  S.lineup = pick.map((p, i) => (p || fill[i] || {}).id); S.bench = null; UI.st.slot = null; if (!quiet) UI.render();
-  UI.toast(`${f} dizilişine geçildi. Bu dizilişte uyum %${Math.round((S.fam.form[f] || 0.35) * 100)}.`);
+  // Diziliş değişince aynı 11 korunur: aynı mevkideki oyuncu aynı mevkiye geçer, kalanlar en uygun boş yere yerleşir.
+  // Yedeklerden kimse kendiliğinden ilk 11'e girmez; "En iyi 11" ayrı bir komut.
+  const S = Game.S; const oldF = S.tactic.formation; const cur = Game.myXI(); const oldSlots = E.FORMATIONS[oldF] || [];
+  { const prev = JSON.parse(JSON.stringify(S.tactic)); S.tactic.formation = f; S.tactic.slots = []; spTakeBack(prev, S); Game.onTacticChange(prev, S.tactic); }
+  const ns = E.FORMATIONS[f]; const res = new Array(11).fill(null); const used = new Set();
+  ns.forEach((sl, i) => { const code = E.SLOT_POS[sl]; const j = cur.findIndex((p, k) => p && !used.has(p.id) && E.SLOT_POS[oldSlots[k]] === code); if (j >= 0) { res[i] = cur[j]; used.add(cur[j].id); } });
+  const rest = cur.filter(p => p && !used.has(p.id));
+  ns.forEach((sl, i) => { if (res[i] || !rest.length) return; const code = E.SLOT_POS[sl]; rest.sort((a, b) => b.ca * DB.posFit(b, code) - a.ca * DB.posFit(a, code)); res[i] = rest.shift(); });
+  S.lineup = res.map(p => p ? p.id : null); UI.st.slot = null; if (!quiet) UI.render();
+  UI.toast(`${f} dizilişine geçildi; ilk 11 korundu. Bu dizilişte uyum %${Math.round((S.fam.form[f] || 0.35) * 100)}.`);
 }
 // oyuncu talimatları: taktik ekranı ve maç içi aynı arayüzü kullanır
 UI.insHtml = function (ins, g) {
@@ -356,7 +360,7 @@ UI.act('slot', d => {
   const xi = Game.myXI(); const cur = xi[i]; const sl = S.tactic.slots[i] || (S.tactic.slots[i] = { role: E.DEFAULT_ROLE[g], ins: {} }); sl.ins = sl.ins || {};
   const code = E.SLOT_POS[slot]; const role = E.ROLES[g].find(r => r.id === sl.role) || E.ROLES[g][0];
   const RS = (p, rid) => Game.roleStars ? Game.roleStars(p, rid, code) : 0;
-  const benchIds = new Set((Game.myBench ? Game.myBench() : []).filter(Boolean).map(p => p.id));
+  const benchIds = new Set((Game.myBench ? Game.myBench(true) : []).filter(Boolean).map(p => p.id));
   const cands = Game.squad(S.club).filter(p => p !== cur).map(p => [p, RS(p, role.id)]).sort((a, b) => b[1] - a[1] || b[0].ca - a[0].ca).slice(0, 12);
   const ins = sl.ins; const UI_ = UI;
   const tri = (k, n, a, b, dd) => `<div class="pi-q"><div><b>${n}</b>${dd ? `<small>${dd}</small>` : ''}</div><div class="pi-seg">${[[-1, a], [0, 'Normal'], [1, b]].map(([v, t]) => `<button class="${(ins[k] || 0) === v ? 'on' : ''}" data-ins="${k}" data-v="${v}">${t}</button>`).join('')}</div></div>`;

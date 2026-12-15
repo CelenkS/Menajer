@@ -155,7 +155,7 @@ UI.slotXY = slotXY; UI.pitchSVG = pitchSVG;
 // ---------- ekran ----------
 UI.screen('tactics', function () {
   const S = Game.S; if (!S.club) return UI.ph('Taktik', '', false) + `<div class="empty">Bir kulübünüz yok.</div>`;
-  const tac = S.tactic; const fam = Game.familiarity(); const xi = Game.myXI(); const bench = Game.myBench();
+  const tac = S.tactic; const fam = Game.familiarity(); const xi = Game.myXI(); const bench = Game.myBench(true);
   const slots = E.FORMATIONS[tac.formation];
   const roles = slots.map((s, i) => E.roleOf(s, (tac.slots[i] || {}).role));
   const stars = xi.map((p, i) => p ? roleStars(p, roles[i].id, E.SLOT_POS[slots[i]]) : 0);

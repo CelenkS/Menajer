@@ -250,7 +250,7 @@ MP.eff = function (p, k) {
 const ACMP = 0.72, HADV = 2;
 MP.raw = function (p, k) { return G.DB ? G.DB.engAttr(p.ca || 100, p.a[k] || 8) : (p.a[k] || 8); };
 // seviye: alt liglerde/zayıf maçlarda da maç akışı (şut, pozisyon) makul kalsın
-MP.lvl = function () { if (this._lvl) return this._lvl; let s = 0, n = 0; for (const t of this.teams || []) for (const p of t.on) { s += p.ca || 100; n++; } return (this._lvl = clamp(Math.pow(140 / (n ? s / n : 140), 0.7), 0.85, 1.35)); };
+MP.lvl = function () { if (this._lvl) return this._lvl; let s = 0, n = 0; for (const t of this.teams || []) for (const p of t.on) { s += p.ca || 100; n++; } return (this._lvl = clamp(Math.pow(138 / (n ? s / n : 138), 1.05), 0.8, 1.5)); };
 MP.amean = function (k, gk) { const c = this._am || (this._am = {}), key = k + (gk ? 'G' : ''); if (c[key] != null) return c[key]; let s = 0, n = 0;
   for (const t of this.teams || []) for (const p of t.on.concat(t.bench)) { if ((p.slot === 'GK' || p.pos === 'GK') !== !!gk) continue; s += this.raw(p, k); n++; } return n ? (c[key] = s / n) : 10; };
 MP.active = function (side) { return this.teams[side].on.filter(p => !p.out); };
@@ -730,7 +730,7 @@ MP.decide = function (p) {
   const goalD = hyp(L - ax, ay - CY);
   if (thr) { /* taç: yalnızca pas */ } else if (goalD < 34 && !isGK) {
     const xg = xgOf(ax, ay) * (press < 1.6 ? 0.6 : press < 3 ? 0.85 : 1);
-    const shI = Math.pow(pr.shoot, 1.5); let w = Math.pow(xg, 1.25) * 0.075 * shI;
+    const shI = Math.pow(pr.shoot, 1.5); let w = Math.pow(xg, 1.25) * 0.09 * shI;
     if (pr.cutIn > 0.5 && goalD < 27 && Math.abs(ay - CY) < 14) w *= 1.7; // içeri kat eden: ters ayakla şut arar
     if (goalD > 18) { const lonF = Math.pow(this.eff(p, 'lon') / 12, 1.5); w *= lonF * (tac.approach === 'shootSight' ? 2.2 : tac.approach === 'workBox' ? 0.3 : 1);
       if (goalD < (pr.shoot > 1.2 ? 32 : 30) && press > 1.2 && Math.abs(ay - CY) < 17) w += (press > 4 ? 0.016 : 0.011) * lonF * shI * (tac.approach === 'shootSight' ? 2.2 : tac.approach === 'workBox' ? 0.15 : 1) * [0.6, 1, 1.5][tac.shotFilter ?? 1]; }
@@ -993,7 +993,7 @@ MP.doShot = function (p, ax, ay, header, ctx) {
   const sk = longR && !header ? 0.5 + Math.pow(skill / 20, 1.5) * 1.35 : 0.42 + Math.pow(skill / 20, 1.3) * 1.04;
   const shD0 = hyp(L - ax, ay - CY), giftS = this.t < this.giftUntil[side];
   const nearK = header ? 2.3 : shD0 < 14 ? 1 + (14 - shD0) * 0.02 : 1; // kale önünde net vuruş: forvet affetmez
-  const goalP = clamp(xg * (0.8 + xg * 0.9) * 0.36 * sk * (1.3 - gkS / 20 * 0.62) * nearK * (giftS ? 1.15 : 1) * (shD0 > 18 && !header ? 2.6 : 1), 0.004, 0.75); // net fırsatlar daha sık gole döner, zayıf şutlar daha az
+  const goalP = clamp(xg * (0.8 + xg * 0.9) * 0.38 * sk * (1.3 - gkS / 20 * 0.62) * nearK * (giftS ? 1.15 : 1) * (shD0 > 18 && !header ? 2.6 : 1), 0.004, 0.75); // net fırsatlar daha sık gole döner, zayıf şutlar daha az
   { const D = this.dbg, z = header ? 'H' : shD0 > 18 ? 'L' : 'B'; D['gp' + z] = (D['gp' + z] || 0) + goalP; D['n' + z] = (D['n' + z] || 0) + 1; D['xg' + z] = (D['xg' + z] || 0) + xg * XGC; }
   // blok
   let blockP = 0; for (const o of this.active(1 - side)) { if (o === gk) continue; const [ox, oy] = this.tp(side, o.x, o.y); if (ox > ax && ox < L) { const [dl] = segDist(ox, oy, ax, ay, L, CY); if (dl < 2) blockP += 0.28; } }
@@ -1121,7 +1121,7 @@ MP.resolveCross = function (f) {
   let A = high ? this.aerial(a) : (this.eff(a, 'otb') * 0.5 + this.eff(a, 'acc') * 0.3 + this.eff(a, 'fin') * 0.2);
   let D = d ? (high ? this.aerial(d) * 0.75 + this.eff(d, 'mar') * 0.25 : (this.eff(d, 'pos') * 0.5 + this.eff(d, 'ant') * 0.3 + this.eff(d, 'mar') * 0.2)) : 0;
   if (d) D -= hyp(d.x - f.x1, d.y - f.y1) * 0.5; if (defs.length > 1) D += 0.8 * (defs.length - 1);
-  const win = !d ? this.rng() < 0.75 : this.rng() < sig((A - D) / 2.6 + (f.q - 0.55) * 2.5 - 1.1);
+  const win = !d ? this.rng() < 0.75 : this.rng() < sig((A - D) / 2.6 + (f.q - 0.55) * 2.5 - 1.4);
   if (!win && !d) return this.loose(f.x1, f.y1, 4);
   if (!win) {
     d.s.clr++; d.s.aerW += high ? 1 : 0;
@@ -1325,7 +1325,7 @@ MP.corner = function (s, edgeY) {
   if (target === 'far' && sp.cornerType === 'out') A += 0.6;
   if (target === 'spot') A += (q - 0.5) * 2;
   A += (team.spFam || 0);
-  const win = this.rng() < sig((A - D) / 2.5 + (q - 0.55) * 2.6 - 1.2);
+  const win = this.rng() < sig((A - D) / 2.5 + (q - 0.55) * 2.6 - 1.5);
   const marker = this.cMarker;
   if (!win) {
     if (marker) { marker.s.clr++; marker.s.aerW++; }
