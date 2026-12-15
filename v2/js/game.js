@@ -60,7 +60,7 @@ Game.age = p => DB.ageAt(p.dob, new Date(Game.S ? Game.S.date + 'T12:00:00Z' : D
 // ---------------- kariyer ----------------
 Game.newCareer = function (profile, clubId) {
   const W = Game.W;
-  const S = Game.S = { ver: 2, attrV: 3, seed: W.seed, manager: profile.name, me: { name: profile.name, nat: profile.nat || 'Türkiye', born: profile.born || 1985, past: profile.past, lic: profile.lic, style: profile.style || 'balanced', rep: Game.startRep(profile.past, profile.lic), hist: [], at: Object.assign({}, profile.at || {}), av: Object.assign({}, profile.av || {}), dob: profile.dob || null },
+  const S = Game.S = { onb: { squad: false, tactics: false, training: false }, ver: 2, attrV: 3, seed: W.seed, manager: profile.name, me: { name: profile.name, nat: profile.nat || 'Türkiye', born: profile.born || 1985, past: profile.past, lic: profile.lic, style: profile.style || 'balanced', rep: Game.startRep(profile.past, profile.lic), hist: [], at: Object.assign({}, profile.at || {}), av: Object.assign({}, profile.av || {}), dob: profile.dob || null },
     club: null, unemployed: true, date: '2026-07-01', season: 2026, id: 1, inbox: [], news: [], fixtures: {}, transfers: [], offers: [], shortlist: [], hist: [], trophies: [], apps: [], jobOffers: [],
     tactic: E.DEFAULT_TACTIC(), lineup: null, bench: null, captain: null,
     fam: { form: {}, poss: 0.55, press: 0.55, sp: 0.45 }, train: { focus: 'bal', int: 1, ind: {} },

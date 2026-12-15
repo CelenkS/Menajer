@@ -38,7 +38,7 @@ function playerCard(p) {
 // satış pazarlığı paneli (gelen teklif)
 const SL = {};
 // Bonservis girişi: küçük rakamlarda "bin €", büyüklerde "milyon €"; adım 10 bin / 50 bin / 100 bin.
-function feeU(ref) { return ref < 5e6 ? { u: 1e3, step: ref < 1e6 ? 10 : 50, lab: 'bin €' } : { u: 1e6, step: 0.1, lab: 'milyon €' }; }
+function feeU(ref) { return ref < 5e6 ? { u: 1e3, step: ref < 1e6 ? 25 : 100, lab: 'bin €' } : { u: 1e6, step: ref < 20e6 ? 0.25 : ref < 50e6 ? 0.5 : 1, lab: 'milyon €' }; }
 const fv = (m, U) => { const v = m * 1e6 / U.u; return U.u === 1e3 ? Math.round(v) : +v.toFixed(2); };
 const fsnap = (m, U) => { const st = U.step * U.u / 1e6; return +(Math.round(m / st) * st).toFixed(4); };
 function sellPanel(o) {
@@ -132,6 +132,8 @@ UI.screen('deal', function (a) {
   const noise = 1 + ((p.id * 7919) % 100 / 100 - 0.5) * (0.16 - (Game.mA('neg') - 10) * 0.012);
   const [ht, hc, hw] = hint(eff / (D.need * noise));
   const total = fee + bonus;
+  const over = pp.now > me.budget; const downK = st.inst ? st.down : 1; const budM = Math.floor(me.budget / downK / (U.step * U.u)) * (U.step * U.u) / 1e6;
+  const rMin = Math.max(U.step * U.u / 1e6, fsnap(D.ask * 0.4 / 1e6, U)), rMax = fsnap(Math.max(D.ask * 1.6, Math.min(D.ask * 2.2, budM * 1e6 * 1.1)) / 1e6, U);
   const done = D.done ? S.offers.find(o => o.id === D.done) : null;
   const pats = Array.from({ length: D.key ? 3 : 4 }, (_, i) => `<i class="${i < D.pat ? 'on' : ''}"></i>`).join('');
   let h = UI.ph('Pazarlık odası', `${esc(seller.name)} ile ${esc(p.name)} transferi`);
@@ -151,9 +153,10 @@ UI.screen('deal', function (a) {
     ${done ? `<div class="dl-done">${ic('check')}<div class="grow"><b>Kulüple anlaştınız</b><div class="mu xs">Sırada oyuncu ve menajeriyle kişisel şartlar var.</div></div><button class="btn pri" data-act="nego" data-id="${done.id}">Oyuncuyla görüş</button></div>` : D.dead ? `<div class="dl-done bad"><div class="grow"><b>Görüşmeler bitti</b><div class="mu xs">${esc(seller.name)} masadan kalktı. Bu sezon en fazla 3 kez deneyebilirsin.</div></div></div>` : ''}
   </section>
   <section class="dl-build ${done || D.dead ? 'off' : ''}"><h3>Teklifini hazırla</h3>
-    <div class="dl-f"><label>Bonservis</label><div class="dl-in big"><input id="dlFee" type="number" step="${U.step}" min="0" value="${fv(st.fee, U)}" data-u="${U.u}"><span>${U.lab}</span><b class="dl-fv" id="dlFv">${money(st.fee * 1e6)}</b></div>
-      <input type="range" id="dlR" min="${fv(Math.max(U.step * U.u / 1e6, fsnap(D.ask * 0.4 / 1e6, U)), U)}" max="${fv(fsnap(D.ask * 2 / 1e6, U), U)}" step="${U.step}" value="${fv(st.fee, U)}">
-      <div class="chips">${[0.8, 0.9, 1, 1.1, 1.25].map(k => `<button class="chip" data-dq="${fsnap(D.ask * k / 1e6, U)}">${money(fsnap(D.ask * k / 1e6, U) * 1e6)}</button>`).join('')}</div></div>
+    <div class="dl-f"><label>Bonservis</label><div class="dl-in big ${over ? 'over' : ''}"><input id="dlFee" type="number" step="${U.step}" min="0" value="${fv(st.fee, U)}" data-u="${U.u}"><span>${U.lab}</span><b class="dl-fv" id="dlFv">${money(st.fee * 1e6)}</b></div>
+      <div class="dl-rng"><input type="range" id="dlR" min="${fv(rMin, U)}" max="${fv(rMax, U)}" step="${U.step}" value="${fv(Math.min(rMax, st.fee), U)}">${budM > rMin && budM < rMax ? `<i class="bt" style="left:${(budM - rMin) / (rMax - rMin) * 100}%" title="Bütçe sınırı"><em>Bütçe</em></i>` : ''}</div>
+      <div class="chips">${[0.9, 1, 1.1].map(k => `<button class="${Math.abs(st.fee - fsnap(D.ask * k / 1e6, U)) < 1e-6 ? 'on' : ''}" data-dq="${fsnap(D.ask * k / 1e6, U)}">${money(fsnap(D.ask * k / 1e6, U) * 1e6)}</button>`).join('')}${budM > 0 ? `<button class="${Math.abs(st.fee - budM) < 1e-6 ? 'on' : ''}" data-dq="${budM}">Bütçemin tamamı · ${money(budM * 1e6)}</button>` : ''}</div>
+      ${over ? `<div class="sm" style="color:var(--neg);margin-top:6px">Peşin kısım bütçeni ${money(pp.now - me.budget)} aşıyor. Taksitlendir ya da teklifi düşür.</div>` : ''}</div>
     <div class="dl-f"><label>Ödeme planı</label><div class="seg">${[[0, 'Tamamı peşin'], [1, '1 yıl'], [2, '2 yıl'], [3, '3 yıl'], [4, '4 yıl']].map(([k, n]) => `<button class="${st.inst === k ? 'on' : ''}" data-di="${k}">${n}</button>`).join('')}</div>
       ${st.inst ? `<div class="seg" style="margin-top:6px">${[0.75, 0.5, 0.33, 0.2].map(k => `<button class="${Math.abs(st.down - k) < 0.01 ? 'on' : ''}" data-dd="${k}">%${Math.round(k * 100)} peşin</button>`).join('')}</div>` : ''}
       <div class="mu xs" style="margin-top:4px">Taksitler her yıl 1 Temmuz'da ödenir. Kulüpler peşin parayı daha değerli bulur.</div></div>
@@ -161,7 +164,7 @@ UI.screen('deal', function (a) {
       <div><label>Performans bonusu</label><div class="seg">${[0, 0.05, 0.1, 0.2].map(k => `<button class="${st.bonusK === k ? 'on' : ''}" data-db="${k}">${k ? '%' + k * 100 : 'Yok'}</button>`).join('')}</div></div></div>
     <div class="mu xs">Bonus, oyuncu 25 resmi maça çıkınca ödenir.</div>
     <div class="dl-sum">
-      <div class="dl-pay"><div><span>Şimdi ödenecek</span><b class="num">${money(pp.now)}</b></div>${st.inst ? `<div><span>Taksit</span><b class="num">${st.inst} × ${money(pp.each)}</b></div>` : ''}<div><span>Toplam maliyet</span><b class="num">${money(total)}</b></div></div>
+      <div class="dl-pay"><div><span>Şimdi ödenecek</span><b class="num" style="${over ? 'color:var(--neg)' : ''}">${money(pp.now)}</b></div>${st.inst ? `<div><span>Taksit</span><b class="num">${st.inst} × ${money(pp.each)}</b></div>` : ''}<div><span>Toplam maliyet</span><b class="num">${money(total)}</b></div></div>
       ${st.inst ? `<div class="dl-tl">${[pp.now, ...Array(st.inst).fill(pp.each)].map((v, i) => `<span style="flex:${Math.max(0.4, v / Math.max(1, fee))}"><i>${i === 0 ? 'Bugün' : (S.season + i) + ' Tem'}</i><b>${money(v)}</b></span>`).join('')}</div>` : ''}
       <div class="dl-hint"><span class="xs mu">Kulübün gözünde</span><span class="dl-meter"><i style="width:${hw}%;background:${hc}"></i></span><b class="sm" style="color:${hc}">${ht}</b></div>
     </div>

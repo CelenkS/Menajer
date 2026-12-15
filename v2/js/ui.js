@@ -117,7 +117,20 @@ function sheet(html, opts) {
   sh.onclick = e => { if (e.target === sh && !(opts && opts.lock)) closeSheet(); };
   return sh.querySelector('.pane');
 }
-function closeSheet() { const sh = document.getElementById('sheet'); sh.hidden = true; sh.innerHTML = ''; }
+function closeSheet() { const sh = document.getElementById('sheet'); sh.hidden = true; sh.innerHTML = ''; if (UI._ss) { const ss = UI._ss; UI._ss = null; UI.view = ss.v0; UI.args = ss.a0; if (ss.done) ss.done(); } }
+// Maç öncesi/sırasında ayrıntı ekranları (oyuncu, kulüp, taktik) maçtan çıkmadan geniş bir sayfa içinde açılır
+UI.screenSheet = function (view, args, done) { UI._ss = { v0: UI.view, a0: UI.args, stack: [], view, args: args || {}, done }; drawSS(); };
+function drawSS() {
+  const ss = UI._ss; if (!ss) return; UI.view = ss.view; UI.args = ss.args;
+  let body = ''; try { body = (SCREENS[ss.view] || SCREENS.home)(ss.args); } catch (e) { body = `<div class="empty">${esc(e.message)}</div>`; }
+  const sh = document.getElementById('sheet'); const keep = sh.querySelector('.ss-body'); const sc = keep ? keep.scrollTop : 0;
+  const pn = sheet(`<div class="ss-bar">${ss.stack.length ? `<button class="btn sm ghost" data-ssb="1">${ic('back')} Geri</button>` : ''}<span class="grow"></span><button class="btn sm pri" data-ssx="1">${UI.match ? 'Maça dön' : 'Kapat'}</button></div><div class="ss-body">${body}</div>`);
+  pn.classList.add('wide', 'ss'); const b2 = pn.querySelector('.ss-body'); if (keep && UI._ssSame) b2.scrollTop = sc; UI._ssSame = false;
+  bind(pn);
+  pn.querySelector('[data-ssx]').onclick = () => closeSheet();
+  const bb = pn.querySelector('[data-ssb]'); if (bb) bb.onclick = () => UI.back();
+  if (UI.after) { const f = UI.after; UI.after = null; f(); }
+}
 UI.sheet = sheet; UI.closeSheet = closeSheet;
 function confirmBox(title, text, yes, fn, danger) {
   const pn = sheet(`<h2>${title}</h2><p class="tx2">${text}</p><div class="row" style="margin-top:16px"><button class="btn grow" data-x="no">Vazgeç</button><button class="btn ${danger ? 'danger' : 'pri'} grow" data-x="yes">${yes}</button></div>`);
@@ -140,20 +153,23 @@ function setClubColor() {
 UI.setClubColor = setClubColor;
 // ---------------- yönlendirme ----------------
 UI.go = function (view, args, push) {
+  if (UI._ss) { const ss = UI._ss; ss.stack.push([ss.view, ss.args]); ss.view = view; ss.args = args || {}; drawSS(); return; }
   if (push !== false && UI.view && !(UI.view === view && JSON.stringify(UI.args) === JSON.stringify(args || {}))) UI.stack.push([UI.view, UI.args]);
   if (UI.stack.length > 40) UI.stack.shift();
   if (!UI.match && window.Crowd && Crowd.Snd && Crowd.Snd.ac) { try { Crowd.Snd.stop(); } catch (e) {} } // maç dışında stat sesi kalmasın
   UI.view = view; UI.args = args || {}; UI.render(); window.scrollTo(0, 0);
 };
-UI.back = function () { const p = UI.stack.pop(); if (p) { UI.view = p[0]; UI.args = p[1]; UI.render(); } else UI.go('home', {}, false); };
-UI.root = function (view) { UI.stack = []; UI.view = view; UI.args = {}; UI.render(); window.scrollTo(0, 0); };
+UI.back = function () { if (UI._ss) { const p = UI._ss.stack.pop(); if (p) { UI._ss.view = p[0]; UI._ss.args = p[1]; drawSS(); } else closeSheet(); return; } const p = UI.stack.pop(); if (p) { UI.view = p[0]; UI.args = p[1]; UI.render(); } else UI.go('home', {}, false); };
+UI.root = function (view) { if (UI._ss) { UI.go(view); return; } UI.stack = []; UI.view = view; UI.args = {}; UI.render(); window.scrollTo(0, 0); };
 const SCREENS = {};
 UI.screen = (k, fn) => SCREENS[k] = fn;
 UI.render = function () {
   if (!Game.S) return UI.renderStart();
+  if (UI._ss) { UI._ssSame = true; drawSS(); return; }
   if (UI.match) return;
   setClubColor();
   const S = Game.S; const c = S.club ? Game.myClub() : null;
+  if (S.onb && S.onb[UI.view] === false) S.onb[UI.view] = true;
   const unread = S.inbox.filter(m => !m.read).length;
   const fn = SCREENS[UI.view] || SCREENS.home;
   let body = '';
@@ -240,8 +256,8 @@ function bind(root) {
   try { UI.linkify(root); } catch (e) { }
   root.querySelectorAll('[data-go]').forEach(b => b.onclick = e => { e.stopPropagation(); let a = {}; try { a = b.dataset.args ? JSON.parse(b.dataset.args) : {}; } catch (x) {} UI.go(b.dataset.go, a); });
   root.querySelectorAll('[data-root]').forEach(b => b.onclick = () => UI.root(b.dataset.root));
-  root.querySelectorAll('[data-pid]').forEach(b => b.onclick = e => { e.stopPropagation(); closeSheet(); UI.go('player', { id: +b.dataset.pid }); });
-  root.querySelectorAll('[data-cid]').forEach(b => b.onclick = e => { e.stopPropagation(); closeSheet(); UI.go('clubView', { id: +b.dataset.cid }); });
+  root.querySelectorAll('[data-pid]').forEach(b => b.onclick = e => { e.stopPropagation(); if (!UI._ss) closeSheet(); UI.go('player', { id: +b.dataset.pid }); });
+  root.querySelectorAll('[data-cid]').forEach(b => b.onclick = e => { e.stopPropagation(); if (!UI._ss) closeSheet(); UI.go('clubView', { id: +b.dataset.cid }); });
   root.querySelectorAll('[data-act]').forEach(b => b.onclick = e => { e.stopPropagation(); const f = ACTS[b.dataset.act]; if (f) f(b.dataset, b, e); });
   root.querySelectorAll('select[data-chg]').forEach(b => b.onchange = () => { const f = ACTS[b.dataset.chg]; if (f) f(Object.assign({}, b.dataset, { v: b.value }), b); });
   root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { UI.tab[b.dataset.tabk || UI.view] = b.dataset.tab; UI.render(); });
@@ -291,10 +307,24 @@ ACTS.theme = function () { UI.setTheme(UI.theme() === 'light' ? 'dark' : 'light'
 ACTS.quit = function () { closeSheet(); confirmBox('Ana menüye dön', 'Kaydedilmemiş ilerleme kaybolur. Önce kaydetmek ister misiniz?', 'Kaydet ve çık', async () => { await Game.save(); Game.resetWorld(); await Game.loadWorld(); UI.stack = []; UI.renderStart(); }); };
 
 // ---------------- devam ----------------
-const IMPORTANT = new Set(['offer', 'counter', 'transfer', 'jobOffer', 'board', 'cup', 'youth', 'med', 'staff', 'job', 'scout']);
+// "Devam" yalnızca karar gerektiren mesajlarda durur (teklif, iş, yönetim, sakatlık, kupa kurası…); bilgi mesajları birikir
+const IMPORTANT = new Set(['offer', 'counter', 'transfer', 'jobOffer', 'board', 'cup', 'youth', 'med', 'job', 'scout']);
+const isImp = m => IMPORTANT.has(m.kind) || m.xiSug || m.offer;
+// ilk kariyer haftası: ilk maçtan önce kadro, taktik ve antrenmana bir kez bakılsın
+const ONB = [['squad', 'Kadroyu tanı', 'Oyuncularının gücünü, kondisyonunu ve sözleşmelerini gör.', 'squad'], ['tactics', 'Taktiği kur', 'Dizilişi, oyun anlayışını ve ilk 11\'i belirle.', 'tactics'], ['training', 'Antrenmanı planla', 'Haftalık programı ve yoğunluğu seç.', 'training']];
+const onbOpen = () => { const S = Game.S; if (!(S && S.club && S.onb && !S.onb.skip && ONB.some(([k]) => !S.onb[k]))) return false; if (Game.allFixturesOf(S.club).some(m => m.hg != null)) { S.onb.skip = true; return false; } return true; };
+UI.onbBox = function () {
+  const S = Game.S; if (!onbOpen()) return ''; const n = ONB.filter(([k]) => S.onb[k]).length;
+  return `<section class="pnl onb"><header class="pnl-h"><h3>Sezona hazırlık <span class="mu sm" style="font-weight:500;margin-left:6px">${n}/3</span></h3><button class="lnk" data-act="onbskip">Yardımcıma bırak</button></header><div class="onb-l">${ONB.map(([k, t, d, v], i) => `<button class="onb-i ${S.onb[k] ? 'done' : ''}" data-root="${v}"><span class="onb-n">${S.onb[k] ? ic('check', 2.4) : i + 1}</span><span class="grow"><b>${t}</b><span class="mu xs">${d}</span></span>${S.onb[k] ? '' : ic('next')}</button>`).join('')}</div></section>`;
+};
+ACTS.onbskip = () => { Game.S.onb.skip = true; UI.render(); };
 ACTS.continue = function () {
   if (UI.busy) return;
   const m = Game.todayUserMatch(); if (m) { advClose(); UI.openMatch(m); return; }
+  if (onbOpen()) { const S = Game.S; const left = ONB.filter(([k]) => !S.onb[k]);
+    const pn = sheet(`<h2>İlk maçtan önce</h2><p class="tx2" style="margin:6px 0 12px">Henüz bakmadığın ${left.length} adım var. Bakmazsan yardımcın kadroyu ve antrenmanı varsayılan haliyle bırakır.</p><div class="card flat list">${left.map(([k, t, d, v]) => `<button class="li" data-x="${v}"><span class="grow"><b>${t}</b><div class="mu xs">${d}</div></span>${ic('next')}</button>`).join('')}</div><div class="row" style="margin-top:14px;gap:8px"><button class="btn grow" data-x="skip">Yine de devam et</button><button class="btn pri grow" data-x="${left[0][3]}">${left[0][1]}</button></div>`);
+    pn.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { closeSheet(); if (b.dataset.x === 'skip') { S.onb.skip = true; UI.advance({ mode: 'next' }); } else UI.root(b.dataset.x); });
+    return; }
   UI.advance({ mode: 'next' });
 };
 ACTS.advmenu = function () { if (UI.busy) return; advPanel({ state: 'idle' }); };
@@ -309,7 +339,7 @@ function advPanel(st) {
   const dTo = nx ? Math.round((new Date(nx.d) - new Date(S.date)) / 864e5) : null;
   const opp = nx ? Game.C(nx.h === S.club ? nx.a : nx.h) : null;
   const run = st.state === 'run';
-  const head = run ? 'Fikstür ilerliyor' : st.reason === 'match' || today ? 'Maç günü geldi' : st.reason === 'mail' ? 'Yeni mesaj var' : st.reason === 'done' ? 'İlerleme tamamlandı' : 'Fikstürde ilerle';
+  const head = run ? 'Fikstür ilerliyor' : st.reason === 'match' || today ? 'Maç günü geldi' : st.reason === 'mail' ? 'Önemli mesaj var' : st.reason === 'done' ? 'İlerleme tamamlandı' : 'Fikstürde ilerle';
   const prog = run && st.total ? `<span class="adv-bar"><i style="width:${Math.min(100, st.days / st.total * 100)}%"></i></span>` : '';
   const mails = (st.fresh || []).slice(0, 3).map(m => `<button class="adv-m" data-mid="${m.id}"><span class="adv-mk">${esc(m.from)}</span><b class="ell">${esc(m.title)}</b></button>`).join('');
   const more = st.fresh && st.fresh.length > 3 ? `<button class="adv-more" data-x="inbox">+${st.fresh.length - 3} mesaj daha</button>` : '';
@@ -347,7 +377,7 @@ UI.advance = function (opt) {
     if (myLg) for (const fx of Game.matchesOn(d0)) if (fx.hg != null && fx.comp === myLg && fx.h !== S.club && fx.a !== S.club) log.push(fx);
     if (r.blocked || Game.todayUserMatch()) return finish('match');
     const fresh = S.inbox.filter(m => m.id > start && !m.read);
-    if (opt.mode === 'next' ? fresh.length : fresh.some(m => IMPORTANT.has(m.kind))) return finish('mail');
+    if (fresh.some(isImp)) return finish('mail');
     if (opt.mode === 'days' && days >= opt.n) return finish('done');
     if (days >= 60) return finish('done');
     advPanel({ state: 'run', days, total, log });
@@ -507,7 +537,7 @@ function portal(matchCard) {
     <div class="kpis">${kp('Transfer bütçesi', money(me.budget))}${kp('Maaş', `${money(wages)}<small> / ${money(me.wageBudget)}</small>`, wages > me.wageBudget ? 'neg' : '')}${kp('Kasa', money(me.balance))}</div></div>`;
   const anyPlayed = tb.some(r => r.p > 0);
   return head + `<div class="portal">
-    <div class="pc main8">${matchCard}
+    <div class="pc main8">${UI.onbBox()}${matchCard}
       <div class="pgrid">${pnl(`Gelen kutusu ${nUn ? `<i class="cnt">${nUn}</i>` : ''}`, msgs, { go: 'inbox', right: '<button class="lnk" data-go="inbox">Tümü</button>' })}${pnl('Haberler', newsH, { go: 'news', right: '<button class="lnk" data-go="news">Tümü</button>' })}</div>
       ${pnl('Fikstür', fxH, { go: 'calendar', right: '<button class="lnk" data-go="calendar">Takvim</button>' })}
       ${anyPlayed ? pnl('Oyuncu istatistikleri', stH || '<div class="empty">Sezon başlayınca dolacak.</div>', { root: 'squad' }) : ''}</div>
@@ -535,11 +565,7 @@ ACTS.fxinfo = function (d) {
 const MAIL_IC = { board: 'board', staff: 'chat', med: 'med', offer: 'coin', counter: 'coin', transfer: 'transfer', job: 'job', jobOffer: 'job', cup: 'cup', youth: 'youth', scout: 'eye', scoutL: 'eye', staffR: 'chat', n: 'mail' };
 function mailRow(m) { return `<button class="mail ${m.read ? '' : 'unread'}" data-act="mail" data-id="${m.id}"><span class="ic">${ic(MAIL_IC[m.kind] || 'mail')}</span><span class="grow" style="min-width:0"><div class="t ell">${esc(m.title)}</div><div class="s ell">${esc(m.from)} · ${shortD(m.date)}</div></span></button>`; }
 UI.mailRow = mailRow;
-UI.screen('inbox', function () {
-  const S = Game.S; const [t, cur] = seg('inbox', [['all', 'Tümü'], ['unread', 'Okunmamış'], ['tr', 'Transfer'], ['staff', 'Ekip']], 'all');
-  const list = S.inbox.filter(m => cur === 'all' || (cur === 'unread' && !m.read) || (cur === 'tr' && ['offer', 'counter', 'transfer'].includes(m.kind)) || (cur === 'staff' && ['staff', 'med', 'youth', 'board', 'scout', 'scoutL', 'staffR'].includes(m.kind)));
-  return ph('Gelen kutusu', `${S.inbox.filter(m => !m.read).length} okunmamış`) + `<div class="row" style="margin-bottom:12px"><div class="grow">${t}</div><button class="btn sm" data-act="readall">Tümünü okundu say</button></div><div class="card flat list">${list.map(mailRow).join('') || '<div class="empty">Mesaj yok.</div>'}</div>`;
-});
+// gelen kutusu ekranı ui-deal.js içinde (iki bölmeli)
 ACTS.readall = () => { Game.S.inbox.forEach(m => m.read = true); UI.render(); };
 ACTS.mail = d => UI.openMail(+d.id);
 UI.openMail = function (id) {
@@ -565,7 +591,7 @@ ACTS.cntAcc = d => { const r = Game.acceptCounter(+d.id); closeSheet(); toast(r,
 ACTS.jobAns = d => { const r = Game.answerJob(+d.id, d.y === '1'); closeSheet(); toast(r, 4000); UI.stack = []; UI.view = 'home'; UI.render(); };
 
 // ---------------- haberler ----------------
-UI.screen('news', () => ph('Futbol dünyası', 'Transferler, kovulmalar, şampiyonluklar') + `<div class="card flat list">${Game.S.news.map(n => `<div class="li"><div class="grow"><div style="font-weight:600">${esc(n.title)}</div><div class="mu xs">${fmtD(n.date)}${n.body ? ' · ' + esc(n.body) : ''}</div></div></div>`).join('') || '<div class="empty">Henüz haber yok.</div>'}</div>`);
+// haberler ekranı ui-news.js içinde
 
 // ---------------- iş merkezi / kariyer ----------------
 UI.screen('jobs', function () {

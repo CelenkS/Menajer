@@ -246,42 +246,7 @@ const FORM_DESC = { '4-2-3-1': 'Çift pivot, üç ofansif orta saha. Dengeli ve 
 function formSvg(f) { const sl = E.FORMATIONS[f]; return `<svg viewBox="0 0 68 96"><rect x="1" y="1" width="66" height="94" rx="4" fill="#1B5E3F" stroke="rgba(255,255,255,.3)"/>${sl.map(s => { const [x, y] = E.slotBase(f, s); return `<circle cx="${y}" cy="${96 - x * 0.86 - 2}" r="3.6" fill="${s === 'GK' ? '#F4C542' : '#EEF2F5'}"/>`; }).join('')}</svg>`; }
 UI.formSvg = formSvg;
 function slotXY(f, s) { const [x, y] = E.slotBase(f, s); return [y / 68 * 100, 100 - (UI.rowMap ? UI.rowMap(x) : x / 92 * 100) + 2]; }
-UI.screen('tactics', function () {
-  const S = Game.S; if (!S.club) return UI.ph('Taktik', '', false) + `<div class="empty">Bir kulübünüz yok.</div>`;
-  const [t, cur] = UI.tabs('tacT', [['xi', 'Diziliş ve kadro'], ['team', 'Takım talimatları'], ['sp', 'Duran toplar'], ['fam', 'Uyum']]);
-  const tac = S.tactic; const fam = Game.familiarity();
-  let h = UI.ph('Taktik', `${tac.formation} · ${['Çok defansif', 'Defansif', 'Dengeli', 'Hücum', 'Çok hücum'][tac.mentality]} · Taktik uyumu %${Math.round(fam.overall * 100)}`, false) + t;
-  if (cur === 'xi') {
-    const xi = Game.myXI(); const bench = Game.myBench(); const sel = UI.st.slot;
-    const slots = E.FORMATIONS[tac.formation];
-    h += `<div class="grid2"><div><div class="row" style="margin-bottom:10px"><button class="btn sm" data-act="formpick">${ic('tactic')} ${tac.formation}</button><button class="btn sm" data-act="autoxi">En iyi 11</button><div class="grow"></div><span class="mu xs">Oyuncuya dokun: rol ve talimat</span></div>
-      <div class="pitchv">${pitchLines()}${slots.map((s, i) => { const p = xi[i]; const [x, y] = slotXY(tac.formation, s); const role = E.roleOf(s, (tac.slots[i] || {}).role); const fit = p ? DB.posFit(p, E.SLOT_POS[s]) : 0;
-        return `<button class="slot ${sel === i ? 'sel' : ''} ${p ? '' : 'empty'}" style="left:${x}%;top:${y}%" data-act="slot" data-i="${i}">${UI.jersey(p ? (p.num || i + 1) : '+', s === 'GK')}${p ? `<span class="fit" style="background:${fit >= 0.95 ? 'var(--win)' : fit >= 0.8 ? '#A6D66B' : fit >= 0.6 ? 'var(--warn)' : 'var(--loss)'}"></span>` : ''}<span class="lb">${p ? esc(Game.shortN(p.name)) : 'Boş'}</span><span class="rl">${esc(role.n)}</span></button>`; }).join('')}</div></div>
-      <div><div class="sec" style="margin-top:0"><h2>Yedekler</h2><span class="mu sm">${bench.length}/9</span></div><div class="card flat list">${bench.map(p => `<button class="li" data-act="benchp" data-id="${p.id}">${posB(p.pos)}${face(p, 30)}<span class="grow ell">${esc(p.name)}</span><span class="num xs" style="color:${condCol(p.cond)}">%${Math.round(p.cond)}</span>${ovr(p)}</button>`).join('')}</div>
-      <div class="sec"><h2>Kadro dışı</h2></div><div class="card flat list">${Game.squad(S.club).filter(p => !xi.includes(p) && !bench.includes(p)).sort((a, b) => b.ca - a.ca).map(p => `<button class="li" data-act="benchp" data-id="${p.id}" style="opacity:${Game.avail(p) ? 1 : .55}">${posB(p.pos)}${face(p, 30)}<span class="grow ell">${esc(p.name)}</span>${p.inj ? `<span class="tag inj">${p.inj}g</span>` : p.ban ? `<span class="tag ban">Ceza</span>` : `<span class="num xs" style="color:${condCol(p.cond)}">%${Math.round(p.cond)}</span>`}${ovr(p)}</button>`).join('')}</div></div></div>`;
-  } else if (cur === 'team') {
-    h += `<div class="grid2"><div class="card"><h3>Oyun anlayışı</h3><div class="opt">${optRow('mentality', 'Mentalite', 'Takımın genel risk iştahı', [[0, 'Çok def.'], [1, 'Defansif'], [2, 'Dengeli'], [3, 'Hücum'], [4, 'Çok hücum']])}</div></div>
-      <div class="card"><h3>Topla oynarken</h3><div class="opt">
-        ${optRow('passing', 'Pas mesafesi', 'Kısa pas topa sahip olmayı, direkt oyun hızlı ilerlemeyi getirir', [[0, 'Kısa'], [1, 'Karışık'], [2, 'Direkt']])}
-        ${optRow('tempo', 'Tempo', 'Yüksek tempo daha çok pozisyon ama daha çok top kaybı', [[0, 'Yavaş'], [1, 'Normal'], [2, 'Yüksek']])}
-        ${optRow('width', 'Hücum genişliği', '', [[0, 'Dar'], [1, 'Normal'], [2, 'Geniş']])}
-        ${optRow('focus', 'Hücum yönü', '', [['mixed', 'Karışık'], ['left', 'Sol'], ['center', 'Merkez'], ['right', 'Sağ']])}
-        ${optRow('approach', 'Son bölge', '', [['mixed', 'Karışık'], ['workBox', 'Ceza sahasına kadar işle'], ['shootSight', 'Gördüğün yerden vur']])}
-        ${optRow('crossFreq', 'Orta sıklığı', '', [[0, 'Az'], [1, 'Normal'], [2, 'Sık']])}
-        ${optRow('crossStyle', 'Orta tipi', '', [['mixed', 'Karışık'], ['early', 'Erken'], ['low', 'Yerden'], ['high', 'Havadan']])}
-        ${optRow('gkDist', 'Kaleci oyun kurulumu', '', [['mixed', 'Karışık'], ['short', 'Kısa'], ['long', 'Uzun']])}</div></div>
-      <div class="card"><h3>Geçişler</h3><div class="opt">${togRow('counterPress', 'Top kaybında anında bas', 'Gegenpress: kaybettiğin topu hemen geri kazanmaya çalış')}${togRow('regroup', 'Top kaybında yerleş', 'Önce savunma şeklini al')}${togRow('counter', 'Top kazanınca kontra', 'Hızla rakip kaleye yönel')}</div></div>
-      <div class="card"><h3>Topsuz oyun</h3><div class="opt">
-        ${optRow('lineHeight', 'Savunma hattı', 'Yüksek hat alanı daraltır, arkası boş kalır', [[0, 'Derin'], [1, 'Normal'], [2, 'Yüksek']])}
-        ${optRow('engagement', 'Baskı çizgisi', 'Rakibi nerede karşılayacaksın', [[0, 'Kendi yarı'], [1, 'Orta'], [2, 'Önde']])}
-        ${optRow('pressing', 'Pres yoğunluğu', 'Yoğun pres kondisyonu hızla tüketir', [[0, 'Az'], [1, 'Normal'], [2, 'Yoğun']])}
-        ${optRow('tackling', 'Müdahale', 'Sert müdahale kart ve faul riskini artırır', [[0, 'Yumuşak'], [1, 'Normal'], [2, 'Sert']])}
-        ${optRow('timeWasting', 'Zaman geçirme', 'Önde olunca', [[0, 'Yok'], [1, 'Bazen'], [2, 'Sık']])}
-        ${togRow('offsideTrap', 'Ofsayt taktiği', 'Hat birlikte çıkar')}${togRow('tightMark', 'Adam adama sıkı markaj', '')}${togRow('preventCrosses', 'Ortaları engelle', 'Bekler kanatta erken çıkar')}</div></div></div>`;
-  } else h += UI.tacLegacy(cur);
-  UI.after = () => document.querySelectorAll('select[data-sp]').forEach(sel => sel.onchange = () => { setTac(t => { t.sp[sel.dataset.sp] = sel.value ? +sel.value : null; }); });
-  return h;
-});
+// (eski taktik ekranı kaldırıldı: tek tanım ui-tactics.js içinde)
 UI.tacLegacy = function (cur) {
   const S = Game.S, tac = S.tactic, fam = Game.familiarity(); let h = '';
   if (cur === 'sp') {
