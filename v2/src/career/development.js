@@ -21,6 +21,7 @@ export const FULL_MINS = 650;
 export function recordMinutes(p, mins, started) {
   p.pt = p.pt || { recent: 0, hist: [] };
   p.pt.recent += mins;
+  p.pt.n = (p.pt.n || 0) + 1; p.pt.apps = (p.pt.apps || 0) + (mins > 0 ? 1 : 0); p.pt.starts = (p.pt.starts || 0) + (started ? 1 : 0); p.pt.mins = (p.pt.mins || 0) + mins;
   p.pt.hist.push(started ? 2 : mins > 0 ? 1 : 0);
   if (p.pt.hist.length > 20) p.pt.hist.shift();
 }

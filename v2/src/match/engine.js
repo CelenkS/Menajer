@@ -8,7 +8,7 @@ import { FORMATIONS, roleParams } from './roles.js';
 import { normTactics, teamParams, SHOUTS } from './tactics.js';
 import { adaptTeam } from './adapt.js';
 import { offBallTargets, decide, teamContext } from './brain.js';
-import { planRestart, pickTaker, cornerRoutine } from './setpieces.js';
+import { planRestart, pickTaker, cornerRoutine, applyRestartTargets } from './setpieces.js';
 import { aiManage } from './manager.js';
 import { computeRatings } from './ratings.js';
 import { buildReport } from './report.js';
@@ -78,7 +78,8 @@ export class Match {
   mkPlayer(src, T, si, sd) {
     const pl = { id: src.id, side: T.side, T, src, name: src.name, short: src.short, num: src.num, si, sd, role: '', duty: '', rp: null, pi: {},
       x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, urg: 0.3, face: 0, cond: src.cond, yel: 0, red: false, off: si < 0, knock: 0, beaten: 0, act: '', actT: 0,
-      run: null, mark: null, decT: 0, e: {}, st: newPStats(), minIn: si < 0 ? null : 0, minOut: null, isGK: false, carry: null, lockT: 0, injured: null };
+      run: null, mark: null, decT: 0, e: {}, st: newPStats(), minIn: si < 0 ? null : 0, minOut: null, isGK: false, carry: null, lockT: 0, injured: null,
+      press: false, ovl: 0, sweep: false, mustGo: false, used: false, subbed: false, emergencyGK: false, vmax: 7, amax: 4 };
     if (sd) this.assignSlot(pl, si, sd);
     this.refreshEff(pl);
     return pl;
@@ -230,7 +231,7 @@ export class Match {
       const extra = p === 1 || p === 3 ? 0.5 : 2;
       const add = clamp(Math.round(this.addAcc / 60 * 0.9 + extra + this.rng() * 1.2), p >= 3 ? 0 : 1, p === 2 ? 10 : 5);
       this.added[p] = add; this.addShown = true; this.state.added = add;
-      this.emit({ type: 'added', min: add });
+      this.emit({ type: 'added', add });
     }
     if (this.addShown && this.clock >= end + this.added[p] * 60) {
       // don't blow mid-attack: allow up to 25 s overrun if ball is in final third or in flight toward goal
@@ -376,9 +377,11 @@ export class Match {
       if (dd > 1.9) continue;
       if (o.isGK && this.inOwnBoxP(o)) { if (this.rng() > 0.04) continue; }
       const P = O.P;
-      const eager = d.press ? 1 : 0.45;
-      let rate = 0.95 * eager * P.pressRate * P.tackleRate * (0.7 + 0.6 * d.e.agg) * (d.rp.tackle ? 1 + 0.25 * d.rp.tackle : 1) * (O.shout === 'demand' ? 1.1 : 1);
-      rate *= 0.2 * 1.0; // per 0.2 s window
+      const eager = d.press ? 1 : 0.3;
+      let rate = 0.42 * eager * P.pressRate * P.tackleRate * (0.7 + 0.6 * d.e.agg) * (d.rp.tackle ? 1 + 0.25 * d.rp.tackle : 1) * (O.shout === 'demand' ? 1.1 : 1);
+      if (this.isBehind(d, o)) rate *= 0.45;
+      if (this.inOwnBoxP(d)) rate *= 0.6; // defenders are careful in their own box
+      rate *= 0.2; // per 0.2 s window
       if (this.rng() < rate) { this.tackle(d, o); return this.ball.owner !== o; }
     }
     return false;
@@ -402,6 +405,7 @@ export class Match {
     // tactical foul to stop a counter
     const counter = this.clock - this.lastPossChange < 6 && oAx > 45 && oAx < 85 && this.countBehind(o) <= 3;
     if (counter) pFoul *= 1.6;
+    if (oAx > L - BOX_D && Math.abs(this.ay(o) - CY) < BOX_HW) pFoul *= 0.55;
     const u = r();
     d.st.tackles++; d.act = 'tackle'; d.actT = 0.6;
     if (u < pFoul) { this.foul(d, o, { counter, fromBehind }); return; }
@@ -414,6 +418,10 @@ export class Match {
       else this.looseFrom(o.x, o.y, (r() - 0.5) * 8, (r() - 0.5) * 8, 0, d);
       o.lockT = 0.4;
       this.maybeError(o, 'dispossessed');
+    } else if (!takeOn && r() < 0.62 + 0.25 * (d.e.pos - 0.5)) {
+      // contained: carrier keeps the ball but is slowed and has to turn away
+      this.emit({ type: 'tackle', side: d.side, by: d.id, vs: o.id, ok: false, x: o.x, y: o.y, held: true });
+      o.vx *= 0.3; o.vy *= 0.3; o.carry = null; o.decT = Math.min(o.decT, 0.25); d.lockT = 0.2;
     } else {
       // beaten: defender off balance
       d.beaten = 1.0 + 0.6 * (1 - d.e.agi) + (takeOn ? 0.4 : 0); d.lockT = 0.25;
@@ -439,7 +447,7 @@ export class Match {
     const adv = !inBox && oa > 55 && r() < 0.35 && this.teams[o.side].xi.some((q) => q !== o && !q.off && hyp(q.x - o.x, q.y - o.y) < 9);
     const ev = this.emit({ type: 'foul', side: d.side, by: d.id, vs: o.id, x: o.x, y: o.y, pen: inBox, adv });
     // cards
-    const lastMan = !inBox && oa > 70 && this.countBehind(o) <= 1 && goalDist(oa, oy) < 30;
+    const lastMan = !inBox && oa > 72 && Math.abs(oy - CY) < 18 && this.countBehind(o) <= 1 && goalDist(oa, oy) < 28 && r() < 0.6;
     let card = null;
     const sev = r();
     const yP = (f.counter ? 0.55 : 0.13) * this.refStrict * (0.7 + 0.6 * d.e.agg) * (f.fromBehind ? 1.5 : 1) * (d.T.P.foulMul > 1 ? 1.15 : 1);
@@ -639,9 +647,9 @@ export class Match {
     const speed = lofted ? clamp(13 + d * 0.22, 14, 28) : clamp(11 + d * 0.32, 10, 24);
     const Tm = lofted ? 0.6 + d / speed * 1.05 : d / speed * 1.18 + 0.1;
     const f = { kind: opt.kind === 'throw' ? 'throw' : opt.gk ? 'gk' : 'pass', pk: opt.kind, by: p, to: { x: tx, y: ty }, T: Tm, h: lofted ? clamp(1.5 + d * 0.11, 2, 14) : 0, ground: !lofted, speed, target: opt.to,
-      res: {}, intended: { x: opt.x, y: opt.y }, offside: false, sp: opt.sp, est: opt.est };
+      res: {}, intended: { x: opt.x, y: opt.y }, offside: false, sp: opt.sp, est: opt.ps };
     // offside of the target at release (not from throw-ins, goal kicks, corners)
-    if (opt.to && !opt.noOff && this.isOffside(opt.to, p)) f.offside = true;
+    if (opt.to && !opt.noOff && this.isOffside(opt.to, p)) { f.offside = true; f.offInfo = { ra: +this.ax(opt.to).toFixed(1), line: +this.offLine(p.side).toFixed(1), pa: +this.ax(p).toFixed(1), slot: opt.to.sd.slot, kind: opt.kind }; }
     // interception along the lane
     const ints = this.laneRisks(p, tx, ty, lofted, speed, Tm, opt.to);
     let tot = 0; for (const it of ints) tot += it.p;
@@ -690,6 +698,8 @@ export class Match {
     const ra = this.ax(recv);
     if (ra <= L / 2) return false;
     if (ra <= this.ax(passer) + 0.2) return false;
+    // a well-timed run: the pass is released as the runner breaks the line
+    if (recv.run && recv.run.go && !recv.run.early && this.clock - recv.run.goT < 0.7) return false;
     return ra > this.offLine(recv.side) + 0.25;
   }
   /** Offside line (attacker frame x) for attacking side: second-last opponent incl. GK. */
@@ -713,7 +723,7 @@ export class Match {
     // offside
     if (f.offside && tgt && best === tgt && bs < 3.5) {
       this.passEvent(f, false, null, true);
-      this.emit({ type: 'offside', side: tgt.side, by: tgt.id, x: tgt.x, y: tgt.y });
+      this.emit({ type: 'offside', side: tgt.side, by: tgt.id, x: tgt.x, y: tgt.y, dbg: f.offInfo });
       this.setRestart({ type: 'fk', side: 1 - tgt.side, x: tgt.x, y: tgt.y, ifk: true });
       return;
     }
@@ -931,7 +941,7 @@ export class Match {
       if (r() < 0.45) { this.setRestart({ type: 'corner', side: p.side, x: dirx > 0 ? L : 0, y: p.y < CY ? 0 : W }); return; }
       this.looseFrom(p.x, p.y, -dirx * (2 + r() * 6), (CY - p.y) * 0.15, r() * 3, o); return;
     }
-    const sd = (tgt.kind === 'low' ? 1.6 : 2.4) * (1.5 - q) * (press < 2 ? 1.3 : 1) * p.T.P.passErr;
+    const sd = (tgt.kind === 'low' ? 1.6 : 2.4) * (1.5 - q) * (press < 2 ? 1.3 : 1) * p.T.P.passErr * (1 - (tgt.bonus || 0));
     let tx = tgt.x + r.gauss() * sd, ty = tgt.y + r.gauss() * sd * 1.2;
     const d = hyp(tx - p.x, ty - p.y);
     const low = tgt.kind === 'low' || tgt.kind === 'cutback';
@@ -1064,12 +1074,13 @@ export class Match {
   kickoff(side, start) {
     this.setRestart({ type: 'ko', side, afterGoal: !start });
     this.phase = 'dead';
-    if (start) { for (const p of this.ps) { p.x = p.tx; p.y = p.ty; } this.emit({ type: 'kickoff', side, period: this.period }); }
+    if (start) { for (const p of this.ps) { p.x = p.tx; p.y = p.ty; p.vx = p.vy = 0; } this.emit({ type: 'kickoff', side, period: this.period }); }
   }
 
   deadTick() {
     const r = this.restart; if (!r) { this.phase = 'play'; return; }
     const b = this.ball; b.x = r.x; b.y = r.y; b.z = 0;
+    if (this.tickN % 5 === 0) { this.ctx[0] = teamContext(this, 0); this.ctx[1] = teamContext(this, 1); offBallTargets(this); applyRestartTargets(this, r, false); }
     this.movePlayers();
     r.timer -= DT;
     const tk = r.taker;
@@ -1085,6 +1096,7 @@ export class Match {
     const tk = r.taker && !r.taker.off ? r.taker : pickTaker(this, r);
     this.restart = null; this.phase = 'play';
     this.state.restart = null;
+    for (const T of this.teams) T.inWindow = false;
     const b = this.ball; b.x = r.x; b.y = r.y;
     this.setOwner(tk, 'restart');
     if (r.type === 'ko' && r.afterGoal) this.errFlag = null;

@@ -188,11 +188,13 @@ export function createMatch(opts = {}) {
     let thief = null;
     for (const o of onPitch(1 - p.side)) { const t = ((o.x - p.x) * (x1 - p.x) + (o.y - p.y) * (y1 - p.y)) / (d * d || 1); if (t < 0.15 || t > 0.9) continue;
       const px = p.x + (x1 - p.x) * t, py = p.y + (y1 - p.y) * t; if (hyp(o.x - px, o.y - py) < (lng ? 1.1 : 1.6) && rng() < (lng ? 0.25 : 0.5)) { thief = o; break; } }
-    emit({ type: 'pass', by: p.id, to: q.id, kind: lng ? 'long' : d > 18 && toA(p.side, x1, y1)[0] - toA(p.side, p.x, p.y)[0] > 12 ? 'through' : 'short', x0: B.x, y0: B.y, x1, y1 });
+    const gkHow = p.gk ? (p.heldBall ? (d < 22 ? 'roll' : d < 40 ? 'throw' : 'kick') : 'kick') : undefined; p.heldBall = false;
+    emit({ type: 'pass', by: p.id, to: q.id, how: gkHow, gk: p.gk || undefined, kind: lng ? 'long' : d > 18 && toA(p.side, x1, y1)[0] - toA(p.side, p.x, p.y)[0] > 12 ? 'through' : 'short', x0: B.x, y0: B.y, x1, y1 });
     lastPassBy = p.id;
     if (thief) { const tt = clamp(((thief.x - p.x) * (x1 - p.x) + (thief.y - p.y) * (y1 - p.y)) / (d * d), 0.2, 0.9);
       return kick(p, p.x + (x1 - p.x) * tt, p.y + (y1 - p.y) * tt, lng ? 2 : 0.2, lng ? 22 : 16, lng ? 'long' : 'short', thief, () => { emit({ type: 'intercept', by: thief.id, vs: p.id }); rate(thief, 0.08); }); }
     teams[p.side].stats.passOk++;
+    if (gkHow === 'throw') return kick(p, x1, y1, 2.2, 17, 'short', q);
     kick(p, x1, y1, lng ? 5 + d * 0.08 : 0.25, lng ? 23 : 15 + p.at.pas * 0.2, lng ? 'long' : 'short', q, lng && rng() < 0.3 ? () => aerial(q) : null);
   }
   function duel(p, d) {
@@ -226,6 +228,14 @@ export function createMatch(opts = {}) {
     setOwner(d);
   }
   function aerial(to) {
+    const keeper = gkOf(1 - to.side); const [tx0, ty0] = toA(to.side, to.x, to.y);
+    if (keeper && tx0 > 91 && Math.abs(ty0 - GOAL_Y) < 14 && rng() < 0.5) {
+      const claim = rng() < 0.55 + keeper.at.ref / 60; B.z = 0;
+      emit({ type: 'gk', k: claim ? 'claim' : 'punch', by: keeper.id, side: keeper.side, vs: to.id, x: +B.x.toFixed(1), y: +B.y.toFixed(1) });
+      say(claim ? `${keeper.short} çıktı, topu havada aldı.` : `${keeper.short} yumrukla uzaklaştırdı.`, 'n', keeper.side);
+      if (claim) { setOwner(keeper); keeper.heldBall = true; keeper.holdUntil = state.t + 1.4; decideAt = state.t + 2; return; }
+      const [cx, cy] = fromA(keeper.side, 22 + rng() * 10, 10 + rng() * 48); return kick(keeper, clamp(cx, 1, 104), clamp(cy, 1, 67), 4, 16, 'long', null, () => loose());
+    }
     const opp = onPitch(1 - to.side).filter(o => hyp(o.x - to.x, o.y - to.y) < 2.5); const [ax] = toA(to.side, to.x, to.y);
     if (opp.length && rng() < 0.45) { const o = opp[0]; emit({ type: 'header', by: o.id, clear: true }); const [cx, cy] = fromA(o.side, toA(o.side, o.x, o.y)[0] + 25, 10 + rng() * 48);
       return kick(o, clamp(cx, 1, 104), clamp(cy, 1, 67), 6, 18, 'long', null, () => loose()); }
@@ -253,13 +263,14 @@ export function createMatch(opts = {}) {
     kick(p, outcome === 'block' ? gx : gx, gyw, outcome === 'block' ? 0.6 : tz * 0.55 + 0.4, speed, 'shot', null, () => {
       B.z = 0;
       if (outcome === 'goal') return goal(p, sh);
-      if (outcome === 'post') { const bar = tz > 2.3; emit({ type: 'post', by: p.id, bar }); say(`${p.short} ${bar ? 'üst direğe' : 'direğe'} nişanladı! Top oyunda.`, 'chance', p.side);
+      if (outcome === 'post') { const bar = tz > 2.3; emit({ type: 'post', by: p.id, side: p.side, bar }); say(`${p.short} ${bar ? 'üst direğe' : 'direğe'} nişanladı! Top oyunda.`, 'chance', p.side);
         const [rx, ry] = fromA(p.side, 96, 34 + (rng() - 0.5) * 14); return kick(p, rx, ry, 1.5, 14, 'loose', null, () => loose()); }
       if (outcome === 'save') { const ctch = rng() < 0.5; teams[gk.side].stats.saves++; rate(gk, 0.25);
         const dy = toA(gk.side, B.x, B.y)[1] - toA(gk.side, gk.x, gk.y)[1];
-        emit({ type: 'save', by: gk.id, vs: p.id, catch: ctch, dive: Math.abs(dy) > 1 ? (dy < 0 ? 'N' : 'S') : null, side: gk.side, xg });
+        const close = sh.dist < 9 && !header && tz < 0.9 && !pen; const kind = close ? 'smother' : ctch ? 'catch' : tz > 1.7 && Math.abs(dy) > 1 ? 'tip' : 'parry';
+        emit({ type: 'save', by: gk.id, vs: p.id, catch: ctch || close, kind, z: +tz.toFixed(2), dive: !close && Math.abs(dy) > 1 ? (dy < 0 ? 'N' : 'S') : null, side: gk.side, xg });
         say(ctch ? `${gk.short} topu kucakladı.` : `${gk.short} müthiş bir kurtarış yaptı!`, xg > 0.2 ? 'chance' : 'n', gk.side);
-        if (ctch) { setOwner(gk); gk.holdUntil = state.t + 1.6; decideAt = state.t + 2.2; return; }
+        if (ctch || close) { setOwner(gk); gk.heldBall = true; gk.holdUntil = state.t + 1.6; decideAt = state.t + 2.2; return; }
         if (rng() < 0.5) return restart('corner', p.side, fromA(p.side, 105, ty < 34 ? 0 : 68), 3);
         const [rx, ry] = fromA(p.side, 92, 34 + (rng() - 0.5) * 20); return kick(gk, rx, ry, 1, 12, 'loose', null, () => loose()); }
       if (outcome === 'block') { const bl = onPitch(1 - p.side).sort((a, b) => hyp(a.x - p.x, a.y - p.y) - hyp(b.x - p.x, b.y - p.y))[0]; emit({ type: 'block', by: bl.id, vs: p.id });

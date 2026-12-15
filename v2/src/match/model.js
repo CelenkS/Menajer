@@ -1,6 +1,6 @@
 // Shared probability models: expected goals (xG) and possession value (xT-like).
 // Used by the full engine and by fast.js so both speak the same "chance quality" language.
-import { L, CY, GOAL_HW, clamp } from './geom.js';
+import { L, CY, GOAL_HW, clamp, hyp } from './geom.js';
 
 /** Visible goal-mouth angle (radians) from a team-frame point attacking toward x=L. */
 export function goalAngle(ax, ay) {
@@ -10,7 +10,7 @@ export function goalAngle(ax, ay) {
 }
 
 /** Distance to goal centre. */
-export const goalDist = (ax, ay) => Math.hypot(L - ax, ay - CY);
+export const goalDist = (ax, ay) => hyp(L - ax, ay - CY);
 
 /**
  * Base expected-goal value of an unpressured, unblocked shot.
@@ -36,7 +36,7 @@ export function xgBase(ax, ay, header = false) {
  */
 export function xT(ax, ay) {
   const dx = L - ax, dy = Math.abs(ay - CY);
-  const d = Math.hypot(dx, dy * 1.35);
+  const d = hyp(dx, dy * 1.35);
   return 0.006 + 0.0012 * ax / 10 + 0.34 * Math.exp(-d / 9.5) + 0.07 * Math.exp(-d / 26);
 }
 

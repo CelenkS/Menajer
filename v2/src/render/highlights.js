@@ -1,0 +1,189 @@
+/**
+ * Match director: runs the headless engine slightly AHEAD of what is shown, records it on a tape, and plays the tape.
+ *
+ *  - 'full' (Tümü): everything, engine ~2 s ahead (lets animations anticipate contacts).
+ *  - 'ext'  (Genel özet): chances, cards, skill moves, saves, goals.
+ *  - 'key'  (Önemli anlar): goals, big chances, penalties, red cards.
+ * Every highlight starts with its REAL build-up: the playhead jumps to the moment the attacking side won the ball
+ * (clamped to 5–14 s before the moment), never straight to the shot. Between highlights the clock rolls quickly
+ * (no fake footage), and minor events still reach the commentary/stats as "skipped".
+ *
+ *   const d = createDirector(match, { mode, onDisplay(e, info), onPhase(kind) })
+ *   d.update(dtWall) each animation frame → { t, sample, state }
+ * @module render/highlights
+ */
+import { createTape } from './tape.js';
+import { createAnimTrack } from './anim.js';
+import { planGoalReplay, captureGoals } from './replay.js';
+
+const TICK = 0.1;
+export const MODES = { full: 'Tümü', ext: 'Genel özet', key: 'Önemli anlar' };
+
+/**
+ * Importance of an event for a highlight mode → tail seconds, or 0 if not a highlight.
+ * Pure; exported for tests.
+ */
+export function highlightTail(e, mode) {
+  if (mode === 'full') return 0;
+  const key = mode === 'key';
+  switch (e.type) {
+    case 'goal': return 6.5;
+    case 'penalty': return 2;
+    case 'penkick': return 2.5;
+    case 'shot': { const big = (e.xg || 0) >= 0.22 || e.outcome === 'post' || (e.outcome === 'save' && (e.xg || 0) >= 0.12);
+      if (big) return 3; if (!key && (e.outcome === 'save' || (e.xg || 0) >= 0.07)) return 2.6; return 0; }
+    case 'card': return e.card === 'r' || !key ? 2.2 : 0;
+    case 'skill': return !key && e.success !== false ? 1.6 : 0;
+    case 'injury': return key ? 0 : 2;
+    default: return 0;
+  }
+}
+
+/**
+ * Build-up start for a highlight: walk back while the same side keeps the ball (no dead ball), clamp 5..14 s.
+ * @param {{frames:any[], index:(t:number)=>number}} tape @param {any} e @param {number} side
+ */
+export function buildUpStart(tape, e, side) {
+  const tEnd = e.t; const minT = tEnd - 14, maxT = tEnd - 5;
+  if (e.chainStart != null) return Math.max(minT, Math.min(maxT, e.chainStart - 1.5));
+  const F = tape.frames; let i = tape.index(tEnd); let t = tEnd;
+  while (i > 0) { const f = F[i]; if (f.t < minT) break; if (f.poss !== side || (f.restart && f.restart.side !== side)) break; t = f.t; i--; }
+  return Math.max(minT, Math.min(maxT, t - 1.5));
+}
+
+/**
+ * @param {any} match engine instance (createMatch contract)
+ * @param {{ mode?:string, speed?:number, lead?:number, onDisplay?:(e:any, info:{skipped:boolean, replay:boolean})=>void, onPhase?:(k:string, d:any)=>void, replays?:boolean }} [o]
+ */
+export function createDirector(match, o = {}) {
+  const tape = createTape(9000);
+  const S = match.state;
+  const teamOfId = new Map();
+  const sideOf = (pid) => { if (teamOfId.has(pid)) return teamOfId.get(pid); const p = S.players.find(q => q.id === pid) || (S.teams || []).flatMap(t => t.bench || []).find(q => q.id === pid); const s = p ? p.side : null; if (s != null) teamOfId.set(pid, s); return s; };
+  const gkIds = new Set();
+  const isGK = (pid) => { if (gkIds.has(pid)) return true; const p = S.players.find(q => q.id === pid); return !!(p && (p.gk || p.pos === 'KL' || p.pos === 'GK')); };
+  const scratch = { players: [], ball: {} };
+  const ctx = {
+    isGK,
+    teamOf: sideOf,
+    pos: (pid, t) => { const s = tape.sample(t, scratch); if (!s) return null; const q = s.players.find(p => p.id === pid); return q ? [q.x, q.y] : null; },
+    goalX: (side, t) => { const f = tape.frameAt(t); const dir = f && f.dir ? f.dir[side] : (S.dir ? S.dir[side] : (side ? -1 : 1)); return dir > 0 ? 105 : 0; },
+    mates: (side, t) => { const f = tape.frameAt(t); if (!f) return []; const r = []; for (let i = 0; i < f.ids.length; i++) if (f.sides[i] === side) r.push(f.ids[i]); return r; },
+  };
+  const track = createAnimTrack(ctx);
+  const events = []; let evIdx = 0;
+  const segs = [];       // highlight segments {t0,t1,e}
+  const D = {
+    tape, track, events, segs, goals: [],
+    mode: o.mode || 'full', speed: o.speed || 1, ph: 0, state: 'live', paused: false, lead: o.lead || 2.2,
+    replay: null, sample: null, rate: 1, skipping: false, fade: 0, jumped: true, replays: o.replays !== false,
+  };
+  match.on((e) => {
+    if (e.t == null) e.t = S.t;
+    if (e.min == null) e.min = S.minute;
+    events.push(e);
+    try { track.add(e); } catch (err) { /* cosmetic only */ }
+    const tail = highlightTail(e, D.mode === 'full' ? 'ext' : D.mode);
+    if (tail) addSeg(e, tail);
+  });
+  function addSeg(e, tail) {
+    const side = e.side != null ? e.side : sideOf(e.by != null ? e.by : e.pid);
+    // build-up from the tape (the event is at the head, its past is recorded)
+    const t0 = buildUpStart(tape, e, side), t1 = e.t + tail;
+    const last = segs[segs.length - 1];
+    if (last && t0 <= last.t1 + 2) { last.t1 = Math.max(last.t1, t1); last.es.push(e); }
+    else segs.push({ t0, t1, es: [e] });
+  }
+  /** re-derive segments when the mode changes (from the recorded events) */
+  D.setMode = (m) => { D.mode = m; segs.length = 0; for (const e of events) { const tl = highlightTail(e, m === 'full' ? 'ext' : m); if (tl) addSeg(e, tl); } };
+  D.setSpeed = (s) => { D.speed = s; };
+
+  let stalled = false;
+  function stepEngine(n) {
+    for (let i = 0; i < n; i++) {
+      const ph = S.phase;
+      if (ph === 'ft' || ph === 'ht') { stalled = true; return; }
+      match.step(TICK); const f = tape.push(S); f.dir = S.dir ? S.dir.slice() : null;
+    }
+    stalled = false;
+  }
+  stepEngine(1);
+
+  const inSeg = (t) => segs.find(s => t >= s.t0 && t <= s.t1);
+  const nextSeg = (t) => segs.find(s => s.t0 > t);
+  function dispatch(upTo, info) {
+    while (evIdx < events.length && events[evIdx].t <= upTo) {
+      const e = events[evIdx++];
+      const skipped = D.mode !== 'full' && !inSeg(e.t) && info.skipping;
+      if (o.onDisplay) o.onDisplay(e, { skipped, replay: false });
+      if (e.type === 'goal' && !skipped && D.replays) D.pendingReplay = { at: e.t + 5.6, e };
+      if (e.type === 'goal') D.goals.push({ e, frames: null, t0: buildUpStart(tape, e, e.side), t1: e.t + 1.6 });
+    }
+  }
+
+  /**
+   * Advance by wall dt. Returns the sample to render.
+   * @param {number} dt
+   */
+  D.update = (dt) => {
+    dt = Math.min(dt, 0.1); D.jumped = false;
+    if (D.replay) return updateReplay(dt);
+    if (D.paused || D.state === 'ht' || D.state === 'ft') { D.sample = tape.sample(D.ph, D.sample || undefined); return D.sample; }
+    // skill emphasis: brief slow motion for successful moves at normal speeds
+    const em = track.emphasisAt(D.ph); const want = em && em.success && D.speed <= 2 && D.mode !== 'key' ? 0.5 : 1;
+    D.rate += (want - D.rate) * Math.min(1, dt * 8); D.emphasis = em && em.success ? em : null;
+    let adv = dt * D.speed * D.rate;
+    if (D.mode === 'full') {
+      const need = D.ph + adv + D.lead; let guard = 0; while (tape.end < need && !stalled && guard++ < 400) stepEngine(1);
+      D.skipping = false;
+    } else {
+      // keep the engine ahead until the next highlight (and its tail) is on tape
+      const budget = performance.now() + 6; let guard = 0;
+      while (!stalled && performance.now() < budget && guard++ < 2000) { const nx = inSeg(D.ph) || nextSeg(D.ph); if (nx && tape.end >= Math.min(nx.t1, D.ph + 30) + D.lead) break; if (!nx && tape.end > D.ph + 120) break; stepEngine(5); }
+      const cur = inSeg(D.ph);
+      if (cur) D.skipping = false;
+      else {
+        const nx = nextSeg(D.ph);
+        if (nx && tape.end >= nx.t0) { // cut to the build-up of the next highlight
+          dispatch(nx.t0, { skipping: true }); D.ph = nx.t0; D.jumped = true; D.fade = 0.45; D.skipping = false; adv = 0;
+        } else { D.skipping = true; adv = Math.min(dt * 45 * Math.max(1, D.speed / 2), Math.max(0, tape.end - D.lead - D.ph)); }
+      }
+    }
+    // never run past the tape
+    const target = Math.min(D.ph + adv, Math.max(D.ph, tape.end - (stalled ? 0 : 0.15)));
+    dispatch(target, { skipping: D.skipping }); D.ph = target;
+    if (D.fade > 0) D.fade = Math.max(0, D.fade - dt);
+    // half/full time reached on screen
+    const f = tape.frameAt(D.ph);
+    if (stalled && D.ph >= tape.end - 0.05) { const k = S.phase; if (k === 'ht' && D.state !== 'ht') { D.state = 'ht'; dispatch(1e9, { skipping: false }); o.onPhase && o.onPhase('ht'); } else if (k === 'ft' && D.state !== 'ft') { D.state = 'ft'; dispatch(1e9, { skipping: false }); o.onPhase && o.onPhase('ft'); } }
+    if (D.pendingReplay && D.ph >= D.pendingReplay.at) { startReplay(D.pendingReplay.e); D.pendingReplay = null; }
+    captureGoals(D);
+    D.sample = tape.sample(D.ph, D.sample || undefined); D.frame = f;
+    return D.sample;
+  };
+  /** Resume after half-time (engine continues). */
+  D.resume = () => { if (D.state !== 'ht') return; if (match.resume) match.resume(); D.state = 'live'; stalled = false; D.jumped = true; };
+  /** Snap the playhead to the live engine state (used before management actions in highlight modes). */
+  D.syncLive = () => { if (tape.end - D.ph > 3) { dispatch(tape.end - 0.2, { skipping: true }); D.ph = tape.end - 0.2; D.jumped = true; } };
+  /** Run the engine to the end (Sonuca git): no rendering, events still dispatched (skipped). */
+  D.skipToEnd = () => { D.replay = null; D.pendingReplay = null; let n = 0; while (S.phase !== 'ft' && n++ < 200000) { if (S.phase === 'ht') { match.resume && match.resume(); } match.step(TICK); const f = tape.push(S); f.dir = S.dir ? S.dir.slice() : null; }
+    dispatch(1e9, { skipping: true }); D.ph = tape.end; D.state = 'ft'; o.onPhase && o.onPhase('ft'); };
+
+  // ---------------- replays ----------------
+  function startReplay(e) {
+    const plan = planGoalReplay(e, { buildUp: buildUpStart(tape, e, e.side), goalX: ctx.goalX(e.side, e.t) });
+    D.replay = { plan, i: 0, t: plan[0].t0, e, wait: 0.25 }; D.jumped = true; o.onPhase && o.onPhase('replay', D.replay);
+  }
+  function updateReplay(dt) {
+    const R = D.replay, c = R.plan[R.i];
+    if (R.wait > 0) { R.wait -= dt; D.sample = tape.sample(R.t, D.sample || undefined); return D.sample; }
+    R.t += dt * c.rate * (D.speed >= 4 ? 2 : 1);
+    if (R.t >= c.t1) { R.i++; if (R.i >= R.plan.length) { D.replay = null; D.jumped = true; o.onPhase && o.onPhase('replayEnd'); D.sample = tape.sample(D.ph, D.sample || undefined); return D.sample; } R.t = R.plan[R.i].t0; R.wait = 0.2; D.jumped = true; }
+    D.sample = tape.sample(R.t, D.sample || undefined); return D.sample;
+  }
+  D.skipReplay = () => { if (D.replay) { D.replay = null; D.jumped = true; o.onPhase && o.onPhase('replayEnd'); } };
+  /** time the renderer should use (playhead or replay head) */
+  D.viewTime = () => (D.replay ? D.replay.t : D.ph);
+  D.cameraOverride = () => (D.replay ? D.replay.plan[D.replay.i] : null);
+  return D;
+}

@@ -1,0 +1,2597 @@
+{
+"_doc": "Real-mode club identity (T1): colours, home city, derbies. Facts only.",
+"clubs": {
+"Galatasaray": [
+"#A90432",
+"#FDB912",
+"İstanbul"
+],
+"Fenerbahçe": [
+"#163962",
+"#FFED00",
+"İstanbul"
+],
+"Beşiktaş": [
+"#000000",
+"#FFFFFF",
+"İstanbul"
+],
+"Trabzonspor": [
+"#7A0A2E",
+"#5FB4E5",
+"Trabzon"
+],
+"Başakşehir": [
+"#F25C05",
+"#173E7B",
+"İstanbul"
+],
+"Kasımpaşa": [
+"#1B3B8A",
+"#FFFFFF",
+"İstanbul"
+],
+"Alanyaspor": [
+"#F37021",
+"#008C45",
+"Alanya"
+],
+"Kocaelispor": [
+"#007A33",
+"#000000",
+"Kocaeli"
+],
+"Çaykur Rizespor": [
+"#00843D",
+"#005CA9",
+"Rize"
+],
+"Göztepe": [
+"#FFD100",
+"#E30613",
+"İzmir"
+],
+"Samsunspor": [
+"#E30A17",
+"#FFFFFF",
+"Samsun"
+],
+"Konyaspor": [
+"#00843D",
+"#FFFFFF",
+"Konya"
+],
+"Gaziantep FK": [
+"#D2001F",
+"#000000",
+"Gaziantep"
+],
+"Kayserispor": [
+"#E30613",
+"#FFD100",
+"Kayseri"
+],
+"Antalyaspor": [
+"#E30613",
+"#FFFFFF",
+"Antalya"
+],
+"Fatih Karagümrük": [
+"#D6001C",
+"#000000",
+"İstanbul"
+],
+"Eyüpspor": [
+"#5B2C83",
+"#FDD000",
+"İstanbul"
+],
+"Gençlerbirliği": [
+"#E30613",
+"#000000",
+"Ankara"
+],
+"Adana Demirspor": [
+"#1F5FAD",
+"#7CC3EA",
+"Adana"
+],
+"Amed SK": [
+"#00843D",
+"#E30613",
+"Diyarbakır"
+],
+"Bandırmaspor": [
+"#E30613",
+"#1B3B8A",
+"Bandırma"
+],
+"Bodrum FK": [
+"#00843D",
+"#FFFFFF",
+"Bodrum"
+],
+"Boluspor": [
+"#E30613",
+"#FFFFFF",
+"Bolu"
+],
+"Erzurumspor": [
+"#1B3B8A",
+"#FFFFFF",
+"Erzurum"
+],
+"Esenler Erokspor": [
+"#F37021",
+"#000000",
+"İstanbul"
+],
+"Hatayspor": [
+"#7A0A2E",
+"#FFFFFF",
+"Hatay"
+],
+"Iğdır FK": [
+"#1B3B8A",
+"#E30613",
+"Iğdır"
+],
+"İstanbulspor": [
+"#FFD100",
+"#000000",
+"İstanbul"
+],
+"Keçiörengücü": [
+"#5B2C83",
+"#FFFFFF",
+"Ankara"
+],
+"Manisa FK": [
+"#000000",
+"#FFFFFF",
+"Manisa"
+],
+"Pendikspor": [
+"#E30613",
+"#FFFFFF",
+"İstanbul"
+],
+"Sakaryaspor": [
+"#00843D",
+"#000000",
+"Sakarya"
+],
+"Sarıyer": [
+"#1B3B8A",
+"#FFFFFF",
+"İstanbul"
+],
+"Serik Belediyespor": [
+"#00843D",
+"#FFFFFF",
+"Antalya"
+],
+"Sivasspor": [
+"#E30613",
+"#FFFFFF",
+"Sivas"
+],
+"Ümraniyespor": [
+"#E30613",
+"#FFFFFF",
+"İstanbul"
+],
+"Vanspor FK": [
+"#00843D",
+"#E30613",
+"Van"
+],
+"Çorum FK": [
+"#E30613",
+"#000000",
+"Çorum"
+],
+"Arsenal": [
+"#EF0107",
+"#FFFFFF",
+"Londra"
+],
+"Burnley": [
+"#6C1D45",
+"#99D6EA",
+"Burnley"
+],
+"Brentford": [
+"#E30613",
+"#FFFFFF",
+"Londra"
+],
+"Brighton": [
+"#0057B8",
+"#FFFFFF",
+"Brighton"
+],
+"Tottenham": [
+"#FFFFFF",
+"#132257",
+"Londra"
+],
+"Manchester City": [
+"#6CABDD",
+"#FFFFFF",
+"Manchester"
+],
+"Sunderland": [
+"#EB172B",
+"#FFFFFF",
+"Sunderland"
+],
+"Everton": [
+"#003399",
+"#FFFFFF",
+"Liverpool"
+],
+"Liverpool": [
+"#C8102E",
+"#FFFFFF",
+"Liverpool"
+],
+"West Ham United": [
+"#7A263A",
+"#1BB1E7",
+"Londra"
+],
+"Leeds United": [
+"#FFFFFF",
+"#1D428A",
+"Leeds"
+],
+"Aston Villa": [
+"#670E36",
+"#95BFE5",
+"Birmingham"
+],
+"Wolves": [
+"#FDB913",
+"#231F20",
+"Wolverhampton"
+],
+"Chelsea": [
+"#034694",
+"#FFFFFF",
+"Londra"
+],
+"Nottingham Forest": [
+"#DD0000",
+"#FFFFFF",
+"Nottingham"
+],
+"Newcastle United": [
+"#241F20",
+"#FFFFFF",
+"Newcastle"
+],
+"Crystal Palace": [
+"#1B458F",
+"#C4122E",
+"Londra"
+],
+"Fulham": [
+"#FFFFFF",
+"#000000",
+"Londra"
+],
+"Manchester United": [
+"#DA291C",
+"#FFFFFF",
+"Manchester"
+],
+"Bournemouth": [
+"#DA291C",
+"#000000",
+"Bournemouth"
+],
+"Leicester City": [
+"#003090",
+"#FDBE11",
+"Leicester"
+],
+"Southampton": [
+"#D71920",
+"#FFFFFF",
+"Southampton"
+],
+"Ipswich Town": [
+"#3A64A3",
+"#FFFFFF",
+"Ipswich"
+],
+"Sheffield United": [
+"#EE2737",
+"#FFFFFF",
+"Sheffield"
+],
+"Middlesbrough": [
+"#E11B22",
+"#FFFFFF",
+"Middlesbrough"
+],
+"Coventry City": [
+"#59CBE8",
+"#FFFFFF",
+"Coventry"
+],
+"Bristol City": [
+"#E21B23",
+"#FFFFFF",
+"Bristol"
+],
+"Millwall": [
+"#001D5E",
+"#FFFFFF",
+"Londra"
+],
+"Norwich City": [
+"#FFF200",
+"#00A650",
+"Norwich"
+],
+"West Bromwich Albion": [
+"#122F67",
+"#FFFFFF",
+"Birmingham"
+],
+"Watford": [
+"#FBEE23",
+"#ED2127",
+"Watford"
+],
+"Hull City": [
+"#F5A12D",
+"#000000",
+"Hull"
+],
+"Swansea City": [
+"#FFFFFF",
+"#000000",
+"Swansea"
+],
+"Queens Park Rangers": [
+"#1D5BA4",
+"#FFFFFF",
+"Londra"
+],
+"Stoke City": [
+"#E03A3E",
+"#FFFFFF",
+"Stoke"
+],
+"Preston North End": [
+"#FFFFFF",
+"#00205B",
+"Preston"
+],
+"Derby County": [
+"#FFFFFF",
+"#000000",
+"Derby"
+],
+"Portsmouth": [
+"#001489",
+"#FFFFFF",
+"Portsmouth"
+],
+"Blackburn Rovers": [
+"#009EE0",
+"#FFFFFF",
+"Blackburn"
+],
+"Sheffield Wednesday": [
+"#0E3FA0",
+"#FFFFFF",
+"Sheffield"
+],
+"Oxford United": [
+"#FFF200",
+"#002B5C",
+"Oxford"
+],
+"Charlton Athletic": [
+"#D4021D",
+"#FFFFFF",
+"Londra"
+],
+"Birmingham City": [
+"#0000FF",
+"#FFFFFF",
+"Birmingham"
+],
+"Wrexham": [
+"#D71920",
+"#FFFFFF",
+"Wrexham"
+],
+"Valencia": [
+"#FFFFFF",
+"#000000",
+"Valencia"
+],
+"Villarreal": [
+"#FFE667",
+"#005187",
+"Villarreal"
+],
+"Deportivo Alavés": [
+"#0761AF",
+"#FFFFFF",
+"Vitoria"
+],
+"Girona": [
+"#CD2534",
+"#FFFFFF",
+"Girona"
+],
+"Atlético Madrid": [
+"#CB3524",
+"#FFFFFF",
+"Madrid"
+],
+"Barcelona": [
+"#A50044",
+"#004D98",
+"Barselona"
+],
+"Real Betis": [
+"#00954C",
+"#FFFFFF",
+"Sevilla"
+],
+"Elche": [
+"#FFFFFF",
+"#05642C",
+"Elche"
+],
+"Mallorca": [
+"#E20613",
+"#000000",
+"Palma"
+],
+"Real Oviedo": [
+"#0047AB",
+"#FFFFFF",
+"Oviedo"
+],
+"Osasuna": [
+"#D91A21",
+"#0A346F",
+"Pamplona"
+],
+"Levante": [
+"#004D98",
+"#B4053F",
+"Valencia"
+],
+"Rayo Vallecano": [
+"#FFFFFF",
+"#E53027",
+"Madrid"
+],
+"Sevilla": [
+"#FFFFFF",
+"#D4001F",
+"Sevilla"
+],
+"Getafe": [
+"#005999",
+"#FFFFFF",
+"Getafe"
+],
+"Real Madrid": [
+"#FFFFFF",
+"#FEBE10",
+"Madrid"
+],
+"Athletic Bilbao": [
+"#EE2523",
+"#FFFFFF",
+"Bilbao"
+],
+"Real Sociedad": [
+"#0067B1",
+"#FFFFFF",
+"San Sebastian"
+],
+"Espanyol": [
+"#007FC8",
+"#FFFFFF",
+"Barselona"
+],
+"Celta de Vigo": [
+"#8AC3EE",
+"#FFFFFF",
+"Vigo"
+],
+"Leganés": [
+"#FFFFFF",
+"#0047AB",
+"Leganes"
+],
+"Valladolid": [
+"#5B2C83",
+"#FFFFFF",
+"Valladolid"
+],
+"Las Palmas": [
+"#FFE400",
+"#0047AB",
+"Las Palmas"
+],
+"Almería": [
+"#EE1C25",
+"#FFFFFF",
+"Almeria"
+],
+"Granada": [
+"#C8102E",
+"#FFFFFF",
+"Granada"
+],
+"Cádiz": [
+"#FFE500",
+"#0047AB",
+"Cadiz"
+],
+"Sporting Gijón": [
+"#E30613",
+"#FFFFFF",
+"Gijon"
+],
+"Racing Santander": [
+"#FFFFFF",
+"#00843D",
+"Santander"
+],
+"Real Zaragoza": [
+"#FFFFFF",
+"#0047AB",
+"Zaragoza"
+],
+"Eibar": [
+"#7A0A2E",
+"#0047AB",
+"Eibar"
+],
+"Huesca": [
+"#0047AB",
+"#7A0A2E",
+"Huesca"
+],
+"Mirandés": [
+"#E30613",
+"#000000",
+"Miranda"
+],
+"Burgos": [
+"#FFFFFF",
+"#000000",
+"Burgos"
+],
+"Albacete": [
+"#FFFFFF",
+"#E30613",
+"Albacete"
+],
+"Málaga": [
+"#0E80C5",
+"#FFFFFF",
+"Malaga"
+],
+"Córdoba CF": [
+"#00843D",
+"#FFFFFF",
+"Cordoba"
+],
+"Castellón": [
+"#000000",
+"#FFFFFF",
+"Castellon"
+],
+"Andorra": [
+"#003D8F",
+"#E30613",
+"Andorra la Vella"
+],
+"Ceuta": [
+"#FFFFFF",
+"#000000",
+"Ceuta"
+],
+"Cultural Leonesa": [
+"#FFFFFF",
+"#000000",
+"Leon"
+],
+"Deportivo de La Coruña": [
+"#0067B1",
+"#FFFFFF",
+"A Coruña"
+],
+"Real Sociedad B": [
+"#0067B1",
+"#FFFFFF",
+"San Sebastian"
+],
+"Lecce": [
+"#FFD100",
+"#E30613",
+"Lecce"
+],
+"Bologna": [
+"#1A2F48",
+"#A21C26",
+"Bologna"
+],
+"Como": [
+"#0067B1",
+"#FFFFFF",
+"Como"
+],
+"Roma": [
+"#8E1F2F",
+"#F0BC42",
+"Roma"
+],
+"Parma": [
+"#FFD100",
+"#0047AB",
+"Parma"
+],
+"Cagliari": [
+"#C8102E",
+"#002B5C",
+"Cagliari"
+],
+"Cremonese": [
+"#E30613",
+"#808080",
+"Cremona"
+],
+"Genoa": [
+"#A11D2A",
+"#001F4C",
+"Genova"
+],
+"Hellas Verona": [
+"#002B5C",
+"#FFD100",
+"Verona"
+],
+"Lazio": [
+"#87D8F7",
+"#FFFFFF",
+"Roma"
+],
+"Udinese": [
+"#000000",
+"#FFFFFF",
+"Udine"
+],
+"Torino": [
+"#8A1E03",
+"#FFFFFF",
+"Torino"
+],
+"Pisa": [
+"#002B5C",
+"#000000",
+"Pisa"
+],
+"Fiorentina": [
+"#482E92",
+"#FFFFFF",
+"Firenze"
+],
+"Inter": [
+"#0068A8",
+"#000000",
+"Milano"
+],
+"Milan": [
+"#FB090B",
+"#000000",
+"Milano"
+],
+"Juventus": [
+"#000000",
+"#FFFFFF",
+"Torino"
+],
+"Napoli": [
+"#12A0D7",
+"#FFFFFF",
+"Napoli"
+],
+"Sassuolo": [
+"#00A752",
+"#000000",
+"Sassuolo"
+],
+"Atalanta": [
+"#1E71B8",
+"#000000",
+"Bergamo"
+],
+"Monza": [
+"#E30613",
+"#FFFFFF",
+"Monza"
+],
+"Empoli": [
+"#0067B1",
+"#FFFFFF",
+"Empoli"
+],
+"Venezia": [
+"#000000",
+"#F37021",
+"Venezia"
+],
+"Palermo": [
+"#F5A9B8",
+"#000000",
+"Palermo"
+],
+"Sampdoria": [
+"#0047AB",
+"#FFFFFF",
+"Genova"
+],
+"Bari": [
+"#E30613",
+"#FFFFFF",
+"Bari"
+],
+"Spezia": [
+"#FFFFFF",
+"#000000",
+"Spezia"
+],
+"Modena": [
+"#FFD100",
+"#0047AB",
+"Modena"
+],
+"Catanzaro": [
+"#E30613",
+"#FFD100",
+"Catanzaro"
+],
+"Cesena": [
+"#000000",
+"#FFFFFF",
+"Cesena"
+],
+"Frosinone": [
+"#FFD100",
+"#0047AB",
+"Frosinone"
+],
+"Reggiana": [
+"#7A0A2E",
+"#FFFFFF",
+"Reggio Emilia"
+],
+"Südtirol": [
+"#E30613",
+"#FFFFFF",
+"Bolzano"
+],
+"Padova": [
+"#FFFFFF",
+"#E30613",
+"Padova"
+],
+"Avellino": [
+"#00843D",
+"#FFFFFF",
+"Avellino"
+],
+"Mantova": [
+"#FFFFFF",
+"#E30613",
+"Mantova"
+],
+"Juve Stabia": [
+"#FFD100",
+"#0047AB",
+"Castellammare"
+],
+"Carrarese": [
+"#FFD100",
+"#0047AB",
+"Carrara"
+],
+"Pescara": [
+"#FFFFFF",
+"#0067B1",
+"Pescara"
+],
+"Virtus Entella": [
+"#0067B1",
+"#FFFFFF",
+"Chiavari"
+],
+"Leverkusen": [
+"#E32221",
+"#000000",
+"Leverkusen"
+],
+"Borussia Dortmund": [
+"#FDE100",
+"#000000",
+"Dortmund"
+],
+"Augsburg": [
+"#BA3733",
+"#46714D",
+"Augsburg"
+],
+"Borussia Mönchengladbach": [
+"#FFFFFF",
+"#000000",
+"Mönchengladbach"
+],
+"Heidenheim": [
+"#E30613",
+"#003B79",
+"Heidenheim"
+],
+"RB Leipzig": [
+"#FFFFFF",
+"#DD0741",
+"Leipzig"
+],
+"Eintracht Frankfurt": [
+"#000000",
+"#E1000F",
+"Frankfurt"
+],
+"Bayern Münih": [
+"#DC052D",
+"#FFFFFF",
+"Münih"
+],
+"Köln": [
+"#FFFFFF",
+"#ED1C24",
+"Köln"
+],
+"St. Pauli": [
+"#5C3317",
+"#FFFFFF",
+"Hamburg"
+],
+"Mainz 05": [
+"#C3141E",
+"#FFFFFF",
+"Mainz"
+],
+"Hamburger SV": [
+"#FFFFFF",
+"#0A3F86",
+"Hamburg"
+],
+"Hoffenheim": [
+"#1C63B7",
+"#FFFFFF",
+"Sinsheim"
+],
+"Freiburg": [
+"#000000",
+"#E2001A",
+"Freiburg"
+],
+"Stuttgart": [
+"#FFFFFF",
+"#E32219",
+"Stuttgart"
+],
+"Wolfsburg": [
+"#65B32E",
+"#FFFFFF",
+"Wolfsburg"
+],
+"Werder Bremen": [
+"#1D9053",
+"#FFFFFF",
+"Bremen"
+],
+"Union Berlin": [
+"#EB1923",
+"#FFFFFF",
+"Berlin"
+],
+"VfL Bochum": [
+"#005CA9",
+"#FFFFFF",
+"Bochum"
+],
+"Holstein Kiel": [
+"#005CA9",
+"#E30613",
+"Kiel"
+],
+"Darmstadt 98": [
+"#004E9F",
+"#FFFFFF",
+"Darmstadt"
+],
+"Hannover 96": [
+"#E30613",
+"#000000",
+"Hannover"
+],
+"Hertha BSC": [
+"#005CA9",
+"#FFFFFF",
+"Berlin"
+],
+"Schalke 04": [
+"#004D9D",
+"#FFFFFF",
+"Gelsenkirchen"
+],
+"Karlsruher SC": [
+"#005CA9",
+"#FFFFFF",
+"Karlsruhe"
+],
+"SV Elversberg": [
+"#000000",
+"#FFFFFF",
+"Elversberg"
+],
+"SC Paderborn 07": [
+"#005CA9",
+"#000000",
+"Paderborn"
+],
+"1. FC Nürnberg": [
+"#AA1124",
+"#FFFFFF",
+"Nürnberg"
+],
+"1. FC Kaiserslautern": [
+"#E30613",
+"#FFFFFF",
+"Kaiserslautern"
+],
+"1. FC Magdeburg": [
+"#005CA9",
+"#FFFFFF",
+"Magdeburg"
+],
+"Greuther Fürth": [
+"#00843D",
+"#FFFFFF",
+"Fürth"
+],
+"Eintracht Braunschweig": [
+"#FFD100",
+"#005CA9",
+"Braunschweig"
+],
+"Preußen Münster": [
+"#00843D",
+"#000000",
+"Münster"
+],
+"Arminia Bielefeld": [
+"#005CA9",
+"#000000",
+"Bielefeld"
+],
+"Dynamo Dresden": [
+"#FFD100",
+"#000000",
+"Dresden"
+],
+"Fortuna Düsseldorf": [
+"#E30613",
+"#FFFFFF",
+"Düsseldorf"
+],
+"Paris FC": [
+"#002B5C",
+"#FFFFFF",
+"Paris"
+],
+"Lyon": [
+"#FFFFFF",
+"#1E3E8E",
+"Lyon"
+],
+"Lille": [
+"#E01E13",
+"#20325F",
+"Lille"
+],
+"Lorient": [
+"#F37021",
+"#000000",
+"Lorient"
+],
+"Angers SCO": [
+"#000000",
+"#FFFFFF",
+"Angers"
+],
+"AS Monaco": [
+"#E20613",
+"#FFFFFF",
+"Monaco"
+],
+"Marsilya": [
+"#FFFFFF",
+"#2FAEE0",
+"Marsilya"
+],
+"Stade Rennais": [
+"#E13327",
+"#000000",
+"Rennes"
+],
+"AJ Auxerre": [
+"#FFFFFF",
+"#0067B1",
+"Auxerre"
+],
+"Metz": [
+"#7A0A2E",
+"#FFFFFF",
+"Metz"
+],
+"Brest": [
+"#E30613",
+"#FFFFFF",
+"Brest"
+],
+"Toulouse": [
+"#5B2C83",
+"#FFFFFF",
+"Toulouse"
+],
+"OGC Nice": [
+"#E30613",
+"#000000",
+"Nice"
+],
+"Paris Saint-Germain": [
+"#004170",
+"#DA291C",
+"Paris"
+],
+"Strasbourg": [
+"#0057B8",
+"#FFFFFF",
+"Strazburg"
+],
+"Le Havre": [
+"#87CEEB",
+"#002B5C",
+"Le Havre"
+],
+"RC Lens": [
+"#FFD100",
+"#E30613",
+"Lens"
+],
+"Nantes": [
+"#FCD405",
+"#00843D",
+"Nantes"
+],
+"Montpellier": [
+"#002B5C",
+"#F37021",
+"Montpellier"
+],
+"Saint-Étienne": [
+"#00843D",
+"#FFFFFF",
+"Saint-Étienne"
+],
+"Reims": [
+"#E30613",
+"#FFFFFF",
+"Reims"
+],
+"Guingamp": [
+"#E30613",
+"#000000",
+"Guingamp"
+],
+"Pau FC": [
+"#FFD100",
+"#002B5C",
+"Pau"
+],
+"Dunkerque": [
+"#005CA9",
+"#FFFFFF",
+"Dunkerque"
+],
+"Stade Lavallois": [
+"#F37021",
+"#000000",
+"Laval"
+],
+"Amiens": [
+"#FFFFFF",
+"#000000",
+"Amiens"
+],
+"Bastia": [
+"#005CA9",
+"#FFFFFF",
+"Bastia"
+],
+"Clermont Foot": [
+"#E30613",
+"#005CA9",
+"Clermont"
+],
+"Grenoble Foot": [
+"#005CA9",
+"#FFFFFF",
+"Grenoble"
+],
+"Rodez AF": [
+"#E30613",
+"#FFD100",
+"Rodez"
+],
+"Troyes": [
+"#005CA9",
+"#FFFFFF",
+"Troyes"
+],
+"FC Annecy": [
+"#E30613",
+"#FFFFFF",
+"Annecy"
+],
+"Red Star FC": [
+"#00843D",
+"#FFFFFF",
+"Paris"
+],
+"Nancy": [
+"#E30613",
+"#FFFFFF",
+"Nancy"
+],
+"US Boulogne": [
+"#E30613",
+"#000000",
+"Boulogne"
+],
+"Le Mans FC": [
+"#E30613",
+"#FFD100",
+"Le Mans"
+],
+"Braga": [
+"#E30613",
+"#FFFFFF",
+"Braga"
+],
+"Benfica": [
+"#E83030",
+"#FFFFFF",
+"Lizbon"
+],
+"Sporting CP": [
+"#008057",
+"#FFFFFF",
+"Lizbon"
+],
+"Porto": [
+"#00428C",
+"#FFFFFF",
+"Porto"
+],
+"Vitória Guimarães": [
+"#FFFFFF",
+"#000000",
+"Guimarães"
+],
+"GD Estoril Praia": [
+"#FFD100",
+"#005CA9",
+"Estoril"
+],
+"Santa Clara": [
+"#E30613",
+"#FFFFFF",
+"Ponta Delgada"
+],
+"Gil Vicente": [
+"#E30613",
+"#005CA9",
+"Barcelos"
+],
+"Rio Ave": [
+"#00843D",
+"#FFFFFF",
+"Vila do Conde"
+],
+"Casa Pia": [
+"#000000",
+"#FFFFFF",
+"Lizbon"
+],
+"Famalicão": [
+"#005CA9",
+"#FFFFFF",
+"Famalicão"
+],
+"Arouca": [
+"#FFD100",
+"#005CA9",
+"Arouca"
+],
+"Moreirense": [
+"#00843D",
+"#FFFFFF",
+"Moreira"
+],
+"Nacional": [
+"#000000",
+"#FFFFFF",
+"Funchal"
+],
+"Tondela": [
+"#00843D",
+"#FFD100",
+"Tondela"
+],
+"AVS": [
+"#E30613",
+"#000000",
+"Vila das Aves"
+],
+"Estrela Amadora": [
+"#E30613",
+"#00843D",
+"Amadora"
+],
+"Alverca": [
+"#E30613",
+"#FFFFFF",
+"Alverca"
+],
+"Ajax": [
+"#FFFFFF",
+"#D2122E",
+"Amsterdam"
+],
+"PSV Eindhoven": [
+"#ED1C24",
+"#FFFFFF",
+"Eindhoven"
+],
+"Feyenoord": [
+"#E30613",
+"#FFFFFF",
+"Rotterdam"
+],
+"AZ Alkmaar": [
+"#E30613",
+"#FFFFFF",
+"Alkmaar"
+],
+"Twente": [
+"#E30613",
+"#FFFFFF",
+"Enschede"
+],
+"Utrecht": [
+"#E30613",
+"#FFFFFF",
+"Utrecht"
+],
+"Groningen": [
+"#00843D",
+"#FFFFFF",
+"Groningen"
+],
+"Heerenveen": [
+"#005CA9",
+"#FFFFFF",
+"Heerenveen"
+],
+"Sparta Rotterdam": [
+"#E30613",
+"#FFFFFF",
+"Rotterdam"
+],
+"NEC Nijmegen": [
+"#E30613",
+"#00843D",
+"Nijmegen"
+],
+"Go Ahead Eagles": [
+"#E30613",
+"#FFD100",
+"Deventer"
+],
+"PEC Zwolle": [
+"#005CA9",
+"#FFFFFF",
+"Zwolle"
+],
+"Heracles Almelo": [
+"#000000",
+"#FFFFFF",
+"Almelo"
+],
+"NAC Breda": [
+"#FFD100",
+"#000000",
+"Breda"
+],
+"Fortuna Sittard": [
+"#FFD100",
+"#00843D",
+"Sittard"
+],
+"Volendam": [
+"#F37021",
+"#FFFFFF",
+"Volendam"
+],
+"Excelsior": [
+"#E30613",
+"#000000",
+"Rotterdam"
+],
+"Telstar": [
+"#FFFFFF",
+"#E30613",
+"Velsen"
+],
+"Club Brugge": [
+"#0078C2",
+"#000000",
+"Brugge"
+],
+"Anderlecht": [
+"#5B2C83",
+"#FFFFFF",
+"Brüksel"
+],
+"Royal Antwerp": [
+"#E30613",
+"#FFFFFF",
+"Anvers"
+],
+"Genk": [
+"#005CA9",
+"#FFFFFF",
+"Genk"
+],
+"Gent": [
+"#005CA9",
+"#FFFFFF",
+"Gent"
+],
+"Standard Liège": [
+"#E30613",
+"#FFFFFF",
+"Liège"
+],
+"Union Saint-Gilloise": [
+"#FFD100",
+"#005CA9",
+"Brüksel"
+],
+"Charleroi": [
+"#000000",
+"#FFFFFF",
+"Charleroi"
+],
+"Cercle Brugge": [
+"#00843D",
+"#000000",
+"Brugge"
+],
+"KV Mechelen": [
+"#FFD100",
+"#E30613",
+"Mechelen"
+],
+"Oud-Heverlee Leuven": [
+"#FFFFFF",
+"#E30613",
+"Leuven"
+],
+"Sint-Truidense VV": [
+"#FFD100",
+"#005CA9",
+"Sint-Truiden"
+],
+"Zulte Waregem": [
+"#E30613",
+"#00843D",
+"Waregem"
+],
+"KVC Westerlo": [
+"#FFD100",
+"#005CA9",
+"Westerlo"
+],
+"FCV Dender EH": [
+"#E30613",
+"#FFFFFF",
+"Denderleeuw"
+],
+"RAAL La Louvière": [
+"#00843D",
+"#FFFFFF",
+"La Louvière"
+],
+"Celtic": [
+"#018749",
+"#FFFFFF",
+"Glasgow"
+],
+"Rangers": [
+"#1B458F",
+"#FFFFFF",
+"Glasgow"
+],
+"Aberdeen": [
+"#E30613",
+"#FFFFFF",
+"Aberdeen"
+],
+"Heart of Midlothian": [
+"#7A0A2E",
+"#FFFFFF",
+"Edinburgh"
+],
+"Hibernian": [
+"#00843D",
+"#FFFFFF",
+"Edinburgh"
+],
+"Dundee United": [
+"#F37021",
+"#000000",
+"Dundee"
+],
+"Dundee": [
+"#002B5C",
+"#FFFFFF",
+"Dundee"
+],
+"Kilmarnock": [
+"#005CA9",
+"#FFFFFF",
+"Kilmarnock"
+],
+"Motherwell": [
+"#FFB81C",
+"#7A0A2E",
+"Motherwell"
+],
+"St. Mirren": [
+"#000000",
+"#FFFFFF",
+"Paisley"
+],
+"Livingston": [
+"#FFD100",
+"#000000",
+"Livingston"
+],
+"Falkirk": [
+"#002B5C",
+"#FFFFFF",
+"Falkirk"
+],
+"Olympiakos": [
+"#E30613",
+"#FFFFFF",
+"Pire"
+],
+"Panathinaikos": [
+"#007A33",
+"#FFFFFF",
+"Atina"
+],
+"AEK Atina": [
+"#FFD100",
+"#000000",
+"Atina"
+],
+"PAOK": [
+"#000000",
+"#FFFFFF",
+"Selanik"
+],
+"Aris Thessalonikis": [
+"#FFD100",
+"#000000",
+"Selanik"
+],
+"Al-Hilal": [
+"#005CA9",
+"#FFFFFF",
+"Riyad"
+],
+"Al-Nassr": [
+"#FFD100",
+"#005CA9",
+"Riyad"
+],
+"Al-Ittihad": [
+"#FFD100",
+"#000000",
+"Cidde"
+],
+"Al-Ahli Saudi": [
+"#00843D",
+"#FFFFFF",
+"Cidde"
+],
+"Al-Shabab": [
+"#FFFFFF",
+"#000000",
+"Riyad"
+],
+"Al-Ettifaq": [
+"#00843D",
+"#E30613",
+"Dammam"
+],
+"Al-Qadsiah": [
+"#E30613",
+"#FFD100",
+"Hubar"
+],
+"Zenit": [
+"#0067B1",
+"#FFFFFF",
+"St. Petersburg"
+],
+"Spartak Moskova": [
+"#E30613",
+"#FFFFFF",
+"Moskova"
+],
+"CSKA Moskva": [
+"#E30613",
+"#005CA9",
+"Moskova"
+],
+"Lokomotiv Moskva": [
+"#E30613",
+"#00843D",
+"Moskova"
+],
+"Dinamo Moskova": [
+"#005CA9",
+"#FFFFFF",
+"Moskova"
+],
+"Krasnodar": [
+"#00843D",
+"#000000",
+"Krasnodar"
+],
+"Rubin Kazan": [
+"#7A0A2E",
+"#00843D",
+"Kazan"
+],
+"Dinamo Kiev": [
+"#FFFFFF",
+"#005CA9",
+"Kiev"
+],
+"Şahtar Donetsk": [
+"#F37021",
+"#000000",
+"Donetsk"
+],
+"Dinamo Zagreb": [
+"#005CA9",
+"#FFFFFF",
+"Zagreb"
+],
+"Hajduk Split": [
+"#FFFFFF",
+"#005CA9",
+"Split"
+],
+"Rijeka": [
+"#FFFFFF",
+"#005CA9",
+"Rijeka"
+],
+"Kızılyıldız": [
+"#E30613",
+"#FFFFFF",
+"Belgrad"
+],
+"Partizan": [
+"#000000",
+"#FFFFFF",
+"Belgrad"
+],
+"Sparta Prag": [
+"#7A0A2E",
+"#FFFFFF",
+"Prag"
+],
+"Slavia Prag": [
+"#E30613",
+"#FFFFFF",
+"Prag"
+],
+"Viktoria Plzen": [
+"#E30613",
+"#005CA9",
+"Plzeň"
+],
+"Legia Warszawa": [
+"#00843D",
+"#FFFFFF",
+"Varşova"
+],
+"Lech Poznan": [
+"#005CA9",
+"#FFFFFF",
+"Poznań"
+],
+"FCSB": [
+"#E30613",
+"#005CA9",
+"Bükreş"
+],
+"Dinamo Bükreş": [
+"#E30613",
+"#FFFFFF",
+"Bükreş"
+],
+"Rapid Bükreş": [
+"#7A0A2E",
+"#FFFFFF",
+"Bükreş"
+],
+"CFR Cluj": [
+"#7A0A2E",
+"#FFFFFF",
+"Kaloşvar"
+],
+"Universitatea Cluj": [
+"#000000",
+"#FFFFFF",
+"Kaloşvar"
+],
+"RB Salzburg": [
+"#FFFFFF",
+"#E30613",
+"Salzburg"
+],
+"Rapid Wien": [
+"#00843D",
+"#FFFFFF",
+"Viyana"
+],
+"Austria Wien": [
+"#5B2C83",
+"#FFFFFF",
+"Viyana"
+],
+"Sturm Graz": [
+"#000000",
+"#FFFFFF",
+"Graz"
+],
+"Basel": [
+"#E30613",
+"#005CA9",
+"Basel"
+],
+"Young Boys": [
+"#FFD100",
+"#000000",
+"Bern"
+],
+"Zürich": [
+"#FFFFFF",
+"#005CA9",
+"Zürih"
+],
+"Grasshopper Zurich": [
+"#005CA9",
+"#FFFFFF",
+"Zürih"
+],
+"Kopenhag": [
+"#FFFFFF",
+"#005CA9",
+"Kopenhag"
+],
+"Bröndby IF": [
+"#FFD100",
+"#005CA9",
+"Kopenhag"
+],
+"Midtjylland": [
+"#000000",
+"#E30613",
+"Herning"
+],
+"Malmö FF": [
+"#87CEEB",
+"#FFFFFF",
+"Malmö"
+],
+"AIK": [
+"#000000",
+"#FFD100",
+"Stockholm"
+],
+"Djurgården": [
+"#005CA9",
+"#E30613",
+"Stockholm"
+],
+"Hammarby IF": [
+"#00843D",
+"#FFFFFF",
+"Stockholm"
+],
+"IFK Göteborg": [
+"#005CA9",
+"#FFFFFF",
+"Göteborg"
+],
+"Bodø/Glimt": [
+"#FFD100",
+"#000000",
+"Bodø"
+],
+"Rosenborg": [
+"#FFFFFF",
+"#000000",
+"Trondheim"
+],
+"Molde": [
+"#005CA9",
+"#FFFFFF",
+"Molde"
+],
+"Brann": [
+"#E30613",
+"#FFFFFF",
+"Bergen"
+],
+"Flamengo": [
+"#E30613",
+"#000000",
+"Rio de Janeiro"
+],
+"Palmeiras": [
+"#006437",
+"#FFFFFF",
+"São Paulo"
+],
+"Corinthians": [
+"#FFFFFF",
+"#000000",
+"São Paulo"
+],
+"São Paulo": [
+"#FFFFFF",
+"#E30613",
+"São Paulo"
+],
+"Santos": [
+"#FFFFFF",
+"#000000",
+"Santos"
+],
+"Fluminense": [
+"#7A0A2E",
+"#00843D",
+"Rio de Janeiro"
+],
+"Vasco da Gama": [
+"#000000",
+"#FFFFFF",
+"Rio de Janeiro"
+],
+"Botafogo": [
+"#000000",
+"#FFFFFF",
+"Rio de Janeiro"
+],
+"Grêmio": [
+"#0067B1",
+"#000000",
+"Porto Alegre"
+],
+"Internacional": [
+"#E30613",
+"#FFFFFF",
+"Porto Alegre"
+],
+"Atlético Mineiro": [
+"#000000",
+"#FFFFFF",
+"Belo Horizonte"
+],
+"Cruzeiro": [
+"#005CA9",
+"#FFFFFF",
+"Belo Horizonte"
+],
+"Boca Juniors": [
+"#003F87",
+"#FFD100",
+"Buenos Aires"
+],
+"River Plate": [
+"#FFFFFF",
+"#E30613",
+"Buenos Aires"
+],
+"Racing Club": [
+"#87CEEB",
+"#FFFFFF",
+"Avellaneda"
+],
+"Independiente": [
+"#E30613",
+"#FFFFFF",
+"Avellaneda"
+],
+"San Lorenzo": [
+"#002B5C",
+"#E30613",
+"Buenos Aires"
+],
+"Rosario Central": [
+"#005CA9",
+"#FFD100",
+"Rosario"
+],
+"Newell's Old Boys": [
+"#E30613",
+"#000000",
+"Rosario"
+],
+"Estudiantes de La Plata": [
+"#E30613",
+"#FFFFFF",
+"La Plata"
+],
+"Gimnasia La Plata": [
+"#FFFFFF",
+"#002B5C",
+"La Plata"
+],
+"América": [
+"#FFD100",
+"#002B5C",
+"Mexico City"
+],
+"Guadalajara": [
+"#E30613",
+"#FFFFFF",
+"Guadalajara"
+],
+"Cruz Azul": [
+"#005CA9",
+"#FFFFFF",
+"Mexico City"
+],
+"UNAM Pumas": [
+"#002B5C",
+"#C8A951",
+"Mexico City"
+],
+"Tigres UANL": [
+"#FFD100",
+"#005CA9",
+"Monterrey"
+],
+"Monterrey": [
+"#002B5C",
+"#FFFFFF",
+"Monterrey"
+],
+"Atlas": [
+"#E30613",
+"#000000",
+"Guadalajara"
+],
+"Atlético Nacional": [
+"#00843D",
+"#FFFFFF",
+"Medellín"
+],
+"Independiente Medellín": [
+"#E30613",
+"#005CA9",
+"Medellín"
+],
+"Millonarios": [
+"#005CA9",
+"#FFFFFF",
+"Bogota"
+],
+"Independiente Santa Fe": [
+"#E30613",
+"#FFFFFF",
+"Bogota"
+],
+"América de Cali": [
+"#E30613",
+"#FFFFFF",
+"Cali"
+],
+"Deportivo Cali": [
+"#00843D",
+"#FFFFFF",
+"Cali"
+],
+"Inter Miami": [
+"#F7B5CD",
+"#231F20",
+"Miami"
+],
+"Los Angeles Galaxy": [
+"#00245D",
+"#FFD200",
+"Los Angeles"
+],
+"Los Angeles": [
+"#000000",
+"#C39E6D",
+"Los Angeles"
+],
+"Seattle Sounders": [
+"#5D9741",
+"#005595",
+"Seattle"
+],
+"Kashima Antlers": [
+"#B71C1C",
+"#002B5C",
+"Kashima"
+],
+"Urawa Red Diamonds": [
+"#E30613",
+"#000000",
+"Saitama"
+],
+"Yokohama Marinos": [
+"#005CA9",
+"#FFFFFF",
+"Yokohama"
+],
+"Vissel Kobe": [
+"#7A0A2E",
+"#000000",
+"Kobe"
+],
+"Gamba Osaka": [
+"#005CA9",
+"#000000",
+"Osaka"
+],
+"Cerezo Osaka": [
+"#F5A9B8",
+"#002B5C",
+"Osaka"
+],
+"Kawasaki Frontale": [
+"#87CEEB",
+"#000000",
+"Kawasaki"
+],
+"Ulsan Hyundai": [
+"#005CA9",
+"#FFD100",
+"Ulsan"
+],
+"Jeonbuk Hyundai Motors": [
+"#00843D",
+"#FFFFFF",
+"Jeonju"
+],
+"Pohang Steelers": [
+"#E30613",
+"#000000",
+"Pohang"
+],
+"Seoul": [
+"#E30613",
+"#000000",
+"Seul"
+],
+"Melbourne City": [
+"#87CEEB",
+"#FFFFFF",
+"Melbourne"
+],
+"Melbourne Victory": [
+"#002B5C",
+"#FFFFFF",
+"Melbourne"
+],
+"Sydney": [
+"#87CEEB",
+"#002B5C",
+"Sidney"
+],
+"Western Sydney Wanderers": [
+"#E30613",
+"#000000",
+"Sidney"
+]
+},
+"derbies": [
+[
+"Galatasaray",
+"Fenerbahçe",
+3
+],
+[
+"Galatasaray",
+"Beşiktaş",
+3
+],
+[
+"Fenerbahçe",
+"Beşiktaş",
+3
+],
+[
+"Trabzonspor",
+"Fenerbahçe",
+2
+],
+[
+"Trabzonspor",
+"Galatasaray",
+2
+],
+[
+"Trabzonspor",
+"Beşiktaş",
+2
+],
+[
+"Göztepe",
+"Altay",
+2
+],
+[
+"Samsunspor",
+"Trabzonspor",
+1
+],
+[
+"Manchester United",
+"Manchester City",
+3
+],
+[
+"Manchester United",
+"Liverpool",
+3
+],
+[
+"Liverpool",
+"Everton",
+3
+],
+[
+"Arsenal",
+"Tottenham",
+3
+],
+[
+"Chelsea",
+"Tottenham",
+2
+],
+[
+"Chelsea",
+"Arsenal",
+2
+],
+[
+"Newcastle United",
+"Sunderland",
+3
+],
+[
+"Aston Villa",
+"Birmingham City",
+3
+],
+[
+"West Ham United",
+"Millwall",
+3
+],
+[
+"Sheffield United",
+"Sheffield Wednesday",
+3
+],
+[
+"Nottingham Forest",
+"Derby County",
+3
+],
+[
+"Southampton",
+"Portsmouth",
+3
+],
+[
+"Crystal Palace",
+"Brighton",
+2
+],
+[
+"Leeds United",
+"Manchester United",
+2
+],
+[
+"Real Madrid",
+"Barcelona",
+3
+],
+[
+"Real Madrid",
+"Atlético Madrid",
+3
+],
+[
+"Barcelona",
+"Espanyol",
+3
+],
+[
+"Sevilla",
+"Real Betis",
+3
+],
+[
+"Athletic Bilbao",
+"Real Sociedad",
+3
+],
+[
+"Valencia",
+"Levante",
+2
+],
+[
+"Celta de Vigo",
+"Deportivo de La Coruña",
+3
+],
+[
+"Real Oviedo",
+"Sporting Gijón",
+3
+],
+[
+"Inter",
+"Milan",
+3
+],
+[
+"Juventus",
+"Torino",
+3
+],
+[
+"Roma",
+"Lazio",
+3
+],
+[
+"Juventus",
+"Inter",
+3
+],
+[
+"Genoa",
+"Sampdoria",
+3
+],
+[
+"Napoli",
+"Roma",
+2
+],
+[
+"Fiorentina",
+"Juventus",
+2
+],
+[
+"Borussia Dortmund",
+"Schalke 04",
+3
+],
+[
+"Bayern Münih",
+"Borussia Dortmund",
+3
+],
+[
+"Hamburger SV",
+"Werder Bremen",
+2
+],
+[
+"Hamburger SV",
+"St. Pauli",
+3
+],
+[
+"Köln",
+"Borussia Mönchengladbach",
+2
+],
+[
+"Köln",
+"Fortuna Düsseldorf",
+2
+],
+[
+"Eintracht Frankfurt",
+"Darmstadt 98",
+2
+],
+[
+"Stuttgart",
+"Karlsruher SC",
+2
+],
+[
+"1. FC Nürnberg",
+"Greuther Fürth",
+3
+],
+[
+"Hertha BSC",
+"Union Berlin",
+3
+],
+[
+"Paris Saint-Germain",
+"Marsilya",
+3
+],
+[
+"Lyon",
+"Saint-Étienne",
+3
+],
+[
+"Lille",
+"RC Lens",
+3
+],
+[
+"OGC Nice",
+"AS Monaco",
+2
+],
+[
+"Stade Rennais",
+"Nantes",
+2
+],
+[
+"Benfica",
+"Sporting CP",
+3
+],
+[
+"Porto",
+"Benfica",
+3
+],
+[
+"Porto",
+"Sporting CP",
+2
+],
+[
+"Braga",
+"Vitória Guimarães",
+3
+],
+[
+"Ajax",
+"Feyenoord",
+3
+],
+[
+"Ajax",
+"PSV Eindhoven",
+3
+],
+[
+"Feyenoord",
+"Sparta Rotterdam",
+2
+],
+[
+"Club Brugge",
+"Anderlecht",
+3
+],
+[
+"Club Brugge",
+"Cercle Brugge",
+3
+],
+[
+"Anderlecht",
+"Standard Liège",
+3
+],
+[
+"Royal Antwerp",
+"Club Brugge",
+2
+],
+[
+"Celtic",
+"Rangers",
+3
+],
+[
+"Heart of Midlothian",
+"Hibernian",
+3
+],
+[
+"Dundee",
+"Dundee United",
+3
+],
+[
+"Olympiakos",
+"Panathinaikos",
+3
+],
+[
+"Olympiakos",
+"AEK Atina",
+2
+],
+[
+"PAOK",
+"Aris Thessalonikis",
+3
+],
+[
+"Panathinaikos",
+"AEK Atina",
+2
+],
+[
+"Spartak Moskova",
+"CSKA Moskva",
+3
+],
+[
+"Zenit",
+"Spartak Moskova",
+2
+],
+[
+"Dinamo Kiev",
+"Şahtar Donetsk",
+3
+],
+[
+"Dinamo Zagreb",
+"Hajduk Split",
+3
+],
+[
+"Kızılyıldız",
+"Partizan",
+3
+],
+[
+"Sparta Prag",
+"Slavia Prag",
+3
+],
+[
+"Legia Warszawa",
+"Lech Poznan",
+2
+],
+[
+"FCSB",
+"Dinamo Bükreş",
+3
+],
+[
+"FCSB",
+"Rapid Bükreş",
+3
+],
+[
+"Rapid Wien",
+"Austria Wien",
+3
+],
+[
+"Basel",
+"Zürich",
+2
+],
+[
+"Kopenhag",
+"Bröndby IF",
+3
+],
+[
+"AIK",
+"Djurgården",
+3
+],
+[
+"Hammarby IF",
+"Djurgården",
+3
+],
+[
+"Rosenborg",
+"Molde",
+2
+],
+[
+"Flamengo",
+"Fluminense",
+3
+],
+[
+"Flamengo",
+"Vasco da Gama",
+3
+],
+[
+"Corinthians",
+"Palmeiras",
+3
+],
+[
+"São Paulo",
+"Corinthians",
+2
+],
+[
+"Grêmio",
+"Internacional",
+3
+],
+[
+"Atlético Mineiro",
+"Cruzeiro",
+3
+],
+[
+"Boca Juniors",
+"River Plate",
+3
+],
+[
+"Racing Club",
+"Independiente",
+3
+],
+[
+"Rosario Central",
+"Newell's Old Boys",
+3
+],
+[
+"Estudiantes de La Plata",
+"Gimnasia La Plata",
+3
+],
+[
+"San Lorenzo",
+"Huracán",
+3
+],
+[
+"América",
+"Guadalajara",
+3
+],
+[
+"Tigres UANL",
+"Monterrey",
+3
+],
+[
+"Guadalajara",
+"Atlas",
+3
+],
+[
+"Atlético Nacional",
+"Independiente Medellín",
+3
+],
+[
+"Millonarios",
+"Independiente Santa Fe",
+3
+],
+[
+"América de Cali",
+"Deportivo Cali",
+3
+],
+[
+"Al-Hilal",
+"Al-Nassr",
+3
+],
+[
+"Al-Ittihad",
+"Al-Ahli Saudi",
+3
+],
+[
+"Los Angeles Galaxy",
+"Los Angeles",
+3
+],
+[
+"Seattle Sounders",
+"Portland Timbers",
+3
+],
+[
+"Gamba Osaka",
+"Cerezo Osaka",
+3
+],
+[
+"Melbourne City",
+"Melbourne Victory",
+3
+],
+[
+"Sydney",
+"Western Sydney Wanderers",
+3
+]
+]
+}

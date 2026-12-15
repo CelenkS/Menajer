@@ -82,7 +82,7 @@ export function teamParams(t) {
     // Directness: longer, more vertical passing. Cost: lower completion, less control.
     direct: dr, longBias: 0.55 * dr, shortBias: -0.35 * dr,
     // Line of engagement: where pressing starts (defending-frame x of the ball beyond which we press).
-    engageX: 52 - 15 * en, frontX: 63 + 11 * en,
+    engageX: 62 + 16 * en, frontX: 62 + 10 * en,
     // Defensive line height (defending-frame x of back line when ball is in midfield). Cost (high): space behind; (low): concede territory.
     lineX: 33 + 8 * ln, lineMin: 12 + 3 * ln,
     // Pressing intensity: closing-down distance & tackle eagerness & pressers. Cost: stamina, fouls, gaps when bypassed.

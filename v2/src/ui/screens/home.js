@@ -1,0 +1,184 @@
+// Merkez: home portal, inbox, news + fan feed, calendar.
+import { h, icon, btn, panel, pageHead, crest, face, formRow, meter10, tag, empty, ovr, posChip, seg } from '../ds/ui.js';
+import { table } from '../ds/table.js';
+import { fmt, addDays } from '../ds/football.js';
+import { sel, act } from '../port.js';
+import { register, go } from '../router.js';
+import { SESSIONS } from './training-data.js';
+
+const ui = { newsTab: 'all', calMonth: null };
+export const oppOf = (f) => { const me = sel.me().club.id; return sel.club(f.home === me ? f.away : f.home); };
+export const isHome = (f) => f.home === sel.me().club.id;
+export const compName = (f) => sel.comp(f.compId)?.name || '';
+export const roundName = (f) => { const c = sel.comp(f.compId); if (c.kind === 'league') return `${f.round}. hafta`; if (c.kind === 'cup') return c.rounds?.[f.round - 1] || `${f.round}. tur`; if (c.kind === 'continental') return `Lig aşaması ${f.round}. maç`; return 'Final'; };
+
+/** Next-match stage block with the 14-day ribbon. */
+function nextMatchStage() {
+  const me = sel.me(); const f = sel.nextFixture();
+  if (!f) return panel('Sıradaki maç', { stage: true }, empty('calendar', 'Planlanmış maç yok', 'Sezon bitti ya da fikstür henüz çekilmedi.'));
+  const home = sel.club(f.home), away = sel.club(f.away);
+  const opp = oppOf(f); const today = sel.date();
+  const tbl = sel.comp(f.compId).kind === 'league' ? sel.table(f.compId) : null;
+  const posOf = (id) => tbl?.find((r) => r.clubId === id)?.pos;
+  const formOf = (id) => sel.form(id, 5).map((x) => x.r);
+  const mgr = sel.person(opp.managerId);
+  const side = (c) => h('div', { class: ['hm-team', c.id === me.club.id && 'is-me'] }, crest(c, 56),
+    h('div', { class: 'hm-team__t' }, h('a', { href: `#/kulupler/${c.id}`, class: 'hm-team__n' }, c.name), h('span', { class: 'hm-team__m' }, posOf(c.id) ? `${posOf(c.id)}. sırada` : c.city, formOf(c.id).length ? formRow(formOf(c.id)) : null)));
+  const days = fmt.diff(today, f.date);
+  const cal = sel.calendar(today, 14);
+  return h('section', { class: 'hm-stage', 'aria-label': 'Sıradaki maç' },
+    h('div', { class: 'hm-stage__top' },
+      h('div', { class: 'hm-when' }, h('b', { class: 'num' }, fmt.dayNum(f.date)), h('span', null, fmt.mon3(f.date)), h('small', null, fmt.day3(f.date))),
+      h('div', { class: 'hm-match' },
+        h('p', { class: 'hm-meta' }, h('span', null, compName(f)), h('span', null, roundName(f)), h('span', null, isHome(f) ? `İç saha · ${home.stadium.name}` : `Deplasman · ${home.stadium.name}`), h('span', { class: days <= 0 ? 'acc b' : '' }, days <= 0 ? 'Bugün' : fmt.rel(today, f.date))),
+        h('div', { class: 'hm-teams' }, side(home), h('span', { class: 'hm-vs', 'aria-hidden': 'true' }, '–'), side(away)),
+        h('p', { class: 'hm-scout' }, icon('scout', { size: 16 }), h('span', null, `${opp.short}: ${mgr?.style || 'dengeli oyun'}, genelde ${opp.tactics?.formation || '4-4-2'}. Teknik direktör ${mgr?.name || 'bilinmiyor'}.`))),
+      h('div', { class: 'hm-actions' }, days <= 0 ? btn('Maç önü', { kind: 'pri', icon: 'whistle', href: `#/mac/${f.id}` }) : btn('Rakip raporu', { kind: 'sec', icon: 'scout', href: '#/taktik/rakip' }), btn('Taktik', { kind: 'ghost', icon: 'tactic', href: '#/taktik' }))),
+    h('ol', { class: 'hm-rib', 'aria-label': 'Önümüzdeki 14 gün' }, cal.map((d, i) => {
+      const m = d.items.find((x) => x.kind === 'match'); const other = d.items.find((x) => x.kind !== 'match');
+      const sess = (d.training || []).filter(Boolean).map((x) => SESSIONS[x]?.n).filter(Boolean);
+      return h('li', { class: [i === 0 && 'is-today', m && 'is-match', other && 'is-event'], 'data-tip': m ? `${fmt.dm(d.date)}: ${oppOf(m.f).name} (${isHome(m.f) ? 'İç saha' : 'Deplasman'})` : other ? `${fmt.dm(d.date)}: ${other.label}` : `${fmt.dm(d.date)}: ${sess.join(', ') || 'Dinlenme'}` },
+        h('span', { class: 'hm-rib__d' }, fmt.day3(d.date)), h('b', { class: 'num' }, fmt.dayNum(d.date)),
+        m ? h('span', { class: 'hm-rib__m' }, crest(oppOf(m.f), 18), h('small', null, isHome(m.f) ? 'İ' : 'D')) : other ? h('span', { class: 'hm-rib__e' }, icon(other.kind === 'deadline' ? 'clock' : 'flag', { size: 14 })) : h('span', { class: 'hm-rib__t' }, h('i', { style: { width: `${Math.min(100, sess.length * 34)}%` } })));
+    })));
+}
+
+function onboardingPanel() {
+  const ob = sel.onboarding();
+  if (!ob || ob.done) return null;
+  const steps = [['squad', 'Kadroyu tanı', 'Güç, kondisyon ve sözleşmeler', '#/kadro', 'squad'], ['tactics', 'Taktiği kur', 'Diziliş, roller, ilk 11', '#/taktik', 'tactic'], ['training', 'Antrenmanı planla', 'Haftalık program ve yük', '#/antrenman', 'train']];
+  const n = steps.filter(([k]) => ob[k]).length;
+  return panel('Sezona hazırlık', { sub: `${n}/3 tamam`, action: h('button', { type: 'button', class: 'k-link', onclick: () => act.skipOnboarding() }, 'Yardımcıma bırak') },
+    h('ol', { class: 'hm-ob' }, steps.map(([k, t, d, href, ic]) => h('li', { class: ob[k] ? 'is-done' : '' }, h('a', { href }, h('span', { class: 'hm-ob__i' }, icon(ob[k] ? 'check' : ic, { size: 18 })), h('span', null, h('b', null, t), h('small', null, d)))))));
+}
+
+function inboxMini() {
+  const mails = sel.inbox().slice(0, 5);
+  return panel('Gelen kutusu', { flush: true, action: h('a', { class: 'k-link', href: '#/gelen' }, 'Tümü', icon('right', { size: 14 })) },
+    mails.length ? h('ul', { class: 'hm-mail' }, mails.map((m) => h('li', { class: m.read ? '' : 'is-new' }, h('a', { href: `#/gelen/${m.id}` },
+      h('span', { class: 'hm-mail__dot', 'aria-label': m.read ? null : 'Okunmamış' }), h('span', { class: 'ell' }, h('small', null, `${m.from} · ${m.role || ''}`), h('b', { class: 'ell' }, m.subject)),
+      m.important && !m.read ? tag('Yanıt bekliyor', 'warn') : h('span', { class: 't-xs' }, fmt.dm(m.date))))))
+      : empty('mail', 'Gelen kutusu boş', 'Yeni mesajlar burada görünür.'));
+}
+function newsMini() {
+  const n = sel.news().slice(0, 4);
+  if (!n.length) return panel('Haberler', {}, empty('news', 'Henüz haber yok', 'Sezon başladığında maç ve transfer haberleri burada.'));
+  const [lead, ...rest] = n;
+  return panel('Haberler', { action: h('a', { class: 'k-link', href: '#/haberler' }, 'Tümü', icon('right', { size: 14 })) },
+    h('article', { class: 'hm-lead' }, h('h3', { class: 't-d3' }, lead.title), h('p', { class: 't-prose' }, lead.body), h('small', { class: 't-xs' }, fmt.long(lead.date))),
+    rest.length ? h('ul', { class: 'hm-heads' }, rest.map((x) => h('li', null, h('a', { href: '#/haberler' }, x.title), h('small', { class: 't-xs' }, fmt.dm(x.date))))) : null);
+}
+function tableMini() {
+  const me = sel.me(); const comp = me.comp; const t = sel.table(comp.id);
+  const i = t.findIndex((r) => r.clubId === me.club.id);
+  const played = t.some((r) => r.p > 0);
+  const rows = played ? t.slice(0, 4).concat(i > 6 ? t.slice(Math.max(4, i - 1), i + 2) : t.slice(4, 7)) : t.slice(Math.max(0, i - 3), i + 4);
+  const next = sel.nextFixture(); const nextOpp = next ? oppOf(next).id : null;
+  return panel(comp.name, { flush: true, action: h('a', { class: 'k-link', href: '#/maclar/lig' }, 'Tablo', icon('right', { size: 14 })) },
+    table({ id: 'home-table', dense: true, rows, rowClass: (r) => (r.clubId === me.club.id ? 'is-own' : r.clubId === nextOpp ? 'is-next' : ''), onRow: (r) => go(`#/kulupler/${r.clubId}`),
+      cols: [{ k: 'pos', l: '#', num: true, w: '30px', cell: (r) => r.pos }, { k: 'club', l: 'Takım', cell: (r) => h('span', { class: 'k-cellname' }, crest(r.club, 18), h('b', null, r.club.short)) },
+        { k: 'p', l: 'O', num: true, cell: (r) => r.p }, { k: 'av', l: 'Av', num: true, cell: (r) => fmt.signed(r.gf - r.ga) }, { k: 'pts', l: 'P', num: true, cell: (r) => h('b', null, r.pts) }] }));
+}
+function pulse() {
+  const c = sel.me().club;
+  const row = (l, v, word, href) => h('a', { class: 'hm-pulse__r', href }, h('span', null, l), h('b', { class: 'num' }, v), meter10(v, { label: l }), h('small', null, word));
+  const w = (v) => (v >= 75 ? 'Çok iyi' : v >= 60 ? 'İyi' : v >= 45 ? 'Normal' : v >= 30 ? 'Gergin' : 'Kritik');
+  return panel('Kulüp nabzı', {}, h('div', { class: 'hm-pulse' }, row('Yönetim güveni', c.board.confidence, w(c.board.confidence), '#/kulup'), row('Taraftar', c.fans.mood, w(c.fans.mood), '#/kulup'), row('Takım morali', c.morale, w(c.morale), '#/kadro/dinamik'), row('Takım uyumu', c.harmony, w(c.harmony), '#/kadro/dinamik')));
+}
+function trainingMini() {
+  const t = sel.training(); const today = (new Date(sel.date() + 'T12:00:00Z').getUTCDay() + 6) % 7;
+  const days = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+  return panel('Bu hafta antrenman', { action: h('a', { class: 'k-link', href: '#/antrenman' }, 'Plan', icon('right', { size: 14 })) },
+    h('ol', { class: 'hm-tw' }, t.week.map((d, i) => h('li', { class: i === today ? 'is-today' : '' }, h('span', null, days[i]), h('div', null, d.filter(Boolean).map((sid) => h('i', { class: `hm-tw__s hm-tw--${SESSIONS[sid]?.cat || 'x'}`, 'data-tip': SESSIONS[sid]?.n || sid })))))));
+}
+function fanMini() {
+  const f = sel.fans().slice(0, 3);
+  if (!f.length) return null;
+  return panel('Tribünden', { action: h('a', { class: 'k-link', href: '#/haberler?t=fans' }, 'Akış', icon('right', { size: 14 })) }, h('ul', { class: 'hm-fans' }, f.map((p) => h('li', null, h('b', null, p.user || p.u || 'taraftar'), h('p', null, p.text || p.t || '')))));
+}
+function resultsMini() {
+  const res = sel.form(sel.me().club.id, 4);
+  if (!res.length) return null;
+  return panel('Son sonuçlar', { flush: true, action: h('a', { class: 'k-link', href: '#/maclar' }, 'Fikstür', icon('right', { size: 14 })) },
+    h('ul', { class: 'hm-res' }, res.slice().reverse().map(({ f, r }) => { const o = oppOf(f); const us = isHome(f) ? 0 : 1;
+      return h('li', null, h('a', { href: `#/mac/${f.id}/sonuc` }, h('span', { class: `k-form` }, h('i', { class: `k-form--${r}` }, r)), crest(o, 20), h('span', { class: 'ell grow' }, o.name, h('small', { class: 't-xs' }, ` ${isHome(f) ? '(İ)' : '(D)'}`)), h('b', { class: 'num' }, `${f.result[us]}–${f.result[1 - us]}`))); })));
+}
+function topPerformers() {
+  const sq = sel.squad().filter((p) => p.stats.apps > 0).sort((a, b) => b.stats.avgR - a.stats.avgR).slice(0, 5);
+  if (!sq.length) return null;
+  return panel('Formda oyuncular', { flush: true },
+    table({ id: 'home-perf', dense: true, rows: sq, onRow: (p) => go(`#/oyuncu/${p.id}`),
+      cols: [{ k: 'n', l: 'Oyuncu', cell: (p) => h('span', { class: 'k-cellname' }, posChip(p.pos[0]), h('b', null, p.short)) }, { k: 'a', l: 'Maç', num: true, cell: (p) => p.stats.apps }, { k: 'g', l: 'Gol', num: true, cell: (p) => p.stats.g }, { k: 'r', l: 'Ort.', num: true, cell: (p) => h('b', null, p.stats.avgR.toFixed(2)) }] }));
+}
+
+function home() {
+  const me = sel.me(); const fin = sel.finance();
+  return h('div', { class: 'hm' },
+    pageHead({ title: me.club.name, sub: `${me.comp.name} · Beklenti: ${me.club.board.expectation}`, kpis: [{ l: 'Transfer bütçesi', v: fmt.money(fin.transferBudget) }, { l: 'Maaşlar', v: fmt.money(fin.wages), sub: `/ ${fmt.money(fin.wageBudget)} hf` }, { l: 'Kasa', v: fmt.money(fin.balance), tone: fin.balance < 0 ? 'neg' : '' }] }),
+    h('div', { class: 'hm-grid' },
+      h('div', { class: 'hm-main' }, nextMatchStage(), onboardingPanel(), h('div', { class: 'hm-two' }, inboxMini(), newsMini()), resultsMini(), topPerformers()),
+      h('div', { class: 'hm-rail' }, tableMini(), pulse(), trainingMini(), fanMini())));
+}
+
+// ------------------------------------------------------------------ inbox
+function inbox(params) {
+  const mails = sel.inbox();
+  const cur = params.id ? mails.find((m) => String(m.id) === params.id) : null;
+  if (cur && !cur.read) setTimeout(() => act.markRead(cur.id));
+  const list = h('ul', { class: 'ib-list', role: 'list' }, mails.map((m) => h('li', { class: [!m.read && 'is-new', cur && cur.id === m.id && 'is-on'] },
+    h('a', { href: `#/gelen/${m.id}` }, h('span', { class: 'hm-mail__dot' }), h('span', { class: 'ell' }, h('small', { class: 'ell' }, `${m.from}`), h('b', { class: 'ell' }, m.subject)), h('span', { class: 'ib-list__d' }, m.important && !m.read ? tag('Yanıt', 'warn') : fmt.dm(m.date))))));
+  const reader = cur ? h('article', { class: 'ib-read' },
+    h('header', null, h('p', { class: 't-s' }, `${cur.from}${cur.role ? ` · ${cur.role}` : ''} · ${fmt.long(cur.date)}`), h('h1', { class: 't-d3' }, cur.subject)),
+    h('div', { class: 't-prose' }, h('p', null, cur.body)),
+    mailActions(cur)) : h('div', { class: 'ib-read' }, empty('mail', mails.length ? 'Bir mesaj seç' : 'Gelen kutusu boş', mails.length ? 'Soldaki listeden bir mesaj açabilirsin. Önemli mesajlar Devam düğmesini durdurur, diğerleri durdurmaz.' : 'Yönetim, ekip ve menajerlerden gelen mesajlar burada toplanır.'));
+  return h('div', null, pageHead({ title: 'Gelen kutusu', sub: `${sel.unread()} okunmamış`, actions: btn('Tümünü okundu say', { kind: 'ghost', size: 's', onClick: () => act.markAllRead() }) }),
+    h('div', { class: ['ib', cur && 'has-cur'] }, list, reader));
+}
+function mailActions(m) {
+  const acts = [];
+  if (m.offerId) {
+    const o = sel.offers().find((x) => x.id === m.offerId);
+    if (o && o.status === 'open') acts.push(btn('Teklifi kabul et', { kind: 'pri', onClick: () => act.respondOffer(o.id, 'accept') }), btn('Pazarlık et', { kind: 'sec', href: '#/transfer/teklifler' }), btn('Reddet', { kind: 'ghost', onClick: () => act.respondOffer(o.id, 'reject') }));
+    else if (o) acts.push(tag(o.status === 'accepted' ? 'Kabul edildi' : o.status === 'rejected' ? 'Reddedildi' : o.status === 'expired' ? 'Süresi doldu' : 'Yanıtlandı', 'mu'));
+  }
+  if (m.link) acts.push(btn('İlgili ekrana git', { kind: 'ghost', iconRight: 'next', href: m.link }));
+  return acts.length ? h('div', { class: 'ib-acts' }, acts) : null;
+}
+
+// ------------------------------------------------------------------ news + fans
+function news(params, ctx) {
+  const tab = ctx.query?.t || ui.newsTab;
+  const items = sel.news().filter((n) => (tab === 'mine' ? n.mine : true));
+  const fans = sel.fans();
+  return h('div', null, pageHead({ title: 'Haberler', sub: 'Lig, transfer ve kulüp gündemi' }),
+    h('div', { class: 'nw' },
+      h('div', { class: 'nw-main' }, seg([{ v: 'all', l: 'Tümü' }, { v: 'mine', l: 'Kulübüm' }], tab === 'fans' ? 'all' : tab, (v) => { ui.newsTab = v; go(`#/haberler?t=${v}`); }, { label: 'Haber filtresi' }),
+        items.length ? h('div', { class: 'nw-list' }, items.map((n, i) => h('article', { class: ['nw-item', i === 0 && 'is-lead'] }, h('p', { class: 't-xs' }, `${fmt.long(n.date)}${n.kind === 'transfer' ? ' · Transfer' : n.kind === 'match' ? ' · Maç' : ''}`), h('h2', { class: i === 0 ? 't-d2' : 't-d3' }, n.title), h('p', { class: 't-prose' }, n.body),
+          n.fixtureId && sel.fixture(n.fixtureId)?.events ? h('a', { class: 'k-link', href: `#/mac/${n.fixtureId}/sonuc` }, 'Maç raporu', icon('right', { size: 14 })) : null)))
+          : empty('news', 'Haber yok', 'Maçlar oynandıkça ve transferler yapıldıkça gündem dolacak.')),
+      h('aside', { class: 'nw-fans', 'aria-label': 'Taraftar akışı' }, h('h2', { class: 't-h' }, 'Tribünden'), h('p', { class: 't-xs' }, 'Taraftarların ne düşündüğü maç sonuçları ve kararlarınla değişir.'),
+        fans.length ? h('ul', { class: 'hm-fans' }, fans.slice(0, 20).map((p) => h('li', null, h('b', null, p.user || p.u || 'taraftar'), h('p', null, p.text || p.t || ''), h('small', { class: 't-xs' }, fmt.dm(p.date))))) : empty('heart', 'Tribün sessiz', 'İlk maçtan sonra taraftarlar konuşmaya başlar.'))));
+}
+
+// ------------------------------------------------------------------ calendar
+function calendar() {
+  const today = sel.date();
+  const first = ui.calMonth || today.slice(0, 8) + '01';
+  const start = addDays(first, -((new Date(first + 'T12:00:00Z').getUTCDay() + 6) % 7));
+  const cal = sel.calendar(start, 42);
+  const month = first.slice(5, 7);
+  const shift = (n) => { const d = new Date(first + 'T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); ui.calMonth = d.toISOString().slice(0, 10); go('#/takvim'); dispatchEvent(new HashChangeEvent('hashchange')); };
+  return h('div', null, pageHead({ title: 'Takvim', sub: `${fmt.monthName(first)} ${first.slice(0, 4)}`, actions: [btn(null, { kind: 'ghost', icon: 'left', title: 'Önceki ay', onClick: () => shift(-1) }), btn('Bugün', { kind: 'ghost', size: 's', onClick: () => { ui.calMonth = null; dispatchEvent(new HashChangeEvent('hashchange')); } }), btn(null, { kind: 'ghost', icon: 'right', title: 'Sonraki ay', onClick: () => shift(1) })] }),
+    h('div', { class: 'cal', role: 'grid', 'aria-label': 'Aylık takvim' }, ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'].map((d) => h('div', { class: 'cal-h', role: 'columnheader' }, d)),
+      cal.map((d) => { const m = d.items.find((x) => x.kind === 'match'); const o = d.items.filter((x) => x.kind !== 'match');
+        return h('div', { role: 'gridcell', class: ['cal-d', d.date.slice(5, 7) !== month && 'is-out', d.date === today && 'is-today', d.date < today && 'is-past'] },
+          h('span', { class: 'cal-n num' }, fmt.dayNum(d.date)),
+          m ? h('a', { class: 'cal-m', href: m.f.result ? `#/mac/${m.f.id}/sonuc` : d.date === today ? `#/mac/${m.f.id}` : '#/taktik/rakip' }, crest(oppOf(m.f), 18), h('span', { class: 'ell' }, oppOf(m.f).short), h('small', null, m.f.result ? `${m.f.result[isHome(m.f) ? 0 : 1]}–${m.f.result[isHome(m.f) ? 1 : 0]}` : isHome(m.f) ? 'İ' : 'D')) : null,
+          o.map((x) => h('span', { class: 'cal-e' }, icon(x.kind === 'deadline' ? 'clock' : 'flag', { size: 12 }), x.label))); })));
+}
+
+register({ id: 'home', path: 'merkez', section: 'home', title: 'Genel bakış', render: home });
+register({ id: 'inbox', path: 'gelen', section: 'home', title: 'Gelen kutusu', render: inbox });
+register({ id: 'mail', path: 'gelen/:id', section: 'home', title: 'Gelen kutusu', render: inbox });
+register({ id: 'news', path: 'haberler', section: 'home', title: 'Haberler', render: news });
+register({ id: 'calendar', path: 'takvim', section: 'home', title: 'Takvim', render: calendar });

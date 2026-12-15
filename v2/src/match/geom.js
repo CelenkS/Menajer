@@ -13,8 +13,8 @@ export const DT = 0.1;
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const sig = (x) => 1 / (1 + Math.exp(-x));
-export const hyp = Math.hypot;
-export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+export const hyp = (a, b) => Math.sqrt(a * a + b * b);
+export const dist = (a, b) => hyp(a.x - b.x, a.y - b.y);
 export const dist2 = (ax, ay, bx, by) => { const dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; };
 
 /**
@@ -26,7 +26,7 @@ export function segDist(px, py, ax, ay, bx, by) {
   const vv = vx * vx + vy * vy || 1e-9;
   const c = (vx * wx + vy * wy) / vv;
   const t = c < 0 ? 0 : c > 1 ? 1 : c;
-  return [Math.hypot(px - (ax + t * vx), py - (ay + t * vy)), c];
+  return [hyp(px - (ax + t * vx), py - (ay + t * vy)), c];
 }
 
 /** Is a team-frame point inside the opponent penalty area (attacking toward x=105)? */

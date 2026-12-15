@@ -1,0 +1,129 @@
+// Menajer 26 — player happiness and morale; one-to-one talks (T4).
+// Morale (0..100) drifts each day toward a TARGET built from visible happiness factors, so shocks fade and morale can
+// always recover (no FM-style death spirals). Each unhappy player has explicit fix paths (dynamics.unhappy()).
+import { clamp, ageOf, addDays, daysBetween, squadOf, avg } from './util.js';
+import { ROLE_SHARE, ROLE_TR } from './config.js';
+import { teamLevel, caOf, marketWage } from './valuation.js';
+import { isInjured } from './injuries.js';
+import { S, scriptPlayer } from './text.js';
+import { make as makePromise, trustOf } from './promises.js';
+import { mail } from './events.js';
+
+export const FACTOR_TR = { playtime: 'Forma süresi', contract: 'Sözleşme', club: 'Kulübün hedefleri', manager: 'Teknik direktörle ilişki', team: 'Takımın gidişatı', promises: 'Verilen sözler', transfer: 'Transfer durumu' };
+
+/** Start share over the last 10 club matches (excluding injured periods; only counts matches recorded). */
+export function startShare(p) {
+  const h = (p.pt && p.pt.hist) || [];
+  const last = h.slice(-10);
+  if (last.length < 4) return null;
+  return last.filter((x) => x === 2).length / last.length;
+}
+
+/** Recompute happiness factors (−12..+6 each) and target morale. Weekly. */
+export function happiness(W, p) {
+  const club = p.clubId != null ? W.clubs[p.clubId] : null;
+  const h = Object.assign({}, p.happy || {});
+  const f = { playtime: 0, contract: 0, club: 0, manager: h.rel || 0, team: 0, promises: 0, transfer: 0 };
+  if (!club || !p.con) return { f, target: 60, h };
+  const role = (p.loan && p.loan.to === club.id ? p.loanRole : p.con.role) || 'rotation';
+  const age = ageOf(W, p);
+  const share = startShare(p);
+  if (share != null && !isInjured(W, p)) {
+    const diff = share - ROLE_SHARE[role];
+    f.playtime = clamp(diff * (age <= 20 ? 14 : 25), -12, 4);
+  }
+  const mw = marketWage(W, p);
+  if (p.con.wage < mw * 0.6 && caOf(p) >= teamLevel(W, club.id) - 6) f.contract -= 5;
+  const left = daysBetween(W.date, p.con.until);
+  if (left < 200 && caOf(p) >= teamLevel(W, club.id) - 5 && !h.renewOfferedAt) f.contract -= 3;
+  const amb = p.hid?.amb ?? 10;
+  if (amb >= 14 && caOf(p) > teamLevel(W, club.id) + 10) f.club -= (amb - 13) * 0.8;
+  const form = club.board?.form || '';
+  f.team = clamp((form.split('G').length - 1) - (form.split('M').length - 1), -4, 4);
+  if (h.broken && h.brokenAt && daysBetween(h.brokenAt, W.date) < 365) f.promises = -4 * Math.min(2, h.broken);
+  if (h.blocked && h.blocked.until > W.date) f.transfer = -8;
+  if (h.bigInterest && daysBetween(h.bigInterest, W.date) < 21 && amb >= 13) f.transfer = Math.min(f.transfer, -3);
+  const target = clamp(62 + Object.values(f).reduce((s, x) => s + x, 0) * 1.6, 5, 95);
+  return { f, target, h };
+}
+
+/** Weekly: update factors, wantAway (after 4 weeks of low target), transfer requests. */
+export function weekly(W, ctx) {
+  for (const cid in W.clubs) {
+    for (const p of squadOf(W, +cid)) {
+      const { f, target } = happiness(W, p);
+      p.happy = Object.assign(p.happy || {}, { f, target });
+      if (target < 38) p.happy.lowWeeks = (p.happy.lowWeeks || 0) + 1; else p.happy.lowWeeks = Math.max(0, (p.happy.lowWeeks || 0) - 1);
+      if (!p.happy.wantAway && p.happy.lowWeeks >= 4 && (p.hid?.loy ?? 10) < 15) {
+        p.happy.wantAway = true; p.happy.wantAwaySince = W.date;
+        const worst = Object.entries(f).sort((a, b) => a[1] - b[1])[0][0];
+        p.happy.wantAwayWhy = FACTOR_TR[worst];
+        if (W.me && +cid === W.me.clubId) mail(W, ctx, { from: p.name, subject: `${p.name} ayrılmak istiyor`, body: `${p.name} menajeri aracılığıyla transfer talebinde bulundu. Sebep: ${FACTOR_TR[worst].toLowerCase()}. Seçenekler: birebir görüşme, söz vermek, rolünü değiştirmek, yeni sözleşme ya da satış listesine koymak.`, kind: 'player', important: true, stop: false, refs: { playerId: p.id } });
+        if (!(W.me && +cid === W.me.clubId)) p.listed = p.listed || { transfer: true, loan: false, since: W.date, ai: true };
+      }
+      if (p.happy.wantAway && target >= 58 && p.happy.lowWeeks === 0) { p.happy.wantAway = false; p.happy.wantAwayWhy = null; }
+      if (p.happy.rel) p.happy.rel *= 0.92;
+    }
+  }
+}
+/** Daily: morale moves 6% toward target (recovery always possible). */
+export function daily(W) {
+  for (const id in W.players) {
+    const p = W.players[id];
+    if (p.clubId == null) continue;
+    const t = p.happy && p.happy.target != null ? p.happy.target : 62;
+    p.morale = clamp((p.morale ?? 60) + (t - (p.morale ?? 60)) * 0.06, 0, 100);
+  }
+}
+/** After a match: result for all, minutes/rating for individuals. Called by index.onMatch. */
+export function afterMatch(W, clubId, res, rows) {
+  const d = res.gf > res.ga ? 3 : res.gf === res.ga ? 0 : -3;
+  const big = (res.derby ? 1.6 : 1);
+  for (const p of squadOf(W, clubId)) {
+    const r = rows[p.id];
+    let v = d * 0.6 * big;
+    if (r && r.mins > 0) v += ((r.rating ?? 6.7) - 6.7) * 2.2;
+    else if (!isInjured(W, p) && (p.con?.role === 'star' || p.con?.role === 'first')) v -= 1.5;
+    p.morale = clamp((p.morale ?? 60) + v, 0, 100);
+  }
+}
+
+/**
+ * One-to-one talk (user). topic: praise|criticism|playingTime|contract|transferRequest|discipline|injuryReturn|role|mood
+ * Reaction from Script.talk.score (personality aware) scaled by trust in the manager's word; options with `promise`
+ * create a promise; `next:'renew'` asks the UI to open contract talks.
+ */
+export function talk(W, ctx, pid, topic, optionKey) {
+  const p = W.players[pid]; if (!p || !W.me || p.clubId !== W.me.clubId) return { ok: false, msg: 'Oyuncu kulübünüzde değil.' };
+  p.happy = p.happy || {};
+  if (p.happy.lastTalk && daysBetween(p.happy.lastTalk, W.date) < 7) return { ok: false, msg: `${p.name} bu hafta zaten sizinle görüştü.` };
+  const sp = scriptPlayer(W, p);
+  const formAvg = p.form ?? 6.8;
+  const sctx = { player: sp, oyuncu: p.name, age: ageOf(W, p), formAvg, wantAway: !!p.happy.wantAway, brokenPromises: p.happy.broken || 0, openPromise: !!p.happy.openPromise };
+  const opts = S().talk.options(topic, sctx);
+  const opt = opts.find((o) => o.k === optionKey);
+  if (!opt) return { ok: false, msg: 'Geçersiz seçenek.' };
+  let v = S().talk.score(topic, optionKey, sctx, ctx.rng);
+  const trust = trustOf(W, p.clubId);
+  if (opt.promise) v = v * (0.4 + trust * 0.8);
+  // manager's man-management helps (people[W.me.personId].sat.manMgmt)
+  const mm = W.people[W.me.personId]?.sat?.manMgmt ?? 10;
+  v += (mm - 10) * 0.15;
+  p.morale = clamp((p.morale ?? 60) + v * 0.9, 0, 100);
+  p.happy.rel = clamp((p.happy.rel || 0) + v * 0.25, -10, 10);
+  p.happy.lastTalk = W.date;
+  let promise = null;
+  if (opt.promise) { const r = makePromise(W, ctx, p.clubId, opt.promise, pid); promise = r.ok ? r.promise : null; }
+  if (topic === 'transferRequest' && optionKey === 'list') { p.listed = { transfer: true, loan: false, since: W.date }; p.happy.agreedExit = true; p.happy.wantAway = false; }
+  if (topic === 'transferRequest' && optionKey === 'keep' && v > 2) { p.happy.wantAway = false; p.happy.lowWeeks = 0; }
+  if (topic === 'playingTime' && optionKey === 'loan') p.listed = { transfer: false, loan: true, since: W.date };
+  if (topic === 'contract' && (optionKey === 'offer' || optionKey === 'promiseRenew')) p.happy.renewOfferedAt = optionKey === 'offer' ? W.date : p.happy.renewOfferedAt;
+  const reply = S().talk.reply(topic, v, sctx, ctx.rng);
+  return { ok: true, v: Math.round(v), label: S().talk.label(v, ctx.rng), reply, said: opt.t, promise, next: opt.next };
+}
+export function talkOptions(W, pid, topic) {
+  const p = W.players[pid];
+  return S().talk.options(topic, { player: scriptPlayer(W, p), oyuncu: p.name, openPromise: !!(p.happy && p.happy.openPromise), wantAway: !!(p.happy && p.happy.wantAway) });
+}
+export const avgMorale = (W, clubId) => avg(squadOf(W, clubId), (p) => p.morale ?? 60);
+export { ROLE_TR, addDays };

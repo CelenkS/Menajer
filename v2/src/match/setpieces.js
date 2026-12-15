@@ -1,0 +1,184 @@
+// Set pieces: takers, positioning (corners, free kicks, throw-ins, penalties, goal kicks, kick-offs)
+// and routines. The set-piece coach (staff.setpiece 1..20) improves delivery and marking.
+import { L, W, CY, clamp, hyp, BOX_D, GOAL_HW } from './geom.js';
+import { goalDist } from './model.js';
+
+/** Corner routines (attacking). Each has a delivery target and box runs. */
+export const CORNER_ROUTINES = {
+  mixed: { name: 'Karışık', w: { near: 1, far: 1, centre: 1, short: 0.25, edge: 0.15 } },
+  near: { name: 'Ön direk', w: { near: 1 } },
+  far: { name: 'Arka direk', w: { far: 1 } },
+  centre: { name: 'Penaltı noktası', w: { centre: 1 } },
+  short: { name: 'Kısa korner', w: { short: 1 } },
+  edge: { name: 'Ceza sahası dışı', w: { edge: 1 } },
+};
+export const FK_ROUTINES = { auto: 'Otomatik', direct: 'Direkt şut', cross: 'Ortaya', short: 'Kısa' };
+export const THROW_ROUTINES = { auto: 'Otomatik', short: 'Kısa', long: 'Uzun taç (ceza sahasına)' };
+
+const takerScore = {
+  corner: (p) => p.e.cor * 0.6 + p.e.cro * 0.25 + p.e.tec * 0.15,
+  fk: (p) => p.e.fk * 0.6 + p.e.tec * 0.2 + p.e.lon * 0.1 + p.e.cmp * 0.1,
+  pen: (p) => p.e.pen * 0.6 + p.e.cmp * 0.3 + p.e.fin * 0.1,
+};
+
+/** Choose the taker for a restart (user choice from tactics.takers first). */
+export function pickTaker(m, r) {
+  const T = m.teams[r.side]; const act = T.xi.filter((p) => !p.off && !p.isGK);
+  const pref = (k) => { const id = T.tac.takers?.[k]; return id != null ? act.find((p) => p.id == id) : null; };
+  const best = (f) => act.slice().sort((a, b) => f(b) - f(a))[0];
+  switch (r.type) {
+    case 'gk': return m.gk(r.side) || best((p) => p.e.pas);
+    case 'corner': return pref('corner') || best(takerScore.corner);
+    case 'pen': return pref('pen') || best(takerScore.pen);
+    case 'fk': { if (r.direct) return pref('fk') || best(takerScore.fk); const near = act.slice().sort((a, b) => hyp(a.x - r.x, a.y - r.y) - hyp(b.x - r.x, b.y - r.y)); const [ax] = m.tf(r.side, r.x, r.y); if (ax > 62) return pref('fk') || best(takerScore.fk); return near[0]; }
+    case 'throw': { const id = T.tac.takers?.throw; const pr = id != null ? act.find((p) => p.id == id) : null; const [ax] = m.tf(r.side, r.x, r.y); if (pr && ax > 70) return pr;
+      const wide = act.filter((p) => ['FB', 'WB', 'WM', 'W'].includes(p.sd.g)); const pool = wide.length ? wide : act; return pool.slice().sort((a, b) => hyp(a.x - r.x, a.y - r.y) - hyp(b.x - r.x, b.y - r.y))[0]; }
+    case 'ko': return act.filter((p) => p.sd.g === 'ST' || p.sd.g === 'AM').sort((a, b) => hyp(a.x - L / 2, a.y - CY) - hyp(b.x - L / 2, b.y - CY))[0] || act[0];
+    default: return act.slice().sort((a, b) => hyp(a.x - r.x, a.y - r.y) - hyp(b.x - r.x, b.y - r.y))[0];
+  }
+}
+
+/** Plan a restart: taker, taker position, special positions for both teams. */
+export function planRestart(m, r) {
+  m.poss = r.side;
+  const A = m.teams[r.side], D = m.teams[1 - r.side];
+  const [rax, ray] = m.tf(r.side, r.x, r.y);
+  // free-kick type
+  if (r.type === 'fk' && !r.ifk) {
+    const d = goalDist(rax, ray); const ang = Math.abs(ray - CY) / Math.max(1, L - rax);
+    const fkT = pickTaker(m, { ...r, direct: true });
+    const routine = A.tac.routines?.fk || 'auto';
+    const directOk = d < 33 && ang < 0.75 && rax > 70;
+    const pDirect = directOk ? clamp(0.25 + (fkT.e.fk - 0.5) * 1.2 + (d < 25 ? 0.25 : 0), 0.1, 0.85) : 0;
+    if (directOk && (routine === 'direct' || (routine === 'auto' && m.rng() < pDirect))) r.direct = true;
+    else if (rax > 66 && (routine === 'cross' || routine === 'auto') && !(Math.abs(ray - CY) < 12 && rax > 80)) {
+      r.cross = deliveryTarget(m, r, A, 'fk');
+    }
+  }
+  r.taker = pickTaker(m, r);
+  const pos = new Map(); r.pos = pos;
+  const put = (p, ax, ay, side = p.side) => { const [x, y] = m.tf(side, clamp(ax, 0.5, L - 0.5), clamp(ay, 0.5, W - 0.5)); pos.set(p, [x, y]); };
+  const tk = r.taker;
+  // taker stands just behind the ball
+  if (r.type === 'corner') { const [tx, ty] = m.tf(r.side, rax + 0.6, ray < CY ? ray - 0.6 : ray + 0.6); r.tpos = [clamp(tx, -1, L + 1), clamp(ty, -1, W + 1)]; }
+  else if (r.type === 'throw') r.tpos = [r.x, r.y < CY ? -0.4 : W + 0.4];
+  else { const [tx, ty] = m.tf(r.side, rax - 0.8, ray); r.tpos = [tx, ty]; }
+
+  if (r.type === 'corner' || (r.type === 'fk' && r.cross) || (r.type === 'throw' && rax > 82 && tk && tk.src.traits.has('longthrow'))) {
+    boxSetup(m, r, A, D, put, rax, ray);
+  } else if (r.type === 'pen') {
+    const others = [...A.xi, ...D.xi].filter((p) => !p.off && p !== tk && !(p.isGK && p.side === D.side));
+    others.forEach((p, i) => { const k = i - others.length / 2; const ax = L - BOX_D - 1.6 - (i % 2) * 2.5; let ay = CY + k * 3.1; if (Math.abs(ay - CY) < 9.5) ay = CY + Math.sign(k || 1) * (9.5 + Math.abs(k)); put(p, ax, clamp(ay, 6, W - 6), r.side); });
+    const gk = m.gk(D.side); if (gk) put(gk, 0.3, CY);
+    const myGk = m.gk(A.side); if (myGk && myGk !== tk) put(myGk, 30, CY, A.side);
+    r.tpos = m.tf(r.side, L - 11 - 1.2, CY);
+  } else if (r.type === 'fk' && r.direct) {
+    // wall
+    const d = goalDist(rax, ray); const nWall = d < 20 ? 5 : d < 24 ? 4 : d < 29 ? 3 : 2;
+    const dx = L - rax, dy = CY - ray, dn = hyp(dx, dy);
+    const wx = rax + dx / dn * 9.15, wy = ray + dy / dn * 9.15;
+    const wallers = D.xi.filter((p) => !p.off && !p.isGK).sort((a, b) => (b.src.height - a.src.height)).slice(0, nWall);
+    wallers.forEach((p, i) => { const off = (i - (nWall - 1) / 2) * 0.65; put(p, L - (wx - dy / dn * off * 0), W - (wy + dx / dn * off), D.side); });
+    r.wall = wallers.map((p) => p.id);
+    // others: attackers around the box for rebounds; defenders goal-side markers
+    const att = A.xi.filter((p) => !p.off && p !== tk && !p.isGK && p.sd.g !== 'CB');
+    att.slice(0, 4).forEach((p, i) => put(p, L - 13 + (i % 2) * 2, CY - 10 + i * 6.5, A.side));
+    const defo = D.xi.filter((p) => !p.off && !p.isGK && !wallers.includes(p));
+    defo.slice(0, 4).forEach((p, i) => put(p, 11 + (i % 2), CY - 9 + i * 6, D.side));
+    const gk = m.gk(D.side); if (gk) put(gk, 0.6, CY + (ray < CY ? 1 : -1) * 0.8, D.side);
+  } else if (r.type === 'ko') {
+    // kick-off: everybody in own half, opponents outside the centre circle (handled via shape clamp)
+    for (const T of [A, D]) for (const p of T.xi) {
+      if (p.off) continue;
+      if (p.isGK) { put(p, 4, CY, T.side); continue; }
+      let ax = 22 + p.sd.d * 26; let ay = CY + p.sd.l * 26;
+      if (T === D && hyp(ax - L / 2, ay - CY) < 9.6) ax = L / 2 - 10;
+      ax = Math.min(ax, L / 2 - 1);
+      if (p === tk) { ax = L / 2 - 0.5; ay = CY; }
+      put(p, ax, ay, T.side);
+    }
+    const mate = A.xi.find((p) => !p.off && p !== tk && (p.sd.g === 'ST' || p.sd.g === 'AM'));
+    if (mate) put(mate, L / 2 - 1, CY + 6, A.side);
+  }
+  // anybody from the defending team must stay 9.15 m from the ball (except throw-ins: 2 m)
+  r.pos = pos;
+  r.keepOff = r.type === 'throw' ? 2 : r.type === 'ko' ? 9.15 : r.type === 'gk' ? 0 : 9.15;
+  applyRestartTargets(m, r, true);
+}
+
+/** Attacking & defending box setups for corners, wide free kicks and long throws. */
+function boxSetup(m, r, A, D, put, rax, ray) {
+  const tk = r.taker; const nearSide = ray < CY ? -1 : 1;
+  const mentality = A.tac.mentality;
+  const nBox = clamp(3 + (mentality >= 4 ? 1 : 0) + (mentality >= 5 ? 1 : 0) + (r.type === 'corner' ? 1 : 0), 3, 6);
+  const fkLine = r.type === 'fk' ? Math.min(rax + 3, L - 8) : null; // free kicks: line up level with the defensive line
+  const cand = A.xi.filter((p) => !p.off && !p.isGK && p !== tk).sort((a, b) => m.aerialScore(b) - m.aerialScore(a));
+  const box = cand.slice(0, nBox);
+  const slots = [[L - 5.5, CY + nearSide * 3], [L - 6, CY - nearSide * 3.5], [L - 5, CY], [L - 10, CY + nearSide * 1], [L - 8, CY - nearSide * 7], [L - 12, CY - nearSide * 3]];
+  box.forEach((p, i) => { let [ax, ay] = slots[i]; if (fkLine) ax = Math.min(ax, fkLine - 1 - (i % 2)); put(p, ax, ay, A.side); });
+  const rest = cand.slice(nBox);
+  // one or two at the edge for second balls, the rest guard against counters
+  rest.forEach((p, i) => {
+    if (i < 2) put(p, L - 19, CY + (i ? 6 : -6), A.side);
+    else put(p, 52 + (i - 2) * 4, CY + (i % 2 ? 12 : -12), A.side);
+  });
+  const gkA = m.gk(A.side); if (gkA) put(gkA, mentality >= 5 ? 30 : 18, CY, A.side);
+  // defending side (their frame, own goal at 0)
+  const gk = m.gk(D.side); if (gk) put(gk, 0.8, CY, D.side);
+  const dNear = -nearSide; // mirrored in defenders' frame
+  const scheme = D.tac.setDef || 'mixed';
+  const defs = D.xi.filter((p) => !p.off && !p.isGK).sort((a, b) => m.aerialScore(b) - m.aerialScore(a));
+  const outlets = defs.filter((p) => p.sd.g === 'ST' || p.sd.g === 'W').slice(0, D.tac.mentality >= 3 ? 2 : 1);
+  const markers = defs.filter((p) => !outlets.includes(p));
+  const zones = [[1.2, CY + dNear * 3.8], [5, CY + dNear * 2.5], [5, CY - dNear * 1.5], [5.5, CY - dNear * 4.5], [9.5, CY + dNear * 1], [10, CY - dNear * 4], [13, CY], [16, CY + dNear * 6]];
+  const nZonal = scheme === 'zonal' ? markers.length : scheme === 'man' ? 1 : 4;
+  r.marks = new Map();
+  markers.forEach((p, i) => {
+    if (i < nZonal) { const [ax, ay] = zones[i % zones.length]; put(p, ax, ay, D.side); return; }
+    const t = box[i - nZonal];
+    const pp = t && r.pos.get(t);
+    if (pp) { const [ta, ty] = m.tf(D.side, pp[0], pp[1]); r.marks.set(p, t); put(p, Math.max(1.2, ta - 0.9), ty + (ty < CY ? 0.6 : -0.6), D.side); }
+    else put(p, 14, CY + (i % 2 ? 6 : -6), D.side);
+  });
+  outlets.forEach((p, i) => put(p, 38 + i * 6, CY + (i ? 10 : -6), D.side));
+  r.box = box.map((p) => p.id);
+}
+
+
+/** Apply restart targets each dead tick: normal shape, then set-piece overrides, then 9.15 m rule. */
+export function applyRestartTargets(m, r, first) {
+  const pos = r.pos;
+  for (const p of m.ps) {
+    if (p.off) continue;
+    const s = pos.get(p);
+    if (s) { p.tx = s[0]; p.ty = s[1]; p.urg = first ? 0.5 : 0.6; }
+    if (p === r.taker && r.tpos) { p.tx = r.tpos[0]; p.ty = r.tpos[1]; p.urg = 0.8; }
+    if (p.side !== r.side && r.keepOff > 0) {
+      const d = hyp(p.tx - r.x, p.ty - r.y);
+      if (d < r.keepOff) { const k = r.keepOff / Math.max(0.3, d); let nx = r.x + (p.tx - r.x) * k, ny = r.y + (p.ty - r.y) * k; if (d < 0.3) { const [gx] = m.tf(p.side, 0, CY); nx = r.x + Math.sign(gx - r.x || 1) * r.keepOff; ny = r.y; } p.tx = clamp(nx, 0.5, L - 0.5); p.ty = clamp(ny, 0.5, W - 0.5); }
+    }
+  }
+}
+
+/** Corner delivery from the routine (+ set-piece coach quality). */
+export function cornerRoutine(m, r, tk) {
+  const A = m.teams[r.side];
+  const routine = CORNER_ROUTINES[A.tac.routines?.corner] || CORNER_ROUTINES.mixed;
+  const keys = Object.keys(routine.w); const k = keys[m.rng.wpick(keys.map((x) => routine.w[x]))];
+  if (k === 'short') return { short: true };
+  return deliveryTarget(m, r, A, 'corner', k, tk);
+}
+
+function deliveryTarget(m, r, A, sp, zone, tk) {
+  const [, ray] = m.tf(r.side, r.x, r.y); const near = ray < CY ? -1 : 1;
+  const z = zone || (['near', 'far', 'centre'][Math.floor(m.rng() * 3)]);
+  let ax, ay;
+  if (z === 'near') { ax = L - 5.5; ay = CY + near * 3; } else if (z === 'far') { ax = L - 6; ay = CY - near * 4; } else if (z === 'edge') { ax = L - 18; ay = CY; } else { ax = L - 10; ay = CY; }
+  // the best header attacks the delivery: aim at him if the coach is good
+  const coach = (A.staff.setpiece ?? 10) / 20;
+  const box = (r.box || []).map((id) => m.findP(id)).filter(Boolean);
+  if (box.length && m.rng() < 0.3 + 0.5 * coach) { const b = box[0]; const pp = r.pos?.get(b); if (pp) { const [ba, by] = m.tf(r.side, pp[0], pp[1]); ax = ax * 0.4 + ba * 0.6; ay = ay * 0.4 + by * 0.6; } }
+  const [x, y] = m.tf(r.side, ax, ay);
+  void tk; void GOAL_HW;
+  return { x, y, kind: z === 'edge' ? 'low' : 'high', sp, bonus: 0.15 * (coach - 0.5) };
+}

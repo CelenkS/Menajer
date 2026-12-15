@@ -1,4 +1,28 @@
 <!DOCTYPE html>
-<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Futbol Menajer 26 — yapım aşamasında</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0E0F11;color:#ECE8E1;font:16px/1.6 system-ui,sans-serif}main{max-width:36rem;padding:2rem}h1{font-size:2rem;margin:0 0 .5rem}b{color:#EBAA3A}</style></head>
-<body><main><h1>Futbol Menajer 26</h1><p>Oyun sıfırdan yeniden yapılıyor. <b>Yeni sürüm hazır olunca burada açılacak.</b></p></main></body></html>
+<html lang="tr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0E1416">
+<meta name="description" content="Futbol Menajer 26: gerçek kulüplerle ya da sanal bir dünyada futbol menajerliği.">
+<title>Futbol Menajer 26</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
+<link rel="preload" href="assets/brand/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="src/ui/ds/tokens.css">
+<link rel="stylesheet" href="src/ui/css/base.css">
+<link rel="stylesheet" href="src/ui/css/ds.css">
+<link rel="stylesheet" href="src/ui/css/shell.css">
+<link rel="stylesheet" href="src/ui/css/screens.css">
+<link rel="stylesheet" href="src/ui/css/scenes.css">
+<script>try{var s=JSON.parse(localStorage.getItem('menajer2_settings')||'{}');if(s.theme)document.documentElement.dataset.theme=s.theme;if(s.nav)document.documentElement.dataset.nav=s.nav}catch(e){}</script>
+</head>
+<body>
+<div id="app" class="sh sh--bare" aria-live="off"><noscript>Futbol Menajer 26 için JavaScript gerekir.</noscript></div>
+<div id="overlays"></div>
+<div id="toasts" aria-live="polite"></div>
+<script type="module" src="src/ui/app.js"></script>
+</body>
+</html>

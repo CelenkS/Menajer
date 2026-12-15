@@ -1,0 +1,29 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>T3 pitch harness</title>
+<style>html,body{margin:0;background:#0E0F11;height:100%}canvas{display:block;width:100vw;height:100vh}#st{position:fixed;left:8px;bottom:6px;color:#ccc;font:12px monospace;background:rgba(0,0,0,.6);padding:3px 6px}</style></head>
+<body><canvas id="cv"></canvas><div id="st"></div>
+<script type="module">
+import { createMatch } from '../fixtures/mock-match.js';
+import { createDirector } from '../../src/render/highlights.js';
+import { createPitch } from '../../src/render/pitch.js';
+import { resolveKits, lookFor } from '../../src/render/sprites.js';
+const Q = new URLSearchParams(location.search);
+const m = createMatch({ seed: +(Q.get('seed') || 4), home: { name: 'Mersin Demirspor', short: 'Mersin', abbr: 'MER', colors: ['#C8102E', '#FFFFFF'] }, away: { name: 'Çorum Kartalspor', short: 'Çorum', abbr: 'ÇOR', colors: ['#14181F', '#F5F5F5'], kit: { stripes: true, main: '#F5F5F5', sec: '#14181F', shorts: '#14181F', socks: '#F5F5F5' } } });
+const kits = resolveKits(m.state.teams[0], m.state.teams[1]);
+const d = createDirector(m, { mode: Q.get('mode') || 'full' });
+const cv = document.getElementById('cv');
+const pr = createPitch(cv, { base: '../../assets/sprites/', kits, view: Q.get('view') || 'tv', zoom: +(Q.get('zoom') || 1), crowd: { fill: 0.85, awayFill: 0.7, hc: kits[0].main, hc2: '#FFFFFF', ac: '#14181F', ac2: '#F5F5F5', atmo: 0.8, name: 'Mersin' }, night: true, city: 'MERSİN' });
+const infoMap = new Map(); const allP = () => m.state.players.concat(m.state.teams[0].bench, m.state.teams[1].bench);
+const info = (id) => { let i = infoMap.get(id); if (!i) { const p = allP().find(q => q.id === id); if (!p) return null; i = { side: p.side, gk: !!p.gk, num: p.num, short: p.short, look: lookFor(p) }; infoMap.set(id, i); } return i; };
+await pr.ready;
+const skipTo = +(Q.get('t') || 0); while (d.ph < skipTo) d.update(0.1);
+let last = performance.now();
+window.__pr = pr; window.__d = d;
+function frame(now) { const dt = Math.min(0.1, (now - last) / 1000); last = now; const s = d.update(dt);
+  const ov = d.cameraOverride(); if (ov) { if (pr.view !== ov.cam) pr.setView(ov.cam); pr.setZoom(ov.zoom); } else if (pr.view !== (Q.get('view') || 'tv')) { pr.setView(Q.get('view') || 'tv'); pr.setZoom(+(Q.get('zoom') || 1)); }
+  pr.render({ s, t: d.viewTime(), track: d.track, info, jumped: d.jumped, emphasis: d.emphasis, replay: !!d.replay, holder: null }, dt);
+  if (d.state === 'ht') d.resume();
+  document.getElementById('st').textContent = `${s ? s.frame.min : 0}' ${m.state.score.join('-')} ${JSON.stringify(pr.stats()).slice(0, 160)}`;
+  requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+window.__ready = true;
+</script></body></html>

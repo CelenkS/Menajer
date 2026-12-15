@@ -28,6 +28,13 @@ export const CLIP = {
   gkkick: { anim: 'shot', dur: 0.7, contact: 0.55 },
   gkcatch: { dur: 0.45, contact: 0.55 },
   dive: { dur: 0.6, contact: 0.55, hold: 0.7, after: 'getup', afterDur: 0.55 },
+  tip: { dur: 0.55, contact: 0.6, hold: 0.6, after: 'getup', afterDur: 0.55 },
+  parry: { anim: 'gkcatch', dur: 0.4, contact: 0.6 },
+  gk_ready: { dur: 0.5, contact: 0.5 },
+  gk_punch: { dur: 0.5, contact: 0.6 },
+  gk_claim: { dur: 0.55, contact: 0.65 },
+  gk_smother: { dur: 0.5, contact: 0.45, hold: 0.8, after: 'getup', afterDur: 0.55 },
+  gk_roll: { dur: 0.7, contact: 0.62 },
   celeb: { dur: 4, contact: 0, loop: true },
   kneeslide: { dur: 1.3, contact: 0 },
   skill_stepover: { dur: 1.0, contact: 0.62 },
@@ -39,6 +46,23 @@ export const CLIP = {
   skill_feint: { dur: 0.85, contact: 0.6 },
 };
 export const SKILL_NAMES = { stepover: 'Makas', roulette: 'Ruleta', elastico: 'Elastico', nutmeg: 'Bacak arası', heel: 'Topuk pası', rabona: 'Rabona', feint: 'Vücut çalımı' };
+
+/**
+ * Goalkeeper save style from an engine save event (pure). Engine may send e.kind; otherwise inferred.
+ * @param {{kind?:string, catch?:boolean, dive?:string|null, z?:number}} e @returns {'catch'|'parry'|'tip'|'smother'}
+ */
+export function gkSaveKind(e) {
+  if (e.kind === 'catch' || e.kind === 'parry' || e.kind === 'tip' || e.kind === 'smother') return e.kind;
+  if (e.catch) return 'catch'; if (e.dive && (e.z || 0) > 1.7) return 'tip'; return 'parry';
+}
+/** Which atlas animation a dive uses, by save height (z metres). Pure; `has` checks the atlas. */
+export function diveAnim(kind, dv, z, has) {
+  const s = dv < 0 ? 'N' : 'S';
+  if (kind === 'tip' && has('tip' + s)) return 'tip' + s;
+  if (z > 1.55 && has('diveH' + s)) return 'diveH' + s;
+  if (z < 0.5 && has('diveL' + s)) return 'diveL' + s;
+  return 'dive' + s;
+}
 
 const id = (e) => (e.by != null ? e.by : e.pid);
 /** Stable small hash for cosmetic choices (celebration style). */
@@ -66,10 +90,10 @@ export function createAnimTrack(ctx) {
       const t = e.t, p = id(e);
       switch (e.type) {
         case 'pass': {
-          if (p == null) break; closeHold(p, t - 0.5);
+          if (p == null) break; closeHold(p, ctx.isGK(p) ? t - 0.02 : t - 0.5);
           const lng = e.kind === 'long' || e.kind === 'cross' || Math.hypot((e.x1 || 0) - (e.x0 || 0), (e.y1 || 0) - (e.y0 || 0)) > 30;
           const f = e.x1 != null ? faceTo(p, t, e.x1, e.y1) : null;
-          if (ctx.isGK(p)) { clip(p, lng || e.gk ? 'gkkick' : 'gkthrow', t, f); break; }
+          if (ctx.isGK(p)) { const how = e.how || (lng ? 'kick' : 'kick'); clip(p, how === 'roll' ? 'gk_roll' : how === 'throw' ? 'gkthrow' : 'gkkick', t, f); break; }
           clip(p, lng ? 'longpass' : 'pass', t, f); break;
         }
         case 'throwin': if (p != null) clip(p, 'throwin', t, null); break;
@@ -78,11 +102,21 @@ export function createAnimTrack(ctx) {
           clip(p, e.header ? 'header' : 'shot', t, f); break;
         }
         case 'header': if (p != null) clip(p, 'header', t, null); break;
+        case 'gk': {   // keeper comes for a cross: claim (catch high, then hold) or punch clear
+          if (p == null) break; const f = e.x != null ? faceTo(p, t, e.x, e.y) : null;
+          clip(p, e.k === 'punch' ? 'gk_punch' : 'gk_claim', t, f, { pri: 2 });
+          if (e.k === 'claim') { const H = holds.get(p) || []; H.push({ t0: t, t1: t + 6 }); holds.set(p, H); clip(p, 'gkcatch', t + 0.3, null, { t0: t + 0.3, dur: 6, hold: 0, holdPose: true, pri: 0 }); }
+          break;
+        }
         case 'save': {
-          if (p == null) break; const pp = ctx.pos(p, t);
-          if (e.dive) { const vy = e.dive === 'N' ? -1 : 1; clip(p, 'dive', t, [ctx.goalX(ctx.teamOf(p), t) > 52 ? -1 : 1, vy], { dv: vy }); }
-          else clip(p, 'gkcatch', t, pp ? [52.5 - pp[0], 0] : null);
-          if (e.catch) { const H = holds.get(p) || []; H.push({ t0: t, t1: t + 6 }); holds.set(p, H); if (!e.dive) clip(p, 'gkcatch', t + 0.25, null, { t0: t + 0.2, dur: 6, hold: 0, holdPose: true, pri: 0 }); }
+          if (p == null) break; const pp = ctx.pos(p, t); const out = ctx.goalX(ctx.teamOf(p), t) > 52 ? -1 : 1; const z = e.z != null ? e.z : 1;
+          // ready stance + side-step with the shooter just before the strike (weight on the toes)
+          clip(p, 'gk_ready', t - 0.55, e.vs != null && ctx.pos(e.vs, t) && pp ? [ctx.pos(e.vs, t)[0] - pp[0], ctx.pos(e.vs, t)[1] - pp[1]] : [out, 0], { t0: t - 0.95, dur: 0.75, pri: 0 });
+          const kind = gkSaveKind(e);
+          if (kind === 'smother') clip(p, 'gk_smother', t, e.vs != null && ctx.pos(e.vs, t) && pp ? [ctx.pos(e.vs, t)[0] - pp[0], ctx.pos(e.vs, t)[1] - pp[1]] : [out, 0], { pri: 2 });
+          else if (e.dive) { const vy = e.dive === 'N' ? -1 : 1; clip(p, kind === 'tip' ? 'tip' : 'dive', t, [out, vy], { dv: vy, z, pri: 2 }); }
+          else clip(p, kind === 'parry' ? 'parry' : 'gkcatch', t, pp ? [52.5 - pp[0], 0] : null, { z, pri: 2 });
+          if (e.catch || kind === 'smother') { const H = holds.get(p) || []; H.push({ t0: t, t1: t + 6 }); holds.set(p, H); if (!e.dive && kind !== 'smother') clip(p, 'gkcatch', t + 0.25, null, { t0: t + 0.2, dur: 6, hold: 0, holdPose: true, pri: 0 }); }
           break;
         }
         case 'tackle': {
@@ -114,7 +148,10 @@ export function createAnimTrack(ctx) {
         }
         case 'penkick': {
           if (p != null) clip(p, 'shot', t - 0.05, null, { face: [1, 0] });
-          if (e.gk != null) clip(e.gk, 'dive', t + 0.1, null, { dv: e.dive === 'N' ? -1 : 1, face: [-1, e.dive === 'N' ? -1 : 1], pri: 2 });
+          if (e.gk != null) { const vy = e.dive === 'N' ? -1 : 1;
+            // early weight shift onto the chosen side, then the dive (high/low by where the kick went)
+            clip(e.gk, 'gk_ready', t - 0.3, [-1, vy], { t0: t - 0.6, dur: 0.6, pri: 1, phaseLock: 0.75 });
+            clip(e.gk, 'dive', t + 0.05, null, { dv: vy, z: e.z != null ? e.z : 0.9, face: [-1, vy], pri: 2 }); }
           break;
         }
         case 'restart': if (e.taker != null) closeHold(e.taker, t); break;
@@ -132,10 +169,11 @@ export function createAnimTrack(ctx) {
         const score = c.pri * 100 + c.t0; if (score > bs) { bs = score; best = c; }
       }
       if (!best) return null; const c = best, lt = t - c.t0;
+      if (c.phaseLock != null) return { anim: c.anim, phase: c.phaseLock, face: c.face, soft: true, key: c.anim + c.t0 };
       if (c.holdPose) return { anim: 'gkcatch', phase: 0.99, face: c.face, soft: false, key: 'hold' + c.t0 };
       if (lt <= c.dur + c.hold) {
         const ph = c.loop ? lt * 6.5 : Math.min(0.999, lt / c.dur);
-        return { anim: c.anim, phase: ph, face: c.face, soft: c.soft, dv: c.dv, key: c.anim + c.t0 };
+        return { anim: c.anim, phase: ph, face: c.face, soft: c.soft, dv: c.dv, z: c.z, key: c.anim + c.t0 };
       }
       return { anim: c.after, phase: Math.min(0.999, (lt - c.dur - c.hold) / c.afterDur), face: c.face, soft: false, key: c.after + c.t0 };
     },
