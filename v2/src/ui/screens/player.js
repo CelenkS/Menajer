@@ -110,8 +110,8 @@ export function openCompare(aId, bId = null) {
     const rows = GROUPS.filter((g) => (a.pos[0] === 'GK') === (g.k === 'gk') || g.k !== 'gk' && g.k !== 'tech' || (a.pos[0] !== 'GK' && g.k === 'tech'));
     const val = (v) => (v == null ? null : Array.isArray(v) ? (v[0] + v[1]) / 2 : v);
     host.replaceChildren(
-      h('div', { class: 'cmp-h' }, h('div', null, face(a.id, a.club, 48), h('b', null, a.name), h('small', null, `${a.club?.short || ''}, ${a.age}`)),
-        b ? h('div', null, face(b.id, b.club, 48), h('b', null, b.name), h('small', null, `${b.club?.short || ''}, ${b.age}`)) : h('div', { class: 'cmp-pick' }, pickInput())),
+      h('div', { class: 'cmp-h' }, h('div', null, face(a.id, a.club, 48), h('b', null, a.name), h('small', null, `${clubShort(a.club)}, ${a.age}`)),
+        b ? h('div', null, face(b.id, b.club, 48), h('b', null, b.name), h('small', null, `${clubShort(b.club)}, ${b.age}`)) : h('div', { class: 'cmp-pick' }, pickInput())),
       b ? h('div', { class: 'cmp-rows' },
         h('div', { class: 'cmp-r cmp-r--k' }, h('span', { class: 'num' }, a.ovrR ? a.ovrR.join('–') : a.ovr), h('b', null, 'Güç'), h('span', { class: 'num' }, b.ovrR ? b.ovrR.join('–') : b.ovr)),
         h('div', { class: 'cmp-r cmp-r--k' }, h('span', { class: 'num' }, fmt.money(a.value)), h('b', null, 'Değer'), h('span', { class: 'num' }, fmt.money(b.value))),

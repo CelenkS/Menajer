@@ -204,8 +204,8 @@ function assistantNote() {
   const me = sel.me().club.id; const opp = sel.club(f.home === me ? f.away : f.home); const mgr = sel.person(opp.managerId);
   const t = tac(); const style = styleOf(mgr);
   let tip = null;
-  if (/pres/i.test(style) && t.direct === 1) tip = { text: `${opp.short} önde yüksek pres yapıyor. Pas yapısını Karışık yaparsan kendi yarı sahanda top kaybı riski azalır.`, patch: { direct: 2 } };
-  else if (/kontra|savunma/i.test(style) && t.line === 3) tip = { text: `${opp.short} kontra atakla oynuyor. Savunma çizgisini Normal'e çekmek arkaya atılan toplara karşı güvenli olur.`, patch: { line: 2 } };
+  if (/pres/i.test(style) && t.direct === 1) tip = { text: `${clubShort(opp)} önde yüksek pres yapıyor. Pas yapısını Karışık yaparsan kendi yarı sahanda top kaybı riski azalır.`, patch: { direct: 2 } };
+  else if (/kontra|savunma/i.test(style) && t.line === 3) tip = { text: `${clubShort(opp)} kontra atakla oynuyor. Savunma çizgisini Normal'e çekmek arkaya atılan toplara karşı güvenli olur.`, patch: { line: 2 } };
   else if (xiProblems().some((x) => !x.soft)) tip = { text: 'İlk 11\'de forma giyemeyecek oyuncu var. Maçtan önce değiştirmen gerekiyor.', patch: null };
   else if (t.press === 3 && sel.squad().filter((p) => p.cond < 80).length > 3) tip = { text: 'Birkaç oyuncu yorgun. Yüksek pres bu kadroyla ikinci yarıda düşüş getirebilir.', patch: { press: 2 } };
   if (!tip) return null;

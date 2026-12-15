@@ -163,6 +163,17 @@ function shootout(rng) {
 }
 
 /**
+ * Event minute → {m, ad?}: `m` is always a number (base minute, 45 for '45+2'), `ad` the added minutes.
+ * Accepts numbers, '45+2', '90+4', '67'. @returns {{m:number, ad?:number}}
+ */
+export function mins(v) {
+  if (typeof v === 'number') return { m: v };
+  const mt = /^\s*(\d+)\s*(?:\+\s*(\d+))?/.exec(String(v ?? ''));
+  if (!mt) return { m: 0 };
+  return mt[2] ? { m: +mt[1], ad: +mt[2] } : { m: +mt[1] };
+}
+
+/**
  * Convert a T2 engine result (simulateMatch().result / createMatch().result()) to {result, players}.
  * Engine shape: {hg, ag, et, pens:[h,a]|null, goals:[{side,by,assist,min,og,pen}], cards:[{side,by,color,min}],
  * injuries:[{side,pid,type,days}], stats:[h,a], ratings:{pid:r}, apps:[{side,pid,min,rating,goals,assists,yel,red,cond}], motm}
@@ -174,10 +185,10 @@ export function fromEngine(r, f) {
     players[a.pid] = { side: S(a.side), mins: Math.max(0, Math.round(a.min || 0)), started: !!a.started || (a.minIn == null ? true : a.minIn === 0), rating: +(a.rating || 6.5), goals: a.goals || 0, assists: a.assists || 0, yellow: a.yel || 0, red: a.red ? 1 : 0, ...(a.cond != null ? { cond: a.cond } : {}) };
     ratings[a.pid] = Math.round((+a.rating || 6.5) * 10);
   }
-  for (const g of r.goals || []) ev.push({ t: g.og ? 'og' : g.pen ? 'pen' : 'g', m: g.min, side: S(g.side), p: g.by, ...(g.assist != null ? { a: g.assist } : {}) });
-  for (const c of r.cards || []) ev.push({ t: c.color === 'red' || c.color === 'r' ? 'rc' : 'yc', m: c.min, side: S(c.side), p: c.by });
-  for (const i of r.injuries || []) { ev.push({ t: 'inj', m: i.min, side: S(i.side), p: i.pid }); if (players[i.pid]) players[i.pid].inj = { engineType: i.type || null, days: i.days }; /* T4 picks its own injury type */ }
-  ev.sort((a, b) => a.m - b.m);
+  for (const g of r.goals || []) ev.push({ t: g.og ? 'og' : g.pen ? 'pen' : 'g', ...mins(g.min), side: S(g.side), p: g.by, ...(g.assist != null ? { a: g.assist } : {}) });
+  for (const c of r.cards || []) ev.push({ t: c.color === 'red' || c.color === 'r' ? 'rc' : 'yc', ...mins(c.min), side: S(c.side), p: c.by });
+  for (const i of r.injuries || []) { ev.push({ t: 'inj', ...mins(i.min), side: S(i.side), p: i.pid }); if (players[i.pid]) players[i.pid].inj = { engineType: i.type || null, days: i.days }; /* T4 picks its own injury type */ }
+  ev.sort((a, b) => a.m - b.m || (a.ad || 0) - (b.ad || 0));
   const st = Array.isArray(r.stats) ? { h: r.stats[0], a: r.stats[1] } : r.stats || null;
   const pens = Array.isArray(r.pens) ? { h: r.pens[0], a: r.pens[1] } : r.pens || null;
   const lineups = { h: [], a: [] };

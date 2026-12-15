@@ -54,11 +54,9 @@ export function normTactics(t) {
   const slots = FORMATIONS[o.formation];
   o.slots = slots.map((s, i) => {
     const u = (t?.slots && t.slots[i]) || {};
-    // classic strike partnership: with two strikers the left one links play (deep-lying forward, support) by default
-    const pair = s.g === 'ST' && slots.filter((x) => x.g === 'ST').length === 2 && slots.findIndex((x) => x.g === 'ST') === i;
-    let role = u.role && ROLES[u.role] && ROLES[u.role].g.includes(s.g) ? u.role : pair ? 'dlf' : DEFAULT_ROLE[s.g][0];
+    let role = u.role && ROLES[u.role] && ROLES[u.role].g.includes(s.g) ? u.role : DEFAULT_ROLE[s.g][0];
     const R = ROLES[role];
-    const duty = R.duties.includes(u.duty) ? u.duty : pair && !u.role ? 'su' : (R.duties.includes(DEFAULT_ROLE[s.g][1]) ? DEFAULT_ROLE[s.g][1] : R.duties[0]);
+    const duty = R.duties.includes(u.duty) ? u.duty : (R.duties.includes(DEFAULT_ROLE[s.g][1]) ? DEFAULT_ROLE[s.g][1] : R.duties[0]);
     return { slot: s.slot, role, duty, pid: u.pid, pi: { ...(u.pi || {}) } };
   });
   return o;

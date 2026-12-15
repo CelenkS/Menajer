@@ -11,7 +11,8 @@ import { register, go, refresh } from '../router.js';
 import { mountScene } from '../../scenes/scenes.js';
 import { natName } from './player.js';
 
-const Sc = /** @type {any} */ (globalThis).Script;
+/** Text library, loaded by the game port after this module: read lazily. */
+const Script = () => /** @type {any} */ (globalThis).Script || null;
 const ui = { f: { attrs: [], strict: false }, sort: null, filtOpen: undefined, offerTab: 'in' };
 const POS_CHIPS = ['GK', 'DR', 'DC', 'DL', 'DM', 'MC', 'MR', 'ML', 'AMC', 'AMR', 'AML', 'ST'];
 const PRESETS = [
@@ -56,9 +57,9 @@ export function openBid(pid, o = {}) {
   };
   const send = () => {
     const off = act.bid(pid, { fee: st.fee, inst: st.inst, sellOn: st.sellOn });
-    const dir = p.club ? sel.person(p.club.chairmanId || p.club.managerId)?.name || `${p.club.short} yönetimi` : 'Menajer';
+    const dir = p.club ? sel.person(p.club.chairmanId || p.club.managerId)?.name || `${clubShort(p.club)} yönetimi` : 'Menajer';
     const ctx = { kulup: sel.me().club.name, oyuncu: p.name, rakip: p.club?.name, menajer: sel.me().person.name, karsiTeklif: off.counter ? fmt.money(off.counter) : '' };
-    const say = (cat) => (Sc ? Sc.nego(cat, ctx) : '');
+    const say = (cat) => (Script() ? Script().nego(cat, ctx) : '');
     if (off.status === 'accepted') {
       body.replaceChildren(h('p', { class: 'bd-say' }, h('b', null, `${dir}: `), say('directorAccept') || 'Teklifiniz kabul edildi.'), h('div', { class: 'k-sh__f' }, btn('Sözleşme görüşmesine geç', { kind: 'pri', onClick: () => { sh.close(); openContract(p, off); } })));
     } else if (off.status === 'countered') {
@@ -82,7 +83,7 @@ function openContract(p, offer) {
   const form = h('div', { class: 'ng-form' });
   let scene = null;
   const ctx = () => ({ kulup: sel.me().club.name, oyuncu: p.name, menajer: sel.me().person.name, maas: fmt.wage(want), sure: '4', rol: 'ilk 11', imza: fmt.money(want * 10), madde: fmt.money(p.value * 2), karsiTeklif: `${fmt.wage(want)}, ${st.years} yıl` });
-  const line = (cat) => (Sc ? Sc.nego(cat, ctx()) : '');
+  const line = (cat) => (Script() ? Script().nego(cat, ctx()) : '');
   said.replaceChildren(h('p', null, h('b', null, 'Menajer: '), line(offer ? (p.wantsAway || p.ovr < sel.me().club.rep ? 'agentOpen.hot' : 'agentOpen.warm') : 'renewOpen') || 'Şartları konuşalım.'));
   const drawForm = () => form.replaceChildren(
     field('Haftalık maaş', stepper(st.wage, { min: 500, max: 2e6, step: wageStep, fmtv: fmt.wage, label: 'Haftalık maaş', onChange: (v) => { st.wage = v; drawForm(); } }), `Beklenti yaklaşık ${fmt.wage(want)}`),
@@ -117,7 +118,7 @@ function openContract(p, offer) {
 export function reveal(pid) {
   const p = sel.player(pid); const club = sel.me().club;
   const host = h('div', { class: 'ng-scene' });
-  const quote = Sc ? Sc.signingQuote('general', { kulup: club.name, oyuncu: p.name, lakap: club.nick || club.short }) : '';
+  const quote = Script() ? Script().signingQuote('general', { kulup: club.name, oyuncu: p.name, lakap: club.nick || club.short }) : '';
   let scene = null;
   sheet({ title: 'Yeni transfer', size: 'l', onClose: () => scene?.stop() }, host, quote ? h('blockquote', { class: 'ng-quote t-prose' }, `“${quote}”`) : null,
     h('div', { class: 'k-sh__f' }, btn('Profili aç', { kind: 'sec', href: `#/oyuncu/${p.id}` }), btn('Taktikte yerleştir', { kind: 'pri', href: '#/taktik' })));

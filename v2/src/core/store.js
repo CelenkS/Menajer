@@ -266,7 +266,7 @@ export function migrate(W) {
 /** Slot metadata shown on the load screen. */
 export function metaOf(W, slotId) {
   const club = W.me && W.me.clubId != null ? W.clubs[W.me.clubId] : null;
-  return { id: slotId, name: W.me?.name || 'Kariyer', club: club ? club.name : null, clubId: club ? club.id : null,
+  return { id: slotId, name: W.me?.name || 'Kariyer', manager: W.me?.name || null, club: club ? club.name : null, clubId: club ? club.id : null, colors: club ? club.colors || null : null,
     date: W.date, season: W.season, mode: W.mode, savedAt: Date.now(), playDays: W.meta?.playDays || 0, v: W.v };
 }
 

@@ -106,19 +106,38 @@ function devamButton(sc, where) {
 }
 
 /** Run a heavy synchronous step after the busy indicator has painted. */
-export async function busy(label, fn) {
-  const el = h('div', { class: 'sh-busy', role: 'status', 'aria-live': 'polite' }, h('span', { class: 'sh-busy__sp', 'aria-hidden': 'true' }), h('span', null, label));
+export async function busy(label, fn, o = {}) {
+  const txt = h('span', null, label);
+  const bar = o.progress ? h('i', { class: 'sh-busy__bar', 'aria-hidden': 'true' }) : null;
+  const el = h('div', { class: ['sh-busy', bar && 'has-bar'], role: 'status', 'aria-live': 'polite' }, h('span', { class: 'sh-busy__sp', 'aria-hidden': 'true' }), txt, bar);
   document.body.append(el);
   document.documentElement.dataset.busy = '1';
+  const btns = o.progress ? [...document.querySelectorAll('.sh-devam')] : [];
+  btns.forEach((b) => { b.classList.add('is-running'); b.setAttribute('aria-busy', 'true'); b.style.setProperty('--p', '0'); });
+  // Game port: 'progress' {days, maxDays, label}; the text keeps the screen-reader update to the date only.
+  const off = o.progress ? on((topic, d) => {
+    if (topic !== 'progress' || !d) return;
+    const p = d.maxDays ? Math.min(1, (d.days || 0) / d.maxDays) : 0;
+    txt.textContent = d.label ? `${label}: ${d.label}` : label;
+    bar?.style.setProperty('--p', String(p));
+    btns.forEach((b) => b.style.setProperty('--p', String(p)));
+  }) : () => {};
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0))));
-  try { return await fn(); } finally { el.remove(); delete document.documentElement.dataset.busy; }
+  try { return await fn(); } finally {
+    off(); el.remove(); delete document.documentElement.dataset.busy;
+    btns.forEach((b) => { b.classList.remove('is-running'); b.removeAttribute('aria-busy'); b.style.removeProperty('--p'); });
+  }
 }
 /** Continue loop. Stops only for things that need the user. */
 export async function devam(o = {}) {
   if (state.devamBusy) return;
   state.devamBusy = true;
   try {
-    const r = await busy('Günler ilerliyor', () => act.cont({ maxDays: 21, ...o }));
+    const before = new Set((sel.me()?.club?.squad || []).map(Number));
+    const r = await busy('Günler ilerliyor', () => act.cont({ maxDays: 21, ...o }), { progress: true });
+    // A transfer that completed while days ran gets its signing reveal (youth promotions are not signings).
+    const arrived = (sel.me()?.club?.squad || []).map(Number).filter((id) => !before.has(id) && sel.playerRaw?.(id)?.youth !== true);
+    if (before.size && arrived.length) import('./screens/transfer.js').then((m) => m.reveal?.(arrived[0])).catch(() => {});
     if (r.stop === 'onboarding') return onboardingSheet();
     if (r.stop === 'match' && r.fixture) return go(`#/mac/${r.fixture.id}`);
     if (r.stop === 'offer' && r.offer) { const m = sel.inbox().find((x) => x.offerId === r.offer.id || x.refs?.offerId === r.offer.id); toast('Transfer teklifine yanıt bekleniyor', { tone: 'warn' }); return go(m ? `#/gelen/${m.id}` : '#/transfer/teklifler'); }
@@ -135,7 +154,7 @@ function onboardingSheet() {
       h('a', { href, onclick: () => sh.close() }, h('b', null, t), h('small', null, d))))),
     h('div', { class: 'k-sh__f' },
       h('button', { type: 'button', class: 'k-btn k-btn--ghost', onclick: () => { act.skipOnboarding(); sh.close(); toast('Yardımcın kalan adımları üstlendi'); devam(); } }, h('span', null, 'Yardımcıma bırak')),
-      h('button', { type: 'button', class: 'k-btn k-btn--pri', onclick: async () => { sh.close(); state.devamBusy = true; try { await busy('Günler ilerliyor', () => act.cont({ ignoreOnboarding: true, maxDays: 21 })); } finally { state.devamBusy = false; } afterForcedContinue(); } }, h('span', null, 'Yine de devam et'))));
+      h('button', { type: 'button', class: 'k-btn k-btn--pri', onclick: async () => { sh.close(); state.devamBusy = true; try { await busy('Günler ilerliyor', () => act.cont({ ignoreOnboarding: true, maxDays: 21 }), { progress: true }); } finally { state.devamBusy = false; } afterForcedContinue(); } }, h('span', null, 'Yine de devam et'))));
 }
 function afterForcedContinue() { const ne = sel.nextEvent(); if (ne.kind === 'match' && ne.fixture.date === sel.date()) go(`#/mac/${ne.fixture.id}`); else rerender(); }
 

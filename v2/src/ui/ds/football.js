@@ -91,3 +91,31 @@ export function teamMood(c, sq, season) {
   const harmony = c?.harmony ?? Math.max(0, Math.min(100, Math.round(morale - unhappy * 3 - fresh * 1.5)));
   return { morale, harmony };
 }
+
+/** Common long words in club names and their usual Turkish/European abbreviations. */
+const CLUB_ABBR = { 'İdmanyurdu': 'İY', 'Idmanyurdu': 'İY', 'Belediyespor': 'Bld.', 'Belediye': 'Bld.', 'Gençlik': 'Genç.', 'Gençlerbirliği': 'GB', 'Sportif': 'Sp.', 'Spor': 'S.', 'Kulübü': 'K.', 'Birliği': 'B.', 'Athletic': 'Ath.', 'United': 'Utd', 'Rovers': 'R.', 'Borough': 'Boro', 'Wanderers': 'W.', 'Albion': 'Alb.', 'Racing': 'Rac.', 'Deportivo': 'Dep.', 'Atlético': 'Atl.', 'Sporting': 'Sp.' };
+/**
+ * Club name for tight places that never ends mid-word. Uses the game's short name when it is whole words;
+ * otherwise keeps the words that fit and abbreviates the rest ("Gümüşalan İdmanyurdu" → "Gümüşalan İY").
+ * @param {any} c club @param {number} [max] characters
+ */
+export function clubShort(c, max = 14) {
+  if (!c) return '';
+  const name = c.name || c.short || '';
+  const sh = c.short || '';
+  if (sh && (sh === name || name.startsWith(`${sh} `) || !name.startsWith(sh))) return sh;
+  if (name.length <= max) return name;
+  const words = name.replace(/^(FC|AC|AS|SC|SV|SK|FK|NK|HNK|KV|CD|UD|RC)\s+/, '').split(/\s+/);
+  let out = '';
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i]; const tryW = out ? `${out} ${w}` : w;
+    if (tryW.length <= max) { out = tryW; continue; }
+    const ab = CLUB_ABBR[w] || `${w[0]}.`;
+    const tryA = out ? `${out} ${ab}` : ab;
+    out = tryA.length <= max + 2 ? tryA : out || w;
+    // later words only if their abbreviations still fit
+    for (const r of words.slice(i + 1)) { const a2 = CLUB_ABBR[r] || `${r[0]}.`; if ((`${out} ${a2}`).length <= max + 2) out = `${out} ${a2}`; }
+    break;
+  }
+  return out;
+}

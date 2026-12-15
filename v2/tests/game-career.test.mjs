@@ -31,3 +31,15 @@ test('career: continue → match → quick → save/load', { timeout: 300000 }, 
   const r2 = g2.continue({ maxDays: 3 });
   assert.ok(r2.stop);
 });
+
+test('stoppage-time minutes: number plus added, licence key from the wizard', async () => {
+  const { mins, fromEngine } = await import('../src/game/results.js');
+  const { licenceKey } = await import('../src/game/game.js');
+  assert.deepEqual(mins('45+2'), { m: 45, ad: 2 });
+  assert.deepEqual(mins(67), { m: 67 });
+  assert.deepEqual(mins('90'), { m: 90 });
+  const { result } = fromEngine({ hg: 2, ag: 0, apps: [], goals: [{ side: 0, min: '90+3', by: 1 }, { side: 0, min: '45+1', by: 2 }, { side: 0, min: 46, by: 3 }] }, {});
+  assert.deepEqual(result.ev.map(e => [e.m, e.ad || 0]), [[45, 1], [46, 0], [90, 3]]);
+  assert.ok(result.ev.every(e => typeof e.m === 'number'));
+  assert.equal(licenceKey('pro'), 'pro'); assert.equal(licenceKey('A'), 'a'); assert.equal(licenceKey('none'), 'none'); assert.equal(licenceKey(undefined), 'a');
+});

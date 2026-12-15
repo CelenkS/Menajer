@@ -11,6 +11,7 @@
  */
 import '../text/script-tr.js';
 import { Game, newCareer as startCareer, loadCareer, takeJob as gameTakeJob, licenceKey } from './game.js';
+import { mins } from './results.js';
 import { openStore } from '../core/store.js';
 import { addDays, windowState, formatDate } from '../core/time.js';
 import { ageOn, clamp } from '../core/util.js';
@@ -41,7 +42,17 @@ export function on(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 export const meta = { kind: 'game', name: 'Futbol Menajer 26' };
 
 async function getStore() { if (!store) store = await openStore(); return store; }
-async function refreshCareers() { try { careerList = await (await getStore()).list(); } catch { careerList = []; } emit('careers'); return careerList; }
+async function refreshCareers() {
+  try {
+    const st = await getStore();
+    careerList = await st.list();
+    // clean up club-less saves an earlier wizard left behind (never played, no club, not the open game)
+    const orphan = careerList.filter(m => m.clubId == null && !m.playDays && (!G || G.slot !== m.id));
+    for (const m of orphan) await st.remove(m.id);
+    if (orphan.length) careerList = careerList.filter(m => !orphan.includes(m));
+  } catch { careerList = []; }
+  emit('careers'); return careerList;
+}
 refreshCareers();
 
 const DEF_SETTINGS = { theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly',
@@ -59,11 +70,19 @@ function bind(game) {
   game.bus.on('saved', () => { emit('saved'); refreshCareers(); });
   game.bus.on('match', f => emit('match', f));
   let lastSave = W.date;
+  // autosave is only marked due while days run; act.cont() saves once after the whole jump (no packing mid-jump)
   game.bus.on('day', () => {
     const st = settings().autosave;
     const every = st === 'daily' ? 1 : st === 'monthly' ? 30 : st === 'off' ? Infinity : 7;
-    if (Math.abs(Date.parse(W.date) - Date.parse(lastSave)) / 864e5 >= every) { lastSave = W.date; game.save().catch(e => console.warn('Otomatik kayıt başarısız', e)); }
+    if (Math.abs(Date.parse(W.date) - Date.parse(lastSave)) / 864e5 >= every) { lastSave = W.date; saveDue = true; }
   });
+}
+let saveDue = false;
+/** Run a due autosave after the jump; the UI has already been told the new state, the save slices in the background. */
+function autosaveIfDue() {
+  if (!saveDue || !G) return;
+  saveDue = false;
+  G.save().catch(e => console.warn('Otomatik kayıt başarısız', e));
 }
 
 // ------------------------------------------------------------------------------------------ views
@@ -75,7 +94,7 @@ function fx(f) {
   const v = { ...f, res: r, result: r ? [r.hg, r.ag] : null };
   if (r) {
     const side = s => (s === 'h' ? 0 : 1);
-    const ev = (r.ev || []).map(e => ({ t: RES_EV[e.t] || e.t, min: e.m, side: side(e.side), by: e.p ?? null, as: e.a ?? null, how: e.t === 'pen' ? 'penaltı' : e.t === 'og' ? 'kendi kalesine' : 'ayak', og: e.t === 'og' || undefined }));
+    const ev = (r.ev || []).map(e => ({ t: RES_EV[e.t] || e.t, ...minOut(e), side: side(e.side), by: e.p ?? null, as: e.a ?? null, how: e.t === 'pen' ? 'penaltı' : e.t === 'og' ? 'kendi kalesine' : 'ayak', og: e.t === 'og' || undefined }));
     const st = r.stats || {};
     const pair = k => [st.h?.[k] ?? 0, st.a?.[k] ?? 0];
     const ratings = {}; for (const id in r.ratings || {}) ratings[id] = r.ratings[id] / 10;
@@ -343,6 +362,8 @@ export const sel = {
   },
   dateLabel: (d = W.date, o) => formatDate(d, o)
 };
+/** Event minute for the UI: min is a number (base minute), added the stoppage minutes (0 if none), label '45+2'. */
+const minOut = e => { const x = mins(e.m); const ad = e.ad ?? x.ad ?? 0; return { min: x.m, added: ad, label: ad ? `${x.m}+${ad}` : String(x.m) }; };
 const safe = fn => { try { return fn(); } catch { return null; } };
 const OFFER_STATUS = { pending: 'open', countered: 'countered', agreed: 'accepted', terms: 'accepted', medical: 'accepted', waiting: 'accepted', completed: 'done', rejected: 'rejected', withdrawn: 'expired', collapsed: 'rejected', expired: 'expired', outbid: 'rejected' };
 const offerStatus = o => OFFER_STATUS[o.status] || o.status;
@@ -356,7 +377,8 @@ export const act = {
     const slot = await st.newSlotId();
     const game = await startCareer({ ...o, store: st, slot, onProgress: (f, label) => emit('progress', { kind: 'world', f, label }) });
     bind(game);
-    await game.save();
+    // wizard flow (no club yet): nothing is stored until takeJob() signs a club, so an abandoned wizard leaves no slot
+    if (game.W.me.clubId != null) await game.save();
     emit('world');
     return slot;
   },
@@ -391,6 +413,7 @@ export const act = {
     const r = await G.continueAsync({ ignoreOnboarding, maxDays,
       onProgress: p => emit('progress', { kind: 'days', ...p, label: `${formatDate(p.date)}` }) });
     emit('world');
+    autosaveIfDue();
     if (r.fixture) r.fixture = fx(r.fixture);
     if (r.stop === 'offer' && !r.offer && r.mail?.refs?.offerId) r.offer = W.transfers.offers[r.mail.refs.offerId];
     if (r.stop === 'seasonEnd') return { ...r, stop: 'day' };
@@ -488,7 +511,7 @@ export const act = {
   pressDone(effects = {}) { const c = C(myId()); if (c.board) c.board.confidence = clamp((c.board.confidence ?? 60) + (effects.board || 0), 0, 100); if (c.fans) c.fans.mood = clamp((c.fans.mood ?? 60) + (effects.fans || 0), 0, 100); for (const id of c.squad) { const p = P(id); p.morale = clamp((p.morale ?? 60) + (effects.team || 0), 0, 100); } touch(); },
   talkDone(res = {}) { const c = C(myId()); const d = Math.round((res.avg || 0) * 4); for (const id of c.squad) { const p = P(id); p.morale = clamp((p.morale ?? 60) + d, 0, 100); } G.dirty = true; emit('talk', { d }); }, // no 'world': the live match screen stays mounted at half-time
   /** Holiday / test helper: advance n days, auto-playing the human's matches. */
-  async simulateDays(n) { const end = addDays(W.date, n); W.ui.onboarding.done = true; while (W.date < end) { const r = await G.continueAsync({ ignoreOnboarding: true, autoMatch: true, maxDays: Math.max(1, Math.round((Date.parse(end) - Date.parse(W.date)) / 864e5)) }); if (r.stop === 'gameOver') break; if (r.mail) r.mail.read = true; } touch(); }
+  async simulateDays(n) { const end = addDays(W.date, n); W.ui.onboarding.done = true; while (W.date < end) { const r = await G.continueAsync({ ignoreOnboarding: true, autoMatch: true, maxDays: Math.max(1, Math.round((Date.parse(end) - Date.parse(W.date)) / 864e5)) }); if (r.stop === 'gameOver') break; if (r.mail) r.mail.read = true; } touch(); autosaveIfDue(); }
 };
 
 function keepPlayers(oldT, newT) {

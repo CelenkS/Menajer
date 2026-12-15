@@ -121,7 +121,7 @@ function roundPanel(comp) {
   if (!list.length) return null;
   return panel(round != null ? `${round}. hafta` : 'Son hafta', { flush: true, sub: last ? 'Sonuçlar' : 'Program' },
     h('ol', { class: 'cp-rd' }, list.slice(0, 12).map((f) => { const a = sel.club(f.home), b = sel.club(f.away);
-      return h('li', { class: isMine(f) ? 'is-me' : '' }, h('span', { class: 'ell ra' }, a.short || a.name), crest(a, 16), h('b', { class: 'num' }, f.result ? `${f.result[0]}–${f.result[1]}` : fmt.dm(f.date)), crest(b, 16), h('span', { class: 'ell' }, b.short || b.name)); })));
+      return h('li', { class: isMine(f) ? 'is-me' : '' }, h('span', { class: 'ell ra' }, clubShort(a)), crest(a, 16), h('b', { class: 'num' }, f.result ? `${f.result[0]}–${f.result[1]}` : fmt.dm(f.date)), crest(b, 16), h('span', { class: 'ell' }, b.short || b.name)); })));
 }
 
 // ------------------------------------------------------------------ knockout helpers
@@ -133,7 +133,7 @@ function tieView(t) {
 }
 function tieEl(t) {
   const v = tieView(t);
-  const side = (c, sc, won) => h('div', { class: ['cp-tie__s', won && 'is-won', v.w != null && !won && 'is-out'] }, crest(c, 18), h('span', { class: 'ell' }, c?.short || c?.name || 'Belli değil'), h('b', { class: 'num' }, sc ?? ''));
+  const side = (c, sc, won) => h('div', { class: ['cp-tie__s', won && 'is-won', v.w != null && !won && 'is-out'] }, crest(c, 18), h('span', { class: 'ell' }, clubShort(c) || 'Belli değil'), h('b', { class: 'num' }, sc ?? ''));
   const href = v.fx[0] ? fxHref(v.fx[v.fx.length - 1].result ? v.fx[v.fx.length - 1] : v.fx[0]) : null;
   return h(href ? 'a' : 'div', { class: ['cp-tie', v.mine && 'is-me'], href }, side(v.a, v.sa, v.w === t.a), side(v.b, v.sb, v.w === t.b),
     v.sa == null && v.date ? h('small', { class: 'cp-tie__d' }, fmt.dm(v.date)) : null);

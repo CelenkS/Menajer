@@ -151,7 +151,7 @@ function weekly() {
 function matchCell(d) {
   const me = sel.me().club; const opp = sel.club(d.m.home === me.id ? d.m.away : d.m.home); const comp = sel.comp(d.m.compId);
   return h('a', { class: 'tn-cell tn-cell--match', href: `#/mac/${d.m.id}`, style: { gridRow: 'span 3' } },
-    h('span', { class: 'tn-m__h' }, crest(opp, 24), h('b', null, `${opp.short} (${d.m.home === me.id ? 'İ' : 'D'})`)), h('small', null, comp?.short || comp?.name || ''), h('span', { class: 'tn-m__f' }, 'Maç günü'));
+    h('span', { class: 'tn-m__h' }, crest(opp, 24), h('b', null, `${clubShort(opp)} (${d.m.home === me.id ? 'İ' : 'D'})`)), h('small', null, comp?.short || comp?.name || ''), h('span', { class: 'tn-m__f' }, 'Maç günü'));
 }
 
 // ------------------------------------------------------------------ individual

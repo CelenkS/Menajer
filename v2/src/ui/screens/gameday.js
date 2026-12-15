@@ -11,7 +11,8 @@ import { xiProblems, candidates, lastName } from './tactics.js';
 import { compName, roundName } from './home.js';
 import { mountScene } from '../../scenes/scenes.js';
 
-const Sc = /** @type {any} */ (globalThis).Script;
+/** Script (text library) is loaded by the game port after this module; read it when needed, never at import. */
+const Sc = () => /** @type {any} */ (globalThis).Script || null;
 const ui = { talked: {}, pressed: {}, watch: null };
 
 const meId = () => sel.me().club.id;
@@ -44,35 +45,45 @@ function talkPlayers(f) {
  * @param {'pre'|'ht'|'ft'} stage @param {number|string} fixtureId @param {{score?:[number,number], onDone?:(res:any)=>void}} [o]
  */
 export function openTeamTalk(stage, fixtureId, o = {}) {
-  const f = sel.fixture(+fixtureId); if (!f || !Sc) return null;
+  const f = sel.fixture(+fixtureId); if (!f) return null;
   const extra = {}; if (o.score) { extra.gf = o.score[0]; extra.ga = o.score[1]; }
-  const ctx = scriptCtx(f, extra);
-  const opts = Sc.locker.options(stage, ctx);
-  const players = talkPlayers(f);
+  // Game: T4's team talk (real morale, repetition fade, match hints). Mock or older port: the text library directly.
+  const game = typeof sel.teamTalkOptions === 'function' && typeof act.teamTalk === 'function';
+  let opts = [], tip = '', ctx = null, players = talkPlayers(f);
+  if (game) {
+    const t = sel.teamTalkOptions(stage, f.id, extra); if (!t || !t.options?.length) return null;
+    opts = t.options; tip = t.assistant || '';
+  } else {
+    const S = Sc(); if (!S) return null;
+    ctx = scriptCtx(f, extra); opts = S.locker.options(stage, ctx); tip = S.locker.assistant(players);
+  }
   const club = sel.me().club;
   const stageName = { pre: 'Maç öncesi', ht: 'Devre arası', ft: 'Maç sonu' }[stage];
   const host = h('div', { class: 'tt-scene' });
   let scene = null; let done = false;
-  const tip = Sc.locker.assistant(players);
   const said = h('div', { class: 'tt-said', 'aria-live': 'polite' });
   const list = h('div', { class: 'tt-opts', role: 'list' }, opts.map((x) => h('button', { type: 'button', role: 'listitem', class: 'tt-opt', onclick: () => choose(x) },
-    h('span', { class: 'tt-opt__n' }, x.n), h('span', { class: 'tt-opt__t' }, `${x.tone}`))));
+    h('span', { class: 'tt-opt__n' }, x.n), x.tone ? h('span', { class: 'tt-opt__t' }, `${x.tone}`) : null)));
   const foot = h('div', { class: 'k-sh__f' }, btn('Konuşmadan geç', { kind: 'ghost', onClick: () => finish(null) }));
   const sh = sheet({ title: `Soyunma odası: ${stageName}`, size: 'l', cls: 'tt', onClose: () => { scene?.stop(); if (!done) { done = true; o.onDone?.(null); } } },
-    host, h('div', { class: 'tt-body' }, h('p', { class: 'tt-asst' }, icon('info', { size: 16 }), h('span', null, h('b', null, 'Yardımcın: '), tip)), said, list), foot);
+    host, h('div', { class: 'tt-body' }, tip ? h('p', { class: 'tt-asst' }, icon('info', { size: 16 }), h('span', null, h('b', null, 'Yardımcın: '), tip)) : null, said, list), foot);
   const us = o.score || (f.result ? [f.result[usSide(f)], f.result[1 - usSide(f)]] : [0, 0]);
-  mountScene(host, 'dressing', { colors: club.colors, phase: stage, mood: stage === 'ft' ? (us[0] > us[1] ? 'celebrate' : us[0] < us[1] ? 'dejected' : 'focused') : 'focused', names: players.slice(0, 6).map((p) => lastName(p.name).toLocaleUpperCase('tr')) }).then((c) => { scene = c; }).catch(() => host.classList.add('is-static'));
+  const mood0 = stage === 'pre' ? 'focused' : us[0] > us[1] ? (stage === 'ft' ? 'celebrate' : 'fired') : us[0] < us[1] ? 'dejected' : 'focused';
+  mountScene(host, 'dressing', { colors: club.colors, phase: stage, mood: mood0, names: players.slice(0, 6).map((p) => lastName(p.name).toLocaleUpperCase('tr')) }).then((x) => { scene = x; }).catch(() => {});
   function choose(x) {
-    const res = Sc.locker.talk(stage, x.key, x.k, ctx, players);
-    if (!res) return;
+    let res;
+    if (game) { res = act.teamTalk(stage, x.k, f.id, extra); if (!res || res.ok === false) { toast(res?.msg || 'Konuşma yapılamadı', { tone: 'warn' }); return; } }
+    else { res = Sc().locker.talk(stage, x.key, x.k, ctx, players); if (!res) return; }
+    const avg = res.avg ?? (res.reactions?.length ? res.reactions.reduce((a, r) => a + r.v, 0) / res.reactions.length : 0);
     scene?.setMood(res.band === 'great' || res.band === 'good' ? (stage === 'ft' && us[0] > us[1] ? 'celebrate' : 'fired') : res.band === 'neutral' ? 'focused' : 'dejected');
     list.replaceWith(h('div', { class: 'tt-react' },
-      h('p', { class: 'tt-band' }, tag({ great: 'Takım ateşlendi', good: 'Olumlu karşılandı', neutral: 'Etkisi sınırlı', bad: 'Ters tepti', awful: 'Soyunma odası gerildi' }[res.band], res.avg >= 2 ? 'acc' : res.avg >= -1 ? 'mu' : 'neg')),
-      h('ul', null, res.reactions.sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 5).map((r) => h('li', null, h('b', null, r.name), h('span', { class: r.v >= 2 ? 'acc' : r.v <= -2 ? 'neg' : 'mu' }, r.line)))),
+      h('p', { class: 'tt-band' }, tag({ great: 'Takım ateşlendi', good: 'Olumlu karşılandı', neutral: 'Etkisi sınırlı', bad: 'Ters tepti', awful: 'Soyunma odası gerildi' }[res.band] || 'Mesaj iletildi', avg >= 2 ? 'acc' : avg >= -1 ? 'mu' : 'neg'),
+        res.repeated ? h('small', { class: 'mu' }, ' Aynı sözleri sık kullandın; etkisi azaldı.') : null),
+      h('ul', null, (res.reactions || []).slice().sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 5).map((r) => h('li', null, h('b', null, r.name), h('span', { class: r.v >= 2 ? 'acc' : r.v <= -2 ? 'neg' : 'mu' }, r.line)))),
       res.captain ? h('p', { class: 'tt-cap' }, h('b', null, 'Kaptan: '), res.captain) : null));
     said.replaceChildren(h('blockquote', { class: 't-prose' }, `“${res.said}”`));
     foot.replaceChildren(btn(stage === 'pre' ? 'Sahaya çık' : stage === 'ht' ? 'İkinci yarıya başla' : 'Tamam', { kind: 'pri', onClick: () => finish(res) }));
-    act.talkDone({ avg: res.avg, stage });
+    if (!game) act.talkDone({ avg, stage });
   }
   function finish(res) { done = true; ui.talked[`${stage}:${f.id}`] = true; sh.close(); scene?.stop(); o.onDone?.(res); }
   return sh;
@@ -95,8 +106,8 @@ function duelPitch(f) {
       h('b', null, p ? p.squadNo || '' : '?'), h('span', null, p ? lastName(p.name) : 'Boş'))); });
   oppDefs.forEach((d, i) => { const p = oppXI[i]; if (!p) return;
     wrap.appendChild(h('a', { class: 'pm-disc is-opp', href: `#/oyuncu/${p.id}`, style: pt(d, 1), 'data-tip': `${p.name}${p.kn < 40 ? ' (tahmini)' : ''}` }, h('b', null, p.squadNo || ''), h('span', null, lastName(p.name)))); });
-  wrap.appendChild(h('span', { class: 'pm-lab pm-lab--l' }, `${sel.me().club.short}, ${t.formation}`));
-  wrap.appendChild(h('span', { class: 'pm-lab pm-lab--r' }, `${opp.short}, ${oppForm} (tahmini)`));
+  wrap.appendChild(h('span', { class: 'pm-lab pm-lab--l' }, `${clubShort(sel.me().club)}, ${t.formation}`));
+  wrap.appendChild(h('span', { class: 'pm-lab pm-lab--r' }, `${clubShort(opp)}, ${oppForm} (tahmini)`));
   return wrap;
 }
 
@@ -186,7 +197,7 @@ function watch(params) {
       const e = ev[shown++]; const p = sel.player(e.by); const club = e.side ? away : home;
       if (e.t === 'goal') sc[e.side].textContent = String(+sc[e.side].textContent + 1);
       feed.prepend(h('li', { class: [`mw-ev mw-ev--${e.t}`, e.side === usSide(f) ? 'is-us' : 'is-them', 'is-new'] }, h('span', { class: 'num' }, `${e.min}'`), e.t === 'goal' ? icon('ball', { size: 16 }) : e.t === 'inj' ? icon('cross', { size: 16 }) : h('i', { class: e.t === 'red' ? 'ev-r' : 'ev-y' }),
-        h('span', null, h('b', null, `${EV_TXT[e.t]}: ${p ? p.name : ''}`), h('small', null, `${club.short}${e.t === 'goal' && e.as ? `, asist ${sel.player(e.as)?.name || ''}` : ''}${e.t === 'goal' && e.how && e.how !== 'ayak' ? `, ${e.how}` : ''}`))));
+        h('span', null, h('b', null, `${EV_TXT[e.t]}: ${p ? p.name : ''}`), h('small', null, `${clubShort(club)}${e.t === 'goal' && e.as ? `, asist ${sel.player(e.as)?.name || ''}` : ''}${e.t === 'goal' && e.how && e.how !== 'ayak' ? `, ${e.how}` : ''}`))));
     }
     const bucket = Math.min(17, Math.floor(m / 5.3));
     [...momentum.children].forEach((el, i) => { if (i <= bucket) { const evs = ev.filter((e) => e.t === 'goal' && Math.floor(e.min / 5.3) === i); const hs = ((i * 7919 + f.id) % 9) / 9 - 0.5 + (f.events.stats.xg[0] - f.events.stats.xg[1]) * 0.25; const v = Math.max(-1, Math.min(1, hs + evs.reduce((s, e) => s + (e.side ? -0.6 : 0.6), 0))); el.style.setProperty('--v', String(v)); el.className = v >= 0 ? 'h' : 'a'; } });
@@ -262,7 +273,7 @@ function result(params) {
     s ? h('div', { class: 'rs-grid' },
       h('div', { class: 'rs-main' },
         mine ? panel(d > 0 ? 'Neden kazandık?' : d < 0 ? 'Neden kaybettik?' : 'Maçın hikâyesi', {}, h('ul', { class: 'rs-why' }, reasons(f).map(([tone, ti, tx]) => h('li', { class: `is-${tone}` }, h('b', null, ti), h('p', null, tx))))) : null,
-        panel('Gol beklentisi akışı', { sub: `${home.short} ${fmt.dec(s.xg[0])}, ${away.short} ${fmt.dec(s.xg[1])}` }, xgTimeline(shots, [home.short, away.short])),
+        panel('Gol beklentisi akışı', { sub: `${clubShort(home)} ${fmt.dec(s.xg[0])}, ${clubShort(away)} ${fmt.dec(s.xg[1])}` }, xgTimeline(shots, [clubShort(home), clubShort(away)])),
         panel('İstatistikler', {}, h('div', { class: 'rs-duels' },
           duel('Topa sahip olma', s.poss[0], s.poss[1], { fmt: (v) => `%${v}` }), duel('Şut', s.shots[0], s.shots[1]), duel('İsabetli şut', s.onT[0], s.onT[1]), duel('Gol beklentisi', s.xg[0], s.xg[1], { fmt: fmt.dec }),
           duel('Net pozisyon', s.bigCh[0], s.bigCh[1]), duel('Korner', s.corners[0], s.corners[1]), duel('Pas', s.passes[0], s.passes[1]), duel('Pas isabeti', s.passPct[0], s.passPct[1], { fmt: (v) => `%${v}` }), duel('Faul', s.fouls[0], s.fouls[1]))),
@@ -270,7 +281,7 @@ function result(params) {
           : h('div', { class: 'k-pn__b' }, empty('whistle', 'Olay yok', 'Gol ya da kart çıkmadı.')))),
       h('aside', { class: 'rs-side' },
         pom ? h('section', { class: 'k-pn rs-pom' }, h('small', null, 'Maçın oyuncusu'), h('a', { href: `#/oyuncu/${pom.id}` }, face(pom.id, pom.club, 56), h('span', null, h('b', null, pom.name), h('small', null, pom.club?.name))), h('b', { class: 'rs-pom__r num' }, fmt.dec(rt[pom.id] || 0, 1))) : null,
-        lu ? panel('Oyuncu puanları', { flush: true, sub: mine ? sel.me().club.short : home.short }, h('ul', { class: 'rs-rt' }, rows(mine ? (us === 0 ? lu.home : lu.away) : lu.home).map(({ p, r }) => h('li', null, posChip(p.pos[0]), h('a', { href: `#/oyuncu/${p.id}`, class: 'ell grow' }, p.name), h('b', { class: ['num', r >= 7.5 ? 'acc' : r < 6 ? 'neg' : ''] }, r ? fmt.dec(r, 1) : '–'))))) : null,
+        lu ? panel('Oyuncu puanları', { flush: true, sub: mine ? clubShort(sel.me().club) : clubShort(home) }, h('ul', { class: 'rs-rt' }, rows(mine ? (us === 0 ? lu.home : lu.away) : lu.home).map(({ p, r }) => h('li', null, posChip(p.pos[0]), h('a', { href: `#/oyuncu/${p.id}`, class: 'ell grow' }, p.name), h('b', { class: ['num', r >= 7.5 ? 'acc' : r < 6 ? 'neg' : ''] }, r ? fmt.dec(r, 1) : '–'))))) : null,
         week ? weekPanel(week) : null,
         mine ? btn('Merkeze dön', { kind: 'sec', icon: 'home', href: '#/merkez' }) : null)) : empty('chart', 'Ayrıntılı rapor yok', 'Bu maç hızlı simüle edildi; sadece skor kaydedildi.'));
 }
@@ -289,33 +300,53 @@ function weekPanel(w) {
 // ------------------------------------------------------------------ press conference
 function press(params, ctx) {
   const f = sel.fixture(+params.id);
-  if (!f || !Sc) return empty('mic', 'Basın toplantısı yok', 'Bu maç için toplantı planlanmadı.');
-  const phase = ctx.query?.k === 'post' || f.result ? 'post' : 'pre';
+  const phase = f && (ctx.query?.k === 'post' || f.result) ? 'post' : 'pre';
+  const game = typeof act.pressOpen === 'function' && typeof sel.press === 'function';
+  if (!f || (!game && !Sc())) return empty('mic', 'Basın toplantısı yok', 'Bu maç için toplantı planlanmadı.');
   const key = `${phase}:${f.id}`;
-  const st = ui.press && ui.press.key === key ? ui.press : (ui.press = { key, qs: Sc.press.conference(phase, scriptCtx(f)), i: 0, answers: [], fx: {} });
+  const fxWord = { team: 'Takım', board: 'Yönetim', fans: 'Taraftar', media: 'Basın' };
+  let st = ui.press && ui.press.key === key ? ui.press : null;
+  if (!st) {
+    st = ui.press = { key, qs: [], i: 0, answers: [], fx: {}, game };
+    if (game) {
+      // Game: T4 keeps the conference in the save (effects apply per answer, anti-repeat memory).
+      let pc = sel.press();
+      if (!pc || pc.fixtureId !== f.id || pc.phase !== phase) { act.pressOpen(phase, f.id); pc = sel.press(); }
+      st.qs = pc?.qs || []; st.i = pc ? pc.answers.filter((x) => x != null).length : 0;
+      if (pc?.done) st.i = st.qs.length;
+    } else st.qs = Sc().press.conference(phase, scriptCtx(f));
+  }
   const q = st.qs[st.i];
   const total = st.qs.length;
-  const sumFx = (e) => { for (const k of ['team', 'board', 'fans', 'media']) if (e[k]) st.fx[k] = (st.fx[k] || 0) + e[k]; };
-  const fxWord = { team: 'Takım', board: 'Yönetim', fans: 'Taraftar', media: 'Basın' };
+  const sumFx = (e) => { for (const k of Object.keys(fxWord)) if (e && e[k]) st.fx[k] = (st.fx[k] || 0) + e[k]; };
   const done = !q;
-  if (done && !st.applied) { st.applied = true; act.pressDone(st.fx); ui.pressed[f.id] = true; }
+  if (done && !st.applied) { st.applied = true; if (!st.game) act.pressDone(st.fx); ui.pressed[f.id] = true; }
+  const answer = (ai) => {
+    const a = q.a[ai];
+    if (st.game) { const r = act.pressAnswer(st.i, ai); if (r && r.ok === false) { toast(r.msg || 'Cevap verilemedi', { tone: 'warn' }); return; } sumFx(r?.fx); }
+    else sumFx(a.e);
+    st.answers.push({ q: q.q, who: q.who, outlet: q.outlet, t: a.t }); st.i++; refresh();
+  };
+  const endAll = () => { if (st.game) act.pressSkip(); else st.fx.media = (st.fx.media || 0) - 1; st.i = total; refresh(); };
   return h('div', { class: 'pr' },
     pageHead({ title: 'Basın toplantısı', sub: `${phase === 'pre' ? 'Maç öncesi' : 'Maç sonrası'}: ${oppClub(f).name}` }),
     h('div', { class: 'pr-room' },
-      h('ol', { class: 'pr-log' }, st.answers.map((a) => h('li', null, h('p', { class: 'pr-q' }, h('small', null, `${a.who}, ${a.outlet}`), a.q), h('p', { class: 'pr-a' }, a.t)))),
-      done ? h('section', { class: 'k-pn pr-end' }, h('h2', { class: 't-h' }, 'Toplantı bitti'),
-        h('ul', { class: 'pr-fx' }, Object.keys(fxWord).map((k) => h('li', null, h('span', null, fxWord[k]), h('b', { class: (st.fx[k] || 0) > 0 ? 'acc' : (st.fx[k] || 0) < 0 ? 'neg' : 'mu' }, (st.fx[k] || 0) > 0 ? 'Olumlu' : (st.fx[k] || 0) < 0 ? 'Olumsuz' : 'Etkisiz')))),
+      h('ol', { class: 'pr-log' }, st.answers.map((a) => h('li', null, h('p', { class: 'pr-q' }, h('small', null, [a.who, a.outlet].filter(Boolean).join(', ')), a.q), h('p', { class: 'pr-a' }, a.t)))),
+      done ? h('section', { class: 'k-pn pr-end' }, h('h2', { class: 't-h' }, total ? 'Toplantı bitti' : 'Bugün soru yok'),
+        total ? h('ul', { class: 'pr-fx' }, Object.keys(fxWord).map((k) => h('li', null, h('span', null, fxWord[k]), h('b', { class: (st.fx[k] || 0) > 0 ? 'acc' : (st.fx[k] || 0) < 0 ? 'neg' : 'mu' }, (st.fx[k] || 0) > 0 ? 'Olumlu' : (st.fx[k] || 0) < 0 ? 'Olumsuz' : 'Etkisiz'))))
+          : h('p', { class: 'mu' }, 'Gazeteciler bu hafta başka konularla meşgul.'),
         btn(f.result ? 'Maç raporuna dön' : 'Maç önüne dön', { kind: 'pri', href: f.result ? `#/mac/${f.id}/sonuc` : `#/mac/${f.id}` }))
         : h('section', { class: 'k-pn pr-ask' },
           h('p', { class: 'pr-n t-xs mu' }, `Soru ${st.i + 1}/${total}`),
-          h('p', { class: 'pr-who' }, h('b', null, q.who), h('span', null, q.outlet)),
+          h('p', { class: 'pr-who' }, h('b', null, q.who || 'Muhabir'), q.outlet ? h('span', null, q.outlet) : null),
           h('blockquote', { class: 'pr-qq' }, q.q),
-          h('div', { class: 'pr-opts' }, q.a.map((a) => h('button', { type: 'button', class: 'pr-opt', onclick: () => { st.answers.push({ q: q.q, who: q.who, outlet: q.outlet, t: a.t }); sumFx(a.e || {}); st.i++; refresh(); } }, h('span', null, a.t), h('small', null, a.tone)))),
-          h('div', { class: 'pr-skip' }, btn('Soruyu geç', { kind: 'ghost', size: 's', onClick: () => { st.fx.media = (st.fx.media || 0) - 1; st.i++; refresh(); } }), btn('Toplantıyı bitir', { kind: 'ghost', size: 's', onClick: () => { st.fx.media = (st.fx.media || 0) - 1; st.i = total; refresh(); } })))));
+          h('div', { class: 'pr-opts' }, q.a.map((a, ai) => h('button', { type: 'button', class: 'pr-opt', onclick: () => answer(ai) }, h('span', null, a.t), a.tone ? h('small', null, a.tone) : null))),
+          h('div', { class: 'pr-skip' }, st.game ? null : btn('Soruyu geç', { kind: 'ghost', size: 's', onClick: () => { st.fx.media = (st.fx.media || 0) - 1; st.i++; refresh(); } }),
+            btn(st.game ? 'Yardımcım devam etsin' : 'Toplantıyı bitir', { kind: 'ghost', size: 's', onClick: endAll })))));
 }
 
 register({ id: 'prematch', path: 'mac/:id', section: 'comps', title: 'Maç önü', render: prematch,
-  devam: (p) => { const f = sel.fixture(+p.id); if (!f || f.result || f.date !== sel.date()) return null; return { label: 'Maça çık', sub: `${oppClub(f).short}, ${f.home === meId() ? 'iç saha' : 'deplasman'}`, run: () => kickoff(f.id) }; } });
+  devam: (p) => { const f = sel.fixture(+p.id); if (!f || f.result || f.date !== sel.date()) return null; return { label: 'Maça çık', sub: `${clubShort(oppClub(f))}, ${f.home === meId() ? 'iç saha' : 'deplasman'}`, run: () => kickoff(f.id) }; } });
 register({ id: 'watch', path: 'mac/:id/izle', section: 'comps', title: 'Maç', render: watch, noShell: true,
   devam: (p) => ({ label: 'Maç sonu', sub: 'Rapor', run: () => go(`#/mac/${p.id}/sonuc`) }) });
 register({ id: 'result', path: 'mac/:id/sonuc', section: 'comps', title: 'Maç sonu', render: result });

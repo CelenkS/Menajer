@@ -77,7 +77,7 @@ function clubProfile({ id }) {
       h('div', { class: 'cl-side' },
         panel('Teknik direktör', {}, mgr ? h('div', { class: 'cl-mgr' }, face(mgr.id, c, 56, mgr.ext?.look || {}), h('div', null, h('b', null, mgr.name), h('small', null, styleOf(mgr) || 'Dengeli oyun'))) : h('p', { class: 'mu' }, 'Koltuk boş')),
         panel('Son maçlar', { flush: true }, res.length ? h('ol', { class: 'cp-rd' }, res.slice().reverse().map((f) => { const a = sel.club(f.home), b = sel.club(f.away);
-          return h('li', null, h('span', { class: 'ell ra' }, a.short || a.name), crest(a, 16), h('b', { class: 'num' }, `${f.result[0]}–${f.result[1]}`), crest(b, 16), h('span', { class: 'ell' }, b.short || b.name)); }))
+          return h('li', null, h('span', { class: 'ell ra' }, clubShort(a)), crest(a, 16), h('b', { class: 'num' }, `${f.result[0]}–${f.result[1]}`), crest(b, 16), h('span', { class: 'ell' }, b.short || b.name)); }))
           : h('div', { class: 'k-pn__b' }, empty('calendar', 'Henüz maç yok', 'Sezon başladığında sonuçlar burada görünür.'))))));
 }
 
@@ -144,7 +144,7 @@ function history() {
         h('b', { class: 'hb-y num' }, `${s.season}/${String(s.season + 1).slice(2)}`),
         h('div', { class: 'hb-b' }, (s.champions || s.winners || []).length ? (s.champions || s.winners).map((w) => { const c = sel.club(w.clubId ?? w.club); const cp = sel.comp(w.compId ?? w.comp);
           return h('p', null, c ? crest(c, 18) : null, h('span', null, `${c?.name || '?'}`), h('small', { class: 'mu' }, cp?.name || w.name || '')); }) : h('p', { class: 'mu' }, s.note || 'Sezon tamamlandı'),
-          s.me ? h('p', { class: 'hb-me' }, `${me.short || me.name}: ${s.me.pos ? `${s.me.pos}. sıra` : ''}${s.me.note ? `, ${s.me.note}` : ''}`) : null))))
+          s.me ? h('p', { class: 'hb-me' }, `${clubShort(me)}: ${s.me.pos ? `${s.me.pos}. sıra` : ''}${s.me.note ? `, ${s.me.note}` : ''}`) : null))))
         : h('div', { class: 'k-pn__b hb-empty' }, h('p', { class: 't-prose' }, 'Bu kitabın ilk sayfası henüz yazılmadı. Sezon bittiğinde şampiyonlar, küme düşenler, gol kralları ve senin takımının hikâyesi buraya işlenir.'))),
       panel('Rekorlar', {}, recs.length ? facts(recs.map(([k, v]) => [REC_TR[k] || k, typeof v === 'object' ? [v.value ?? v.v, v.name || (v.clubId != null ? sel.club(v.clubId)?.name : ''), v.season ? `(${v.season})` : ''].filter(Boolean).join(' ') : String(v)]))
         : empty('book', 'Rekor yok', 'İlk sezon oynandığında rekorlar tutulmaya başlar.'))));

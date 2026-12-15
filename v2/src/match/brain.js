@@ -64,11 +64,12 @@ function attackShape(m, T, c) {
       const ax = rp.keeper ? clamp(back - 22, 4, 22) : clamp(back - 28, 3, 12);
       setT(m, p, ax, CY + (bay - CY) * 0.15, 0.4); continue;
     }
-    const d = sd.d;
+    // in possession wide midfielders of a flat midfield push up to join the attack; a strike pair splits
+    const d = sd.g === 'WM' ? Math.max(sd.d, 0.7) : sd.d;
     let ax = back + d * (front - back);
     ax += (rp.push + (P.push > 0 ? P.push * 0.3 : 0)) * (0.35 + 0.65 * clamp(bax / 70, 0, 1));
     ax -= rp.drop;
-    let l = sd.l;
+    let l = sd.g === 'ST' && Math.abs(sd.l) > 0.1 ? sd.l * 1.8 : sd.l;
     if (rp.width > 0) l = l + (Math.sign(l || 1) - l) * rp.width * 0.55; else if (rp.width < 0) l = l * (1 + rp.width * 0.6);
     if (rp.inside && bax > 55) l *= 1 - 0.45 * rp.inside;
     let ay = CY + l * halfW + shift;
