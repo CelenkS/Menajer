@@ -1,0 +1,77 @@
+// Football vocabulary shared by every screen: attribute labels and groups, positions, roles, formatting.
+
+/** @type {Record<string,string>} */
+export const ATTR = {
+  fin: 'Bitiricilik', lon: 'Uzaktan şut', pas: 'Pas', cro: 'Orta', dri: 'Dribling', fir: 'İlk dokunuş', tec: 'Teknik', hea: 'Kafa vuruşu',
+  tck: 'Top kapma', mar: 'Markaj', fk: 'Serbest vuruş', pen: 'Penaltı', cor: 'Korner',
+  dec: 'Karar verme', ant: 'Önsezi', pos: 'Pozisyon alma', otb: 'Topsuz oyun', vis: 'Vizyon', com: 'İletişim', cmp: 'Soğukkanlılık', con: 'Konsantrasyon',
+  wor: 'Çalışkanlık', agg: 'Agresiflik', bra: 'Cesaret', ldr: 'Liderlik', tea: 'Takım oyunu', fla: 'Yaratıcılık', det: 'Kararlılık',
+  pac: 'Hız', acc: 'Hızlanma', sta: 'Dayanıklılık', str: 'Güç', agi: 'Çeviklik', bal: 'Denge', jum: 'Zıplama', nat: 'Doğal kondisyon',
+  ref: 'Refleks', han: 'Elle kontrol', one: 'Bire bir', aer: 'Hava hakimiyeti', kic: 'Degaj', thr: 'Elle oyun başlatma', cmd: 'Ceza alanı hakimiyeti', ecc: 'Sıra dışılık',
+};
+export const GROUPS = [
+  { k: 'tech', n: 'Teknik', a: ['fin', 'lon', 'pas', 'cro', 'dri', 'fir', 'tec', 'hea', 'tck', 'mar', 'fk', 'pen', 'cor'] },
+  { k: 'ment', n: 'Zihinsel', a: ['dec', 'ant', 'pos', 'otb', 'vis', 'com', 'cmp', 'con', 'wor', 'agg', 'bra', 'ldr', 'tea', 'fla', 'det'] },
+  { k: 'phys', n: 'Fiziksel', a: ['pac', 'acc', 'sta', 'str', 'agi', 'bal', 'jum', 'nat'] },
+  { k: 'gk', n: 'Kalecilik', a: ['ref', 'han', 'one', 'aer', 'kic', 'thr', 'cmd', 'ecc'] },
+];
+/** Position codes (engine) → Turkish chip label and long name. */
+export const POS = {
+  GK: ['KL', 'Kaleci'], DR: ['SĞB', 'Sağ bek'], DC: ['STP', 'Stoper'], DL: ['SLB', 'Sol bek'], WBR: ['SĞKB', 'Sağ kanat bek'], WBL: ['SLKB', 'Sol kanat bek'],
+  DM: ['DOS', 'Defansif orta saha'], MR: ['SĞO', 'Sağ orta saha'], MC: ['MO', 'Merkez orta saha'], ML: ['SLO', 'Sol orta saha'],
+  AMR: ['SĞK', 'Sağ kanat'], AMC: ['OOS', 'Ofansif orta saha'], AML: ['SLK', 'Sol kanat'], ST: ['SNT', 'Santrfor'],
+};
+export const POS_ORDER = ['GK', 'DR', 'DC', 'DL', 'WBR', 'WBL', 'DM', 'MR', 'MC', 'ML', 'AMR', 'AMC', 'AML', 'ST'];
+/** Map position → line group for squad grouping. */
+export const LINE = { GK: 'gk', DR: 'def', DC: 'def', DL: 'def', WBR: 'def', WBL: 'def', DM: 'mid', MR: 'mid', MC: 'mid', ML: 'mid', AMR: 'att', AMC: 'mid', AML: 'att', ST: 'att' };
+export const LINE_NAME = { gk: 'Kaleciler', def: 'Savunma', mid: 'Orta saha', att: 'Hücum' };
+/** Pitch coordinates for the position map (x 0..100 left→right, y 0..100 own goal→opponent goal). */
+export const POS_XY = {
+  GK: [50, 6], DR: [86, 24], DC: [50, 20], DL: [14, 24], WBR: [90, 42], WBL: [10, 42], DM: [50, 38], MR: [86, 56], MC: [50, 54], ML: [14, 56],
+  AMR: [84, 74], AMC: [50, 72], AML: [16, 74], ST: [50, 88],
+};
+/** Key attributes per position (amber lead mark on the profile). */
+export const KEY_ATTR = {
+  GK: ['ref', 'han', 'one', 'aer', 'cmd', 'pos', 'con'], DC: ['tck', 'mar', 'hea', 'pos', 'jum', 'str', 'bra', 'cmp'], DR: ['tck', 'mar', 'cro', 'pac', 'sta', 'wor', 'pos'],
+  DL: ['tck', 'mar', 'cro', 'pac', 'sta', 'wor', 'pos'], WBR: ['cro', 'dri', 'pac', 'sta', 'wor', 'tck', 'otb'], WBL: ['cro', 'dri', 'pac', 'sta', 'wor', 'tck', 'otb'],
+  DM: ['tck', 'pos', 'pas', 'dec', 'ant', 'tea', 'wor', 'cmp'], MC: ['pas', 'fir', 'dec', 'vis', 'tea', 'wor', 'tec', 'sta'], MR: ['cro', 'dri', 'pas', 'pac', 'sta', 'wor'],
+  ML: ['cro', 'dri', 'pas', 'pac', 'sta', 'wor'], AMR: ['dri', 'pac', 'acc', 'cro', 'tec', 'fla', 'otb'], AML: ['dri', 'pac', 'acc', 'cro', 'tec', 'fla', 'otb'],
+  AMC: ['pas', 'vis', 'tec', 'fir', 'dri', 'fla', 'dec', 'lon'], ST: ['fin', 'otb', 'cmp', 'fir', 'hea', 'acc', 'dri'],
+};
+export const DUTY = { de: 'Savunma', su: 'Destek', at: 'Hücum', st: 'Durdurucu', co: 'Koruyucu', au: 'Otomatik' };
+
+const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const MON3 = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+const DAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+const DAY3 = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+/** @param {string} iso */
+const D = (iso) => new Date(iso + 'T12:00:00Z');
+export const fmt = {
+  /** "15 Ağu" */ dm: (iso) => { const d = D(iso); return `${d.getUTCDate()} ${MON3[d.getUTCMonth()]}`; },
+  /** "15 Ağustos 2026" */ long: (iso) => { const d = D(iso); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; },
+  /** "Cumartesi" */ dayName: (iso) => DAYS[D(iso).getUTCDay()],
+  /** "Cmt" */ day3: (iso) => DAY3[D(iso).getUTCDay()],
+  dayNum: (iso) => D(iso).getUTCDate(),
+  mon3: (iso) => MON3[D(iso).getUTCMonth()],
+  monthName: (iso) => MONTHS[D(iso).getUTCMonth()],
+  /** days between two ISO dates */ diff: (a, b) => Math.round((D(b).getTime() - D(a).getTime()) / 864e5),
+  /** relative: "Bugün", "Yarın", "3 gün sonra" */
+  rel: (from, to) => { const n = fmt.diff(from, to); return n === 0 ? 'Bugün' : n === 1 ? 'Yarın' : n === -1 ? 'Dün' : n > 1 ? `${n} gün sonra` : `${-n} gün önce`; },
+  /** €12,5M / €850B / €4.200 */
+  money: (v) => {
+    if (v == null || isNaN(v)) return '–';
+    const a = Math.abs(v), sg = v < 0 ? '−' : '';
+    if (a >= 1e6) return `${sg}€${(a / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: a >= 1e8 ? 0 : 1 })}M`;
+    if (a >= 1e3) return `${sg}€${Math.round(a / 1e3).toLocaleString('tr-TR')}B`;
+    return `${sg}€${Math.round(a)}`;
+  },
+  /** wage per week */ wage: (v) => `${fmt.money(v)}/hf`,
+  int: (v) => Math.round(v).toLocaleString('tr-TR'),
+  pct: (v) => `%${Math.round(v)}`,
+  signed: (v) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0'),
+  /** contract end "Haz 2028" */ until: (iso) => (iso ? `${MON3[D(iso).getUTCMonth()]} ${D(iso).getUTCFullYear()}` : '–'),
+};
+/** @param {string} born @param {string} now */
+export const ageOf = (born, now) => { const b = D(born), n = D(now); let a = n.getUTCFullYear() - b.getUTCFullYear(); if (n.getUTCMonth() < b.getUTCMonth() || (n.getUTCMonth() === b.getUTCMonth() && n.getUTCDate() < b.getUTCDate())) a--; return a; };
+/** ISO add days */
+export const addDays = (iso, n) => { const d = D(iso); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };

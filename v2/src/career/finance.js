@@ -1,0 +1,199 @@
+// Menajer 26 — club finance: every income and cost line, instalments, add-ons, sell-on, debt (T4).
+// Rule: wages are ONLY a cost. Nothing is derived from the wage bill as income (the old `wages*0.62` exploit).
+import { clamp, dow, day, month, money, addMonths, seasonOf, squadOf } from './util.js';
+import { clubWealth, leagueWealth, leagueAvgRep } from './config.js';
+import { mail } from './events.js';
+
+export const INCOME = ['gate', 'tv', 'prize', 'sponsor', 'merch', 'transfers', 'loans', 'other'];
+export const SPEND = ['wages', 'staff', 'transfers', 'agents', 'bonuses', 'facilities', 'youth', 'scouting', 'interest', 'other'];
+export const LINE_TR = { gate: 'Bilet geliri', tv: 'Yayın geliri', prize: 'Ödül parası', sponsor: 'Sponsorluk', merch: 'Forma ve ürün satışı', transfers: 'Transfer', loans: 'Kiralık bedelleri', other: 'Diğer', wages: 'Oyuncu maaşları', staff: 'Teknik ekip maaşları', agents: 'Menajer ücretleri', bonuses: 'Primler', facilities: 'Tesis giderleri', youth: 'Altyapı', scouting: 'Gözlem', interest: 'Faiz' };
+
+/** Formula revenue (annual, €) for a club: 40M · M · 2^((rep − league avg rep)/10). Turkey top flight avg ≈ 40M. */
+export function formulaRevenue(W, club) {
+  const M = clubWealth(W, club);
+  return 40e6 * M * Math.pow(2, ((club.rep || 50) - leagueAvgRep(W, club.compId)) / 10);
+}
+export function wageBill(W, clubId) {
+  let w = 0;
+  for (const p of squadOf(W, clubId)) if (p.con) w += p.con.wage * (p.loan && p.loan.from !== clubId && p.loan.wageShare != null ? p.loan.wageShare : 1);
+  const club = W.clubs[clubId];
+  for (const id of club.youthSquad || []) { const p = W.players[id]; if (p && p.con) w += p.con.wage; }
+  // our players out on loan: we still pay (1 − wageShare)
+  for (const id of club.loanedOut || []) { const p = W.players[id]; if (p && p.con && p.loan) w += p.con.wage * (1 - (p.loan.wageShare ?? 1)); }
+  return w;
+}
+export function staffBill(W, clubId) {
+  let w = 0; for (const id of W.clubs[clubId].staffIds || []) { const s = W.people[id]; if (s && s.contract) w += s.contract.wage; }
+  return w;
+}
+export const ticketPrice = (W, club) => Math.round(12 * Math.sqrt(clubWealth(W, club)) * (0.7 + (club.rep || 50) / 100));
+
+/** Initialise finance model parameters for a club (idempotent). Anchors revenue to the existing wage bill so no world starts broke. */
+export function init(W, club) {
+  const f = (club.finance = club.finance || {});
+  f.income = f.income || {}; f.spend = f.spend || {};
+  for (const k of INCOME) f.income[k] = f.income[k] || 0;
+  for (const k of SPEND) f.spend[k] = f.spend[k] || 0;
+  f.instalments = f.instalments || []; f.history = f.history || []; f.debt = f.debt || 0;
+  if (!f.model) {
+    const formula = formulaRevenue(W, club);
+    const wb = wageBill(W, club.id) * 52;
+    const R = wb > 0 ? Math.sqrt(formula * (wb / 0.6)) : formula;
+    f.model = { revenue: money(R), repAtSign: club.rep };
+    calibrate(W, club);
+  }
+  if (f.balance == null) f.balance = money(f.model.revenue * 0.15);
+  return f;
+}
+/** Expected annual gate receipts (17 home games, typical fill). */
+export function expectedGate(W, club) {
+  const seats = club.stadium?.seats || 15000;
+  const fill = clamp(0.3 + (club.rep || 50) / 160, 0.15, 1);
+  return seats * fill * ticketPrice(W, club) * 17;
+}
+/** Split model revenue into lines: TV and gate are structural; merch 10%; commercial/sponsor fills the rest (≥12%). */
+export function calibrate(W, club) {
+  const m = club.finance.model, R = m.revenue, M = clubWealth(W, club);
+  const tvExp = tvEqualAnnual(W, club) + 0.1 * 40e6 * M + 4e6 * M / 3;
+  m.merch = money(R * 0.1);
+  m.sponsor = money(Math.max(R * 0.12, R - tvExp - expectedGate(W, club) - m.merch));
+}
+/** League TV: equal share paid monthly = 30% of an average club's formula revenue; merit 10% paid at season end. */
+export function tvEqualAnnual(W, club) {
+  return 0.3 * 40e6 * clubWealth(W, club);
+}
+function add(f, kind, line, v) { if (kind === 'in') { f.income[line] = (f.income[line] || 0) + v; f.balance += v; } else { f.spend[line] = (f.spend[line] || 0) + v; f.balance -= v; } }
+export const credit = (club, line, v) => add(club.finance, 'in', line, v);
+export const debit = (club, line, v) => add(club.finance, 'out', line, v);
+
+/** Gate receipts for a home match. att from T1/T2 if known, else estimated. Returns {att, gate}. */
+export function matchday(W, homeClub, opts = {}) {
+  const f = init(W, homeClub);
+  const seats = homeClub.stadium?.seats || 15000;
+  const mood = homeClub.fans?.mood ?? 60;
+  let fill = clamp(0.3 + (homeClub.rep || 50) / 160 + (mood - 60) / 250 + (opts.derby ? 0.2 : 0) + (opts.big ? 0.1 : 0), 0.15, 1);
+  const att = opts.att ?? Math.round(seats * fill);
+  const gate = Math.round(att * ticketPrice(W, homeClub) * (opts.cup ? 0.8 : 1));
+  add(f, 'in', 'gate', gate);
+  // match-day costs (stewarding, ops): 12% of gate
+  add(f, 'out', 'facilities', Math.round(gate * 0.12));
+  void W;
+  return { att, gate };
+}
+
+/** Daily processor: weekly wages (Monday), monthly lines (1st), instalments due. */
+export function daily(W, ctx) {
+  const mon = dow(W.date) === 1;
+  const first = day(W.date) === 1;
+  for (const cid in W.clubs) {
+    const club = W.clubs[cid];
+    const f = init(W, club);
+    if (mon) {
+      add(f, 'out', 'wages', Math.round(wageBill(W, +cid)));
+      add(f, 'out', 'staff', Math.round(staffBill(W, +cid)));
+    }
+    if (first) monthlyClub(W, ctx, club);
+    if (f.instalments.length) {
+      for (const it of f.instalments) {
+        if (it.paid || it.due > W.date) continue;
+        it.paid = true;
+        add(f, 'out', 'transfers', it.amount);
+        const to = W.clubs[it.to]; if (to) add(init(W, to), 'in', 'transfers', it.amount);
+      }
+      f.instalments = f.instalments.filter((x) => !x.paid);
+    }
+  }
+}
+function monthlyClub(W, ctx, club) {
+  const f = club.finance;
+  const M = clubWealth(W, club);
+  add(f, 'in', 'sponsor', Math.round(f.model.sponsor / 12));
+  const moodF = 0.8 + ((club.fans?.mood ?? 60) / 250);
+  add(f, 'in', 'merch', Math.round(f.model.merch / 12 * moodF));
+  add(f, 'in', 'tv', Math.round(tvEqualAnnual(W, club) / 12));
+  const fac = club.facilities || { train: 10, youth: 10, recruit: 10 };
+  const s = Math.sqrt(M);
+  add(f, 'out', 'facilities', Math.round(((fac.train || 10) + (fac.youth || 10)) * 9000 * s));
+  add(f, 'out', 'youth', Math.round((fac.youth || 10) * 7000 * s));
+  add(f, 'out', 'scouting', Math.round((fac.recruit || 10) * 3500 * s + (club.staffIds || []).filter((id) => W.people[id]?.role === 'scout').length * 2500 * s));
+  if (f.balance < 0) {
+    const i = Math.round(-f.balance * 0.006);
+    add(f, 'out', 'interest', i);
+    f.debt = -f.balance;
+  } else f.debt = 0;
+  const user = W.me && W.me.clubId === club.id;
+  if (user && f.balance < -0.2 * f.model.revenue && !f.warnedDebt) {
+    f.warnedDebt = true;
+    mail(W, ctx, { from: 'Yönetim kurulu', subject: 'Mali durum alarm veriyor', body: 'Kulübün borcu yıllık gelirin beşte birini aştı. Yönetim maaş yükünü azaltmanızı ve transfer harcamalarını durdurmanızı bekliyor.', kind: 'board' });
+  }
+  if (f.balance > 0) f.warnedDebt = false;
+}
+
+/** Season-end: prize money, TV merit, history row, model re-estimate from real income (no wage-derived income). */
+export function seasonEnd(W, ctx, standings = {}) {
+  for (const cid in W.clubs) {
+    const club = W.clubs[cid]; const f = init(W, club);
+    const st = standings[cid];
+    if (st) {
+      const share = (st.n - st.pos) / Math.max(1, st.n - 1); // 1 for champion, 0 for last
+      const M = clubWealth(W, club);
+      add(f, 'in', 'tv', Math.round(0.1 * 40e6 * M * st.n * share / (st.n / 2)));
+      add(f, 'in', 'prize', Math.round(4e6 * M * Math.pow(share, 2)));
+    }
+    const inc = Object.assign({}, f.income), sp = Object.assign({}, f.spend);
+    const totIn = Object.values(inc).reduce((s, x) => s + x, 0), totOut = Object.values(sp).reduce((s, x) => s + x, 0);
+    f.history.push({ season: seasonOf(W.date) - (month(W.date) >= 7 ? 1 : 0), income: inc, spend: sp, totIn, totOut, balance: f.balance });
+    if (f.history.length > 15) f.history.shift();
+    // operating revenue (excl. transfers) drifts the model toward reality, slowly (sponsors renegotiate)
+    const op = totIn - (inc.transfers || 0) - (inc.loans || 0);
+    if (op > 0) {
+      // commercial deals follow reputation: +/-1 rep ≈ +/-3.5% revenue, and 20% of the gap to actual income
+      const repF = Math.pow(2, ((club.rep || 50) - (f.model.repAtSign ?? club.rep ?? 50)) / 20);
+      f.model.revenue = money((0.8 * f.model.revenue + 0.2 * op) * clamp(repF, 0.85, 1.2));
+      f.model.repAtSign = club.rep;
+      calibrate(W, club);
+    }
+    for (const k of INCOME) f.income[k] = 0;
+    for (const k of SPEND) f.spend[k] = 0;
+  }
+  void ctx;
+}
+
+/** Schedule a transfer fee: upfront now, the rest in monthly instalments. */
+export function payFee(W, buyer, seller, fee, instalments = null) {
+  init(W, buyer); if (seller) init(W, seller);
+  const n = instalments && instalments.n ? clamp(instalments.n, 1, 36) : 0;
+  const upfront = n ? Math.round(fee * clamp(instalments.upfront ?? 0.4, 0.1, 1)) : fee;
+  add(buyer.finance, 'out', 'transfers', upfront);
+  if (seller) add(seller.finance, 'in', 'transfers', upfront);
+  const rest = fee - upfront;
+  for (let i = 1; i <= n && rest > 0; i++) buyer.finance.instalments.push({ to: seller ? seller.id : null, amount: Math.round(rest / n), due: addMonths(W.date, i), label: 'taksit' });
+  return { upfront, rest };
+}
+/** Outstanding instalment debt (for the UI "taksit borcu"). */
+export const instalmentDebt = (club) => (club.finance?.instalments || []).reduce((s, x) => s + x.amount, 0);
+
+/** Finance summary for the UI and AI. */
+export function summary(W, clubId) {
+  const club = W.clubs[clubId]; const f = init(W, club);
+  const wb = wageBill(W, clubId), sb = staffBill(W, clubId);
+  return {
+    balance: f.balance, transferBudget: f.transferBudget || 0, wageBudget: f.wageBudget || 0,
+    wageBill: wb, staffBill: sb, wageRoom: Math.max(0, (f.wageBudget || 0) - wb),
+    wageRatio: +(wb * 52 / Math.max(1, f.model.revenue)).toFixed(2), revenue: f.model.revenue,
+    income: f.income, spend: f.spend, instalmentDebt: instalmentDebt(club), debt: f.debt, history: f.history,
+    ticket: ticketPrice(W, club),
+  };
+}
+/** 12-month forecast (no transfers): for the monthly P&L view. */
+export function forecast(W, clubId) {
+  const club = W.clubs[clubId]; const f = init(W, club);
+  const M = clubWealth(W, club);
+  const homeGames = 17;
+  const gate = (club.stadium?.seats || 15000) * 0.65 * ticketPrice(W, club) * homeGames;
+  const income = f.model.sponsor + f.model.merch + tvEqualAnnual(W, club) + gate;
+  const fac = club.facilities || { train: 10, youth: 10, recruit: 10 };
+  const costs = (wageBill(W, clubId) + staffBill(W, clubId)) * 52 + 12 * Math.sqrt(M) * (((fac.train || 10) + (fac.youth || 10)) * 9000 + (fac.youth || 10) * 7000 + (fac.recruit || 10) * 3500) + instalmentDebt(club);
+  return { income: Math.round(income), costs: Math.round(costs), net: Math.round(income - costs) };
+}
+export { leagueWealth };
