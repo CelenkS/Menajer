@@ -60,6 +60,17 @@ export const FORMATIONS = {
   '4-4-1-1': ['GK', 'DL', 'DC', 'DC', 'DR', 'ML', 'MC', 'MC', 'MR', 'AMC', 'ST']
 };
 
+/** abilityAt memo per player object; invalidated when CA or familiarity changes (development is weekly). */
+const AB = new WeakMap();
+function abilityCached(p, pos) {
+  let c = AB.get(p);
+  const ver = p.ca * 1000 + (p.posR ? Object.keys(p.posR).length : 0);
+  if (!c || c.v !== ver || c.at !== p.at) { c = { v: ver, at: p.at, m: {} }; AB.set(p, c); }
+  const x = c.m[pos];
+  if (x !== undefined) return x;
+  return (c.m[pos] = abilityAt(p, pos));
+}
+
 /**
  * Simple best XI for a club (AI default and the fast sim). Greedy by scarcity, skips unavailable players,
  * condition below 50 costs a little. Returns slots in formation order.
@@ -78,7 +89,7 @@ export function pickXI(W, clubId, formation = null, compId = null) {
     let best = null, bestA = -1;
     for (const p of pool) {
       if (used.has(p.id)) continue;
-      const a = abilityAt(p, pos) * (p.cond < 50 ? 0.85 : p.cond < 75 ? 0.96 : 1);
+      const a = abilityCached(p, pos) * (p.cond < 50 ? 0.85 : p.cond < 75 ? 0.96 : 1);
       if (a > bestA) { bestA = a; best = p; }
     }
     if (best) { used.add(best.id); res[i] = { pos, id: best.id, a: bestA }; } else res[i] = { pos, id: null, a: 0 };

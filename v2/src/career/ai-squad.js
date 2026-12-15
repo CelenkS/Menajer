@@ -9,6 +9,7 @@ import { teamLevel, caOf, paOf, playerValue, wageDemand, interestIn, rankAtSlot 
 import { wageBill, init as initFinance } from './finance.js';
 import { askingPrice, aiDeal, isOpen, isDeadlineDay, ensure as ensureTransfers, makeOffer } from './transfers.js';
 import { autoRoles } from './contracts.js';
+import { mail } from './events.js';
 
 /** Squad plan for one club. */
 export function plan(W, clubId) {
@@ -142,7 +143,7 @@ export function findTarget(W, clubId, need, idx, ctx, opts = {}) {
  * One AI club's transfer step. Buys at most one player for the top need, then handles surplus/loans.
  * @returns {object|null} deal record
  */
-export function clubStep(W, ctx, clubId, idx) {
+export function clubStep(W, ctx, clubId, idx, opts = {}) {
   const club = W.clubs[clubId];
   if (isHuman(W, clubId)) return null;
   const pl = plan(W, clubId);
@@ -167,7 +168,7 @@ export function clubStep(W, ctx, clubId, idx) {
   for (const p of pl.loanOut) if (!p.listed) setListed(p, { transfer: false, loan: true, fee: null, since: W.date, ai: true });
   // deadline day: unsold surplus beyond 26 senior players is released by mutual consent (50% of the remaining contract)
   // (only cheap terminations: ≤ 1 season left or a small wage; expensive dead weight stays and is loaned/sold later)
-  if (isDeadlineDay(W, club.country) && pl.size > 28) {
+  if ((opts.forceDeadline || isDeadlineDay(W, club.country)) && pl.size > 28) {
     const cheap = (p) => p.con && (daysBetween(W.date, p.con.until) <= 365 || p.con.wage * 52 < (club.finance?.model?.revenue || 1e7) * 0.004);
     const extra = pl.surplus.filter((p) => !(p.loan && p.loan.to === clubId) && cheap(p)).sort((a, b) => caOf(a) - caOf(b)).slice(0, pl.size - 28);
     for (const p of extra) release(W, clubId, p);
@@ -205,20 +206,50 @@ function loanIn(W, ctx, clubId, need, idx) {
 export function daily(W, ctx) {
   ensureTransfers(W);
   const rng = ctx.rng;
+  // finish a live deadline day the user left early (its hours run with yesterday's window still counted open)
+  const D = W.career.deadline;
+  if (D && D.date !== W.date && D.hour < DEADLINE_HOURS) { while (D.hour < DEADLINE_HOURS) deadlineHour(W, ctx, true); }
   const open = {};
   let any = false;
   for (const code of new Set(Object.values(W.clubs).map((c) => c.country))) { open[code] = isOpen(W, code); any = any || open[code]; }
   if (!any) return;
   const idx = buildIndex(W);
+  const userCountry = W.me && W.me.clubId != null ? W.clubs[W.me.clubId].country : null;
   for (const cid in W.clubs) {
     const club = W.clubs[cid];
     if (!open[club.country]) continue;
     const dd = isDeadlineDay(W, club.country);
+    if (dd && club.country === userCountry) continue; // handled hour by hour (live deadline day)
     if (!dd && rng() > 0.25) continue;
     const rec = clubStep(W, ctx, +cid, idx);
     if (rec && !isHuman(W, +cid)) autoRoles(W, +cid);
   }
-  // emergency: any AI club under the registration minimum signs free agents (allowed outside windows too)
+  if (userCountry && open[userCountry] && isDeadlineDay(W, userCountry)) {
+    W.career.deadline = { date: W.date, country: userCountry, hour: 0, feed: [] };
+    // the morning hours run now; the rest is played live from the deadline screen (action 'deadline.hour') or
+    // automatically at the start of the next day
+    while (W.career.deadline.hour < 4) deadlineHour(W, ctx);
+    if (W.me.clubId != null) mail(W, ctx, { from: 'Sportif direktörlük', subject: 'Transfer döneminde son gün!', body: 'Bugün gece yarısı transfer dönemi kapanıyor. Son gün ekranından saat saat gelişmeleri takip edebilir, son dakika teklifleri yapabilirsiniz.', kind: 'deadline', refs: {} });
+  }
+}
+
+/** Live deadline day: 12 "hours" (10:00 → 23:59). Each hour a twelfth of the country's clubs act; deals go to a feed. */
+export const DEADLINE_HOURS = 12;
+export function deadlineHour(W, ctx, late = false) {
+  const D = W.career.deadline; if (!D || D.hour >= DEADLINE_HOURS) return null;
+  const idx = buildIndex(W);
+  const before = W.transfers.log.length;
+  for (const cid in W.clubs) {
+    const club = W.clubs[cid];
+    if (club.country !== D.country || cid % DEADLINE_HOURS !== D.hour) continue;
+    const rec = clubStep(W, ctx, +cid, idx, { forceDeadline: true });
+    if (rec && !isHuman(W, +cid)) autoRoles(W, +cid);
+  }
+  const time = `${String(10 + Math.floor(D.hour * 14 / DEADLINE_HOURS)).padStart(2, '0')}:${D.hour === DEADLINE_HOURS - 1 ? '59' : '00'}`;
+  for (const t of W.transfers.log.slice(before)) D.feed.push(Object.assign({ time }, t));
+  D.hour++;
+  if (D.hour >= DEADLINE_HOURS) D.closed = true;
+  return { hour: D.hour, time, feed: D.feed.slice(-20), closed: !!D.closed, late };
 }
 /** Outside windows: squads below minimum sign free agents (any time). Weekly. */
 export function weeklyFreeAgents(W, ctx, shard = -1) {
@@ -232,10 +263,14 @@ export function weeklyFreeAgents(W, ctx, shard = -1) {
     if (pl.size >= pl.rules.squadMin && !pl.needs.some((n) => n.pr >= 4)) continue;
     const need = pl.needs[0] || { slot: 'MC', minCa: pl.lvl - 15, pr: 3 };
     if (!idx) { idx = {}; for (const s in all) idx[s] = all[s].filter((p) => p.clubId == null && !p.retired && W.players[p.id] === p); }
-    const arr = (idx[need.slot] || []).filter((p) => p.clubId == null && caOf(p) >= pl.lvl - 20 && caOf(p) <= pl.lvl + 8);
-    for (const p of arr.slice(-6)) {
+    const short = pl.size < pl.rules.squadMin;
+    const club = W.clubs[cid]; const maxAge = club.rep >= 50 ? 31 : 34;
+    const lo = pl.lvl - (short ? 35 : 20);
+    const arr = (idx[need.slot] || []).filter((p) => p.clubId == null && W.players[p.id] === p && caOf(p) >= lo && caOf(p) <= pl.lvl + 8 && ageOf(W, p) <= maxAge);
+    let signed = 0;
+    for (const p of arr.slice(-8).reverse()) {
       const r = aiDeal(W, ctx, { pid: p.id, to: +cid, kind: 'free', fee: 0 });
-      if (r.ok) break;
+      if (r.ok && ++signed >= (pl.size < 18 ? 2 : 1)) break;
     }
   }
 }

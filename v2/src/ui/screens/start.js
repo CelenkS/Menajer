@@ -26,7 +26,7 @@ function startScreen() {
   const renderSaves = () => mount(list, saves.length ? saves.map((sv) => h('div', { class: 'st-save' },
     h('button', { type: 'button', class: 'st-save__open', onclick: () => { if (act.load(sv.id)) go('#/merkez'); } },
       crest({ id: sv.clubId || 0, name: sv.club, abbr: sv.club?.slice(0, 3), colors: sv.colors || ['#566664', '#E9F0EE'], crest: { shape: (sv.clubId || 0) % 4, stripe: (sv.clubId || 0) % 3 } }, 34),
-      h('span', { class: 'ell' }, h('b', { class: 'ell' }, sv.club), h('small', null, `${sv.manager} · ${fmt.long(sv.date)}`)),
+      h('span', { class: 'ell' }, h('b', { class: 'ell' }, sv.club), h('small', null, `${sv.manager}, ${fmt.long(sv.date)}`)),
       tag(sv.mode === 'real' ? 'Gerçek takımlar' : 'Sanal dünya', 'mu')),
     h('button', { type: 'button', class: 'k-ibtn', 'aria-label': `${sv.club} kariyerini sil`, 'data-tip': 'Kariyeri sil', onclick: async () => {
       if (await confirmBox({ title: 'Kariyer silinsin mi?', text: `${sv.manager}, ${sv.club} (${fmt.long(sv.date)}). Bu işlem geri alınamaz.`, ok: 'Sil', danger: true })) { act.del(sv.id); toast('Kariyer silindi'); go('#/baslangic'); }
@@ -48,7 +48,7 @@ function startScreen() {
         h('h1', { class: 'st-word' }, h('span', null, 'Menajer'), h('em', null, '26')),
         h('p', { class: 'st-lede' }, 'Gerçek kulüplerle ya da her kariyerde yeniden kurulan sanal bir dünyada takımı sen yönet. Kadroyu kur, taktiği çiz, soyunma odasında sözünü geçir.'),
         h('div', { class: 'st-cta' },
-          last && h('button', { type: 'button', class: 'k-btn k-btn--pri k-btn--l st-continue', onclick: () => { if (act.load(last.id)) go('#/merkez'); } }, h('span', null, 'Devam et'), h('small', null, `${last.club} · ${fmt.dm(last.date)}`)),
+          last && h('button', { type: 'button', class: 'k-btn k-btn--pri k-btn--l st-continue', onclick: () => { if (act.load(last.id)) go('#/merkez'); } }, h('span', null, 'Devam et'), h('small', null, `${last.club}, ${fmt.dm(last.date)}`)),
           btn('Yeni kariyer', { kind: last ? 'sec' : 'pri', size: 'l', icon: 'plus', href: '#/yeni', attrs: { 'data-test': 'new-career' } }))),
       h('section', { class: 'st-side', 'aria-label': 'Kayıtlı kariyerler' }, h('h2', { class: 't-h' }, 'Kayıtlı kariyerler', h('span', { class: 'mu' }, ` ${saves.length}`)), list,
         h('p', { class: 't-xs st-keys' }, 'İpucu: oyunda ', kbd('Boşluk'), ' tuşu Devam, ', kbd('/'), ' arama açar.'))));
@@ -116,7 +116,7 @@ function stepBody(draw) {
       h('div', { class: 'wz-clubs' }, clubs.map((c, i) => { const need = needRep(c.rep); const ok = rep >= need;
         return h('button', { type: 'button', class: ['wz-club', W8.clubAbbr === c.abbr && 'is-on', !ok && 'is-lock'], disabled: !ok, 'aria-pressed': String(W8.clubAbbr === c.abbr), onclick: () => { W8.clubAbbr = c.abbr; re(); } },
           crest({ id: i + 1, name: c.name, abbr: c.abbr, colors: c.colors, crest: { shape: i % 4, stripe: i % 3 } }, 36),
-          h('span', { class: 'ell' }, h('b', { class: 'ell' }, c.name), h('small', null, `${c.city} · ${fmt.int(c.seats)} koltuk`)),
+          h('span', { class: 'ell' }, h('b', { class: 'ell' }, c.name), h('small', null, `${c.city}, ${fmt.int(c.seats)} koltuk`)),
           h('span', { class: 'wz-club__x' }, ok ? h('span', null, h('small', null, 'Beklenti'), h('b', null, c.rep > 80 ? 'Şampiyonluk' : c.rep > 74 ? 'İlk 3' : c.rep > 62 ? 'İlk yarı' : c.rep > 50 ? 'Ligde kalmak' : 'Üst sıralar')) : h('span', { class: 'wz-lock' }, icon('lock', { size: 14 }), `${need} itibar`))); })),
       stepNav(draw, !!W8.clubAbbr)];
   }
@@ -142,7 +142,7 @@ function contractPreview() {
   const club = c ? { id: 9, name: c[0], abbr: c[2], colors: [c[4], c[5]], crest: { shape: 1, stripe: 0 } } : null;
   return h('aside', { class: 'ct', 'aria-label': 'Sözleşme önizlemesi' },
     h('header', { class: 'ct-h' }, club ? crest(club, 44) : h('span', { class: 'ct-blank' }), h('div', null, h('small', null, 'Teknik direktörlük sözleşmesi'), h('b', null, club ? club.name : 'Kulüp seçilmedi'))),
-    h('div', { class: 'ct-p' }, face(1, club, 84, W8.look), h('div', null, h('b', { class: 'ct-name' }, W8.name || 'Adınız'), h('small', null, `${COUNTRY[W8.nat]} · ${W8.born} doğumlu`), h('small', null, W8.style))),
+    h('div', { class: 'ct-p' }, face(1, club, 84, W8.look), h('div', null, h('b', { class: 'ct-name' }, W8.name || 'Adınız'), h('small', null, `${COUNTRY[W8.nat]}, ${W8.born} doğumlu`), h('small', null, W8.style))),
     h('ol', { class: 'ct-art' },
       h('li', null, h('b', null, 'Madde 1. '), `Taraflar, ${W8.mode === 'real' ? 'gerçek takımlar' : 'sanal dünya'} evreninde 2026/27 sezonu için anlaşmıştır.`),
       h('li', null, h('b', null, 'Madde 2. '), `${W8.lic === 'none' ? 'Teknik direktörün henüz antrenörlük lisansı yoktur' : `Teknik direktör ${LIC.find((x) => x[0] === W8.lic)[1]} sahibidir`}; geçmişi: ${PAST.find((x) => x[0] === W8.past)[1].toLocaleLowerCase('tr')}.`),

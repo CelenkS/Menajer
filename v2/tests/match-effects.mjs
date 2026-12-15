@@ -43,7 +43,7 @@ async function play(job) {
 
 if (isMainThread && process.argv[1] === SELF) {
   const N = Number(process.argv[2] || 40), NW = Number(process.argv[3] || 4), filt = process.argv[4];
-  const names = Object.keys(VARIANTS).filter((k) => !filt || k === 'base' || k.includes(filt));
+  const names = Object.keys(VARIANTS).filter((k) => !filt || k === 'base' || filt.split(',').some((f) => k.includes(f)));
   const jobs = []; for (const v of names) for (let i = 0; i < N; i++) jobs.push({ v, i });
   const out = []; let next = 0;
   await new Promise((res) => {

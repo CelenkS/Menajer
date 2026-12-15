@@ -212,7 +212,10 @@ export function createPitch(canvas, o) {
     const cx = (a[0] + b[0] + c[0]) / 3, cy = (a[1] + b[1] + c[1]) / 3; const ex = (p) => { const vx = p[0] - cx, vy = p[1] - cy, l = Math.hypot(vx, vy) || 1; return [p[0] + vx / l * 0.6, p[1] + vy / l * 0.6]; };
     const A = ex(a), B = ex(b), C = ex(c);
     g.save(); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.lineTo(C[0], C[1]); g.closePath(); g.clip();
-    g.transform(m11, m12, m21, m22, dx, dy); g.drawImage(img, 0, 0); g.restore();
+    g.transform(m11, m12, m21, m22, dx, dy);
+    const ux = Math.max(0, Math.floor(Math.min(u0, u1, u2)) - 1), uy = Math.max(0, Math.floor(Math.min(v0, v1, v2)) - 1);
+    const uw = Math.min(img.width - ux, Math.ceil(Math.max(u0, u1, u2)) + 1 - ux), uh = Math.min(img.height - uy, Math.ceil(Math.max(v0, v1, v2)) + 1 - uy);
+    if (uw > 0 && uh > 0) g.drawImage(img, ux, uy, uw, uh, ux, uy, uw, uh); g.restore();
   }
   /**
    * Map the crowd canvas onto an inclined stand plane rising away from the pitch.

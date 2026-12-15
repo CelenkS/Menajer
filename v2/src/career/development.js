@@ -216,9 +216,11 @@ export function retirements(W, ctx) {
   const rng = ctx.rng; const out = [];
   for (const id in W.players) {
     const p = W.players[id]; const age = ageOf(W, p);
-    if (age < 32) continue;
+    // long-unemployed young/mid-career free agents drop out of professional football
+    if (age < 32) { if (p.clubId == null && p.freeSince && (Date.parse(W.date) - Date.parse(p.freeSince)) > 360 * 864e5 && rng() < 0.6) { out.push(+id); retire(W, p); } continue; }
     let pr = age >= 38 ? 1 : age >= 34 ? 0.3 + (age - 34) * 0.18 : 0.06;
     if (p.clubId == null) pr += 0.35;
+    if (p.clubId == null && p.freeSince && (Date.parse(W.date) - Date.parse(p.freeSince)) > 300 * 864e5) pr += 0.3;
     if ((p.ca ?? 100) < 90) pr += 0.15;
     if ((W.me && W.me.clubId != null && p.clubId === W.me.clubId) && p.con && p.con.until > W.date && age < 36) pr *= 0.3;
     if (rng() < pr) { out.push(+id); retire(W, p); }

@@ -74,7 +74,7 @@ export function afterMatch(W, ctx, clubId, r) {
   const club = W.clubs[clubId]; const b = ensure(W, club);
   const pts = r.gf > r.ga ? 3 : r.gf === r.ga ? 1 : 0;
   const E = expectedPoints(W, clubId, r.oppId, r.home);
-  let k = r.derby ? 3.2 : 2.1;
+  let k = r.derby ? 3.6 : 2.5;
   if (r.cup) k *= 0.6;
   b.confidence = clamp(b.confidence + (pts - E) * k, 0, 100);
   if (r.cup && r.knockedOut) { const lower = (W.clubs[r.oppId]?.rep || 50) < (club.rep || 50) - 12; b.confidence = clamp(b.confidence - (lower ? 5 : 1.5), 0, 100); }
@@ -114,7 +114,7 @@ export function monthly(W, ctx, positions = {}) {
 }
 /** Sack threshold from chairman patience (TR ≈ 21, DE ≈ 18). Big clubs are less patient. */
 export function threshold(W, club) {
-  return 25 - patienceOf(W, club) * 10 + ((club.rep || 50) - 60) * 0.08;
+  return 31 - patienceOf(W, club) * 10 + ((club.rep || 50) - 60) * 0.1;
 }
 /**
  * Sacking check. Never in the first 5 league matches or the final 2 rounds (unless relegation looms).
@@ -126,7 +126,12 @@ export function checkSack(W, ctx, clubId, when = 'match') {
   if ((b.played || 0) < 5 && when === 'match') return false;
   if (b.protectedUntil && b.protectedUntil > W.date) return false;
   const th = threshold(W, club);
-  if (b.confidence >= th) return false;
+  // a terrible run (5 defeats in the last 6) can end it even above the line, more so at impatient clubs
+  const losses = ((b.form || '').match(/M/g) || []).length;
+  if (b.confidence >= th) {
+    if (when === 'match' && losses >= 5 && b.confidence < th + 12 && ctx.rng() < 0.1 + (1 - patienceOf(W, club)) * 0.35) { sack(W, ctx, clubId, when); return true; }
+    return false;
+  }
   const p = clamp(0.15 + (th - b.confidence) / th * 0.7, 0, 0.9);
   if (ctx.rng() < p) { sack(W, ctx, clubId, when); return true; }
   return false;

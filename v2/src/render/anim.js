@@ -134,7 +134,7 @@ export function createAnimTrack(ctx) {
           clip(p, name, t, null, { pri: 2 });
           if (e.vs != null) { if (e.success !== false) clip(e.vs, 'def_beaten', t - 0.1, null, { pri: 2 }); else clip(e.vs, 'tackle', t + 0.1, null); }
           const pp = ctx.pos(p, t) || [52.5, 34];
-          emph.push({ t0: t - C.dur * C.contact, t1: t + C.dur * (1 - C.contact) + 0.15, at: t, pid: p, k: e.k, label: SKILL_NAMES[e.k] || e.k, success: e.success !== false, x: pp[0], y: pp[1] });
+          emph.push({ t0: t - C.dur * C.contact, t1: t + C.dur * (1 - C.contact) + 0.15, at: t, pid: p, k: e.k, label: e.name || SKILL_NAMES[e.k] || e.k, success: e.success !== false, x: pp[0], y: pp[1] });
           if (emph.length > 40) emph.shift();
           break;
         }

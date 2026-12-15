@@ -30,7 +30,7 @@ function nextMatchStage() {
     h('div', { class: 'hm-stage__top' },
       h('div', { class: 'hm-when' }, h('b', { class: 'num' }, fmt.dayNum(f.date)), h('span', null, fmt.mon3(f.date)), h('small', null, fmt.day3(f.date))),
       h('div', { class: 'hm-match' },
-        h('p', { class: 'hm-meta' }, h('span', null, compName(f)), h('span', null, roundName(f)), h('span', null, isHome(f) ? `İç saha · ${home.stadium.name}` : `Deplasman · ${home.stadium.name}`), h('span', { class: days <= 0 ? 'acc b' : '' }, days <= 0 ? 'Bugün' : fmt.rel(today, f.date))),
+        h('p', { class: 'hm-meta' }, h('span', null, compName(f)), h('span', null, roundName(f)), h('span', null, isHome(f) ? `İç saha, ${home.stadium.name}` : `Deplasman, ${home.stadium.name}`), h('span', { class: days <= 0 ? 'acc b' : '' }, days <= 0 ? 'Bugün' : fmt.rel(today, f.date))),
         h('div', { class: 'hm-teams' }, side(home), h('span', { class: 'hm-vs', 'aria-hidden': 'true' }, '–'), side(away)),
         h('p', { class: 'hm-scout' }, icon('scout', { size: 16 }), h('span', null, `${opp.short}: ${mgr?.style || 'dengeli oyun'}, genelde ${opp.tactics?.formation || '4-4-2'}. Teknik direktör ${mgr?.name || 'bilinmiyor'}.`))),
       h('div', { class: 'hm-actions' }, days <= 0 ? btn('Maç önü', { kind: 'pri', icon: 'whistle', href: `#/mac/${f.id}` }) : btn('Rakip raporu', { kind: 'sec', icon: 'scout', href: '#/taktik/rakip' }), btn('Taktik', { kind: 'ghost', icon: 'tactic', href: '#/taktik' }))),
@@ -56,7 +56,7 @@ function inboxMini() {
   const mails = sel.inbox().slice(0, 5);
   return panel('Gelen kutusu', { flush: true, action: h('a', { class: 'k-link', href: '#/gelen' }, 'Tümü', icon('right', { size: 14 })) },
     mails.length ? h('ul', { class: 'hm-mail' }, mails.map((m) => h('li', { class: m.read ? '' : 'is-new' }, h('a', { href: `#/gelen/${m.id}` },
-      h('span', { class: 'hm-mail__dot', 'aria-label': m.read ? null : 'Okunmamış' }), h('span', { class: 'ell' }, h('small', null, `${m.from} · ${m.role || ''}`), h('b', { class: 'ell' }, m.subject)),
+      h('span', { class: 'hm-mail__dot', 'aria-label': m.read ? null : 'Okunmamış' }), h('span', { class: 'ell' }, h('small', null, `${m.from}, ${m.role || ''}`), h('b', { class: 'ell' }, m.subject)),
       m.important && !m.read ? tag('Yanıt bekliyor', 'warn') : h('span', { class: 't-xs' }, fmt.dm(m.date))))))
       : empty('mail', 'Gelen kutusu boş', 'Yeni mesajlar burada görünür.'));
 }
@@ -114,7 +114,7 @@ function topPerformers() {
 function home() {
   const me = sel.me(); const fin = sel.finance();
   return h('div', { class: 'hm' },
-    pageHead({ title: me.club.name, sub: `${me.comp.name} · Beklenti: ${me.club.board.expectation}`, kpis: [{ l: 'Transfer bütçesi', v: fmt.money(fin.transferBudget) }, { l: 'Maaşlar', v: fmt.money(fin.wages), sub: `/ ${fmt.money(fin.wageBudget)} hf` }, { l: 'Kasa', v: fmt.money(fin.balance), tone: fin.balance < 0 ? 'neg' : '' }] }),
+    pageHead({ title: me.club.name, sub: `${me.comp.name}, beklenti: ${me.club.board.expectation}`, kpis: [{ l: 'Transfer bütçesi', v: fmt.money(fin.transferBudget) }, { l: 'Maaşlar', v: fmt.money(fin.wages), sub: `/ ${fmt.money(fin.wageBudget)} hf` }, { l: 'Kasa', v: fmt.money(fin.balance), tone: fin.balance < 0 ? 'neg' : '' }] }),
     h('div', { class: 'hm-grid' },
       h('div', { class: 'hm-main' }, nextMatchStage(), onboardingPanel(), h('div', { class: 'hm-two' }, inboxMini(), newsMini()), resultsMini(), topPerformers()),
       h('div', { class: 'hm-rail' }, tableMini(), pulse(), trainingMini(), fanMini())));
@@ -128,7 +128,7 @@ function inbox(params) {
   const list = h('ul', { class: 'ib-list', role: 'list' }, mails.map((m) => h('li', { class: [!m.read && 'is-new', cur && cur.id === m.id && 'is-on'] },
     h('a', { href: `#/gelen/${m.id}` }, h('span', { class: 'hm-mail__dot' }), h('span', { class: 'ell' }, h('small', { class: 'ell' }, `${m.from}`), h('b', { class: 'ell' }, m.subject)), h('span', { class: 'ib-list__d' }, m.important && !m.read ? tag('Yanıt', 'warn') : fmt.dm(m.date))))));
   const reader = cur ? h('article', { class: 'ib-read' },
-    h('header', null, h('p', { class: 't-s' }, `${cur.from}${cur.role ? ` · ${cur.role}` : ''} · ${fmt.long(cur.date)}`), h('h1', { class: 't-d3' }, cur.subject)),
+    h('header', null, h('p', { class: 't-s' }, `${cur.from}${cur.role ? `, ${cur.role}` : ''}, ${fmt.long(cur.date)}`), h('h1', { class: 't-d3' }, cur.subject)),
     h('div', { class: 't-prose' }, h('p', null, cur.body)),
     mailActions(cur)) : h('div', { class: 'ib-read' }, empty('mail', mails.length ? 'Bir mesaj seç' : 'Gelen kutusu boş', mails.length ? 'Soldaki listeden bir mesaj açabilirsin. Önemli mesajlar Devam düğmesini durdurur, diğerleri durdurmaz.' : 'Yönetim, ekip ve menajerlerden gelen mesajlar burada toplanır.'));
   return h('div', null, pageHead({ title: 'Gelen kutusu', sub: `${sel.unread()} okunmamış`, actions: btn('Tümünü okundu say', { kind: 'ghost', size: 's', onClick: () => act.markAllRead() }) }),
@@ -153,7 +153,7 @@ function news(params, ctx) {
   return h('div', null, pageHead({ title: 'Haberler', sub: 'Lig, transfer ve kulüp gündemi' }),
     h('div', { class: 'nw' },
       h('div', { class: 'nw-main' }, seg([{ v: 'all', l: 'Tümü' }, { v: 'mine', l: 'Kulübüm' }], tab === 'fans' ? 'all' : tab, (v) => { ui.newsTab = v; go(`#/haberler?t=${v}`); }, { label: 'Haber filtresi' }),
-        items.length ? h('div', { class: 'nw-list' }, items.map((n, i) => h('article', { class: ['nw-item', i === 0 && 'is-lead'] }, h('p', { class: 't-xs' }, `${fmt.long(n.date)}${n.kind === 'transfer' ? ' · Transfer' : n.kind === 'match' ? ' · Maç' : ''}`), h('h2', { class: i === 0 ? 't-d2' : 't-d3' }, n.title), h('p', { class: 't-prose' }, n.body),
+        items.length ? h('div', { class: 'nw-list' }, items.map((n, i) => h('article', { class: ['nw-item', i === 0 && 'is-lead'] }, h('p', { class: 't-xs' }, `${fmt.long(n.date)}${n.kind === 'transfer' ? ', transfer' : n.kind === 'match' ? ', maç' : ''}`), h('h2', { class: i === 0 ? 't-d2' : 't-d3' }, n.title), h('p', { class: 't-prose' }, n.body),
           n.fixtureId && sel.fixture(n.fixtureId)?.events ? h('a', { class: 'k-link', href: `#/mac/${n.fixtureId}/sonuc` }, 'Maç raporu', icon('right', { size: 14 })) : null)))
           : empty('news', 'Haber yok', 'Maçlar oynandıkça ve transferler yapıldıkça gündem dolacak.')),
       h('aside', { class: 'nw-fans', 'aria-label': 'Taraftar akışı' }, h('h2', { class: 't-h' }, 'Tribünden'), h('p', { class: 't-xs' }, 'Taraftarların ne düşündüğü maç sonuçları ve kararlarınla değişir.'),

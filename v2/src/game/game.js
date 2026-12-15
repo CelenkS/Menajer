@@ -80,10 +80,17 @@ export class Game {
   // ------------------------------------------------------------------------------------------ queries
   get me() { return this.W.me; }
   myClubId() { return this.W.me.clubId; }
+  /** Fixtures on a date (index rebuilt when fixtures are added/removed: W.seq or count changes). */
   fixturesOn(date) {
-    const out = [];
-    for (const k in this.W.fixtures) { const f = this.W.fixtures[k]; if (f.date === date) out.push(f); }
-    return out.sort((a, b) => a.id - b.id);
+    const W = this.W;
+    let ix = this._fx;
+    const n = Object.keys(W.fixtures).length;
+    if (!ix || ix.seq !== W.seq || ix.n !== n || ix.fx !== W.fixtures) {
+      const m = new Map();
+      for (const k in W.fixtures) { const f = W.fixtures[k]; (m.get(f.date) || m.set(f.date, []).get(f.date)).push(f.id); }
+      ix = this._fx = { seq: W.seq, n, fx: W.fixtures, m };
+    }
+    return (ix.m.get(date) || []).map(id => W.fixtures[id]).filter(Boolean).sort((a, b) => a.id - b.id);
   }
   userFixtureToday() {
     const me = this.W.me.clubId; if (me == null) return null;

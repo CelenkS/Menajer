@@ -242,17 +242,20 @@ export function mountMatch(root, o) {
   }
 
   // ---------- loop ----------
-  let last = performance.now(), raf = 0, sndT = 0, statT = 0, introT = 4.5;
+  let last = performance.now(), raf = 0, sndT = 0, statT = 0, introT = 3.5;
+  let spritesOk = false, assetsOk = false; const t0Mount = performance.now(); const s0 = D.update(0); pitch.ready.then(() => { spritesOk = true; }, () => { spritesOk = true; });
   const resize = () => pitch.resize();
   addEventListener('resize', resize);
   function frame(now) {
     if (st.destroyed) return; raf = requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    // presentation card while sprites and the crowd stream in (never start play with placeholder players)
+    if (!assetsOk) { const cr = pitch.crowd(); assetsOk = spritesOk && (!cr || cr.done || now - t0Mount > 6000); if (!assetsOk) { hud.intro(true); if (spritesOk && s0) pitch.render({ s: s0, t: D.viewTime(), track: D.track, info, jumped: true, emphasis: null, replay: false }, dt); return; } }
     if (introT > 0) { if (D.ph > 5) introT = 0; introT -= dt; hud.intro(introT > 0.4); }
     if (st.reel) { const r = reelStep(dt); if (r && r.s) { pitch.setView('tv'); pitch.setZoom(1); pitch.render({ s: r.s, t: r.t, track: D.track, info, jumped: r.jumped, replay: true }, dt); } return; }
     const s = D.update(introT > 0 ? 0 : dt);
     const ov = D.cameraOverride(); if (ov) { if (pitch.view !== ov.cam) pitch.setView(ov.cam); pitch.setZoom(ov.zoom); } else if (pitch.view !== st.view || pitch.zoom !== st.zoom) { pitch.setView(st.view); pitch.setZoom(st.zoom); }
-    if (s) pitch.render({ s, t: D.viewTime(), track: D.track, info, jumped: D.jumped, emphasis: D.emphasis, replay: !!D.replay, fade: D.fade }, dt);
+    if (s) pitch.render({ s, t: D.viewTime(), track: D.track, info, jumped: D.jumped, emphasis: D.emphasis, replay: !!D.replay, fade: D.fade, zoomBoost: D.emphasis && !D.replay ? 0.8 : 0 }, dt);
     const f = s && s.frame;
     if (f) { hud.score(f.score || S.score); hud.clock(f.clock != null ? f.clock : S.clock, f.ml || String(f.min), S.added); }
     hud.skipping(D.skipping && !D.replay);

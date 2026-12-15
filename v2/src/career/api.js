@@ -6,6 +6,7 @@
 import { defineAction } from '../game/actions.js';
 import { ctxFor } from './index.js';
 import * as transfers from './transfers.js';
+import * as aiSquad from './ai-squad.js';
 import * as contracts from './contracts.js';
 import * as scouting from './scouting.js';
 import * as training from './training.js';
@@ -50,6 +51,8 @@ export const ACTIONS = {
   'loan.triggerOption': { label: 'Satın alma opsiyonu', run: (g, p) => R(transfers.triggerOption(g.W, ctx(g), p.pid)) },
   'loan.recall': { label: 'Kiralıktan geri çağır', run: (g, p) => R(transfers.recall(g.W, ctx(g), p.pid)) },
   'transfer.buyBack': { label: 'Geri alım maddesi', run: (g, p) => R(transfers.triggerBuyBack(g.W, ctx(g), p.pid)) },
+  'deadline.hour': { label: 'Son gün: bir saat ilerle', validate: (g) => (g.W.career.deadline && !g.W.career.deadline.closed && g.W.career.deadline.date === g.W.date ? null : 'Bugün transfer döneminin son günü değil.'),
+    run: (g) => aiSquad.deadlineHour(g.W, ctx(g)) },
   // ---- contracts / personal terms ----
   'contract.open': { label: 'Sözleşme görüşmesi aç', validate: (g, p) => needClub(g) || needPlayer(g, p),
     run: (g, p) => R(contracts.openTalk(g.W, ctx(g), p.pid, me(g), p.kind || 'renew', p.extra || {})) },
@@ -97,6 +100,7 @@ export const sel = {
   interest: (W, pid, clubId = W.me.clubId) => interestIn(W, W.players[pid], W.clubs[clubId]),
   value: (W, pid) => playerValue(W, W.players[pid]),
   wageDemand: (W, pid, clubId = W.me.clubId) => wageDemand(W, W.players[pid], W.clubs[clubId]),
+  deadline: (W) => W.career.deadline || null,
   window: (W, country) => transfers.windowOf(W, country || (W.me.clubId != null ? W.clubs[W.me.clubId].country : 'TR')),
   offers: (W, clubId = W.me.clubId) => transfers.offersFor(W, clubId),
   describeOffer: (W, offerId) => transfers.describeOffer(W, W.transfers.offers[offerId]),

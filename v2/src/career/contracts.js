@@ -215,8 +215,9 @@ export function daily(W, ctx) {
     if (left > 365 || left < 0) continue;
     // AI renewal policy: keep useful, not-too-old players
     const lvl = teamLevel(W, club.id); const age = ageOf(W, p);
-    const useful = caOf(p) >= lvl - 14 && age <= 31 || (caOf(p) >= lvl && age <= 33);
-    if (!useful || rng() > 0.35) continue;
+    const thin = (club.squad || []).length <= 23;
+    const useful = (caOf(p) >= lvl - 20 && age <= 31) || (caOf(p) >= lvl - 5 && age <= 34) || (thin && age <= 32);
+    if (!useful || rng() > 0.5) continue;
     const t = aiTerms(W, p, club, 'renew');
     if (t) applyContract(W, p, club.id, t, 'renew');
   }

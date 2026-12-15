@@ -120,12 +120,18 @@ export function seasonEnd_(W, ctx) {
       const p = W.players[pid]; if (!p) { club.youthSquad = club.youthSquad.filter((x) => x !== pid); continue; }
       const age = ageOf(W, p);
       if (user) continue;
-      if (age >= 17 && p.ca >= lvl - 28 && squadOf(W, +cid).length < 26) promote(W, +cid, pid);
-      else if (age >= 19) { club.youthSquad = club.youthSquad.filter((x) => x !== pid); p.clubId = null; p.con = null; p.freeSince = W.date; }
+      const size = squadOf(W, +cid).length;
+      if (age >= 17 && (p.ca >= lvl - 28 || (age >= 18 && size < 22 && p.ca >= lvl - 45) || (age >= 18 && p.pa >= lvl - 5 && size < 28))) promote(W, +cid, pid);
+      else if (age >= 19) {
+        club.youthSquad = club.youthSquad.filter((x) => x !== pid);
+        // most released academy players leave professional football; only real prospects enter the free market
+        if (p.pa < lvl - 30) { delete W.players[pid]; if (W.knowledge) delete W.knowledge[pid]; continue; }
+        p.clubId = null; p.con = null; p.freeSince = W.date;
+      }
     }
     if ((club.youthSquad || []).length > 22) {
       const ys = club.youthSquad.map((id) => W.players[id]).sort((a, b) => a.pa - b.pa);
-      while (club.youthSquad.length > 22) { const p = ys.shift(); club.youthSquad = club.youthSquad.filter((x) => x !== p.id); p.clubId = null; p.con = null; p.freeSince = W.date; }
+      while (club.youthSquad.length > 22) { const p = ys.shift(); club.youthSquad = club.youthSquad.filter((x) => x !== p.id); delete W.players[p.id]; if (W.knowledge) delete W.knowledge[p.id]; }
     }
   }
   void ctx;

@@ -79,3 +79,17 @@ test('AI never buys 30+ players for big fees into small clubs over a summer wind
   assert.equal(bad.length, 0);
   assert.ok(W.transfers.log.length > 60, 'market is alive: ' + W.transfers.log.length);
 });
+
+test('live deadline day: morning hours run in the day tick, the rest hour by hour through the action', () => {
+  const { game, W, ctx } = makeGame({ seed: 8 });
+  const country = W.clubs[W.me.clubId].country;
+  const win = sel.window(W, country);
+  W.date = (win && win.closeDate) || '2026-09-05';
+  runDays(W, ctx, 1); // runs the deadline-day morning, then advances the date
+  W.date = W.career.deadline.date; // back on deadline day for the live screen
+  assert.equal(W.career.deadline.hour, 4);
+  let last = null;
+  for (let h = 4; h < 12; h++) { const r = dispatch(game, 'deadline.hour', {}); assert.ok(r.ok, r.error); last = r.result; }
+  assert.ok(last.closed);
+  assert.equal(dispatch(game, 'deadline.hour', {}).ok, false);
+});

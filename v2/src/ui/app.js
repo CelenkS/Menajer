@@ -96,7 +96,7 @@ function devamButton(sc, where) {
   const ne = sel.nextEvent();
   let sub = '';
   if (custom) sub = custom.sub || '';
-  else if (ne.kind === 'match') { const f = ne.fixture; const meId = sel.me().club.id; const opp = sel.club(f.home === meId ? f.away : f.home); sub = f.date === sel.date() ? `Bugün: ${opp.short}` : `${fmt.day3(f.date)} ${fmt.dm(f.date)} · ${opp.short} (${f.home === meId ? 'İ' : 'D'})`; }
+  else if (ne.kind === 'match') { const f = ne.fixture; const meId = sel.me().club.id; const opp = sel.club(f.home === meId ? f.away : f.home); sub = f.date === sel.date() ? `Bugün: ${opp.short}` : `${fmt.day3(f.date)} ${fmt.dm(f.date)}, ${opp.short} (${f.home === meId ? 'İ' : 'D'})`; }
   else if (ne.kind === 'offer') sub = 'Bekleyen teklif';
   else sub = fmt.dm(ne.date);
   const label = custom ? custom.label : ne.kind === 'match' && ne.fixture.date === sel.date() ? 'Maç günü' : 'Devam';
@@ -149,9 +149,9 @@ function openSearch() {
     items = [];
     if (q.length >= 2) {
       const W = sel.world();
-      for (const c of sel.clubs()) if (c.name.toLocaleLowerCase('tr').includes(q)) items.push({ k: 'club', href: `#/kulupler/${c.id}`, n: c.name, d: `${sel.comp(c.compId).name} · ${c.city}`, node: crest(c, 26) });
-      for (const id in W.players) { const p = W.players[id]; if (p.name.toLocaleLowerCase('tr').includes(q)) { const c = p.clubId ? sel.club(p.clubId) : null; items.push({ k: 'player', href: `#/oyuncu/${p.id}`, n: p.name, d: `${c ? c.name : 'Serbest'} · ${p.pos[0]}`, node: face(p.id, c, 26) }); } if (items.length > 40) break; }
-      for (const id in W.people) { const p = W.people[id]; if (p.name.toLocaleLowerCase('tr').includes(q)) { const c = p.clubId ? sel.club(p.clubId) : null; items.push({ k: 'person', href: p.role === 'manager' && c ? `#/kulupler/${c.id}` : '#/ekip', n: p.name, d: `${ROLE_TR[p.role] || p.role}${c ? ` · ${c.short}` : ''}`, node: face(p.id, null, 26) }); } }
+      for (const c of sel.clubs()) if (c.name.toLocaleLowerCase('tr').includes(q)) items.push({ k: 'club', href: `#/kulupler/${c.id}`, n: c.name, d: `${sel.comp(c.compId).name}, ${c.city}`, node: crest(c, 26) });
+      for (const id in W.players) { const p = W.players[id]; if (p.name.toLocaleLowerCase('tr').includes(q)) { const c = p.clubId ? sel.club(p.clubId) : null; items.push({ k: 'player', href: `#/oyuncu/${p.id}`, n: p.name, d: `${c ? c.name : 'Serbest'}, ${p.pos[0]}`, node: face(p.id, c, 26) }); } if (items.length > 40) break; }
+      for (const id in W.people) { const p = W.people[id]; if (p.name.toLocaleLowerCase('tr').includes(q)) { const c = p.clubId ? sel.club(p.clubId) : null; items.push({ k: 'person', href: p.role === 'manager' && c ? `#/kulupler/${c.id}` : '#/ekip', n: p.name, d: `${ROLE_TR[p.role] || p.role}${c ? `, ${c.short}` : ''}`, node: face(p.id, null, 26) }); } }
     }
     items = items.slice(0, 30); sel_i = 0;
     mount(list, items.length ? items.map((it, i) => h('a', { href: it.href, role: 'option', class: i === sel_i ? 'is-on' : '', 'aria-selected': String(i === sel_i), onclick: () => sh.close() }, it.node, h('span', { class: 'ell' }, h('b', null, it.n), h('small', null, it.d)), h('span', { class: 'k-tag k-tag--mu' }, { club: 'Kulüp', player: 'Oyuncu', person: 'Kişi' }[it.k])))
@@ -169,7 +169,7 @@ export const ROLE_TR = { manager: 'Teknik direktör', assistant: 'Yardımcı ant
 function openNotifications() {
   const items = sel.inbox().slice(0, 12);
   const sh = sheet({ title: 'Bildirimler', size: 'm', side: false, actions: h('button', { type: 'button', class: 'k-btn k-btn--quiet k-btn--s', onclick: () => { act.markAllRead(); sh.close(); } }, h('span', null, 'Tümünü okundu say')) },
-    items.length ? h('ul', { class: 'sh-notes' }, items.map((m) => h('li', { class: m.read ? '' : 'is-new' }, h('a', { href: `#/gelen/${m.id}`, onclick: () => sh.close() }, h('span', { class: 'sh-notes__d' }), h('span', { class: 'ell' }, h('b', { class: 'ell' }, m.subject), h('small', null, `${m.from} · ${fmt.dm(m.date)}`)), m.important ? h('span', { class: 'k-tag k-tag--warn' }, 'Yanıt bekliyor') : null))))
+    items.length ? h('ul', { class: 'sh-notes' }, items.map((m) => h('li', { class: m.read ? '' : 'is-new' }, h('a', { href: `#/gelen/${m.id}`, onclick: () => sh.close() }, h('span', { class: 'sh-notes__d' }), h('span', { class: 'ell' }, h('b', { class: 'ell' }, m.subject), h('small', null, `${m.from}, ${fmt.dm(m.date)}`)), m.important ? h('span', { class: 'k-tag k-tag--warn' }, 'Yanıt bekliyor') : null))))
       : h('p', { class: 'mu' }, 'Yeni bildirim yok.'));
 }
 
@@ -213,7 +213,7 @@ function render(isNav) {
     mount(app, rail, top, tabs, h('main', { id: 'main', class: 'sh-main', tabindex: -1 }, h('div', { class: 'sh-page', 'data-screen': m.sc.id }, body)), bot);
   }
   const t = typeof m.sc.title === 'function' ? m.sc.title(m.params) : m.sc.title;
-  document.title = `${t} · Futbol Menajer 26`;
+  document.title = `${t} | Futbol Menajer 26`;
   const nm = document.getElementById('main');
   if (keepScroll) nm.scrollTop = keepScroll; else if (isNav) { nm.scrollTop = 0; nm.focus({ preventScroll: true }); }
   state.scrollKey = hash;

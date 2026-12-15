@@ -191,7 +191,7 @@ export function formRow(arr) {
   return h('span', { class: 'k-form', 'aria-label': `Son maçlar: ${arr.join(' ')}` }, arr.map((r) => h('i', { class: `k-form--${r}` }, r)));
 }
 /** Turkish relative date line. */
-export const when = (iso, now) => `${fmt.day3(iso)} ${fmt.dm(iso)}${now ? ` · ${fmt.rel(now, iso)}` : ''}`;
+export const when = (iso, now) => `${fmt.day3(iso)} ${fmt.dm(iso)}${now ? `, ${fmt.rel(now, iso)}` : ''}`;
 
 /** Utility: a definition list of label/value pairs. */
 export function facts(pairs) { return h('dl', { class: 'k-facts' }, pairs.filter(Boolean).map(([l, v]) => h('div', null, h('dt', null, l), h('dd', null, v)))); }

@@ -16,7 +16,8 @@ export function findDemoSegs(createMatch, home, away, seed) {
   const shotBefore = (t) => shots.filter((x) => x.t <= t && t - x.t < 3).pop();
   // (a) successful skill then a shot by the same player within 6 s
   let a = null;
-  for (const s of ev) { if (s.type !== 'skill' || !s.success) continue; const sh = shots.find((x) => x.side === s.side && x.t > s.t && x.t - s.t < 7);
+  for (const s of ev) { if (s.type !== 'skill' || !s.success || !s.raw || s.raw.y < 22) continue; // readable: not on the far touchline
+    const sh = shots.find((x) => x.side === s.side && x.t > s.t && x.t - s.t < 7);
     const cand = sh ? { t0: s.t - 2, t1: sh.t + 2, skillShot: true } : { t0: s.t - 2, t1: s.t + 3 }; if (!a || (cand.skillShot && !a.skillShot)) a = cand; if (a.skillShot) break; }
   if (!a) return null;
   // (b)(c) two saves of different kinds (a diving save and a catch/smother), each with its shot
