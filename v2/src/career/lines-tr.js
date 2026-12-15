@@ -367,6 +367,21 @@ const JOBS = {
  * pos, oyuncu, golcu, baskan, yeniOyuncu, ucret, personel, gorev.
  */
 const FANS = {
+  win: ['Üç puan geldi, gerisi teferruat. {etiket}', 'Bu galibiyet moral olur. Haftaya daha iyisini istiyoruz.', 'İlk yarı uyuduk, ikinci yarı uyandık. Neyse ki uyandık.',
+    '{rakip:ı} geçtik, tabloda yukarı bakıyoruz. Hadi {kisa}!', 'Kazanınca her şey güzel. Kaybedince de buradayız ama kazanmak başka.', 'Sonunda rahat bir maç izledim. Teşekkürler çocuklar.',
+    'Orta saha bugün oyunu bıraktırmadı. Bu takım böyle oynasın.', 'Bu puanlar sezon sonunda çok kıymetli olacak, yazın bir kenara.', 'Galibiyet güzel ama kaçan pozisyonlar da kalp krizi.',
+    'Bugünkü oyunla gurur duydum. Formayı terlettiler.'],
+  draw: ['Bir puan bir puandır ama bu maç kazanılırdı.', 'Ne iyi ne kötü. Tam bir {kisa} maçı.', 'Beraberliğe sevinen mi var, üzülen mi, ben de bilmiyorum.',
+    'Son dakikalarda bir gol bulamadık, gene bulamadık.', 'Oyun var ama bitiricilik yok. Forvete ihtiyacımız var.', 'Bu beraberlik ileride can yakar mı, göreceğiz.',
+    '{rakip} karşısında {skor}. Haftaya kazanmak zorundayız.', 'Hakem, rüzgâr, zemin... Bahane çok, puan bir.', 'Kötü oynayıp kaybetmemek de bir şeydir. Sanırım.'],
+  loss: ['Bu yenilgiyi hak ettik. Oyun yoktu, istek yoktu.', 'Haftaya toparlanmak zorundayız, bu böyle gitmez.', '{rakip} bizden daha çok istedi, o kadar.',
+    'İkinci yarıda takım dağıldı. Kondisyon mu, moral mi, bilmiyorum.', 'Yenildik. Şimdi susup çalışma zamanı.', 'Bu kadar pozisyon kaçırırsan kaybedersin, futbol bu.',
+    'Hakemi suçlamayacağım, kendi hatalarımızla kaybettik.', 'Savunma bugün yoktu. Her atak gol gibi geldi.', 'Akşam yemeği zehir oldu. Teşekkürler {kisa}.'],
+  preMatch: ['Bugün kazanmamız lazım, başka yolu yok. {etiket}', 'Kadroda sürpriz var mı acaba? Hocam beni şaşırt.', 'Maça saatler var, ben şimdiden heyecanlıyım.',
+    'Bu maç sezonun kırılma noktası olabilir. Hadi çocuklar!', '{rakip} deplasmanı her zaman zordur ama biz {kisa} taraftarıyız.', 'Kombineyi aldım, atkıyı taktım, gerisi takımda.',
+    'Bugün de sahada 11 aslan istiyoruz. {etiket}', 'Maç önü tahminim: 2-1, gol {oyuncu:dan}.', 'Hava soğuk, tribün sıcak olacak. Hadi {kisa}!'],
+  bigWin: ['Fark attık! Bu takım güzel oynayınca durdurulamıyor. {etiket}', '{skor}! Bugün herkes on numaraydı.', 'Gol yağmuru! Bunu sık sık görmek istiyoruz.',
+    'Bu skoru telefonumun ekranına koyuyorum.', 'Bugün tribünde sesim kısıldı, değdi.'],
   boo: ['Son düdükle birlikte tribünler ıslıkladı. Hak edilmiş bir tepki.', 'Devre arasında soyunma odasına giderken yuhalandılar. Ben de yuhaladım.',
     '{skor} sonrası stattan çıkarken tek bir ses vardı: Yönetim istifa!', 'Maç bitmeden yarım stat boşaldı. Bu tablo her şeyi anlatıyor.',
     'Oyuncular tribüne selam vermeye geldi, tribün sırtını döndü. Yazık.', 'Bu formayı terletmeyen herkesi ıslıklamaya devam edeceğiz.',

@@ -30,7 +30,7 @@ const FATIGUE_K = 2.1;
  * DENS: chance-quality base for bodies in front of the shooter (×0.92 each). XGS: open-play xG scale inside 16 m.
  * PB: shot-block base probability. KSHOT: shot propensity in decisions.
  */
-export const TUNE = { TCMP: 0.55, ACMP: 0.85, DENS: 0.54, XGS: 0.6, PB: 1.0, KSHOT: K_SHOT, FAT: FATIGUE_K };
+export const TUNE = { TCMP: 0.55, ACMP: 0.85, DENS: 0.54, XGS: 0.6, PB: 1.0, KSHOT: K_SHOT, FAT: FATIGUE_K, LATE: 0.55, LREC: 0.6 };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -57,7 +57,7 @@ let EV_ID = 0;
 export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
-    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT;
+    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC;
     this.seed = o.seed ?? 1;
     this.rng = makeRng(this.seed);
     this.neutral = !!o.neutral;
@@ -161,7 +161,7 @@ export class Match {
     const ment = (0.9 + 0.1 * cf) * home * morale * sharp * (pl.T.shout && SHOUTS[pl.T.shout]?.morale ? 1 + SHOUTS[pl.T.shout].morale * 0.5 : 1);
     for (let i = 0; i < EFF_KEYS.length; i++) { const k = EFF_KEYS[i]; e[k] = n[k] * (EFF_PHYS[i] ? phys : ment); }
     // late-game concentration lapses (both teams, tied to concentration & fitness): defenders drift after 60'
-    const late = clamp((this.clock - 3300) / 2100, 0, 1) * (1.15 - n.con) * (1.3 - 0.6 * cf) * 0.55;
+    const late = clamp((this.clock - 3300) / 2100, 0, 1) * (1.15 - n.con) * (1.3 - 0.6 * cf) * K.LATE;
     if (late > 0) for (const k of LATE_KEYS) e[k] *= 1 - late;
     if (pl.T.shout === 'focus') e.con *= 1.06; if (pl.T.shout === 'calm') e.cmp *= 1.05;
     pl.vmax = 5.5 + 3.7 * e.pac; pl.amax = 2.6 + 4.2 * e.acc;
@@ -268,7 +268,7 @@ export class Match {
     // score-state urgency (behaviour only, no ability change): from 70' the trailing side pushes up (+1 at 85'), the leader drops off
     for (const T of this.teams) {
       const diff = this.score[T.side] - this.score[1 - T.side] + (this.comp.agg ? this.comp.agg[T.side] - this.comp.agg[1 - T.side] : 0);
-      const ramp = this.period === 2 || this.period === 4 ? clamp((this.clock - (this.period === 2 ? 4200 : 7800)) / 900, 0, 1) : 0;
+      const ramp = this.period === 2 || this.period === 4 ? clamp((this.clock - (this.period === 2 ? 4200 : 6600)) / 900, 0, 1) : 0;
       T.urgency = diff < 0 ? ramp : diff > 0 ? -0.6 * ramp : 0;
     }
     const tot = this.possT[0] + this.possT[1] || 1; this.state.possPct[0] = Math.round(100 * this.possT[0] / tot); this.state.possPct[1] = 100 - this.state.possPct[0];

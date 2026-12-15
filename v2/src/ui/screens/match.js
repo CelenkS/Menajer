@@ -11,7 +11,7 @@
 import { createDirector, MODES } from '../../render/highlights.js';
 import { createPitch } from '../../render/pitch.js';
 import { resolveKits, lookFor } from '../../render/sprites.js';
-import { createHud, hudFrame, momentumSeries } from '../../render/hud.js';
+import { createHud, hudFrame, momentumSeries, pendingReceiver, keyEvents } from '../../render/hud.js';
 import { crest } from '../ds/ui.js';
 import { lineFor, momentum } from '../../render/commentary.js';
 import { wrapEngine } from '../../render/adapter.js';
@@ -40,21 +40,8 @@ export function statPairs(teams) {
   const g = (i, k) => { const s = teams[i].stats || {}; if (k === 'passPct') return s.passes ? Math.round(100 * (s.passOk || 0) / s.passes) : 0; return s[k] != null ? s[k] : 0; };
   return STAT_ROWS.map(([k, label, f]) => ({ k, label, a: g(0, k), b: g(1, k), fa: f ? f(g(0, k)) : String(g(0, k)), fb: f ? f(g(1, k)) : String(g(1, k)) }));
 }
-/**
- * Receiver of the pass that is on its way at time t (for the dashed prediction line), or null when the ball is held or
- * the pass has had time to arrive. Pure.
- * @param {any[]} events normalised events sorted by t @param {number} t @param {any} owner current ball owner
- */
-export function pendingReceiver(events, t, owner) {
-  if (owner != null) return null;
-  for (let i = events.length - 1, n = 0; i >= 0 && n < 60; i--, n++) { const e = events[i]; if (e.t > t) continue; if (t - e.t > 2.5) return null;
-    if (e.type === 'pass') return e.to != null && e.ok !== false ? e.to : null;
-    if (e.type === 'shot' || e.type === 'tackle' || e.type === 'save' || e.type === 'goal' || e.type === 'restart') return null; }
-  return null;
-}
-/** Key events for the "Olaylar" list: goals, cards and substitutions up to time t, oldest first. Pure. */
-export function keyEvents(events, t) { return events.filter((e) => e.t <= t && (e.type === 'goal' || e.type === 'card' || e.type === 'sub')); }
 const SHOUT_CHIPS = ['press', 'calm', 'attack', 'waste'];
+const CHIP_TR = { press: 'Baskı yap', calm: 'Sakin ol', attack: 'Hücum et', waste: 'Topu tut' };
 const ADVICE = { tired: (n, c) => `${n} yoruldu, kondisyonu %${c}.`, booked: (n) => `${n} sarı kartlı, ikinci sarı riski var.`, injured: (n) => `${n} darbe aldı, zorlanıyor.`, duel: (n) => `${n} ikili mücadeleleri kaybediyor.` };
 const svgI = (body, cls) => { const i = document.createElement('i'); i.className = 'mx-ic' + (cls ? ' ' + cls : ''); i.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`; return i; };
 const IC = {
@@ -137,7 +124,7 @@ export function mountMatch(root, o) {
     // lower-third event cards, assistant whispers & camera
     if (inf.skipped) return;
     if (e.type === 'goal') { const how = e.how === 'pen' ? 'Penaltı' : e.how === 'header' ? 'Kafa vuruşu' : e.how === 'fk' ? 'Serbest vuruş' : e.how === 'long' ? 'Uzaktan şut' : '';
-      hud.event({ k: 'Gol', title: `${nameOf(e.by)}${e.og ? ' (k.k.)' : ''}, ${e.min}'`, sub: [how, e.ast != null && !e.og ? `Asist: ${nameOf(e.ast)}` : ''].filter(Boolean).join(' · ') || `${teams[e.side].short}`, em: e.score ? `${e.score[0]}-${e.score[1]}` : '', side: e.side, tone: 'goal', ms: 6500 });
+      hud.event({ k: 'Gol', title: `${nameOf(e.by)}${e.og ? ' (k.k.)' : ''}, ${e.min}'`, sub: [how, e.ast != null && !e.og ? `Asist: ${nameOf(e.ast)}` : ''].filter(Boolean).join(' · ') || `${teams[e.side].short}`, em: e.score ? `${e.score[0]}-${e.score[1]}` : '', side: e.side, tone: e.side === userSide ? 'goal' : 'goalop', ms: 6500 });
       pitch.shake(0.8); if (!e.og) celebE = e; }
     else if (e.type === 'card') hud.event(e.card === 'r' ? { k: 'Kırmızı kart', title: `${nameOf(e.pid)}, ${e.min}'`, sub: e.second ? 'İkinci sarıdan' : teams[e.side] ? teams[e.side].short : '', side: e.side, tone: 'red' } : { k: 'Sarı kart', title: `${nameOf(e.pid)}, ${e.min}'`, sub: teams[e.side] ? teams[e.side].short : '', side: e.side, tone: 'yellow', ms: 3000 });
     else if (e.type === 'penalty') hud.event({ k: 'Penaltı', title: teams[e.side].short, sub: 'Beyaz nokta', side: e.side, tone: 'pen', ms: 3200 });
@@ -173,7 +160,7 @@ export function mountMatch(root, o) {
     const T = teams[userSide]; const maxS = T.maxSubs || 5; const left = T.subsLeft ?? maxS;
     const sep = () => h('i', { class: 'mx-sep', 'aria-hidden': 'true' });
     const play = btn(null, () => setPaused(!D.paused), { aria: D.paused ? 'Oynat (Boşluk)' : 'Duraklat (Boşluk)', title: 'Boşluk', cls: 'mx-play' }); play.append(svgI(D.paused ? IC.play : IC.pause));
-    ctl.replaceChildren(
+    ctl.replaceChildren(...[
       play,
       h('div', { class: 'mx-seg mx-speed', role: 'group', 'aria-label': 'Hız' }, SPEEDS.map((sp, i) => btn(`${sp}×`, () => setSpeed(sp), { on: st.speed === sp, title: `Hız ${sp}x (${i + 1})` }))),
       h('div', { class: 'mx-seg mx-hl', role: 'group', 'aria-label': 'Özet modu' }, Object.entries(MODES).map(([k, l]) => btn(l, () => setMode(k), { on: st.mode === k, title: 'H' }))),
@@ -181,7 +168,7 @@ export function mountMatch(root, o) {
       sep(),
       h('div', { class: 'mx-subs' }, ib('sub', () => { setTab('players'); openSide(true); }, { title: 'S', disabled: st.ended, txt: 'Değişiklik' }), h('small', { title: 'Yapılan / hak' }, `${maxS - left} / ${maxS}`)),
       ib('tac', () => openTactics(), { title: 'T', disabled: st.ended, txt: 'Taktik' }),
-      h('div', { class: 'mx-sh', role: 'group', 'aria-label': 'Bağırış' }, SHOUT_CHIPS.map((k) => btn(SHOUT_TR[k], () => { match.shout(userSide, k); setTimeout(renderControls, 60); }, { on: T.shout === k, cls: 'mx-chip', disabled: st.ended }))),
+      h('div', { class: 'mx-sh', role: 'group', 'aria-label': 'Bağırış' }, SHOUT_CHIPS.map((k) => btn(CHIP_TR[k], () => { match.shout(userSide, k); setTimeout(renderControls, 60); }, { on: T.shout === k, cls: 'mx-chip', disabled: st.ended }))),
       h('div', { class: 'mx-util' },
         ib('cam', () => setView(pitch.view === 'top' ? 'tv' : 'top'), { title: `Kamera: ${pitch.view === 'top' ? '2D' : 'TV'} (V)`, aria: 'Kamera' }),
         ib('zoom', () => setZoom((st.zoom + 1) % 3), { title: `Yakınlık: ${ZOOMS[st.zoom]} (Z)`, aria: 'Yakınlık', cls: 'mx-opt' }),
@@ -189,7 +176,7 @@ export function mountMatch(root, o) {
         ib('snd', () => { SFX.toggle(); renderControls(); }, { on: SFX.isOn(), title: 'Stadyum sesi', aria: 'Stadyum sesi aç/kapat' }),
         ib('side', () => openSide(!st.side), { on: st.side, title: 'Panel', aria: 'İstatistik paneli', cls: 'mx-sidebtn' }),
         st.ended ? btn('Maç sonu', () => leave(), { cls: 'mx-btn--pri' }) : ib('end', () => askSkip(), { title: 'Maçı sona kadar oynat', txt: 'Sonuca git', cls: 'mx-skipbtn' })),
-    );
+    ].filter(Boolean));
   }
   /** phone landscape: the side panel slides in over the pitch on demand */
   function openSide(on) { st.side = !!on; root.classList.toggle('mx--side', st.side); renderControls(); }
@@ -246,15 +233,15 @@ export function mountMatch(root, o) {
     const evs = keyEvents(D.events, vt).slice(-8);
     const evIcon = (e) => e.type === 'goal' ? svgI(IC.ball) : e.type === 'card' ? svgI(IC.card, e.card === 'r' ? 'mx-ic--r' : 'mx-ic--y') : svgI(IC.sub);
     const evTxt = (e) => e.type === 'goal' ? `${nameOf(e.by)}${e.og ? ' (k.k.)' : e.ast != null ? `, asist ${nameOf(e.ast)}` : ''}` : e.type === 'card' ? `${nameOf(e.pid)} ${e.card === 'r' ? 'kırmızı kart' : 'sarı kart'}` : `${nameOf(e.in)} girdi, ${nameOf(e.out)} çıktı`;
-    pane.replaceChildren(
-      h('div', { class: 'mx-st' }, rows.map((rw) => { const a = me === 0 ? rw : { a: rw.b, b: rw.a, fa: rw.fb, fb: rw.fa }; const tot = (+a.a) + (+a.b) || 1;
-        return h('div', { class: 'mx-st__r' }, h('b', null, a.fa), h('div', { class: 'mx-st__m' }, h('small', null, rw.label), h('span', { class: 'mx-st__bar' }, h('i', { style: { flex: `${Math.max(0.02, a.a / tot)}` } }), h('i', { style: { flex: `${Math.max(0.02, a.b / tot)}` } }))), h('b', null, a.fb)); })),
+    pane.replaceChildren(...[
+      h('div', { class: 'mx-st' }, rows.map((rw) => { const a = me === 0 ? rw : { a: rw.b, b: rw.a, fa: rw.fb, fb: rw.fa }; const z = !((+a.a) + (+a.b)); const tot = z ? 2 : (+a.a) + (+a.b); const fa = z ? 1 : +a.a, fb = z ? 1 : +a.b;
+        return h('div', { class: 'mx-st__r' }, h('b', null, a.fa), h('div', { class: 'mx-st__m' }, h('small', null, rw.label), h('span', { class: 'mx-st__bar' }, h('i', { style: { flex: `${Math.max(0.02, fa / tot)}` } }), h('i', { style: { flex: `${Math.max(0.02, fb / tot)}` } }))), h('b', null, a.fb)); })),
       h('div', { class: 'mx-rt' }, h('h4', null, teams[me].short, h('span', null, 'Kondisyon, puan')),
         h('ul', { class: 'mx-pr' }, xi.map((p) => { const cond = Math.max(0, Math.min(100, p.cond ?? 100)); const rt = p.rating || 6;
           return h('li', null, h('span', { class: 'mx-pr__n' }, p.num != null ? p.num : ''), h('span', { class: 'mx-pr__nm' }, p.short || p.name, p.card === 'y' ? h('i', { class: 'mx-card mx-card--y', 'aria-label': 'Sarı kart' }) : p.card === 'r' ? h('i', { class: 'mx-card mx-card--r', 'aria-label': 'Kırmızı kart' }) : null),
-            h('span', { class: 'mx-pr__c' + (cond < 62 ? ' lo' : ''), title: `Kondisyon %${Math.round(cond)}` }, h('i', { style: { width: `${cond}%` } })), h('b', { class: 'mx-pr__r' + (rt >= 7.5 ? ' hi' : rt < 6.3 ? ' lo' : '') }, rt.toFixed(1))); }))),
+            h('span', { class: 'mx-pr__c' + (cond < 62 ? ' lo' : ''), title: `Kondisyon %${Math.round(cond)}` }, h('i', { style: { width: `${cond}%` } })), h('b', { class: 'mx-pr__r' + (rt >= 7.5 ? ' hi' : rt < 6 ? ' lo' : '') }, rt.toFixed(1))); }))),
       evs.length ? h('div', { class: 'mx-evl' }, h('h4', null, 'Olaylar'), evs.map((e) => h('div', { class: 'mx-evl__e' + (e.side !== me ? ' op' : '') }, h('b', null, `${e.min}'`), evIcon(e), h('span', null, evTxt(e))))) : null,
-      h('div', { class: 'mx-evl' }, h('h4', null, 'Şut haritası'), shotMap));
+      h('div', { class: 'mx-evl' }, h('h4', null, 'Şut haritası'), shotMap)].filter(Boolean));
   }
   let pSoon = 0; function renderPlayersSoon() { if (st.tab !== 'players') return; clearTimeout(pSoon); pSoon = setTimeout(renderPlayers, 150); }
   function renderPlayers() {
@@ -267,18 +254,18 @@ export function mountMatch(root, o) {
         kind === 'xi' ? h('b', { class: 'mx-pl__r' + ((p.rating || 6) >= 7.5 ? ' hi' : (p.rating || 6) < 6 ? ' lo' : '') }, (p.rating || 6).toFixed(1)) : h('span', { class: 'mx-pl__pos' }, p.pos || '')));
     const q = st.subQ.map((s) => h('li', null, `${nameOf(s.out)} → ${nameOf(s.in)}`, h('button', { type: 'button', class: 'mx-x', 'aria-label': 'Kaldır', onclick: () => { st.subQ = st.subQ.filter((x) => x !== s); renderPlayers(); } }, '×')));
     const tac = T.tactics || {};
-    pane.replaceChildren(
-      h('div', { class: 'mx-h' }, `DEĞİŞİKLİK · ${T.subsLeft ?? 0} hak`),
+    pane.replaceChildren(...[
+      h('div', { class: 'mx-h' }, `Değişiklik · ${T.subsLeft ?? 0} hak`),
       h('p', { class: 'mx-hint' }, st.pickOut ? 'Şimdi yedeklerden girecek oyuncuyu seçin.' : 'Çıkacak oyuncuyu, ardından girecek oyuncuyu seçin (en fazla 3 sırada).'),
       st.subQ.length ? h('div', { class: 'mx-q' }, h('ol', null, q), btn('Değişiklikleri yap', () => flushSubs(false), { cls: 'mx-btn--pri' })) : null,
       h('ul', { class: 'mx-pls' }, onP.map((p) => row(p, 'xi'))),
-      h('div', { class: 'mx-h' }, 'YEDEKLER'), h('ul', { class: 'mx-pls' }, bench.map((p) => row(p, 'bench'))),
-      h('div', { class: 'mx-h' }, 'TALİMAT'),
+      h('div', { class: 'mx-h' }, 'Yedekler'), h('ul', { class: 'mx-pls' }, bench.map((p) => row(p, 'bench'))),
+      h('div', { class: 'mx-h' }, 'Talimat'),
       h('div', { class: 'mx-seg mx-seg--wrap', role: 'group', 'aria-label': 'Mentalite' }, MENT.map(([v, l]) => btn(l, () => { match.setTactics(userSide, { mentality: v }); renderPlayersSoon(); setTimeout(renderPlayers, 50); }, { on: tac.mentality === v, disabled: st.ended }))),
       h('div', { class: 'mx-seg mx-seg--wrap', role: 'group', 'aria-label': 'Pres' }, [[1, 'Az pres'], [2, 'Normal pres'], [3, 'Yoğun pres']].map(([v, l]) => btn(l, () => { match.setTactics(userSide, { press: v }); setTimeout(renderPlayers, 50); }, { on: tac.press === v, disabled: st.ended }))),
       h('div', { class: 'mx-seg mx-seg--wrap', role: 'group', 'aria-label': 'Tempo' }, [[1, 'Yavaş'], [2, 'Normal tempo'], [3, 'Hızlı']].map(([v, l]) => btn(l, () => { match.setTactics(userSide, { tempo: v }); setTimeout(renderPlayers, 50); }, { on: tac.tempo === v, disabled: st.ended }))),
-      h('div', { class: 'mx-h' }, 'BAĞIRIŞ'), h('div', { class: 'mx-seg mx-seg--wrap' }, Object.entries(SHOUT_TR).map(([k, l]) => btn(l, () => match.shout(userSide, k), { on: T.shout === k, disabled: st.ended }))),
-    );
+      h('div', { class: 'mx-h' }, 'Bağırış'), h('div', { class: 'mx-seg mx-seg--wrap' }, Object.entries(SHOUT_TR).map(([k, l]) => btn(l, () => match.shout(userSide, k), { on: T.shout === k, disabled: st.ended }))),
+    ].filter(Boolean));
   }
   function pickPlayer(p, kind) {
     if (kind === 'xi') { st.pickOut = st.pickOut === p.id ? null : p.id; renderPlayers(); return; }

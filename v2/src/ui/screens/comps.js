@@ -81,11 +81,11 @@ function league() {
   const zones = new Map();
   const cols = [
     { k: 'pos', l: '#', w: '44px', num: true, cell: (r) => { const z = zoneOf(comp, r.pos, n); if (z) zones.set(z.k, z.l); return h('span', { class: ['cp-pos', z && `cp-z--${z.k}`] }, r.pos); } },
-    { k: 'club', l: 'Takım', sticky: true, cell: (r) => h('a', { class: 'cp-club', href: `#/kulupler/${r.clubId}` }, crest(r.club, 22), h('span', { class: 'ell' }, r.club?.name)) },
+    { k: 'club', l: 'Takım', sticky: true, cell: (r) => h('a', { class: 'cp-club', href: `#/kulupler/${r.clubId}` }, crest(r.club, 22), h('span', { class: 'ell k-nophone', title: r.club?.name }, r.club?.name), h('span', { class: 'k-onphone', title: r.club?.name }, clubShort(r.club))) },
     { k: 'p', l: 'O', num: true, tip: 'Oynanan', cell: (r) => r.p },
-    { k: 'w', l: 'G', num: true, tip: 'Galibiyet', cell: (r) => r.w },
-    { k: 'd', l: 'B', num: true, tip: 'Beraberlik', cell: (r) => r.d },
-    { k: 'l', l: 'M', num: true, tip: 'Mağlubiyet', cell: (r) => r.l },
+    { k: 'w', l: 'G', num: true, phone: false, tip: 'Galibiyet', cell: (r) => r.w },
+    { k: 'd', l: 'B', num: true, phone: false, tip: 'Beraberlik', cell: (r) => r.d },
+    { k: 'l', l: 'M', num: true, phone: false, tip: 'Mağlubiyet', cell: (r) => r.l },
     { k: 'gf', l: 'AG', num: true, tip: 'Atılan gol', phone: false, cell: (r) => r.gf },
     { k: 'ga', l: 'YG', num: true, tip: 'Yenilen gol', phone: false, cell: (r) => r.ga },
     { k: 'gd', l: 'AV', num: true, tip: 'Averaj', cell: (r) => fmt.signed((r.gf || 0) - (r.ga || 0)) },

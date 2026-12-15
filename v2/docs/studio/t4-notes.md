@@ -1,8 +1,8 @@
-STATUS: USABLE — all T4 career systems run inside T1's real game loop on the real 670-club / 32.6k-player world. A full real season runs with 0 errors at 114 ms/day all-in. Career share: about 55–61 ms/day outside windows, about 91–95 ms/day on window days. A real-world Galatasaray save after a full season is 4.80 MB (target 5). Press, team talks and job-market news are context-aware, and no press question repeats within a season. Tests: 18 career tests pass (career-e2e 6, career-units 6, career-text 5, T1 game-career 1), plus T1's core.test 6.
+STATUS: USABLE — all T4 career systems run inside T1's real game loop on the real 670-club / 32.6k-player world. A full real season runs with 0 errors at 114 ms/day all-in. Career share: about 55–61 ms/day outside windows, about 91–95 ms/day on window days. A real-world Galatasaray save after a full season is 4.80 MB (target 5). Press, team talks and job-market news are context-aware, and no press question repeats within a season. Tests: 18 career tests pass (career-e2e 6, career-units 6, career-text 5, T1 game-career 1), plus T1's core.test 6. Round 3: staff market (act.hireStaff/releaseStaff via career staff.hireForUser/releaseForUser), fan feed (career/fans.js, sel.fanFeed) and scouting fog (reportView, auto scout pick) are done on the career side; the port wrappers are requested from T1.
 
 # T4 Career Systems: notes for T1, T2, T5
 
-Code: `v2/src/career/*.js` (27 modules). Tests: `v2/tests/career-e2e.test.mjs`, `v2/tests/career-units.test.mjs`. Balance harness: `node v2/tests/career-measure.mjs <seasons> <seed>`.
+Code: `v2/src/career/*.js` (28 modules). Tests: `v2/tests/career-e2e.test.mjs`, `v2/tests/career-units.test.mjs`, `v2/tests/career-text.test.mjs`, `v2/tests/career-staff-fans.test.mjs`. Balance harness: `node v2/tests/career-measure.mjs <seasons> <seed>`.
 
 ## 1. Integration (T1)
 - `career.register(game)` wires daily/weekly/monthly processors and runs `initWorld` once. Hooks accept T1's `fn(W, ctx)` and also `fn(game, date)`. Weekly and monthly work is spread across days (id % 7, id % 28), so there is no Monday or 1st-of-month spike.
@@ -201,6 +201,39 @@ Other real-world results:
   - One AI manager in the user's country is linked to a shaky bigger club.
 - **Measured** (test, 12 months): a rep-20 manager is linked only to clubs below rep 50. A rep-80 manager is linked upward.
 - Links are kept in `W.career.userLinks` (`sel.jobLinks`).
+
+## Staff market, fan feed, scouting fog (round 3, for T5)
+**Staff market** (`career/staff.js`): `offer(W, clubId, pid, terms)` is the person's answer without side effects; `hireForUser` / `releaseForUser` act on the human's club; `marketRows` feeds the UI table. Actions `staff.hire` {personId, terms} and `staff.release` {personId} use them. Selectors: `staffMarket(W, role)`, `staffOffer(W, pid, terms)`, `staffRoom(W)`.
+- Acceptance: interest = 0.6 + (pull − need)/40, with pull = 0.8·club rep + 0.2·manager rep and need = 4.2·quality − 10. Staff out of work for a long time are a little less choosy (up to +0.15). Below 0.25 they refuse ("daha büyük bir kulüpte çalışmak istiyor" / "projesini yeterli bulmuyor"). Between 0.25 and 0.6 they ask up to 36% over their normal demand.
+- Board limits per role come from `limits(club)` (unchanged). The board's staff-wage room is about 16% of the weekly wage budget + 1,500 €, and never below the current staff bill. The club must hold 8 weeks of the wage in cash. The wage offered must be at least 90% of the ask. Contract length is 1–4 years (default 3 for quality ≥ 14, else 2).
+- A hire re-runs the coaching-area auto-assignment, posts a news item and a fan voice, and changes effects at once. A release pays 50% of the remaining contract.
+- Real effects, consumed: physio → `injuryDays`/`reinjury` (injuries.js); fitness → `recovery`, `injuryRisk`, physical training (and T2's engine reads the fitness coach); set-piece coach → `spFamiliarity` (training.js) and `setPiece` (dynamics → T2) plus T2's set-piece delivery; GK coach → `train.gk`; assistant → `tacFamiliarity` and advice quality; scouts → `scoutSpeed`.
+- Real world, start of 2026/27:
+  - Galatasaray (rep 85): 25 of the top 150 free staff are willing; the other 125 are blocked by role limits, because the generated staff already fill or exceed several limits.
+  - Kasımpaşa (rep 63): 71 of 150 are willing. Releasing a physio cost 179,893 €. Hiring the best willing physio moved injury days from ×0.942 to ×0.755.
+  - `marketRows` over 150 rows takes 33–56 ms. It calls `compare` per row, so the UI should call it on screen open, not on every render.
+
+**Fan feed** (`career/fans.js`, new): posts are made after each user match (onMatch) and by the daily hook `career.fans` (order 99).
+- Daily-hook triggers: pre-season / new-manager voices, transfers in and out (from `W.transfers.log`), the day before a match (derbies get 2), a long injury to the best player, and a window 10 days from closing with no signing.
+- What a result triggers: a main result voice (derby / late winner / big win / away win / draw / loss / big loss). After a bad result:
+  - `boo` at home or after a heavy defeat;
+  - `protest` when mood < 35, on a losing run, after 5+ games without a win, or with confidence < 35 and mood < 55;
+  - `managerOut` when mood or confidence < 30, or 6+ games without a win;
+  - `boardOut` when mood < 25, or the window is open with no signing and both mood and confidence are low;
+  - `loseStreak`;
+  - a 55% chance of a `patience` voice.
+  
+  Good results add `winStreak`, `managerPraise`, `topScorer` and `cleanSheet`. The table adds title or relegation voices. A derby loss brings a rival `rivalTaunt` (posted from a rival handle).
+- Lines that mention relegation or the title only appear when the table supports them. No line repeats within a season (a hash set in `W.career.fanFeed.used`). The feed keeps 40 posts.
+- 112 new fan lines are in `lines-tr.js` (boo, protest, boardOut, patience, win and lose streaks, awayWin, quietWindow, starSold, staffHire, topScorer, cleanSheet, plus more win, draw, loss, preMatch and bigWin lines), on top of Script's ~140.
+- Measured over a full sandbox season (3 seeds): 117 / 124 / 121 posts, 0 repeats, 14–17 post types. The angry share follows the season: 29, 26 and 49 angry posts. The weakest form had the most anger.
+- Before the no-repeat rule, 18–22% of the posts were repeats, mostly preMatch. The test was watched failing against that (106 unique of 132).
+- Cost on the real world: 1.4 ms/day.
+
+**Scouting fog**:
+- Assignments are actions (`scout.assign` {scoutId?, kind, target, filters, days}). With no scoutId, `pickScout` chooses a free scout first, then the one finishing soonest, then the best judge for the target's country. It no longer silently drops another scout's running job.
+- A player job stores `knFrom`, and the report carries it. `reportView(W, pid)` (selector `reportView`) returns the stored report plus the live fog: `at` {k: n | [lo,hi] | null} (T5's `attr()` input), CA/PA ranges, `kn`, `width`, `fog {hidden, ranged, exact}` and `stale`.
+- Tested on a foreign player: all attributes hidden at the start. After the job, knowledge rose by more than 0.4, the ranges narrowed step by step and always held the true value, and none stayed hidden. After 95 more days the knowledge faded, the width grew and the report was marked stale.
 
 ## 4. Competitor checklist (FM24 and earlier, FM26, WLF) → Menajer 26 career systems
 

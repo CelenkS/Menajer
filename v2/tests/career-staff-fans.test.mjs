@@ -84,12 +84,12 @@ test('fan feed: a season of varied Turkish voices that follow results; anger, bo
   const all = [];
   let seen = 0;
   const collect = () => { const F = W.career.fanFeed; if (!F) return; const fresh = F.posts.filter((p) => +p.id.slice(1) > seen); all.push(...fresh); if (F.posts.length) seen = Math.max(seen, ...F.posts.map((p) => +p.id.slice(1))); };
-  for (let i = 0; i < 120; i++) { runDay(W, ctx); collect(); }
+  for (let i = 0; i < 330; i++) { runDay(W, ctx); collect(); } // a full season
   // Assert: content, shape, variety
   assert.ok(all.length >= 25, 'posts ' + all.length);
   assert.ok(all.every((p) => p.id && p.date && p.user && p.handle.startsWith('@') && p.text && p.type && ['angry', 'happy', 'neutral'].includes(p.tone)));
   const texts = all.map((p) => p.text);
-  assert.ok(new Set(texts).size / texts.length >= 0.9, `repeats: ${texts.length - new Set(texts).size}/${texts.length}`);
+  assert.equal(new Set(texts).size, texts.length, 'a fan line repeated within the season');
   assert.ok(new Set(all.map((p) => p.type)).size >= 6, 'types ' + [...new Set(all.map((p) => p.type))]);
   // voices follow the result: after a win no one boos; after a loss nobody celebrates the result
   const byDate = {}; for (const p of all) (byDate[p.date] = byDate[p.date] || []).push(p);
@@ -101,8 +101,8 @@ test('fan feed: a season of varied Turkish voices that follow results; anger, bo
   }
   // Act: a bad run (heavy defeats) with an angry crowd
   club.fans.mood = 22; club.board.confidence = 28; club.board.form = 'MMMM';
-  const fx = Object.values(W.fixtures).find((f) => !f.result && (f.home === club.id));
-  fx.result = { hg: 0, ag: 4 };
+  const opp = Object.values(W.clubs).find((c) => c.id !== club.id && c.compId === club.compId);
+  const fx = { id: 'bad-run', compId: club.compId, date: W.date, home: club.id, away: opp.id, result: { hg: 0, ag: 4 } };
   const fresh = fans.afterMatch(W, ctx, club.id, fx, { gf: 0, ga: 4, home: true });
   // Assert: boos and resignation calls, newest first in the selector
   assert.ok(fresh.some((p) => p.type === 'boo'), 'no boos: ' + fresh.map((p) => p.type));

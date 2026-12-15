@@ -6,5 +6,6 @@ import { HOME, AWAY } from '../fixtures/teams.js';
 import { mountMatch } from '../../src/ui/screens/match.js';
 const host = document.createElement('div'); host.style.cssText = 'width:1200px;height:700px';
 const ctl = mountMatch(host, { engine, home: HOME, away: AWAY, seed: 3, assets: { sprites: '../../assets/sprites/', audio: '../../assets/audio/' } });
-setTimeout(() => { document.body.append(host); setTimeout(() => { const c = host.querySelector('canvas'); window.__res = { css: Math.round(c.getBoundingClientRect().width), px: c.width / (window.devicePixelRatio || 1) }; ctl.destroy && ctl.destroy(); }, 800); }, 300);
+setTimeout(() => { document.body.append(host); setTimeout(() => { const c = host.querySelector('canvas'); const nulls = []; for (const t of ['stats', 'players', 'feed']) { ctl.setTab(t); const txt = host.querySelector('.mx-side').textContent + host.querySelector('.mx-ctl').textContent; if (/null|undefined|NaN/.test(txt)) nulls.push(t); }
+    window.__res = { css: Math.round(c.getBoundingClientRect().width), px: c.width / (window.devicePixelRatio || 1), nulls }; ctl.destroy && ctl.destroy(); }, 800); }, 300);
 </script>

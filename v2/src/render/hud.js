@@ -53,6 +53,21 @@ export function momentumSeries(fn, now, span, n) {
   return out;
 }
 
+/**
+ * Receiver of the pass that is on its way at time t (for the dashed prediction line), or null when the ball is held or
+ * the pass has had time to arrive. Pure.
+ * @param {any[]} events normalised events sorted by t @param {number} t @param {any} owner current ball owner
+ */
+export function pendingReceiver(events, t, owner) {
+  if (owner != null) return null;
+  for (let i = events.length - 1, n = 0; i >= 0 && n < 60; i--, n++) { const e = events[i]; if (e.t > t) continue; if (t - e.t > 2.5) return null;
+    if (e.type === 'pass') return e.to != null && e.ok !== false ? e.to : null;
+    if (e.type === 'shot' || e.type === 'tackle' || e.type === 'save' || e.type === 'goal' || e.type === 'restart') return null; }
+  return null;
+}
+/** Key events for the "Olaylar" list: goals, cards and substitutions up to time t, oldest first. Pure. */
+export function keyEvents(events, t) { return events.filter((e) => e.t <= t && (e.type === 'goal' || e.type === 'card' || e.type === 'sub')); }
+
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 
 /**
@@ -95,7 +110,7 @@ export function createHud(host, o) {
   const v = o.venue || {}; const iBot = el('div', 'mh-intro__v', [v.stadium, v.city, v.attendance ? `${v.attendance.toLocaleString('tr-TR')} seyirci` : null].filter(Boolean).join(' · '));
   intro.append(iTop, iMid, iBot); root.appendChild(intro);
 
-  let l3Timer = 0, whTimer = 0; const last = { s: '', c: '', l: '', p: '' };
+  let l3Timer = 0, whTimer = 0; const last = { s: '', c: '', l: null, p: null };
   const pop = (e) => { e.classList.remove('mh-pop'); void e.offsetWidth; e.classList.add('mh-pop'); };
   const api = {
     root,

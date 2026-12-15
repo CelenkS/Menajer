@@ -311,9 +311,6 @@ export function createPitch(canvas, o) {
     if (cam.mode === 'tv') { seg(-3, -4.2, 108, -4.2); seg(-4.2, -4.2, -4.2, 72); seg(109.2, -4.2, 109.2, 72); }
     else if (cam.mode === 'endR') { seg(-4.2, -6, -4.2, 74); seg(-4, -4.2, 108, -4.2); seg(-4, 72.2, 108, 72.2); }
     else { seg(109.2, -6, 109.2, 74); seg(-3, -4.2, 109, -4.2); seg(-3, 72.2, 109, 72.2); }
-    // club-coloured panel in front of each dugout (near side, tv/end only far/near)
-    const cl = (x, col) => { const a = P(x, 72.2, 0), b = P(x + 6, 72.2, 0), c = P(x, 72.2, bh); if (!a || !b || !c) return; g.fillStyle = col; g.fillRect(a[0], c[1], b[0] - a[0], a[1] - c[1]); };
-    if (cam.mode !== 'tv') { cl(40, kits[0].main); cl(59, kits[1].main); }
   }
 
   // ---------------- goals ----------------

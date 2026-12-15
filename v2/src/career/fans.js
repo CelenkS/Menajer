@@ -54,6 +54,9 @@ function post(W, F, ctx, types, n, rng, extra = {}) {
     let p = null; try { p = Sc.fanPost(t, ctx, rng); } catch (e) { p = null; }
     if (p && p.text && ((/küme|düşme|düşür|düşeriz/i.test(p.text) && !ctx.relegation && t !== 'relegation') || (/şampiyon/i.test(p.text) && !ctx.titleRace && !['title', 'champion'].includes(t)))) continue;
     if (!p || !p.text || out.some((x) => x.text === p.text) || F.posts.some((x) => x.text === p.text)) continue;
+    // no line twice in a season: better a quieter feed than a repeated voice
+    const hk = hash(p.text) % 1000003;
+    if (F.used) { if (F.usedSeason !== W.season) { F.used = []; F.usedSeason = W.season; } if (F.used.includes(hk)) continue; F.used.push(hk); }
     let handle = p.handle;
     if (extra.rivalOf && t === 'rivalTaunt') { const a = slug(ctx.kisa), b = slug(extra.rivalOf); if (a && b) handle = handle.replace(a, b); }
     const angry = ANGRY.has(t);
@@ -70,7 +73,7 @@ function post(W, F, ctx, types, n, rng, extra = {}) {
 /** After a user match: result voices, then mood (boos, protest, patience, praise, runs). */
 export function afterMatch(W, ctx, clubId, fixture, r) {
   if (!W.me || W.me.clubId !== clubId) return [];
-  const F = store(W); const rng = ctx && ctx.rng ? ctx.rng : rngFor(W, fixture && fixture.id);
+  const F = store(W); F.used = F.used || []; const rng = ctx && ctx.rng ? ctx.rng : rngFor(W, fixture && fixture.id);
   const club = W.clubs[clubId];
   const c = fanCtx(W, clubId, fixture, { gf: r.gf, ga: r.ga, late: r.late }, 'post');
   if (r.scorer) c.golcu = r.scorer;
@@ -107,7 +110,7 @@ function recentIn(W, clubId, days) {
 /** Daily (user club only; cheap): transfers in/out, the day before a match, a star injury, a quiet window, a new manager. */
 export function daily(W, ctx) {
   if (!W.me || W.me.clubId == null) return;
-  const F = store(W); const clubId = W.me.clubId; const club = W.clubs[clubId]; if (!club) return;
+  const F = store(W); F.used = F.used || []; const clubId = W.me.clubId; const club = W.clubs[clubId]; if (!club) return;
   const rng = rngFor(W, 'd');
   if (F.newManager || !F.posts.length) {
     const c = fanCtx(W, clubId, null, {}, 'pre');
@@ -158,7 +161,7 @@ const fmtFee = (v) => (v >= 1e6 ? `${(Math.round(v / 1e5) / 10).toLocaleString('
 /** A staff member joined the user's club. */
 export function staffHired(W, s, roleName) {
   if (!W.me || W.me.clubId == null) return;
-  const F = store(W); const c = fanCtx(W, W.me.clubId, null, {}, 'pre');
+  const F = store(W); F.used = F.used || []; const c = fanCtx(W, W.me.clubId, null, {}, 'pre');
   c.personel = s.name; c.gorev = roleName.toLocaleLowerCase('tr-TR');
   post(W, F, c, ['staffHire'], 1, rngFor(W, 'staff' + s.id));
 }

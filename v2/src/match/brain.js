@@ -269,6 +269,11 @@ function defendShape(m, T, c) {
     // goal-side recovery: if I'm upfield of the ball, sprint back
     const meOwn = m.ax(p);
     if (meOwn > bd + 3 && ax < meOwn) urg = Math.max(urg, 0.9);
+    // late in the game tired, low-work-rate outfielders jog back instead of sprinting (space opens after 75')
+    if (sd.g !== 'CB' && sd.g !== 'FB' && m.clock > 4200) {
+      const tired = (m.period === 2 ? clamp((m.clock - 4200) / 1200, 0, 1) : 1) * clamp((78 - p.cond) / 38, 0, 1) * (1.25 - 0.5 * p.e.wor) * m.kLateRec;
+      if (tired > 0) urg *= 1 - clamp(tired, 0, 0.6);
+    }
     // set target: convert our-frame (own goal at 0) to attacking frame (ax' = L - ax)
     setT(m, p, clamp(ax, 1, L - 1), clamp(ay, 1.2, W - 1.2), urg);
   }

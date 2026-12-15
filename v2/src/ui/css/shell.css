@@ -111,7 +111,7 @@
   :root{--botnav-safe:72px}
   .k-ph{gap:var(--sp-3);margin-bottom:var(--sp-4)} .k-kpis{width:100%;overflow-x:auto} .k-kpi{padding:0 var(--sp-3)}
   .k-pn__h{padding:var(--sp-3) var(--sp-4) var(--sp-2)} .k-pn__b{padding:0 var(--sp-4) var(--sp-4)}
-  .k-nophone{display:none}
+  .k-nophone{display:none} .k-onphone{display:inline}
   .k-sh{max-height:92vh;border-radius:var(--r-l) var(--r-l) 0 0;margin-top:auto;width:100%!important}
   .k-shw{padding:0;align-items:end}
   .k-sh__b{padding:var(--sp-4)} .k-sh__h{padding:var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4)}

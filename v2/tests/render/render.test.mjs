@@ -8,7 +8,11 @@ import { CLIP, createAnimTrack, gkSaveKind, diveAnim } from '../../src/render/an
 import { highlightTail, buildUpStart } from '../../src/render/highlights.js';
 import { planGoalReplay } from '../../src/render/replay.js';
 import { normalizeEvent, wrapEngine } from '../../src/render/adapter.js';
-import { clockText, pensRows, hudFrame } from '../../src/render/hud.js';
+import { clockText, pensRows, hudFrame, abbrOf, clubUi, pendingReceiver, keyEvents, momentumSeries } from '../../src/render/hud.js';
+import { seatColors, lstar, mix, hex, stadiumPalette, NEUTRALS } from '../../src/render/palette.js';
+import { boardPanels, labelFont, PITCH } from '../../src/render/pitch.js';
+import { neutralWear } from '../../src/render/crowd.js';
+import { compactLog } from '../../src/render/replay.js';
 import { lineFor, momentum } from '../../src/render/commentary.js';
 import { venueModel, displeasure } from '../../src/audio/sfx.js';
 import { barNotes } from '../../src/audio/music.js';
@@ -277,4 +281,139 @@ test('a claret home kit and a red away kit clash, so the away side changes', () 
   // Assert
   assert.equal(a.alt, true);
   assert.equal(a.main, '#FFFFFF');
+});
+
+// ---------- round 3: stadium palette, Archivo, live HUD ----------
+test('home seats follow the palette formula: 55 % club colour mixed into the night seat base', () => {
+  // Arrange: a mid red club, whose mix stays under L* 60
+  const club = '#B22222';
+  // Act
+  const { home, away } = seatColors(club, true);
+  // Assert
+  assert.equal(hex(home), hex(mix(club, '#1C262A', 0.45)));
+  assert.equal(hex(away), '#3E4A4D');
+});
+
+test('a very bright club never pushes a night seat above L* 60', () => {
+  // Arrange: white and yellow clubs
+  for (const club of ['#FFFFFF', '#FFE600', '#9EE8FF']) {
+    // Act
+    const { home } = seatColors(club, true);
+    // Assert
+    assert.ok(lstar(home) <= 60, `${club} → ${hex(home)} L*=${lstar(home).toFixed(1)}`);
+  }
+});
+
+test('day seats use the lighter base and a 25 % mix', () => {
+  // Arrange
+  const club = '#1D4ED8';
+  // Act
+  const { home, away } = seatColors(club, false);
+  // Assert
+  assert.equal(hex(home), hex(mix(club, '#6E7775', 0.25)));
+  assert.equal(hex(away), '#9AA3A1');
+  assert.equal(stadiumPalette(false).bg, '#2B3436');
+});
+
+test('crowd neutrals never include maroon and give denim and tan about 4 % each', () => {
+  // Arrange: a dense deterministic grid of draws
+  const n = 100; const got = {};
+  // Act
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const c = neutralWear((i + 0.5) / n, (j + 0.5) / n); got[c] = (got[c] || 0) + 1; }
+  // Assert
+  assert.equal(got['#6C1F2A'], undefined);
+  assert.ok(Math.abs(got['#3D4B6B'] / (n * n) - 0.04) < 0.005);
+  assert.ok(Math.abs(got['#5A4A3A'] / (n * n) - 0.04) < 0.005);
+  for (const c of Object.keys(got)) assert.ok(NEUTRALS.includes(c) || c === '#3D4B6B' || c === '#5A4A3A', c);
+});
+
+test('ad boards: one panel in four in çini ink, home panels in club colours, no other names', () => {
+  // Arrange
+  const kit = { main: '#B22222', sec: '#F2F2F2' };
+  // Act
+  const P = boardPanels('Mersin', 'Mersin İY', kit);
+  // Assert
+  assert.equal(P.length, 15);
+  assert.ok(P.filter((p) => p.ink === '#38D3B7').length <= Math.ceil(15 / 4));
+  const home = P.filter((p) => p.face === '#B22222');
+  assert.equal(home.length, 2); assert.equal(home[0].ink, '#F2F2F2'); assert.equal(home[0].text, 'MERSİN İY');
+  for (const p of P) assert.ok(['', 'MENAJER 26', 'MERSİN', 'MERSİN İY'].includes(p.text), p.text);
+});
+
+test('canvas labels use Archivo (Barlow is no longer shipped) and the palette event colours', () => {
+  // Arrange / Act
+  const big = labelFont(false), small = labelFont(true);
+  // Assert
+  assert.match(big, /^700 12px "Archivo"/); assert.match(small, /^600 11px "Archivo"/);
+  assert.doesNotMatch(big + small, /Barlow/);
+  assert.equal(PITCH.ok, '#38D3B7'); assert.equal(PITCH.bad, '#FF7D5E'); assert.equal(PITCH.warn, '#F4C744');
+});
+
+test('score bug abbreviations are upper case with Turkish rules (isi → İSİ)', () => {
+  // Arrange / Act / Assert
+  assert.equal(abbrOf({ abbr: 'isi' }), 'İSİ');
+  assert.equal(abbrOf({ abbr: 'çor' }), 'ÇOR');
+  assert.equal(abbrOf({ name: 'Iğdır İdman Yurdu' }), 'IİY');
+});
+
+test('club UI colour is lightened until it reads on the HUD glass', () => {
+  // Arrange: a navy kit that would vanish on the dark glass
+  const navy = '#0B1F4A';
+  // Act
+  const c = clubUi(navy);
+  // Assert: contrast against #151D20 ≥ 3 and a light colour is kept as is
+  const L = (h) => { const v = h.slice(1).match(/../g).map((x) => { x = parseInt(x, 16) / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  assert.ok((L(c) + 0.05) / (L('#151D20') + 0.05) >= 3, c);
+  assert.equal(clubUi('#6E9BE6'), '#6E9BE6');
+});
+
+test('pass prediction line: the receiver while the ball travels, nothing once it is held or after a shot', () => {
+  // Arrange
+  const ev = [{ t: 10, type: 'pass', by: 1, to: 7, ok: true }, { t: 14, type: 'shot', by: 7 }];
+  // Act / Assert
+  assert.equal(pendingReceiver(ev, 10.6, null), 7);
+  assert.equal(pendingReceiver(ev, 10.6, 1), null);
+  assert.equal(pendingReceiver(ev, 14.2, null), null);
+  assert.equal(pendingReceiver([{ t: 10, type: 'pass', by: 1, to: 7, ok: false }], 10.5, null), null);
+});
+
+test('key events list keeps goals, cards and substitutions up to the view time', () => {
+  // Arrange
+  const ev = [{ t: 1, type: 'pass' }, { t: 2, type: 'goal' }, { t: 3, type: 'card' }, { t: 4, type: 'sub' }, { t: 9, type: 'goal' }];
+  // Act
+  const k = keyEvents(ev, 5);
+  // Assert
+  assert.deepEqual(k.map((e) => e.type), ['goal', 'card', 'sub']);
+});
+
+test('momentum series samples up to now and clamps to −1..1', () => {
+  // Arrange
+  const fn = (t) => (t < 100 ? 2 : -0.5);
+  // Act
+  const s = momentumSeries(fn, 150, 600, 12);
+  // Assert
+  assert.equal(s.length, 4); assert.equal(s[0].v, 1); assert.equal(s[3].v, -0.5); assert.ok(s.every((p) => p.t <= 150));
+});
+
+test('the event log stored with the result keeps key events with positions and drops the rest', () => {
+  // Arrange
+  const ev = [{ t: 1.234, min: 1, type: 'pass', by: 2 }, { t: 60.5, min: 2, type: 'shot', by: 9, side: 0, xg: 0.123, raw: { x: 90.12, y: 30.5 }, outcome: 'saved' },
+    { t: 61, min: 2, type: 'goal', by: 9, side: 0, ast: 7, how: 'header', og: false }, { t: 70, min: 3, type: 'card', pid: 4, side: 1, card: 'y' }];
+  // Act
+  const L = compactLog(ev);
+  // Assert
+  assert.deepEqual(L.map((e) => e.type), ['shot', 'goal', 'card']);
+  assert.deepEqual(L[0], { t: 60.5, min: 2, type: 'shot', side: 0, by: 9, outcome: 'saved', x: 90.12, y: 30.5, xg: 0.12 });
+  assert.equal(L[1].og, undefined); assert.equal(L[1].ast, 7);
+  assert.doesNotThrow(() => JSON.stringify(L));
+});
+
+test('engine advice events reach the presentation (assistant whisper)', () => {
+  // Arrange
+  const ctx = { held: new Set() };
+  // Act
+  const out = normalizeEvent({ type: 'advice', side: 0, k: 'sub', pid: 5, reason: 'tired', cond: 58, t: 3000 }, ctx);
+  // Assert
+  const a = (Array.isArray(out) ? out : [out]).find((e) => e && e.type === 'advice');
+  assert.ok(a, JSON.stringify(out)); assert.equal(a.reason, 'tired'); assert.equal(a.cond, 58); assert.equal(a.pid, 5);
 });
