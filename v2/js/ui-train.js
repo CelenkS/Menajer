@@ -23,7 +23,31 @@ function tags(x) {
   if (x.load < 0) t.push('Kondisyon toparlar');
   return t;
 }
-const loadPips = l => l > 0 ? `<span class="tr-pips">${[1, 2, 3, 4].map(i => `<i class="${l >= i - 0.25 ? 'on' : ''}"></i>`).join('')}</span>` : `<span class="tr-pips rec">${l < 0 ? 'toparlar' : 'yük yok'}</span>`;
+// seansın etkisi ve bedeli — sade Türkçe
+const FAMS = { form: 'diziliş', poss: 'topla oyun', press: 'pres', sp: 'duran top' };
+const loadW = l => l >= 3 ? 'Ağır' : l >= 2 ? 'Orta' : l > 0 ? 'Hafif' : '';
+function sEff(x) {
+  const r = [];
+  if (x.a) { const ks = Object.keys(x.a).sort((a, b) => x.a[b] - x.a[a]).slice(0, 3).map(k => DB.LABEL[k] || k); r.push((x.gk ? 'Kalecilerde ' : '') + ks.join(', ') + ' gelişir'); }
+  if (x.f) r.push(Object.keys(x.f).sort((a, b) => x.f[b] - x.f[a]).map(k => FAMS[k]).join(', ') + ' uyumu artar');
+  if (x.prep) r.push('maça 3 gün ve daha az kala yapılırsa maçta küçük avantaj');
+  if (x.mor) r.push(x.mor >= 1 ? 'moral belirgin artar' : 'moral biraz artar');
+  if (x.harm) r.push('takım içi uyum artar');
+  if (x.load < 0) r.push(x.load <= -3 ? 'kondisyon hızla toparlanır' : x.load <= -2 ? 'kondisyon daha hızlı toparlanır' : 'kondisyon biraz toparlanır');
+  const t = r.join(' · '); return t.charAt(0).toUpperCase() + t.slice(1);
+}
+function sCost(x) {
+  const r = [];
+  if (x.load > 0) r.push(`${loadW(x.load)} yük: kondisyon ${x.load >= 3 ? 'belirgin' : x.load >= 2 ? 'orta düzeyde' : 'az'} düşer${x.load >= 2 ? '; aynı güne başka yüklü seans konursa sakatlık riski doğar' : ''}`);
+  else r.push(x.load < 0 ? 'Yorgunluk yok' : 'Yorgunluk yaratmaz');
+  if (!x.a && !x.f && !x.prep) r.push('gelişime katkısı yok');
+  else if (x.load <= -1) r.push('o seansta gelişim yok');
+  return r.join(' · ');
+}
+const sShort = x => x.a ? Object.keys(x.a).sort((a, b) => x.a[b] - x.a[a]).slice(0, 2).map(k => DB.LABEL[k] || k).join(', ') : x.f ? Object.keys(x.f).sort((a, b) => x.f[b] - x.f[a]).slice(0, 2).map(k => FAMS[k]).join(', ') + ' uyumu' : x.prep ? 'Rakibe hazırlık' : x.mor ? 'Moral' : x.load < 0 ? 'Toparlar' : '';
+const effBox = x => `<span class="tr-ec"><span><i class="ef">Etkisi</i>${esc(sEff(x))}</span><span><i class="co">Bedeli</i>${esc(sCost(x))}</span></span>`;
+UI.trEff = sEff; UI.trCost = sCost;
+const loadPips = l => l > 0 ? `<span class="tr-pips" title="Yük">${[1, 2, 3, 4].map(i => `<i class="${l >= i - 0.25 ? 'on' : ''}"></i>`).join('')}<em>${loadW(l)} yük</em></span>` : `<span class="tr-pips rec">${l < 0 ? 'Toparlar' : 'Yük yok'}</span>`;
 
 function matchChip(m, small) {
   const S = Game.S; const home = m.h === S.club; const opp = home ? m.a : m.h; const oc = Game.C(opp);
@@ -55,7 +79,7 @@ function calView() {
         return `<div class="tr-c"><div class="tr-s tr-match">${crest(home ? m.a : m.h, 26)}<span class="grow"><b class="ell">${esc(opp ? opp.name : '')}</b><span class="xs">${esc(Game.compName(m.comp))}</span></span>${m.hg != null ? `<b class="num">${home ? m.hg + '-' + m.ag : m.ag + '-' + m.hg}</b>` : ''}</div></div>`; }
       if (!s) return `<div class="tr-c"></div>`;
       const cat = Game.TR_CAT[s.c];
-      return `<div class="tr-c"><button class="tr-s" style="--cc:${cat.c}" ${x.past ? 'disabled' : `data-act="trpick" data-d="${x.d}" data-i="${si}"`}><span class="tr-sh">${cic(s.c)}<span class="xs">${cat.n}</span></span><b>${s.n}</b>${loadPips(s.load)}</button></div>`;
+      return `<div class="tr-c"><button class="tr-s" style="--cc:${cat.c}" ${x.past ? 'disabled' : `data-act="trpick" data-d="${x.d}" data-i="${si}"`} title="${esc(sEff(s) + ' — ' + sCost(s))}"><span class="tr-sh">${cic(s.c)}<span class="xs">${cat.n}</span></span><b>${s.n}</b><span class="tr-se">${esc(sShort(s))}</span>${loadPips(s.load)}</button></div>`;
     }).join('');
   }
   h += `<div class="tr-c lab"><span>Günlük yük</span></div>` + days.map(x => { const l = Game.dayLoad(x.p.s); return `<div class="tr-c tr-ld"><span class="tr-lb"><i style="width:${clamp((l + 3) / 13 * 100, 4, 100)}%;background:${Game.loadCol(l)}"></i></span><span class="xs" style="color:${Game.loadCol(l)}">${Game.loadTxt(l)}</span></div>`; }).join('');
@@ -77,7 +101,10 @@ function calView() {
   const row = (n, v, [tx, col]) => `<div class="tr-ef"><span class="sm">${n}</span><span class="tr-eb"><i style="width:${clamp(v * 100, 3, 100)}%;background:${col}"></i></span><b class="xs" style="color:${col}">${tx}</b></div>`;
   h += `<div class="tr-two">
     <div class="card"><h3>Bu haftanın beklenen etkisi</h3><p class="mu xs" style="margin:4px 0 10px">Etkiler küçük ama birikir: aynı alanı haftalarca çalışmak o özelliklerin gelişme şansını artırır.</p>
-      ${eff.map(([n, v, l]) => row(n, v, l)).join('')}${row('Yorgunluk', avgL / 8, fat)}${row('Sakatlık riski', injP / 40, injL)}
+      ${eff.map(([n, v, l]) => row(n, v, l)).join('')}${row('Yorgunluk', avgL / 8, fat)}${(() => { const hv = days.map(x => ({ x, l: Game.dayLoad(x.p.s) })).filter(o => o.l > 4 && !o.x.past);
+      const why = hv.length ? `Riskli gün${hv.length > 1 ? 'ler' : ''}: ${hv.map(o => Game.TR_DAYS[o.x.i] + ' (' + Game.loadTxt(o.l).toLowerCase() + ')').join(', ')}. Günlük yük “orta”yı aşınca risk başlar; o güne toparlanma koymak riski düşürür.` : 'Hiçbir günün yükü sınırı aşmıyor. Sakatlık riski yalnızca maçlardan gelir.';
+      const seg = Math.round(clamp(injP / 40, 0, 1) * 10);
+      return `<div class="tr-risk"><div class="row"><span class="sm grow">Sakatlık riski (bu hafta, kadroda en az bir sakatlık)</span><b class="num" style="color:${injL[1]}">%${injP}</b></div><span class="seg10">${[...Array(10)].map((_, i) => `<i class="${i < seg ? (seg >= 7 ? 'n' : seg >= 3 ? 'w' : 'o') : ''}"></i>`).join('')}</span><p class="mu xs">${why}</p></div>`; })()}
       ${e.prep ? `<p class="xs" style="margin:10px 0 0;color:var(--goldT,var(--gold))">Rakip hazırlığı planlandı: maçta küçük bir avantaj sağlar.</p>` : ''}</div>
     <div class="card"><h3>Takımın durumu</h3>
       ${[['Diziliş', fam.form], ['Topla oyun', fam.poss], ['Pres ve savunma', fam.press], ['Duran toplar', fam.sp], ['Takım uyumu', (S.harmony || 60) / 100]].map(([n, v]) => `<div class="tr-ef"><span class="sm">${n}</span><span class="tr-eb"><i style="width:${v * 100}%;background:${v > 0.8 ? 'var(--win)' : v > 0.6 ? 'var(--warn)' : 'var(--loss)'}"></i></span><b class="num sm">%${Math.round(v * 100)}</b></div>`).join('')}
@@ -94,7 +121,7 @@ function libView() {
     <p><b>Uyum.</b> Taktik seanslar diziliş, topla oyun, pres ve duran top uyumunu artırır; çalışılmayan uyum zamanla hafifçe düşer.</p></div></div>`;
   for (const [ck, c] of Object.entries(Game.TR_CAT)) {
     const ls = Game.TR_SESS.filter(s => s.c === ck); if (!ls.length) continue;
-    h += `<div class="sec"><h2 style="display:flex;align-items:center;gap:8px;color:${c.c}">${cic(ck, 18)}<span style="color:var(--tx)">${c.n}</span></h2></div><div class="tr-lib">${ls.map(s => `<div class="tr-li" style="--cc:${c.c}"><div class="row"><b class="grow">${s.n}</b>${loadPips(s.load)}</div><p class="mu xs">${s.d}</p><div class="tr-tags">${tags(s).map(x => `<span>${esc(x)}</span>`).join('')}</div></div>`).join('')}</div>`;
+    h += `<div class="sec"><h2 style="display:flex;align-items:center;gap:8px;color:${c.c}">${cic(ck, 18)}<span style="color:var(--tx)">${c.n}</span></h2></div><div class="tr-lib">${ls.map(s => `<div class="tr-li" style="--cc:${c.c}"><div class="row"><b class="grow">${s.n}</b>${loadPips(s.load)}</div><p class="mu xs">${s.d}</p>${effBox(s)}</div>`).join('')}</div>`;
   }
   return h;
 }
@@ -126,6 +153,9 @@ function asstPanel() {
     <div class="it-q"><span class="mu xs">Bireysel plan isabeti</span><b style="color:${vc}">${vt}</b><span class="mu xs">${vd}</span><span class="mu xs" style="margin-top:6px">Takım programı: <b style="color:${tvc}">${tvt}</b></span></div>
     <div class="it-sws">${sw('ind', !!dg.ind, 'Bireysel programları yardımcı yönetsin', 'Her oyuncuya odak ve yoğunluk seçer, ayda bir günceller. Kilitlediğin oyunculara dokunmaz.')}${sw('team', !!dg.team, 'Haftalık takım programını yardımcı hazırlasın', 'Fikstür, form ve uyuma göre her pazartesi program seçer.')}${plan}</div></div>`;
 }
+const intFx = k => { const x = Game.IND_INT[k]; const pc = v => (v > 1 ? '+' : '−') + Math.round(Math.abs(v - 1) * 100) + '%';
+  return x.dev === 1 ? 'Gelişim ve sakatlık riski normal; kondisyon hafif düşer.' : `Gelişim ${pc(x.dev)} · sakatlık riski ${pc(x.inj)}${x.cond >= 0.5 ? ' · kondisyon her gün belirgin düşer' : x.cond ? '' : ' · yorgunluk yok'}.`; };
+UI.intFx = intFx;
 function indView() {
   const S = Game.S, t = Game.trainInit(), dg = t.deleg || {};
   const sq = Game.squad(S.club);
@@ -138,6 +168,7 @@ function indView() {
   const up = sq.filter(p => (p.devLog || []).some(x => x.d >= Game.addDays(S.date, -30) && x.v > 0)).length;
   let h = asstPanel();
   h += `<div class="kpis it-k"><div class="kpi"><div class="l">Programı olan</div><div class="v">${withP}<span class="mu sm">/${sq.length}</span></div></div><div class="kpi"><div class="l">Uygun odak</div><div class="v">${good}</div><div class="mu xs">yardımcının değerlendirmesine göre</div></div><div class="kpi"><div class="l">Yoğun programda</div><div class="v">${hi}</div><div class="mu xs">kondisyon düşer, risk artar</div></div><div class="kpi"><div class="l">Son ayda gelişen</div><div class="v">${up}</div></div></div>`;
+  h += `<div class="it-leg">${['low', 'norm', 'high'].map(k => `<div><b>${Game.IND_INT[k].n}</b><span>${intFx(k)}</span></div>`).join('')}</div>`;
   h += `<div class="it-bar">${sg}<span class="grow"></span>${!dg.ind ? `<button class="btn sm" data-act="indAuto">${ic('chat')} Yardımcıya bir kez önerdir</button>` : ''}</div>`;
   for (const [gn, fn] of IGRP) {
     const ls = L.filter(fn).sort((a, b) => Game.age(a) - Game.age(b)); if (!ls.length) continue;
@@ -145,7 +176,7 @@ function indView() {
       return `<div class="it-row"><button class="it-pl" data-pid="${p.id}">${posB(p.pos)}${face(p, 34)}<span class="grow" style="min-width:0"><b class="ell">${esc(p.name)}</b><span class="mu xs">${Game.age(p)} yaş${ind.pos ? ' · Mevki: ' + UI.POS_LONG[ind.pos] : ''}</span></span></button>
         <span class="it-ab">${ovr(p)}</span>
         <button class="it-f" data-act="indSheet" data-id="${p.id}"><i style="background:${ind.f && ind.f !== 'none' ? su.c : 'var(--line2)'}"></i><span><b class="ell">${esc(fName(ind.f))}</b><span class="xs" style="color:${ind.f && ind.f !== 'none' ? su.c : 'var(--mu)'}">${ind.f && ind.f !== 'none' ? su.t : 'Odak seçilmedi'}</span></span></button>
-        <span class="it-int">${['low', 'norm', 'high'].map(k => `<button class="${(ind.i || 'norm') === k ? 'on ' + k : ''}" data-act="indSet" data-id="${p.id}" data-i="${k}" title="${esc(Game.IND_INT[k].d)}">${Game.IND_INT[k].n}</button>`).join('')}</span>
+        <span class="it-int">${['low', 'norm', 'high'].map(k => `<button class="${(ind.i || 'norm') === k ? 'on ' + k : ''}" data-act="indSet" data-id="${p.id}" data-i="${k}" title="${esc(intFx(k))}">${Game.IND_INT[k].n}</button>`).join('')}</span>
         <span class="it-by">${dg.ind ? `<button class="it-lk ${ind.lock ? 'on' : ''}" data-act="indLock" data-id="${p.id}" title="${ind.lock ? 'Sen yönetiyorsun. Yardımcıya bırakmak için dokun.' : 'Yardımcı yönetiyor. Kilitlemek için dokun.'}">${ind.lock ? 'Sen' : 'Yardımcı'}</button>` : `<span class="mu xs">${ind.f && ind.f !== 'none' ? 'Sen' : ''}</span>`}</span>
         <span class="it-tr" title="Son 3 ayda güç değişimi">${trend(p)}</span></div>`; }).join('')}</div>`;
   }
@@ -160,7 +191,7 @@ function indSheet(pid) {
   const foci = Game.indFoci(p); const groups = [...new Set(foci.map(f => Game.IND_GRP[f.k] || 'Genel'))];
   const html = `<div class="it-sh"><div class="row" style="gap:12px;align-items:center">${face(p, 52)}<div class="grow"><h2 style="margin:0">${esc(p.name)}</h2><div class="mu sm">${UI.POS_LONG[p.pos]} · ${Game.age(p)} yaş · Profesyonellik ${p.ps ? p.ps.prof : '–'}</div></div>${ovr(p)}</div>
     <div class="it-rec"><span class="mu xs">${st ? esc(st.name) + ' öneriyor' : 'Ekibin önerisi'}</span><b>${esc(fName(rk.f))} · ${iName(rk.i)} yoğunluk</b><span class="tx2 sm">“${esc(rk.why)}”</span><button class="btn sm" data-act="indSet" data-id="${pid}" data-f="${rk.f}" data-i="${rk.i}">Öneriyi uygula</button></div>
-    <h3>Yoğunluk</h3><div class="it-ints">${['low', 'norm', 'high'].map(k => `<button class="${(ind.i || 'norm') === k ? 'on ' + k : ''}" data-act="indSet" data-id="${pid}" data-i="${k}"><b>${Game.IND_INT[k].n}</b><span class="mu xs">${Game.IND_INT[k].d}</span></button>`).join('')}</div>
+    <h3>Yoğunluk</h3><div class="it-ints">${['low', 'norm', 'high'].map(k => `<button class="${(ind.i || 'norm') === k ? 'on ' + k : ''}" data-act="indSet" data-id="${pid}" data-i="${k}"><b>${Game.IND_INT[k].n}</b><span class="mu xs">${Game.IND_INT[k].d}</span><span class="xs tx2">${intFx(k)}</span></button>`).join('')}</div>
     <h3>Odak</h3><p class="mu xs" style="margin:0 0 8px">Uygunluk, ${st ? 'yardımcının' : 'ekibin'} değerlendirmesidir; zayıf bir yardımcı yanılabilir. Verimli odak gelişimi hızlandırır, verimsiz odak zaman kaybettirir.</p>
     ${groups.map(g => `<div class="it-g"><span class="mu xs">${g}</span><div class="it-fs">${foci.filter(f => (Game.IND_GRP[f.k] || 'Genel') === g).map(f => { const su = seenSuit(p, f.k); return `<button class="it-fo ${(ind.f || 'none') === f.k ? 'on' : ''}" data-act="indSet" data-id="${pid}" data-f="${f.k}"><span class="row" style="gap:6px"><b class="grow">${esc(f.n)}</b>${f.k !== 'none' ? `<span class="xs" style="color:${su.c}">${su.t}</span>` : ''}</span><span class="it-av">${f.a.map(k => `<span>${esc(DB.LABEL[k] || k)} <b class="${UI.vcls(p.a[k] || 0)}">${p.a[k] || '–'}</b></span>`).join('') || '<span class="mu">Takım antrenmanına göre dengeli gelişim</span>'}</span></button>`; }).join('')}</div></div>`).join('')}
     ${p.pos !== 'GK' ? `<h3>Yeni mevki öğret</h3><p class="mu xs" style="margin:0 0 8px">Aylar sürer. Uyum sağlama özelliği yüksek oyuncular daha hızlı öğrenir.</p><div class="chips">${['', 'CB', 'LB', 'RB', 'DM', 'CM', 'AM', 'LM', 'RM', 'LW', 'RW', 'ST'].filter(x => x !== p.pos).map(x => `<button class="chip ${(ind.pos || '') === x ? 'on' : ''}" data-act="indSet" data-id="${pid}" data-pos="${x || '-'}">${x ? UI.POS_LONG[x] : 'Yok'}${x && p.fit[x] ? ` <span class="mu">%${Math.round(p.fit[x] * 100)}</span>` : ''}</button>`).join('')}</div>` : ''}
@@ -226,7 +257,7 @@ UI.act('trpick', d => {
   let h = `<h2>${Game.TR_DAYS[wd]} ${shortD(day)} · ${Game.TR_SLOTS[si]}</h2>${pl.match ? `<div style="margin:8px 0">${matchChip(pl.match)}</div>` : ''}<p class="mu sm" style="margin:4px 0 12px">Günün yükü: <b style="color:${Game.loadCol(Game.dayLoad(pl.s))}">${Game.loadTxt(Game.dayLoad(pl.s))}</b>. Seans seç:</p><div class="tr-pk">`;
   for (const [ck, c] of Object.entries(Game.TR_CAT)) {
     const ls = Game.TR_SESS.filter(s => s.c === ck && (s.k !== 'walk' || pl.match)); if (!ls.length) continue;
-    h += `<div class="tr-pg"><span class="tr-pgh" style="color:${c.c}">${cic(ck, 14)}${c.n}</span>${ls.map(s => `<button class="tr-po ${s.k === cur ? 'on' : ''}" style="--cc:${c.c}" data-k="${s.k}"><span class="row"><b class="grow">${s.n}</b>${loadPips(s.load)}</span><span class="mu xs">${s.d}</span><span class="tr-tags">${tags(s).map(x => `<span>${esc(x)}</span>`).join('')}</span></button>`).join('')}</div>`;
+    h += `<div class="tr-pg"><span class="tr-pgh" style="color:${c.c}">${cic(ck, 14)}${c.n}</span>${ls.map(s => `<button class="tr-po ${s.k === cur ? 'on' : ''}" style="--cc:${c.c}" data-k="${s.k}"><span class="row"><b class="grow">${s.n}</b>${loadPips(s.load)}</span><span class="mu xs">${s.d}</span>${effBox(s)}</button>`).join('')}</div>`;
   }
   h += `</div><div class="row" style="margin-top:12px">${t.days[day] ? `<button class="btn ghost grow" data-x="auto">Günü programa döndür</button>` : ''}<button class="btn ghost grow" data-x="all">Seçimi tüm haftaya uygula</button></div>`;
   const pn = UI.sheet(h);

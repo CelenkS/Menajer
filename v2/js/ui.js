@@ -95,7 +95,8 @@ UI.leagueRef = leagueRef;
 UI.toStars = toStars;
 const rtColor = v => v >= 80 ? 'background:var(--amber);color:var(--amberInk)' : v >= 70 ? 'background:var(--s3);color:var(--tx);box-shadow:inset 0 -2px 0 var(--pos)' : v >= 55 ? 'background:var(--s3);color:var(--tx)' : 'background:var(--s2);color:var(--mu)';
 const ovrN = (p, code) => { const v = DB.ovrOf(p, code); return `<span class="ovn" style="${rtColor(v)}" title="Genel puan (${POS_TR[code || p.pos] || ''} özelliklerine göre)">${v}</span>`; };
-const faceO = (p, s, code, known) => { const mine = Game.S && p.club && p.club === Game.S.club; const k = known != null ? known : (mine || !Game.knowOf || Game.knowOf(p) >= 45); return `<span class="fo">${face(p, s)}${k ? ovrN(p, code) : '<span class="ovn unk" title="Gözlemci raporu gerekli">?</span>'}</span>`; };
+const ovrRng = p => { const v = DB.ovrOf(p); const kn = Game.knowOf ? Game.knowOf(p) : 100; if (kn >= 85) return [v, v]; const w = Math.max(2, Math.round((100 - kn) / 5)); const off = (p.id * 7) % (w + 1); return [Math.max(1, v - off), Math.min(99, v - off + w)]; };
+const faceO = (p, s, code, known) => { const mine = Game.S && p.club && p.club === Game.S.club; const k = known != null ? known : (mine || !Game.knowOf || Game.knowOf(p) >= 45); return `<span class="fo">${face(p, s)}${k ? ovrN(p, code) : (() => { const [lo, hi] = ovrRng(p); return `<span class="ovn unk" title="Tahmini aralık: gözlemci raporu daraltır">${lo}–${hi}</span>`; })()}</span>`; };
 const ovr = (p, pot) => { const mine = pot || (Game.S && p.club && p.club === Game.S.club); return `<span class="abst" title="${mine ? 'Yetenek ve potansiyel (soluk)' : 'Yetenek'}">${ovrN(p)}${UI.starsH(toStars(rt(p)), mine ? toStars(ptl(p)) : null)}</span>`; };
 const vcls = v => v <= 5 ? 'v1' : v <= 10 ? 'v2' : v <= 15 ? 'v3' : 'v4';
 const moodCol = m => m >= 75 ? 'var(--win)' : m >= 55 ? '#A6D66B' : m >= 38 ? 'var(--warn)' : 'var(--loss)';
@@ -108,7 +109,7 @@ const shortD = d => { const x = new Date(d + 'T12:00:00Z'); return x.getUTCDate(
 const statusN = k => (Game.STATUS.find(x => x.k === k) || { n: '-' }).n;
 const age = p => Game.age(p);
 const shortName = n => Game.shortN(n);
-Object.assign(UI, { esc, crest, face, faceO, posB, ovr, ovrN, rt, ptl, rtColor, vcls, moodCol, moodTxt, condCol, bar, form, shortD, statusN, initials, posGrp, money });
+Object.assign(UI, { ovrRng, esc, crest, face, faceO, posB, ovr, ovrN, rt, ptl, rtColor, vcls, moodCol, moodTxt, condCol, bar, form, shortD, statusN, initials, posGrp, money });
 
 function toast(msg, ms) { const t = document.getElementById('toast'); t.innerHTML = msg; t.hidden = false; clearTimeout(UI._tt); UI._tt = setTimeout(() => t.hidden = true, ms || 3200); }
 UI.toast = toast;
@@ -612,3 +613,16 @@ UI.screen('jobs', function () {
 ACTS.resign = () => { const c = Game.myClub(); UI.confirm('Görevden istifa et', `${c.name} teknik direktörlüğünden istifa etmek üzeresin. İtibarın biraz düşer ve boşta kalırsın; yeni kulüplere başvurabilir veya teklif bekleyebilirsin.`, 'İstifa et', () => { Game.resign(); toast('İstifan kabul edildi. Artık boştasın.', 4000); UI.go('jobs'); }, true); };
 ACTS.apply = d => { toast(Game.applyJob(+d.id), 4200); UI.render(); };
 })();
+// Boşluk tuşu = Devam (her ekranda). Yazı alanındayken, klavyeyle bir düğmeye odaklanmışken ve canlı maçta devreye girmez.
+if (!window._spKeys) { window._spKeys = 1; document.addEventListener('keydown', e => {
+  if (e.key !== ' ' && e.code !== 'Space') return; if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  const tg = e.target; if (tg && (/INPUT|TEXTAREA|SELECT/.test(tg.tagName) || tg.isContentEditable)) return;
+  if (tg && tg.matches && tg.matches('button:focus-visible,a:focus-visible,[role=switch]:focus-visible')) return;
+  if (UI.match && UI.match.phase === 'live') return;
+  const vis = b => b && !b.disabled && b.offsetParent !== null;
+  const sh = document.getElementById('sheet'); const open = sh && !sh.hidden;
+  let b = null;
+  if (open) b = [...sh.querySelectorAll('[data-space],.lr-go')].find(vis);
+  else b = [...document.querySelectorAll('[data-space],.lr-go,.dgo,.btn-go')].find(vis);
+  if (!b) return; e.preventDefault(); b.click();
+}); }

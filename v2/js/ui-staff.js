@@ -29,6 +29,24 @@ function staffRow(s, opts) {
 }
 function emptyRow(role) { return `<button class="li" data-act="staffFind" data-role="${role}"><span class="face sf" style="--s:40px;border-style:dashed"><span class="fi">${ic('plus')}</span></span><span class="grow"><b>${R()[role].n}</b><div class="mu xs">Boş · ${R()[role].fx}</div></span><span class="pill red">Eksik</span></button>`; }
 
+// personel etkisi: her rolün oyunda neyi, ne kadar değiştirdiği (ortalama bir çalışana göre)
+function staffFx() {
+  const st = Game.S.staff || {}; const q = r => Game.sQ(r);
+  const pc = (v, inv) => { const n = Math.round(v * 100); const g = inv ? -n : n; return `<b class="${g > 0 ? 'pos' : g < 0 ? 'neg' : ''}">${n > 0 ? '+' : ''}${n}%</b>`; };
+  const fit = q('fit'), phy = q('phy');
+  const rows = [
+    ['asst', `Taktik uyum ${pc((0.75 + q('asst') / 40) - 1)} hızla oturur; önerilerinin isabeti buna bağlı.`],
+    ['att', `Orta saha ve hücum oyuncularının gelişimi ${pc(q('att') / 42 - 10 / 42)}.`],
+    ['def', `Defans oyuncularının gelişimi ${pc(q('def') / 42 - 10 / 42)}; pres uyumu ${pc((0.8 + (q('asst') + q('def')) / 100) - 1)} hızla oturur.`],
+    ['gk', `Kalecilerin gelişimi ${pc(q('gk') / 42 - 10 / 42)}.`],
+    ['sp', `Duran top uyumu ${pc((0.7 + q('sp') / 33) - 1)} hızla oturur; maçta duran top etkinliği ${pc((q('sp') - 10) * 0.035)}.`],
+    ['fit', `Maç sonrası toparlanma ${pc((0.86 + fit / 72) - 1)}; antrenman sakatlıklarının %${Math.max(0, Math.round((fit - 4) / 40 * 100))}'ini önler.`],
+    ['phy', `Sakatlık süreleri ${pc((1.3 - phy / 33) - 1, true)}; uzun sakatlıklarda iyileşme ${phy > 10 ? 'hızlanır' : phy < 8 ? 'yavaşlar' : 'normal'}.`],
+    ['ana', q('ana') > 8 ? `Rakip analizi maçta ${q('ana') >= 14 ? 'belirgin' : 'küçük'} bir hazırlık avantajı verir.` : 'Rakip analizi zayıf: maç hazırlığından ek avantaj yok.'],
+    ['yth', `Altyapı oyuncularının gelişimi ${pc((0.78 + q('yth') / 45) - 1)}; her yıl gelen altyapı grubunun kalitesi ${q('yth') >= 12 ? 'artar' : q('yth') <= 8 ? 'düşer' : 'ortalama'}.`],
+  ];
+  return `<section class="pnl sfx"><header class="pnl-h"><h3>Personel etkisi</h3><span class="mu xs">Ortalama bir çalışana göre fark</span></header>${rows.map(([r, t]) => { const s = st[r]; return `<div class="sfx-r"><span class="sfx-n"><b>${R()[r].s}</b><span class="mu xs ell">${s ? esc(s.name) : 'Boş'}</span></span>${s ? starsH(Game.staffStars(s)) : '<span class="pill red">Eksik</span>'}<span class="sfx-t">${t}</span></div>`; }).join('')}</section>`;
+}
 UI.screen('staff', function () {
   const S = Game.S; if (!S.club) return UI.ph('Ekip') + '<div class="empty">Bir kulübü çalıştırmıyorsun.</div>';
   Game.ensureStaff();
@@ -41,6 +59,7 @@ UI.screen('staff', function () {
     h += `<div class="kpis" style="margin-bottom:12px"><div class="kpi"><div class="l">Ekip kalitesi</div><div class="v">${starsH(Game.staffStars({ q: avg }))}</div><div class="mu xs">${avg >= 14 ? 'Üst düzey bir ekip' : avg >= 10 ? 'Ligin ortalamasında' : 'Güçlendirilmesi gerekiyor'}</div></div>
       <div class="kpi"><div class="l">Gelişim katkısı</div><div class="v">%${Math.round((Game.coachMult({ pos: 'CM' }) - 1) * 100)}</div><div class="mu xs">Ortalama oyuncuya etkisi</div></div>
       <div class="kpi"><div class="l">Gözlemciler</div><div class="v">${st.sct.length}<span class="mu sm">/${Game.maxScouts()}</span></div><div class="mu xs">${S.scoutJobs.length} aktif görev</div></div></div>`;
+    h += staffFx();
     const groups = [['Antrenörler', ['asst', 'att', 'def', 'gk', 'sp']], ['Sağlık ve performans', ['fit', 'phy', 'ana']], ['Altyapı', ['yth']]];
     for (const [gn, roles] of groups) h += `<div class="sec"><h2>${gn}</h2></div><div class="card flat list">${roles.map(r => st[r] ? staffRow(st[r]) : emptyRow(r)).join('')}</div>`;
     h += `<div class="sec"><h2>Gözlemciler</h2><button class="btn sm" data-act="staffFind" data-role="sct">${ic('plus')} Gözlemci al</button></div><div class="card flat list">${st.sct.map(s => staffRow(s)).join('') || '<div class="empty">Gözlemcin yok.</div>'}</div>`;

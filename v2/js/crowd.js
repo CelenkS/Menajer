@@ -226,5 +226,127 @@ Snd.whistle = (n, long) => { const ac = Snd.ac; if (!ac || !Snd.on) return; let 
 Snd.toggle = function () { Snd.on = !Snd.on; try { localStorage.setItem('menajer2_snd', Snd.on ? '1' : '0'); } catch (e) {} if (Snd.on) { Snd.init(); Snd.resume(); } else Snd.stop(); return Snd.on; };
 Snd.stop = function () { if (!Snd.amb) return; const t = Snd.ac.currentTime; Snd.amb.gain.setTargetAtTime(0, t, 0.3); if (Snd.rum) Snd.rum.gain.setTargetAtTime(0, t, 0.3); if (Snd.ten) Snd.ten.gain.setTargetAtTime(0, t, 0.3); Snd.riseStop(); };
 
+// ---------------- gerçek tribün kayıtları (CC0, Freesound) ----------------
+// Kayıtlar yüklenince yukarıdaki sentez sesleri devreden çıkar. Tribünün sesi stadın büyüklüğüne (seyirci sayısı),
+// doluluğa ve kulübün atmosferine göre ölçeklenir: küçük statta seyrek ve kuru, büyük statta yankılı ve katmanlı.
+// İç saha takımı kötü gidince kendi seyircisi yuhalar; deplasman tribünü sağdan, uzaktan duyulur.
+const SFX = ['amb_s', 'amb_b', 'amb_d', 'roar1', 'roar2', 'clap1', 'clap2', 'boo1', 'boo2', 'chant1', 'chant2', 'chant3', 'ooh1', 'ooh2', 'ooh3', 'tense', 'wh1', 'wh2', 'kick1', 'kick2'];
+const B = {}; let _loading = null;
+const pick = a => a[Math.floor(Math.random() * a.length)];
+Snd.vol = (() => { try { const v = parseFloat(localStorage.getItem('menajer2_sndv')); return isNaN(v) ? 0.8 : clamp(v, 0, 1); } catch (e) { return 0.8; } })();
+Snd.V = { n: 15000, size: 0.5, fill: 0.75, atmo: 0.6, loud: 0.5, awayLoud: 0.2, derby: false, fav: 0, base: 0.12 };
+function impulse(ac, sec) { const n = Math.floor(ac.sampleRate * sec), b = ac.createBuffer(2, n, ac.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6); } return b; }
+function decode(ac, ab) { return new Promise((res, rej) => { try { const p = ac.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); } catch (e) { rej(e); } }); }
+Snd.load = function () {
+  const ac = Snd.ac; if (!ac) return null; if (_loading) return _loading;
+  // bus: kuru sinyal + stat yankısı → master
+  Snd.bus = ac.createGain(); Snd.bus.gain.value = Snd.vol; Snd.bus.connect(Snd.master);
+  Snd.rv = ac.createConvolver(); Snd.rvG = ac.createGain(); Snd.rvG.gain.value = 0.12; Snd.bus.connect(Snd.rv); Snd.rv.connect(Snd.rvG); Snd.rvG.connect(Snd.master);
+  Snd.bedBus = ac.createGain(); Snd.bedBus.gain.value = 0; Snd.bedF = ac.createBiquadFilter(); Snd.bedF.type = 'lowpass'; Snd.bedF.frequency.value = 5000; Snd.bedBus.connect(Snd.bedF); Snd.bedF.connect(Snd.bus);
+  applyVenue();
+  _loading = Promise.all(SFX.map(k => fetch('audio/' + k + '.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(a => decode(ac, a)).then(b => { B[k] = b; }).catch(() => {})))
+    .then(() => { Snd.real = !!(B.amb_b && B.roar1); if (Snd.real) { if (Snd.amb) { Snd.amb.gain.value = 0; Snd.rum.gain.value = 0; Snd.ten.gain.value = 0; } startBeds(); } });
+  return _loading;
+};
+// stat bilgisi: maç başında bir kez. st = crowdState(), att = {n, seats, fill, derby}
+Snd.setVenue = function (st, att, ctx) {
+  const V = Snd.V; ctx = ctx || {}; const n = Math.max(200, (att && att.n) || 8000);
+  V.n = n; V.fill = clamp(st.fill, 0.05, 1); V.atmo = st.atmo || 0.6; V.derby = !!st.derby;
+  V.size = clamp((Math.log10(n) - 3) / (Math.log10(80000) - 3), 0, 1); // 1.000 kişi → 0, 10.000 → 0.53, 80.000 → 1
+  V.loud = clamp((0.3 + 0.7 * V.fill) * (0.3 + 0.7 * V.size) * (0.6 + 0.4 * V.atmo) * (V.derby ? 1.15 : 1), 0.06, 1);
+  const awayN = n * clamp(0.04 + (st.awayFill || 0.3) * 0.08 + (V.derby ? 0.05 : 0), 0.02, 0.15);
+  V.awayLoud = clamp(Math.log10(Math.max(50, awayN)) / 4, 0.15, 0.85) * 0.75;
+  V.fav = ctx.fav || 0; // + ev sahibi favori (itibar farkı)
+  V.base = 0.05 + V.atmo * 0.16 * (0.35 + V.fill * 0.65);
+  Snd.disp = 0; Snd._nb = Snd._nc = Snd._na = 0; Snd._lastT = 0;
+  applyVenue();
+};
+function applyVenue() { const ac = Snd.ac, V = Snd.V; if (!ac || !Snd.rv) return;
+  const sec = 0.5 + V.size * 2.3; if (!Snd.rv.buffer || Math.abs((Snd._rvs || 0) - sec) > 0.2) { Snd.rv.buffer = impulse(ac, sec); Snd._rvs = sec; }
+  Snd.rvG.gain.setTargetAtTime(0.04 + V.size * 0.2, ac.currentTime, 0.3);
+  if (Snd.beds) { const t = ac.currentTime, s = V.size, d = V.derby || (V.atmo > 0.82 && V.fill > 0.7);
+    Snd.beds.amb_s.g.gain.setTargetAtTime(clamp(1.15 - s * 1.2, 0, 1), t, 0.5);
+    Snd.beds.amb_b.g.gain.setTargetAtTime(clamp(s * 1.2 - 0.1, 0, 1) * (d ? 0.6 : 1), t, 0.5);
+    Snd.beds.amb_d.g.gain.setTargetAtTime(d ? 0.75 * V.fill : 0, t, 0.5); }
+}
+// döngü sesini aynı yerden tekrar etmesin diye rastgele noktalardan, çapraz geçişle çalan yatak
+function bed(k) { const ac = Snd.ac, buf = B[k]; const g = ac.createGain(); g.gain.value = 0; g.connect(Snd.bedBus); const o = { g, next: ac.currentTime + 0.05, src: [] };
+  o.tick = () => { const t = ac.currentTime; if (t + 1 < o.next) return; const X = 2.5, L = Math.min(buf.duration - 0.2, 12 + Math.random() * 12), off = Math.random() * Math.max(0, buf.duration - L - 0.1);
+    const s = ac.createBufferSource(); s.buffer = buf; const e = ac.createGain(); const st = Math.max(t, o.next); e.gain.setValueAtTime(0.0001, st); e.gain.linearRampToValueAtTime(1, st + X); e.gain.setValueAtTime(1, st + L - X); e.gain.linearRampToValueAtTime(0.0001, st + L);
+    s.connect(e); e.connect(g); s.start(st, off, L); o.next = st + L - X; s.onended = () => { try { e.disconnect(); } catch (er) {} }; };
+  return o; }
+function startBeds() { if (Snd.beds || !Snd.real) return; Snd.beds = {}; for (const k of ['amb_s', 'amb_b', 'amb_d']) if (B[k]) Snd.beds[k] = bed(k); applyVenue();
+  Snd._bt = setInterval(() => { if (!Snd.ac || Snd.ac.state !== 'running') return; for (const k in Snd.beds) Snd.beds[k].tick(); }, 400); }
+// tek seferlik kayıt: o = { g, rate, pan, delay, off, dur, lp, fi, fo }
+function play(k, o) { const ac = Snd.ac; const buf = B[k]; if (!ac || !buf || !Snd.on) return null; o = o || {};
+  const t = ac.currentTime + (o.delay || 0); const s = ac.createBufferSource(); s.buffer = buf; s.playbackRate.value = o.rate || 1;
+  const g = ac.createGain(); const pk = Math.max(0.0001, o.g == null ? 1 : o.g); const off = o.off || 0; const dur = Math.min(o.dur || buf.duration, (buf.duration - off) / (o.rate || 1));
+  const fi = o.fi || 0.01, fo = Math.min(o.fo || 0.3, dur * 0.5);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(pk, t + fi); g.gain.setValueAtTime(pk, t + Math.max(fi, dur - fo)); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+  let n = s; if (o.lp) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; n.connect(f); n = f; }
+  n.connect(g); let out = g; if (o.pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = o.pan; g.connect(p); out = p; }
+  out.connect(Snd.bus); s.start(t, off, dur + 0.05); const h = { s, g, t, dur }; s.onended = () => { try { out.disconnect(); } catch (e) {} }; return h; }
+function fadeOut(h, sec) { if (!h) return; const t = Snd.ac.currentTime; try { h.g.gain.cancelScheduledValues(t); h.g.gain.setValueAtTime(h.g.gain.value, t); h.g.gain.linearRampToValueAtTime(0.0001, t + sec); h.s.stop(t + sec + 0.05); } catch (e) {} }
+
+// sentez sürümleri yedekte kalsın; kayıtlar varsa onları kullan
+const SYN = { roar: Snd.roar, ooh: Snd.ooh, groan: Snd.groan, relief: Snd.relief, clap: Snd.clap, boo: Snd.boo, whistle: Snd.whistle, kick: Snd.kick, rise: Snd.rise, riseStop: Snd.riseStop, awayRoar: Snd.awayRoar, setAmb: Snd.setAmb, setTension: Snd.setTension, duck: Snd.duck, stop: Snd.stop };
+const R = () => Snd.real && Snd.on && Snd.ac;
+const _init = Snd.init; Snd.init = function () { _init(); if (Snd.ac) Snd.load(); };
+Snd.setAmb = function (v) { if (!R()) return SYN.setAmb(v); Snd._amb = v; bedLevel(); };
+Snd.setTension = function (v) { if (!R()) return SYN.setTension(v); Snd._ten = v; bedLevel(); };
+function bedLevel() { const ac = Snd.ac, V = Snd.V; if (!Snd.bedBus) return; const act = clamp((Snd._amb || 0) / Math.max(0.03, V.base), 0, 2.2); // ui'nin hesapladığı etkinlik (atak, duraklama, hız)
+  const sullen = 1 - clamp(Snd.disp || 0, 0, 1) * 0.25; let g = (0.1 + 0.62 * V.loud) * act * sullen * (1 + (Snd._ten || 0) * 0.55);
+  if (Snd._duck && ac.currentTime < Snd._duck) g *= 0.35; Snd.bedBus.gain.setTargetAtTime(Snd.on ? Math.min(0.9, g) : 0, ac.currentTime, 0.8);
+  Snd.bedF.frequency.setTargetAtTime(2600 + (Snd._ten || 0) * 3000 + V.size * 1500, ac.currentTime, 0.8); }
+Snd.duck = function (sec) { if (!R()) return SYN.duck(sec); Snd._duck = Snd.ac.currentTime + sec; bedLevel(); if (Snd._chant) { fadeOut(Snd._chant, 1.2); Snd._chant = null; } setTimeout(bedLevel, sec * 1000 + 100); };
+Snd.kick = function (pw) { if (!R()) return SYN.kick(pw); pw = pw || 0.4; play(pick(['kick1', 'kick2']), { g: 0.35 + pw * 0.55, rate: 0.9 + pw * 0.22 + Math.random() * 0.06, pan: (Math.random() - 0.5) * 0.4 }); };
+Snd.rise = function (lv) { if (!R()) return SYN.rise(lv); Snd.riseStop(); const V = Snd.V; Snd._rise2 = play('tense', { g: (0.25 + lv * 0.75) * (0.25 + V.loud * 0.9), off: 0.4, dur: 2.6, fi: 0.6, fo: 0.4, rate: 0.96 + V.size * 0.06 }); };
+Snd.riseStop = function () { if (!R()) return SYN.riseStop(); if (Snd._rise2) { fadeOut(Snd._rise2, 0.25); Snd._rise2 = null; } };
+// gol sevinci: büyük statta iki kayıt üst üste (daha kalabalık), küçük statta tek ve kısık
+Snd.roar = function (big) { if (!R()) return SYN.roar(big); Snd.riseStop(); const V = Snd.V; const L = V.loud * (big ? 1.2 : 1);
+  play('roar1', { g: 0.25 + L * 1.05, fi: 0.04, dur: 9 + V.size * 9, fo: 3, lp: 3500 + V.size * 6000 });
+  if (V.size > 0.45) play('roar2', { g: (0.2 + L * 0.8) * V.size, delay: 0.18, rate: 0.97, fi: 0.2, dur: 12, fo: 3, pan: -0.25 });
+  if (V.size > 0.75) play('roar1', { g: L * 0.45, delay: 0.32, rate: 1.03, off: 1, dur: 10, fo: 3, pan: 0.3 });
+  setTimeout(() => Snd.clap(5, 0.4), 6500);
+  if (Math.random() < 0.35 + V.atmo * 0.5) setTimeout(() => chant(0, 0.8), 9000 + Math.random() * 4000); };
+// deplasman tribünü sağ köşede, uzaktan; ev sahibi o an susar
+Snd.awayRoar = function () { if (!R()) return SYN.awayRoar(); const V = Snd.V; play(pick(['roar2', 'roar1']), { g: 0.08 + V.awayLoud * 0.55, pan: 0.75, lp: 1500, rate: 1.04, fi: 0.08, dur: 7, fo: 2.5 });
+  if (Math.random() < 0.5) setTimeout(() => chant(1, 0.7), 6000); };
+Snd.ooh = function (lv) { if (!R()) return SYN.ooh(lv); Snd.riseStop(); lv = lv == null ? 0.5 : lv; const V = Snd.V;
+  const k = lv > 0.6 ? pick(['ooh1', 'ooh3']) : pick(['ooh2', 'ooh3']); play(k, { g: (0.3 + lv * 0.7) * (0.2 + V.loud), off: k === 'ooh1' ? 1.2 : 0, rate: 0.97 + Math.random() * 0.06 });
+  if (lv > 0.35) setTimeout(() => Snd.clap(2.2, 0.22), 1800); };
+Snd.groan = function () { if (!R()) return SYN.groan(); Snd.riseStop(); play('ooh2', { g: 0.25 + Snd.V.loud * 0.6, rate: 0.9 }); };
+Snd.relief = function () { if (!R()) return SYN.relief(); Snd.riseStop(); play('ooh3', { g: 0.15 + Snd.V.loud * 0.35, rate: 0.95 }); setTimeout(() => Snd.clap(1.8, 0.2), 700); };
+Snd.clap = function (dur, peak) { if (!R()) return SYN.clap(dur, peak); const V = Snd.V; const k = V.size > 0.4 ? 'clap1' : 'clap2'; const b = B[k]; if (!b) return;
+  const d = Math.min(b.duration - 1, (dur || 2) + 0.8); play(k, { g: (peak || 0.3) * 2.2 * (0.25 + V.loud * 0.9), off: Math.random() * Math.max(0, b.duration - d - 0.5), dur: d, fi: 0.25, fo: Math.min(1.5, d * 0.4) }); };
+// yuhalama: şiddeti tribünün hoşnutsuzluğuna göre; ev sahibi seyircisi kendi takımını yuhalar
+Snd.boo = function (lv) { if (!R()) return SYN.boo(); const V = Snd.V; lv = lv == null ? 0.7 : clamp(lv, 0.2, 1); const k = pick(['boo1', 'boo2']);
+  play(k, { g: (0.2 + V.loud * 0.9) * (0.4 + lv * 0.6), off: Math.random() * 6, dur: 3.5 + lv * 4, fi: 0.5, fo: 1.5, pan: -0.15, rate: 0.97 + Math.random() * 0.05 }); };
+Snd.whistle = function (n, long) { if (!R()) return SYN.whistle(n, long); let d = 0.05; for (let i = 0; i < n; i++) { const L = long && i === n - 1; play(L ? 'wh2' : 'wh1', { g: 0.5, delay: d, dur: L ? 1.6 : 0.5, fo: 0.08 }); d += L ? 1.7 : 0.62; } };
+function chant(side, lvl) { const V = Snd.V; if (!R() || Snd._chant) return; const k = pick(['chant1', 'chant2', 'chant3']); const b = B[k]; if (!b) return; const d = Math.min(b.duration - 0.5, 9 + Math.random() * 8);
+  const g = side === 0 ? (0.12 + V.loud * 0.6) * (lvl || 1) : (0.05 + V.awayLoud * 0.35) * (lvl || 1);
+  Snd._chant = play(k, { g, off: Math.random() * Math.max(0, b.duration - d - 0.3), dur: d, fi: 1.5, fo: 2.5, pan: side === 0 ? -0.2 : 0.75, lp: side === 0 ? 2500 + V.size * 6000 : 1600 });
+  setTimeout(() => { Snd._chant = null; }, d * 1000); }
+Snd.chant = chant;
+// her 250 ms: tribünün maça tepkisi. x = ui maç durumu (x.m motor, x.playing, x.speed, x.phase)
+Snd.update = function (x) { if (!R() || !x || !x.m) return; const m = x.m, V = Snd.V, now = performance.now(); if (!x.playing || x.phase !== 'live' || x.speed >= 3 || x.fast) { Snd._lastT = now; return; }
+  const dt = Snd._lastT ? Math.min(1, (now - Snd._lastT) / 1000) : 0; Snd._lastT = now; const hg = m.teams[0].st.goals, ag = m.teams[1].st.goals, diff = hg - ag; const mn = parseInt(m.minute(), 10) || 0;
+  // ev sahibi tribünün hoşnutsuzluğu: geride olmak, geç dakikalar, favoriyken puan kaybı, hiç şut çekememek
+  let d = 0; if (diff < 0) d = 0.32 + 0.16 * (-diff - 1) + (mn > 60 ? 0.18 : 0) + (mn > 80 ? 0.12 : 0);
+  else if (diff === 0 && mn > 60 && V.fav > 6) d = 0.15 + (mn > 80 ? 0.12 : 0);
+  const sh = m.teams[0].st.shots; if (mn > 35 && sh < mn / 25) d += 0.12;
+  d *= (0.55 + V.atmo * 0.6) * (V.fav > 8 ? 1.3 : V.fav < -10 ? 0.55 : 1); Snd.disp = clamp(d, 0, 1.2);
+  Snd._nb -= dt; Snd._nc -= dt; Snd._na -= dt;
+  if (Snd.disp > 0.38 && Snd._nb <= 0) { Snd._nb = (22 + Math.random() * 30) / Snd.disp; Snd.boo(Snd.disp); if (Snd._chant && Math.random() < 0.7) { fadeOut(Snd._chant, 1.5); Snd._chant = null; }
+    if (typeof Snd.onBoo === 'function') try { Snd.onBoo(Snd.disp); } catch (e) {} }
+  else if (Snd._nb <= 0) Snd._nb = 20;
+  // tezahürat: önde ya da ateşli tribünde, hoşnutsuzluk yoksa; deplasman tribünü öndeyken sesini duyurur
+  if (Snd._nc <= 0) { Snd._nc = 35 + Math.random() * 45; if (Snd.disp < 0.2 && (diff > 0 || Math.random() < V.atmo * V.fill)) chant(0, diff > 0 ? 1 : 0.75); }
+  if (Snd._na <= 0) { Snd._na = 40 + Math.random() * 40; if (diff < 0 || Math.random() < 0.25) chant(1, diff < 0 ? 1 : 0.6); }
+  bedLevel(); };
+Snd.setVol = function (v) { Snd.vol = clamp(v, 0, 1); try { localStorage.setItem('menajer2_sndv', String(Snd.vol)); } catch (e) {} if (Snd.bus) Snd.bus.gain.setTargetAtTime(Snd.vol, Snd.ac.currentTime, 0.1); };
+Snd.stop = function () { SYN.stop(); if (Snd.bedBus) Snd.bedBus.gain.setTargetAtTime(0, Snd.ac.currentTime, 0.3); Snd.riseStop(); if (Snd._chant) { fadeOut(Snd._chant, 0.5); Snd._chant = null; } };
+
 G.Crowd = { draw, Snd };
 })(typeof window !== 'undefined' ? window : globalThis);

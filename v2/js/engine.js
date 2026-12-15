@@ -236,7 +236,7 @@ MP.fp = function (side, ax, ay) { return this.dir(side) > 0 ? [ax, ay] : [L - ax
 
 // efektif özellik
 MP.eff = function (p, k) {
-  const ev = p._ev || (p._ev = {}); let v = ev[k]; if (v == null) { const mu = this.amean(k, p.slot === 'GK' || p.pos === 'GK'); v = ev[k] = mu * this.lvl() + (this.raw(p, k) - mu) * ACMP; } const mor = 0.93 + 0.14 * (p.morale / 100);
+  const ev = p._ev || (p._ev = {}); let v = ev[k]; if (v == null) { const g = p.slot === 'GK' || p.pos === 'GK', mu = this.amean(k, g), tm = this.amean(k, g, p.side); v = ev[k] = mu * this.lvl() + (tm - mu) * TCMP + (this.raw(p, k) - tm) * ACMP; } const mor = 0.93 + 0.14 * (p.morale / 100);
   const phys = /^(pac|acc|sta|str|agi|bal|jmp)$/.test(k);
   const cond = phys ? 0.72 + 0.28 * (p.cond / 100) : 0.86 + 0.14 * (p.cond / 100);
   const team = this.teams[p.side];
@@ -247,12 +247,12 @@ MP.eff = function (p, k) {
   return v * mor * cond * fam * home * fit * late * (LIFT_A.has(k) ? team.liftA || 1 : LIFT_D.has(k) ? team.liftD || 1 : 1);
 };
 // takımlar arası farkı sıkıştır: özellikler maçtaki ortalamaya doğru çekilir (sürpriz sonuçlar mümkün, sıralama korunur)
-const ACMP = 0.62, HADV = 2;
+const ACMP = 0.8, TCMP = 0.42, HADV = 2; // ACMP: takım içi bireysel fark, TCMP: takımlar arası fark
 MP.raw = function (p, k) { return G.DB ? G.DB.engAttr(p.ca || 100, p.a[k] || 8) : (p.a[k] || 8); };
 // seviye: alt liglerde/zayıf maçlarda da maç akışı (şut, pozisyon) makul kalsın
 MP.lvl = function () { if (this._lvl) return this._lvl; let s = 0, n = 0; for (const t of this.teams || []) for (const p of t.on) { s += p.ca || 100; n++; } return (this._lvl = clamp(Math.pow(138 / (n ? s / n : 138), 1.3), 0.78, 1.6)); };
-MP.amean = function (k, gk) { const c = this._am || (this._am = {}), key = k + (gk ? 'G' : ''); if (c[key] != null) return c[key]; let s = 0, n = 0;
-  for (const t of this.teams || []) for (const p of t.on.concat(t.bench)) { if ((p.slot === 'GK' || p.pos === 'GK') !== !!gk) continue; s += this.raw(p, k); n++; } return n ? (c[key] = s / n) : 10; };
+MP.amean = function (k, gk, side) { const c = this._am || (this._am = {}), key = k + (gk ? 'G' : '') + (side ?? ''); if (c[key] != null) return c[key]; let s = 0, n = 0;
+  for (const t of this.teams || []) if (side == null || t.side === side) for (const p of t.on.concat(t.bench)) { if ((p.slot === 'GK' || p.pos === 'GK') !== !!gk) continue; s += this.raw(p, k); n++; } return n ? (c[key] = s / n) : 10; };
 MP.active = function (side) { return this.teams[side].on.filter(p => !p.out); };
 MP.gk = function (side) { return this.teams[side].on.find(p => !p.out && p.slot === 'GK') || this.active(side)[0]; };
 
@@ -286,17 +286,17 @@ MP.onTurnover = function (winner) {
   { const o = this.ball.owner; if (o && o.side === winner) { const [gx, gy] = this.tp(winner, o.x, o.y); const lt = this.lastTouch; const defErr = lt && lt.side === loser && /GK|CB|LB|RB|WB|DM/.test(lt.slot || '');
     if (defErr && gx > 66 && hyp(L - gx, gy - CY) < 30 && this.rng() < clamp(1.25 - (this.eff(lt, 'cmp') + this.eff(lt, 'dec') + this.eff(lt, 'cnc')) / 60 * 1.1, 0.2, 0.8)) { this.giftUntil[winner] = this.t + 3.2; this.dbg.gift = (this.dbg.gift || 0) + 1; if (lt.slot !== 'GK') { lt.stunUntil = this.t + 0.9; lt.beatenUntil = this.t + 1.4; } } } }
   // önde baskı: top rakip yarı sahada kazanılınca takım hızlı ve direkt bitirmeye çalışır
-  { const o = this.ball.owner; if (o && o.side === winner && (tw.pressing === 2 || tw.engagement === 2 || this.t < this.cpUntil[winner] + 1)) { const [gx] = this.tp(winner, o.x, o.y); if (gx > 58) { this.ctUntil[winner] = this.t + 5; this.dbg.hiWin = (this.dbg.hiWin || 0) + 1; } } }
+  { const o = this.ball.owner; if (o && o.side === winner && (tw.pressing === 2 || tw.engagement === 2 || this.t < this.cpUntil[winner] + 1)) { const [gx] = this.tp(winner, o.x, o.y); if (gx > 62) { this.ctUntil[winner] = this.t + 4; this.dbg.hiWin = (this.dbg.hiWin || 0) + 1; } } }
   // kontra: yalnızca top kendi yarı sahasında kazanıldığında ve rakip ileri çıkmışken anlamlıdır
   if (tw.counter) { const o = this.ball.owner; const qx = o ? this.tp(winner, o.x, o.y)[0] : 50; const upN = this.active(loser).filter(q => this.tp(winner, q.x, q.y)[0] < 55).length; if (qx < 55 && upN >= 5) this.ctUntil[winner] = this.t + 7; }
 };
 MP.holdTime = function (p) {
-  const tac = this.teams[p.side].tactic; const base = [3.4, 2.6, 1.95][tac.tempo];
+  const tac = this.teams[p.side].tactic; const base = [3.4, 2.6, 2.15][tac.tempo];
   const dec = this.eff(p, 'dec'); let h = base * (1.15 - dec / 20 * 0.4) * (0.65 + this.rng() * 0.7) * p.prm.hold;
   // ilk dokunuş: top kontrol edilmeden karar verilmez
   h = Math.max(h, 0.75 - this.eff(p, 'fir') / 20 * 0.35);
-  if (this.t < this.ctUntil[p.side]) h *= 0.65;
-  if (this.t < this.giftUntil[p.side]) h *= 0.5;
+  if (this.t < this.ctUntil[p.side]) h *= 0.78;
+  if (this.t < this.giftUntil[p.side]) h *= 0.6;
   { const ax = this.tp(p.side, p.x, p.y)[0]; if (ax > 66) h *= (tac.passing === 0 ? 0.7 : 0.85) * clamp(1.25 - (this.eff(p, 'tec') + this.eff(p, 'fir')) / 40 * 0.5, 0.8, 1.1); }
   if (p.slot === 'GK') h *= tac.gkRelease === 'fast' ? 0.45 : tac.gkRelease === 'slow' ? 2 : 1;
   if (tac.timeWasting && this.leading(p.side) && this.t * CLK > 70 * 60) h *= 1 + tac.timeWasting * 0.4;
@@ -305,7 +305,7 @@ MP.holdTime = function (p) {
 MP.leading = function (side) { return this.teams[side].st.goals > this.teams[1 - side].st.goals; };
 
 // ---------------- adım ----------------
-// maç durumu etkisi: farkı açan takım rehavete girer, geride kalan ve baskı altında boğulan takım daha istekli oynar (tek taraflı skorları sınırlar)
+// maç durumu psikolojisi (küçük ve açıklanabilir): farkı açan takım hafif rehavete girer, geride kalan takım daha istekli hücum eder. Şut sayısına bağlı gizli 'lastik bant' yoktur.
 // mutlak seviye normalizasyonu: alt liglerde de maç akışı (şut, pozisyon) makul kalsın; takımlar arası fark korunur
 MP.calcNorm = function () {
   let s = 0, n = 0; for (const t of this.teams) for (const p of t.on) for (const k of ['pas', 'fir', 'dec', 'tec', 'otb']) { s += G.DB ? G.DB.engAttr(p.ca || 100, p.a[k] || 8) : (p.a[k] || 8); n++; }
@@ -319,11 +319,7 @@ MP.updLift = function () {
     const diff = t.st.goals - o.st.goals; let la = 1, ld = 1;
     if (diff >= 3) ld -= 0.06; else if (diff === 2) ld -= 0.03; else if (diff <= -2) la += 0.05; else if (diff === -1 && mins > 60) la += 0.03;
     // ezilen takım: geride kapanıp daha konsantre savunur, topu kazanınca daha cesur çıkar (gerçek maçlardaki "otobüs" etkisi)
-    if (mins > 12 && tot >= 6) { const sh = t.st.shots / tot;
-      if (sh < 0.32) { la += (0.32 - sh) * 0.3; ld += (0.32 - sh) * 0.3; }
-      // baskın takım oyunu yönetir: üst üste şut bulunca acele etmez, hücum keskinliği biraz düşer
-      else if (sh > 0.68) la -= (sh - 0.68) * 0.4; }
-    t.liftA = clamp(la, 0.9, 1.14); t.liftD = clamp(ld, 0.92, 1.08);
+    t.liftA = clamp(la, 0.95, 1.05); t.liftD = clamp(ld, 0.94, 1.02);
   }
 };
 MP.step = function (dt) {
@@ -597,7 +593,7 @@ MP.ownerStep = function (dt) {
     if (d.out || d.slot === 'GK') continue;
     const dd = hyp(d.x - p.x, d.y - p.y); if (dd > 1.9 || (d.beatenUntil || 0) > this.t) continue;
     const [dqx] = this.tp(d.side, p.x, p.y);
-    const rate = 0.08 * (0.8 + 0.3 * this.teams[d.side].famPress) * dt / 0.5 * [0.7, 1, 1.22][tac.tackling] * [0.85, 1, 1.2][tac.pressing] * d.prm.tackle * (d.pressing ? 0.75 : 1) * (dqx < 20 ? 1.8 : dqx < 35 ? 1.3 : 1) * (p.slot === 'GK' ? 0.15 : 1);
+    const rate = 0.08 * (0.8 + 0.3 * this.teams[d.side].famPress) * dt / 0.5 * [0.75, 1, 1.15][tac.tackling] * [0.85, 1, 1.12][tac.pressing] * d.prm.tackle * (d.pressing ? 0.75 : 1) * (dqx < 20 ? 1.8 : dqx < 35 ? 1.3 : 1) * (p.slot === 'GK' ? 0.15 : 1);
     if (this.rng() > rate) continue;
     this.tackle(d, p); return;
   }
@@ -725,7 +721,7 @@ MP.decide = function (p) {
   }
   // ---- maç ritmi: çok şut atan takımın karşısında rakip kapanır, hiç şut bulamayan takım daha istekli olur
   const expSh = 2 + 10 * Math.min(this.t * CLK, 5400) / 5400; const shRatio = (team.st.shots + 2) / expSh;
-  const rhythm = clamp(Math.pow(shRatio, -0.8), 0.4, 1.9);
+  const rhythm = clamp(Math.pow(shRatio, -0.35), 0.75, 1.35);
   // ---- şut
   const goalD = hyp(L - ax, ay - CY);
   if (thr) { /* taç: yalnızca pas */ } else if (goalD < 34 && !isGK) {
@@ -799,7 +795,7 @@ MP.passProb = function (p, r, ax, ay, rx, ry, type, opps, press) {
   if (press < 2) ps -= 0.09; else if (press < 4) ps -= 0.035;
   { const ot = this.teams[1 - p.side].tactic; if (press < 4 && (ot.pressing === 2 || this.t < this.cpUntil[1 - p.side])) ps -= 0.035 * (0.7 + 0.3 * this.teams[1 - p.side].famPress); }
   ps += (this.teams[p.side].famPoss - 0.75) * 0.07;
-  const tmp = this.teams[p.side].tactic.tempo; if (tmp === 2) ps -= 0.035; else if (tmp === 0) ps += 0.015;
+  const tmp = this.teams[p.side].tactic.tempo; if (tmp === 2) ps -= 0.05; else if (tmp === 0) ps += 0.015;
   let keep = 1;
   for (const o of opps) {
     const [dl, c] = segDist(o.x, o.y, ax, ay, rx, ry); if (c < (type === 'l' ? 0.75 : 0.05) || c > 1.05) continue;
@@ -995,7 +991,7 @@ MP.doShot = function (p, ax, ay, header, ctx) {
   if (blockP && hyp(L - ax, ay - CY) > 18) blockP += 0.1;
   blockP = clamp(blockP, 0, 0.55) * (header ? 0.3 : 1);
   // istatistik xG'si: şutçu ve kaleci kalitesinden arındırılmış, ortalama oyuncunun bu pozisyondan gol bulma olasılığı (blok dahil)
-  const xgS = clamp(goalP * (1 - blockP) * 1.1 / sk * 0.93 / (1.3 - gkS / 20 * 0.62), 0.004, 0.85);
+  const xgS = clamp(goalP * (1 - blockP) * 0.96 / sk * 0.93 / (1.3 - gkS / 20 * 0.62), 0.004, 0.85);
   p.s.shots++; team.st.shots++; team.st.xg += xgS; p.s.xg += xgS;
   if (xgS > 0.3) team.st.bigCh++;
   this.emit({ type:'shot', side, pid: p.id, xg: xgS, header: !!header });

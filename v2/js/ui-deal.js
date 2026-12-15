@@ -131,6 +131,7 @@ UI.screen('deal', function (a) {
   // menajerin pazarlık yeteneği ipucunun isabetini belirler
   const noise = 1 + ((p.id * 7919) % 100 / 100 - 0.5) * (0.16 - (Game.mA('neg') - 10) * 0.012);
   const [ht, hc, hw] = hint(eff / (D.need * noise));
+  UI._dlNeed = D.need * noise;
   const total = fee + bonus;
   const over = pp.now > me.budget; const downK = st.inst ? st.down : 1; const budM = Math.floor(me.budget / downK / (U.step * U.u)) * (U.step * U.u) / 1e6;
   const rMin = Math.max(U.step * U.u / 1e6, fsnap(D.ask * 0.4 / 1e6, U)), rMax = fsnap(Math.max(D.ask * 1.6, Math.min(D.ask * 2.2, budM * 1e6 * 1.1)) / 1e6, U);
@@ -180,7 +181,10 @@ function bindDeal() {
   const rd = () => { const f = root.querySelector('#dlFee'); if (f) st.fee = toM(f); };
   const rr = () => UI.render();
   const f = root.querySelector('#dlFee'); if (f) f.onchange = () => { rd(); rr(); };
-  const rg = root.querySelector('#dlR'); if (rg) { rg.oninput = () => { if (f) f.value = rg.value; const fv2 = root.querySelector('#dlFv'); if (fv2) fv2.textContent = money(toM(rg) * 1e6); }; rg.onchange = () => { st.fee = toM(rg); rr(); }; }
+  const rg = root.querySelector('#dlR'); if (rg) { rg.oninput = () => { if (f) f.value = rg.value; const fv2 = root.querySelector('#dlFv'); if (fv2) fv2.textContent = money(toM(rg) * 1e6);
+    const fe = toM(rg) * 1e6, bo = Math.round(fe * st.bonusK / 1e4) * 1e4, ef = Game.effectiveFee(fe, st.inst, st.sellOn, st.down, bo); const [t2, c2, w2] = hint(ef / (UI._dlNeed || 1));
+    const hn = root.querySelector('.dl-hint'); if (hn) { const i = hn.querySelector('.dl-meter i'); i.style.width = w2 + '%'; i.style.background = c2; const bb = hn.querySelector('b'); bb.textContent = t2; bb.style.color = c2; }
+    const pp2 = Game.payPlan(fe, st.inst, st.down); const pays = root.querySelectorAll('.dl-pay b'); if (pays[0]) { pays[0].textContent = money(pp2.now); pays[0].style.color = pp2.now > Game.myClub().budget ? 'var(--neg)' : ''; } if (pays[pays.length - 1]) pays[pays.length - 1].textContent = money(fe + bo); }; rg.onchange = () => { st.fee = toM(rg); rr(); }; }
   root.querySelectorAll('[data-dq]').forEach(b => b.onclick = () => { st.fee = +b.dataset.dq; rr(); });
   root.querySelectorAll('[data-di]').forEach(b => b.onclick = () => { rd(); st.inst = +b.dataset.di; st.down = st.inst ? (st.down < 1 ? st.down : 0.5) : 1; rr(); });
   root.querySelectorAll('[data-dd]').forEach(b => b.onclick = () => { rd(); st.down = +b.dataset.dd; rr(); });

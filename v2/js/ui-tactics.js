@@ -106,6 +106,42 @@ const TI = [
   { ph: 'def', k: 'defWidth', n: 'Savunma genişliği', o: [[0, 'Dar'], [1, 'Normal'], [2, 'Geniş']], d: 'Dar savunma merkezi kapatır, kanatları açık bırakır; geniş savunma kanatları kapatır ama aralar açılır.' },
   { ph: 'def', k: 'pressTrap', n: 'Rakibi yönlendir', o: [['none', 'Yok'], ['outside', 'Kanada'], ['inside', 'İçeri']], d: 'Pres yapan oyuncu rakibi kanada ya da merkeze zorlar. Kanada yönlendirmek orta saha kalabalık değilse güvenlidir.' }
 ];
+// talimatların seçilen değere göre etkisi (+) ve bedeli (−), sade Türkçe
+const FX = {
+  mentality: { 0: ['Arkada kalabalık, çok az gol yenir', 'Hücuma az oyuncu çıkar, gol bulmak zorlaşır'], 1: ['Savunma güvenliği artar', 'Pozisyon sayısı azalır'], 3: ['Hücuma daha çok oyuncu katılır, daha çok pozisyon', 'Arkada boşluk kalır, kontra yenme riski artar'], 4: ['Rakip kalesine sürekli yüklenme', 'Savunma çok açık kalır, yorgunluk artar'] },
+  passing: { 0: ['Top sizde kalır, rakip yorulur', 'Ataklar yavaş gelişir, sıkışınca top kaybı riski'], 2: ['Top hızla ileri gider, kontra tehlikesi', 'Topa sahip olma düşer, isabetsiz pas artar'] },
+  tempo: { 0: ['Daha az top kaybı, daha az yorgunluk', 'Rakip yerleşir, pozisyon azalır'], 2: ['Daha çok pozisyon, rakibe nefes aldırmaz', 'Daha çok top kaybı, kondisyon hızlı düşer'] },
+  width: { 0: ['Merkezde sayı üstünlüğü, kısa pas kolaylaşır', 'Kanatlar boş kalır, rakip merkezi kapatırsa tıkanır'], 2: ['Rakip savunmayı yayar, kanat ve orta oyununa alan açar', 'Oyuncular arası mesafe artar, pas hatası riski'] },
+  focus: { left: ['Ataklar sol kanattan; o taraftaki iyi oyuncuyu öne çıkarır', 'Tahmin edilebilir olur'], center: ['Kısa yoldan kaleye; iyi 10 numarayla etkili', 'Kalabalık merkezde top kaybı artar'], right: ['Ataklar sağ kanattan; o taraftaki iyi oyuncuyu öne çıkarır', 'Tahmin edilebilir olur'] },
+  approach: { workBox: ['Daha net pozisyonlar, daha yüksek gol ihtimali', 'Daha az şut, ceza sahası önünde top kaybı'], shootSight: ['Daha çok şut, uzaktan gol şansı', 'Şutların çoğu düşük ihtimalli, top boşa gider'] },
+  crossFreq: { 0: ['Top yerde kalır, kısa pasla içeri girilir', 'Kanat oyuncularının orta becerisi boşa gider'], 2: ['Hava toplarında güçlü forvete çok servis', 'Ortaların çoğu kesilir; kısa boylu forvetle verimsiz'] },
+  crossStyle: { early: ['Savunma yerleşmeden orta gelir', 'İsabet düşer'], low: ['Hızlı, yerden ortalar; çabuk forvete uygun', 'Kalabalık ceza sahasında kesilir'], high: ['Hava hakimiyeti yüksek forvete uygun', 'Kısa forvetle verimsiz, kaleci kolay toplar'] },
+  buildUp: { short: ['Top kontrolü, oyunu yerden kurma', 'Pası zayıf stoperle kendi sahanda top kaybı riski'], long: ['Pres yiyen takım için güvenli çıkış, hızlı ilerleme', 'İkinci topları kazanmak gerekir, topa sahip olma düşer'] },
+  fbPlay: { overlap: ['Kanatta sayı üstünlüğü, daha çok orta', 'Bekin arkası boşalır, kondisyon düşer'], underlap: ['Orta sahaya ek oyuncu, merkezde üstünlük', 'Kanat genişliği azalır'], stay: ['Kontraya karşı güvence', 'Hücuma katkı azalır'] },
+  wingPlay: { hug: ['Sahayı genişletir, orta ve birebir', 'Şut tehdidi azalır'], cutIn: ['Şut ve kilit pas arar, gol tehdidi', 'Kanat boş kalır; bek bindirmezse oyun daralır'] },
+  midRuns: { stay: ['Arkada denge, kontraya karşı koruma', 'Ceza sahasında daha az oyuncu'], join: ['Ceza sahasında ek gol tehdidi', 'Orta saha boşalır, kontra riski ve yorgunluk'] },
+  stPlay: { drop: ['Oyunu bağlar, orta sahaya pas istasyonu', 'Ceza sahasında daha az varlık'], behind: ['Yüksek savunmanın arkasını cezalandırır', 'Derin savunan rakibe karşı etkisiz, top tutamaz'] },
+  dribble: { 0: ['Top kaybı azalır', 'Kapalı savunmayı açmak zorlaşır'], 2: ['Yetenekli oyuncular adam eksiltip boşluk açar', 'Top kaybı artar; tekniği zayıf kadroda zararlı'] },
+  creative: { 0: ['Plana sadık, düzenli oyun; tahmin edilebilir hatalar azalır', 'Yaratıcı oyuncuların fark yaratması kısıtlanır'], 2: ['Yaratıcı oyuncular yer değiştirir, sürpriz pozisyonlar', 'Düzen bozulur, top kaybı ve açık alan artar'] },
+  shotFilter: { 0: ['Daha az boşa şut, top sizde kalır', 'Daha az şut; kaleciyi sınamazsınız'], 2: ['Kaleciyi sürekli sınar, seken toplardan gol şansı', 'Çoğu şut verimsiz, kolay top kaybı'] },
+  gkDist: { short: ['Topu yerden, kontrollü oyuna sokar', 'Önde pres yapan rakibe karşı riskli'], long: ['Pres kırılır, top hızla ileri gider', 'Topa sahip olma düşer, ikinci top mücadelesi gerekir'] },
+  counterPress: { on: ['Top hızla geri kazanılır, rakip kontraya çıkamaz', 'Kondisyonu hızla tüketir; geçilirse arkada boşluk'] },
+  regroup: { on: ['Top kaybında önce yerleşir, kontra yemez', 'Rakip topu rahat çıkarır'] },
+  counter: { on: ['Top kazanınca hızla kaleye; hızlı forvetle çok etkili', 'Top kaybı artar, oyunu yavaşlatma şansı kalmaz'] },
+  gkRelease: { fast: ['Kontra fırsatı doğar', 'Takım yerleşmeden top gider, kayıp riski'], slow: ['Takım yerleşmeye zaman bulur', 'Kontra fırsatları kaçar'] },
+  lineHeight: { 0: ['Arkada boşluk kalmaz, hızlı forvete karşı güvenli', 'Rakip orta sahada rahat oynar, baskı altında kalırsınız'], 2: ['Alan daralır, rakip kendi yarısında sıkışır', 'Arkası boş kalır; yavaş stoperle tehlikeli'] },
+  engagement: { 0: ['Kompakt blok, kendi yarında sağlam', 'Rakip topu rahat çıkarır, top az kazanılır'], 2: ['Top rakip yarı sahada kazanılır', 'Kondisyon düşer, geçilirse geniş alan kalır'] },
+  pressing: { 0: ['Kondisyon korunur', 'Rakip rahat pas yapar, top az kazanılır'], 2: ['Daha çok top kazanma, rakip hata yapar', 'Kondisyon hızla düşer, maç sonu yorgunluk'] },
+  tackling: { 0: ['Daha az faul ve kart', 'Daha az top kazanılır'], 2: ['Daha çok top kazanılır, rakip yıldırılır', 'Daha çok faul, kart ve penaltı riski'] },
+  timeWasting: { 1: ['Öndeyken oyunu yavaşlatır', 'Hakemden kart riski'], 2: ['Skoru korumaya çok yardımcı', 'Kart riski yüksek, kendi ritminiz de düşer'] },
+  offsideTrap: { on: ['Rakip forvetleri sık ofsayta düşer', 'Hat bozulursa forvet kaleciyle karşı karşıya kalır'] },
+  tightMark: { on: ['Rakibin yıldızları rahat top alamaz', 'Fiziği ve konsantrasyonu zayıf oyuncular faul yapar ya da boşluk bırakır'] },
+  preventCrosses: { on: ['Rakibin orta sayısı azalır', 'Bekler kanata çıkınca içeride boşluk'] },
+  defWidth: { 0: ['Merkez kapanır', 'Kanatlar açık kalır, ortalar artar'], 2: ['Kanatlar kapanır', 'Stoperler arası boşluk açılır'] },
+  pressTrap: { outside: ['Rakip kanada itilir, top çizgide kazanılır', 'Kanat oyuncularınızı yorar'], inside: ['Rakip kalabalık merkeze itilir, top orada kazanılır', 'Orta saha zayıfsa tehlikeli: rakip merkezden geçer'] },
+};
+const fxOf = (it, v) => { const m = FX[it.k] || {}; const r = it.t ? (v ? m.on : null) : m[v]; return r || null; };
+UI.tiFx = fxOf;
 const PHN = { pos: 'Topa sahipken', tr: 'Geçişler', def: 'Top rakipteyken' };
 const DEF = E.DEFAULT_TACTIC();
 const ARROW_DEFS = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="tiA" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L8 4 L0 8z" fill="currentColor"/></marker></defs></svg>';
@@ -115,11 +151,12 @@ UI.tiCard = function (it, tac, act) {
   const v = tac[it.k] ?? DEF[it.k]; const changed = it.t ? !!v !== !!DEF[it.k] : v !== DEF[it.k];
   return `<div class="ti${!it.t && (it.o.length > 3 || it.o.some(o => o[1].length > 11)) ? ' w2' : ''}${changed ? ' ch' : ''}${it.t && v ? ' onT' : ''}" title="${esc(it.d)}"><div class="ti-h"><span>${it.n}</span>${changed ? '<i class="ti-dot"></i>' : ''}</div>
     <div class="ti-ic">${(ICON[it.k] || (() => ''))(it.t ? !!v : v)}</div><div class="ti-v">${valName(it, v)}</div>
+    ${(() => { const f = fxOf(it, v); return `<div class="ti-fx"><span class="d">${esc(it.d)}</span>${f ? `<span class="p"><i>+</i>${esc(f[0])}</span><span class="m"><i>−</i>${esc(f[1])}</span>` : `<span class="z">${it.t ? 'Kapalı: oyuncular rollerine göre davranır.' : 'Varsayılan ayar: belirgin artısı ya da eksisi yok.'}</span>`}</div>`; })()}
     ${it.t ? `<button class="ti-tog ${v ? 'on' : ''}" data-act="${act}" data-k="${it.k}" data-t="1" aria-pressed="${!!v}">${v ? 'Açık' : 'Kapalı'}</button>`
-      : `<div class="ti-o">${it.o.map(([ov, on]) => `<button class="${v === ov ? 'on' : ''}" data-act="${act}" data-k="${it.k}" data-v="${ov}" title="${on}">${on}</button>`).join('')}</div>`}</div>`;
+      : `<div class="ti-o">${it.o.map(([ov, on]) => `<button class="${v === ov ? 'on' : ''}" data-act="${act}" data-k="${it.k}" data-v="${ov}" title="${esc(on + (fxOf(it, ov) ? ': + ' + fxOf(it, ov)[0] + ' / − ' + fxOf(it, ov)[1] : ''))}">${on}</button>`).join('')}</div>`}</div>`;
 };
 UI.TI = TI; UI.tiDefs = ARROW_DEFS;
-UI.tiGrid = (tac, act, phases) => (phases || ['pos', 'tr', 'def']).map(ph => `<div class="ti-sec"><h3>${PHN[ph]}</h3><div class="ti-grid">${TI.filter(i => i.ph === ph).map(i => UI.tiCard(i, tac, act)).join('')}</div></div>`).join('');
+UI.tiGrid = (tac, act, phases) => (phases || ['pos', 'tr', 'def']).map(ph => `<div class="ti-sec"><h3>${PHN[ph]} <span class="mu xs" style="font-weight:500">Bir seçeneğe dokun: kartta artısı (+) ve eksisi (−) yazar.</span></h3><div class="ti-grid">${TI.filter(i => i.ph === ph).map(i => UI.tiCard(i, tac, act)).join('')}</div></div>`).join('');
 const parseV = v => /^-?\d+$/.test(v) ? +v : v;
 UI.act('tiset', d => UI.setTac(t => { if (d.t) { t[d.k] = !t[d.k]; if (d.k === 'regroup' && t.regroup) t.counterPress = false; if (d.k === 'counterPress' && t.counterPress) t.regroup = false; } else t[d.k] = parseV(d.v); }));
 

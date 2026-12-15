@@ -103,7 +103,7 @@ function drawPre() {
   const att = Game.attendance(fx);
   app().innerHTML = `<div class="mx pre">
     <div class="ph pm-ph"><button class="back" data-m="leave" aria-label="Geri">${ic('back')}</button><div class="grow"><h1>Maç önü</h1><div class="mu sm">${esc(Game.compName(fx.comp))} · ${esc(fx.rn || (fx.r ? fx.r + '. hafta' : ''))}${fx.leg === 2 ? ' · ' + esc(aggLine()) : ''}</div></div>
-      <div class="pm-cta">${press ? `<button class="btn" data-pt="press">${ic('chat')} Basın toplantısı</button>` : ''}<button class="btn pri" data-m="totalk" ${blocking ? 'disabled' : ''}>Soyunma odasına geç ${ic('next')}</button></div></div>
+      <div class="pm-cta">${press ? `<button class="btn" data-pt="press">${ic('chat')} Basın toplantısı</button>` : ''}<button class="btn pri" data-space data-m="totalk" ${blocking ? 'disabled' : ''}>Soyunma odasına geç ${ic('next')}</button></div></div>
     <div class="pm-mu"><button class="pm-t" data-m="club" data-id="${fx.h}">${crest(fx.h, 32)}<b>${esc(Game.C(fx.h).name)}</b></button><span class="pm-vs">–</span><button class="pm-t" data-m="club" data-id="${fx.a}"><b>${esc(Game.C(fx.a).name)}</b>${crest(fx.a, 32)}</button>
       <span class="pm-meta">${Game.fmtDate(fx.d, true)} · ${esc(Game.C(fx.h).stad || 'Stat')}${fx.neutral ? ' (tarafsız)' : ''}${att ? ` · Beklenen ${att.n.toLocaleString('tr-TR')} / ${att.seats.toLocaleString('tr-TR')} <i class="pm-att"><em style="width:${Math.round(att.fill * 100)}%"></em></i>${att.fill > 0.97 ? ' <b>Kapalı gişe</b>' : att.fill < 0.45 ? ' <span class="cond w">İlgi düşük</span>' : ''}` : ''}</span></div>
     <div class="tabs">${tabsL.map(([k, n]) => `<button class="${x.preTab === k ? 'on' : ''}" data-pt="${k}">${n}</button>`).join('')}</div>
@@ -138,7 +138,7 @@ const MA = {
   pxauto() { const S = Game.S; S.lineup = Game.pickXI(Game.squad(S.club).filter(p => Game.avail(p)), S.tactic.formation).map(p => p && p.id); S.bench = null; UI.toast('En güçlü 11 seçildi.'); drawPre(); },
   pressgo() { const pr = Game.S.pendingPress; UI.pressRoom(pr, () => { M().preTab = 'opp'; drawPre(); }); },
   skippress() { Game.S.pendingPress = null; Game.S.board.conf = clamp(Game.S.board.conf - 1, 0, 100); M().preTab = 'opp'; drawPre(); },
-  totalk() { const x = M(); try { const lg = Game.C(Game.S.club).lg; x.pos0 = Game.table(lg).findIndex(r => r.id === Game.S.club) + 1; x.tb0 = Game.table(lg).find(r => r.id === Game.S.club); } catch (e) {} x.m = Game.buildMatch(x.fx); x.att = Game.attendance(x.fx); x.m.on(onEvent); talkSheet('pre', () => { try { x.m.say(Game.crowdLine('kickoff', x), 'crowd'); } catch (e) {} startLive(); }); },
+  totalk() { const x = M(); try { const lg = Game.C(Game.S.club).lg; const tb = Game.table(lg); const me0 = tb.find(r => r.id === Game.S.club); x.pos0 = me0 && me0.p ? tb.indexOf(me0) + 1 : 0; x.tb0 = Game.table(lg).find(r => r.id === Game.S.club); } catch (e) {} x.m = Game.buildMatch(x.fx); x.att = Game.attendance(x.fx); x.m.on(onEvent); talkSheet('pre', () => { try { x.m.say(Game.crowdLine('kickoff', x), 'crowd'); } catch (e) {} startLive(); }); },
   play() { const x = M(); x.playing = !x.playing; if (x.playing) { x.last = performance.now(); loop(); } crowdAmb(true); drawCtl(); },
   hl(d) { const x = M(); x.hl = d.v; x.inMom = false; x.hlEv = null; try { localStorage.setItem('menajer2_hl', d.v); } catch (e) {} skipUI(d.v !== 'full'); if (d.v === 'full') paint(1); drawCtl(); },
   speed(d) { M().speed = +d.v; try { localStorage.setItem('menajer2_speed', d.v); } catch (e) {} drawCtl(); },
@@ -561,6 +561,29 @@ function drawPane(force) {
     if (x.tab === 'stats') el.innerHTML = statsHtml(m);
     else el.innerHTML = plHtml(m, x.side);
   }
+}
+// maç sonu: "neden kazandık/kaybettik" — maç istatistiklerinden sade açıklama
+function whyCard(m, sd, win, loss) {
+  const a = m.teams[sd].st, b = m.teams[1 - sd].st; const tp = (a.poss + b.poss) || 1; const pa = Math.round(a.poss / tp * 100);
+  const xa = +a.xg.toFixed(1), xb = +b.xg.toFixed(1); const R = [];
+  const add = (w, t) => R.push([w, t]);
+  if (xa - xb >= 0.6) add(win ? 3 : 4, win ? `Daha çok ve daha net pozisyon ürettik (gol beklentisi ${xa}–${xb}).` : `Pozisyon üretiminde öndeydik (gol beklentisi ${xa}–${xb}) ama skora yansıtamadık.`);
+  else if (xb - xa >= 0.6) add(loss ? 4 : 3, loss ? `Rakip daha çok ve daha net pozisyon buldu (gol beklentisi ${xa}–${xb}).` : `Pozisyonlarda gerideydik (gol beklentisi ${xa}–${xb}); sonuç bizim için iyi.`);
+  else add(1, `Pozisyon üretimi dengeliydi (gol beklentisi ${xa}–${xb}); maçı küçük farklar belirledi.`);
+  const fa = a.goals - a.xg, fb = b.goals - b.xg;
+  if (fa >= 0.9) add(3, `Bitiricilikte çok iyiydik: gol beklentisi ${xa} iken ${a.goals} gol attık.`);
+  if (fa <= -0.9) add(3, `Fırsatları harcadık: ${a.shots} şut, ${a.sot} isabetli, ${a.goals} gol. Bitiricilik antrenmanı işe yarayabilir.`);
+  if (b.saves >= 4) add(2, `Rakip kaleci ${b.saves} kurtarış yaptı.`);
+  if (a.saves >= 4) add(2, `Kalecimiz ${a.saves} kurtarışla ${loss ? 'farkın açılmasını önledi' : 'maçta kalmamızı sağladı'}.`);
+  if (fb >= 0.9 && loss) add(2, `Rakip beklenenden verimliydi: gol beklentisi ${xb} iken ${b.goals} gol attı.`);
+  if (a.red) add(5, `Kırmızı kart gördük; eksik kalmak oyunu belirledi.`);
+  if (b.red) add(4, `Rakip kırmızı kartla eksik kaldı.`);
+  if (pa >= 60) add(1, `Topa %${pa} sahip olduk${xa <= xb ? ' ama bu baskıyı pozisyona çeviremedik; daha direkt oyun ya da “içeri işle” denenebilir' : ''}.`);
+  if (pa <= 40) add(1, `Top %${100 - pa} oranla rakipteydi${loss ? '; orta saha mücadelesini kaybettik, daha kompakt blok ya da daha az pres düşünülebilir' : '; kompakt kaldık ve geçişlerde etkili olduk'}.`);
+  if (a.bigCh >= 3 && a.goals <= 1) add(2, `${a.bigCh} büyük fırsattan yalnızca ${a.goals} gol çıktı.`);
+  const top = R.sort((x, y) => y[0] - x[0]).slice(0, 3);
+  const h = win ? 'Neden kazandık?' : loss ? 'Neden kaybettik?' : 'Neden berabere kaldık?';
+  return `<section class="pnl why"><header class="pnl-h"><h3>${h}</h3><span class="mu xs">Maç istatistiklerinden</span></header><ul>${top.map(r => `<li>${esc(r[1])}</li>`).join('')}</ul></section>`;
 }
 function statsHtml(m) {
   const a = m.teams[0].st, b = m.teams[1].st; const tp = a.poss + b.poss || 1;
@@ -1106,6 +1129,7 @@ function finalScreen() {
       <div class="vs"><div class="t">${crest(x.fx.h, 60)}<b>${esc(m.teams[0].short)}</b></div><div class="mid"><div class="big" style="font-size:46px">${m.teams[0].st.goals}–${m.teams[1].st.goals}</div><div class="d">${m.pens ? `Penaltılar ${m.pens.h}–${m.pens.a}` : m.half >= 3 ? 'Uzatmalarda' : 'Maç sonu'}${m.agg ? '<br>' + esc(m.aggTxt()) : ''}</div></div><div class="t">${crest(x.fx.a, 60)}<b>${esc(m.teams[1].short)}</b></div></div>
       ${goals.length ? `<div class="fsc">${[0, 1].map(sd => `<div class="${sd ? 'r' : ''}">${goals.filter(g => g.side === sd).map(g => `<span>${esc(g.sn)} <b>${g.min}'</b>${g.how === 'penaltı' ? ' <i>(P)</i>' : ''}</span>`).join('')}</div>`).join(`<div class="ball">${ic('ball') || ''}</div>`)}</div>` : ''}</div></div>
     ${x.att ? `<div class="crowdb ${/ıslık|yuh/i.test(x.crowdFT || '') ? 'neg' : ''}"><span>${ic('squad')}</span><div><b>${x.att.n.toLocaleString('tr-TR')} seyirci${Game.C(x.fx.h).stad ? ' · ' + esc(Game.C(x.fx.h).stad) : ''}</b><div class="sm tx2">${esc(x.crowdFT || '')}</div></div></div>` : ''}
+    ${whyCard(m, x.side, win, loss)}
     ${motmCard(m, motm)}
     <div class="ts2">${[0, 1].map(s => teamSheet(m, s, res.players[s], motm)).join('')}</div>
     <div class="sec"><h2>İstatistikler</h2></div>${statsHtml(m)}
@@ -1144,11 +1168,11 @@ function weekSheet(w) {
   const S = Game.S; const nx = Game.nextUserMatch(); const res = w.gf > w.ga ? ['G', 'Galibiyet'] : w.gf < w.ga ? ['M', 'Mağlubiyet'] : ['B', 'Beraberlik'];
   const d = w.pos0 && w.pos1 && w.lgTable ? w.pos0 - w.pos1 : 0; const C = UI.crest;
   const pn = UI.sheet(`<div class="wk"><div class="lab">Hafta özeti</div><h2 style="margin:4px 0 12px">${res[1]} · ${UI.esc(Game.C(w.opp).name)} ${w.gf}–${w.ga}</h2>
-    <div class="wk-k">${w.lgTable ? `<div><span class="lab">Sıralama</span><b>${w.pos1}.</b><em class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d > 0 ? '▲ ' + d : d < 0 ? '▼ ' + -d : 'değişmedi'}</em></div>` : ''}<div><span class="lab">Yönetim güveni</span><b>${Math.round(S.board.conf)}</b></div><div><span class="lab">Takım morali</span><b>${Math.round(Game.teamMorale())}</b></div></div>
+    <div class="wk-k">${w.lgTable ? `<div><span class="lab">Sıralama</span><b>${w.pos1}.</b><em class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d > 0 ? '▲ ' + d : d < 0 ? '▼ ' + -d : w.pos0 ? 'değişmedi' : 'ilk hafta'}</em></div>` : ''}<div><span class="lab">Yönetim güveni</span><b>${Math.round(S.board.conf)}</b></div><div><span class="lab">Takım morali</span><b>${Math.round(Game.teamMorale())}</b></div></div>
     ${w.others.length ? `<div class="lab" style="margin:16px 0 6px">Diğer sonuçlar</div><div class="wk-r">${w.others.map(f => `<div>${C(f.h, 16)}<span class="ell">${UI.esc(Game.C(f.h).name)}</span><b>${f.hg}–${f.ag}</b><span class="ell r">${UI.esc(Game.C(f.a).name)}</span>${C(f.a, 16)}</div>`).join('')}</div>` : ''}
     ${w.out.length ? `<div class="lab" style="margin:16px 0 6px">Oynayamayacaklar</div><div class="wk-o">${w.out.map(p => `<span>${UI.posB(p.pos)} ${UI.esc(p.name)} <i class="${p.ban ? 'warn' : 'neg'}">${p.ban ? 'Cezalı' : p.inj + ' gün'}</i></span>`).join('')}</div>` : ''}
     ${nx ? `<div class="lab" style="margin:16px 0 6px">Sıradaki maç</div><div class="wk-n">${C(nx.h === S.club ? nx.a : nx.h, 28)}<span class="grow"><b>${UI.esc(Game.C(nx.h === S.club ? nx.a : nx.h).name)}</b> <span class="mu">(${nx.h === S.club ? 'İç saha' : 'Deplasman'})</span><div class="mu xs">${UI.esc(Game.compName(nx.comp))} · ${Game.fmtDate(nx.d, true)}</div></span></div>` : ''}
-    <button class="btn pri wide" style="margin-top:18px;height:44px" data-x="ok">Tamam</button></div>`);
+    <button class="btn pri wide" style="margin-top:18px;height:44px" data-space data-x="ok">Tamam</button></div>`);
   pn.querySelector('[data-x=ok]').onclick = () => UI.closeSheet();
 }
 function skipToEnd(asst) {
