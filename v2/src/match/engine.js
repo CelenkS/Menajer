@@ -30,7 +30,7 @@ const FATIGUE_K = 2.1;
  * DENS: chance-quality base for bodies in front of the shooter (×0.92 each). XGS: open-play xG scale inside 16 m.
  * PB: shot-block base probability. KSHOT: shot propensity in decisions.
  */
-export const TUNE = { TCMP: 0.55, ACMP: 0.85, DENS: 0.54, XGS: 0.6, PB: 1.0, KSHOT: K_SHOT, FAT: FATIGUE_K, LATE: 0.55, LREC: 0.6 };
+export const TUNE = { TCMP: 0.55, ACMP: 0.85, DENS: 0.54, XGS: 0.6, PB: 1.0, KSHOT: K_SHOT, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.007 };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -57,7 +57,7 @@ let EV_ID = 0;
 export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
-    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC;
+    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN;
     this.seed = o.seed ?? 1;
     this.rng = makeRng(this.seed);
     this.neutral = !!o.neutral;

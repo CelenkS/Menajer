@@ -827,3 +827,13 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
 .hb-intro{margin:0;font-family:var(--f-serif);font-size:var(--fs-prose,17px);line-height:1.6}
 .hb-intro::first-letter{float:left;font-size:3.4em;line-height:.85;padding:6px 8px 0 0;font-weight:600;color:var(--acc-tx)}
 @media (max-width:760px){ .hb-book{grid-template-columns:minmax(0,1fr)} .hb-page--l{border-right:0;border-bottom:1px solid var(--rule)} }
+/* staff market + offer sheet */
+.cl-stars{display:inline-flex;gap:2px;vertical-align:middle} .cl-stars i{width:8px;height:8px;border-radius:2px;background:var(--rule2)} .cl-stars i.is-on{background:var(--acc)}
+.cl-mk-q{display:inline-flex;align-items:center;gap:8px} .cl-mk-n{display:inline-flex;align-items:center;gap:8px;min-width:0} .cl-mk-f{padding-bottom:var(--sp-3)} .cl-mk-f .k-sel{max-width:260px}
+.cl-st li{grid-template-columns:40px minmax(0,1fr) auto auto} .cl-st__x{opacity:.7} .cl-st__x:hover,.cl-st__x:focus-visible{opacity:1}
+.cl-st small.mu{display:block}
+.so-who{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:var(--sp-3);align-items:center;margin-bottom:var(--sp-4)} .so-who>div{display:grid;min-width:0}
+.so-board{margin:var(--sp-4) 0 var(--sp-3);padding:var(--sp-3) var(--sp-4);border-radius:var(--r-m);background:var(--s2)}
+.so-rel{margin-top:var(--sp-3);border-top:1px solid var(--rule);padding-top:var(--sp-3)} .so-rel p{margin:0 0 var(--sp-2);color:var(--warn)} .so-rel ul{list-style:none;margin:0;padding:0;display:grid;gap:6px} .so-rel li{display:flex;align-items:center;gap:var(--sp-3)}
+.so-prev{display:flex;gap:var(--sp-3);align-items:flex-start;padding:var(--sp-3) var(--sp-4);border-radius:var(--r-m);border:1px solid var(--rule2)} .so-prev p{margin:0;font-family:var(--f-serif);font-size:var(--fs-prose,16px);line-height:1.45}
+.so-prev.is-ok{border-color:var(--acc)} .so-prev.is-ok svg{color:var(--acc-tx)} .so-prev.is-no{border-color:var(--warn)} .so-prev.is-no svg{color:var(--warn)}

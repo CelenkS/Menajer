@@ -336,7 +336,7 @@ export function decide(m, p, o = {}) {
       else mul *= 0.75 + 0.5 * p.e.fin;
       // long-range shooting: a real option when the box is crowded (players do shoot from 20-28 m)
       const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? 0.017 * p.rp.long * (0.4 + 1.2 * p.e.lon) * P.shoot * (nb <= 1 ? 1.3 : 1) : 0;
-      const v = xgEff * mul * 1.0 + longBonus - (1 - xgEff) * 0.007;
+      const v = xgEff * mul * 1.0 + longBonus - (1 - xgEff) * (d > 17 ? 0.007 : m.kShotPen * (nb >= 2 ? 1.3 : 1)); // low-value blocked-lane shots inside the box are worked rather than snatched
       opts.push({ k: 'shoot', v: v + (d < 9 ? 0.05 : 0) });
     }
   }

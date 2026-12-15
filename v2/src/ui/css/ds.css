@@ -240,3 +240,4 @@
 :root{--opp:#B9C4C1} :root[data-theme=light]{--opp:#9AA7A5}
 .num,.k-kpi dd,.k-kpis dd,td.num,.k-ovr,.at,[class*=ovr],.mw2-bug{font-variant-numeric:tabular-nums lining-nums}
 .k-onphone{display:none}
+.acc-tx{color:var(--acc-tx)} .warn-tx{color:var(--warn)}

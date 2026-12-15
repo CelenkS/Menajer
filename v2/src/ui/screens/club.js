@@ -1,6 +1,6 @@
 // Kulüp: our club (board, supporters, stadium, facilities, rivals), any club's profile, finances (budgets, income and
 // spending, balance trend, season forecast), backroom staff (what each role does, staff market) and the history book.
-import { h, icon, btn, panel, pageHead, crest, face, empty, tag, bar, facts, formRow, seg, stepper, field, select } from '../ds/ui.js';
+import { h, icon, btn, iconBtn, panel, pageHead, crest, face, empty, tag, bar, facts, formRow, seg, stepper, field, select } from '../ds/ui.js';
 import { sheet, toast, confirmBox } from '../ds/overlay.js';
 import { table } from '../ds/table.js';
 import { lineChart, hbars } from '../ds/charts.js';
@@ -145,7 +145,10 @@ function openStaffOffer(row) {
     prev.replaceChildren(icon(o.ok ? 'check' : 'alertTri', { size: 18 }), h('p', null, o.ok ? `${row.name} bu şartlarla imzalar.${row.gain?.text ? ` ${row.gain.label}: ${row.gain.text}.` : ''}` : (o.msg || 'Bu şartlar kabul edilmez.')));
     okBtn.disabled = !o.ok;
   };
-  const wage = stepper(st.wage, { min: Math.round((row.ask || 1000) * 0.5 / 50) * 50, max: Math.round((row.ask || 1000) * 2 / 50) * 50, step: 50, label: 'Haftalık maaş', fmtv: fmt.wage, onChange: (v) => { st.wage = v; upd(); } });
+  const wage = h('div', { class: 'so-wage' });
+  const step = Math.max(50, Math.round((row.ask || 1000) / 40 / 50) * 50);
+  const drawWage = () => wage.replaceChildren(stepper(st.wage, { min: Math.max(step, Math.round((row.ask || 1000) * 0.5 / step) * step), max: Math.round((row.ask || 1000) * 2 / step) * step, step, label: 'Haftalık maaş', fmtv: fmt.wage, onChange: (v) => { st.wage = v; drawWage(); upd(); } }));
+  drawWage();
   const years = seg([1, 2, 3, 4].map((v) => ({ v, l: `${v} yıl` })), st.years, (v) => { st.years = v; upd(); }, { label: 'Sözleşme süresi' });
   const sh = sheet({ title: `${row.name}: ${roleName(row.role).toLocaleLowerCase('tr')} teklifi`, size: 'm', cls: 'so' },
     h('div', { class: 'so-who' }, face(row.id, null, 48, row.ext?.look || {}), h('div', null, h('b', null, row.name), h('small', { class: 'mu' }, `${roleName(row.role)}, ${(ROLE_KEY[row.role] || []).map((k) => `${STAFF_TR[k] || k} ${row.sat?.[k] ?? '–'}`).join(', ')}`)), stars(row.stars)),
@@ -165,7 +168,7 @@ function staff() {
     h('div', { class: 'grow' }, h('b', null, p.name), h('small', null, (ROLE_KEY[p.role] || []).map((k) => `${STAFF_TR[k] || k} ${p.sat?.[k] ?? '–'}`).join(', ')),
       p.contract ? h('small', { class: 'mu num' }, `${fmt.wage(p.contract.wage || 0)}, ${fmt.until(p.contract.until)}`) : null),
     tag(of20(staffScore(p)), staffScore(p) >= 14 ? 'acc' : staffScore(p) < 8 ? 'warn' : 'mu'),
-    act.releaseStaff ? h('button', { type: 'button', class: 'k-ib', 'aria-label': `${p.name} serbest bırak`, 'data-tip': 'Serbest bırak', onclick: () => releaseStaff(p) }, icon('close', { size: 16 })) : null);
+    act.releaseStaff ? iconBtn('x', `${p.name}: serbest bırak`, () => releaseStaff(p), { cls: 'cl-st__x' }) : null);
   const status = (r) => (r.willing ? h('span', { class: 'acc-tx' }, 'Görüşmeye açık') : h('span', { class: r.code === 'limit' || r.code === 'budget' ? 'warn-tx' : 'mu', title: r.why }, { limit: 'Görev dolu', budget: 'Bütçe yetmiyor', interest: 'İlgilenmiyor', money: 'Kasa yetmiyor', contracted: 'Sözleşmeli' }[r.code] || r.why || 'Uygun değil'));
   return h('div', null,
     pageHead({ title: 'Teknik ekip', sub: 'Her görev bir şeyi iyileştirir; ana özellikleri yüksek olanlar daha çok etki eder', kpis: [{ l: 'Ekip', v: String(list.length) }, { l: 'Haftalık maaş', v: fmt.money(bill) }, { l: 'Boş görev', v: String(missing.length), tone: missing.length ? 'warn' : null }] }),
