@@ -296,13 +296,30 @@ function drawLive() {
     <div class="ptch"><canvas id="mcv"></canvas><div id="mflash"></div><div id="mset" class="setp"></div><div id="mtick" class="tick" aria-live="polite"></div></div>
     <div class="mctl" id="mctl"></div>
     <div class="mxi" id="mxi"></div>
-    <div class="side"><div class="tabs" style="margin-top:10px">${[['comm', 'Anlatım'], ['stats', 'İstatistik'], ['pl', 'Oyuncular']].map(([k, n]) => `<button class="${x.tab === k ? 'on' : ''}" data-mt="${k}">${n}</button>`).join('')}</div>
+    <div class="side"><div class="tabs" style="margin-top:10px">${[['comm', 'Anlatım'], ['stats', 'İstatistik'], ['pl', 'Oyuncular'], ['xi', 'Kadro']].map(([k, n]) => `<button class="${x.tab === k ? 'on' : ''}${k === 'xi' ? ' lq-only' : ''}" data-mt="${k}">${n}</button>`).join('')}</div>
     <div id="mpane"></div></div></div>`;
-  app().querySelectorAll('[data-mt]').forEach(b => b.onclick = () => { x.tab = b.dataset.mt; app().querySelectorAll('[data-mt]').forEach(y => y.classList.toggle('on', y === b)); x.shown = 0; drawPane(true); });
+  app().querySelectorAll('[data-mt]').forEach(b => b.onclick = () => setTab(b.dataset.mt));
+  placeXi();
   x.cv = document.getElementById('mcv'); sizeCanvas(); window.onresize = sizeCanvas;
   drawCtl(); drawPane(true); drawXi(true); paint(1);
   if (x.hl && x.hl !== 'full' && !x.inMom) skipUI(true);
 }
+// telefon yatay: kadro paneli sağdaki sekmelere taşınır, sayfa kaymaz
+const LQ = window.matchMedia('(orientation:landscape) and (max-height:520px) and (max-width:999px)');
+function setTab(k) {
+  const x = M(); if (!x) return; if (k === 'xi' && !LQ.matches) k = 'comm';
+  x.tab = k; app().querySelectorAll('[data-mt]').forEach(y => y.classList.toggle('on', y.dataset.mt === k));
+  const sd = app().querySelector('.mx.live>.side'); if (sd) sd.dataset.t = k;
+  x.shown = 0; drawPane(true); if (k === 'xi') drawXi(true);
+}
+function placeXi() {
+  const x = M(); const mx = app().querySelector('.mx.live'), xi = document.getElementById('mxi'); if (!x || !mx || !xi) return;
+  const sd = mx.querySelector(':scope>.side');
+  if (LQ.matches) { if (xi.parentNode !== sd) sd.appendChild(xi); }
+  else if (xi.parentNode !== mx) mx.insertBefore(xi, sd);
+  setTab(x.tab === 'xi' && !LQ.matches ? 'comm' : x.tab || 'comm');
+}
+LQ.addEventListener('change', () => { if (M() && app().querySelector('.mx.live')) { placeXi(); sizeCanvas(); } });
 function sizeCanvas() { const x = M(); if (!x || !x.cv) return; const r = x.cv.getBoundingClientRect(); const d = window.devicePixelRatio || 1; x.cv.width = Math.round(r.width * d); x.cv.height = Math.round(r.height * d); paint(1); }
 function drawCtl() {
   const x = M(); const el = document.getElementById('mctl'); if (!el) return;
@@ -471,7 +488,7 @@ function momentum(force) {
   const k = document.getElementById('mmomk'); if (k) { const ci = Math.min(nb - 1, Math.floor(Math.max(0, mnum(m.minute()) - 1) / 5)); const r = b.map(a => a.slice(Math.max(0, ci - 2), ci + 1).reduce((p, q) => p + q, 0)); k.textContent = r[0] > r[1] * 1.6 && r[0] > 2 ? m.teams[0].short + ' baskı kuruyor' : r[1] > r[0] * 1.6 && r[1] > 2 ? m.teams[1].short + ' baskı kuruyor' : 'Dengeli'; }
 }
 function drawPane(force) {
-  const x = M(), m = x.m; const el = document.getElementById('mpane'); if (!el) return;
+  const x = M(), m = x.m; const el = document.getElementById('mpane'); if (!el || x.tab === 'xi') return;
   if (x.tab === 'comm') {
     const c = m.commentary; if (!force && c.length === x.shown) { momentum(false); return; }
     if (force || !el.querySelector('.feed')) {

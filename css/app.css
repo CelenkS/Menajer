@@ -2160,6 +2160,7 @@ select.cs-native{display:none!important}
 .shb-p{display:grid;grid-template-columns:1fr 1fr;gap:8px}.shb-p>div{background:rgba(var(--ink,255,255,255),.04);border-radius:10px;padding:8px 10px;display:grid;gap:2px}.shb-p:empty{display:none}
 
 /* ===== telefon yatay ===== */
+.lq-only{display:none!important}
 @media (orientation:landscape) and (max-height:520px) and (max-width:999px){
   :root{--safeL:env(safe-area-inset-left,0px);--safeR:env(safe-area-inset-right,0px);--rail:calc(66px + var(--safeL))}
   /* alt menü yerine sol ray */
@@ -2183,15 +2184,42 @@ select.cs-native{display:none!important}
   .toast{bottom:14px;left:calc(50% + var(--rail) / 2)}
   #advp{top:calc(var(--safeT) + 52px);bottom:auto;left:auto;right:calc(var(--safeR) + 10px);width:330px;max-height:calc(100vh - var(--safeT) - 60px);overflow:auto;border-radius:14px}
   .sheet .pane{max-height:96vh}
-  /* maç: saha solda tam yükseklik, panel sağda kayar */
-  .mx.live{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:start;max-width:none;padding:calc(var(--safeT) + 6px) calc(var(--safeR) + 8px) 12px calc(var(--safeL) + 8px)}
-  .mx.live>*{grid-column:2;min-width:0}
+  /* maç: saha solda tam yükseklik, skor sahanın üstünde; sağ panel kendi içinde kayar, sayfa kaymaz */
+  .lq-only{display:flex!important}
+  .mx.live{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);column-gap:10px;max-width:none;
+    height:100vh;height:100dvh;overflow:hidden;padding:calc(var(--safeT) + 6px) calc(var(--safeR) + 8px) 6px calc(var(--safeL) + 8px)}
   .mx.live>.mstd{display:none}
-  .mx.live>.ptch{grid-column:1;grid-row:1/span 20;position:sticky;top:calc(var(--safeT) + 6px);margin:0;border-radius:10px;
-    width:min(calc((100vh - 12px - var(--safeT)) * 105 / 68),calc(100vw - var(--safeL) - var(--safeR) - 290px));
-    width:min(calc((100dvh - 12px - var(--safeT)) * 105 / 68),calc(100vw - var(--safeL) - var(--safeR) - 290px))}
-  .mx.live>.board{padding:6px 8px;gap:6px;border-radius:12px}
-  .mx.live>.mctl,.mx.live>.mxi,.mx.live>.side{margin-top:8px}
+  .mx.live>.ptch{grid-column:1;grid-row:1/-1;align-self:center;margin:0;border-radius:12px;
+    width:min(calc((100vh - 12px - var(--safeT)) * 105 / 68),calc(100vw - var(--safeL) - var(--safeR) - 300px));
+    width:min(calc((100dvh - 12px - var(--safeT)) * 105 / 68),calc(100vw - var(--safeL) - var(--safeR) - 300px))}
+  /* TV skorbordu */
+  .mx.live>.board{grid-column:1;grid-row:1/-1;align-self:start;justify-self:center;z-index:5;margin-top:8px;
+    grid-template-columns:minmax(0,120px) auto minmax(0,120px);gap:8px;padding:3px 8px;border-radius:10px;
+    background:rgba(5,10,16,.82);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);box-shadow:0 6px 18px rgba(0,0,0,.35)}
+  .mx.live>.board .crest{--s:20px!important}
+  .mx.live>.board .tm b{font-size:13px;color:#EEF3F7}
+  .mx.live>.board .sc{font-size:22px;line-height:1.1;color:#fff}
+  .mx.live>.board .clock{font-size:11px;margin-top:0}
+  .mx.live>#magg{grid-column:2;grid-row:1;margin:0 0 4px!important}
+  /* kontroller: ince ve sıkı */
+  .mx.live>.mctl{grid-column:2;grid-row:2;margin:0;gap:4px}
+  .mx.live>.mctl .btn{height:32px;min-width:0;flex:1 1 0;padding:0 3px;border-radius:9px;font-size:12px;gap:3px}
+  .mx.live>.mctl .btn .sm{font-size:12px}
+  .mx.live>.mctl .btn svg{width:16px;height:16px}
+  .mx.live>.mctl .seg{flex:1 1 100%}
+  .mx.live>.mctl .seg button{height:26px;font-size:12px;padding:0 4px}
+  /* sekmeli panel */
+  .mx.live>.side{grid-column:2;grid-row:3;margin-top:6px;min-height:0;display:flex;flex-direction:column;
+    background:rgba(var(--d15-23-30,15,23,30),.9);border:1px solid var(--line);border-radius:12px;padding:0 10px 8px;overflow:hidden}
+  .mx.live>.side>.tabs{margin-top:2px!important;flex:none;gap:0;overflow-x:auto}
+  .mx.live>.side>.tabs button{font-size:13px;padding:8px 8px;white-space:nowrap}
+  .mx.live>.side #mpane,.mx.live>.side #mxi{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;margin:0;padding-top:8px}
+  .mx.live>.side[data-t=xi] #mpane,.mx.live>.side:not([data-t=xi]) #mxi{display:none}
+  .mx.live>.side #mxi{background:none;border:0;padding-left:0;padding-right:0}
+  .mx.live .feed{max-height:none}
+  .mx.live .tick{left:8px;right:auto;transform:none;width:auto;bottom:8px;max-width:calc(100% - 16px);gap:8px;padding:6px 10px;font-size:12.5px;border-radius:9px}
+  .mx.live .tick .tt{font-size:12.5px}
+  .mx.live .mc-mom svg{height:46px}
   /* maç öncesi: kısa üst kart, saha ile liste yan yana */
   .mx:not(.live){padding:calc(var(--safeT) + 6px) calc(var(--safeR) + 14px) 14px calc(var(--safeL) + 14px)}
   .mx:not(.live) .hero .vs{margin:0!important}
