@@ -80,7 +80,7 @@ function compare(params, ctx) {
   const groupNames = [...new Set(roleList().flatMap((r) => r.g))];
   const rg = compare.g && groupNames.includes(compare.g) ? compare.g : g0;
   const roles = roleList().filter((r) => r.g.includes(rg));
-  const rating = (p, r) => { const v = sel.roleRating(p.id, rg, r.id); return v == null ? null : Math.round(Math.max(0, Math.min(100, (v - 6) / 12 * 100))); };
+  const rating = (p, r) => { const v = sel.roleRating(p.id, rg, r.id); return v == null || !Number.isFinite(v) ? null : Math.round(v * 10) / 10; };
   const fogged = (p) => !p.own && (p.kn ?? 100) < 25;
   const st = (p) => p.stats || {};
   const per90 = (p, k) => (st(p).min ? (st(p)[k] || 0) / st(p).min * 90 : null);
@@ -102,9 +102,9 @@ function compare(params, ctx) {
           return [row(h('b', null, g.n), ps.map((p) => { const v = avg(p); return h('span', { class: 'num cmp2-avg' }, v == null ? '–' : fmt.dec(v, 1)); }), ps.map(avg), { cls: 'is-group' }),
             ...g.a.map((k) => row(ATTR[k], ps.map((p) => attr(p.at[k])), ps.map((p) => mid(p.at[k]))))];
         }))),
-      panel('Rol uyumu', { flush: true, action: select(groupNames.map((x) => ({ v: x, l: GROUP_TR[x] || x })), rg, (v) => { compare.g = v; refresh(); }, { label: 'Mevki grubu' }) },
+      panel('Rol uyumu', { flush: true, sub: '20 üzerinden; ~ tahmini (gözlem bilgisine göre)', action: select(groupNames.map((x) => ({ v: x, l: GROUP_TR[x] || x })), rg, (v) => { compare.g = v; refresh(); }, { label: 'Mevki grubu' }) },
         h('div', { class: 'cmp2-t', style: grid }, roles.map((r) => { const vals = ps.map((p) => (fogged(p) ? null : rating(p, r)));
-          return row(r.name, vals.map((v) => (v == null ? h('span', { class: 'mu' }, '–') : h('span', { class: 'cmp2-fit' }, h('i', { style: { '--w': `${v}%` } }), h('b', { class: 'num' }, v)))), vals); }))),
+          return row(r.name, vals.map((v, i) => (v == null ? h('span', { class: 'mu', 'data-tip': 'Gözlemci raporu gerekli' }, '–') : h('span', { class: 'cmp2-fit' }, h('i', { style: { '--w': `${Math.max(0, Math.min(100, v / 20 * 100))}%` } }), h('b', { class: 'num' }, `${!ps[i].own && (ps[i].kn ?? 100) < 100 ? '~' : ''}${fmt.dec(v, 1)}`)))), vals); }))),
       panel(`${sel.season()}/${String(sel.season() + 1).slice(2)} sezonu`, { flush: true }, h('div', { class: 'cmp2-t', style: grid },
         [['Maç', (p) => st(p).apps || 0], ['Dakika', (p) => st(p).min || 0, fmt.int], ['Gol', (p) => st(p).g || 0], ['Asist', (p) => st(p).a || 0],
           ['Gol / 90', (p) => per90(p, 'g'), (v) => fmt.dec(v, 2)], ['Ortalama puan', (p) => (st(p).apps ? st(p).avgR : null), (v) => fmt.dec(v, 2)], ['Maçın oyuncusu', (p) => st(p).pom || 0],
