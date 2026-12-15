@@ -1,11 +1,12 @@
 // Kulüp: our club (board, supporters, stadium, facilities, rivals), any club's profile, finances (budgets, income and
 // spending, balance trend, season forecast), backroom staff (what each role does, staff market) and the history book.
-import { h, icon, btn, panel, pageHead, crest, face, empty, tag, bar, facts, formRow } from '../ds/ui.js';
+import { h, icon, btn, panel, pageHead, crest, face, empty, tag, bar, facts, formRow, seg, stepper, field, select } from '../ds/ui.js';
+import { sheet, toast, confirmBox } from '../ds/overlay.js';
 import { table } from '../ds/table.js';
 import { lineChart, hbars } from '../ds/charts.js';
 import { fmt, expText, styleOf, clubShort } from '../ds/football.js';
 import { sel, act } from '../port.js';
-import { register, go } from '../router.js';
+import { register, go, refresh } from '../router.js';
 import { posChip, ovr } from '../ds/ui.js';
 
 const ROLE_TR = { manager: 'Teknik direktör', assistant: 'Yardımcı antrenör', coach: 'Antrenör', gkcoach: 'Kaleci antrenörü', setpiece: 'Duran top antrenörü', fitness: 'Kondisyoner', physio: 'Fizyoterapist',
@@ -107,25 +108,82 @@ function finance() {
 }
 
 // ------------------------------------------------------------------ staff
+const sui = { role: 'all' };
+const STAFF_ROLES = ['assistant', 'coach', 'gkcoach', 'setpiece', 'fitness', 'physio', 'scout', 'analyst', 'dof', 'youthcoach'];
+const staffScore = (p) => { const ks = ROLE_KEY[p.role] || []; return ks.length ? Math.round(ks.reduce((s, k) => s + (p.sat?.[k] || 0), 0) / ks.length) : 0; };
+const stars = (n) => h('span', { class: 'cl-stars', 'aria-label': `${n} yıldız` }, Array.from({ length: 5 }, (_, i) => h('i', { class: i < Math.round(n || 0) ? 'is-on' : '' })));
+const roleName = (r) => ROLE_TR[r] || r;
+
+/** Release with a confirmation: half of the remaining contract is paid out (the career says how much). */
+async function releaseStaff(p) {
+  const c = p.contract || {};
+  const ok = await confirmBox({ title: `${p.name} serbest bırakılsın mı?`, text: `${roleName(p.role)}. Sözleşmesi ${c.until ? fmt.until(c.until) : 'bitiyor'}${c.wage ? `, haftalık ${fmt.money(c.wage)}` : ''}. Kalan sözleşmenin yarısı tazminat olarak ödenir.`, ok: 'Serbest bırak' });
+  if (!ok) return false;
+  const r = act.releaseStaff(p.id);
+  toast(r?.msg || (r?.ok ? `${p.name} ayrıldı` : 'İşlem yapılamadı'), { tone: r?.ok ? '' : 'neg' });
+  refresh(); return !!r?.ok;
+}
+
+/** Offer sheet: wage and years, a live preview from sel.staffOffer, the board's role limit and wage room. */
+function openStaffOffer(row) {
+  const st = { wage: row.ask || row.demand || 1000, years: Math.max(1, Math.min(4, row.years || 2)) };
+  const prev = h('div', { class: 'so-prev', 'aria-live': 'polite' });
+  const board = h('div', { class: 'so-board' });
+  const okBtn = btn('Sözleşmeyi imzala', { kind: 'pri', onClick: () => {
+    const r = act.hireStaff(row.id, { wage: st.wage, years: st.years });
+    if (r?.ok) { sh.close(); toast(r.msg || `${row.name} ekibe katıldı`); refresh(); } else { toast(r?.msg || 'Anlaşma sağlanamadı', { tone: 'neg' }); upd(); }
+  } });
+  const upd = () => {
+    const o = sel.staffOffer(row.id, { wage: st.wage, years: st.years }) || {};
+    const same = sel.staff().filter((x) => x.role === row.role);
+    board.replaceChildren(
+      facts([['Yönetim sınırı', o.limit != null ? `${o.have ?? same.length}/${o.limit} ${roleName(row.role).toLocaleLowerCase('tr')}` : '–'], ['Ekip maaşı için boş bütçe', o.room != null ? fmt.wage(o.room) : '–'], ['İsteği', fmt.wage(o.ask ?? row.ask)], ['İlgisi', `%${Math.round((o.interest ?? row.interest ?? 0) * 100)}`]]),
+      o.code === 'limit' && same.length ? h('div', { class: 'so-rel' }, h('p', { class: 't-s' }, 'Bu görev dolu. İmzalamadan önce birini serbest bırakman gerekiyor:'),
+        h('ul', null, same.map((x) => h('li', null, h('span', { class: 'grow' }, h('b', null, x.name), h('small', { class: 'mu' }, ` ${staffScore(x)}/20${x.contract?.wage ? `, ${fmt.wage(x.contract.wage)}` : ''}`)),
+          btn('Serbest bırak', { kind: 'ghost', size: 's', onClick: async () => { if (await releaseStaff(x)) upd(); } }))))) : null);
+    prev.className = ['so-prev', o.ok ? 'is-ok' : 'is-no'].join(' ');
+    prev.replaceChildren(icon(o.ok ? 'check' : 'alertTri', { size: 18 }), h('p', null, o.ok ? `${row.name} bu şartlarla imzalar.${row.gain?.text ? ` ${row.gain.label}: ${row.gain.text}.` : ''}` : (o.msg || 'Bu şartlar kabul edilmez.')));
+    okBtn.disabled = !o.ok;
+  };
+  const wage = stepper(st.wage, { min: Math.round((row.ask || 1000) * 0.5 / 50) * 50, max: Math.round((row.ask || 1000) * 2 / 50) * 50, step: 50, label: 'Haftalık maaş', fmtv: fmt.wage, onChange: (v) => { st.wage = v; upd(); } });
+  const years = seg([1, 2, 3, 4].map((v) => ({ v, l: `${v} yıl` })), st.years, (v) => { st.years = v; upd(); }, { label: 'Sözleşme süresi' });
+  const sh = sheet({ title: `${row.name}: ${roleName(row.role).toLocaleLowerCase('tr')} teklifi`, size: 'm', cls: 'so' },
+    h('div', { class: 'so-who' }, face(row.id, null, 48, row.ext?.look || {}), h('div', null, h('b', null, row.name), h('small', { class: 'mu' }, `${roleName(row.role)}, ${(ROLE_KEY[row.role] || []).map((k) => `${STAFF_TR[k] || k} ${row.sat?.[k] ?? '–'}`).join(', ')}`)), stars(row.stars)),
+    field('Haftalık maaş', wage, 'İsteğinin %90’ının altındaki teklifler reddedilir.'), field('Sözleşme süresi', years), board, prev,
+    h('div', { class: 'k-sh__f' }, btn('Vazgeç', { kind: 'ghost', onClick: () => sh.close() }), okBtn));
+  upd();
+}
+
 function staff() {
   const list = sel.staff();
-  const market = sel.staffMarket ? sel.staffMarket() : [];
+  const canHire = !!(act.hireStaff && sel.staffMarket);
+  const market = canHire ? sel.staffMarket(sui.role === 'all' ? null : sui.role) : [];
   const byRole = {}; for (const p of list) (byRole[p.role] = byRole[p.role] || []).push(p);
-  const roles = ['assistant', 'coach', 'gkcoach', 'setpiece', 'fitness', 'physio', 'scout', 'analyst', 'dof', 'youthcoach'];
-  const missing = roles.filter((r) => !byRole[r]);
-  const score = (p) => { const ks = ROLE_KEY[p.role] || []; return ks.length ? Math.round(ks.reduce((s, k) => s + (p.sat?.[k] || 0), 0) / ks.length) : 0; };
+  const missing = STAFF_ROLES.filter((r) => !byRole[r]);
+  const bill = list.reduce((a, p) => a + (p.contract?.wage || 0), 0);
+  const member = (p) => h('li', null, face(p.id, sel.me().club, 40, p.ext?.look || {}),
+    h('div', { class: 'grow' }, h('b', null, p.name), h('small', null, (ROLE_KEY[p.role] || []).map((k) => `${STAFF_TR[k] || k} ${p.sat?.[k] ?? '–'}`).join(', ')),
+      p.contract ? h('small', { class: 'mu num' }, `${fmt.wage(p.contract.wage || 0)}, ${fmt.until(p.contract.until)}`) : null),
+    tag(of20(staffScore(p)), staffScore(p) >= 14 ? 'acc' : staffScore(p) < 8 ? 'warn' : 'mu'),
+    act.releaseStaff ? h('button', { type: 'button', class: 'k-ib', 'aria-label': `${p.name} serbest bırak`, 'data-tip': 'Serbest bırak', onclick: () => releaseStaff(p) }, icon('close', { size: 16 })) : null);
+  const status = (r) => (r.willing ? h('span', { class: 'acc-tx' }, 'Görüşmeye açık') : h('span', { class: r.code === 'limit' || r.code === 'budget' ? 'warn-tx' : 'mu', title: r.why }, { limit: 'Görev dolu', budget: 'Bütçe yetmiyor', interest: 'İlgilenmiyor', money: 'Kasa yetmiyor', contracted: 'Sözleşmeli' }[r.code] || r.why || 'Uygun değil'));
   return h('div', null,
-    pageHead({ title: 'Teknik ekip', sub: 'Her görev bir şeyi iyileştirir; ana özellikleri yüksek olanlar daha çok etki eder', kpis: [{ l: 'Ekip', v: String(list.length) }, { l: 'Boş görev', v: String(missing.length), tone: missing.length ? 'warn' : null }] }),
-    h('div', { class: 'cl-staff' }, roles.map((r) => panel(ROLE_TR[r], { sub: ROLE_FX[r] },
-      byRole[r] ? h('ul', { class: 'cl-st' }, byRole[r].map((p) => h('li', null, face(p.id, sel.me().club, 40, p.ext?.look || {}), h('div', null, h('b', null, p.name), h('small', null, (ROLE_KEY[r] || []).map((k) => `${STAFF_TR[k] || k} ${p.sat?.[k] ?? '–'}`).join(', '))),
-        tag(of20(score(p)), score(p) >= 14 ? 'acc' : score(p) < 8 ? 'warn' : 'mu'))))
+    pageHead({ title: 'Teknik ekip', sub: 'Her görev bir şeyi iyileştirir; ana özellikleri yüksek olanlar daha çok etki eder', kpis: [{ l: 'Ekip', v: String(list.length) }, { l: 'Haftalık maaş', v: fmt.money(bill) }, { l: 'Boş görev', v: String(missing.length), tone: missing.length ? 'warn' : null }] }),
+    h('div', { class: 'cl-staff' }, STAFF_ROLES.map((r) => panel(ROLE_TR[r], { sub: ROLE_FX[r] },
+      byRole[r] ? h('ul', { class: 'cl-st' }, byRole[r].map(member))
         : h('p', { class: 'cl-st__e' }, icon('alert', { size: 16 }), 'Bu görevde kimse yok. Etkisi en düşük seviyede kalır.')))),
-    market.length ? panel('İş arayan teknik adamlar', { flush: true, sub: act.hireStaff ? null : 'İşe alım yakında açılacak' }, table({ id: 'staff-market', rows: market.filter((p) => ROLE_KEY[p.role]).slice(0, 60), sort: { k: 'sc', dir: -1 }, cols: [
-      { k: 'name', l: 'Ad', sticky: true, sort: (p) => p.name, cell: (p) => p.name },
-      { k: 'role', l: 'Görev', sort: (p) => ROLE_TR[p.role] || p.role, cell: (p) => ROLE_TR[p.role] || p.role },
-      { k: 'sc', l: 'Ana özellik', num: true, sort: score, cell: (p) => h('span', null, `${score(p)} `, h('small', { class: 'mu' }, of20(score(p)))) },
-      { k: 'rep', l: 'Ün', num: true, sort: (p) => p.rep || 0, cell: (p) => p.rep ?? '–' },
-      act.hireStaff ? { k: 'act', l: '', cell: (p) => btn('İşe al', { kind: 'sec', size: 's', onClick: () => act.hireStaff(p.id) }) } : null].filter(Boolean) })) : null);
+    canHire ? panel('İş arayan teknik adamlar', { flush: true, sub: 'Teklif vermeden önce şartları ve yönetimin sınırını görürsün' },
+      h('div', { class: 'k-pn__b cl-mk-f' }, select([{ v: 'all', l: 'Tüm görevler' }, ...STAFF_ROLES.map((r) => ({ v: r, l: ROLE_TR[r] }))], sui.role, (v) => { sui.role = v; refresh(); }, { label: 'Görev' })),
+      table({ id: 'staff-market', rows: market.filter((p) => ROLE_KEY[p.role]).slice(0, 80), sort: { k: 'q', dir: -1 },
+        empty: empty('staff', 'Bu görevde iş arayan yok', 'Başka bir görev seç ya da sezon içinde tekrar bak.'), cols: [
+          { k: 'name', l: 'Ad', sticky: true, sort: (p) => p.name, cell: (p) => h('span', { class: 'cl-mk-n' }, face(p.id, null, 28, p.ext?.look || {}), h('b', null, p.name)) },
+          { k: 'role', l: 'Görev', sort: (p) => roleName(p.role), cell: (p) => p.roleName || roleName(p.role) },
+          { k: 'q', l: 'Ana özellik', num: true, sort: (p) => p.q || staffScore(p), cell: (p) => h('span', { class: 'cl-mk-q' }, stars(p.stars), h('small', { class: 'mu num' }, `${Math.round(p.q ?? staffScore(p))}`)) },
+          { k: 'ask', l: 'İstek', num: true, sort: (p) => p.ask || 0, cell: (p) => fmt.wage(p.ask || 0) },
+          { k: 'st', l: 'Durum', phone: false, cell: status },
+          { k: 'gain', l: 'Etki', num: true, phone: false, tip: 'Bu kişi gelirse ilgili etkide değişim', cell: (p) => (p.gain?.text ? h('span', { class: p.gain.good ? 'acc-tx' : 'mu', 'data-tip': p.gain.label }, p.gain.text) : '–') },
+          { k: 'act', l: '', cell: (p) => { const off = !p.willing && !(p.code === 'limit' || p.code === 'budget' || p.code === 'wage'); const b = btn('Teklif', { kind: p.willing ? 'sec' : 'ghost', size: 's', onClick: () => openStaffOffer(p) }); if (off) { b.disabled = true; b.title = p.why || ''; } return b; } }] }))
+      : null);
 }
 const STAFF_TR = { attacking: 'Hücum', defending: 'Savunma', technical: 'Teknik', tactical: 'Taktik', mental: 'Zihinsel', fitness: 'Kondisyon', goalkeeping: 'Kalecilik', setPieces: 'Duran top',
   judgingAbility: 'Yetenek ölçme', judgingPotential: 'Potansiyel ölçme', motivation: 'Motivasyon', manMgmt: 'İnsan yönetimi', youth: 'Gençlerle çalışma', discipline: 'Disiplin', negotiation: 'Pazarlık',

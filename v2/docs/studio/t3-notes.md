@@ -1,19 +1,80 @@
 # T3 — Match Presentation (Futbol Menajer 26)
 
-**Status: done. It works on the real T2 engine and in the real career (live route end to end).**
+**Status: done through round 3. It works on the real T2 engine and in the real career (live route end to end).**
 - The match screen, pitch, crowd, highlights and replays, HUD, stadium sound and music all run.
-- 31 unit tests pass: `node --test tests/render/render.test.mjs`. A browser check also passes: `NODE_PATH=$(npm root -g) node tests/render/mount.check.cjs` (needs the local server).
-- **Real career, end to end (round 2):** tested in Playwright on real mode, seed 7, Trabzonspor vs Antalyaspor.
-  - Route: new career → Devam to match day → `#/mac/:id/canli` → half time → second half → "Sonuca git" → `act.finishMatch` → result screen `#/mac/:id/sonuc`.
-  - No console errors on the live screen.
+- 44 unit tests pass: `node --test tests/render/render.test.mjs`. Two browser checks also pass: `NODE_PATH=$(npm root -g) node tests/render/mount.check.cjs` (needs the local server).
+  - The canvas is sized after a detached mount.
+  - No pane or control prints a stray null, undefined or NaN.
+- **Real career, end to end (re-run in round 3):** tested in Playwright on real mode, seed 7, Trabzonspor vs Antalyaspor.
+  - Route: new career → Devam to match day → `#/mac/:id/canli` → T5's half-time dressing-room scene (it opens now) → second half → "Sonuca git" → `act.finishMatch` → `#/mac/:id/sonuc`.
+  - Result 1–0 was recorded, with no console errors.
   - Screenshots: `t3-shot-career-live.png`, `t3-shot-career-result.png`.
 - Demo: `studio/t3-demo.mp4`, 28.7 s. It was captured frame-exact from a real engine match (seed 12) and reviewed frame by frame. It shows:
   - a parry save and a catch save;
   - a penalty goal: the keeper dives the wrong way, then the celebration with team-mates gathering;
   - the replay from behind the goal in slow motion;
   - a nutmeg skill move with zoom and a label, then a shot.
-- Harness screenshots (no console errors or warnings): `studio/t3-shot-desktop.png` (1366×768), `t3-shot-phone-portrait.png` (390×844) and `t3-shot-phone-landscape.png` (844×390).
+  - It was recorded before the round-3 palette and HUD, so its colours and HUD are the old ones.
+- Harness screenshots (round 3, no console errors or warnings):
+  - `studio/t3-shot-desktop.png` (1440×900, an opponent's goal card on the lower third);
+  - `t3-shot-phone-portrait.png` (390×844);
+  - `t3-shot-phone-landscape.png` (844×390).
 - Nothing was committed or pushed.
+
+## Round 3: stadium palette, Archivo, live HUD after the mockup, event log
+
+**Palette (`src/render/palette.js`, the director's values from `requests/t3.md`):**
+- Stands: concrete, tier lip and under-tier shadow come from the stand tile's baked luminance in three stops. Seats are `mix(club-1, #1C262A, 0.45)` at night and `mix(club-1, #6E7775, 0.25)` by day.
+  - At night a seat is darkened toward the base until L* ≤ 60 (tested with white, yellow and light blue clubs).
+  - Away block `#3E4A4D`. Segregation strip `#2A3437` under netting. 1 px railings `#7E8A8C` down the aisles and along the front.
+- Roof: sky gradient, soffit, girders and fascia with a `#2F3E43` top edge, then floodlight panels. The glow (`rgba(234,246,242,.55)` → 0 over 190 px) is drawn at night only.
+  - At the default broadcast zoom the stand fills the top of the frame, so the roof shows only in wide views and replay cameras.
+- Crowd clothing: your nine neutrals, plus denim and tan at 4 % each (tested). Maroon is removed. Trousers use your four values.
+- Boards: `#101719` face with `#5E6E70` ink. One panel in four uses çini ink; two home panels use club-1 with club-2 ink; texts are only MENAJER 26, the city and the home club (tested).
+- Turf: the grass tile's mean is #2D6A44, so a multiply tint brings it to your night or day stripes. The runoff is 6 % darker.
+- Chalk is `rgba(244,248,246,.86)`; posts are `#F4F7F2`.
+- Canvas labels: `rgba(9,15,16,.86)`, text `#E9F0EE`, 4 px radius, kit-colour edge.
+- Event label colours: success `#38D3B7`, fail `#FF7D5E`, cards `#F4C744`.
+- The ball carrier ring is now çini (amber is reserved for cards).
+- New: a dashed pass line `rgba(56,211,183,.75)`, 2 px, dash 6/6, from the ball to the receiver while a pass travels.
+
+**Archivo:**
+- Labels use Archivo 700 12 px, or 600 11 px when small (tested; no Barlow anywhere in T3 files).
+- Boards and the front-rail banner use Archivo 800 with `ctx.fontStretch = 'expanded'` where the context supports it, and plain Archivo otherwise.
+- `fontsReady()` loads the weights through `document.fonts.load`, and the boards are re-baked once the font is ready.
+
+**Live HUD after `mockups/live.html` (`hud.js`, `match.js`, `match.css`):**
+- Score bug: korner plate on `--hud-glass` with crest (`ui.js` `crest()`) and the three-letter abbreviation.
+  - The abbreviation is upper-cased with Turkish rules (`abbrOf`: "isi" → "İSİ", tested). This fixes T5's lower-case report.
+  - Wide black tabular digits, a turquoise clock block with stoppage time, and the own-team underline in `--club-ui`.
+  - Desktop chips below: possession and the current set piece.
+- `--club-ui`: the user's kit colour, lightened until it has 3:1 contrast on the glass. A white or pale kit falls back to the club colour. Bars, the underline and the momentum chart all share it.
+- Momentum panel "Oyunun akışı", top right:
+  - smooth area, our side up in `--club-ui`, the opponent down in grey;
+  - goal dots in çini (ours) and coral (theirs);
+  - "X baskıda" when one side is on top.
+- Lower-third event card at the bottom centre, for events only:
+  - goal: çini block for ours, `--ev-goal` block for the opponent's, crest, "Name, 67'", how, assist and the score;
+  - red card, yellow card, penalty and substitution.
+  - The old running ticker and the centre flash are gone; commentary lives in the Anlatım feed.
+- Assistant whisper "Yardımcı antrenör", from T2's `advice` events (tired, booked, injured, duel): buttons "Değiştir" (opens Oyuncular with that player picked) and "Sonra".
+- Side panel tabs İstatistik | Oyuncular | Anlatım. İstatistik shows:
+  - stat rows: number, label over a split bar, number, our side first;
+  - our XI with condition bars and ratings (low condition in yellow, ratings in çini or coral);
+  - "Olaylar" (goals, cards, subs);
+  - the shot map.
+- Control bar: the korner play button, 1×/2×/4×/8×, Tümü/Genel özet/Önemli anlar, Değişiklik with "n / 5", Taktik, then shout chips (Baskı yap, Sakin ol, Hücum et, Topu tut). After that: camera, zoom, music, stadium sound and Sonuca git.
+  - All four chips show at ≥1561 px and two at 1440 px. Below 1440 px they move to the Oyuncular pane, which already has every shout.
+- Phone portrait: the bug overlays the top of the pitch at full width, and the lower third spans the stage. Below them come the side panel, then the controls in two rows.
+- Phone landscape: the pitch is full-bleed, and the side panel slides in from a panel button, as in the mockup.
+
+**T2 event log:**
+- `render/replay.js` `compactLog(events)` keeps goals, shots (x/y/xG), cards, subs, penalties and saves (tested). It is about 2–6 KB per match as JSON.
+- The live screen attaches it as `result.log` before `onFullTime`, so T1 can store it with the fixture. Asked in `requests/t1.md`.
+- On screen, the shot map, momentum and "Olaylar" are read from the same normalised event log.
+- `advice` events now pass through the adapter (test watched failing without it).
+
+**Bug fixed with a regression check:** the Oyuncular pane printed "null" when no substitution was queued (`replaceChildren(null)`). The new browser check failed on the unfixed code (`nulls: ["players"]`), then passed.
 
 ## Files (all under v2/)
 
@@ -22,7 +83,7 @@
 - `tape.js`: 10 Hz frames with Catmull–Rom interpolation, plus an odometer so feet plant in step with ground speed.
 - `anim.js`: maps each event to animation clips, keeper animations included.
 - `pitch.js`: draws the pitch. `camera.js`: top, tv and two behind-goal cameras. `sprites.js`: atlas pages, kit recolouring, lazy 2x.
-- `crowd.js`, `highlights.js` (the director), `replay.js`, `hud.js`, `commentary.js`.
+- `crowd.js`, `highlights.js` (the director), `replay.js`, `hud.js`, `commentary.js`, `palette.js` (stadium and canvas colours, Archivo helpers).
 
 **Sound (`src/audio/`):**
 - `sfx.js`: stadium sound, a clean port of the old prototype's behaviour.
@@ -35,7 +96,7 @@
 
 **Tests and harnesses (`tests/`):**
 - `tests/render/render.test.mjs`.
-- `pitch-harness.html` and `match-harness.html`. Harness parameters: `seed`, `euro`, `ko`, `et`, `att`, `mode`, `speed`, `demo=1`, `find=gather|goal|smother|skill`, `capture=1`.
+- `pitch-harness.html` and `match-harness.html`. Harness parameters: `seed`, `euro`, `ko`, `et`, `att`, `mode`, `speed`, `demo=1`, `find=gather|goal|smother|skill`, `capture=1`, `day=1` (day palette).
 - `mount-detached.html` + `mount.check.cjs`: browser regression check for the canvas size after the router's detached mount.
 - `det-page.html`: determinism probe that lists Math calls differing between JS engines.
 - `demo-segs.js`.
@@ -120,6 +181,13 @@
 
 ## Performance (honest)
 
+**Round 3 re-measure (same VM, load average about 5–6):**
+- Desktop 1366×768: play at 1.7 s, then 51–60 fps.
+- Phone 390×844 with 4× throttle: play at 3.3–5.7 s, then 40–58 fps; every full second of play was ≥40.
+- The roof and floodlight glow cost nothing at the default zoom, because they are off-screen.
+- Desktop paint averages 2.8–3.9 ms (p95 4–6 ms).
+
+
 The measurement machine is a headless Chromium on a 4-core VM with no GPU (software canvas).
 - Desktop, 1366×768: steady state is **55 fps** (rAF). Canvas paint averages 2.8 ms (p95 4.4 ms). The rAF ceiling here comes from the headless compositor, not from our drawing.
 - Phone, 390×844, touch, lite path, CPU throttled 4× (round 2):
@@ -146,16 +214,13 @@ The measurement machine is a headless Chromium on a 4-core VM with no GPU (softw
   - Fix for T2: a pure-JS fdlibm `dmath.js` (about 250 lines) used in place of `Math.*` in the engine, or store event logs instead of re-simulating. Details and the probe are in `requests/t2.md`.
   - The demo and the harness therefore pick their moments in the page (`demo-segs.js`).
 - **App integration (T5/T1 side, reported):**
-  - `gameday.js` reads `globalThis.Script` at import, before T1's port loads it, so `openTeamTalk` returns null in the app. The live screen then uses its own "İkinci yarıya başla" button at half time.
+  - Fixed by T5 since round 2: the half-time dressing-room scene now opens from the live screen. The screen's own "İkinci yarıya başla" button remains the fallback.
   - The result screen's xG chart logs NaN SVG errors when a goal minute is `'45+2'`.
   - A Devam crash in July 2027: continental league-phase draw failed for ASK.
 - **App re-render:** app.js re-renders the current screen on every `world` change. The live route keeps its running element across re-renders and destroys it on `hashchange`. A router teardown hook would be cleaner (asked in t5.md).
-- **Stands (round 2):** the visual system (§10–11) has no stand palette ("always night", club colours on kits), so T3 chose:
-  - seats in the home club's colour, dimmed for night;
-  - concrete stair aisles every 9 m;
-  - a realistic crowd mix: about 30% club shirts in the main stands and about 62% behind the goal and in the away end, the rest in mostly dark night jackets;
-  - an away block in the away club's colours, with an empty segregation strip.
-  - Concrete and roof tones are still T3's (#4A4843); visual can override them. The tv view shows dark sky corners at the extreme ends of the pitch.
+- **Stands:** the round-3 palette replaced T3's own tones (see Round 3). Known limits:
+  - the front-rail banner text (7 px on the crowd texture) smears slightly where the stand plane is sliced;
+  - the replay cameras show the dark background beside the end stand.
 - **Kit clash (round 2):** claret vs red (Trabzonspor vs Antalyaspor) was not detected. Same-hue saturated shirts now clash too, and the away side changes kit (tested).
 - **Shared surnames** in commentary (two "Aslan"s) are not told apart. It would need first initials; this is in Script's area (asked in t1.md).
 - **Gather visibility:** parries that the keeper reaches again are rare with T2's current rebound model: 3 in 12 seeded matches in Node.
@@ -176,14 +241,14 @@ The measurement machine is a headless Chromium on a 4-core VM with no GPU (softw
 | FM: celebrations | Scorer runs to the corner, team-mates gather, camera follows; the ball stays in the net | Done |
 | FM: crowd and atmosphere | Fans scale with attendance; home-colour seats with stair aisles; realistic shirt/jacket mix; away block with a segregation strip; reactions | Done |
 | FM: stadium sound | Real recordings; venue model (size, reverb); home boos when losing; chants (chant5 is a chant only); away end panned right; quiet in fast-forward; stops on leave | Done |
-| FM: commentary text | Turkish ticker and feed using `ek()` suffixes. The full Script.live commentary is T1's (requested). | Done (T1 upgrade pending) |
-| FM22–24 Data Hub: xG, momentum | Momentum bar; xG in stats; shot map (SVG) | Done |
-| FM: in-match full player stats | Live ratings, condition and cards per player in Oyuncular | Done |
-| FM24: touchline shouts (missing in FM26) | 8 shouts (Bağır…) | Done |
+| FM: commentary text | Turkish feed (Anlatım) using `ek()` suffixes, plus lower-third cards for events only. The full Script.live commentary is T1's (requested). | Done (T1 upgrade pending) |
+| FM22–24 Data Hub: xG, momentum | "Oyunun akışı" momentum panel on the pitch with goal dots; xG in stats; shot map (SVG); the key-event log is stored with the result | Done |
+| FM: in-match full player stats | Live ratings, condition and cards per player in İstatistik and Oyuncular | Done |
+| FM24: touchline shouts (missing in FM26) | 4 shout chips in the control bar (all 8 in Oyuncular) | Done |
 | FM: in-match tactics changes | Mentality / press / tempo segments; full sheet through `openSheet` (T5) | Done |
 | FM: substitutions | Queue up to 3, applied at a stoppage or half-time; windows and subs left shown | Done |
-| FM: substitution suggestions with reasons | Not built: needs assistant logic (T2/T4) | Requested in t2.md |
-| FM: half-time / full-time team talk | Hooks `onHalfTime` / `onFullTime` → T5 `openTeamTalk`; the second half waits for the talk. The screen's own resume button is used when the scene is missing. | Done (the T5 scene needs its Script fix) |
+| FM: substitution suggestions with reasons | "Yardımcı antrenör" whisper from T2's advice events (tired, booked, injured, duel) with "Değiştir" / "Sonra" | Done |
+| FM: half-time / full-time team talk | Hooks `onHalfTime` / `onFullTime` → T5 `openTeamTalk`; the second half waits for the talk (it opens in the real career now). The screen's own resume button is the fallback. | Done |
 | FM: penalty shoot-out view | Board with 5+ kicks per side; staged runner and keeper; dives | Done (staged) |
 | FM: post-match heat and pass maps | End card with goal reel and match report link; heat/pass maps belong in T5's report screen | Partly (T5) |
 | FM: Euro / European night presentation | Intro card with a Euro variant; night floodlight vignette | Done |

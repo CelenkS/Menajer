@@ -94,10 +94,20 @@ function trainingMini() {
   return panel('Bu hafta antrenman', { action: h('a', { class: 'k-link', href: '#/antrenman' }, 'Plan', icon('right', { size: 14 })) },
     h('ol', { class: 'hm-tw' }, t.week.map((d, i) => h('li', { class: i === today ? 'is-today' : '' }, h('span', null, days[i]), h('div', null, d.filter(Boolean).map((sid) => h('i', { class: `hm-tw__s hm-tw--${SESSIONS[sid]?.cat || 'x'}`, 'data-tip': SESSIONS[sid]?.n || sid })))))));
 }
+/** One supporter post: tone colours the left rule (angry = c3, happy = c1), rival fans are marked. */
+const TONE_TR = { angry: 'Öfkeli', happy: 'Mutlu', neutral: 'Nötr' };
+export function fanPost(p, o = {}) {
+  const tone = p.tone || 'neutral';
+  return h('li', { class: ['hm-fan', `is-${tone}`, p.rival && 'is-rival'] },
+    h('div', { class: 'hm-fan__h' }, h('b', null, p.name || p.user || p.u || 'Taraftar'), p.handle ? h('span', { class: 'mu' }, `@${String(p.handle).replace(/^@/, '')}`) : null,
+      p.rival ? tag('Rakip taraftar', 'warn') : null, h('span', { class: 'grow' }), p.date ? h('small', { class: 'mu num' }, fmt.dm(p.date)) : null),
+    h('p', null, p.text || p.t || ''),
+    o.full && (p.likes != null || p.rt != null) ? h('div', { class: 'hm-fan__f mu num' }, h('span', { 'aria-label': `${p.likes || 0} beğeni` }, icon('star', { size: 12 }), fmt.int(p.likes || 0)), h('span', { 'aria-label': `${p.rt || 0} paylaşım` }, icon('swap', { size: 12 }), fmt.int(p.rt || 0)), h('span', { class: 'sr' }, TONE_TR[tone])) : null);
+}
 function fanMini() {
-  const f = fanFeed().slice(0, 3);
+  const f = fanFeed().slice(0, 4);
   if (!f.length) return null;
-  return panel('Tribünden', { action: h('a', { class: 'k-link', href: '#/haberler?t=fans' }, 'Akış', icon('right', { size: 14 })) }, h('ul', { class: 'hm-fans' }, f.map((p) => h('li', null, h('b', null, p.user || p.u || 'taraftar'), h('p', null, p.text || p.t || '')))));
+  return panel('Tribünden', { action: h('a', { class: 'k-link', href: '#/haberler?t=fans' }, 'Akış', icon('right', { size: 14 })) }, h('ul', { class: 'hm-fans' }, f.map((p) => fanPost(p))));
 }
 function resultsMini() {
   const res = sel.form(sel.me().club.id, 4);
@@ -160,7 +170,7 @@ function news(params, ctx) {
           n.fixtureId && sel.fixture(n.fixtureId)?.events ? h('a', { class: 'k-link', href: `#/mac/${n.fixtureId}/sonuc` }, 'Maç raporu', icon('right', { size: 14 })) : null)))
           : empty('news', 'Haber yok', 'Maçlar oynandıkça ve transferler yapıldıkça gündem dolacak.')),
       h('aside', { class: 'nw-fans', 'aria-label': 'Taraftar akışı' }, h('h2', { class: 't-h' }, 'Tribünden'), h('p', { class: 't-xs' }, 'Taraftarların ne düşündüğü maç sonuçları ve kararlarınla değişir.'),
-        fans.length ? h('ul', { class: 'hm-fans' }, fans.slice(0, 20).map((p) => h('li', null, h('b', null, p.user || p.u || 'taraftar'), h('p', null, p.text || p.t || ''), h('small', { class: 't-xs' }, fmt.dm(p.date))))) : empty('heart', 'Tribün sessiz', 'İlk maçtan sonra taraftarlar konuşmaya başlar.'))));
+        fans.length ? h('ul', { class: 'hm-fans' }, fans.slice(0, 20).map((p) => fanPost(p, { full: true }))) : empty('heart', 'Tribün sessiz', 'İlk maçtan sonra taraftarlar konuşmaya başlar.'))));
 }
 
 // ------------------------------------------------------------------ calendar

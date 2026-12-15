@@ -198,7 +198,11 @@ li.is-new .hm-mail__dot{background:var(--acc)}
 .hm-fans{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-3)}
 .hm-fans li{display:grid;gap:2px;padding-bottom:var(--sp-3);border-bottom:1px solid var(--rule)}
 .hm-fans li:last-child{border-bottom:0;padding-bottom:0}
-.hm-fans b{font-size:var(--fs-s);color:var(--acc-tx);font-weight:var(--fw-semi)}
+.hm-fans b{font-size:var(--fs-s);font-weight:var(--fw-semi)}
+.hm-fan{padding-left:var(--sp-3);border-left:3px solid var(--rule2)} .hm-fan.is-angry{border-left-color:var(--c3)} .hm-fan.is-happy{border-left-color:var(--c1)}
+.hm-fan__h{display:flex;align-items:center;gap:6px;min-width:0;font-size:var(--fs-s)} .hm-fan__h .mu{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-fan p{margin:2px 0 0;font-size:var(--fs-b);line-height:1.45} .hm-fan.is-rival p{font-style:italic}
+.hm-fan__f{display:flex;gap:var(--sp-3);font-size:var(--fs-xs,12px)} .hm-fan__f span{display:inline-flex;align-items:center;gap:4px}
 .hm-fans p{margin:0;font-size:var(--fs-d);color:var(--tx2)}
 @media (max-width:1240px){ .hm-grid{grid-template-columns:minmax(0,1fr)} .hm-rail{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))} }
 @media (max-width:900px){ .hm-two{grid-template-columns:minmax(0,1fr)} .hm-stage__top{grid-template-columns:92px minmax(0,1fr)} .hm-actions{grid-column:1/-1;flex-direction:row;border-left:0;border-top:1px solid var(--rule);padding:var(--sp-3) var(--sp-4)} .hm-actions .k-btn{flex:1} .hm-when b{font-size:48px} }
