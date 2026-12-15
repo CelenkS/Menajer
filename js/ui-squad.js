@@ -221,7 +221,7 @@ UI.act('pmore', d => {
 const FORM_DESC = { '4-2-3-1': 'Çift pivot, üç ofansif orta saha. Dengeli ve esnek.', '4-3-3': 'Kanat forvetleri ve üçlü orta saha. Baskı ve genişlik.', '4-4-2': 'İki forvet, iki çizgi. Basit ve sağlam.', '4-1-4-1': 'Tek pivot, kalabalık orta saha. Kompakt.', '4-4-1-1': 'Forvet arkasında gizli forvet.', '4-3-1-2': 'Elmas orta saha, iki forvet. Merkez güçlü, kanatlar bekte.', '4-2-2-2': 'Kutu orta saha, iki forvet. Merkezde sayısal üstünlük.', '4-3-2-1': 'Noel ağacı: iki gölge forvet.', '3-5-2': 'Üç stoper, kanat bekler, iki forvet.', '3-4-3': 'Üç stoper, geniş hücum hattı.', '3-4-2-1': 'Üç stoper, iki on numara.', '5-3-2': 'Derin beşli savunma, kontra.', '5-4-1': 'Otobüsü park et.', '3-4-1-2': 'Üç stoper, bir on numara, iki forvet.', '4-5-1': 'Kalabalık orta saha, tek forvet.', '4-2-4': 'Dört forvet, çok riskli.' };
 function formSvg(f) { const sl = E.FORMATIONS[f]; return `<svg viewBox="0 0 68 96"><rect x="1" y="1" width="66" height="94" rx="4" fill="#1B5E3F" stroke="rgba(255,255,255,.3)"/>${sl.map(s => { const [x, y] = E.slotBase(f, s); return `<circle cx="${y}" cy="${96 - x * 0.86 - 2}" r="3.6" fill="${s === 'GK' ? '#F4C542' : '#EEF2F5'}"/>`; }).join('')}</svg>`; }
 UI.formSvg = formSvg;
-function slotXY(f, s) { const [x, y] = E.slotBase(f, s); return [y / 68 * 100, 100 - (x / 92) * 100 + 2]; }
+function slotXY(f, s) { const [x, y] = E.slotBase(f, s); return [y / 68 * 100, 100 - (UI.rowMap ? UI.rowMap(x) : x / 92 * 100) + 2]; }
 UI.screen('tactics', function () {
   const S = Game.S; if (!S.club) return UI.ph('Taktik', '', false) + `<div class="empty">Bir kulübünüz yok.</div>`;
   const [t, cur] = UI.tabs('tacT', [['xi', 'Diziliş ve kadro'], ['team', 'Takım talimatları'], ['sp', 'Duran toplar'], ['fam', 'Uyum']]);

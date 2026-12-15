@@ -76,7 +76,7 @@ function drawPre() {
       <div class="mu xs" style="margin-top:8px">Bizim taktik: ${S.tactic.formation} · ${['Çok defansif', 'Defansif', 'Dengeli', 'Hücum', 'Çok hücum'][S.tactic.mentality]} · Uyum %${Math.round(Game.familiarity().overall * 100)}</div></div></div>`;
   } else if (x.preTab === 'xi') {
     const slots = E.FORMATIONS[S.tactic.formation];
-    const sxy = sl => { const [a, b] = E.slotBase(S.tactic.formation, sl); return [6 + b / 68 * 88, 7 + (100 - (a / 92) * 100) * 0.84]; };
+    const sxy = sl => { const [a, b] = E.slotBase(S.tactic.formation, sl); return [6 + b / 68 * 88, 7 + (100 - UI.rowMap(a)) * 0.84]; };
     const chip = (p, i) => { if (!p) return ''; const [cx, cy] = sxy(slots[i]); const c = Math.round(p.cond); const na = !Game.avail(p);
       return `<button class="sb-c" data-m="prof" data-id="${p.id}" style="left:${cx}%;top:${cy}%"><span class="sb-f">${face(p, 40)}<em class="pm-ov">${UI.ovrN ? UI.ovrN(p, E.SLOT_POS[slots[i]]) : ''}</em></span><b class="ell">${esc(Game.shortN(p.name))}</b><span class="sb-pc"><i style="width:${c}%;background:${UI.condCol(c)}"></i></span><small>${na ? `<span class="tag inj">${p.ban ? 'Cezalı' : 'Sakat'}</span>` : UI.POS_TR[E.SLOT_POS[slots[i]]] || ''}</small></button>`; };
     const MEN = ['Çok defansif', 'Defansif', 'Dengeli', 'Hücum', 'Çok hücum'];
@@ -555,14 +555,18 @@ const hexRgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >>
 const shade = (h, f) => { const [r, g, b] = hexRgb(h); const t = f < 0 ? 0 : 255, q = Math.abs(f); return `rgb(${Math.round(r + (t - r) * q)},${Math.round(g + (t - g) * q)},${Math.round(b + (t - b) * q)})`; };
 const cdist = (a, b) => { const A = hexRgb(a), B = hexRgb(b); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
 function kitOf(t) {
-  if (t._kit) return t._kit; const c = Game.C && Game.C(t.club); const main = t.color;
+  if (t._kit) return t._kit; const c = Game.C && Game.C(t.club); let main = t.color;
   let sec = c && c.color2 && c.color2 !== main ? c.color2 : (c && c.color !== main ? c.color : null);
   if (!sec || cdist(sec, main) < 90) sec = cdist(main, '#FFFFFF') > 200 ? '#FFFFFF' : '#14181F';
+  { const GR = '#2B7B4A'; const xm = M(), ot = xm && xm.m && xm.m.teams[1 - t.side]; const oc = ot && ot !== t ? (ot._kit ? ot._kit.main : ot.color) : null;
+    const bad = c0 => cdist(c0, GR) < 115 || (oc && cdist(c0, oc) < 120);
+    if (bad(main)) { const alts = [sec, '#F5F5F5', '#16181C', '#F2C230', '#1D4ED8'].filter(c0 => c0 && !bad(c0)); if (alts.length) { const nm2 = alts[0]; sec = nm2 === sec ? main : (cdist(main, nm2) > 90 ? main : (cdist(nm2, '#FFFFFF') > 200 ? '#FFFFFF' : '#14181F')); main = nm2; t._alt = true; t.color = main; } } }
   const gk = t.side ? (cdist(main, '#F2E14C') > 150 ? '#F2E14C' : '#43D17A') : (cdist(main, '#1C2530') > 150 ? '#1C2530' : '#7C3AED');
   const nm = (c && c.name) || '';
   const stripes = /Juventus|Newcastle|Barcelona|Inter$|Internazionale|Milan$|AC Milan|Atlético|Atletico Madrid|Athletic|Brentford|Sunderland|Stoke|Sheffield United|Southampton|PSV|Feyenoord|Club Brugge|Porto|Boca|River|Bologna|Genoa|Udinese|Atalanta|Crotone|Almería|Granada|Rayo|Girona|Trabzonspor|Beşiktaş|Göztepe|Kasımpaşa/.test(nm) && !t._alt;
-  return t._kit = { stripes, main, sec, shorts: lum(main) > 200 ? sec : (lum(sec) > 200 && lum(main) < 90 ? main : sec), socks: main, gk, gkSec: lum(gk) > 140 ? '#14181F' : '#F2F2F2' };
+  return t._kit = { ring: isGKring(main, sec), stripes, main, sec, shorts: lum(main) > 200 ? sec : (lum(sec) > 200 && lum(main) < 90 ? main : sec), socks: main, gk, gkSec: lum(gk) > 140 ? '#14181F' : '#F2F2F2' };
 }
+const isGKring = (main, sec) => (cdist(main, '#2B7B4A') < 160 && cdist(sec, '#2B7B4A') > 160 ? sec : main);
 function lum(h) { const [r, g, b] = hexRgb(h); return r * 0.299 + g * 0.587 + b * 0.114; }
 function drawFooty(g, px, py, dir, ph, run, h, L, kit, isGK, num, hl, pose) {
   pose = pose || {};
@@ -570,8 +574,9 @@ function drawFooty(g, px, py, dir, ph, run, h, L, kit, isGK, num, hl, pose) {
   h *= L.tall; const u = h / 100; const shirt = isGK ? kit.gk : kit.main, trim = isGK ? kit.gkSec : kit.sec, shorts = isGK ? shade(kit.gk, -0.25) : kit.shorts, socks = isGK ? kit.gk : kit.socks;
   let sw = Math.sin(ph) * run, lift = Math.abs(Math.cos(ph)) * run;
   if (pose.kick) { sw = pose.kick > 0.55 ? -0.55 : 1.35; lift = 0; }
-  // gölge
+  // gölge ve takım halkası: çim üstünde kimin kim olduğu bir bakışta seçilsin
   g.beginPath(); g.ellipse(px + 5 * u, py, 26 * u, 8 * u, 0, 0, 7); g.fillStyle = 'rgba(0,0,0,.30)'; g.fill();
+  if (kit.ring && !hl) { g.beginPath(); g.ellipse(px, py, 22 * u, 7.5 * u, 0, 0, 7); g.strokeStyle = kit.ring; g.globalAlpha = 0.85; g.lineWidth = Math.max(1.2, 2.6 * u); g.stroke(); g.globalAlpha = 1; }
   if (hl) { g.beginPath(); g.ellipse(px, py, 30 * u, 10 * u, 0, 0, 7); g.strokeStyle = hl; g.lineWidth = Math.max(1.5, 3 * u); g.stroke(); }
   g.save(); g.translate(px, py); if (pose.rot) g.rotate(pose.rot); g.translate(0, -lift * 4 * u); g.scale(dir * u, u); g.lineCap = 'round'; g.lineJoin = 'round';
   const leg = (sd, back) => { // sd: bacak salınımı
@@ -591,11 +596,11 @@ function drawFooty(g, px, py, dir, ph, run, h, L, kit, isGK, num, hl, pose) {
   leg(sw, false);
   // forma gövdesi
   const gr = g.createLinearGradient(-14, 0, 14, 0); gr.addColorStop(0, shade(shirt, -0.22)); gr.addColorStop(0.55, shade(shirt, 0.08)); gr.addColorStop(1, shade(shirt, -0.12));
-  g.fillStyle = gr; g.beginPath(); g.moveTo(-14, -80); g.quadraticCurveTo(0, -84, 14, -80); g.lineTo(12.5, -51); g.quadraticCurveTo(0, -48, -12.5, -51); g.closePath(); g.fill();
+  g.fillStyle = gr; g.beginPath(); g.moveTo(-14, -80); g.quadraticCurveTo(0, -84, 14, -80); g.lineTo(12.5, -51); g.quadraticCurveTo(0, -48, -12.5, -51); g.closePath(); g.strokeStyle = 'rgba(6,12,8,.55)'; g.lineWidth = 3.2; g.stroke(); g.fill();
   if (kit.stripes && !isGK) { g.save(); g.clip(); g.fillStyle = trim; for (let xx = -12; xx < 14; xx += 8) g.fillRect(xx, -86, 3.6, 40); g.restore(); }
   g.strokeStyle = trim; g.lineWidth = 2.4; g.beginPath(); g.moveTo(-5, -82); g.quadraticCurveTo(0, -77, 5, -82); g.stroke();
   // numara (göğüs; ayna olmasın diye düz)
-  g.save(); g.scale(dir, 1); g.fillStyle = trim; g.font = '800 15px "Barlow Semi Condensed",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(num, 0, -65); g.restore();
+  g.save(); g.scale(dir, 1); g.fillStyle = cdist(trim, shirt) > 120 ? trim : (lum(shirt) > 150 ? '#14181F' : '#FFFFFF'); g.font = '800 15px "Barlow Semi Condensed",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(num, 0, -65); g.restore();
   arm(sw, false);
   // boyun ve kafa
   g.fillStyle = shade(L.skin, -0.15); g.fillRect(-3.2, -88, 6.4, 7);
@@ -646,6 +651,7 @@ function drawPitch2d(g, k, x) {
   for (const [cx, cy] of [[0, 0], [105, 0], [105, 68], [0, 68]]) { g.strokeStyle = '#ddd'; g.lineWidth = k * 0.1; g.beginPath(); g.moveTo(cx * k, cy * k); g.lineTo(cx * k, cy * k - 1.6 * k); g.stroke(); g.fillStyle = '#F4C542'; g.beginPath(); g.moveTo(cx * k, cy * k - 1.6 * k); g.lineTo(cx * k + (cx < 50 ? 1 : -1) * k * 1.1, cy * k - 1.3 * k); g.lineTo(cx * k, cy * k - 1.0 * k); g.fill(); }
 }
 function paint(alpha) {
+  { const xk = M(); if (xk && xk.m && !xk.m.teams[1]._kit) { kitOf(xk.m.teams[0]); kitOf(xk.m.teams[1]); } }
   const x0 = M(); if (x0 && x0.cv && x0.m && x0.view !== '2d') return paint3d(alpha);
   const x = M(); if (!x || !x.cv || !x.m) return; const cv = x.cv, g = cv.getContext('2d'); const W = cv.width, H = cv.height; const k = W / 105;
   const pr = x.prev || {}; const lerp = (a, b) => a + (b - a) * alpha;
@@ -672,7 +678,7 @@ function paint(alpha) {
     const rc = fl.rcv || fl.to; if (rc && !rc.out && fl.kind === 'pass') { g.beginPath(); g.ellipse(rc.x * k, rc.y * k, k * 1.5, k * 0.55, 0, 0, 7); g.strokeStyle = tcol; g.lineWidth = Math.max(2, k * 0.25); g.stroke(); }
     g.restore();
   }
-  const an = x.anim = x.anim || {}; const hh = k * (Z >= 2 ? 2.6 : Z >= 1.5 ? 3.1 : 4.3);
+  const an = x.anim = x.anim || {}; const hh = k * (Z >= 2 ? 2.85 : Z >= 1.5 ? 3.5 : 4.6);
   const list = [];
   for (const t of m.teams) for (const p of t.on) { if (p.out) continue; const q = pr[p.id] || [p.x, p.y]; list.push([p, t, lerp(q[0], p.x), lerp(q[1], p.y)]); }
   list.sort((u, v) => u[3] - v[3]);
@@ -850,7 +856,7 @@ function subsSheet(preOut) {
   const x = M(), m = x.m, t = m.teams[x.side], o = m.teams[1 - x.side]; let out = preOut || null, pick = null, swapA = null;
   const AN = {}; for (const g in DB.ATTR) for (const [k, n] of DB.ATTR[g]) AN[k] = n;
   const keyA = code => code === 'GK' ? ['ref', 'oo', 'aer', 'cmd', 'kic'] : /CB/.test(code) ? ['tck', 'mar', 'pos', 'hea', 'str'] : /B$/.test(code) ? ['pac', 'tck', 'cro', 'sta', 'pos'] : /DM/.test(code) ? ['tck', 'pos', 'pas', 'dec', 'sta'] : /CM|^M/.test(code) ? ['pas', 'vis', 'tec', 'sta', 'dec'] : /AM/.test(code) ? ['pas', 'vis', 'tec', 'dri', 'otb'] : /W|LM|RM/.test(code) ? ['dri', 'pac', 'cro', 'acc', 'tec'] : ['fin', 'otb', 'cmp', 'pac', 'hea'];
-  const sxy = s => { const [a, b] = E.slotBase(t.tactic.formation, s); return [6 + b / 68 * 88, 7 + (100 - (a / 92) * 100) * 0.84]; };
+  const sxy = s => { const [a, b] = E.slotBase(t.tactic.formation, s); return [6 + b / 68 * 88, 7 + (100 - UI.rowMap(a)) * 0.84]; };
   const roleOf = p => { const i = t.on.indexOf(p); const sl = t.tactic.slots[i] || {}; return sl.role || E.DEFAULT_ROLE[E.slotGroup(p.slot)]; };
   const ab = P => P ? UI.toStars(UI.rt(P)) : 0;
   const draw = () => {

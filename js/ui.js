@@ -50,10 +50,10 @@ const initials = n => String(n).split(' ').filter(Boolean).slice(0, 2).map(x => 
 const SHP = ['<path d="M-4 30 44 12v8L-4 38z" fill="C"/>', '<path d="M8 0h6v46H8zM20 0h6v46h-6zM32 0h6v46h-6z" fill="C"/>', '<rect x="20" width="20" height="46" fill="C"/>', '<rect y="14" width="40" height="12" fill="C"/>', '<path d="M0 30 20 18 40 30v8L20 26 0 38z" fill="C"/>', '<path d="M0 0h20v23H0zM20 23h20v23H20z" fill="C"/>', '<path d="M20 4 34 8.5v12.5c0 9.5-6 16-14 19.6C12 37 6 30.5 6 21V8.5z" fill="none" stroke="C" stroke-width="3"/>', '<rect x="16" width="8" height="46" fill="C"/>'];
 function shPat(c, c2) { let h = 0; const k = String(c.id) + (c.name || ''); for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0; return SHP[h % SHP.length].replace(/C"/g, c2 + '" opacity=".92"'); }
 function shield(c) {
-  const c1 = c.color, c2 = c.color2 || '#fff', ink = lumOf(c1) > 150 ? '#0A1016' : '#fff'; const id = 'sh' + c.id;
+  const c1 = c.color, c2 = c.color2 || '#fff', ink = lumOf(c1) > 150 ? '#0A1016' : '#fff'; const id = 'sh' + c.id + '_' + (++shield.n); // her arma kendi kırpma yolunu kullansın: gizli bir kopyaya bağlanınca kare görünüyordu
   return `<svg class="shield" viewBox="0 0 40 46"><defs><clipPath id="${id}"><path d="M20 1.5 37 7v14c0 11.5-7.3 19.3-17 23.5C10.3 40.3 3 32.5 3 21V7z"/></clipPath></defs><g clip-path="url(#${id})"><rect width="40" height="46" fill="${c1}"/>${shPat(c, c2)}</g><path d="M20 1.5 37 7v14c0 11.5-7.3 19.3-17 23.5C10.3 40.3 3 32.5 3 21V7z" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1.4"/><text x="20" y="24" text-anchor="middle" dominant-baseline="middle" font-family="Barlow Semi Condensed,sans-serif" font-weight="800" font-size="${initials(c.name).length > 1 ? 13 : 16}" fill="${ink}" stroke="${c1}" stroke-width="2.4" paint-order="stroke">${esc(initials(c.name))}</text></svg>`;
 }
-UI.shield = shield;
+shield.n = 0; UI.shield = shield;
 function metaCrest(m) {
   if (m.col) return `<span class="crest" style="--s:40px">${shield({ id: 'm' + m.cid, color: m.col, color2: m.col2, name: m.club })}</span>`;
   const url = DB.crestUrl({ id: m.cid }); return `<span class="crest" style="--s:40px">${url ? `<img src="${url}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>`;
@@ -162,7 +162,7 @@ UI.render = function () {
   // masaüstü: bölümler ve alt sekmeler
   const SECT = [['home', 'Merkez', [['home', 'Genel bakış'], ['inbox', 'Mesajlar'], ['calendar', 'Takvim'], ['news', 'Haberler']]], ['squad', 'Kadro', [['squad', 'Oyuncular'], ['youth', 'Altyapı']]], ['tactics', 'Taktik', [['tactics', 'Taktik ve diziliş']]],
     ['training', 'Antrenman', [['training', 'Antrenman'], ['youth', 'Altyapı']]], ['comps', 'Rekabet', [['comps', 'Lig ve kupalar'], ['calendar', 'Fikstür']]], ['transfers', 'Transfer', [['transfers', 'Transfer merkezi']]], ['staff', 'Ekip', [['staff', 'Teknik ekip']]], ['club', 'Kulüp', [['club', 'Kulüp'], ['jobs', 'Kariyer']]]];
-  const sect = SECT.find(x => x[0] === (UI.view === 'staff' ? 'staff' : cur === 'jobs' ? 'club' : cur)) || SECT.find(x => x[2].some(y => y[0] === UI.view)) || SECT[0];
+  const sect = SECT.find(x => x[0] === (UI.view === 'jobs' ? 'club' : UI.view)) || SECT.find(x => x[0] === (cur === 'jobs' ? 'club' : cur)) || SECT.find(x => x[2].some(y => y[0] === UI.view)) || SECT[0];
   const daysTo = nx ? Math.round((new Date(nx.d) - new Date(S.date)) / 864e5) : null;
   const dtop = `<header class="dtop"><div class="dtop-in">
       <div class="dnav-arw"><button class="ibtn" data-act="back" aria-label="Geri">${ic('back')}</button></div>
@@ -463,7 +463,7 @@ const MAIL_KIND = { board: 'Yönetim', staff: 'Ekip', med: 'Sağlık', offer: 'T
 function portal(matchCard) {
   const S = Game.S, me = Game.myClub();
   // mesajlar
-  const msgs = `<div class="pm-list">${S.inbox.slice(0, 14).map(m => `<button class="pm ${m.read ? '' : 'unread'}" data-act="mail" data-id="${m.id}"><span class="pm-top"><span class="pm-f">${esc(m.from)}</span><span class="pm-k">${MAIL_KIND[m.kind] || 'Bilgi'}</span></span><span class="pm-t">${esc(m.title)}</span><span class="pm-d">${shortD(m.date)}</span></button>`).join('') || '<div class="empty">Mesaj yok.</div>'}</div>`;
+  const msgs = `<div class="hm-list">${S.inbox.slice(0, 14).map(m => `<button class="hm ${m.read ? '' : 'unread'}" data-act="mail" data-id="${m.id}"><span class="hm-top"><span class="hm-f ell">${esc(m.from)}</span><span class="hm-k">${MAIL_KIND[m.kind] || 'Bilgi'}</span><span class="hm-d">${shortD(m.date)}</span></span><span class="hm-t">${esc(m.title)}</span></button>`).join('') || '<div class="empty">Mesaj yok.</div>'}</div>`;
   // haberler
   const news = S.news.slice(0, 6);
   const newsH = news.length ? `<div class="nw-lead"><div class="nw-band">${crest(S.club, 44)}</div><div class="nw-in"><b>${esc(news[0].title)}</b>${news[0].body ? `<p>${esc(news[0].body)}</p>` : ''}<span class="mu xs">${shortD(news[0].date)}</span></div></div>${news.slice(1, 5).map(n => `<button class="nw" data-go="news"><span class="grow"><b class="ell2">${esc(n.title)}</b><span class="mu xs">${shortD(n.date)}</span></span>${ic('next')}</button>`).join('')}` : '<div class="empty">Henüz haber yok. Sezon başladıkça dünyadan gelişmeler burada.</div>';

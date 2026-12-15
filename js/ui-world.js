@@ -281,7 +281,7 @@ UI.act('nego', d => { UI.closeSheet(); setTimeout(() => UI.negotiate(+d.id), 50)
 UI.screen('club', function () {
   const S = Game.S; if (!S.club) return UI.ph('Kulüp') + `<div class="empty">Şu an bir kulübü çalıştırmıyorsun. <button class="btn pri" style="margin-top:12px" data-go="jobs">İş merkezine git</button></div>`;
   const c = Game.myClub(); const [t, cur] = UI.tabs('clubT', [['gen', 'Genel'], ['fin', 'Finans'], ['fac', 'Tesisler'], ['hist', 'Tarihçe']]);
-  let h = `<div class="pf-top ch" style="--pc:${c.color};--pc2:${c.color2 || '#fff'}">${crest(c.id, 72)}<div><h1>${esc(c.name)}</h1><div class="tx2 sm">${esc(c.full || c.name)} · ${esc(c.stad || '')} (${(c.seats || 0).toLocaleString('tr-TR')} kişi)</div><div class="mu sm">Başkan ${esc(c.chair.name)} · İtibar ${c.rep}</div></div></div>` + `<div style="height:12px"></div>` + t;
+  let h = `<div class="pf-top ch" style="--pc:${c.color};--pc2:${c.color2 || '#fff'}">${crest(c.id, 72)}<div><h1>${esc(c.name)}</h1><div class="tx2 sm">${c.full && c.full !== c.name ? esc(c.full) + ' · ' : ''}${esc(c.stad || '')} (${(c.seats || 0).toLocaleString('tr-TR')} kişi)</div><div class="mu sm">Başkan ${esc(c.chair.name)} · İtibar ${c.rep}</div></div></div>` + `<div style="height:12px"></div>` + t;
   if (cur === 'gen') {
     const tb = Game.table(c.lg); const pos = tb.findIndex(x => x.id === c.id) + 1;
     h += `<div class="grid2"><div class="card"><h3>Yönetimin beklentisi</h3><div class="row" style="margin:10px 0"><span class="pill gold">${S.board.exp.n}</span><span class="mu sm">Şu an ${pos}. sıradasınız</span></div>${bar(S.board.conf, S.board.conf >= 60 ? 'var(--win)' : S.board.conf >= 35 ? 'var(--warn)' : 'var(--loss)')}

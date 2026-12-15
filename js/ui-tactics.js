@@ -138,7 +138,11 @@ function intensity(t) { return clamp((t.pressing * 18 + t.engagement * 12 + t.te
 function complexity(t) { let n = 0; for (const it of TI) { const v = t[it.k]; if (it.t ? !!v !== !!DEF[it.k] : v !== DEF[it.k]) n++; } return n; }
 
 // ---------- şekil önizlemesi (topla / topsuz) ----------
-function slotXY(f, s) { const [x, y] = E.slotBase(f, s); return [y / 68 * 100, 6 + (100 - (x / 92) * 100) * 0.85]; }
+// ekranda hatlar arası boşluk eşit dağılsın: ön libero, orta saha, on numara ve forvet etiketleri üst üste binmesin
+const ROWK = [[0, 0], [4, 3], [21, 20], [37, 38], [47, 50], [61, 66], [76, 86], [92, 100]];
+function rowMap(x) { for (let i = 1; i < ROWK.length; i++) { const [a, fa] = ROWK[i - 1], [b, fb] = ROWK[i]; if (x <= b) return fa + (x - a) / (b - a) * (fb - fa); } return 100; }
+UI.rowMap = rowMap;
+function slotXY(f, s) { const [x, y] = E.slotBase(f, s); return [y / 68 * 100, 6 + (100 - rowMap(x)) * 0.85]; }
 function shapeXY(f, s, t, phase) {
   let [x, y] = slotXY(f, s); if (s === 'GK') return [x, y];
   if (phase === 'pos') { const w = [0.82, 1, 1.14][t.width]; x = 50 + (x - 50) * w; const push = (t.mentality - 2) * 3.2; y = y - push - (y < 60 ? 2 : 0); }

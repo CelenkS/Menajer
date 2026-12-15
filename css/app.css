@@ -119,7 +119,7 @@ select.inp{appearance:none;background-image:linear-gradient(45deg,transparent 50
 .posb{min-width:38px;height:22px;border-radius:6px;display:inline-grid;place-items:center;font:700 12px var(--fh);letter-spacing:.02em;padding:0 5px}
 .pos-GK{background:#5B4A12;color:#FFDA6B}.pos-D{background:#16395E;color:var(--pb,#8CC6FF)}.pos-M{background:#174A33;color:#79E2A8}.pos-A{background:#5A1E26;color:var(--pr,#FF9C93)}
 .stars{display:inline-flex;gap:1px;color:var(--goldT,var(--gold))} .stars svg{width:12px;height:12px}
-.bar{height:6px;border-radius:3px;background:var(--s3);overflow:hidden;position:relative}
+.bar{display:block;height:6px;border-radius:3px;background:var(--s3);overflow:hidden;position:relative}
 .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--win)}
 .meter{display:flex;flex-direction:column;gap:6px}
 .meter .row{justify-content:space-between}
@@ -624,16 +624,17 @@ body::before{background:radial-gradient(1000px 420px at 80% -15%,color-mix(in sr
   .pnl.tall .pnl-b{overflow:auto;flex:1;padding:0}
 }
 /* mesajlar */
-.pm-list{display:flex;flex-direction:column}
-.pm{display:grid;grid-template-columns:1fr;gap:3px;text-align:left;padding:12px 14px;border-bottom:1px solid rgba(var(--ink),.05);position:relative;width:100%}
-.pm:hover{background:rgba(var(--ink),.03)}
-.pm-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.pm-f{font-size:13px;color:var(--mu)}
-.pm-k{font-size:11.5px;padding:2px 8px;border-radius:4px;background:rgba(var(--ink),.06);color:var(--tx2)}
-.pm-t{font:600 15.5px/1.3 var(--fb);color:var(--tx2)}
-.pm.unread .pm-t{color:#fff;font-weight:700}
-.pm.unread::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;background:var(--club)}
-.pm-d{font-size:12px;color:var(--dim)}
+.hm-list{display:flex;flex-direction:column}
+.hm{display:flex;flex-direction:column;gap:3px;text-align:left;padding:10px 14px 10px 16px;border-bottom:1px solid rgba(var(--ink),.05);position:relative;width:100%}
+.hm:last-child{border-bottom:0}
+.hm:hover{background:rgba(var(--ink),.03)}
+.hm-top{display:flex;align-items:center;gap:8px;min-width:0}
+.hm-f{font-size:12.5px;color:var(--mu);flex:1;min-width:0}
+.hm-k{font-size:11px;padding:1px 7px;border-radius:4px;background:rgba(var(--ink),.06);color:var(--tx2);flex:none}
+.hm-d{font-size:11.5px;color:var(--dim);flex:none}
+.hm-t{font:600 14.5px/1.3 var(--fb);color:var(--tx2)}
+.hm.unread .hm-t{color:var(--tx,#fff);font-weight:700}
+.hm.unread::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--club)}
 /* haberler */
 .nw-lead{display:grid;grid-template-columns:86px 1fr;gap:14px;padding:4px 0 12px;border-bottom:1px solid rgba(var(--ink),.05)}
 .nw-band{border-radius:6px;background:linear-gradient(150deg,color-mix(in srgb,var(--kit1) 55%,var(--h0B0F14,#0B0F14)),var(--h0B0F14,#0B0F14));display:grid;place-items:center;min-height:86px}
@@ -2241,3 +2242,5 @@ select.cs-native{display:none!important}
 @media(min-width:1000px){.sq,.sq-h{grid-template-columns:44px minmax(0,1fr) 140px 50px 100px 90px 60px auto}}
 .rc-head>.btn{white-space:nowrap;flex:none}
 @media(max-width:560px){.rc-head{flex-direction:column;align-items:stretch!important}.rc-head>.btn{align-self:flex-start}}
+/* telefonda ana ekran: önce sıradaki maç, mesajlar kısa */
+@media (max-width:999px){.portal>.pc.c2{order:-1}.portal .hm:nth-child(n+5){display:none}}
