@@ -188,6 +188,7 @@ function Match(home, away, opts) {
   this.t = 0; this.half = 1; this.state = 'pre'; this.events = []; this.commentary = [];
   this.stoppage = [0, 0]; this.listeners = [];
   this.teams = [this._mkTeam(home, 0), this._mkTeam(away, 1)];
+  this.teams.forEach(t => { t.dayF = 1 + (this.rng() - 0.5) * 0.08; }); // günün formu: aynı kadro her maç aynı oynamaz
   this.ball = { x: L / 2, y: CY, owner: null, flight: null, z: 0 };
   this.poss = 0; this.lastTouch = null; this.restart = null; this.wait = 0; this.cpUntil = [0, 0]; this.ctUntil = [0, 0]; this.giftUntil = [0, 0];
   this.homeAdv = opts.neutral ? 0 : (opts.homeAdv != null ? opts.homeAdv : 1.025);
@@ -240,12 +241,12 @@ MP.eff = function (p, k) {
   const cond = phys ? 0.72 + 0.28 * (p.cond / 100) : 0.86 + 0.14 * (p.cond / 100);
   const team = this.teams[p.side];
   const fam = /^(dec|pos|ant|otb|tea|cnc|vis)$/.test(k) ? 0.85 + 0.15 * team.fam : 1;
-  const home = (p.side === 0 && this.homeAdv ? 1 + (this.homeAdv - 1) * HADV : 1) * (1 + (team.prep || 0));
+  const home = (team.dayF || 1) * (p.side === 0 && this.homeAdv ? 1 + (this.homeAdv - 1) * HADV : 1) * (1 + (team.prep || 0));
   const fit = p.slot === 'GK' || k === 'ref' ? 1 : 0.8 + 0.2 * p.posFit;
   return v * mor * cond * fam * home * fit * (LIFT_A.has(k) ? team.liftA || 1 : LIFT_D.has(k) ? team.liftD || 1 : 1);
 };
 // takımlar arası farkı sıkıştır: özellikler maçtaki ortalamaya doğru çekilir (sürpriz sonuçlar mümkün, sıralama korunur)
-const ACMP = 0.8, HADV = 2;
+const ACMP = 0.72, HADV = 2;
 MP.raw = function (p, k) { return G.DB ? G.DB.engAttr(p.ca || 100, p.a[k] || 8) : (p.a[k] || 8); };
 MP.amean = function (k, gk) { const c = this._am || (this._am = {}), key = k + (gk ? 'G' : ''); if (c[key] != null) return c[key]; let s = 0, n = 0;
   for (const t of this.teams || []) for (const p of t.on.concat(t.bench)) { if ((p.slot === 'GK' || p.pos === 'GK') !== !!gk) continue; s += this.raw(p, k); n++; } return n ? (c[key] = s / n) : 10; };
@@ -610,7 +611,7 @@ MP.tackle = function (d, p) {
   const hard = [0.75, 1, 1.45][tac.tackling] * d.prm.tackle;
   const foulP = clamp(0.29 * hard * (0.6 + this.eff(d, 'agg') / 20 * 0.8) * (1.3 - this.eff(d, 'tck') / 20 * 0.6), 0.02, 0.4);
   const [pax, pay] = this.tp(p.side, p.x, p.y); const inBoxT = pax > 88.5 && Math.abs(pay - CY) < 20.16;
-  const foulP2 = inBoxT ? foulP * 0.1 : pax > 75 ? foulP * 0.7 : foulP;
+  const foulP2 = inBoxT ? foulP * 0.08 : pax > 75 ? foulP * 0.7 : foulP;
   const r = this.rng();
   if (r < foulP2) { this.foul(d, p, hard); return; }
   const win = sig((att - dfn) / 4.6 + 0.12);
@@ -973,7 +974,7 @@ MP.doShot = function (p, ax, ay, header, ctx) {
   const press = this.pressureOn(p);
   let xg = xgOf(ax, ay, header);
   if (header) xg *= 0.9; else if (press < 1.6) xg *= 0.65; else if (press < 3) xg *= 0.85;
-  if (!header && hyp(L - ax, ay - CY) > 18) xg *= 1.7; // ceza sahası dışı: iyi vuruşta kaleciyi çaresiz bırakan şutlar
+  if (!header && hyp(L - ax, ay - CY) > 18) xg *= 2.6; // ceza sahası dışı: iyi vuruşta kaleciyi çaresiz bırakan şutlar
   if (ctx && ctx.mult) xg *= ctx.mult;
   { let nb = 0; const g0 = this.gk(1 - side); for (const o of this.active(1 - side)) { if (o === g0) continue; const [ox, oy] = this.tp(side, o.x, o.y); if (ox > ax - 0.5) { const [dl] = segDist(ox, oy, ax, ay, L, CY); if (dl < 3.2) nb++; } } xg *= Math.pow(0.72, Math.min(nb, 4)); }
   xg = clamp(xg * 1.4, 0.005, 0.88);
@@ -986,8 +987,9 @@ MP.doShot = function (p, ax, ay, header, ctx) {
   const gkS = gk ? (this.eff(gk, 'ref') * 0.45 + this.eff(gk, 'oo') * (longR ? 0.1 : 0.3) + this.eff(gk, 'han') * 0.15 + this.eff(gk, 'pos') * (longR ? 0.3 : 0.1)) : 5;
   const sk = longR && !header ? 0.5 + Math.pow(skill / 20, 1.5) * 1.35 : 0.42 + Math.pow(skill / 20, 1.3) * 1.04;
   const shD0 = hyp(L - ax, ay - CY), giftS = this.t < this.giftUntil[side];
-  const nearK = header ? 1.3 : shD0 < 14 ? 1 + (14 - shD0) * 0.02 : 1; // kale önünde net vuruş: forvet affetmez
-  const goalP = clamp(xg * (0.8 + xg * 0.9) * 0.3 * sk * (1.3 - gkS / 20 * 0.62) * nearK * (giftS ? 1.15 : 1), 0.004, 0.75); // net fırsatlar daha sık gole döner, zayıf şutlar daha az
+  const nearK = header ? 1.6 : shD0 < 14 ? 1 + (14 - shD0) * 0.02 : 1; // kale önünde net vuruş: forvet affetmez
+  const goalP = clamp(xg * (0.8 + xg * 0.9) * 0.3 * sk * (1.3 - gkS / 20 * 0.62) * nearK * (giftS ? 1.15 : 1) * (shD0 > 18 && !header ? 1.5 : 1), 0.004, 0.75); // net fırsatlar daha sık gole döner, zayıf şutlar daha az
+  { const D = this.dbg, z = header ? 'H' : shD0 > 18 ? 'L' : 'B'; D['gp' + z] = (D['gp' + z] || 0) + goalP; D['n' + z] = (D['n' + z] || 0) + 1; D['xg' + z] = (D['xg' + z] || 0) + xg * XGC; }
   // blok
   let blockP = 0; for (const o of this.active(1 - side)) { if (o === gk) continue; const [ox, oy] = this.tp(side, o.x, o.y); if (ox > ax && ox < L) { const [dl] = segDist(ox, oy, ax, ay, L, CY); if (dl < 1.7) blockP += 0.2; } }
   if (blockP && hyp(L - ax, ay - CY) > 18) blockP += 0.1;
