@@ -13,5 +13,24 @@ export async function initPort() {
   if (GAME_PORT) { try { mod = await import(GAME_PORT); } catch (e) { console.warn('Oyun bağlantısı yüklenemedi, deneme verisi kullanılıyor', e); } }
   if (!mod) mod = await import('./mock/api.js');
   sel = mod.sel; act = mod.act; on = mod.on; meta = mod.meta || { kind: 'game' };
+  if (meta.kind === 'game') await bridgeCareer();
   return meta;
+}
+
+/**
+ * T4's career API (team talks, press) registers actions with T1's dispatcher but is not on ui-port yet.
+ * Until T1 adds these names to the port, the UI reaches them here, still through this single door.
+ * Each shim is only installed when the port does not already provide that name.
+ */
+async function bridgeCareer() {
+  let api = null, ax = null;
+  try { [api, ax] = await Promise.all([import('../career/api.js'), import('../game/actions.js')]); } catch (e) { console.warn('Kariyer arayüzü yüklenemedi', e); return; }
+  const G = () => sel.game?.();
+  const run = (type, p) => { const g = G(); if (!g) return { ok: false, msg: 'Oyun yok' }; const r = ax.dispatch(g, type, p); if (r && r.ok !== false) g.dirty = true; return r && r.ok ? (r.result ?? r) : { ok: false, msg: r?.error || r?.msg || 'İşlem yapılamadı' }; };
+  sel.teamTalkOptions ??= (stage = 'pre', fixture = null, extra = {}) => { const g = G(); return g ? api.sel.teamTalkOptions(g.W, stage, fixture, extra) : null; };
+  sel.press ??= () => { const g = G(); return g ? api.sel.press(g.W) : null; };
+  act.teamTalk ??= (stage, option, fixture = null, extra = {}) => run('teamTalk.give', { stage, option, fixture, extra });
+  act.pressOpen ??= (phase, fixture = null, extra = {}) => run('press.open', { phase, fixture, extra });
+  act.pressAnswer ??= (q, a) => run('press.answer', { q, a });
+  act.pressSkip ??= () => run('press.skip', {});
 }

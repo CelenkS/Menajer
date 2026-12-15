@@ -399,6 +399,8 @@ export async function newCareer(o) {
   const parts = String(m.name || 'Teknik Direktör').trim().split(/\s+/);
   const person = createPerson({ id: nextId(W), role: 'manager', first: parts.length > 1 ? parts.slice(0, -1).join(' ') : '', last: parts[parts.length - 1], nat: m.nat || 'TR', born: m.born || '1982-05-01',
     rep: 35, human: true, style: m.style ? { philosophy: m.style } : null, bg: { badge: m.lic || 'A', playedAt: m.past || null }, sat: { tactical: 12, motivation: 12, manMgmt: 12, attacking: 11, defending: 11, judgingAbility: 11, judgingPotential: 11, discipline: 11, adaptability: 12, determination: 13, youth: 10, mental: 11 } });
+  person.licence = licenceKey(m.lic);
+  person.achievements = { titles: 0, promotions: 0, cups: 0, seasons: 0 };
   if (m.look) person.ext.look = m.look;
   W.people[person.id] = person;
   let clubId = o.clubId ?? null;
@@ -414,6 +416,12 @@ export async function newCareer(o) {
   game.engine = await game.loadEngine();
   prog(1, 'Hazır');
   return game;
+}
+
+/** Wizard licence ('none'|'c'|'b'|'a'|'pro', any case, or old badge 'A') → career LICENCES key; default 'a'. */
+export function licenceKey(lic) {
+  const k = String(lic ?? 'a').trim().toLowerCase();
+  return ['none', 'c', 'b', 'a', 'pro'].includes(k) ? k : 'a';
 }
 
 /** Put the human in charge of a club: old manager leaves, contract, tactics, welcome mail. */

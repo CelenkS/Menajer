@@ -10,7 +10,7 @@
  * @module game/ui-port
  */
 import '../text/script-tr.js';
-import { Game, newCareer as startCareer, loadCareer, takeJob as gameTakeJob } from './game.js';
+import { Game, newCareer as startCareer, loadCareer, takeJob as gameTakeJob, licenceKey } from './game.js';
 import { openStore } from '../core/store.js';
 import { addDays, windowState, formatDate } from '../core/time.js';
 import { ageOn, clamp } from '../core/util.js';
@@ -369,6 +369,8 @@ export const act = {
     if (m.look) (person.ext ||= {}).look = m.look;
     if (m.style) person.style = { ...(person.style || {}), philosophy: m.style };
     if (m.lic || m.past) person.bg = { ...(person.bg || {}), badge: m.lic || person.bg?.badge || 'A', playedAt: m.past || person.bg?.playedAt || null };
+    if (m.lic || !person.licence) person.licence = licenceKey(m.lic ?? person.bg?.badge);
+    person.achievements ||= { titles: 0, promotions: 0, cups: 0, seasons: 0 };
     gameTakeJob(W, G.ctx, person, +clubId);
     W.ui.onboarding = { active: true, squad: false, tactics: false, training: false, done: false };
     G.dirty = true;

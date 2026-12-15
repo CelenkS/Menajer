@@ -36,7 +36,8 @@ const comp = key => ({ key, id: 900, season: 2027, stages: [{}, { dates: Array.f
 
 test('league-phase draw: normal countries use strict rules', () => {
   for (let s = 1; s <= 10; s++) {
-    const C = ['GB', 'GB', 'GB', 'GB', 'ES', 'ES', 'ES', 'ES', 'IT', 'IT', 'IT', 'IT', 'DE', 'DE', 'DE', 'DE', 'FR', 'FR', 'FR', 'PT', 'PT', 'NL', 'NL', 'TR', 'TR', 'BE', 'AT', 'CZ', 'SC', 'GR', 'CH', 'UA', 'DK', 'NO', 'PL', 'HR'];
+    // coefficient order mixes countries, as in real seasons (4 GB/ES/IT/DE, 3 FR, 2 PT/NL/TR …)
+    const C = ['GB', 'ES', 'IT', 'DE', 'GB', 'ES', 'IT', 'DE', 'FR', 'GB', 'ES', 'IT', 'DE', 'FR', 'PT', 'NL', 'GB', 'ES', 'IT', 'DE', 'PT', 'NL', 'TR', 'BE', 'FR', 'TR', 'AT', 'CZ', 'SC', 'GR', 'CH', 'UA', 'DK', 'NO', 'PL', 'HR'];
     for (const key of ['ASK', 'AK', 'AFK']) {
       const W = fakeWorld(C), teams = C.map((_, i) => i + 1), c = comp(key);
       leaguePhaseDraw(W, c, teams, rngFrom(s));
