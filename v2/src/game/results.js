@@ -13,6 +13,7 @@ import { blankStats } from '../world/schema.js';
 import { pickXI, unavailable } from './selectors.js';
 import { koContext } from '../season/ko.js';
 import { clamp } from '../core/util.js';
+import { abilityAt } from '../world/ability.js';
 import { FORMATIONS as ENGINE_FORMATIONS } from '../match/roles.js';
 
 const ATT_W = { GK: 0, DL: 0.35, DR: 0.35, DC: 0.45, WBL: 0.5, WBR: 0.5, DM: 0.7, ML: 1.6, MR: 1.6, MC: 1.1, AML: 2.6, AMR: 2.6, AMC: 2.4, ST: 4.2 };
@@ -29,7 +30,8 @@ export function lineupOf(W, clubId, compId) {
     const ids = t.slots.map(s => s.pid).filter(id => id != null && W.players[id] && W.players[id].clubId === clubId && !unavailable(W, W.players[id], compId));
     if (ids.length === 11) {
       const shape = ENGINE_FORMATIONS[t.formation] || [];
-      const xi = t.slots.map((s, i) => ({ pos: s.pos || gToPos(s.g || (shape[i] && shape[i].g)), id: s.pid, a: W.players[s.pid].ca }));
+      const xi = t.slots.map((s, i) => ({ pos: slotPos(s.slot || (shape[i] && shape[i].slot)) || gToPos(s.g || (shape[i] && shape[i].g)), id: s.pid, a: 0 }));
+      for (const x of xi) x.a = abilityAt(W.players[x.id], x.pos); // same scale as pickXI (position-adjusted)
       const bench = (t.bench || []).filter(id => W.players[id] && W.players[id].clubId === clubId && !unavailable(W, W.players[id], compId) && !ids.includes(id)).slice(0, 9);
       return { formation: t.formation, xi, bench };
     }
@@ -38,6 +40,8 @@ export function lineupOf(W, clubId, compId) {
 }
 const G2P = { GK: 'GK', CB: 'DC', FB: 'DR', WB: 'WBR', DM: 'DM', CM: 'MC', WM: 'MR', W: 'AMR', AM: 'AMC', ST: 'ST' };
 const gToPos = g => G2P[g] || 'MC';
+/** Engine slot name ('DCL', 'MCR', 'STL', 'AML'…) → schema position. */
+const slotPos = sl => (!sl ? null : /^DC/.test(sl) ? 'DC' : /^MC/.test(sl) ? 'MC' : /^DM/.test(sl) ? 'DM' : /^ST/.test(sl) ? 'ST' : ['GK', 'DL', 'DR', 'WBL', 'WBR', 'ML', 'MR', 'AML', 'AMR', 'AMC'].includes(sl) ? sl : null);
 
 /**
  * Simulate a fixture with the fast model. Pure: does not touch W.

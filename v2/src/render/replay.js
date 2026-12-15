@@ -12,7 +12,9 @@
  * @returns {{t0:number,t1:number,cam:string,zoom:number,rate:number,label:string}[]}
  */
 export function planGoalReplay(e, o) {
-  const t0 = o.compact ? e.t - 3 : Math.min(e.t - 3, Math.max(e.t - 9, o.buildUp));
+  // set-piece goals (penalty, direct free kick) have no open-play build-up worth showing: start at the run-up
+  const setPiece = e.how === 'pen' || e.how === 'fk';
+  const t0 = o.compact || setPiece ? e.t - 3 : Math.min(e.t - 3, Math.max(e.t - 9, o.buildUp));
   return [
     { t0, t1: e.t + (o.compact ? 0.9 : 1.3), cam: 'tv', zoom: 2, rate: 1, label: 'Tekrar' },
     { t0: e.t - (o.compact ? 2.2 : 3.4), t1: e.t + (o.compact ? 0.7 : 1.0), cam: o.goalX > 52 ? 'endR' : 'endL', zoom: 1, rate: 0.5, label: 'Kale arkası · ağır çekim' },

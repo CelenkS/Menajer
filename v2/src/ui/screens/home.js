@@ -1,7 +1,7 @@
 // Merkez: home portal, inbox, news + fan feed, calendar.
 import { h, icon, btn, panel, pageHead, crest, face, formRow, meter10, tag, empty, ovr, posChip, seg } from '../ds/ui.js';
 import { table } from '../ds/table.js';
-import { fmt, addDays } from '../ds/football.js';
+import { fmt, addDays, styleOf } from '../ds/football.js';
 import { sel, act } from '../port.js';
 import { register, go } from '../router.js';
 import { SESSIONS } from './training-data.js';
@@ -32,7 +32,7 @@ function nextMatchStage() {
       h('div', { class: 'hm-match' },
         h('p', { class: 'hm-meta' }, h('span', null, compName(f)), h('span', null, roundName(f)), h('span', null, isHome(f) ? `İç saha, ${home.stadium.name}` : `Deplasman, ${home.stadium.name}`), h('span', { class: days <= 0 ? 'acc b' : '' }, days <= 0 ? 'Bugün' : fmt.rel(today, f.date))),
         h('div', { class: 'hm-teams' }, side(home), h('span', { class: 'hm-vs', 'aria-hidden': 'true' }, '–'), side(away)),
-        h('p', { class: 'hm-scout' }, icon('scout', { size: 16 }), h('span', null, `${opp.short}: ${mgr?.style || 'dengeli oyun'}, genelde ${opp.tactics?.formation || '4-4-2'}. Teknik direktör ${mgr?.name || 'bilinmiyor'}.`))),
+        h('p', { class: 'hm-scout' }, icon('scout', { size: 16 }), h('span', null, `${opp.short}: ${styleOf(mgr) || 'dengeli oyun'}, genelde ${opp.tactics?.formation || '4-4-2'}. Teknik direktör ${mgr?.name || 'bilinmiyor'}.`))),
       h('div', { class: 'hm-actions' }, days <= 0 ? btn('Maç önü', { kind: 'pri', icon: 'whistle', href: `#/mac/${f.id}` }) : btn('Rakip raporu', { kind: 'sec', icon: 'scout', href: '#/taktik/rakip' }), btn('Taktik', { kind: 'ghost', icon: 'tactic', href: '#/taktik' }))),
     h('ol', { class: 'hm-rib', 'aria-label': 'Önümüzdeki 14 gün' }, cal.map((d, i) => {
       const m = d.items.find((x) => x.kind === 'match'); const other = d.items.find((x) => x.kind !== 'match');

@@ -37,6 +37,7 @@ export function append(el, kids) {
   for (const c of kids) {
     if (c == null || c === false) continue;
     if (Array.isArray(c)) append(el, c);
+    else if (typeof c === 'object' && !(c instanceof Node)) console.warn('UI: düğüm olmayan çocuk atlandı', c); // never crash a screen on unexpected data
     else el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c)));
   }
   return el;

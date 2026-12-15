@@ -109,7 +109,7 @@ export function mountMatch(root, o) {
     if (k && !inf.skipped) crowdReact(k, e.x != null ? e.x : S.ball.x);
     // flashes & camera
     if (inf.skipped) return;
-    if (e.type === 'goal') { hud.flash('goal', 'GOL', `${nameOf(e.by)} ${e.min}'`, 3200); pitch.shake(0.8); }
+    if (e.type === 'goal') { hud.flash('goal', 'GOL', `${nameOf(e.by)} ${e.min}'`, 3200); pitch.shake(0.8); if (!e.og) celebE = e; }
     else if (e.type === 'card' && e.card === 'r') hud.flash('red', 'KIRMIZI KART', nameOf(e.pid));
     else if (e.type === 'penalty') hud.flash('pen', 'PENALTI', teams[e.side].short);
     else if (e.type === 'post') pitch.shake(0.35);
@@ -247,6 +247,14 @@ export function mountMatch(root, o) {
   let spritesOk = false, assetsOk = false; const t0Mount = performance.now(); const s0 = D.update(0); pitch.ready.then(() => { spritesOk = true; }, () => { spritesOk = true; });
   const resize = () => pitch.resize();
   addEventListener('resize', resize);
+  let celebE = null;
+  /** Camera focus during a goal celebration: drift from the ball in the net to the scorer and the team-mates around him. */
+  function celebFocus(s, vt) {
+    if (!celebE || D.replay) return null; const u = vt - celebE.t; if (u < 0.5 || u > 7) { if (u > 7) celebE = null; return null; }
+    const sc = s.players.find((q) => q.id === celebE.by); if (!sc) return null;
+    const w = Math.min(1, (u - 0.5) / 1.2) * Math.min(1, (7 - u) / 1.2) * 0.8;
+    return { x: s.ball.x + (sc.x - s.ball.x) * w, y: s.ball.y + (sc.y - s.ball.y) * w, vx: 0, vy: 0 };
+  }
   function frame(now) {
     if (st.destroyed) return; if (!o.manualClock) raf = requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -256,7 +264,7 @@ export function mountMatch(root, o) {
     if (st.reel) { const r = reelStep(dt); if (r && r.s) { pitch.setView('tv'); pitch.setZoom(1); pitch.render({ s: r.s, t: r.t, track: D.track, info, jumped: r.jumped, replay: true }, dt); } return; }
     const s = D.update(introT > 0 ? 0 : dt);
     const ov = D.cameraOverride(); if (ov) { if (pitch.view !== ov.cam) pitch.setView(ov.cam); pitch.setZoom(ov.zoom); } else if (pitch.view !== st.view || pitch.zoom !== st.zoom) { pitch.setView(st.view); pitch.setZoom(st.zoom); }
-    if (s) pitch.render({ s, t: D.viewTime(), track: D.track, info, jumped: D.jumped, emphasis: D.emphasis, replay: !!D.replay, fade: D.fade, zoomBoost: D.replay ? 0 : D.emphasis ? 0.8 : D.track.shotAt(D.viewTime()) ? 0.5 : 0 }, dt);
+    if (s) pitch.render({ s, t: D.viewTime(), track: D.track, info, jumped: D.jumped, emphasis: D.emphasis, replay: !!D.replay, fade: D.fade, focus: celebFocus(s, D.viewTime()), zoomBoost: D.replay ? 0 : D.emphasis ? 0.8 : D.track.shotAt(D.viewTime()) ? 0.5 : 0 }, dt);
     const f = s && s.frame;
     if (f) { hud.score(f.score || S.score); hud.clock(f.clock != null ? f.clock : S.clock, f.ml || String(f.min), S.added); }
     hud.skipping(D.skipping && !D.replay);

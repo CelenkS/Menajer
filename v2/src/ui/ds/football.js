@@ -76,3 +76,5 @@ export const fmt = {
 export const ageOf = (born, now) => { const b = D(born), n = D(now); let a = n.getUTCFullYear() - b.getUTCFullYear(); if (n.getUTCMonth() < b.getUTCMonth() || (n.getUTCMonth() === b.getUTCMonth() && n.getUTCDate() < b.getUTCDate())) a--; return a; };
 /** ISO add days */
 export const addDays = (iso, n) => { const d = D(iso); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+/** Manager's playing style as text (mock: string; game: {philosophy}). */
+export const styleOf = (m) => (typeof m?.style === 'string' ? m.style : m?.style?.philosophy) || '';
