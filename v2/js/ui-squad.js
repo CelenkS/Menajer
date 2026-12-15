@@ -24,22 +24,46 @@ UI.screen('squad', function () {
     row = p => `<span class="xl num">${p.st.mins}</span><span class="num">${p.st.apps}</span><span class="xl num">${p.st.ast}</span><span class="num">${p.st.goals}</span><span class="xl num">${p.st.apps ? (p.st.rsum / p.st.apps).toFixed(2) : '–'}</span>${ovr(p)}`; }
   else { head = `<span></span><span>Oyuncu</span><span class="xl">Rol</span><span>Bitiş</span><span class="xl">Maaş/hafta</span><span>Maaş</span><span class="xl">Madde</span><span>Yetenek</span>`;
     row = p => `<span class="xl sm tx2">${statusN(S.status[p.id])}</span><span class="num" style="color:${(p.contract || 0) <= Game.seasonYear() ? 'var(--loss)' : 'inherit'}">${p.loan ? 'Kiralık' : p.contract}</span><span class="xl num">${money(p.wage)}</span><span class="num sm">${money(p.wage)}</span><span class="xl num sm">${p.clause ? money(p.clause) : '–'}</span>${ovr(p)}`; }
-  // masaüstü: tek, yoğun ve sıralanabilir tablo
+  // masaüstü: tek, yoğun ve sıralanabilir tablo — görünüm ön ayarları, mevki gruplu satırlar, yalnızca istisna durumlar
   const SK = UI.tab.sqSort || 'pos', SD = UI.tab.sqDir || 1;
-  const COLS = [['pos', 'Mevki', p => order[p.pos]], ['name', 'Oyuncu', p => p.name], ['role', 'En iyi rol', p => { const b = bestRole(p); return b ? b.r.n : ''; }], ['age', 'Yaş', p => age(p)], ['ab', 'Puan / Yetenek', p => DB.ovrOf(p)], ['pt', 'Potansiyel', p => p.pa], ['st', 'Durum', p => (xi.has(p.id) ? 0 : bench.has(p.id) ? 1 : 2)], ['cond', 'Kond.', p => p.cond], ['sharp', 'Keskinlik', p => p.sharp || 70], ['mor', 'Moral', p => p.morale], ['apps', 'Maç', p => p.st.apps], ['gl', 'Gol', p => p.st.goals], ['as', 'Asist', p => p.st.ast], ['avg', 'Ort.', p => p.st.apps ? p.st.rsum / p.st.apps : 0], ['val', 'Değer', p => Game.marketValue(p)], ['wage', 'Maaş', p => p.wage], ['con', 'Sözleşme', p => p.contract || 0]];
-  const sc = COLS.find(c => c[0] === SK) || COLS[0];
-  const wsq = sq.slice().sort((a, b) => { const x = sc[2](a), y = sc[2](b); return (typeof x === 'string' ? x.localeCompare(y, 'tr') : x - y) * SD || (order[a.pos] - order[b.pos]); });
   const pst = p => UI.starsH(UI.toStars(clamp(Math.round((p.pa + 85) / 3.06), 1, 99)));
-  const wide = `<div class="card flat sqw"><table class="sqt"><thead><tr>${COLS.map(([k, n]) => `<th class="c-${k} ${k === SK ? 'on' : ''}" data-act="sqsort" data-k="${k}">${n}${k === SK ? `<i>${SD > 0 ? '▲' : '▼'}</i>` : ''}</th>`).join('')}</tr></thead><tbody>
-    ${wsq.map(p => `<tr data-pid="${p.id}" class="${xi.has(p.id) ? 'xi' : ''}"><td class="c-pos">${UI.posB(p.pos)}</td><td class="c-name"><span class="nmw">${face(p, 26)}<span><b>${esc(p.name)}</b>${S.captain === p.id ? '<span class="cpt">K</span>' : ''}<small>${esc(p.nat || '')}</small></span></span></td>
-      <td class="c-role">${(b => b ? `<span class="rl-b" title="${esc(b.r.d || '')}"><b class="ell">${esc(b.r.n)}</b>${UI.starsH(b.st)}</span>` : '–')(bestRole(p))}</td><td class="num">${age(p)}</td><td>${ovr(p)}</td><td><span class="abst">${pst(p)}</span></td><td>${tagsOf(p, xi, bench)}</td>
-      <td class="num" style="color:${condCol(p.cond)}">%${Math.round(p.cond)}</td><td class="c-bar">${bar(p.sharp || 70, 'var(--info)')}</td><td><span class="moodw"><i class="mood" style="background:${moodCol(p.morale)}"></i>${moodTxt(p.morale)}</span></td>
-      <td class="num">${p.st.apps || '–'}</td><td class="num">${p.st.goals || '–'}</td><td class="num">${p.st.ast || '–'}</td><td class="num">${p.st.apps ? (p.st.rsum / p.st.apps).toFixed(2) : '–'}</td>
-      <td class="num">${money(Game.marketValue(p))}</td><td class="num">${money(p.wage)}</td><td class="num" style="color:${(p.contract || 0) <= Game.seasonYear() ? 'var(--loss)' : 'inherit'}">${p.loan ? 'Kiralık' : p.contract}</td></tr>`).join('')}</tbody></table></div>`;
-  return UI.ph('Kadro', `${Game.squad(S.club).length} oyuncu · Kadro değeri ${money(val)} · Haftalık maaş ${money(Game.squad(S.club).reduce((s, p) => s + p.wage, 0))}`, false) + `<div class="sq-mob">${t}</div>` + `<div style="margin-bottom:12px">${g}</div>
-    <div class="card flat sq-list"><div class="sq-h">${head}</div><div class="list">${sq.map(p => `<button class="sq" data-pid="${p.id}"><span class="col" style="align-items:center;gap:3px">${UI.posB(p.pos)}</span><span class="row" style="min-width:0;gap:10px">${face(p, 32)}<span class="col" style="min-width:0"><span class="nm ell">${esc(p.name)}${S.captain === p.id ? ' <span class="tag" style="background:var(--gold);color:var(--goldInk)">K</span>' : ''}</span><span class="sb ell">${esc(p.nat || '')}</span></span></span>${row(p)}</button>`).join('')}</div></div>` + wide;
+  const ast = p => UI.starsH(UI.toStars(rt(p)));
+  const condC = p => { const c = Math.round(p.cond); return c >= 90 ? '' : `<span class="cond ${c < 65 ? 'b' : c < 80 ? 'w' : ''}">%${c}</span>`; };
+  const moodC = p => p.morale >= 62 ? '' : `<span class="cond ${p.morale < 30 ? 'b' : 'w'}">${moodTxt(p.morale)}</span>`;
+  const conY = p => p.loan ? '<span class="mu">Kiralık</span>' : `<span class="${(p.contract || 0) <= Game.seasonYear() ? 'cond w' : ''}">${p.contract || ''}</span>`;
+  const stat = p => p.inj ? `<span class="tag inj">Sakat ${p.inj}g</span>` : p.ban ? `<span class="tag ban">Cezalı</span>` : p.loan ? `<span class="tag loan">Kiralık</span>` : p.listed ? `<span class="tag">Listede</span>` : '';
+  const nz = v => v ? v : '';
+  const C = {
+    pos: ['Mvk', p => order[p.pos], p => UI.posB(p.pos), 'c-pos'],
+    name: ['Oyuncu', p => p.name, p => `<span class="nmw">${face(p, 24)}<b class="ell">${esc(p.name)}</b>${S.captain === p.id ? '<span class="cpt">K</span>' : ''}<small>${esc(Game.NAT_N && Game.NAT_N[p.nat] ? Game.NAT_N[p.nat] : p.nat || '')}</small>${stat(p)}</span>`, 'c-name'],
+    role: ['Rol', p => { const b = bestRole(p); return b ? b.r.n : ''; }, p => (b => b ? `<span class="tx2 ell" title="${esc(b.r.d || '')}">${esc(b.r.n)}</span>` : '')(bestRole(p)), 'c-role'],
+    age: ['Yaş', p => age(p), p => age(p), 'n'],
+    ovr: ['Puan', p => DB.ovrOf(p), p => UI.ovrN(p), 'n c-ovr'],
+    ab: ['Yetenek', p => p.ca, ast, 'c-nm'],
+    pt: ['Potans.', p => p.pa, pst, 'c-nm'],
+    cond: ['Kond.', p => p.cond, condC, 'n'],
+    sharp: ['Keskinlik', p => p.sharp || 70, p => `<span class="c-bar">${bar(p.sharp || 70, 'var(--tx2)')}</span>`, ''],
+    mor: ['Moral', p => p.morale, moodC, ''],
+    infl: ['Etki', p => inflTier(p), p => `<span class="tx2">${esc(inflTier(p))}</span>`, ''],
+    st: ['Durum', p => (xi.has(p.id) ? 0 : bench.has(p.id) ? 1 : 2), p => `<span class="tx2">${xi.has(p.id) ? 'İlk 11' : bench.has(p.id) ? 'Yedek' : ''}</span>`, ''],
+    apps: ['Maç', p => p.st.apps, p => nz(p.st.apps), 'n'], mins: ['Dakika', p => p.st.mins, p => nz(p.st.mins), 'n'], gl: ['Gol', p => p.st.goals, p => nz(p.st.goals), 'n'], as: ['Asist', p => p.st.ast, p => nz(p.st.ast), 'n'],
+    avg: ['Ort.', p => p.st.apps ? p.st.rsum / p.st.apps : 0, p => p.st.apps ? (p.st.rsum / p.st.apps).toFixed(2) : '', 'n'],
+    val: ['Değer', p => Game.marketValue(p), p => money(Game.marketValue(p)), 'n'], wage: ['Maaş/hf', p => p.wage, p => money(p.wage), 'n'],
+    con: ['Sözl.', p => p.contract || 0, conY, 'n'], cl: ['Madde', p => p.clause || 0, p => p.clause ? money(p.clause) : '', 'n'],
+  };
+  const PRE = { gen: ['pos', 'name', 'role', 'age', 'ovr', 'ab', 'pt', 'cond', 'val', 'con'], cond: ['pos', 'name', 'age', 'ovr', 'cond', 'sharp', 'mor', 'st', 'infl'], st: ['pos', 'name', 'ovr', 'apps', 'mins', 'gl', 'as', 'avg'], con: ['pos', 'name', 'age', 'ovr', 'val', 'wage', 'con', 'cl', 'st'] };
+  const cols = PRE[cur] || PRE.gen; const sk = C[SK] ? SK : 'pos'; const sc = C[sk];
+  const wsq = sq.slice().sort((a, b) => { const x = sc[1](a), y = sc[1](b); return (typeof x === 'string' ? String(x).localeCompare(y, 'tr') : x - y) * SD || (order[a.pos] - order[b.pos]) || b.ca - a.ca; });
+  const GRPN = { GK: 'Kaleciler', D: 'Savunma', M: 'Orta saha', A: 'Hücum' };
+  let lastG = null; const grpd = sk === 'pos';
+  const rowsH = wsq.map(p => { const gg = UI.posGrp(p.pos); let pre = ''; if (grpd && gg !== lastG) { lastG = gg; pre = `<tr class="sq-grp"><td colspan="${cols.length}"><span class="lab">${GRPN[gg]}</span></td></tr>`; }
+    return pre + `<tr data-pid="${p.id}" class="${xi.has(p.id) ? 'xi' : bench.has(p.id) ? '' : 'out'}">${cols.map(k => `<td class="${C[k][3]}">${C[k][2](p)}</td>`).join('')}</tr>`; }).join('');
+  const wide = `<div class="sqbar">${t}</div><div class="card flat sqw"><table class="sqt v2"><thead><tr>${cols.map(k => `<th class="${C[k][3]} ${k === sk ? 'on' : ''}" data-act="sqsort" data-k="${k}">${C[k][0]}${k === sk ? `<i>${SD > 0 ? '▲' : '▼'}</i>` : ''}</th>`).join('')}</tr></thead><tbody>${rowsH}</tbody></table></div>`;
+  const tot = Game.squad(S.club); const kp = (l, v) => `<div><span>${l}</span><b>${v}</b></div>`;
+  return `<div class="ph"><div class="grow"><h1>Kadro</h1><div class="mu sm">${xi.size ? 'İlk 11, yedekler ve kadro dışı' : ''}</div></div><div class="kpis">${kp('Oyuncu', tot.length)}${kp('Kadro değeri', money(val))}${kp('Maaş', money(tot.reduce((s, p) => s + p.wage, 0)) + '<small>/hf</small>')}</div></div>` + `<div class="sq-mob">${t}</div>` + `<div class="sqseg">${g}</div>
+    <div class="card flat sq-list"><div class="sq-h">${head}</div><div class="list">${sq.map(p => `<button class="sq" data-pid="${p.id}"><span class="col" style="align-items:center;gap:3px">${UI.posB(p.pos)}</span><span class="row" style="min-width:0;gap:10px">${face(p, 32)}<span class="col" style="min-width:0"><span class="nm ell">${esc(p.name)}${S.captain === p.id ? ' <span class="cpt">K</span>' : ''}</span><span class="sb ell">${esc(p.nat || '')}</span></span></span>${row(p)}</button>`).join('')}</div></div>` + wide;
 });
-UI.act('sqsort', d => { if (UI.tab.sqSort === d.k) UI.tab.sqDir = -(UI.tab.sqDir || 1); else { UI.tab.sqSort = d.k; UI.tab.sqDir = ['pos', 'name', 'age', 'st', 'con'].includes(d.k) ? 1 : -1; } UI.render(); });
+UI.act('sqsort', d => { if (UI.tab.sqSort === d.k) UI.tab.sqDir = -(UI.tab.sqDir || 1); else { UI.tab.sqSort = d.k; UI.tab.sqDir = ['pos', 'name', 'age', 'st', 'con', 'role'].includes(d.k) ? 1 : -1; } UI.render(); });
 function bestRole(p) {
   if (!Game.roleStars || !E.ROLES) return null; const k = p.id + ':' + p.ca + ':' + p.pos; bestRole.c = bestRole.c || {}; if (bestRole.c[k] !== undefined) return bestRole.c[k];
   const GP = { GK: 'GK', CB: 'CB', FB: p.pos === 'RB' ? 'RB' : 'LB', DM: 'DM', CM: 'CM', AM: 'AM', WM: p.pos === 'RM' ? 'RM' : 'LM', W: p.pos === 'RW' ? 'RW' : 'LW', ST: 'ST' };
@@ -48,7 +72,7 @@ function bestRole(p) {
 }
 function tagsOf(p, xi, bench) {
   if (p.inj) return `<span class="tag inj">${p.inj} gün</span>`; if (p.ban) return `<span class="tag ban">Cezalı</span>`; if (p.loan) return `<span class="tag loan">Kiralık</span>`;
-  if (p.listed) return `<span class="tag">Listede</span>`; if (xi.has(p.id)) return `<span class="tag" style="background:rgba(60,196,124,.18);color:var(--pg,#7FE3AE)">İlk 11</span>`; if (bench.has(p.id)) return `<span class="tag">Yedek</span>`; return `<span class="tag" style="opacity:.55">Dışarıda</span>`;
+  if (p.listed) return `<span class="tag">Listede</span>`; if (xi.has(p.id)) return `<span class="tag xi">İlk 11</span>`; if (bench.has(p.id)) return `<span class="tag">Yedek</span>`; return `<span class="tag" style="opacity:.55">Dışarıda</span>`;
 }
 function inflTier(p) { const h = Game.hierarchy(); const x = h.find(y => y.id === p.id); return x ? x.tier : ''; }
 
