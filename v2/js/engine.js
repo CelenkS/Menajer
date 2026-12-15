@@ -236,7 +236,7 @@ MP.fp = function (side, ax, ay) { return this.dir(side) > 0 ? [ax, ay] : [L - ax
 
 // efektif özellik
 MP.eff = function (p, k) {
-  const ev = p._ev || (p._ev = {}); let v = ev[k]; if (v == null) { const mu = this.amean(k, p.slot === 'GK' || p.pos === 'GK'); v = ev[k] = mu + (this.raw(p, k) - mu) * ACMP; } const mor = 0.93 + 0.14 * (p.morale / 100);
+  const ev = p._ev || (p._ev = {}); let v = ev[k]; if (v == null) { const mu = this.amean(k, p.slot === 'GK' || p.pos === 'GK'); v = ev[k] = mu * this.lvl() + (this.raw(p, k) - mu) * ACMP; } const mor = 0.93 + 0.14 * (p.morale / 100);
   const phys = /^(pac|acc|sta|str|agi|bal|jmp)$/.test(k);
   const cond = phys ? 0.72 + 0.28 * (p.cond / 100) : 0.86 + 0.14 * (p.cond / 100);
   const team = this.teams[p.side];
@@ -248,6 +248,8 @@ MP.eff = function (p, k) {
 // takımlar arası farkı sıkıştır: özellikler maçtaki ortalamaya doğru çekilir (sürpriz sonuçlar mümkün, sıralama korunur)
 const ACMP = 0.72, HADV = 2;
 MP.raw = function (p, k) { return G.DB ? G.DB.engAttr(p.ca || 100, p.a[k] || 8) : (p.a[k] || 8); };
+// seviye: alt liglerde/zayıf maçlarda da maç akışı (şut, pozisyon) makul kalsın
+MP.lvl = function () { if (this._lvl) return this._lvl; let s = 0, n = 0; for (const t of this.teams || []) for (const p of t.on) { s += p.ca || 100; n++; } return (this._lvl = clamp(Math.pow(140 / (n ? s / n : 140), 0.7), 0.85, 1.35)); };
 MP.amean = function (k, gk) { const c = this._am || (this._am = {}), key = k + (gk ? 'G' : ''); if (c[key] != null) return c[key]; let s = 0, n = 0;
   for (const t of this.teams || []) for (const p of t.on.concat(t.bench)) { if ((p.slot === 'GK' || p.pos === 'GK') !== !!gk) continue; s += this.raw(p, k); n++; } return n ? (c[key] = s / n) : 10; };
 MP.active = function (side) { return this.teams[side].on.filter(p => !p.out); };
