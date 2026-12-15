@@ -108,7 +108,7 @@ UI.searchView = function () {
     <tbody>${rows || `<tr><td colspan="${10 + f.attrs.length}" class="empty">Bu filtrelerle oyuncu yok. Bir filtreyi gevşet.</td></tr>`}</tbody></table></div>
     <p class="mu xs" style="margin:8px 2px 0">Tanımadığın oyuncuların özellikleri ve puanı aralık olarak görünür; çok az bilinen oyuncuların özellikleri gizlidir ve özellik filtresinde çıkmaz. Gözlemci gönderdikçe aralıklar daralır.</p></div>`;
   UI.after = bindPS;
-  return `<div class="ps"><details class="ps-fd" ${UI.st.psOpen !== false ? 'open' : ''}><summary>Filtreler${N ? ` <span class="pill">${N}</span>` : ''}<span class="mu xs">${res.length.toLocaleString('tr-TR')} sonuç</span></summary>${fp}</details>${tbl}</div>`;
+  return `<div class="ps"><details class="ps-fd" ${(UI.st.psOpen != null ? UI.st.psOpen : innerWidth > 759) ? 'open' : ''}><summary>Filtreler${N ? ` <span class="pill">${N}</span>` : ''}<span class="mu xs">${res.length.toLocaleString('tr-TR')} sonuç</span></summary>${fp}</details>${tbl}</div>`;
 };
 function bindPS() {
   const root = document.querySelector('.ps'); if (!root) return; const f = st();

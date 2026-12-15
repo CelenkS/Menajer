@@ -2994,3 +2994,4 @@ kbd{display:inline-grid;place-items:center;min-width:56px;height:24px;padding:0 
 .ps-t thead th.on{color:var(--amberTx)}
 .ps-t b.rg small{font-size:inherit;color:var(--mu);font-weight:600}
 .pf-rg{font:700 22px/1 var(--fd);color:var(--tx2)}.pf-rg.sm{font-size:16px}
+@media (max-width:1100px){.ps{grid-template-columns:minmax(0,1fr)}}
