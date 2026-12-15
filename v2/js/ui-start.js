@@ -179,26 +179,24 @@ UI.renderStart = function () {
       <span class="tl-go">Devam et ${ic('next')}</span>
     </button>` : `<button class="tl tl-last tl-empty" data-act="newcareer"><span class="tl-k">İlk kariyerin</span><b class="tl-club">Teknik direktör koltuğu seni bekliyor</b><span class="tl-sub">Profilini oluştur, kulübünü seç ve 2026/27 sezonuna başla.</span><span class="tl-go">Kariyer oluştur ${ic('next')}</span></button>`;
   const heroAv = last && last.av ? last.av : defAv();
-  app().innerHTML = `<div class="sm-wrap">
-    <div class="sm-bg" aria-hidden="true"><svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="smP" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14523A" stop-opacity="0"/><stop offset=".5" stop-color="#14523A" stop-opacity=".5"/><stop offset="1" stop-color="#0F3F2C"/></linearGradient><radialGradient id="smL" cx=".5" cy="0" r=".7"><stop offset="0" stop-color="#FFF6DA" stop-opacity=".22"/><stop offset="1" stop-color="#FFF6DA" stop-opacity="0"/></radialGradient></defs>
-      <rect width="1600" height="900" fill="url(#smL)"/>
-      <path d="M380 560 L1220 560 L1700 900 L-100 900Z" fill="url(#smP)"/>
-      <g fill="none" stroke="rgba(255,255,255,.2)" stroke-width="2"><path d="M380 560 L1220 560 L1700 900 L-100 900Z"/><path d="M800 560 V900"/><ellipse cx="800" cy="690" rx="170" ry="44"/><path d="M380 560 L300 640 L520 640 L560 560"/><path d="M1220 560 L1300 640 L1080 640 L1040 560"/></g>
-      <g fill="rgba(255,255,255,.04)">${Array.from({ length: 26 }, (_, i) => `<rect x="${i * 64}" y="${360 + (i % 3) * 6}" width="58" height="${200 - (i % 3) * 6}"/>`).join('')}</g>
-      <g>${[180, 520, 1080, 1420].map(x => `<g transform="translate(${x} 90)"><rect x="-4" y="40" width="8" height="300" fill="rgba(255,255,255,.06)"/><rect x="-46" y="0" width="92" height="40" rx="4" fill="rgba(255,255,255,.12)"/>${[0, 1, 2, 3].map(i => `<circle cx="${-33 + i * 22}" cy="20" r="7" fill="#FFF8E4" opacity=".9"/>`).join('')}</g>`).join('')}</g>
-    </svg></div>
-    <header class="sm-head"><div class="sm-mark"><span class="mk">M</span><span><small>2026/27 sezonu</small></span></div><div class="sm-hr"><button class="sm-lnk" data-act="theme">${UI.theme() === 'light' ? 'Karanlık mod' : 'Aydınlık mod'}</button><button class="sm-lnk" data-act="credits">Veri ve lisanslar</button></div></header>
-    <main class="sm-main"><div class="sm-left">
-      <div class="sm-hero"><h1>Menajer</h1><p>${keys.length ? `${keys.length} kariyer kayıtlı. Kaldığın yerden devam edebilir ya da yeni bir hikâye başlatabilirsin.` : 'Gerçek kulüp ve oyuncularla ya da her kariyerde yeniden üretilen sanal bir dünyada başla. Alt liglerden kıta kupalarına; taktiğini kur, altyapından yıldız çıkar, yönetimi ikna et.'}</p></div>
-      <div class="sm-tiles">
-        ${lastCard}
-        <button class="tl tl-new" data-act="newcareer"><span class="tl-ic">${ic('plus')}</span><b>Yeni kariyer</b><span class="tl-d">Karakterini oluştur, geçmişini ve yeteneklerini seç.</span></button>
-        <button class="tl tl-load" data-act="loadlist"><span class="tl-ic">${ic('save')}</span><b>Kariyer yükle</b><span class="tl-d">${keys.length ? keys.length + ' kayıtlı kariyer' : 'Henüz kayıt yok'}</span></button>
-        <button class="tl tl-quick" data-act="quick"><span class="tl-ic">${ic('play')}</span><b>Hızlı başlangıç</b><span class="tl-d">Hazır profille doğrudan kulüp seçimine geç.</span></button>
-        <button class="tl tl-info" data-act="credits"><span class="tl-ic">${ic('board')}</span><b>Veritabanı</b><span class="tl-d">38 lig · 670 kulüp · 22.000+ oyuncu</span></button>
-      </div></div>
-      <figure class="sm-fig"><div class="sm-spot"></div>${avatar(heroAv, { club: last && clubCol(last.cid) })}<figcaption>${last ? `<b>${esc(last.manager)}</b><span>${esc(last.club)}</span>` : `<b>Yeni teknik direktör</b><span>Kulüp bekleniyor</span>`}</figcaption></figure>
+  const row = (n, act, t, d, cls, extra) => `<button class="cv-row ${cls || ''}" data-act="${act}"${extra || ''}><span class="n">${n}</span><span class="t"><b>${t}</b><small>${d}</small></span><span class="ar">${ic('next')}</span></button>`;
+  app().innerHTML = `<div class="sm-wrap cv">
+    <header class="cv-top"><span class="cv-brand"><i></i>Menajer</span><span class="cv-iss">2026/27 sezon programı · Sayı ${String(keys.length + 1).padStart(2, '0')}</span><span class="grow"></span><button class="sm-lnk" data-act="theme">${UI.theme() === 'light' ? 'Karanlık mod' : 'Aydınlık mod'}</button><button class="sm-lnk" data-act="credits">Veri ve lisanslar</button></header>
+    <main class="cv-main">
+      <section class="cv-l">
+        <div class="cv-mast"><span class="cv-kick">Futbol menajerliği · Türkçe · tarayıcıda</span><h1>Men<br>ajer</h1>
+          <p>${keys.length ? `${keys.length} kariyer kayıtlı. Kaldığın yerden devam et ya da yeni bir hikâye başlat.` : 'Gerçek kulüplerle ya da her kariyerde yeniden kurulan sanal bir dünyada başla. Taktiğini kur, altyapından yıldız çıkar, yönetimi ikna et.'}</p></div>
+        <div class="cv-toc sm-tiles"><div class="cv-th"><span>İçindekiler</span><span>Sayfa</span></div>
+          ${last ? row('00', 'load', 'Devam et', `${esc(last.manager)} · ${esc(last.club)} · ${fmtD(last.date)}`, 'go', ` data-k="${keys[0]}"`) : ''}
+          ${row('01', 'newcareer', 'Yeni kariyer', 'Karakterini oluştur, geçmişini ve yeteneklerini seç', last ? '' : 'go')}
+          ${row('02', 'loadlist', 'Kariyer yükle', keys.length ? keys.length + ' kayıtlı kariyer' : 'Henüz kayıt yok')}
+          ${row('03', 'quick', 'Hızlı başlangıç', 'Hazır profille doğrudan kulüp seçimine geç')}
+          ${row('04', 'credits', 'Veritabanı', '38 lig · 670 kulüp · 22.000+ oyuncu')}</div>
+      </section>
+      <aside class="cv-r"><figure class="cv-fig" style="--cc:${(last && clubCol(last.cid)) || 'var(--amber)'}"><span class="cv-yr" aria-hidden="true">26<br>27</span>${avatar(heroAv, { club: last && clubCol(last.cid) })}
+        <figcaption><span class="lab">${last ? 'Kapak · teknik direktör' : 'Kapak · kulüp bekleniyor'}</span><b>${last ? esc(last.manager) : 'Yeni teknik direktör'}</b>${last ? `<span class="cv-cl">${last.cid ? mCrest(last, 22) : ''}${esc(last.club)}${last.lg ? ' · ' + esc(last.lg) : ''}</span>` : '<span class="cv-cl">Koltuk boş. İlk sayfayı sen yaz.</span>'}</figcaption></figure></aside>
     </main>
+    <footer class="cv-foot"><div><b>38</b><span>lig</span></div><div><b>670</b><span>kulüp</span></div><div><b>22.000+</b><span>oyuncu</span></div><div><b>2D</b><span>canlı maç motoru</span></div><div><b>2026/27</b><span>sezonu</span></div></footer>
     ${keys.length > 1 ? `<section class="sm-recent"><h3>Diğer kariyerler</h3><div class="sm-rl">${keys.slice(1, 5).map(k => saveCard(k, saves[k])).join('')}</div></section>` : ''}
   </div>`;
   UI.bind(app());
