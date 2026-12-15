@@ -1,7 +1,7 @@
 // Merkez: home portal, inbox, news + fan feed, calendar.
 import { h, icon, btn, panel, pageHead, crest, face, formRow, meter10, tag, empty, ovr, posChip, seg } from '../ds/ui.js';
 import { table } from '../ds/table.js';
-import { fmt, addDays, styleOf, expText, teamMood } from '../ds/football.js';
+import { fmt, addDays, styleOf, expText, teamMood, clubShort } from '../ds/football.js';
 import { sel, act } from '../port.js';
 import { register, go } from '../router.js';
 import { catalogue } from './training-data.js';
@@ -78,7 +78,7 @@ function tableMini() {
   const next = sel.nextFixture(); const nextOpp = next ? oppOf(next).id : null;
   return panel(comp.name, { flush: true, action: h('a', { class: 'k-link', href: '#/maclar/lig' }, 'Tablo', icon('right', { size: 14 })) },
     table({ id: 'home-table', dense: true, rows, rowClass: (r) => (r.clubId === me.club.id ? 'is-own' : r.clubId === nextOpp ? 'is-next' : ''), onRow: (r) => go(`#/kulupler/${r.clubId}`),
-      cols: [{ k: 'pos', l: '#', num: true, w: '30px', cell: (r, i) => r.pos || (i ?? 0) + 1 }, { k: 'club', l: 'Takım', cell: (r) => h('span', { class: 'k-cellname' }, crest(r.club, 18), h('b', null, r.club.short)) },
+      cols: [{ k: 'pos', l: '#', num: true, w: '30px', cell: (r, i) => r.pos || (i ?? 0) + 1 }, { k: 'club', l: 'Takım', cell: (r) => h('span', { class: 'k-cellname' }, crest(r.club, 18), h('b', null, clubShort(r.club))) },
         { k: 'p', l: 'O', num: true, cell: (r) => r.p }, { k: 'av', l: 'Av', num: true, cell: (r) => fmt.signed(r.gf - r.ga) }, { k: 'pts', l: 'P', num: true, cell: (r) => h('b', null, r.pts) }] }));
 }
 function pulse() {
@@ -176,7 +176,7 @@ function calendar() {
       cal.map((d) => { const m = d.items.find((x) => x.kind === 'match'); const o = d.items.filter((x) => x.kind !== 'match');
         return h('div', { role: 'gridcell', class: ['cal-d', d.date.slice(5, 7) !== month && 'is-out', d.date === today && 'is-today', d.date < today && 'is-past'] },
           h('span', { class: 'cal-n num' }, fmt.dayNum(d.date)),
-          m ? h('a', { class: 'cal-m', href: m.f.result ? `#/mac/${m.f.id}/sonuc` : d.date === today ? `#/mac/${m.f.id}` : '#/taktik/rakip' }, crest(oppOf(m.f), 18), h('span', { class: 'ell' }, oppOf(m.f).short), h('small', null, m.f.result ? `${m.f.result[isHome(m.f) ? 0 : 1]}–${m.f.result[isHome(m.f) ? 1 : 0]}` : isHome(m.f) ? 'İ' : 'D')) : null,
+          m ? h('a', { class: 'cal-m', href: m.f.result ? `#/mac/${m.f.id}/sonuc` : d.date === today ? `#/mac/${m.f.id}` : '#/taktik/rakip' }, crest(oppOf(m.f), 18), h('span', { class: 'ell' }, clubShort(oppOf(m.f))), h('small', null, m.f.result ? `${m.f.result[isHome(m.f) ? 0 : 1]}–${m.f.result[isHome(m.f) ? 1 : 0]}` : isHome(m.f) ? 'İ' : 'D')) : null,
           o.map((x) => h('span', { class: 'cal-e' }, icon(x.kind === 'deadline' ? 'clock' : 'flag', { size: 12 }), x.label))); })));
 }
 

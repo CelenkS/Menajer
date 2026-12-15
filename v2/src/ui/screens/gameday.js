@@ -3,7 +3,7 @@
 // screen is not registered, post-match data hub, week summary and press conference.
 import { h, icon, btn, panel, pageHead, face, ovr, posChip, tag, empty, crest, formRow, duel, seg } from '../ds/ui.js';
 import { pitchSvg, xgTimeline, shotMap } from '../ds/charts.js';
-import { fmt, styleOf } from '../ds/football.js';
+import { fmt, styleOf, clubShort } from '../ds/football.js';
 import { sheet, toast } from '../ds/overlay.js';
 import { sel, act } from '../port.js';
 import { register, go, allScreens, refresh } from '../router.js';

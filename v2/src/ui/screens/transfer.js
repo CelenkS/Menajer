@@ -3,7 +3,7 @@
 // contract negotiation in the office scene and the signing reveal.
 import { h, icon, btn, panel, pageHead, face, ovr, pot, posChip, tag, empty, attr, crest, chip, select, stepper, toggle, seg, field } from '../ds/ui.js';
 import { table } from '../ds/table.js';
-import { fmt, GROUPS, ATTR, POS } from '../ds/football.js';
+import { fmt, GROUPS, ATTR, POS, clubShort } from '../ds/football.js';
 import { sheet, toast, confirmBox } from '../ds/overlay.js';
 import { debounce } from '../ds/dom.js';
 import { sel, act } from '../port.js';
@@ -131,7 +131,7 @@ function transferHead(sub) {
   return pageHead({ title: 'Transfer', sub: sub || (w.open ? `${w.name} transfer dönemi açık, ${w.days} gün kaldı` : `${w.name} dönemi ${fmt.long(w.opens)} tarihinde açılıyor`),
     kpis: [{ l: 'Transfer bütçesi', v: fmt.money(fin.transferBudget) }, { l: 'Maaş alanı', v: fmt.money(Math.max(0, fin.wageBudget - fin.wages)), sub: '/hf' }, { l: 'Takip', v: String(sel.shortlist().length), sub: 'oyuncu' }] });
 }
-function playerCell(p) { return h('span', { class: 'k-cellname' }, face(p.id, p.club, 28), h('span', { class: 'k-cellname__t' }, h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname__n' }, p.name), h('small', null, `${p.club?.short || 'Serbest'}, ${natName(p.nat)}`))); }
+function playerCell(p) { return h('span', { class: 'k-cellname' }, face(p.id, p.club, 28), h('span', { class: 'k-cellname__t' }, h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname__n' }, p.name), h('small', null, `${(p.club ? clubShort(p.club) : 'Serbest')}, ${natName(p.nat)}`))); }
 const eyeBtn = (p) => h('button', { type: 'button', class: ['k-ibtn', p.shortlisted && 'is-on'], 'aria-pressed': String(!!p.shortlisted), 'aria-label': p.shortlisted ? 'Takipten çıkar' : 'Takibe al', 'data-tip': p.shortlisted ? 'Takipten çıkar' : 'Takibe al', onclick: () => act.toggleShortlist(p.id) }, icon(p.shortlisted ? 'eyeOn' : 'eye', { size: 16 }));
 
 // ------------------------------------------------------------------ centre

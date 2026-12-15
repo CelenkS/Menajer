@@ -3,7 +3,7 @@ import { h, mount, debounce } from './ds/dom.js';
 import { icon } from './ds/icons.js';
 import { crest, face, kbd, lum } from './ds/ui.js';
 import { sheet, toast, installTooltips, topSheet, closeAllSheets } from './ds/overlay.js';
-import { fmt } from './ds/football.js';
+import { fmt, clubShort } from './ds/football.js';
 import { initPort, sel, act, on } from './port.js';
 import { match, go, back, allScreens } from './router.js';
 import './screens/index.js';
@@ -97,7 +97,7 @@ function devamButton(sc, where) {
   const ne = sel.nextEvent();
   let sub = '';
   if (custom) sub = custom.sub || '';
-  else if (ne.kind === 'match') { const f = ne.fixture; const meId = sel.me().club.id; const opp = sel.club(f.home === meId ? f.away : f.home); sub = f.date === sel.date() ? `Bugün: ${opp.short}` : `${fmt.day3(f.date)} ${fmt.dm(f.date)}, ${opp.short} (${f.home === meId ? 'İ' : 'D'})`; }
+  else if (ne.kind === 'match') { const f = ne.fixture; const meId = sel.me().club.id; const opp = sel.club(f.home === meId ? f.away : f.home); sub = f.date === sel.date() ? `Bugün: ${clubShort(opp)}` : `${fmt.day3(f.date)} ${fmt.dm(f.date)}, ${clubShort(opp)} (${f.home === meId ? 'İ' : 'D'})`; }
   else if (ne.kind === 'offer') sub = 'Bekleyen teklif';
   else sub = fmt.dm(ne.date);
   const label = custom ? custom.label : ne.kind === 'match' && ne.fixture.date === sel.date() ? 'Maç günü' : 'Devam';
@@ -179,7 +179,7 @@ function openSearch() {
       const W = sel.world();
       for (const c of sel.clubs()) if (c.name.toLocaleLowerCase('tr').includes(q)) items.push({ k: 'club', href: `#/kulupler/${c.id}`, n: c.name, d: `${sel.comp(c.compId).name}, ${c.city}`, node: crest(c, 26) });
       for (const id in W.players) { const p = W.players[id]; if (p.name.toLocaleLowerCase('tr').includes(q)) { const c = p.clubId ? sel.club(p.clubId) : null; items.push({ k: 'player', href: `#/oyuncu/${p.id}`, n: p.name, d: `${c ? c.name : 'Serbest'}, ${p.pos[0]}`, node: face(p.id, c, 26) }); } if (items.length > 40) break; }
-      for (const id in W.people) { const p = W.people[id]; if (p.name.toLocaleLowerCase('tr').includes(q)) { const c = p.clubId ? sel.club(p.clubId) : null; items.push({ k: 'person', href: p.role === 'manager' && c ? `#/kulupler/${c.id}` : '#/ekip', n: p.name, d: `${ROLE_TR[p.role] || p.role}${c ? `, ${c.short}` : ''}`, node: face(p.id, null, 26) }); } }
+      for (const id in W.people) { const p = W.people[id]; if (p.name.toLocaleLowerCase('tr').includes(q)) { const c = p.clubId ? sel.club(p.clubId) : null; items.push({ k: 'person', href: p.role === 'manager' && c ? `#/kulupler/${c.id}` : '#/ekip', n: p.name, d: `${ROLE_TR[p.role] || p.role}${c ? `, ${clubShort(c)}` : ''}`, node: face(p.id, null, 26) }); } }
     }
     items = items.slice(0, 30); sel_i = 0;
     mount(list, items.length ? items.map((it, i) => h('a', { href: it.href, role: 'option', class: i === sel_i ? 'is-on' : '', 'aria-selected': String(i === sel_i), onclick: () => sh.close() }, it.node, h('span', { class: 'ell' }, h('b', null, it.n), h('small', null, it.d)), h('span', { class: 'k-tag k-tag--mu' }, { club: 'Kulüp', player: 'Oyuncu', person: 'Kişi' }[it.k])))

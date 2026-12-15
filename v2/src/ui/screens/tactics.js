@@ -2,7 +2,7 @@
 // benefits and costs, set pieces & takers, opposition report. Nothing changes without the manager's click.
 import { h, icon, btn, panel, pageHead, face, ovr, posChip, tag, seg, empty, select, toggle, attr, formRow, crest } from '../ds/ui.js';
 import { pitchSvg } from '../ds/charts.js';
-import { fmt, DUTY, ATTR, styleOf } from '../ds/football.js';
+import { fmt, DUTY, ATTR, styleOf, clubShort } from '../ds/football.js';
 import { toast, confirmBox } from '../ds/overlay.js';
 import { sel, act } from '../port.js';
 import { register, refresh } from '../router.js';

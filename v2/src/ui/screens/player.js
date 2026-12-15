@@ -2,7 +2,7 @@
 // personality, season stats, contract, history; actions (shortlist, scout, bid, talk) and side-by-side compare.
 import { h, icon, btn, panel, face, ovr, pot, posChip, tag, empty, attr, crest, meter10, facts, formRow } from '../ds/ui.js';
 import { positionMap } from '../ds/charts.js';
-import { fmt, GROUPS, ATTR, KEY_ATTR, POS } from '../ds/football.js';
+import { fmt, GROUPS, ATTR, KEY_ATTR, POS, clubShort } from '../ds/football.js';
 import { sheet, toast } from '../ds/overlay.js';
 import { sel, act } from '../port.js';
 import { register, refresh } from '../router.js';
@@ -120,7 +120,7 @@ export function openCompare(aId, bId = null) {
   };
   const pickInput = () => { const list = h('ul', { class: 'cmp-res' }); const inp = h('input', { class: 'k-in', placeholder: 'Oyuncu adı', 'aria-label': 'Karşılaştırılacak oyuncu', oninput: (e) => {
     const q = e.target.value.trim().toLocaleLowerCase('tr'); if (q.length < 2) { list.replaceChildren(); return; }
-    list.replaceChildren(...sel.search({ q }).slice(0, 8).filter((x) => x.id !== a.id).map((x) => h('li', null, h('button', { type: 'button', onclick: () => draw(sel.player(x.id)) }, posChip(x.pos[0]), h('span', null, x.name), h('small', { class: 'mu' }, x.club?.short || '')))));
+    list.replaceChildren(...sel.search({ q }).slice(0, 8).filter((x) => x.id !== a.id).map((x) => h('li', null, h('button', { type: 'button', onclick: () => draw(sel.player(x.id)) }, posChip(x.pos[0]), h('span', null, x.name), h('small', { class: 'mu' }, clubShort(x.club))))));
   } }); setTimeout(() => inp.focus(), 50); return h('div', null, inp, list); };
   draw(bId ? sel.player(bId) : null);
   sheet({ title: 'Oyuncu karşılaştır', size: 'l' }, host);

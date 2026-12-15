@@ -2,7 +2,7 @@
 // (qualifying ties, league phase table, knockout bracket) and the country / club coefficient tables.
 import { h, icon, btn, panel, pageHead, crest, seg, select, empty, formRow, tag } from '../ds/ui.js';
 import { table } from '../ds/table.js';
-import { fmt } from '../ds/football.js';
+import { fmt, clubShort } from '../ds/football.js';
 import { sel } from '../port.js';
 import { register, go, refresh } from '../router.js';
 
@@ -121,7 +121,7 @@ function roundPanel(comp) {
   if (!list.length) return null;
   return panel(round != null ? `${round}. hafta` : 'Son hafta', { flush: true, sub: last ? 'Sonuçlar' : 'Program' },
     h('ol', { class: 'cp-rd' }, list.slice(0, 12).map((f) => { const a = sel.club(f.home), b = sel.club(f.away);
-      return h('li', { class: isMine(f) ? 'is-me' : '' }, h('span', { class: 'ell ra' }, clubShort(a)), crest(a, 16), h('b', { class: 'num' }, f.result ? `${f.result[0]}–${f.result[1]}` : fmt.dm(f.date)), crest(b, 16), h('span', { class: 'ell' }, b.short || b.name)); })));
+      return h('li', { class: isMine(f) ? 'is-me' : '' }, h('span', { class: 'ell ra' }, clubShort(a)), crest(a, 16), h('b', { class: 'num' }, f.result ? `${f.result[0]}–${f.result[1]}` : fmt.dm(f.date)), crest(b, 16), h('span', { class: 'ell' }, clubShort(b))); })));
 }
 
 // ------------------------------------------------------------------ knockout helpers

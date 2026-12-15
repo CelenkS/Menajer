@@ -4,7 +4,7 @@
 import { h, icon, btn, panel, pageHead, posChip, seg, select, empty, crest, tag } from '../ds/ui.js';
 import { sheet, toast } from '../ds/overlay.js';
 import { table } from '../ds/table.js';
-import { fmt, addDays, POS_ORDER } from '../ds/football.js';
+import { fmt, addDays, POS_ORDER, clubShort } from '../ds/football.js';
 import { sel, act, meta } from '../port.js';
 import { register } from '../router.js';
 import { catalogue, CATS, INTENSITY, loadWord, AREAS_TR } from './training-data.js';

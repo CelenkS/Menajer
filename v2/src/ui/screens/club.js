@@ -3,7 +3,7 @@
 import { h, icon, btn, panel, pageHead, crest, face, empty, tag, bar, facts, formRow } from '../ds/ui.js';
 import { table } from '../ds/table.js';
 import { lineChart, hbars } from '../ds/charts.js';
-import { fmt, expText, styleOf } from '../ds/football.js';
+import { fmt, expText, styleOf, clubShort } from '../ds/football.js';
 import { sel, act } from '../port.js';
 import { register, go } from '../router.js';
 import { posChip, ovr } from '../ds/ui.js';
@@ -43,7 +43,7 @@ function clubHome() {
           (c.board?.vision || []).length ? ['Vizyon', c.board.vision.map((v) => (typeof v === 'string' ? v : v.text || v.k)).join(', ')] : null])),
       panel('Taraftar', { sub: c.fans?.base ? `${fmt.int(c.fans.base)} kişilik çekirdek` : null },
         meter('Taraftar memnuniyeti', c.fans?.mood ?? 60),
-        rivals.length ? h('div', { class: 'cl-riv' }, h('span', { class: 't-s mu' }, 'Ezeli rakipler'), rivals.map((r) => h('a', { href: `#/kulupler/${r.id}`, class: 'cl-chip' }, crest(r, 18), r.short || r.name))) : null),
+        rivals.length ? h('div', { class: 'cl-riv' }, h('span', { class: 't-s mu' }, 'Ezeli rakipler'), rivals.map((r) => h('a', { href: `#/kulupler/${r.id}`, class: 'cl-chip' }, crest(r, 18), clubShort(r)))) : null),
       panel('Stadyum', { sub: st.name },
         facts([['Kapasite', `${fmt.int(st.seats || 0)} koltuk`], st.pitch != null ? ['Zemin', of20(st.pitch)] : null, st.age != null ? ['Yaş', `${st.age} yıl`] : null, ['Bilet fiyatı', fin.ticket != null ? `€${fin.ticket}` : '–'], ['Mülkiyet', st.owned === false ? 'Belediyeden kiralık' : 'Kulübün']])),
       panel('Tesisler', {}, h('ul', { class: 'cl-fac' }, Object.entries(c.facilities || {}).map(([k, v]) => h('li', null, h('span', null, FAC_TR[k] || k), h('span', { class: 'cl-fac__b' }, Array.from({ length: 20 }, (_, i) => h('i', { class: i < v ? 'is-on' : '' }))), h('b', null, of20(v)))))),
@@ -77,7 +77,7 @@ function clubProfile({ id }) {
       h('div', { class: 'cl-side' },
         panel('Teknik direktör', {}, mgr ? h('div', { class: 'cl-mgr' }, face(mgr.id, c, 56, mgr.ext?.look || {}), h('div', null, h('b', null, mgr.name), h('small', null, styleOf(mgr) || 'Dengeli oyun'))) : h('p', { class: 'mu' }, 'Koltuk boş')),
         panel('Son maçlar', { flush: true }, res.length ? h('ol', { class: 'cp-rd' }, res.slice().reverse().map((f) => { const a = sel.club(f.home), b = sel.club(f.away);
-          return h('li', null, h('span', { class: 'ell ra' }, clubShort(a)), crest(a, 16), h('b', { class: 'num' }, `${f.result[0]}–${f.result[1]}`), crest(b, 16), h('span', { class: 'ell' }, b.short || b.name)); }))
+          return h('li', null, h('span', { class: 'ell ra' }, clubShort(a)), crest(a, 16), h('b', { class: 'num' }, `${f.result[0]}–${f.result[1]}`), crest(b, 16), h('span', { class: 'ell' }, clubShort(b))); }))
           : h('div', { class: 'k-pn__b' }, empty('calendar', 'Henüz maç yok', 'Sezon başladığında sonuçlar burada görünür.'))))));
 }
 
