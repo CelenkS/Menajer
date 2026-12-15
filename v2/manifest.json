@@ -1,16 +1,19 @@
 {
-  "name": "Menajer",
-  "short_name": "Menajer",
-  "description": "Gerçek kadrolarla futbol menajerliği",
+  "name": "Futbol Menajer 26",
+  "short_name": "Menajer 26",
+  "description": "Futbol menajerliği: gerçek kulüplerle ya da sanal bir dünyada kariyer.",
+  "lang": "tr",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0B1520",
-  "theme_color": "#0B1520",
+  "background_color": "#0A1411",
+  "theme_color": "#0A1411",
   "icons": [
-    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
-    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
-    {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+    {"src": "assets/brand/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "assets/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "assets/brand/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "assets/brand/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+    {"src": "assets/brand/favicon.svg", "sizes": "any", "type": "image/svg+xml"}
   ]
 }

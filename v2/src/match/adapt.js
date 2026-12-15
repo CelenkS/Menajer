@@ -1,0 +1,78 @@
+// Adapter from the World schema (ARCHITECTURE section 2) to engine inputs.
+// Engine never mutates world objects: it works on copies created here.
+import { normTactics, pickXI } from './tactics.js';
+import { FORMATIONS } from './roles.js';
+
+/** Every attribute key the engine reads, with a neutral default. */
+export const ATTR_KEYS = ['fin', 'lon', 'pas', 'cro', 'dri', 'fir', 'tec', 'hea', 'tck', 'mar', 'fk', 'pen', 'cor',
+  'dec', 'ant', 'pos', 'otb', 'vis', 'com', 'cmp', 'con', 'wor', 'agg', 'bra', 'ldr', 'tea', 'fla', 'det',
+  'pac', 'acc', 'sta', 'str', 'agi', 'bal', 'jum', 'nat', 'ref', 'han', 'one', 'aer', 'kic', 'thr', 'cmd', 'ecc'];
+
+/** Trait ids the engine understands (player preferred moves). */
+export const TRAITS = ['stepover', 'roulette', 'elastico', 'nutmeg', 'heel', 'rabona', 'feint', 'dragback', 'croqueta',
+  'longshots', 'cutsinside', 'runsbehind', 'killerballs', 'dwells', 'onetwos', 'longthrow', 'powershot', 'finesse', 'chip',
+  'divesin', 'staysonfeet', 'headers', 'holdsup', 'diver', 'flair'];
+
+/**
+ * @param {any} p world Player
+ * @returns {any} engine player record
+ */
+export function adaptPlayer(p) {
+  const at = {};
+  const src = p.at || {};
+  for (const k of ATTR_KEYS) at[k] = Math.max(1, Math.min(20, Number(src[k]) || (p.pos?.includes('GK') ? (['ref', 'han', 'one', 'aer', 'kic', 'thr', 'cmd'].includes(k) ? 10 : 6) : (['ref', 'han', 'one', 'aer', 'kic', 'thr', 'cmd', 'ecc'].includes(k) ? 2 : 10))));
+  const n = {}; for (const k of ATTR_KEYS) n[k] = at[k] / 20;
+  const name = p.name || ('Oyuncu ' + p.id);
+  const short = p.short || String(name).split(' ').slice(-1)[0];
+  return {
+    id: p.id, name, short, num: p.squadNo ?? null, pos: p.pos && p.pos.length ? p.pos : ['MC'], foot: p.foot || 'R', height: p.height || 180,
+    at, n, cond: p.cond ?? 100, sharp: p.sharp ?? 100, morale: p.morale ?? 60, traits: new Set(p.traits || []),
+    injProne: (p.hid?.inj ?? 10) / 20, cons: (p.hid?.cons ?? 10) / 20, imp: (p.hid?.imp ?? 10) / 20, temp: (p.hid?.temp ?? 10) / 20, pres: (p.hid?.pres ?? 10) / 20,
+    avail: !(p.inj && p.inj.type) && !(p.ban > 0) && p.avail !== false,
+  };
+}
+
+/**
+ * Adapt a team input. Accepts either a ready team ({players, xi, bench, tactics}) or a Club + players map.
+ * @param {any} team {id,name,short,abbr,colors,players:Player[],xi?:id[],bench?:id[],tactics?,staff?:{setpiece?:number,coach?:number}}
+ * @param {any} [tactics]
+ */
+export function adaptTeam(team, tactics) {
+  const t = normTactics(tactics || team.tactics || {});
+  const players = (team.players || []).map(adaptPlayer);
+  let xi;
+  if (team.xi && team.xi.length >= 11) {
+    xi = team.xi.slice(0, 11).map((id) => players.find((p) => p.id == id)).filter(Boolean);
+    if (xi.length < 11) xi = null;
+  }
+  if (!xi) xi = pickXI(players, t);
+  const ids = new Set(xi.map((p) => p.id));
+  let bench;
+  if (team.bench) bench = team.bench.map((id) => players.find((p) => p.id == id)).filter((p) => p && !ids.has(p.id));
+  else bench = autoBench(players.filter((p) => !ids.has(p.id) && p.avail), xi);
+  return {
+    id: team.id, name: team.name || 'Takım', short: team.short || team.name || 'TKM', abbr: team.abbr || (team.short || team.name || 'TKM').slice(0, 3).toUpperCase(),
+    colors: team.colors || ['#c00', '#fff', '#000'], rep: team.rep ?? 50, tactics: t, xi, bench: bench.slice(0, 9),
+    staff: { setpiece: team.staff?.setpiece ?? 10, coach: team.staff?.coach ?? 10, fitness: team.staff?.fitness ?? 10, physio: team.staff?.physio ?? 10 },
+    familiarity: team.familiarity ?? 0.8, morale: team.morale ?? 0.6, ai: team.ai !== false, style: team.style,
+  };
+}
+
+/** Bench of 9: a GK, then best by ability covering lines. */
+function autoBench(rest, xi) {
+  const ab = (p) => avgAttr(p);
+  const sorted = rest.slice().sort((a, b) => ab(b) - ab(a));
+  const out = []; const gk = sorted.find((p) => p.pos.includes('GK'));
+  if (gk) out.push(gk);
+  for (const p of sorted) { if (out.length >= 9) break; if (p === gk || p.pos.includes('GK')) continue; out.push(p); }
+  return out;
+}
+
+/** Average of key outfield (or GK) attributes 1..20. */
+export function avgAttr(p) {
+  const a = p.at;
+  if (p.pos.includes('GK')) return (a.ref * 2 + a.han + a.one + a.aer + a.cmd + a.kic + a.pos + a.cmp) / 9;
+  return (a.pas + a.fir + a.tec + a.dec + a.ant + a.pos + a.cmp + a.pac + a.acc + a.sta + a.str + a.wor + Math.max(a.fin, a.tck, a.dri) * 2) / 15;
+}
+
+export { FORMATIONS };
