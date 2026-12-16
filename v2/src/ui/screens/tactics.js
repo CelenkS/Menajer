@@ -14,7 +14,7 @@ import { statusTags } from './squad.js';
 import { laneStatic, PRESETS as R2PRESETS } from '../../match/roles2.js';
 import { diagram } from './tac-diagrams.js';
 import { delegBar, guard, delegated } from './delegation.js';
-import { ipui, v2, defsOf, ipPitch, phaseToggle, setPhase, formationPills, validator, laneStrip, laneHeat, laneAdvice, transitionAdvice, longest, gfoot, rolePicker, piTags, swapIp, installPhaseKeys, applyPreset, applyV2 } from './ipoop.js';
+import { ipui, v2, defsOf, ipPitch, phaseToggle, setPhase, formationPills, validator, laneStrip, laneHeat, laneAdvice, transitionAdvice, longest, gfoot, rolePicker, piTags, swapIp, installPhaseKeys, applyPreset, presetTacText, applyV2 } from './ipoop.js';
 
 const ui = { slot: null, panel: 'ti', pick: null };
 
@@ -450,9 +450,9 @@ function saved() {
   return h('div', null, tacticsHead('Kayıtlı taktikler ve hazır planlar'),
     h('div', { class: 'tc-saved' },
       panel('Kayıtlı taktikler', { sub: 'Üç yuva: maç planı, alternatif plan, skor koruma gibi', cls: 'k-pn--club' }, h('div', { class: 'tc-slots' }, [0, 1, 2].map(slot))),
-      panel('Rol planları', { sub: 'Top bizde ve top rakipte için ayrı diziliş ve roller; ilk 11 korunur, takım talimatları değişmez', cls: 'k-span2' }, h('div', { class: 'tc-presets' }, R2PRESETS.map((p) => h('div', { class: 'tc-preset' },
-        h('div', { class: 'tc-preset__h' }, h('b', null, p.name), h('span', { class: 'k-pos' }, p.ip === p.oop ? p.oop : `${p.oop} › ${p.ip}`)), h('p', null, p.tags.join(' · ')), p.cost ? h('p', { class: 't-s mu' }, `Bedeli: ${p.cost}`) : null,
-        btn('Bu planı kullan', { kind: 'ghost', size: 's', onClick: async () => { if (await confirmBox({ title: `${p.name} yüklensin mi?`, text: `Top rakipteyken ${p.oop}, top bizdeyken ${p.ip}. Roller plana göre değişir; ilk 11 korunur.`, ok: 'Yükle' })) { applyPreset(p.id); toast(`${p.name} yüklendi`); } } }))))),
+      panel('Rol planları', { sub: 'Top bizde ve top rakipte için ayrı diziliş ve roller; ilk 11 korunur. Planın takım talimatları da yüklenir', cls: 'k-span2' }, h('div', { class: 'tc-presets' }, R2PRESETS.map((p) => h('div', { class: 'tc-preset' },
+        h('div', { class: 'tc-preset__h' }, h('b', null, p.name), h('span', { class: 'k-pos' }, p.ip === p.oop ? p.oop : `${p.oop} › ${p.ip}`)), h('p', null, p.tags.join(' · ')), presetTacText(p.tac) ? h('p', { class: 't-s tc-preset__ti' }, h('b', null, 'Takım talimatları: '), presetTacText(p.tac)) : null, p.cost ? h('p', { class: 't-s mu' }, `Bedeli: ${p.cost}`) : null,
+        btn('Bu planı kullan', { kind: 'ghost', size: 's', onClick: async () => { if (await confirmBox({ title: `${p.name} yüklensin mi?`, text: `Top rakipteyken ${p.oop}, top bizdeyken ${p.ip}. Roller plana göre değişir; ilk 11 korunur.${presetTacText(p.tac) ? ` Takım talimatları: ${presetTacText(p.tac)}.` : ''}`, ok: 'Yükle' })) { const ti = applyPreset(p.id); const n = ti ? Object.keys(ti).length : 0; toast(n ? `${p.name} yüklendi; ${n} takım talimatı değişti` : `${p.name} yüklendi`); } } }))))),
       panel('Hazır planlar', { sub: 'Bir planı yüklemek dizilişi ve takım talimatlarını değiştirir; roller ve ilk 11 korunur' }, h('div', { class: 'tc-presets' }, PRESETS.map((p) => h('div', { class: 'tc-preset' },
         h('div', { class: 'tc-preset__h' }, h('b', null, p.n), h('span', { class: 'k-pos' }, p.formation)), h('p', null, p.d),
         btn('Bu planı kullan', { kind: 'ghost', size: 's', onClick: async () => { if (await confirmBox({ title: `${p.n} yüklensin mi?`, text: `Diziliş ${p.formation} olur ve takım talimatları değişir.`, ok: 'Yükle' })) { applySnap({ formation: p.formation, ti: p.patch }); toast(`${p.n} yüklendi. Uyum bir süre düşük kalabilir.`); } } })))))));

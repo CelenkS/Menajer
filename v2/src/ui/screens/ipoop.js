@@ -13,6 +13,7 @@ import { refresh } from '../router.js';
 import { normTactics } from '../../match/tactics.js';
 import * as R2 from '../../match/roles2.js';
 import { roleFamWord } from './familiarity.js';
+import { teamMeta } from './tactics-meta.js';
 
 /** View state (phase, lanes overlay, picker tab, expanded row, hovered role preview). */
 export const ipui = (() => {
@@ -57,7 +58,17 @@ export function applyPreset(id) {
   if (SRC.tactics().formation !== P0.oop) SRC.setFormation(P0.oop);
   const cur = SRC.tactics().slots; const ps = R2.presetSlots(id, cur);
   const slots = ps.slots.map((u, i) => ({ ...cur[i], ...u, pid: cur[i]?.pid, pi: cur[i]?.pi || {}, mig: `${cur[i]?.role}|${cur[i]?.duty}` }));
-  commit({ ...v2(), ipFormation: ps.ipFormation, ipMap: `${P0.oop}>${ps.ipFormation || P0.oop}`, slots });
+  // the plan's team instructions go on top (T2 measured the presets with them); only the keys that change are written
+  const t0 = SRC.tactics(); const tac = ps.tac || {};
+  const tiPatch = Object.fromEntries(Object.entries(tac).filter(([k, v]) => t0[k] !== v));
+  const m = normTactics({ ...v2(), ...tac, ipFormation: ps.ipFormation, ipMap: `${P0.oop}>${ps.ipFormation || P0.oop}`, slots });
+  SRC.set({ ...tiPatch, v: 2, ipFormation: m.ipFormation, ipMap: m.ipMap, slots: m.slots });
+  return tiPatch;
+}
+/** Short Turkish list of a preset's team instructions, e.g. "Pres yoğunluğu: Yüksek · Top kaybedince: Hemen baskı". */
+export function presetTacText(tac) {
+  const M = new Map(teamMeta().map((x) => [x.id, x]));
+  return Object.entries(tac || {}).map(([k, v]) => { const m = M.get(k); const val = m?.values?.find((x) => x.v === v); return m && val ? `${m.label}: ${val.l}` : null; }).filter(Boolean).join(' · ');
 }
 function commit(n) {
   const m = normTactics(n);
