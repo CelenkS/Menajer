@@ -36,7 +36,7 @@ export function adaptPlayer(p) {
   const name = p.name || ('Oyuncu ' + p.id);
   const short = p.short || String(name).split(' ').slice(-1)[0];
   return {
-    id: p.id, name, short, num: p.squadNo ?? null, pos: p.pos && p.pos.length ? p.pos : ['MC'], foot: p.foot || 'R', height: p.height || 180,
+    id: p.id, name, short, num: p.squadNo ?? null, pos: p.pos && p.pos.length ? p.pos : ['MC'], foot: p.foot || 'R', feet: p.feet || (p.foot === 'B' ? { l: 16, r: 16 } : p.foot === 'L' ? { l: 18, r: 8 } : { l: 8, r: 18 }), height: p.height || 180,
     at, n, cond: p.cond ?? 100, sharp: p.sharp ?? 100, morale: p.morale ?? 60, traits: mapTraits(p.traits),
     injProne: (p.hid?.inj ?? 10) / 20, cons: (p.hid?.cons ?? 10) / 20, imp: (p.hid?.imp ?? 10) / 20, temp: (p.hid?.temp ?? 10) / 20, pres: (p.hid?.pres ?? 10) / 20,
     avail: !(p.inj && p.inj.type) && !(p.ban > 0) && p.avail !== false,

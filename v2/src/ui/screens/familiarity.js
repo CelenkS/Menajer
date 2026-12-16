@@ -33,14 +33,16 @@ const histKey = () => `menajer2_fam_${sel.me().person.id}_${sel.me().club.id}`;
 export function famData() {
   const port = sel.familiarity?.();
   const t = sel.tactics(); const overall = Math.round(port?.overall ?? port?.v ?? t.familiarity ?? 0);
+  const week = (sel.training?.()?.week || []).flat().filter(Boolean);
   const areas = AREAS.map((a) => {
     const p = port?.areas?.find?.((x) => x.id === a.id) ?? (port?.areas && !Array.isArray(port.areas) ? { v: port.areas[a.id] } : null);
     if (p?.v != null) return { ...a, v: Math.round(p.v) };
     const off = a.keys.filter((k) => k in DEF && t[k] !== DEF[k]).length;
-    return { ...a, v: Math.max(0, Math.min(100, overall + 6 - off * 7)) };
+    const drills = week.filter((x) => a.ses.includes(x)).length; // this week's sessions that teach this area
+    return { ...a, v: Math.max(0, Math.min(100, Math.round(overall - 2 - off * 7 + Math.min(10, drills * 3)))) };
   });
   const defs = sel.formation(t.formation); const R = sel.roles();
-  const players = port?.players || t.slots.map((s, i) => { if (!s.pid) return null; const fit = sel.posFit(s.pid, defs[i].g); return { pid: s.pid, role: R[s.role]?.name || '', v: Math.round(Math.max(0, Math.min(100, overall * 0.6 + 40 * fit))) }; }).filter(Boolean);
+  const players = port?.players || t.slots.map((s, i) => { if (!s.pid) return null; const fit = sel.posFit(s.pid, defs[i].g); const rr = sel.roleRating(s.pid, defs[i].g, s.role) / 20; return { pid: s.pid, role: R[s.role]?.name || '', v: Math.round(Math.max(0, Math.min(100, overall * 0.55 + 45 * fit * Math.min(1, rr + 0.1)))) }; }).filter(Boolean);
   let trend = port?.trend;
   if (!trend) {
     try { trend = JSON.parse(localStorage.getItem(histKey()) || '[]'); } catch { trend = []; }

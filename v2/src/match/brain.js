@@ -63,7 +63,7 @@ function attackShape(m, T, c) {
   const push = P.push + shout + 6 * (T.urgency || 0); // score state after 75': chasers commit bodies, leaders sit
   const back = clamp(bax - 34 + push * 0.6, 12, 54);
   const front = clamp(Math.max(bax + 12 + push * 0.4, back + 28), 30, c.offL - 0.8);
-  const halfW = clamp(30 * P.width, 22, 33.5);
+  const halfW = clamp(30 * P.width * (P.focus === 'centre' ? 0.88 : 1), 20, 33.5);
   const shift = clamp((bay - CY) * 0.18, -6, 6) + (P.focus === 'left' ? -3 : P.focus === 'right' ? 3 : 0);
   const wideFinal = bax > 70 && Math.abs(bay - CY) > 14;
   const boxSlots = wideFinal ? boxTargets(bay, P) : null; let bi = 0;
@@ -87,6 +87,21 @@ function attackShape(m, T, c) {
     if (rp.width > 0) l = l + (Math.sign(l || 1) - l) * rp.width * 0.55; else if (rp.width < 0) l = l * (1 + rp.width * 0.6);
     if (rp.inside && bax > 55) l *= 1 - 0.45 * rp.inside;
     let ay = CY + l * halfW + shift;
+    // roaming: free roles (and expressive teams) drift toward pockets of space, re-chosen every few seconds
+    if (rp.roam > 0 && bax > 30) {
+      if (!p.roamD || p.roamD.until < m.clock) {
+        let bestV = -1e9, bdx = 0, bdy = 0;
+        for (let k = 0; k < 4; k++) {
+          const dx = (r() - 0.3) * 14 * rp.roam, dy = (r() - 0.5) * 22 * rp.roam;
+          let near = 12; for (const d of m.teams[1 - p.side].xi) { if (d.off) continue; const dd = hyp(L - d.fx - (ax + dx), W - d.fy - (ay + dy)); if (dd < near) near = dd; }
+          const v = near - 0.05 * hyp(dx, dy); if (v > bestV) { bestV = v; bdx = dx; bdy = dy; }
+        }
+        p.roamD = { until: m.clock + 3 + 3 * r(), dx: bdx, dy: bdy };
+      }
+      ax += p.roamD.dx; ay += p.roamD.dy;
+    }
+    // channel runner: lives in the gap between centre-back and full-back
+    if (rp.channels) ay = CY + Math.sign(l || (p.si % 2 ? 1 : -1)) * 13;
     // inverted full-back: tucks into midfield
     if (rp.id === 'ifb') { ax = Math.max(ax, back + 10); ay = CY + sd.l * 10; }
     // rest-defence: holders stay behind the ball (mentality reduces it)
@@ -101,14 +116,14 @@ function attackShape(m, T, c) {
     // overlap / underlap with the wide carrier
     if (owner && rp.overlap > 0 && Math.abs(bay - CY) > 15 && Math.sign(bay - CY) === Math.sign(sd.l) && bax > 40 && bax < 88 && m.ax(p) < bax + 2) {
       if (!p.ovl && r() < rp.overlap * 0.08) p.ovl = m.clock + 5;
-      if (p.ovl > m.clock) { ax = bax + 9; ay = rp.inside ? CY + Math.sign(sd.l) * 12 : bay + Math.sign(sd.l) * 5; urg = 0.95; }
+      if (p.ovl > m.clock) { ax = bax + 9; ay = rp.inside || rp.under ? CY + Math.sign(sd.l) * 11 : bay + Math.sign(sd.l) * 5; urg = 0.95; } // underlap: inside the wide carrier
     }
     // runs in behind
     if (owner && rp.run > 0 && !boxSlots) {
       const run = p.run;
-      if (!run && carrierFree && bax > 35 && m.ax(p) > bax - 15 && r() < rp.run * 0.03 * (counter ? 2 : 1) * (T.shout === 'attack' ? 1.3 : 1)) {
+      if (!run && carrierFree && bax > 35 && m.ax(p) > bax - 15 && r() < rp.run * 0.03 * (P.runMul || 1) * (counter ? 2 : 1) * (T.shout === 'attack' ? 1.3 : 1)) {
         const timing = 0.45 * p.e.otb + 0.35 * p.e.ant + 0.2 * p.e.dec;
-        p.run = { bend: r() < 0.1 + 0.85 * timing, t0: m.clock, hold: 0.25 + 0.9 * r() * (1.2 - timing), early: r() < 0.5 * Math.pow(Math.max(0, 1.05 - timing), 1.5), ay: clamp(m.ay(p) + (CY - m.ay(p)) * 0.4 + (r() - 0.5) * 8, 8, W - 8) };
+        p.run = { bend: r() < 0.1 + 0.85 * timing, t0: m.clock, hold: 0.25 + 0.9 * r() * (1.2 - timing), early: r() < 0.5 * Math.pow(Math.max(0, 1.05 - timing), 1.5), ay: rp.channels ? CY + Math.sign(m.ay(p) - CY || 1) * 12 : clamp(m.ay(p) + (CY - m.ay(p)) * 0.4 + (r() - 0.5) * 8, 8, W - 8) };
       }
       if (p.run) {
         const age = m.clock - p.run.t0;
@@ -171,10 +186,14 @@ function defendShape(m, T, c) {
   const free = carrier && c.carrierPress > 4;
   // squeeze: an opponent recycling the ball in its own half for a long time draws our whole block up (lines and pressers)
   const oStall = m.poss !== side && !m.restart ? m.clock - Math.max(m.lastPossChange, O.progT || 0) : 0;
-  const squeeze = oStall > 8 && bd > 45 ? clamp((oStall - 8) * 1.2, 0, 18) : 0;
+  const stallT = P.stallT ?? 8;
+  const squeeze = oStall > stallT && bd > 45 ? clamp((oStall - stallT) * 1.2, 0, 18) : 0;
+  // carrier facing his own goal (back pass, poor touch): a pressing trigger, and a cue for the line to step up
+  const backward = carrier && Math.cos(carrier.face) * m.dirOf(carrier.side) < -0.3;
   let line = P.lineX + (T.shout === 'tighten' ? -4 : 0) + 4 * (T.urgency || 0) + squeeze * 0.6;
   if (bd > 60) line += (bd - 60) * 0.25;
-  if (free && !P.trap && bd < 80) line -= 4; // drop off an unpressured passer
+  if (free && !P.trap && bd < 80) line += P.dropFree ?? -4; // drop off an unpressured passer (step-up setting)
+  if (backward && bd > 35) line += P.stepBack ?? 1.5;
   // offside trap: the back line steps up together as the passer looks up; how well depends on the defenders' positioning/teamwork
   if (P.trap && carrier && bd > 28) {
     let cs = 0, cn = 0; for (const q of T.xi) if (!q.off && (q.sd.g === 'CB' || q.sd.g === 'FB' || q.sd.g === 'WB')) { cs += 0.4 * q.e.pos + 0.3 * q.e.tea + 0.3 * q.e.dec; cn++; }
@@ -190,11 +209,14 @@ function defendShape(m, T, c) {
   const shift = clamp((by - CY) * 0.5, -13, 13);
   // pressing decisions
   // pressing trigger: an opponent recycling the ball deep for a long time draws the block up
-  const engage = cpress || bd < P.engageX + (oStall > 8 ? clamp((oStall - 8) * 2, 0, 30) : 0) || bd < 28;
+  const oi = carrier && P.opp ? (P.opp[carrier.sd?.slot] || P.opp[carrier.sd?.g]) : null; // opposition instructions on this carrier
+  let engage = cpress || bd < P.engageX + (oStall > stallT ? clamp((oStall - stallT) * 2, 0, 30) : 0) + (backward ? 6 * (P.trigPress ?? 0) + 4 : 0) || bd < 28;
+  if (oi && oi.press > 0) engage = true; else if (oi && oi.press < 0 && bd > 28) engage = false;
   const xi = T.xi.filter((p) => !p.off);
   const bx = m.ball.x, byA = m.ball.y;
   const nearest = xi.filter((p) => !p.isGK); for (const p of nearest) p._bd = hyp(p.x - bx, p.y - byA); nearest.sort((a, b) => a._bd - b._bd);
-  let nPress = engage ? (cpress ? 3 : P.pressers + (T.shout === 'press' ? 1 : 0) + (squeeze > 8 ? 1 : 0)) : 1;
+  let nPress = engage ? (cpress ? 3 : P.pressers + (T.shout === 'press' ? 1 : 0) + (squeeze > 8 ? 1 : 0) + (backward && (P.trigPress ?? 0) > 0 ? 1 : 0)) : 1;
+  if (oi && oi.press < 0 && bd > 28) nPress = 0;
   const collapse = carrier && bd < m.kCollapse && Math.abs(by - CY) < 22; // near our box: two players close the ball down
   if (collapse) nPress = Math.max(nPress, 2);
   const pressers = new Set();
@@ -224,6 +246,25 @@ function defendShape(m, T, c) {
       if (best) boxMark.set(best, [qa, qy]);
     }
   }
+  // man-marking: each marker is given an opponent at the start of the opponents' possession (team 'man' or a player's markPos)
+  if ((P.man || T.hasMarkPos) && T.markT !== m.lastPossChange) {
+    T.markT = m.lastPossChange; const taken = new Set();
+    for (const p of xi) { p.mark = null; const mp = p.rp.markPos; if (!mp) continue; const q = O.xi.find((o) => !o.off && (o.sd?.slot === mp || o.sd?.g === mp) && !taken.has(o)); if (q) { p.mark = q; taken.add(q); } }
+    if (P.man) for (const p of xi) {
+      if (p.mark || p.isGK || p.sd.g === 'ST' || p.sd.g === 'CB' && taken.size === 0 && false) continue;
+      if (p.sd.g === 'ST' || p.sd.g === 'W' || p.sd.g === 'AM') continue;
+      const za = line + Math.max(0, p.sd.d) * (front - line), zy = CY + p.sd.l * halfW;
+      let best = null, bdd = 26; for (const q of O.xi) { if (q.off || q.isGK || taken.has(q)) continue; const dd = hyp(L - q.fx - za, W - q.fy - zy); if (dd < bdd) { bdd = dd; best = q; } }
+      if (best) { p.mark = best; taken.add(best); }
+    }
+  }
+  // prevent short distribution: on their goal kick / keeper in hands, our front players stand on their defenders
+  const shortBan = P.preventShort && (m.restart ? m.restart.type === 'gk' && m.restart.side !== side : m.ball.held && m.ball.owner && m.ball.owner.side !== side);
+  const banned = new Map();
+  if (shortBan) {
+    const fw = xi.filter((p) => ['ST', 'W', 'AM', 'WM'].includes(p.sd.g)); const used = new Set();
+    for (const p of fw) { let best = null, bdd = 1e9; for (const q of O.xi) { if (q.off || q.isGK || used.has(q) || !['CB', 'FB', 'WB', 'DM'].includes(q.sd.g)) continue; const dd = hyp(L - q.fx - p.fx, W - q.fy - p.fy); if (dd < bdd) { bdd = dd; best = q; } } if (best) { used.add(best); banned.set(p, best); } }
+  }
   // opponents' runners, for tracking
   const runners = []; for (const q of O.xi) if (!q.off && q.run && q.run.go) runners.push(q);
   let stayUp = null;
@@ -236,6 +277,10 @@ function defendShape(m, T, c) {
     let ax = line + Math.max(0, dD) * (front - line);
     let ay = CY + sd.l * halfW + shift;
     let urg = 0.55;
+    if (banned.has(p)) {
+      const q = banned.get(p); const qa = L - q.fx, qy = W - q.fy;
+      setT(m, p, clamp(qa + 1.5, 1, L - 1), clamp(qy, 1.2, W - 1.2), 0.95); continue;
+    }
     if (pressers.has(p) && carrier && p !== primary && lanes.length > laneI) {
       const [lx, ly] = lanes[laneI++];
       ax = lx; ay = ly; urg = engage ? 0.9 : 0.7; p.press = false;
@@ -246,6 +291,8 @@ function defendShape(m, T, c) {
       const gx = 0, gy = CY; const dx = gx - ca, dy = gy - cy; const dn = hyp(dx, dy) || 1;
       const dist = bd < 30 ? 1.8 : engage ? P.pressDist * (rp.press >= 1.3 ? 0.8 : 1) * (squeeze > 8 ? 0.6 : 1) : 4.5;
       ax = ca + dx / dn * dist; ay = cy + dy / dn * dist;
+      // show the carrier outside (presser takes the inside line) or inside (presser takes the touchline side)
+      if (P.force === 'outside') ay += Math.sign(CY - cy || 1) * 1.6; else if (P.force === 'inside') ay -= Math.sign(CY - cy || 1) * 1.6;
       urg = engage ? 0.95 : 0.7;
       p.press = engage;
     } else if (pressers.has(p) && !carrier && m.phase === 'play') { // ball loose / in flight: go for it
@@ -261,7 +308,7 @@ function defendShape(m, T, c) {
     } else {
       // marking: goal-side of nearest dangerous opponent in my zone
       let tgt = null, td = P.man || rp.tight ? 13 : 11;
-      if (P.man && p.mark && !p.mark.off) tgt = p.mark;
+      if ((P.man || rp.markPos) && p.mark && !p.mark.off) tgt = p.mark;
       else for (const q of O.xi) {
         if (q.off || q.isGK) continue;
         const qa = L - q.fx, qy = W - q.fy;
@@ -270,7 +317,8 @@ function defendShape(m, T, c) {
       if (tgt) {
         const qa = L - tgt.fx, qy = W - tgt.fy;
         const danger = qa < 22 && Math.abs(qy - CY) < 20;
-        const w = (P.man ? 0.66 : rp.tight ? 0.7 : danger ? 0.7 : 0.45) * (0.55 + 0.45 * clamp((p.cond - 40) / 50, 0, 1)); // tired legs lose their man
+        const oiT = P.opp && (P.opp[tgt.sd?.slot] || P.opp[tgt.sd?.g]);
+        const w = (rp.markPos && p.mark === tgt ? 0.85 : P.man && p.mark === tgt ? 0.72 : rp.tight || (oiT && oiT.tight) ? 0.75 : danger ? 0.7 : 0.45) * (0.55 + 0.45 * clamp((p.cond - 40) / 50, 0, 1)); // tired legs lose their man
         const gs = 1.6; const dx = -qa, dy = CY - qy; const dn = hyp(dx, dy) || 1;
         ax = ax * (1 - w) + (qa + dx / dn * gs) * w; ay = ay * (1 - w) + (qy + dy / dn * gs) * w;
       }

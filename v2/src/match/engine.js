@@ -450,9 +450,11 @@ export class Match {
       if (dd > 1.9) continue;
       if (o.isGK && this.inOwnBoxP(o)) { if (this.rng() > 0.04) continue; }
       const P = O.P;
-      const eager = d.press ? 1 : this.ax(o) > L - 30 ? 0.8 : 0.3; // near our goal everybody goes for the ball
+      let eager = d.press ? 1 : this.ax(o) > L - 30 ? 0.8 : 0.3; // near our goal everybody goes for the ball
       // inside our final third a deep block engages the carrier whatever its pressing setting (it sits deep so it can step in here)
       const zone = this.ax(o) > L - 32;
+      const oi = O.P.opp && (O.P.opp[o.sd?.slot] || O.P.opp[o.sd?.g]);
+      if (oi && oi.tackle) eager *= oi.tackle > 0 ? 1.3 : 0.65;
       let rate = 0.85 * eager * (zone ? Math.max(1, P.pressRate) * (P.engageX < 58 ? 1.2 : 1) : P.pressRate) * P.tackleRate * (0.7 + 0.6 * d.e.agg) * (d.rp.tackle ? 1 + 0.25 * d.rp.tackle : 1) * (O.shout === 'demand' ? 1.1 : 1);
       if (this.isBehind(d, o)) rate *= 0.45;
       if (this.inOwnBoxP(d)) rate *= 0.8; // a little more careful in their own box
@@ -475,6 +477,8 @@ export class Match {
     let pFoul = 0.1 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
     if (o.side === 0 && !this.neutral) pFoul *= 1 + 0.06 * this.crowd; else if (!this.neutral) pFoul *= 1 - 0.05 * this.crowd;
     if (d.yel) pFoul *= 0.6; // booked players are careful
+    const oi = P.opp && (P.opp[o.sd?.slot] || P.opp[o.sd?.g]); if (oi && oi.tackle) { pFoul *= oi.tackle > 0 ? 1.4 : 0.6; pWin += oi.tackle > 0 ? 0.03 : -0.04; }
+    if (P.tightMark) pFoul *= 1.08;
     if (O.shout === 'calm') pFoul *= 0.85; if (O.shout === 'demand') pFoul *= 1.1;
     if (o.src.traits.has('diver')) pFoul *= 1.1;
     const oAx = this.ax(o);
@@ -668,7 +672,7 @@ export class Match {
       const pc = best.isGK ? 0.92 + 0.07 * best.e.han : clamp(0.97 - Math.max(0, sp - 6) * 0.035 * (1.25 - best.e.fir) - (b.z > 0.6 ? 0.15 : 0), 0.4, 0.99);
       if (this.rng() < pc) {
         const wasPoss = this.poss;
-        if (best.isGK && this.inOwnBoxP(best) && b.lastSide !== best.side) { this.setOwner(best, 'gk'); this.ball.held = true; best.decT = 2.5 + this.rng() * 2.5 * (this.wasteMul(best.T)); this.emit({ type: 'keeper', side: best.side, by: best.id, k: 'claim' }); return; }
+        if (best.isGK && this.inOwnBoxP(best) && b.lastSide !== best.side) { this.setOwner(best, 'gk'); this.ball.held = true; best.decT = (2.5 + this.rng() * 2.5 * (this.wasteMul(best.T))) * best.T.P.gkHold; this.gkRelease(best.T); this.emit({ type: 'keeper', side: best.side, by: best.id, k: 'claim' }); return; }
         if (b.lastSide !== best.side && wasPoss !== best.side) { best.st.recov++; this.emit({ type: 'recovery', side: best.side, by: best.id, x: best.x, y: best.y }); }
         this.setOwner(best, 'loose');
       } else {
@@ -725,7 +729,7 @@ export class Match {
     // accuracy error
     const skill = lofted ? 0.5 * p.e.pas + 0.25 * p.e.tec + 0.25 * (opt.kind === 'through' || opt.kind === 'switch' ? p.e.vis : p.e.pas) : 0.62 * p.e.pas + 0.25 * p.e.tec + 0.13 * p.e.cmp;
     const pmul = press < 1.5 ? 1.55 : press < 3 ? 1.25 : 1;
-    const sd = PASS_SD * (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * pmul * T.P.passErr * (T.counterUntil > this.clock ? 1.15 : 1) * (p.isGK ? (1.3 - 0.4 * p.e.kic) : 1) * (this.restart ? 0.85 : 1);
+    const sd = PASS_SD * (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * pmul * T.P.passErr * (T.counterUntil > this.clock ? 1.15 : 1) * (p.isGK ? (1.3 - 0.4 * p.e.kic) * (this.gkHands && T.P.gkSpeed === 'quick' ? 1.2 : 1) : 1) * (this.restart ? 0.85 : 1) * (1 + (p.weakPen || 0));
     let ex = r.gauss() * sd, ey = r.gauss() * sd;
     // occasional badly hit pass (over/under-hit, slice): heavier tails, more balls out of play
     const pBad = (0.02 + 0.09 * (1 - skill)) * (press < 2 ? 1.6 : 1) * (lofted ? 1.6 : 1) * T.P.passErr;
@@ -927,6 +931,7 @@ export class Match {
     let s = header ? 0.52 * e.hea + 0.2 * e.jum + 0.16 * e.cmp + 0.12 * e.str : d > 20 ? 0.6 * e.lon + 0.22 * e.tec + 0.18 * e.cmp : 0.58 * e.fin + 0.2 * e.cmp + 0.12 * e.tec + 0.1 * e.dec;
     if (ctx.kind === 'fk') s = 0.6 * e.fk + 0.25 * e.tec + 0.15 * e.cmp;
     if (ctx.kind === 'pen') s = 0.6 * e.pen + 0.3 * e.cmp + 0.1 * e.tec;
+    if (!header && !ctx.kind && p.weakPen) s *= 1 - 0.5 * p.weakPen; // shown onto the weaker foot
     const k = gk ? (gk.emergencyGK ? 0.15 : 0.52 * gk.e.ref + 0.18 * gk.e.pos + 0.15 * (d < 12 && pBlock < 0.1 ? gk.e.one : gk.e.han) + 0.15 * gk.e.agi) : 0;
     // shooter vs keeper: relative skill, league-level independent
     const sk = Math.exp(gk ? 1.15 * (s - k) + 0.06 : 0.8);
@@ -1021,7 +1026,7 @@ export class Match {
         gk.act = held ? (smother ? 'smother' : 'catch') : 'dive'; gk.actT = 0.8;
         if (held) {
           this.emit({ type: 'save', side: gk.side, by: gk.id, shooter: p.id, held: true, k: smother ? 'smother' : ev.kind === 'pen' ? 'penalty' : 'catch', xg: ev.xg, ...save });
-          b.x = gk.x; b.y = gk.y; this.setOwner(gk, 'gk'); b.held = true; gk.decT = 2.5 + r() * 3 * this.wasteMul(gk.T); return;
+          b.x = gk.x; b.y = gk.y; this.setOwner(gk, 'gk'); b.held = true; gk.decT = (2.5 + r() * 3 * this.wasteMul(gk.T)) * gk.T.P.gkHold; this.gkRelease(gk.T); return;
         }
         // parry: wide for a corner, or a rebound (good keepers push it wide)
         const corner = r() < (ev.gz > 1.9 ? 0.6 : 0.38) + 0.2 * gk.e.han;
@@ -1080,13 +1085,16 @@ export class Match {
       if (r() < 0.6) { this.setRestart({ type: 'corner', side: p.side, x: dirx > 0 ? L : 0, y: p.y < CY ? 0 : W }); return; }
       this.looseFrom(p.x, p.y, -dirx * (2 + r() * 6), (CY - p.y) * 0.15, r() * 3, o); return;
     }
-    const sd = (tgt.kind === 'low' ? 1.4 : 2.0) * (1.5 - q) * (press < 2 ? 1.3 : 1) * p.T.P.passErr * (1 - (tgt.bonus || 0));
+    const whip = tgt.kind === 'whip';
+    const d0 = hyp(tgt.x - p.x, tgt.y - p.y);
+    // early crosses from deep travel further: accuracy falls with distance beyond ~24 m; whipped crosses are harder to place
+    const sd = (tgt.kind === 'low' ? 1.4 : 2.0) * (1.5 - q) * (press < 2 ? 1.3 : 1) * p.T.P.passErr * (1 - (tgt.bonus || 0)) * (1 + Math.max(0, d0 - 24) * 0.025) * (whip ? 1.15 : 1) * (1 + (p.weakPen || 0));
     let tx = tgt.x + r.gauss() * sd, ty = tgt.y + r.gauss() * sd * 1.2;
     const d = hyp(tx - p.x, ty - p.y);
     const low = tgt.kind === 'low' || tgt.kind === 'cutback';
-    const speed = low ? 17 : 19;
-    const Tm = low ? d / speed + 0.15 : 0.55 + d / speed * 1.1;
-    this.launch({ kind: 'cross', ck: tgt.kind, by: p, to: { x: tx, y: ty }, T: Tm, h: low ? 0 : clamp(2.5 + d * 0.12, 3, 7), ground: low, speed, target: tgt.to || null, res: {}, sp: tgt.sp, q });
+    const speed = low ? 17 : whip ? 24 : 19;
+    const Tm = low ? d / speed + 0.15 : whip ? 0.3 + d / speed : 0.55 + d / speed * 1.1;
+    this.launch({ kind: 'cross', ck: tgt.kind, by: p, to: { x: tx, y: ty }, T: Tm, h: low ? 0 : whip ? clamp(1.8 + d * 0.06, 2.2, 3.6) : clamp(2.5 + d * 0.12, 3, 7), ground: low, speed, target: tgt.to || null, res: {}, sp: tgt.sp, q });
     p.st.crosses++;
     this.lastPass = { by: p, to: null, t: this.clock, kind: 'cross' };
   }
@@ -1102,11 +1110,11 @@ export class Match {
     const [lx, ly] = this.tf(att, b.x, b.y);
     if (gk && !gk.emergencyGK && lx > L - 7.5 && Math.abs(ly - CY) < 10) {
       const gd = hyp(gk.x - b.x, gk.y - b.y);
-      const claimP = clamp((low ? 0.55 : 0.38) + 0.35 * gk.e.cmd + 0.25 * gk.e.aer - gd * 0.06 - 0.12 * this.crowdedNear(b.x, b.y, att, 2.5), 0.05, 0.92);
+      const claimP = clamp((low ? 0.55 : f.ck === 'whip' ? 0.22 : 0.38) + 0.35 * gk.e.cmd + 0.25 * gk.e.aer - gd * 0.06 - 0.12 * this.crowdedNear(b.x, b.y, att, 2.5), 0.05, 0.92);
       if (r() < claimP) {
         const catchP = low ? 0.9 : 0.45 + 0.45 * gk.e.han;
         this.emit({ type: 'cross', side: att, by: f.by.id, ok: false, kind: f.ck, x: f.from.x, y: f.from.y, tx: b.x, ty: b.y });
-        if (r() < catchP) { this.emit({ type: 'keeper', side: gk.side, by: gk.id, k: 'claim' }); b.x = gk.x; b.y = gk.y; this.setOwner(gk, 'gk'); b.held = true; gk.decT = 2 + r() * 2.5 * this.wasteMul(gk.T); return; }
+        if (r() < catchP) { this.emit({ type: 'keeper', side: gk.side, by: gk.id, k: 'claim' }); b.x = gk.x; b.y = gk.y; this.setOwner(gk, 'gk'); b.held = true; gk.decT = (2 + r() * 2.5 * this.wasteMul(gk.T)) * gk.T.P.gkHold; this.gkRelease(gk.T); return; }
         this.emit({ type: 'keeper', side: gk.side, by: gk.id, k: 'punch' });
         const dirx = -this.dirOf(att);
         this.looseFrom(b.x, b.y, dirx * (8 + r() * 8), (r() - 0.5) * 12, 4, gk); return;
@@ -1191,6 +1199,12 @@ export class Match {
   doShotFrom(p, ctx) {
     if (ctx.contested) ctx.weak = ctx.contested > 0.5;
     this.doShot(p, ctx);
+  }
+
+  /** Keeper with the ball in hands: a quick release launches a counter (opponents still out of shape); a slow one resets the team. */
+  gkRelease(T) {
+    if (T.P.gkSpeed === 'quick') T.counterUntil = this.clock + 7;
+    else if (T.P.gkSpeed === 'slow') T.counterUntil = 0;
   }
 
   // ───────────── goalkeeper distribution ─────────────
