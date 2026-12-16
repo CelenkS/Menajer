@@ -115,7 +115,7 @@ test('every screen opens without errors and a match plays through to the result'
     assert.deepEqual(failed, [], `screens with problems: ${failed.join(', ')}`);
     assert.deepEqual(overflow, [], `horizontal overflow: ${overflow.join(' | ')}`);
     assert.match(hash, /\/sonuc$/);
-    assert.match(resultText, /Galibiyet|Beraberlik|Mağlubiyet|Maç sonu/);
+    assert.match(resultText, /Galibiyet|Beraberlik|Yenilgi|Mağlubiyet|Maç sonu/);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

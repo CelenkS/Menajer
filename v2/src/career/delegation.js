@@ -189,8 +189,8 @@ export function planWeek(W, rng, cid) {
   const doT = D.who.training === 'staff' && sT, doP = D.who.matchPrep === 'staff' && sP;
   if (!doT && !doP) { delete t.plan; return null; }
   const eT = errRate(dqOf(sT, 'training')), eP = errRate(dqOf(sP, 'matchPrep'));
-  // overload mistakes near a match (the injury-risk kind): the 3% floor of small slips does not apply, so a good assistant (≥ 16) never makes them
-  const oT = Math.max(0, eT - 0.05) * 1.08, oP = Math.max(0, eP - 0.05) * 1.08;
+  // overload mistakes near a match (the injury-risk kind): a good assistant (error rate ≤ 8 %, about 14/20 and up) never makes them
+  const oT = eT <= 0.08 ? 0 : eT, oP = eP <= 0.08 ? 0 : eP;
   const md = training.matchDates(W)[cid] || [];
   const from = W.date, to = addDays(W.date, 6);
   // what to work on: familiarity gaps of the current tactic and the squad's weakest area

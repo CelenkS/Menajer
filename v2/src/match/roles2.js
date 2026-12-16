@@ -376,8 +376,11 @@ export function slotRating(pl, oopDef, ipDef, slot) {
   const wi = oopDef.g === 'GK' ? 0.5 : 0.55;
   return wi * roleRatingPhase(pl, ipDef.g, slot.ip, 'ip') + (1 - wi) * roleRatingPhase(pl, oopDef.g, slot.oop, 'oop');
 }
-/** Stars 0..5 in half steps (the UI formula). */
-export const ratingStars = (r) => Math.max(0, Math.min(5, Math.round(((r - 6) / 2.4) * 2) / 2));
+/**
+ * Stars 0..5 in half steps (the UI formula). `r` is a slotRating of world players (attribute scale 2, where a top Süper Lig
+ * star's key attributes are 14–17); `scale` 1 is for engine-scale ratings. Scale 2 maps back with 1.5·r − 3 (see adapt.js).
+ */
+export const ratingStars = (r, scale = 2) => { const v = scale >= 2 ? 1.5 * r - 3 : r; return Math.max(0, Math.min(5, Math.round(((v - 6) / 2.4) * 2) / 2)); };
 
 // ───────────────────────── player instruction phases and locks ─────────────────────────
 /** Phase of each player-instruction key (UI tab). */
