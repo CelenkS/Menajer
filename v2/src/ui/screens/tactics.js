@@ -1,8 +1,8 @@
 // Taktik: formation pitch with role cards, bench/reserves, team & player instructions with plain-Turkish
 // benefits and costs, set pieces & takers, opposition report. Nothing changes without the manager's click.
-import { h, icon, btn, panel, pageHead, face, ovr, posChip, tag, seg, empty, select, toggle, attr, formRow, crest } from '../ds/ui.js';
+import { h, icon, btn, panel, pageHead, face, ovr, posChip, tag, seg, empty, select, toggle, attr, formRow, crest, attrStrip } from '../ds/ui.js';
 import { pitchSvg } from '../ds/charts.js';
-import { fmt, DUTY, ATTR, styleOf, clubShort } from '../ds/football.js';
+import { fmt, DUTY, ATTR, styleOf, clubShort, keysFor } from '../ds/football.js';
 import { toast, confirmBox } from '../ds/overlay.js';
 import { sel, act } from '../port.js';
 import { register, refresh } from '../router.js';
@@ -112,6 +112,13 @@ export function candidates(slotName, n = 3) {
 }
 const stars = (r) => { const v = Math.max(0, Math.min(5, Math.round((r - 6) / 2.4 * 2) / 2)); return h('span', { class: 'tc-stars', role: 'img', 'aria-label': `Uygunluk ${v}/5` }, [1, 2, 3, 4, 5].map((i) => h('i', { class: v >= i ? 'on' : v >= i - 0.5 ? 'half' : '' }))); };
 
+/** Hover card on a pitch marker: key attributes (goalkeeping for keepers), role fit, condition. */
+function discTip(p, g, roleId) {
+  return h('span', { class: 'tc-disc__tip', 'aria-hidden': 'true' },
+    h('span', { class: 'tc-disc__tiph' }, h('b', null, p.name), ovr(p, { size: 's' })),
+    attrStrip(p, keysFor(p, 5)),
+    h('span', { class: 'tc-disc__tipf' }, stars(sel.roleRating(p.id, g, roleId)), h('small', null, `Kondisyon %${p.cond}`)));
+}
 /** Formation pitch with discs; click to select, drag to swap. @param {{compact?:boolean, onPick?:(slot:string)=>void, selectable?:boolean}} [o] */
 export function pitchBoard(o = {}) {
   const t = tac(); const defs = slotDefs(); const probs = xiProblems();
@@ -124,7 +131,10 @@ export function pitchBoard(o = {}) {
       onclick: () => { if (o.onPick) return o.onPick(s.slot); ui.slot = ui.slot === s.slot ? null : s.slot; ui.panel = ui.slot ? 'pl' : 'ti'; refresh(); },
       ondragstart: (e) => { e.dataTransfer.setData('text/plain', JSON.stringify({ pid: s.pid, from: s.slot })); },
       ondragover: (e) => e.preventDefault(), ondrop: (e) => { e.preventDefault(); dropOn(s.slot, e); } },
-    h('b', null, p ? p.squadNo || '' : icon('plus', { size: 16 })), h('span', { class: 'tc-disc__n' }, p ? lastName(p.name) : 'Boş'), h('em', null, role?.name || ''));
+    p ? h('span', { class: 'tc-disc__f' }, face(p, p.club, 44, { cls: 'tc-disc__img' }), p.squadNo ? h('i', { class: 'tc-disc__no num' }, p.squadNo) : null, ovr(p, { size: 's' }))
+      : h('b', null, icon('plus', { size: 16 })),
+    h('span', { class: 'tc-disc__n' }, p ? lastName(p.name) : 'Boş'), h('em', null, role?.name || ''),
+    p ? discTip(p, d.g, s.role) : null);
     board.appendChild(el);
   });
   return board;
@@ -140,7 +150,7 @@ function benchList() {
   const row = (p) => h('li', null, h('button', { type: 'button', class: ['tc-bp', (p.inj || p.ban) && 'is-dim'], draggable: 'true',
     ondragstart: (e) => e.dataTransfer.setData('text/plain', JSON.stringify({ pid: p.id })),
     onclick: () => { if (ui.slot) { act.setSlot(ui.slot, p.id); toast(`${p.name} ilk 11'de`); } else toast('Önce sahada bir mevkiye tıkla, sonra oyuncuyu seç.', { tone: 'mu' }); },
-    'aria-label': `${p.name}${ui.slot ? ', seçili mevkiye koy' : ''}` }, posChip(p.pos[0]), h('span', { class: 'ell' }, h('b', null, p.name), h('small', null, p.inj ? 'Sakat' : p.ban ? 'Cezalı' : `Kondisyon %${p.cond}`)), ovr(p)));
+    'aria-label': `${p.name}${ui.slot ? ', seçili mevkiye koy' : ''}` }, face(p, p.club, 34), h('span', { class: 'ell' }, h('b', null, p.name), h('small', null, posChip(p.pos[0], { dim: true }), p.inj ? 'Sakat' : p.ban ? 'Cezalı' : `Kondisyon %${p.cond}`)), attrStrip(p, keysFor(p, 3), { cls: 'tc-bp__a' }), ovr(p)));
   return h('div', { class: 'tc-bench' },
     h('h3', { class: 't-s' }, `Yedekler (${bench.length})`), h('ul', null, bench.map(row)),
     rest.length ? h('details', { class: 'tc-rest' }, h('summary', null, `Kadro dışı (${rest.length})`), h('ul', null, rest.map(row))) : null);
@@ -163,14 +173,15 @@ function playerPanel(slotName) {
   const cands = candidates(slotName, 4);
   return h('div', { class: 'tc-pp' },
     h('div', { class: 'tc-pp__h' }, p ? face(p, p.club, 52) : h('span', { class: 'tc-pp__empty' }, icon('user', { size: 22 })),
-      h('div', { class: 'grow' }, h('small', { class: 'mu' }, groupName[d.g]), h('h3', { class: 't-d3' }, p ? h('a', { href: `#/oyuncu/${p.id}` }, p.name) : 'Boş mevki'), p ? h('span', { class: 'row' }, ovr(p), stars(sel.roleRating(p.id, d.g, s.role)), statusTags(p)) : null),
+      h('div', { class: 'grow' }, h('small', { class: 'mu' }, groupName[d.g]), h('h3', { class: 't-d3' }, p ? h('a', { href: `#/oyuncu/${p.id}` }, p.name) : 'Boş mevki'), p ? h('span', { class: 'row' }, ovr(p), stars(sel.roleRating(p.id, d.g, s.role)), h('small', { class: 'mu' }, `Rol uyumu ${fmt.dec(sel.roleRating(p.id, d.g, s.role), 1)}/20`), statusTags(p)) : null),
       btn(null, { kind: 'ghost', icon: 'x', title: 'Seçimi kapat', onClick: () => { ui.slot = null; ui.panel = 'ti'; refresh(); } })),
+    p ? h('div', { class: 'tc-pp__a' }, attrStrip(p, keysFor(p, 6)), h('span', { class: 'tc-pp__c' }, h('small', null, 'Kondisyon'), h('b', { class: ['num', p.cond < 75 && 'warn'] }, `%${p.cond}`))) : null,
     h('div', { class: 'tc-pp__g' },
       h('label', { class: 'k-field' }, h('span', null, 'Rol'), select(roles.map((r) => ({ v: r.id, l: r.name })), s.role, (v) => { const R = sel.roles()[v]; act.setRole(slotName, v, R.duties.includes(s.duty) ? s.duty : R.duties[0]); }, { label: 'Rol' })),
       h('div', { class: 'k-field' }, h('span', null, 'Görev'), seg(role.duties.map((x) => ({ v: x, l: DUTY[x] })), s.duty, (v) => act.setDuty(slotName, v), { label: 'Görev' }))),
     h('p', { class: 'tc-role-d' }, roleText(role, s.duty)),
-    h('h4', { class: 't-s mu' }, 'Bu role uygun diğer oyuncular'),
-    cands.length ? h('ul', { class: 'tc-cands' }, cands.map(({ p: c, r }) => h('li', null, h('button', { type: 'button', onclick: () => act.setSlot(slotName, c.id) }, posChip(c.pos[0]), h('span', { class: 'ell grow' }, c.name), stars(r), h('span', { class: 'k-link' }, 'Oynat'))))) : h('p', { class: 'mu t-s' }, 'Uygun yedek yok.'),
+    h('h4', { class: 't-s mu' }, p ? 'En iyi alternatifler' : 'Bu role uygun oyuncular'),
+    cands.length ? h('ul', { class: 'tc-cands' }, cands.map(({ p: c, r }) => h('li', null, h('button', { type: 'button', onclick: () => act.setSlot(slotName, c.id) }, face(c, c.club, 32), h('span', { class: 'grow tc-cands__t' }, h('b', null, c.name), h('small', { class: 'mu' }, posChip(c.pos[0], { dim: true }), `Kondisyon %${c.cond}`)), stars(r), ovr(c, { size: 's' }), h('span', { class: 'k-link' }, 'Oynat'))))) : h('p', { class: 'mu t-s' }, 'Uygun yedek yok.'),
     p ? h('div', null, h('h4', { class: 't-s mu' }, 'Oyuncu talimatları'), h('div', { class: 'tc-pi' }, PI.filter(([k]) => (PI_G[d.g] || PI_G.CM).includes(k)).map(([k, lo, hi]) => { const v = s.pi?.[k] || 0; const opts = [lo && { v: -1, l: lo }, { v: 0, l: 'Rolüne göre' }, { v: 1, l: hi }].filter(Boolean);
       return seg(opts, v, (nv) => act.setPI(slotName, k, nv), { label: k, size: 's' }); }))) : null);
 }
