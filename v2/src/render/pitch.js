@@ -17,7 +17,8 @@ import * as CAM from './camera.js';
 import { createCrowd } from './crowd.js';
 import { spriteAnim } from './anim.js';
 import { AR, offsideLine, flagPose, arFor } from './officials.js';
-import { stadiumPalette, INK, FONT, fontsReady, boardFont } from './palette.js';
+import { stadiumPalette, INK, FONT, TAG_FONT, fontsReady, boardFont } from './palette.js';
+import { createCarrierLabel, placeLabel } from './carrier.js';
 
 /** Canvas colour set ("Çini Gece" stadium palette, render/palette.js; night turf by default). */
 export const PITCH = {
@@ -63,6 +64,7 @@ export function createPitch(canvas, o) {
   const g = canvas.getContext('2d', { alpha: false });
   const cam = CAM.createCamera(o.view || 'tv', o.zoom != null ? o.zoom : 1);
   const vis = new Map();
+  const carrierL = createCarrierLabel(); const tagPos = { x: 0, y: 0, pid: null };
   // assistant referees: x along their touchline, smoothed; charcoal kit with lime trim (neutral, not a club colour)
   const ars = AR.map((a, i) => ({ x: a.half === 'R' ? 78 : 27, vx: 0, y: a.y, half: a.half, ph: 0, look: SP.lookFor({ id: 9001 + i * 7 }) }));
   const REFKIT = { main: '#1E2328', sec: '#C9E34A', shorts: '#15181B', socks: '#1E2328', stripes: false, gk: '#1E2328', gkSec: '#C9E34A' };
@@ -482,6 +484,20 @@ export function createPitch(canvas, o) {
     g.fillStyle = PITCH.labelTx; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(text, lx + 7, ly + h / 2 + 0.5);
   }
 
+  /** Broadcast name tag: dark glass pill, thin team-colour accent, shirt number muted, kept clear of the ball. */
+  function nameTag(x, y, text, edge, alpha, small, bq, br) {
+    const px = small ? 12 : Math.max(13, Math.min(15, Math.round(W / 90))); g.font = `${small ? 600 : 700} ${px}px ${TAG_FONT}`;
+    const sp = text.indexOf(' '); const num = sp > 0 && /^\d+$/.test(text.slice(0, sp)) ? text.slice(0, sp) : ''; const nm = num ? text.slice(sp + 1) : text;
+    const wn = num ? g.measureText(num + ' ').width : 0; const w = Math.ceil(wn + g.measureText(nm).width + 16), hh = px + 8;
+    const [lx, ly] = bq ? placeLabel(x, y, w, hh, bq[0], bq[1], br) : [Math.round(x - w / 2), Math.round(y - hh - 4)];
+    g.save(); g.globalAlpha = alpha;
+    g.fillStyle = 'rgba(9,15,16,.74)'; g.beginPath(); if (g.roundRect) g.roundRect(lx, ly, w, hh, hh / 2); else g.rect(lx, ly, w, hh); g.fill();
+    g.strokeStyle = edge; g.lineWidth = small ? 1 : 1.5; g.beginPath(); g.moveTo(lx + hh / 2, ly + hh - 0.75); g.lineTo(lx + w - hh / 2, ly + hh - 0.75); g.stroke();
+    g.textBaseline = 'middle'; g.textAlign = 'left'; const ty = ly + hh / 2 + 0.5;
+    if (num) { g.fillStyle = '#9FB0AC'; g.fillText(num, lx + 8, ty); }
+    g.fillStyle = PITCH.labelTx; g.fillText(nm, lx + 8 + wn, ty); g.restore();
+  }
+
   // ---------------- main render ----------------
   /**
    * @param {any} view see module doc. Required: s (tape sample), t, info(pid). Optional: track, focus, labels, nets,
@@ -539,13 +555,21 @@ export function createPitch(canvas, o) {
       const r = drawPlayer(Object.assign({}, q, { x: it.x, y: it.y }), ps.info, ps, pl[0], pl[1], p[2], p);
       heads.push({ q, ps, x: p[0], y: p[1] - r.hpx * 1.02 });
     }
-    // labels: ball carrier (+ active event players)
+    // labels: event labels; name tags (setting: 'none' | 'carrier' (default) | 'all'), same in replays and highlights
     const names = view.names || 'carrier';
+    const edgeOf = (side) => (kits[side].main === '#FFFFFF' ? '#AEBDBA' : kits[side].main);
+    const tagText = (ps) => (ps.info.num ? ps.info.num + ' ' : '') + ps.info.short;
+    const cl = carrierL.update(Math.min(0.1, dt), names === 'none' ? null : (view.holder != null ? view.holder : S.ball.owner));
+    const bq = P(ball.x, ball.y, ball.z); const br = bq ? Math.max(2.6, 0.13 * bq[2] * 1.35) : 0;
     if (names !== 'none') for (const h of heads) {
       const lab = (view.labels || []).find(l => l.pid === h.q.id && view.t >= l.t0 && view.t < l.t0 + (l.dur || 1.6));
       if (lab) { label(h.x, h.y - 2, lab.text, lab.edge || PITCH.ok, false); continue; }
-      if ((names === 'all' || h.ps.owner) && h.ps.info.short) label(h.x, h.y - 2, (h.ps.info.num ? h.ps.info.num + ' ' : '') + h.ps.info.short, kits[h.q.side].main === '#FFFFFF' ? '#AEBDBA' : kits[h.q.side].main, true);
+      if (names === 'all' && h.q.id !== cl.pid && h.ps.info.short) nameTag(h.x, h.y, tagText(h.ps), edgeOf(h.q.side), 0.78, true, bq, br);
     }
+    if (cl.pid != null && cl.a > 0.01) { const h = heads.find((x) => x.q.id === cl.pid);
+      if (h && h.ps.info.short) { const k = view.jumped || tagPos.pid !== cl.pid ? 1 : 1 - Math.exp(-Math.min(0.1, dt) / 0.05);
+        tagPos.x += (h.x - tagPos.x) * k; tagPos.y += (h.y - tagPos.y) * k; tagPos.pid = cl.pid;
+        nameTag(tagPos.x, tagPos.y, tagText(h.ps), edgeOf(h.q.side), cl.a, false, bq, br); } }
     // skill emphasis: short label + soft focus ring
     const em = view.emphasis;
     if (em && byId.get(em.pid)) { const q = byId.get(em.pid); const p = P(q.x, q.y, 0); if (p) { const hh = p[2] * hm(); label(p[0], p[1] - hh * 1.15 - 22, em.label.toLocaleUpperCase('tr'), em.success ? PITCH.ok : PITCH.bad, false); } }

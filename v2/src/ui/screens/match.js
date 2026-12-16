@@ -16,6 +16,7 @@ export { statPairs };
 import { crest } from '../ds/ui.js';
 import { lstar } from '../../render/palette.js';
 import { displayNames } from '../../render/names.js';
+import { NAMES_MODES, nextNames } from '../../render/carrier.js';
 import { lineFor, momentum } from '../../render/commentary.js';
 import { wrapEngine } from '../../render/adapter.js';
 import { buildReel, compactLog } from '../../render/replay.js';
@@ -46,8 +47,11 @@ const IC = {
   cam: '<path d="m12 4 8.5 4.5L12 13 3.5 8.5z"/><path d="m3.5 12.5 8.5 4.5 8.5-4.5"/>', snd: '<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   mus: '<path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>', zoom: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5M8 10.5h5M10.5 8v5"/>',
   side: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M14.5 4.5v15"/>', end: '<path d="M5 5.5v13l7-6.5zM12 5.5v13l7-6.5z"/>',
+  tag: '<rect x="3.5" y="7" width="17" height="10" rx="5"/><path d="M8 12h8"/>',
   ball: '<circle cx="12" cy="12" r="8"/><path d="m12 8 3.2 2.3-1.2 3.7h-4l-1.2-3.7z"/>', card: '<rect x="7" y="4.5" width="10" height="15" rx="1.5"/>',
 };
+const NAMES_TR = { none: 'Kapalı', carrier: 'Topu süren', all: 'Tüm oyuncular' };
+
 /** Is a sub legal to queue? (pure) */
 export function canQueueSub(queue, subsLeft, outId, inId) {
   if (queue.length >= Math.min(3, subsLeft)) return false;
@@ -84,7 +88,7 @@ export function mountMatch(root, o) {
   const hud = createHud(stage, { home: teams[0], away: teams[1], comp, userSide, clubUi: cUi, crest: (T, size) => crest({ name: T.name, colors: T.colors, abbr: T.abbr }, size), venue: { stadium: venue.stadium, city: venue.city, attendance: att } });
 
   // ---------- state ----------
-  const st = { speed: +(o.speed || LS('match_speed', 1)) || 1, mode: o.mode || LS('match_hl', 'full'), paused: o.autoplay === false, view: LS('match_view', 'tv'), zoom: +LS('match_zoom', 1), tab: 'stats', side: false, subQ: [], ended: false, ht: false, destroyed: false, lastStatT: 0, feedN: 0, pickOut: null };
+  const st = { speed: +(o.speed || LS('match_speed', 1)) || 1, mode: o.mode || LS('match_hl', 'full'), paused: o.autoplay === false, view: LS('match_view', 'tv'), zoom: +LS('match_zoom', 1), names: NAMES_MODES.includes(LS('match_names', 'carrier')) ? LS('match_names', 'carrier') : 'carrier', tab: 'stats', side: false, subQ: [], ended: false, ht: false, destroyed: false, lastStatT: 0, feedN: 0, pickOut: null };
   if (!MODES[st.mode]) st.mode = 'full'; if (!SPEEDS.includes(st.speed)) st.speed = 1;
   // display names: surname, or first initial where two team-mates share it (render/names.js)
   const disp = displayNames([...S.players, ...teams.flatMap((t, i) => (t.bench || []).map((q) => (q.side != null ? q : Object.assign({ side: i }, q))))]);
@@ -174,6 +178,7 @@ export function mountMatch(root, o) {
       h('div', { class: 'mx-sh', role: 'group', 'aria-label': 'Bağırış' }, SHOUT_CHIPS.map((k) => btn(CHIP_TR[k], () => { match.shout(userSide, k); setTimeout(renderControls, 60); }, { on: T.shout === k, cls: 'mx-chip', disabled: st.ended }))),
       h('div', { class: 'mx-util' },
         ib('cam', () => setView(pitch.view === 'top' ? 'tv' : 'top'), { title: `Kamera: ${pitch.view === 'top' ? '2D' : 'TV'} (V)`, aria: 'Kamera' }),
+        ib('tag', () => setNames(nextNames(st.names)), { on: st.names !== 'none', title: `Oyuncu isimleri: ${NAMES_TR[st.names]} (N)`, aria: `Oyuncu isimleri: ${NAMES_TR[st.names]}`, cls: 'mx-opt' }),
         ib('zoom', () => setZoom((st.zoom + 1) % 3), { title: `Yakınlık: ${ZOOMS[st.zoom]} (Z)`, aria: 'Yakınlık', cls: 'mx-opt' }),
         ib('mus', () => { MUS.toggle(); renderControls(); }, { on: MUS.isOn(), title: 'Müzik', aria: 'Müzik aç/kapat', cls: 'mx-opt' }),
         ib('snd', () => { SFX.toggle(); renderControls(); }, { on: SFX.isOn(), title: 'Stadyum sesi', aria: 'Stadyum sesi aç/kapat' }),
@@ -186,6 +191,7 @@ export function mountMatch(root, o) {
   function setPaused(p) { D.paused = p; st.paused = p; renderControls(); }
   function setSpeed(s) { st.speed = s; D.setSpeed(s); LSset('match_speed', s); SFX.setQuiet(s >= 4); renderControls(); }
   function setMode(m) { st.mode = m; D.setMode(m); LSset('match_hl', m); renderControls(); }
+  function setNames(m) { st.names = m; LSset('match_names', m); renderControls(); }
   function setView(v) { st.view = v; pitch.setView(v); LSset('match_view', v); renderControls(); }
   function setZoom(z) { st.zoom = z; pitch.setZoom(z); LSset('match_zoom', z); renderControls(); }
   function openTactics() {
@@ -306,12 +312,12 @@ export function mountMatch(root, o) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     hud.update(dt);
     // presentation card while sprites and the crowd stream in (never start play with placeholder players)
-    if (!assetsOk) { const cr = pitch.crowd(); if (cr) cr.urgent = true; assetsOk = (spritesOk && (!cr || cr.done || now - t0Mount > 6000)) || now - t0Mount > 12000; if (cr && cr.done && !st.crowdMark) { st.crowdMark = 1; performance.mark('mx-crowd'); } if (assetsOk) { performance.mark('mx-play'); if (cr) cr.urgent = false; } if (!assetsOk) { hud.intro(true); if (baseOk && s0) pitch.render({ s: s0, t: D.viewTime(), track: D.track, info, jumped: true, emphasis: null, replay: false }, dt); return; } }
+    if (!assetsOk) { const cr = pitch.crowd(); if (cr) cr.urgent = true; assetsOk = (spritesOk && (!cr || cr.done || now - t0Mount > 6000)) || now - t0Mount > 12000; if (cr && cr.done && !st.crowdMark) { st.crowdMark = 1; performance.mark('mx-crowd'); } if (assetsOk) { performance.mark('mx-play'); if (cr) cr.urgent = false; } if (!assetsOk) { hud.intro(true); if (baseOk && s0) pitch.render({ s: s0, t: D.viewTime(), track: D.track, info, jumped: true, emphasis: null, replay: false, names: st.names }, dt); return; } }
     if (introT > 0) { if (D.ph > 5) introT = 0; introT -= dt; hud.intro(introT > 0.4); }
-    if (st.reel) { const r = reelStep(dt); if (r && r.s) { pitch.setView('tv'); pitch.setZoom(1); pitch.render({ s: r.s, t: r.t, track: D.track, info, jumped: r.jumped, replay: true }, dt); } return; }
+    if (st.reel) { const r = reelStep(dt); if (r && r.s) { pitch.setView('tv'); pitch.setZoom(1); pitch.render({ s: r.s, t: r.t, track: D.track, info, jumped: r.jumped, replay: true, names: st.names }, dt); } return; }
     const s = D.update(introT > 0 ? 0 : dt);
     const ov = D.cameraOverride(); if (ov) { if (pitch.view !== ov.cam) pitch.setView(ov.cam); pitch.setZoom(ov.zoom); } else if (pitch.view !== st.view || pitch.zoom !== st.zoom) { pitch.setView(st.view); pitch.setZoom(st.zoom); }
-    if (s) pitch.render({ s, t: D.viewTime(), track: D.track, info, jumped: D.jumped, receiver: pendingReceiver(D.events, D.viewTime(), s.ball.owner), emphasis: D.emphasis, replay: !!D.replay, fade: D.fade, focus: celebFocus(s, D.viewTime()), zoomBoost: D.replay ? 0 : D.emphasis ? 0.8 : D.track.shotAt(D.viewTime()) ? 0.5 : 0 }, dt);
+    if (s) pitch.render({ s, t: D.viewTime(), track: D.track, info, jumped: D.jumped, names: st.names, receiver: pendingReceiver(D.events, D.viewTime(), s.ball.owner), emphasis: D.emphasis, replay: !!D.replay, fade: D.fade, focus: celebFocus(s, D.viewTime()), zoomBoost: D.replay ? 0 : D.emphasis ? 0.8 : D.track.shotAt(D.viewTime()) ? 0.5 : 0 }, dt);
     const f = hudFrame(D, s);
     if (f) { hud.score(f.score || S.score); hud.clock(f.clock != null ? f.clock : S.clock, f.ml || String(f.min), S.added); }
     hud.skipping(D.skipping && !D.replay);
@@ -331,6 +337,7 @@ export function mountMatch(root, o) {
     else if (e.key === 't' || e.key === 'T') openTactics();
     else if (e.key === 'h' || e.key === 'H') { const ks = Object.keys(MODES); setMode(ks[(ks.indexOf(st.mode) + 1) % ks.length]); }
     else if (e.key === 'v' || e.key === 'V') setView(pitch.view === 'top' ? 'tv' : 'top');
+    else if (e.key === 'n' || e.key === 'N') setNames(nextNames(st.names));
     else if (e.key === 'z' || e.key === 'Z') setZoom((st.zoom + 1) % 3);
     else if (e.key === 'r' || e.key === 'R' || e.key === 'Escape') { const d = stage.querySelector('.mx-dlg'); if (d) d.remove(); else D.skipReplay(); }
   }
@@ -374,7 +381,7 @@ export function mountMatch(root, o) {
   let manT = performance.now();
   const ctl$ = {
     /** manual clock (frame-exact video capture): advance one frame of dt seconds */
-    advance(dtS) { manT += dtS * 1000; frame(manT); return { ready: assetsOk, skipping: !!D.skipping && !D.replay, replay: !!D.replay, ph: D.ph }; }, match, director: D, pitch, hud, destroy, setPaused, setSpeed, setMode, setView, setZoom, setTab, state: st, sound: SFX, music: MUS };
+    advance(dtS) { manT += dtS * 1000; frame(manT); return { ready: assetsOk, skipping: !!D.skipping && !D.replay, replay: !!D.replay, ph: D.ph }; }, match, director: D, pitch, hud, destroy, setPaused, setSpeed, setMode, setView, setZoom, setTab, setNames, state: st, sound: SFX, music: MUS };
   return ctl$;
 }
 

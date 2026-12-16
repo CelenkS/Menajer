@@ -24,7 +24,7 @@ import { clamp, avg, dow, daysBetween, hash } from './util.js';
 import { effects } from './staff.js';
 import { isInjured } from './injuries.js';
 import { FORMATIONS, ROLES } from '../match/roles.js';
-import { normTactics, defaultTactics } from '../match/tactics.js';
+import { normTactics, defaultTactics, pickXI } from '../match/tactics.js';
 
 /** k: [key, type, weight]. type n:a:b numeric range, b boolean, c categorical ('mixed' is half-way), F formation, R roles, O object. */
 export const AREA_DEF = [
@@ -152,7 +152,15 @@ export function activeTactics(W, cid) {
   const c = W.clubs[cid];
   if (c.tactics && c.tactics.slots) return c.tactics;
   const f = (W.people && W.people[c.managerId] && W.people[c.managerId].style && W.people[c.managerId].style.formation) || '4-2-3-1';
-  return normTactics(defaultTactics(FORMATIONS[f] ? f : '4-2-3-1'));
+  if (!isDetail(W, cid)) return normTactics(defaultTactics(FORMATIONS[f] ? f : '4-2-3-1'));
+  // the user's club before any tactic is saved: default tactic with the best XI (cached per day and squad)
+  const key = W.date + '|' + (c.squad || []).length;
+  if (c.__famT && c.__famT.key === key) return c.__famT.t;
+  const t = normTactics(defaultTactics(FORMATIONS[f] ? f : '4-2-3-1'));
+  const xi = pickXI((c.squad || []).map((id) => W.players[id]).filter((p) => p && !isInjured(W, p)), t);
+  t.slots.forEach((s, i) => { s.pid = xi[i] ? xi[i].id : null; });
+  Object.defineProperty(c, '__famT', { value: { key, t }, enumerable: false, configurable: true, writable: true });
+  return t;
 }
 
 /** Value remembered for a signature, or seeded from the closest remembered one (not stored). */
@@ -225,9 +233,11 @@ function xiIds(W, cid) {
   if (ids.length >= 9) return ids;
   return (c.squad || []).map((id) => W.players[id]).filter(Boolean).sort((a, b) => (b.ca || 0) - (a.ca || 0)).slice(0, 11).map((p) => p.id);
 }
-function grow(fm, area, units, mul) {
+/** Ceiling a club can reach in an area: coaching and the XI's football intelligence (avg staff/squad → 84; best ≈ 99). */
+export const ceilOf = (fx, area, mind) => clamp(84 + (((area === 'setpieces' ? fx.q.setpiece : fx.q.assistant) || 10) - 10) * 1.1 + (mind - 1) * 25, 70, 99);
+function grow(fm, area, units, mul, ceil = 100) {
   const v = fm.a[area];
-  const nv = clamp(v + B * units * mul * (1 - v / 100), 0, 100);
+  const nv = clamp(v + B * units * mul * (1 - v / ceil), 0, 100);
   fm.a[area] = nv;
   if (fm.mem && fm.cur) { fm.mem[area][fm.cur[area]] = r1(nv); notePeak(fm, area, fm.cur[area], nv); }
 }
@@ -253,7 +263,7 @@ export function trainDay(W, cid, sessions, k = 1, intensityDev = 1) {
   for (const id of AREA_IDS) {
     const u = units[id] || 0;
     fm.use[id] = r2((fm.use[id] || 0) * dec + u * k);
-    if (u > 0) grow(fm, id, u * k, staffMul(fx, id) * mind * intM);
+    if (u > 0) grow(fm, id, u * k, staffMul(fx, id) * mind * intM, ceilOf(fx, id, mind));
     // slow decay when the area is hardly trained (< 1 unit over the last week); never below the floor
     if (fm.use[id] < 1) { const fl = fm.mem ? floorOf(fm, id, fm.cur[id]) : FLOOR; fm.a[id] = Math.max(fl, fm.a[id] - k * 0.004 * Math.max(0, fm.a[id] - FLOOR)); if (fm.mem) fm.mem[id][fm.cur[id]] = r1(fm.a[id]); }
   }
@@ -375,7 +385,7 @@ export function afterMatch(W, cid, rows = {}) {
   const fm = sync(W, cid); const fx = effects(W, cid);
   const xi = xiIds(W, cid).map((id) => W.players[id]).filter(Boolean);
   const mind = xi.length ? avg(xi, mindOf) : 1;
-  for (const id of AREA_IDS) { grow(fm, id, MATCH_UNITS[id], staffMul(fx, id) * mind); fm.use[id] = r2((fm.use[id] || 0) + MATCH_UNITS[id]); }
+  for (const id of AREA_IDS) { grow(fm, id, MATCH_UNITS[id], staffMul(fx, id) * mind, ceilOf(fx, id, mind)); fm.use[id] = r2((fm.use[id] || 0) + MATCH_UNITS[id]); }
   if (fm.p && isDetail(W, cid)) {
     const tac = activeTactics(W, cid);
     const slotOfPid = slotsByPid(tac);

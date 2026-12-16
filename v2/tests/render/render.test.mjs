@@ -649,3 +649,42 @@ test('engine offside events reach the presentation with the position, a whistle 
   assert.deepEqual(out.map((e) => e.type), ['offside', 'whistle']); assert.equal(out[0].x, 88.4);
   assert.match(lineFor(out[0], { name: () => 'Kurt', team: () => 'Mersin', score: [0, 0] }).txt, /ofsayt/);
 });
+
+// ---------------- ball-carrier name tag ----------------
+test('the carrier name tag fades in on receiving, stays while he has the ball and fades out about 0.7–1 s after he loses it', async () => {
+  // Arrange
+  const { createCarrierLabel } = await import('../../src/render/carrier.js'); const L = createCarrierLabel(); const step = (n, c) => { let r; for (let i = 0; i < n; i++) r = L.update(1 / 60, c); return r; };
+  // Act / Assert
+  const a = step(6, 7); assert.equal(a.pid, 7); assert.ok(a.a > 0.3 && a.a < 1, 'fading in');
+  assert.equal(step(30, 7).a, 1, 'fully shown while he has the ball');
+  assert.equal(step(36, null).a, 1, 'still shown 0.6 s after the pass');
+  const gone = step(30, null); assert.ok(gone.a === 0 && gone.pid === null, 'gone within a second');
+});
+
+test('only one name tag at a time: a new carrier replaces the old tag after a short fade-out', async () => {
+  // Arrange
+  const { createCarrierLabel } = await import('../../src/render/carrier.js'); const L = createCarrierLabel();
+  for (let i = 0; i < 30; i++) L.update(1 / 60, 7);
+  // Act: the ball goes straight to player 9
+  const first = L.update(1 / 60, 9); let r = first; for (let i = 0; i < 20; i++) r = L.update(1 / 60, 9);
+  // Assert
+  assert.equal(first.pid, 7, 'old tag fades out first'); assert.equal(r.pid, 9); assert.ok(r.a > 0.5);
+});
+
+test('the name tag never covers the ball: it lifts above a ball at head height', async () => {
+  // Arrange
+  const { placeLabel } = await import('../../src/render/carrier.js');
+  // Act
+  const free = placeLabel(100, 200, 60, 20, 100, 260, 4); const lifted = placeLabel(100, 200, 60, 20, 104, 186, 4);
+  // Assert
+  assert.deepEqual(free, [70, 176]);
+  assert.ok(lifted[1] + 20 < 186 - 4, `tag bottom ${lifted[1] + 20} is above the ball top ${186 - 4}`);
+});
+
+test('the names setting cycles off, ball carrier, all players', async () => {
+  // Arrange
+  const { nextNames, NAMES_MODES } = await import('../../src/render/carrier.js');
+  // Act / Assert
+  assert.deepEqual(NAMES_MODES, ['none', 'carrier', 'all']);
+  assert.equal(nextNames('carrier'), 'all'); assert.equal(nextNames('all'), 'none'); assert.equal(nextNames('none'), 'carrier');
+});

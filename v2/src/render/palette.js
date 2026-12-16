@@ -61,7 +61,10 @@ export const FONT = '"Archivo",system-ui,sans-serif';
 /** Load the weights the canvas uses; resolves when they are ready (or at once outside a browser). */
 export function fontsReady() {
   if (typeof document === 'undefined' || !document.fonts || !document.fonts.load) return Promise.resolve();
-  return Promise.all(['600 12px', '700 12px', '800 12px'].map((w) => document.fonts.load(`${w} "Archivo"`, 'AÇĞİÖŞÜ'))).then(() => undefined, () => undefined);
+  return Promise.all(['600 12px', '700 12px', '800 12px'].map((w) => document.fonts.load(`${w} "Archivo"`, 'AÇĞİÖŞÜ'))
+    .concat(['600 13px', '700 13px'].map((w) => document.fonts.load(`${w} "Sofia Sans Condensed"`, 'AÇĞİÖŞÜ')))).then(() => undefined, () => undefined);
 }
+/** Player name tags over the pitch: the UI's condensed Sofia Sans (round 3 type), Archivo as fallback. */
+export const TAG_FONT = '"Sofia Sans Condensed","Archivo",system-ui,sans-serif';
 /** Board / banner type: Archivo 800 expanded when the context supports fontStretch, else plain Archivo 800. */
 export function boardFont(ctx, px) { ctx.font = `800 ${px}px ${FONT}`; if ('fontStretch' in ctx) ctx.fontStretch = 'expanded'; }
