@@ -939,3 +939,52 @@ test('crest lettering is lifted out of the SVG so the canvas can draw it with th
   assert.equal(r.texts.length, 1);
   assert.deepEqual({ ...r.texts[0], family: undefined }, { str: 'M&R', x: 50, y: 58, size: 24, weight: 900, fill: '#C8102E', anchor: 'middle', family: undefined, len: 40 });
 });
+
+// ---------- dead-ball pacing (user bug: restarts wait far too long) ----------
+import { createDirector, deadCut, DEAD } from '../../src/render/highlights.js';
+/** A scripted match: live, then a dead ball of `dead` s of kind `kind` from t=10, then live again. */
+function scriptedMatch(kind, dead) {
+  const S = { t: 0, minute: 1, phase: 'live', ball: { x: 50, y: 34, z: 0, owner: null }, dir: [1, -1], teams: [{ bench: [] }, { bench: [] }], restart: null, score: [0, 0], poss: 0,
+    players: [{ id: 1, side: 0, x: 40, y: 30, on: true }, { id: 2, side: 1, x: 60, y: 38, on: true }] };
+  const L = [];
+  return { state: S, on: (fn) => { L.push(fn); return () => {}; }, setTactics() {}, step(dt) {
+    S.t = +(S.t + dt).toFixed(1); S.minute = Math.floor(S.t / 60) + 1;
+    const dead0 = S.t >= 10 && S.t < 10 + dead;
+    if (dead0 && S.phase !== 'restart') { S.phase = 'restart'; S.restart = { kind, side: 0, at: [50, 0] }; S.ball.x = 50; S.ball.y = 0; }
+    else if (!dead0 && S.phase === 'restart') { S.phase = 'live'; S.restart = null; }
+    if (S.phase === 'live') S.ball.x += 0.6;    // the ball moves only in play
+    S.players[0].x += S.phase === 'restart' ? 0.15 : 0.3;   // walking into shape during the dead ball
+  } };
+}
+/** Seconds of wall time to show tape time t0..t1 at speed sp (60 fps). */
+function wallTime(D, from, to) { let w = 0; while (D.ph < from) D.update(0.1); const t0 = D.ph; while (D.ph < to && w < 120) { D.update(1 / 60); w += 1 / 60; } return { w, t0 }; }
+
+test('a 30 s free-kick dead ball shows for a few seconds at 1x, cut to just before the kick', () => {
+  // Arrange
+  const D = createDirector(scriptedMatch('fk', 30), { mode: 'full', speed: 1 });
+  // Act: from the ball going dead (t=10) to the kick (t=40)
+  const { w } = wallTime(D, 10, 40.2);
+  // Assert
+  assert.ok(w < DEAD.HOLD_IN + DEAD.LEAD_OUT.fk + 0.6, `dead ball took ${w.toFixed(1)} s on screen`);
+});
+test('dead-ball cuts keep restarts snappy at 2x and 4x as well', () => {
+  for (const sp of [2, 4]) {
+    // Arrange
+    const D = createDirector(scriptedMatch('throw', 14), { mode: 'full', speed: sp });
+    // Act
+    const { w } = wallTime(D, 10, 24.2);
+    // Assert
+    assert.ok(w < (DEAD.HOLD_IN + DEAD.LEAD_OUT.throw) / sp + 0.4, `${sp}x: throw-in took ${w.toFixed(1)} s on screen`);
+  }
+});
+test('deadCut leaves short dead balls, kick-offs and the first second of a stoppage alone', () => {
+  // Arrange
+  const mk = (kind, dead) => { const m = scriptedMatch(kind, dead); const tp = createTape(2000); for (let i = 0; i < 600; i++) { m.step(0.1); tp.push(m.state); } return tp; };
+  const fk = mk('fk', 30), thr = mk('throw', 2.4), ko = mk('ko', 30);
+  // Act + Assert
+  assert.equal(deadCut(fk, 10.5), null, 'the ball going dead is shown');
+  const c = deadCut(fk, 11.2); assert.ok(c && Math.abs(c.to - (c.tk - DEAD.LEAD_OUT.fk)) < 1e-6 && c.tk > 39.9 && c.tk < 40.2, JSON.stringify(c));
+  assert.equal(deadCut(fk, c.to + 0.1), null, 'no second cut after landing');
+  assert.equal(deadCut(thr, 11.2), null, 'a quick throw-in plays out');
+  assert.equal(deadCut(ko, 15), null, 'kick-offs are never cut');
+});

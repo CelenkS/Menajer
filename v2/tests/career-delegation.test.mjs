@@ -169,3 +169,20 @@ test('edits made directly on the training screen (not through actions) also take
   assert.equal(v.areas.find((a) => a.id === 'individual').who, 'user');
   assert.equal(t.ind[pid].focus, 'fin');
 });
+
+test('tactics-screen edits through the port take set pieces / opposition back at once (tacticsEdited)', () => {
+  // Arrange
+  const { W, ctx } = world(10);
+  delegateAll(W, ctx);
+  // Act
+  const none = deleg.tacticsEdited(W, { mentality: 'positive' });
+  const sp = deleg.tacticsEdited(W, { takers: { corner: 1 } });
+  const again = deleg.tacticsEdited(W, { routines: { corner: 'near' } });
+  const opp = deleg.tacticsEdited(W, { opp: {} });
+  const who = Object.fromEntries(sel.delegation(W).areas.map((a) => [a.id, a.who]));
+  // Assert
+  assert.deepEqual(none, []); assert.deepEqual(sp, ['setpieces']); assert.deepEqual(again, [], 'already the user\'s');
+  assert.deepEqual(opp, ['opposition']);
+  assert.equal(who.setpieces, 'user'); assert.equal(who.opposition, 'user'); assert.equal(who.training, 'staff');
+  assert.match(sel.delegation(W).notes[0].text, /yeniden sizde/);
+});

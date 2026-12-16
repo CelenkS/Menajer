@@ -59,6 +59,22 @@ test('a new career starts below 40% and reaches 70–80% after six weeks of norm
   assert.ok(kept.curve[0] >= 45 && kept.curve[0] < 65, `keeping the previous setup starts moderate, never İyi (${kept.curve[0].toFixed(1)})`);
 });
 
+test('day one is under 40 at every club; a predecessor with the same system leaves a bit more, keeping his exact setup more still', () => {
+  // Arrange
+  const clubs = [1000, 1002, 1004, 1006, 1008, 1010, 1012, 1014, 1016, 1018, 1020, 1024, 1030];
+  // Act
+  const runs = clubs.map((cid) => ({ cid, ...newCareer(cid, { days: 0 }) }));
+  const same = runs.filter((r) => r.prev.formation === '4-2-3-1'), other = runs.filter((r) => r.prev.formation !== '4-2-3-1');
+  const avg = (a) => a.reduce((x, r) => x + r.curve[0], 0) / a.length;
+  const kept = newCareer(1002, { keepPrevious: true, days: 0 });
+  // Assert
+  for (const r of runs) assert.ok(r.curve[0] < 40 && r.curve[0] >= 15, `club ${r.cid} day one ${r.curve[0].toFixed(1)}`);
+  assert.ok(same.length >= 1 && other.length >= 5);
+  assert.ok(avg(same) > avg(other), `same system ${avg(same).toFixed(1)} > different ${avg(other).toFixed(1)}`);
+  assert.ok(kept.curve[0] >= 45 && kept.curve[0] < 65, `exact setup kept ${kept.curve[0].toFixed(1)}`);
+  assert.equal(fam.TAKEOVER_MAX, 39);
+});
+
 test('a day holds at most 3 sessions: manual schedule is rejected above 3, the auto plan never exceeds 3', () => {
   // Arrange
   const { W, ctx } = world();
@@ -193,6 +209,25 @@ test('selectors: familiarity view, engine params, training progress and player h
   assert.ok(JSON.stringify(W.career.prog).length < 40000 && JSON.stringify(W.clubs[CID].training.fm).length < 12000);
   // legacy readers still get the two numbers
   const t = W.clubs[CID].training.fam; assert.ok(t.tactical >= 0.3 && t.tactical <= 1 && t.setpiece >= 0.3 && t.setpiece <= 1);
+});
+
+test('role familiarity selectors: one player and the XI, in four words', () => {
+  // Arrange
+  const { W, ctx } = world();
+  setTactics(W, { formation: '4-2-3-1' });
+  runDays(W, ctx, 3);
+  // Act
+  const xi = sel.roleFamXI(W);
+  const one = sel.roleFam(W, xi[4].pid);
+  const p = W.players[xi[4].pid]; p.roleFam[one.ip.id] = 85; p.roleFam[one.oop.id] = 62;
+  const after = sel.roleFam(W, xi[4].pid);
+  // Assert
+  assert.equal(xi.length, 11);
+  for (const r of xi) { assert.ok(r.ip && r.oop && r.ip.phase === 'ip' && r.oop.phase === 'oop'); assert.ok(typeof r.ip.name === 'string' && r.ip.name.length > 2); assert.ok(r.fit >= 0 && r.fit <= 100); }
+  assert.equal(one.slot, xi[4].slot); assert.equal(one.roles[0].id, one.ip.id);
+  assert.equal(after.ip.word, 'Ustalaştı'); assert.equal(after.oop.word, 'Alışık');
+  assert.deepEqual([10, 45, 70, 90].map(fam.roleWord), ['Yeni', 'Öğreniyor', 'Alışık', 'Ustalaştı']);
+  assert.equal(sel.roleFam(W, -1), null);
 });
 
 test('words follow the six steps', () => {

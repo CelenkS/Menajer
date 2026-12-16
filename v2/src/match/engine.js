@@ -744,6 +744,12 @@ export class Match {
     return false;
   }
 
+  /** A side chasing the game from 60' restarts quicker in the opponent half. */
+  chaseMul(T, ax) {
+    const lead = this.score[T.side] - this.score[1 - T.side];
+    return lead < 0 && this.clock > 3600 && ax > L / 2 ? 0.8 : 1;
+  }
+
   wasteMul(T) {
     const lead = this.score[T.side] - this.score[1 - T.side];
     let w = T.P.waste + (T.shout === 'waste' ? 1 : 0);
@@ -1280,13 +1286,12 @@ export class Match {
     }
     b.x = r.x; b.y = r.y;
     const T = this.teams[r.side];
-    const base = { ko: r.afterGoal ? 70 : 2, throw: 13, gk: 27, corner: 37, fk: 30, pen: 60, drop: 8 }[r.type] ?? 12;
-    let tm = base * (0.75 + 0.5 * this.rng()) * this.wasteMul(T);
-    if (r.type === 'fk') { const [ax] = this.tf(r.side, r.x, r.y); if (ax > 70) tm += 14; }
+    planRestart(this, r);
+    const [rax] = this.tf(r.side, r.x, r.y);
+    const { tm, base } = restartTime(r.type, rax, this.rng(), r.afterGoal, this.wasteMul(T), this.chaseMul(T, rax), !!r.direct);
     // pending forced substitutions are made during the stoppage
     r.timer = tm; r.t0 = this.clock;
     this.addAcc += Math.max(0, tm - base) * 0.6 + (r.type === 'gk' || r.type === 'throw' ? 0 : 3);
-    planRestart(this, r);
     this.restart = r;
     if (r.type === 'corner') this.emit({ type: 'corner', side: r.side, x: r.x, y: r.y, taker: r.taker?.id });
     else if (r.type === 'throw') this.emit({ type: 'throwin', side: r.side, x: r.x, y: r.y, taker: r.taker?.id });
@@ -1501,6 +1506,19 @@ function newStats() {
 function newPStats() { return { touches: 0, passes: 0, passOk: 0, keyP: 0, shots: 0, sot: 0, xg: 0, goals: 0, assists: 0, tackles: 0, tackleOk: 0, inter: 0, clear: 0, blocks: 0, saves: 0, conceded: 0, fouls: 0, fouled: 0, yel: 0, red: 0, crosses: 0, crossOk: 0, dribOk: 0, aerialW: 0, aerialL: 0, recov: 0, errors: 0, skills: 0, offsides: 0 }; }
 
 /** Create a match. */
+/**
+ * Dead-ball time (game seconds) before a restart is taken: throw-in 3–6, goal kick 6–10, corner 11–19, free kick 8–20 (longer near goal,
+ * longest for a direct shot with a wall), penalty about 25, kick-off after a goal about 45 (celebration). Time-wasting when leading
+ * stretches it (wasteMul ≥ 1); chasing in the opponent half shortens it (chaseMul 0.8).
+ */
+export const RESTART_T = { throw: [3.4, 5.6], gk: [6, 10], corner: [11, 19], fkOwn: [8, 12], fkFinal: [12, 18], fkDirect: [15, 20], pen: [23, 27], ko: [1.5, 2.5], koGoal: [40, 50], drop: [5, 8] };
+export function restartTime(type, ax, u, afterGoal = false, waste = 1, chase = 1, direct = false) {
+  const k = type === 'fk' ? (direct ? 'fkDirect' : ax > 75 ? 'fkFinal' : 'fkOwn') : type === 'ko' ? (afterGoal ? 'koGoal' : 'ko') : RESTART_T[type] ? type : 'drop';
+  const [a, b] = RESTART_T[k];
+  const base = a + (b - a) * u;
+  return { base, tm: base * waste * (type === 'ko' || type === 'pen' ? 1 : chase) };
+}
+
 export function createMatch(o) { return new Match(o).api(); }
 
 /** Convenience: play a whole match headless and return {result, report, match}. */

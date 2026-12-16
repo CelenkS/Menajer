@@ -28,9 +28,22 @@ const BAND_Y = [0, 16, 33, 67, 100]; // Z4 box, Z3 final third, Z2 middle, Z1 bu
 const GROUP_NAME = { GK: 'Kaleci', CB: 'Stoper', FB: 'Bek', WB: 'Kanat bek', DM: 'Ön libero', CM: 'Merkez orta saha', WM: 'Kenar orta saha', W: 'Kanat', AM: 'Ofansif orta saha', ST: 'Forvet' };
 const SIDE_WORD = (l) => (l < -0.12 ? 'Sol' : l > 0.12 ? 'Sağ' : '');
 
+// ------------------------------------------------------------------ source
+/**
+ * Where the tactic is read from and written to. Default: the club tactic through the port. The in-match panel
+ * (live-tactics.js) swaps in the running match's tactic while it is open, so the same pitch, pills and role picker
+ * change the live engine instead of the saved club tactic.
+ * @type {{tactics:()=>any, set:(p:any)=>void, setFormation:(f:string)=>void, setSlot:(slot:string,pid:any)=>void, refresh:()=>void, squad:()=>any[]}}
+ */
+const CLUB = { tactics: () => sel.tactics(), set: (p) => act.setTactics(p), setFormation: (f) => act.setFormation(f), setSlot: (sl, pid) => act.setSlot(sl, pid), refresh: () => refresh(), squad: () => sel.squad() };
+let SRC = CLUB;
+/** Use another tactic source (null: back to the club tactic). */
+export function useSource(src) { SRC = src || CLUB; }
+const rf = () => SRC.refresh();
+
 // ------------------------------------------------------------------ model
-/** Normalised v2 copy of the club tactic (never the live object). */
-export function v2() { return normTactics(JSON.parse(JSON.stringify(sel.tactics()))); }
+/** Normalised v2 copy of the current tactic (never the live object). */
+export function v2() { return normTactics(JSON.parse(JSON.stringify(SRC.tactics()))); }
 /** OOP and IP slot definitions plus, per OOP slot index, its IP slot def. */
 export function defsOf(n) {
   const oop = R2.IP_FORMATIONS[n.formation] || [], ip = R2.IP_FORMATIONS[n.ipFormation || n.formation] || oop;
@@ -41,14 +54,14 @@ export function applyV2(n) { return commit(n); }
 /** Apply one of T2's role plans (roles2.js PRESETS): OOP formation through the port, then the v2 slots; the XI is kept. */
 export function applyPreset(id) {
   const P0 = R2.PRESETS.find((x) => x.id === id); if (!P0) return;
-  if (sel.tactics().formation !== P0.oop) act.setFormation(P0.oop);
-  const cur = sel.tactics().slots; const ps = R2.presetSlots(id, cur);
+  if (SRC.tactics().formation !== P0.oop) SRC.setFormation(P0.oop);
+  const cur = SRC.tactics().slots; const ps = R2.presetSlots(id, cur);
   const slots = ps.slots.map((u, i) => ({ ...cur[i], ...u, pid: cur[i]?.pid, pi: cur[i]?.pi || {}, mig: `${cur[i]?.role}|${cur[i]?.duty}` }));
   commit({ ...v2(), ipFormation: ps.ipFormation, ipMap: `${P0.oop}>${ps.ipFormation || P0.oop}`, slots });
 }
 function commit(n) {
   const m = normTactics(n);
-  act.setTactics({ v: 2, ipFormation: m.ipFormation, ipMap: m.ipMap, slots: m.slots });
+  SRC.set({ v: 2, ipFormation: m.ipFormation, ipMap: m.ipMap, slots: m.slots });
   return m;
 }
 const plain = (p) => ({ pos: p.pos, at: Object.fromEntries(Object.entries(p.at || {}).map(([k, v]) => [k, Array.isArray(v) ? (v[0] + v[1]) / 2 : v])) });
@@ -115,7 +128,7 @@ export function fixFor(n, c) {
 }
 function applyFix(n, f) {
   if (!f) return;
-  if (f.focus) { act.setTactics({ focus: f.focus }); toast('Hücum yönü karışık yapıldı'); return; }
+  if (f.focus) { SRC.set({ focus: f.focus }); toast('Hücum yönü karışık yapıldı'); return; }
   const u = n.slots[f.i]; const p = u.pid ? sel.player(u.pid) : null;
   commit({ ...n, slots: n.slots.map((x, j) => (j === f.i ? { ...x, ip: f.role } : x)) });
   toast(`${p ? p.name : 'Oyuncu'}: top bizdeyken ${R2.IP_ROLES[f.role].name}`);
@@ -285,7 +298,7 @@ export function setPhase(v) {
   if (ipui.phase === v) return;
   ipui.phase = v; saveUi();
   const board = /** @type {HTMLElement|null} */ (document.querySelector('.ipp'));
-  if (!board) { refresh(); return; }
+  if (!board) { rf(); return; }
   const n = v2(); const D = defsOf(n);
   board.classList.remove('is-ip', 'is-oop', 'is-tr'); board.classList.add(`is-${v}`); board.dataset.phase = v;
   board.classList.add('is-moving'); setTimeout(() => board.classList.remove('is-moving'), 820);
@@ -295,7 +308,7 @@ export function setPhase(v) {
     const em = el.querySelector('em'); if (em) em.textContent = discLabel(u, v, D.oop[i].g === 'GK' ? 0 : metres(D.ipOf[i], D.oop[i]));
   });
   // the rest of the screen (picker tab, aside, footer) re-renders after the glide
-  setTimeout(() => refresh(), 680);
+  setTimeout(() => rf(), 680);
 }
 
 /** Geçiş footer: total distance word + legend. */
@@ -322,7 +335,7 @@ export function formationPills(n) {
   const sug = R2.SUGGEST_IP[n.formation] || [n.formation];
   const rest = R2.IP_FORMATION_IDS.filter((f) => !sug.includes(f));
   return h('div', { class: 'fsel-row' },
-    h('label', { class: 'fsel' }, h('small', null, h('span', { class: 'fsel__l' }, 'Top rakipte'), h('span', { class: 'fsel__s' }, 'Rakipte')), select(sel.formations().map((f) => ({ v: f, l: f })), n.formation, (v) => { act.setFormation(v); toast(`Top rakipteyken ${v}. İlk 11 korunarak yerleştirildi.`); }, { label: 'Top rakipteyken diziliş' })),
+    h('label', { class: 'fsel' }, h('small', null, h('span', { class: 'fsel__l' }, 'Top rakipte'), h('span', { class: 'fsel__s' }, 'Rakipte')), select(sel.formations().map((f) => ({ v: f, l: f })), n.formation, (v) => { SRC.setFormation(v); toast(`Top rakipteyken ${v}. İlk 11 korunarak yerleştirildi.`); }, { label: 'Top rakipteyken diziliş' })),
     h('label', { class: 'fsel' }, h('small', null, h('span', { class: 'fsel__l' }, 'Top bizde'), h('span', { class: 'fsel__s' }, 'Bizde')), select([{ group: 'Önerilen', items: sug.map((f) => ({ v: f, l: f })) }, { group: 'Diğer', items: rest.map((f) => ({ v: f, l: f })) }], n.ipFormation || n.formation, (v) => {
       const m = commit({ ...n, ipFormation: v === n.formation ? null : v });
       if ((m.ipFormation || m.formation) !== v) toast(`${v} bu dizilişle eşleşmiyor; top bizdeyken ${m.formation} kaldı.`, { tone: 'warn' }); else toast(`Top bizdeyken ${v}`);
@@ -373,9 +386,9 @@ export function rolePicker(n, slot, o) {
   const ids = rolesFor(n, i, tab).map((id) => ({ id, R: roleOf(tab, id), r: p ? rate(p, sd.g, id, tab) : 0 })).sort((a, b) => (b.id === cur) - (a.id === cur) || b.r - a.r);
   const slotR = p ? R2.slotRating(plain(p), D.oop[i], D.ipOf[i], u) : 0;
   const nIp = rolesFor(n, i, 'ip').length, nOop = rolesFor(n, i, 'oop').length;
-  const setTab = (v) => { ipui.tab = v; ipui.open = null; refresh(); };
+  const setTab = (v) => { ipui.tab = v; ipui.open = null; rf(); };
   const pick = (id) => {
-    if (id === cur) { ipui.open = ipui.open === id ? null : id; refresh(); return; }
+    if (id === cur) { ipui.open = ipui.open === id ? null : id; rf(); return; }
     commit({ ...n, slots: n.slots.map((x, j) => (j === i ? { ...x, [tab]: id } : x)) });
     ipui.open = id; toast(`${p ? p.name : GROUP_NAME[sd.g]}: ${PHASE_NAME[tab].toLocaleLowerCase('tr')} ${roleOf(tab, id).name}`);
   };
@@ -386,7 +399,7 @@ export function rolePicker(n, slot, o) {
     board.querySelector('.ipp-lanes')?.replaceWith(laneLayer(t, R2.laneStatic(t)));
     board.classList.toggle('is-preview', !!id);
   };
-  const best = sel.squad().filter((q) => !q.inj && !q.ban).map((q) => ({ q, r: R2.slotRating(plain(q), D.oop[i], D.ipOf[i], u) })).sort((a, b) => b.r - a.r).slice(0, 5);
+  const best = SRC.squad().filter((q) => !q.inj && !q.ban).map((q) => ({ q, r: R2.slotRating(plain(q), D.oop[i], D.ipOf[i], u) })).sort((a, b) => b.r - a.r).slice(0, 5);
   return h('section', { class: 'rk', 'aria-label': `${p ? p.name : 'Boş mevki'} için rol seçimi` },
     h('header', { class: 'rk-h' }, p ? face(p, p.club, 48) : h('span', { class: 'rk-h__e' }, icon('user', { size: 22 })),
       h('div', { class: 'rk-h__t' }, h('h3', null, p ? h('a', { href: `#/oyuncu/${p.id}` }, p.name) : 'Boş mevki'),
@@ -413,7 +426,7 @@ export function rolePicker(n, slot, o) {
           h('p', { class: 'rk-pm' }, h('span', { class: 'pos' }, `+ ${R.pros}`), R.cons ? h('span', { class: 'neg' }, `− ${R.cons}`) : null))) : null);
     })),
     h('footer', { class: 'rk-f' }, o.piTags ? o.piTags(tab) : null,
-      h('div', { class: 'rk-best' }, h('small', { class: 'mu' }, 'En uygun'), h('ul', null, best.map(({ q, r }) => h('li', null, h('button', { type: 'button', class: q.id === u.pid ? 'is-cur' : '', onclick: () => { if (q.id !== u.pid) act.setSlot(slot, q.id); }, 'aria-label': `${q.name} bu mevkiye`, 'data-tip': q.name },
+      h('div', { class: 'rk-best' }, h('small', { class: 'mu' }, 'En uygun'), h('ul', null, best.map(({ q, r }) => h('li', null, h('button', { type: 'button', class: q.id === u.pid ? 'is-cur' : '', onclick: () => { if (q.id !== u.pid) SRC.setSlot(slot, q.id); }, 'aria-label': `${q.name} bu mevkiye`, 'data-tip': q.name },
         face(q, q.club, 32), h('small', { class: 'ell' }, q.name.split(' ').slice(-1)[0]), starsRow(R2.ratingStars(r)))))))));
 }
 

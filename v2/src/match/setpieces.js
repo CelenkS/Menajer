@@ -1,6 +1,6 @@
 // Set pieces: takers, positioning (corners, free kicks, throw-ins, penalties, goal kicks, kick-offs)
 // and routines. The set-piece coach (staff.setpiece 1..20) improves delivery and marking.
-import { L, W, CY, clamp, hyp, BOX_D, GOAL_HW } from './geom.js';
+import { L, W, CY, clamp, hyp, BOX_D, BOX_HW, GOAL_HW } from './geom.js';
 import { goalDist } from './model.js';
 
 /** Corner routines (attacking). Each has a delivery target and box runs. */
@@ -67,8 +67,7 @@ export function planRestart(m, r) {
   if (r.type === 'corner' || (r.type === 'fk' && r.cross) || (r.type === 'throw' && rax > 82 && tk && tk.src.traits.has('longthrow'))) {
     boxSetup(m, r, A, D, put, rax, ray);
   } else if (r.type === 'pen') {
-    const others = [...A.xi, ...D.xi].filter((p) => !p.off && p !== tk && !(p.isGK && p.side === D.side));
-    others.forEach((p, i) => { const k = i - others.length / 2; const ax = L - BOX_D - 1.6 - (i % 2) * 2.5; let ay = CY + k * 3.1; if (Math.abs(ay - CY) < 9.5) ay = CY + Math.sign(k || 1) * (9.5 + Math.abs(k)); put(p, ax, clamp(ay, 6, W - 6), r.side); });
+    penSetup(m, r, A, D, put);
     const gk = m.gk(D.side); if (gk) put(gk, 0.3, CY);
     const myGk = m.gk(A.side); if (myGk && myGk !== tk) put(myGk, 30, CY, A.side);
     r.tpos = m.tf(r.side, L - 11 - 1.2, CY);
@@ -104,6 +103,31 @@ export function planRestart(m, r) {
   r.pos = pos;
   r.keepOff = r.type === 'throw' ? 2 : r.type === 'ko' ? 9.15 : r.type === 'gk' ? 0 : 9.15;
   applyRestartTargets(m, r, true);
+}
+
+/**
+ * Penalty: everyone but the taker and the two keepers outside the box and the D (≥ 9.15 m from the spot), attackers and defenders
+ * mixed shoulder to shoulder along the edge of the box either side of the D, a few beside the box towards the goal line, one or
+ * two further back; the defending side leaves one outlet forward and the attacking side keeps two back against the counter.
+ */
+function penSetup(m, r, A, D, put) {
+  const tk = r.taker;
+  const att = A.xi.filter((p) => !p.off && p !== tk && !p.isGK);
+  const def = D.xi.filter((p) => !p.off && !p.isGK);
+  // rest defence: the two most defensive attackers stay near halfway; the defenders' best forward stays up as an outlet
+  att.sort((a, b) => a.sd.d - b.sd.d); const rest = att.splice(0, Math.min(2, Math.max(0, att.length - 4)));
+  rest.forEach((p, i) => put(p, L / 2 + 4, CY + (i ? 9 : -9), A.side));
+  def.sort((a, b) => b.sd.d - a.sd.d); const outlet = def.length > 5 ? def.splice(0, 1) : [];
+  outlet.forEach((p) => put(p, L / 2 - 6, CY + 4, D.side));
+  // mixed order: defender, attacker, defender, attacker … (the defender takes the inside spot of each pair)
+  const mixed = []; for (let i = 0; i < Math.max(att.length, def.length); i++) { if (def[i]) mixed.push(def[i]); if (att[i]) mixed.push(att[i]); }
+  // slots in the attackers' frame: edge of the box outside the D, alternating sides pair by pair; then two behind the D; then beside the box
+  const EDGE = L - BOX_D - 0.9, slots = [];
+  for (let k = 0; k < 4; k++) for (const sgn of [-1, 1]) { slots.push([EDGE, CY + sgn * (8.6 + k * 2.6)]); slots.push([EDGE - 0.4, CY + sgn * (9.9 + k * 2.6)]); }
+  const back = [[L - 21.2, CY - 3.2], [L - 21.4, CY + 3.4], [L - 23, CY]];
+  const side = []; for (let k = 0; k < 3; k++) for (const sgn of [-1, 1]) { side.push([L - 13 + k * 2.2, CY + sgn * (BOX_HW + 1)]); side.push([L - 12 + k * 2.2, CY + sgn * (BOX_HW + 1.9)]); }
+  const order = [...slots.slice(0, 12), ...back.slice(0, 2), ...side, ...slots.slice(12), back[2]];
+  mixed.forEach((p, i) => { const [ax, ay] = order[i % order.length]; put(p, ax, ay, A.side); });
 }
 
 /** Attacking & defending box setups for corners, wide free kicks and long throws. */

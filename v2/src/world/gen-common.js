@@ -5,7 +5,7 @@
  * @module world/gen-common
  */
 import { ATTRS, ATTR_GK, HIDDEN, POSITIONS, createPlayer, createPerson, createContract, STAFF_ATTRS } from './schema.js';
-import { POS_WEIGHTS, fitAttributes, computeCA } from './ability.js';
+import { POS_WEIGHTS, fitAttributes, computeCA, levelOfCA } from './ability.js';
 import { nextId } from '../core/ids.js';
 import { clamp } from '../core/util.js';
 import { makeName } from './names.js';
@@ -67,18 +67,21 @@ const POS_HEIGHT = { GK: [189, 5], DC: [186, 5], DL: [177, 5], DR: [177, 5], WBL
  * @param {import('../core/rng.js').Rng} rng
  * @param {{pos:string, ca:number, age:number, height:number, arch?:Object, tilt?:Object<string,number>, setPiece?:boolean}} s
  */
+/** Spread of the position profile around the level (attribute points per unit of importance). */
+const SPREAD = 10;
 export function makeAttributes(rng, s) {
   const gk = s.pos === 'GK';
   const w = POS_WEIGHTS[s.pos];
-  const L = s.ca / 10;
-  const spread = 9;
+  const L = levelOfCA(s.ca);
+  const spread = SPREAD;
   const shape = {};
   const fixed = new Set();
   for (const k of ATTRS) {
     if (!gk && ATTR_GK.includes(k)) { shape[k] = rng.int(1, 4) + (k === 'kic' || k === 'thr' ? 1 : 0); fixed.add(k); continue; }
     let imp = w[k];
     if (gk && !ATTR_GK.includes(k) && imp < 0.1) imp = 0.0;
-    shape[k] = L + (imp - 0.45) * spread + rng.normal(0, 1.5);
+    // concave profile: key attributes high, secondary ones a few points lower, unrelated ones clearly weak
+    shape[k] = L + (Math.sqrt(imp) - 0.62) * spread + rng.normal(0, 1.3);
   }
   if (gk) { for (const k of ['fin', 'cro', 'dri', 'mar', 'tck', 'hea', 'otb', 'lon', 'fk', 'cor', 'lth']) shape[k] = Math.min(shape[k], rng.int(2, 8)); fixed.add('ecc'); shape.ecc = rng.int(1, 18); }
   if (s.arch) for (const k in s.arch) shape[k] += s.arch[k];

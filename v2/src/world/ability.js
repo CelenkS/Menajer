@@ -1,8 +1,11 @@
 /**
  * Ability model (T1): how attributes turn into current ability (CA, 1–200) per position.
  *
- * CA = 10 × (importance-weighted mean of the 1–20 attributes for the player's best natural position).
- * So "CA 150" ≈ key attributes around 15–17. Every team must use these functions instead of re-deriving ability:
+ * CA = CA_PER_POINT × M + CA_OFFSET = 15 × M − 30, where M is the importance-weighted mean of the 1–20 attributes
+ * for the player's best natural position (attribute scale v2, Dec 2026: before it was CA = 10 × M, which put the
+ * whole world's key attributes near 20). So CA 190 (world elite) ≈ M 14.7, key attributes 17–19; CA 165 (top Süper Lig
+ * star) ≈ M 13, key 15–17; CA 125 (mid-table) ≈ M 10.3, key 12–14; CA 95 ≈ M 8.3. Use levelOfCA()/caOfLevel()
+ * and CA_PER_POINT instead of "÷ 10". Every team must use these functions instead of re-deriving ability:
  *   - computeCA(p)            → number 1..200 (store it in p.ca after changing attributes)
  *   - abilityAt(p, pos)       → ability in a given position incl. familiarity penalty (for lineups/AI)
  *   - rawAbility(at, pos)     → no familiarity penalty
@@ -36,11 +39,27 @@ for (const pos of POSITIONS) {
   PW[pos] = { keys, ws, tot };
 }
 
-/** Ability (1..200) of an attribute set in a position, ignoring familiarity. */
-export function rawAbility(at, pos) {
+/** CA points per point of the weighted attribute mean (attribute scale v2). */
+export const CA_PER_POINT = 15;
+/** CA at weighted mean 0 (attribute scale v2). */
+export const CA_OFFSET = -30;
+/** Attribute scale version stored in W.ext.atScale. */
+export const AT_SCALE = 2;
+/** CA of a weighted attribute mean M (1..20). */
+export const caOfLevel = m => CA_PER_POINT * m + CA_OFFSET;
+/** Weighted attribute mean M that gives a CA. */
+export const levelOfCA = ca => (ca - CA_OFFSET) / CA_PER_POINT;
+
+/** Weighted attribute mean (1..20) of an attribute set in a position. */
+export function attrLevel(at, pos) {
   const { keys, ws, tot } = PW[pos] || PW.MC;
   let s = 0; for (let i = 0; i < keys.length; i++) s += at[keys[i]] * ws[i];
-  return 10 * s / tot;
+  return s / tot;
+}
+
+/** Ability (1..200) of an attribute set in a position, ignoring familiarity. */
+export function rawAbility(at, pos) {
+  return Math.max(1, caOfLevel(attrLevel(at, pos)));
 }
 
 /** Familiarity factor from posR (1..20): 20 → 1, 18 → .97, 15 → .91, 10 → .82, 5 → .70, missing → .55 */
@@ -75,9 +94,12 @@ export function bestPositions(p, n = 3) {
  * @param {number} target CA 1..200
  * @param {Set<string>} [fixed]
  */
+const SOFT_TOP = 15.5, SOFT_K = 0.6;
 export function fitAttributes(shape, pos, target, fixed) {
   const at = {};
-  const apply = off => { for (const k of ATTRS) { if (fixed && fixed.has(k)) { at[k] = Math.max(1, Math.min(20, Math.round(shape[k]))); continue; } const v = Math.round(shape[k] + off); at[k] = v < 1 ? 1 : v > 20 ? 20 : v; } return rawAbility(at, pos); };
+  // soft ceiling: above SOFT_TOP each extra point counts SOFT_K, so 19–20 stay rare (world-class specialities only)
+  const top = x => (x > SOFT_TOP ? SOFT_TOP + (x - SOFT_TOP) * SOFT_K : x);
+  const apply = off => { for (const k of ATTRS) { if (fixed && fixed.has(k)) { at[k] = Math.max(1, Math.min(20, Math.round(shape[k]))); continue; } const v = Math.round(top(shape[k] + off)); at[k] = v < 1 ? 1 : v > 20 ? 20 : v; } return rawAbility(at, pos); };
   let lo = -20, hi = 20;
   for (let i = 0; i < 16; i++) { const mid = (lo + hi) / 2; if (apply(mid) < target) lo = mid; else hi = mid; }
   apply(hi);

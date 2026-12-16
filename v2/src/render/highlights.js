@@ -53,6 +53,30 @@ export function buildUpStart(tape, e, side) {
 }
 
 /**
+ * Dead-ball pacing. The engine plays restarts at real-world length (a free kick can sit dead for 30 s while players
+ * walk into shape). On screen we show the ball going dead (HOLD_IN s), then cut to just before it is put back in play
+ * (LEAD_OUT by kind), like a broadcast. Kick-offs are left alone (goal celebrations and replays own that time).
+ */
+export const DEAD = { HOLD_IN: 1.0, MIN_SAVE: 1.0, LEAD_OUT: { throw: 1.4, gk: 1.8, corner: 2.4, fk: 2.4, pen: 3.2 } };
+const deadKind = (r) => { const k = String((r && (r.kind || r.type)) || ''); return /^thr/.test(k) ? 'throw' : /^(gk|goal)/.test(k) ? 'gk' : /^cor/.test(k) ? 'corner' : /^(fk|free)/.test(k) ? 'fk' : /^pen/.test(k) ? 'pen' : /^(ko|kick)/.test(k) ? 'ko' : k ? 'other' : null; };
+/**
+ * Where to cut to within a dead ball, or null to keep playing. Pure; exported for tests.
+ * @param {{frames:any[], index:(t:number)=>number}} tape @param {number} t playhead
+ * @returns {{to:number, td:number, tk:number, kind:string}|null}
+ */
+export function deadCut(tape, t) {
+  const F = tape.frames; const i = tape.index(t); if (i < 0) return null;
+  const f = F[i]; if (f.phase !== 'restart') return null;
+  const kind = deadKind(f.restart); if (!kind || kind === 'ko' || kind === 'other') return null;
+  let a = i; while (a > 0 && F[a - 1].phase === 'restart' && i - a < 1200) a--;
+  let b = i; while (b < F.length - 1 && F[b].phase === 'restart') b++;
+  if (F[b].phase === 'restart') return null;   // the kick is not on tape yet
+  const td = F[a].t, tk = F[b].t, to = tk - DEAD.LEAD_OUT[kind];
+  if (t < td + DEAD.HOLD_IN || to - t < DEAD.MIN_SAVE) return null;
+  return { to, td, tk, kind };
+}
+
+/**
  * @param {any} match engine instance (createMatch contract)
  * @param {{ mode?:string, speed?:number, lead?:number, fixedSegs?:number[][], compactReplay?:boolean, onDisplay?:(e:any, info:{skipped:boolean, replay:boolean})=>void, onPhase?:(k:string, d:any)=>void, replays?:boolean }} [o]
  */
@@ -151,6 +175,13 @@ export function createDirector(match, o = {}) {
         } else if (stalled && (!nx || nx.t0 > tape.end)) { D.skipping = true; adv = tape.end - D.ph; D.jumped = true; D.fade = 0.3;   // nothing left before the break: go straight to it
         } else { D.skipping = true; adv = Math.min(dt * 45 * Math.max(1, D.speed / 2), Math.max(0, tape.end - D.lead - D.ph)); }
       }
+    }
+    // dead ball: look ahead for the restart and cut the walk-into-shape (any mode, any speed)
+    if (false && !D.skipping && tape.frameAt(D.ph + adv)?.phase === 'restart') {
+      const budget = performance.now() + 6; let guard = 0;
+      while (!stalled && tape.frames[tape.frames.length - 1].phase === 'restart' && tape.end < D.ph + 120 && performance.now() < budget && guard++ < 400) stepEngine(5);
+      const cut = deadCut(tape, D.ph + adv);
+      if (cut) { dispatch(cut.to, { skipping: true }); D.ph = cut.to; D.jumped = true; D.fade = Math.max(D.fade, 0.25); adv = 0; D.deadCuts = (D.deadCuts || 0) + 1; }
     }
     // never run past the tape
     const target = Math.min(D.ph + adv, Math.max(D.ph, tape.end - (stalled ? 0 : 0.15)));
