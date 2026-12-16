@@ -1,4 +1,4 @@
-STATUS: round 11 done — delegM.tacticsEdited wired in setTaker/setRoutine/setTactics; full suite 127/128 (only T2 match-roles2 #81 fails).
+STATUS: round 13 done — engineOptions passes familiarityFor (human club) to T2 engine; suite 139/139.
 
 # T1 Core & World — notes
 
@@ -174,3 +174,11 @@ Tests: `node --test tests/core.test.mjs tests/world-gen.test.mjs tests/season-ru
 - ui-port: setTaker, setRoutine, setTactics call delegM.tacticsEdited (wrapped in safe). Takers/routines/setDef/setPieces take back 'setpieces', opp takes back 'opposition'; other edits leave delegation alone.
 - Test added to game-port (delegation block). T4 told in requests/t4.md that ui-port is mine.
 - Full suite (node --test tests/*.test.mjs): 127/128. Failure: match-roles2.test.mjs:161, flip has no 'debt' warning (T2).
+
+## Round 12 (T4 round 6, Boşta başla)
+- ui-port: sel.unemployed, jobMarket, startReputation; act.startUnemployed (applies wizard values via shared applyManager, calls jobs.startUnemployed, onboarding inactive, saves, refreshCareers), acceptOffer (saves), rejectOffer, withdrawJob.
+- Onboarding after any hire: bind() listens for T4's 'hired' event on the game bus.
+- Test 'Boşta başla' in game-port (6/6). requests/t5.md updated. Full suite 139/139.
+
+## Round 13
+- game.js engineOptions team(): familiarityFor = human ? t => famM.engineFamiliarity(W, cid, t) : undefined. Port test checks function on human side only, same tactic = kick-off value, changed tactic not higher, W untouched. Suite 139/139.

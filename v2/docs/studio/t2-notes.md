@@ -576,6 +576,8 @@ Player deficits are refreshed for the XI. Both calls emit a `tactic` event with 
 
 `swapSlots` swaps the slot, the roles, `tac.slots[].pid` and the XI order. It refuses a keeper↔outfield swap, and it is also on the API object. Tested in match-familiarity.test.mjs.
 
+**Slot pids follow the live XI.** `syncSlotPids(T)` runs on every sub, `swapSlots` and `setTactics` remap, before familiarity is re-read (a sub re-reads it too). It writes a copied slots array, so the caller's tactic is never mutated, and a sent-off player's slot gets pid null. T1's provider reads roles from these pids. Tested in match-familiarity.test.mjs.
+
 **Legacy low block counter** (4-4-2, ment 2, direct 3, counter, engage 1, line 1, press 1, tempo 3). After the balance round it measures −0.36 (n=60) and −0.50 (n=80), not −0.65. Decomposition at n=60:
 - press 2: −0.34
 - mentality 3: −0.42
@@ -588,6 +590,11 @@ The deep line on top of a passive front is the cost (+4.5 shots against). `line 
 Fix taken: the AI counter style now plays line 2, the blok-kontra recipe. A user's manual line 1 + engage 1 combination stays a real, costly choice: about −0.4.
 
 **Real-world r.** 500 matches: r 0.47, H/D/A 43/26/31, goals 2.77. The 0.39 was noise at n=200, so no change.
+
+**Home advantage retuned to 0.05** (virtual, 300 matches):
+- At 0.045: 42/28/30, goals 2.65, r 0.49.
+- At 0.055: 48/29/24, goals 2.62, r 0.53.
+- 0.05 sits between the two (about 45%). It is interpolated, not measured directly.
 
 **S3 fix text.** "Bir kanadı Açık kanada, on numarayı Gölge forvete çevir…". It keeps S3 and adds no new conflict (tested). The winger change alone breaks S3 and adds K4 (T5's find). This setup (S3 E) measured −0.29 vs base against −0.37 for S3 A (n=100).
 
