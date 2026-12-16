@@ -105,7 +105,7 @@
     x.fillStyle = lg; x.fillRect(0, 0, c.width, c.height);
     gc.save();
     const ux = (p1[0] - p0[0]) / (W / k), uy = (p1[1] - p0[1]) / (W / k), vx = (p2[0] - p0[0]) / (H / k), vy = (p2[1] - p0[1]) / (H / k);
-    gc.setTransform(ux * k / S2, uy * k / S2, vx * k / S2, vy * k / S2, p0[0] * k, p0[1] * k);
+    gc.setTransform(ux / S2, uy / S2, vx / S2, vy / S2, p0[0] * k, p0[1] * k);   // ux.. are unit vectors; c is W*S2 px (W already in k)
     gc.shadowColor = 'rgba(0,0,0,0.55)'; gc.shadowBlur = 6 * k; gc.shadowOffsetY = 5 * k;
     gc.globalAlpha = 0.96; gc.drawImage(c, 0, 0); gc.restore();
   }
