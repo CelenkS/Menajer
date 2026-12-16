@@ -181,9 +181,223 @@ Round-2 changes behind these rows:
 - Squeeze: an opponent recycling the ball in its own half for more than 8 s draws the whole block up, with lines up to +11 m, the front up to +18 m and one more presser at closer distance.
 - Deep teams look for the outlet ball after the first counter window.
 
+## 4b. Round 3: offside and FM-detail instructions
+
+**Offside (round 3a).**
+- Judged at the moment of the pass. The runner must be in the opponent half and beyond both the ball and the second-last defender, with a 0.3 m tolerance. A runner level with the line is onside. Receiving from a throw-in, a goal kick or a corner is never offside.
+- The event is `offside {side, by, from, x, y, line, margin, rx, ry}`, followed by an indirect `freekick` from the offside spot.
+- Defensive lines hold together, so the trap and a high line create offsides. Rate: 3.5–4 per match (world calibration).
+
+**New instructions (round 3b).** These are:
+- passStyle;
+- focus;
+- overlap or underlap per side;
+- crossType whipped;
+- creative;
+- earlyCross and workBox;
+- distTo and gkDist / gkSpeed;
+- trigger, preventShort and force;
+- stepUp and tightMark;
+- marking man;
+- opposition instructions (`opp`).
+
+Metadata (TACTIC_META / PI_META / OI_META) is described in requests/t5.md.
+
+Effects at n=40 against the default (Δ is variant − base; noise about ±0.25):
+
+| Variant | ΔxGD | Note |
+|---|---|---|
+| crossType whipped | +0.21 | +0.39 xG for, +0.18 xG against |
+| creative 1 / 3 | +0.24 / −0.21 | free play loses shape |
+| stepUp 3 | +0.29 | |
+| tightMark | +0.31 | +2.7 fouls (borderline) |
+| marking man | −0.28 | +0.38 xG against: man marking is dragged out of shape |
+| trigger 1 | −0.19 | |
+| preventShort | −0.15 | |
+| force outside / inside | +0.06 / +0.11 (60 matches, after the fix) | first version −1.2: the presser left the goal-side line, now fixed |
+| x all-in direct | +0.05 | xG +0.31 / xGA +0.26, pass% 76.6, end condition 63 |
+| x all-in control | −0.01 | possession +3.4, pass% 83.7 |
+| every other instruction | within ±0.12 | |
+
+## 4c. Tactical familiarity (round 4, with T4)
+
+**Input.** `team.familiarity` is a number or T4's object (`{overall, areas{12}, players{pid:{ip, oop, ...}}}`). When it is missing, the default is 0.9, which means no effect. The deficit is d = clamp((0.9 − f)/0.6, 0, 1), per area and per player.
+
+**What it does (all small coordination effects; sizes in `FAM`, engine.js / brain.js):**
+
+| Area | Effect at 30% (d = 1) |
+|---|---|
+| passing / buildup | pass spread × (1 + 0.3·risk). risk is 1 for through and switch passes, 0.8 lofted, 0.75 progressive (>10 m gain), 0.6 for first-time combinations and 0.12 for simple short passes, so errors fall on risky passes. |
+| tempo | decision temperature +8% |
+| shapeIn / ip | run timing −12%; positional jitter ≤ 1.5 m |
+| shapeOut / line | line-spread jitter ≤ 1.1 m; trap teamwork −25% |
+| press / engage | press distance +8%, urgency −5%, challenge eagerness −4% |
+| transition | reaction lag 0.23–0.53 s after losing or winning the ball (not within 6 m of it) |
+| individual quality | untouched: shooting, finishing, tackling and crosses do not read familiarity (test) |
+
+**Measured: 30% vs 90%, the same teams and seeds, 100 matches each (default 4-2-3-1, level 10–14 squads, both venues):**
+
+| Per match | 90% | 30% | Difference | Limit |
+|---|---|---|---|---|
+| Pass completion | 81.4% | 79.9% | −1.5 pp | ≤ 2–4 pp |
+| High regains (press wins in the opponent half) | 34.6 | 31.7 | −8.4% | −5…−10% |
+| Transition time after losing the ball | 1.84 s | 1.99 s | +0.15 s | a few tenths |
+| Counter shots against | 5.7 | 7.0 | +1.3 | small rise |
+| xG for | 0.93 | 0.94 | +0.01 | |
+| xG against | 1.07 | 1.24 | +0.17 | |
+| xGD | −0.14 | −0.30 | **−0.17** | ≤ 0.3 |
+| Goals F–A | 1.04–0.92 | 0.81–1.01 | GD −0.32 | goals are noisy (SE about 0.2) |
+| Shots F–A | 11.2–11.8 | 10.0–14.1 | | |
+| Fouls / end condition | 14.8 / 67 | 15.3 / 65 | | |
+
+- The 100-match table was measured before the snappy-restart retune (§4d). The test below passes again after the retune, but the 100-match run has not been repeated.
+- The first sizes gave −0.32 xGD and −15% regains at 60 matches, and −0.30 xGD and −14.5% regains at 100 matches. The press, line and jitter sizes were then cut (pressDist 0.15→0.08, urgency 0.08→0.05, eagerness 0.06→0.04, line spread 1.4→1.1).
+- The team stays football-like at 30%: about 80% passing, 10 shots, same possession. Most of the cost is defensive: more opponent shots (+2.3), mainly counters and runs in behind a slightly ragged line.
+- Test `tests/match-familiarity.test.mjs` pins:
+  - the sizes;
+  - that shooting, tackling and crosses never read familiarity;
+  - over 24 seeded pairs: pass% drop 0–4 pp, regains down by at most 25%, transition at most +0.8 s, |xGD| ≤ 0.6, every match ≥ 70% passing and ≥ 6 shots.
+  
+  The bands are wide because 24 pairs have an sd of about 0.3 xGD.
+
+## 4d. Restarts and set-piece positions (user bug, round 4)
+
+**Dead-ball times** (`RESTART_T`, `restartTime()` in engine.js), in game seconds:
+
+| Restart | Before | Now |
+|---|---|---|
+| Throw-in | about 12 | 3.4–5.6 |
+| Goal kick | about 27 | 6–10 |
+| Free kick | 30–45 | 8–12 own half, 12–18 final third, 15–20 direct with a wall |
+| Corner | about 35 | 11–19 |
+| Penalty | about 60 | 23–27 |
+| Kick-off after a goal | about 70 | 40–50 |
+
+- Time-wasting when leading late stretches these times by ×1.3–2. A side chasing after 60' restarts ×0.8 quicker in the opponent half.
+- Medians in a played match:
+  - throw-in 4.6 s;
+  - goal kick 8.7 s;
+  - free kick 10.5 s;
+  - corner 13.2 s;
+  - penalty 25 s.
+
+**Positions:**
+- **Penalty:**
+  - Everyone except the taker and the keepers is outside the box and the D.
+  - Attackers and defenders stand paired, shoulder to shoulder, along the box edge on both sides of the D. Two stand behind the D, and the rest beside the box.
+  - The defending side leaves one outlet forward; the attacking side keeps two back.
+  - The old layout put the two teams in two separate queues: 0 of 15 players stood next to an opponent.
+- **Goal kick:**
+  - Short build-up (play out, short distribution, or distribution to the CBs or FBs): the CBs split to the box corners, a pivot drops in front of the box, the FBs go high and wide, and the 9 is around halfway.
+  - Long (long distribution, target man or direct passing): the team pushes up around a landing zone near halfway.
+  - Mixed settings pick a plan per kick (55% short), and the pass choice follows the plan.
+  - At most 3 team-mates are in the box, none within 6 m of the keeper. Opponents wait outside the box (law since 2019).
+- **Rest defence:** it no longer drops onto its own goal line when the ball is deep (goal kicks and build-up). Before, the CBs and pivot stood at x 3.
+- **Corners, free kicks and throw-ins:** checked, no change. Corners have zonal plus man markers, a near-post runner, two at the edge and two or three back. A direct free kick has a 9.15 m wall, markers alongside the attackers in the box and rebound men.
+- Test `tests/match-restarts.test.mjs` covers:
+  - penalty: no one in the box or the D, both teams mixed, spread on both sides, taken in 22–28 s;
+  - goal kick short, long and mixed: ≤ 3 in the box, nobody by the keeper or on the goal line, opponents outside the box, short = CBs split, pivot and wide FBs, long = no one in the box and ≥ 5 players beyond 45 m;
+  - dead-ball ranges, including chase and waste.
+  
+  The penalty and goal-kick tests fail on the previous build: 0/15 mixed, and an outfielder at x 3.
+- Phone screenshots (390×844, T3 pitch harness, just before the kick): `scratchpad/phone_pen.png`, `scratchpad/phone_corner.png`, `scratchpad/phone_gk.png`.
+
+**Recalibration for the extra ball-in-play time.** Snappier restarts raise ball-in-play time by about 40%: from about 52 to about 72 minutes per match, against a real-world average of about 55–60. With unchanged knobs, xG per team rose from 0.99 to 1.45 and world goals to 3.58. The changes:
+- KSHOT 0.27 → 0.195;
+- base foul probability 0.1 → 0.072;
+- passers avoid offside runners a little more (0.30 → 0.42).
+
+Final world numbers are in §6.
+
+## 4e. Set-piece coach (with T4)
+
+The engine's own coach effect (`staff.setpiece`):
+- delivery accuracy bonus 0.15·(c−0.5) → 0.07·(c−0.5);
+- aim at the best header 0.3+0.5c → 0.4+0.25c.
+
+T4's delegated plan (takers, routines, marking scheme) comes on top.
+
+Coach 5 vs 17 with T4's `spPlan`, same teams and seeds (makeTeam, opponent coach 10):
+
+| Per match | Coach 5 | Coach 17 | Difference |
+|---|---|---|---|
+| Set-piece xG for (old knobs, 150 matches) | 0.126 | 0.187 | +0.061 |
+| Set-piece xG against (old knobs, 150) | 0.223 | 0.156 | −0.067 (marking scheme) |
+| Set-piece xG for (new knobs, 100, snappy restarts) | 0.170 | 0.249 | +0.079 |
+| Set-piece xG against (new knobs, 100) | 0.214 | 0.271 | +0.057 (noise: own coach cannot raise it) |
+
+- Reading: a good set-piece setup is worth about +0.06–0.08 set-piece xG for, plus a few hundredths from the marking choice, so about +0.1 per match. That is the asked-for "clear, not decisive".
+- T4's +0.27 GD at 200 matches is within its noise: the GD standard error is about 0.15, and its xG for moved only +0.07. In my two runs the GD differences were +0.25 and +0.22, again much larger than the xG differences, which points to noise or finishing luck, not set-piece xG.
+- Not done: per-coach familiarity (`areas.setpieces`) does not yet change routine timing.
+
+## 4f. Attribute scale v2 (T1)
+
+- World attributes are now on scale 2 (CA = 15·mean − 30). The engine was calibrated on CA = 10·mean.
+- `adaptPlayer` maps world values back with a = 1.5·v − 3 (same CA gives the same engine level), clipped to 1..20 as before.
+- Teams with `atScale: 1` (the engine's test fixtures) are read as they are. The default is the world scale.
+- `ratingStars(r)` (UI) applies the same mapping, so a top Süper Lig star at key attributes 14–17 still shows 4–5 stars.
+
+## 4g. In-possession / out-of-possession roles (design note ip-oop-roles, phases A–E)
+
+**Status.**
+
+| Phase | State |
+|---|---|
+| A: data and pure functions (roles2.js) | Done |
+| B: engine wiring | Done |
+| C: lanes | Done |
+| D: AI, report and UI API | Done |
+| E: measurement | Partly done (below) |
+
+- **A, roles2.js:**
+  - IP shapes: 3-2-5, 2-3-5, 3-2-4-1 and 4-2-2-2 (plus every legacy formation).
+  - 38 IP roles and 23 OOP roles, with groups, key attributes, Turkish text, lanes and occupation.
+  - LEGACY_MAP / legacyToV2 / legacyAdj, Hungarian `mapSlots`, ratings, PI phases and locks.
+  - Lanes K1–K7 / S1–S4 (`laneStatic`, `LANE_META`), 7 presets (`PRESETS`, `presetSlots`).
+- **B, engine:**
+  - IP slot targets and the merged IP/OOP params.
+  - Run types: behind, channel, late, box, overlap and underlap.
+  - Tuck, half-back and wide CBs, GK high.
+  - §4 caps: forward ≥ 6 ahead halves runs, at most 2 stay up, an extra presser per trigger, one step-out per 3 s.
+  - OOP band, depth, narrow, shift, cover, marking (zone, pivot, lane, runner within leash), triggers (back, wide, gk, touch, receive).
+  - Transition delay: debt term + role react + familiarity lag.
+  - `validateShape` / `shapePreview` (shape.js).
+- **Migration (gate B1):**
+  - A legacy tactic migrates with a private `adj` and keeps the old behaviour. A fully legacy team gets no lanes and no debt.
+  - The default tactic was bit-identical to the pre-phase-B build after B, C and D.
+  - It is no longer bit-identical after this round's user-bug fixes (rest defence off the goal line, restart times), which change every team on purpose.
+- **C:** lane conflicts change decisions (`laneAdjust`, clamp 0.6–1.25), overlaps (`laneOvlMul`), the opponent's line, narrowing and doubling (K1/K2/K4/K5), and K6 counter-exposure. Report factors name them.
+- **D:**
+  - `aiTactics` keeps the style's OOP formation (world variety). It uses a preset when one fits (75%), otherwise the default v2 roles.
+  - The manager switches to a suggested IP shape when chasing late.
+  - Report: shapes, debt, transitionTime, lanes, and per-player ipPos / ipRole / oopRole.
+  - The T5 API is listed in requests/t5.md.
+- **Attack baseline:**
+  - The first measurement (100 matches) showed the v2 default roles at −0.30 xGD against the legacy default: xG for −0.31, shots 7.5 vs 11.2, through balls 3.5 vs 8.4, and no defensive gain. The v2 role values were support-duty values, while the legacy default plays attack duty up front.
+  - Front-line roles (W/WM/AM/ST only) now start from the legacy attack-duty baseline: +6 m push, +0.25 runs (`ATT_BASE`). Legacy slots are unchanged, because `adj` is computed against the new base.
+- **Debt:**
+  - Static debt now moves migrated slots as their legacy roles.
+  - Legacy formations measure 112–134 m, so `DEBT0` is 125.
+  - Presets: dengeli 137, pozisyon 160 (warns), bekler-iceride 153, onde-pres 115, kanat 111, blok-kontra 134, uclu 133. The 5-4-1 → 2-3-5 flip is 156.
+
+**Not measured yet (honest).**
+- The 40-match role, preset and stack effects run and the 60-match lane A/B run were stopped. They had started before the attack baseline, restart-time and attribute-scale changes, so their numbers would be stale.
+- Re-run with:
+  - `node tests/match-effects.mjs 40 3 "v2 base,ip ,oop ,shape IP,preset ,stack " --ref "v2 base"`;
+  - `node tests/match-effects.mjs 120 3 "v2 base,lane " --ref "v2 base"`.
+- The v2-base-vs-legacy check after the baseline fix is also still to be measured.
+- Not implemented from the spec:
+  - the strikerless handover (§4 #4);
+  - pressing-role stamina ×1.15 and fouls ×1.1;
+  - the step "line holds for 1 s" rule;
+  - dec/tea react terms;
+  - the familiarity cost of the in-match AI shape switch;
+  - two-squad dominance tests.
+- Gate C1 transition times measure 1.3–2.0 s (time until 9 outfielders are goal-side), not the spec's 4–7 s, because the metric differs.
+
 ## 5. Report (`m.report()`)
 
-`{ score, pens, teams[{name, formation, stats}], shots[], xgFlow[2][min], momentum[min] (−1..1), setPieceXg, passNet, players[{rating, st, cond}], goals, cards, subs, injuries, factors[2], verdict[2] }`.
+`{ score, pens, teams[{name, formation, stats, shapes{ip,oop}, debt, transitionTime, lanes{conflicts,synergies,static}}], shots[], xgFlow[2][min], momentum[min] (−1..1), setPieceXg, passNet, players[{rating, st, cond}], goals, cards, subs, injuries, factors[2], verdict[2] }`.
 `factors` are plain Turkish "neden kazandık/kaybettik" reasons, for example: xG difference, set pieces, finishing, keeper, red card, errors, possession, chances from counters, crosses, late goals.
 
 ## 6. Calibration (ARCHITECTURE §4)

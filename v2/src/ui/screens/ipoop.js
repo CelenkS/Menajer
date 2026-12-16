@@ -183,7 +183,7 @@ export function laneHeat(ls) {
   return h('div', { class: 'lheat' },
     h('div', { class: 'lheat__g', role: 'table', 'aria-label': 'Koridor ve bölge doluluğu' },
       [3, 2, 1, 0].map((z) => h('div', { class: 'lheat__r', role: 'row' }, h('span', { class: 'lheat__z', role: 'rowheader' }, ZN[z]),
-        LANE_NAME.map((nm, l) => { const x = v(l, z); return h('span', { role: 'cell', class: ['lheat__c', bad.has(`${l}:${z}`) && `is-${bad.get(`${l}:${z}`)}`], style: { '--a': String(Math.min(1, x / max)) }, 'aria-label': `${nm}, ${ZN[z]}: ${x.toFixed(1).replace('.', ',')}` }, x >= 0.15 ? x.toFixed(1).replace('.', ',') : ''); }))),
+        LANE_NAME.map((nm, l) => { const x = v(l, z); return h('span', { role: 'cell', class: ['lheat__c', bad.has(`${l}:${z}`) && `is-${bad.get(`${l}:${z}`)}`, x / max > 0.55 && 'is-hot'], style: { '--a': String(Math.min(1, x / max)) }, 'aria-label': `${nm}, ${ZN[z]}: ${x.toFixed(1).replace('.', ',')}` }, x >= 0.15 ? x.toFixed(1).replace('.', ',') : ''); }))),
       h('div', { class: 'lheat__r lheat__h', role: 'row' }, h('span'), LANE_NAME.map((nm) => h('span', { role: 'columnheader' }, nm)))),
     h('p', { class: 'lheat__lg t-xs mu' }, h('i', { class: 'lg-lo' }), 'Az', h('i', { class: 'lg-hi' }), 'Kalabalık', h('i', { class: 'lg-k1' }), 'Sıkışık', h('i', { class: 'lg-k2' }), 'Boş kanat'));
 }

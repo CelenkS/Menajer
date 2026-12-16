@@ -231,7 +231,7 @@
 .sh-devam small{font:700 12px/1.1 var(--f-head);opacity:.8}
 .sh-top .k-badge--live{background:var(--neg);color:var(--neg-on)}
 /* masthead: the club band */
-.sh-mast{position:relative;overflow:hidden;background:var(--club-deep);color:var(--club-ink);display:flex;flex-direction:column;--tx:var(--club-ink);--mu:color-mix(in srgb,var(--club-ink) 72%,transparent);--tx2:color-mix(in srgb,var(--club-ink) 82%,transparent)}
+.sh-mast{position:relative;overflow:hidden;background:var(--club-deep);color:var(--club-ink);display:flex;flex-direction:column;--tx:var(--club-ink);--mu:color-mix(in srgb,var(--club-ink) 86%,transparent);--tx2:color-mix(in srgb,var(--club-ink) 92%,transparent)}
 .sh-mast__kit{position:absolute;inset:0;background-image:var(--kit);background-size:auto 100%;pointer-events:none}
 .sh-mast__l,.sh-mast__l svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .sh-mast__wm{position:absolute;right:-120px;top:-60px;width:300px;height:330px;opacity:.05;filter:saturate(.6);pointer-events:none}
@@ -314,3 +314,7 @@
   .sh-devam--t{max-width:180px}
   .sh-crumb{min-width:0} .sh-crumb b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
+/* round 10: club-field secondary text keeps ≥ 4.5:1 on bright club colours (was .7 opacity) */
+.sh-club small{opacity:.92} .sh-mast .k-kpi dt{opacity:.9} .sh-mast .k-kpi dd small{opacity:.88}
+.sh-mast .sh-tabs a{flex:none;min-width:36px;justify-content:center}
+@media (max-width:760px),(max-height:520px){ .sh-mast .sh-tabs a{min-height:40px} }

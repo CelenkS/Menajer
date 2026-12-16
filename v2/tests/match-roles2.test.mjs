@@ -157,13 +157,15 @@ test('validateShape and shapePreview: presets and AI tactics pass, a flip warns 
     assert.equal(t.v, 2); assert.ok(t.slots.every((u) => u.ip && u.oop && !u.adj), style);
     assert.equal(validateShape(t).errors.length, 0, style);
   }
-  const flip = validateShape(normTactics({ formation: '5-4-1', ipFormation: '2-3-5' }));
+  const f0 = normTactics({ formation: '5-4-1', ipFormation: '2-3-5' });
+  const flip = validateShape(normTactics({ ...f0, slots: f0.slots.map(({ adj, adjFor, ...u }) => u) })); // v2 roles (no legacy adj)
   assert.ok(flip.warnings.some((w) => w.id === 'debt'));
   const legacy = normTactics({ formation: '4-2-3-1' });
   assert.ok(teamDebt(legacy) > 60 && teamDebt(legacy) < DEBT0 * 1.25);
   const bad = JSON.parse(JSON.stringify(legacy)); bad.slots[10].ip = 'i_cb'; // normTactics repairs it; validate the raw object
   bad.v = 2; assert.ok(!validateShape(bad).ok);
-  const prev = shapePreview(normTactics({ formation: '4-2-3-1', ipFormation: '3-2-5' }));
+  const p0 = normTactics({ formation: '4-2-3-1', ipFormation: '3-2-5' });
+  const prev = shapePreview(normTactics({ ...p0, slots: p0.slots.map(({ adj, adjFor, ...u }) => u) }));
   assert.equal(prev.length, 11); assert.equal(prev[4].slot, 'DR'); assert.equal(prev[4].ipSlot, 'DMR');
   assert.ok(prev[4].ip.y < prev[4].oop.y - 5, 'the inverting right back is more central in possession');
 });

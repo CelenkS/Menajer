@@ -10,10 +10,10 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const REFS = { own: [30, 34], mid: [52, 34], final: [80, 50] };
 /**
  * Transition debt threshold: 75th percentile of the team debt over the 11 legacy formations with default roles, migrated slots
- * moving as their legacy roles (measured 112–134 m, 75th percentile about 125 m; the note expected 130–160). The warning fires
+ * moving as their legacy roles (measured 112–134 m, 75th percentile about 124 m; the note expected 130–160). The warning fires
  * above DEBT0 × 1.25 (the note's +60 m was relative to its larger estimate).
  */
-export const DEBT0 = 125;
+export const DEBT0 = 124;
 
 /**
  * Base IP and OOP targets of every slot of a (normalised) tactic for a ball spot (team frame, metres).

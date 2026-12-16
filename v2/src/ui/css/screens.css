@@ -1537,7 +1537,6 @@ body.lt-open #toasts{bottom:auto;top:calc(8px + env(safe-area-inset-top));max-wi
 .hm-wk__s small{font-size:11px;color:var(--tx2)} .hm-wk__n small{color:var(--tx2)} .hm-wk__l small{color:var(--tx)}
 /* calendar day numbers, unknown potential "?" and empty score dash */
 .cal-n{color:var(--tx2)} .k-pot--x{color:var(--tx2)} .rs-s i{color:var(--tx2)}
-.lheat__c{color:#06231F;font-weight:700} .lheat__c.k1,.lheat__c.k2{color:#fff}
 li > button > .grow.ell > small{color:var(--tx2)}
 /* desktop IP pitch: discs never overlap their labels (keeper and back line) */
 @media (min-width:761px){ .ipp .tc-disc{width:84px} .ipp .tc-disc em{max-width:84px} .ipp .tc-disc.is-gk{z-index:0} }
@@ -1570,3 +1569,6 @@ li > button > .grow.ell > small{color:var(--tx2)}
 @media (min-width:761px){ .ipp .tc-disc{width:76px} .ipp .tc-disc em{max-width:76px} }
 @media (max-width:760px){ .pm-disc span{font-size:11px} .tc-shape__d{font-size:11px} }
 .tc-shape__d{font-size:11px}
+.rk-h__k dt{opacity:.9}
+.cal-n{color:var(--tx2)!important}
+.lheat__c{color:var(--tx)} .lheat__c.is-hot{color:#06231F} .lheat__c.is-k1,.lheat__c.is-k2{color:var(--tx)}

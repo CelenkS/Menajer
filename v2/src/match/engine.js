@@ -271,7 +271,7 @@ export class Match {
         pl.cond = clamp(pl.cond - drain * K.FAT + (inten < 0.5 ? 0.0009 : 0), 5, 100);
         if (this.tickN % 50 === 0) this.refreshEff(pl);
         // non-contact injury hazard (per second); fatigue and proneness raise it
-        const hz = 3.2e-6 * (0.4 + 1.6 * pl.src.injProne) * (1 + 2.2 * Math.max(0, (70 - pl.cond) / 70)) * inten;
+        const hz = 2.4e-6 * (0.4 + 1.6 * pl.src.injProne) * (1 + 2.2 * Math.max(0, (70 - pl.cond) / 70)) * inten;
         if (this.phase === 'play' && this.rng() < hz) this.injure(pl, false);
       }
       if (T.shout && this.clock > T.shoutUntil) { T.shout = null; T.xi.forEach((p) => this.refreshEff(p)); }
@@ -526,7 +526,7 @@ export class Match {
     // tactical foul to stop a counter
     const counter = this.clock - this.lastPossChange < 6 && oAx > 45 && oAx < 85 && this.countBehind(o) <= 3;
     if (counter) pFoul *= 1.6;
-    if (oAx > L - BOX_D && Math.abs(this.ay(o) - CY) < BOX_HW) pFoul *= 0.07;
+    if (oAx > L - BOX_D && Math.abs(this.ay(o) - CY) < BOX_HW) pFoul *= 0.04; // was 0.07 before the extra ball-in-play time (penalties 0.5 → about 0.3 per match)
     const u = r();
     d.st.tackles++; d.act = 'tackle'; d.actT = 0.6;
     if (u < pFoul) { this.foul(d, o, { counter, fromBehind }); return; }
