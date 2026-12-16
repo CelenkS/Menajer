@@ -123,10 +123,15 @@ test('laneStatic: conflicts and synergies for hand-built tactics (incl. the thre
     ['K6: both backs high, no cover', mk('4-3-3', { DL: ['i_ofb'], DR: ['i_ofb'], AML: ['i_if'], AMR: ['i_if'] }), ['K6'], ['S2L', 'S2R']],
     ['S4: one high, one home', mk('4-3-3', { DL: ['i_ofb'], DR: ['i_sfb'], AML: ['i_if'] }), [], ['S2L', 'S4L']],
     ['K7: empty left + focus left', mk('4-2-3-1', { DL: ['i_ifb'], AML: ['i_if'] }, { focus: 'left' }), ['K2L', 'K7L'], []],
-    ['S3: false 9 + two inside forwards', mk('4-2-3-1', { ST: ['i_f9'], AML: ['i_if'], AMR: ['i_if'] }), [], ['S3']],
+    // S3 empties both wings: a warnOnly K2 per side without a wide forward (UI warning; the engine ignores warnOnly)
+    ['S3: false 9 + two inside forwards', mk('4-2-3-1', { ST: ['i_f9'], AML: ['i_if'], AMR: ['i_if'] }), ['K2L', 'K2R'], ['S3']],
+    ['S3 with one touchline winger', mk('4-2-3-1', { ST: ['i_f9'], AMC: ['i_ss'], AML: ['i_if'], AMR: ['i_w'] }), ['K2L'], ['S3']],
     ['ctl: false 9 + deep runner', mk('4-4-2', { STL: ['i_f9'], STR: ['i_af'] }), [], []],
   ];
   for (const [n, t, c, s] of cases) { const r = ids(t); assert.deepEqual(r.c, c.sort(), n + ' ' + JSON.stringify(r)); if (s.length) assert.deepEqual(r.s, s.sort(), n); }
+  const s3 = laneStatic(mk('4-2-3-1', { ST: ['i_f9'], AML: ['i_if'], AMR: ['i_if'] })).conflicts;
+  assert.ok(s3.every((c) => c.warnOnly && c.why === 'S3' && c.k === 0.6), 'S3 K2 is a warning only, k 0.6 with balanced backs');
+  assert.ok(laneStatic(mk('4-2-3-1', { DL: ['i_ifb'], AML: ['i_if'] })).conflicts.every((c) => !c.warnOnly), 'ordinary K2 stays a real conflict');
   // K3 and K4 (both droppers): playmakers in one cell and nobody in the box
   const k = ids(mk('4-4-2', { STL: ['i_f9'], STR: ['i_dlf'] })).c; assert.ok(k.includes('K3') && k.includes('K4'));
   assert.ok(ids(mk('4-2-3-1', { ST: ['i_f9'], AMC: ['i_ap'] })).c.includes('K3'));

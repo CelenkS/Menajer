@@ -506,6 +506,61 @@ Coach 5 vs 17 with T4's `spPlan`, same teams and seeds (makeTeam, opponent coach
   - two-squad dominance tests.
 - Gate C1 transition times measure 1.3–2.0 s (time until 9 outfielders are goal-side), not the spec's 4–7 s, because the metric differs.
 
+## 4h. Balance round: pressing cost, blok-kontra, S3 width, home advantage
+
+Everything was measured with paired runs on the same seeds and both venues, against the old (migrated legacy) default `base`. Results are in the scratchpad: `bal*.txt`, `mu*.txt`, `home_*.txt`.
+
+**Pressing cost (spec §4 #6).** OOP roles with `press ≥ 1.3` count as pressing roles (o_stp, o_wpr, o_amh, o_bwm, …); legacy slots are exempt.
+- Stamina: drain ×1.08 always, and ×(1 + 0.3·(press − 1)) more while actually pressing. engine.js fatigue loop.
+- Fouls: foul chance ×1.15 for a pressing-role tackler.
+- Late fade: role-trigger success × (1 − tired), with tired = clamp((75 − cond)/40, 0, 0.5). A tired front line triggers less after about 60'. brain.js `pressTrigMul`.
+- Counter-play: role-trigger success also × (1 + 2.2·(0.58 − buildQ)), clamped 0.25..1.2. `buildQ(O)` is 0.8 × the outfield mean of pas/fir/cmp/tec plus 0.2 × keeper kic/cmp (engine scale, cached on the team). A technical side with a good kicking keeper is pressed less successfully; a poor build-up side is pressed more.
+- Press broken: a completed pass out of our own half that bypasses ≥3 of the opponent's pressing roles opens a 4 s counter window for us. `stats.pressBroken` counts these. These are the gaps behind a beaten press.
+
+**Presets now carry team instructions.** `PRESETS[].tac` is returned by `presetSlots().tac`, used by the effects harness and by `aiTactics` when it picks a preset.
+- onde-pres: press 3, engage 3, line 3, counter-press.
+- blok-kontra: engage 1, line 2, counter, direct 3.
+
+**blok-kontra.**
+- The roles changed: ML/MR are now i_w outlets (were i_if), the CBs are both o_cbz (was o_cbc), and MCL/MCR are o_mz (were o_scr). The line is 2.
+- Decomposition, n=60–80 vs base:
+  - The 4-4-1-1 shape alone with v2 default roles: −0.30.
+  - Roles without instructions: −0.18.
+  - With line 1: −0.52. The deep line concedes about +4.5 shots a match (long shots double: 8.2 vs 3.9 a match). Per-shot quality is unchanged, because about 8 defenders are already in the box at shot time in every setup, so box crowding cannot separate a low block from the default.
+  - With line 2 and o_mz ×2: +0.04.
+- Two counter changes: the counter window lasts 9 s for a deep line (lineX < 30, was 7 s), and the pass-error penalty during a counter is ×1.06 (was ×1.15). The `counter` instruction alone measures +0.24.
+
+**S3.**
+- Full-backs that are not inverted or holding now take the touchline, at the ball's depth + 3, whenever their wing has been empty for 0.5 s. Their overlap chance is ×1.8 under S3.
+- The fill fires in about 18% of attacking frames. Crosses stay around 8 (base 22), even with two `i_ofb` full-backs (S3 C: −0.45) or one (S3 D: −0.39). The shape really lacks width and box presence.
+- So `laneStatic` now adds a **warnOnly K2** per side with no wide forward when S3 is active: k 0.4 with i_ofb/i_wb, 0.6 with i_fb, 0.8 otherwise, `why: 'S3'`. The runtime ignores warnOnly. New texts: `LANE_META.K2.msgS3` and `fixS3`. Request filed to T5.
+
+**Final numbers** (n=120 per variant; xGD Δ vs base, pts/g in brackets, base 1.33):
+
+| Variant | xGD Δ | Notes |
+|---|---|---|
+| v2 base (default v2 role table) | −0.20 (1.11) | unchanged, reference |
+| preset onde-pres | **+0.12** (1.54) | was +0.63 vs v2 base (≈ +0.46 vs base); fouls +6.9, cards 5.1, end cond 52 (base 63) |
+| stack pres yigini | **+0.12** (1.41) | was +0.59 vs v2 base |
+| preset blok-kontra | **+0.04** (1.37) | was −0.48 vs base |
+| lane S3 A (f9 + 2 inside forwards) | −0.37 (1.05) | −0.17 vs v2 base; A−B −0.21 (was −0.38) |
+| lane S3 B (f9 + 2 wingers, control) | −0.16 (0.76) | |
+
+**Time split and opponents** (matchup harness, n=40–60 per cell, xGD Δ vs the old default on the same seeds):
+- onde-pres against an even default side: first 60' +0.15, last 30' −0.23.
+- onde-pres against a technical side (pas/fir/tec/cmp +3, keeper kicking +5, physical −3): −0.23 overall.
+- onde-pres against a poor build-up side (the mirror): 0.00 overall. The direction is right; the size is within noise (±0.15 per cell).
+- blok-kontra (n=40): against the default −0.24 (an earlier n=40 run; the larger effects harness says +0.04), against pozisyon +0.12, against onde-pres +0.19. It is better against possession and pressing sides, as wanted.
+
+
+**Home advantage and goals.**
+- `HOME_ADV` 0.015 → **0.045** (mental attributes × crowd; now also `TUNE.HOME` for sweeps).
+- Sweep on the virtual world, 300 matches on the same seeds: 0.015 gives 39/24/37, 0.045 gives 46/23/30, 0.07 gives 53/24/22.
+- The round's changes plus the home change lifted goals to 2.97, so `K_SHOT` 0.215 → **0.20**.
+- Calibration, 200 matches each:
+  - virtual: goals 2.80, shots 24.6, H/D/A 46/30/25, r 0.51, cards 3.85 / 0.13;
+  - real: goals 2.76, H/D/A 46/24/30, r 0.39 (0.47 last round; noise at n=200 is about ±0.05, so this may be a real drop: watch it), cards 4.47 / 0.14.
+
 ## 5. Report (`m.report()`)
 
 `{ score, pens, teams[{name, formation, stats, shapes{ip,oop}, debt, transitionTime, lanes{conflicts,synergies,static}}], shots[], xgFlow[2][min], momentum[min] (−1..1), setPieceXg, passNet, players[{rating, st, cond}], goals, cards, subs, injuries, factors[2], verdict[2] }`.

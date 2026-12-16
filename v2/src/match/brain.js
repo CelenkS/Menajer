@@ -5,7 +5,7 @@ import { laneOf, zoneOf } from './roles2.js';
 import { xgBase, xT, goalDist } from './model.js';
 
 /** Shot appetite calibration (shots per match). */
-export const K_SHOT = 0.215; // was 0.27 before restarts became snappy (ball in play about 72 min instead of about 60)
+export const K_SHOT = 0.2; // 0.215 before the balance round (presets with team instructions, press-broken counters, home 0.045 lifted goals to 2.95); 0.27 before snappy restarts
 /** Global pass-error scale (calibrated: completion 80–84%). */
 export const PASS_SD = 0.88;
 /** Decision temperature base. */
@@ -88,7 +88,7 @@ function attackShape(m, T, c) {
   // forward cap (§4 #1): with 6 players already beyond the ball, extra run starts are halved
   let nAhead = 0; for (const q of T.xi) if (!q.off && !q.isGK && m.ax(q) > bax + 5) nAhead++;
   const capMul = nAhead >= 6 ? 0.5 : 1;
-  const L2 = T.lanesStatic; const lm = laneTeamMods(m, T, c);
+  const L2 = T.lanesStatic; const lm = laneTeamMods(m, T, c); const s3w = hasS(T, 'S3');
   const placed = [];
   for (const p of T.xi) {
     if (p.off || p === owner) continue;
@@ -138,6 +138,11 @@ function attackShape(m, T, c) {
     // box presence when crossing
     if (boxSlots && (sd.g === 'ST' || ((sd.g === 'W' || sd.g === 'WM' || sd.g === 'AM') && Math.abs(m.ay(p) - bay) > 15) || (p.duty === 'at' && sd.g === 'CM') || rp.runType === 'box' || rp.runType === 'late') && bi < boxSlots.length) {
       const [bx, by] = boxSlots[bi++]; ax = bx; ay = by; urg = 0.85;
+    }
+    // S3 (false 9 + inside forwards): the wingers leave the touchline, so the full-backs push on and hold the width
+    // whenever their wing has been empty for a moment (they still drop when the ball is lost)
+    if (owner && s3w && (sd.g === 'FB' || sd.g === 'WB') && !rp.legacy && !rp.tuck && !(rp.inside > 0.3) && bax > 38 && bax < 90 && (T.lane?.emptyT?.[sideK(sd.l)] || 0) > 0.5) {
+      ax = Math.max(ax, Math.min(bax + 3, 88)); ay = CY + Math.sign(sd.l) * (halfW - 2); urg = Math.max(urg, 0.85);
     }
     // overlap / underlap with the wide carrier
     if (owner && rp.overlap > 0 && Math.abs(bay - CY) > 15 && Math.sign(bay - CY) === Math.sign(sd.l) && bax > 40 && bax < 88 && m.ax(p) < bax + 2) {
@@ -231,6 +236,23 @@ function supportSpot(m, p, owner, ax, ay, sc = 1) {
 // ───────────────────────── out of possession ─────────────────────────
 /** Presser selection weight: press-heavy roles step out first (legacy slots: distance only). */
 const pw = (p) => (p.rpO && !p.rpO.legacy ? 1 / (1 + 0.5 * (p.rp.press - 1)) : 1);
+/** Opponent build-up quality 0..1 (outfield passing, first touch, composure, technique; keeper's kicking), cached per match. */
+export function buildQ(O) {
+  if (O._buildQ != null) return O._buildQ;
+  const out = O.xi.filter((q) => !q.isGK); const k = (q) => (q.src.n.pas + q.src.n.fir + q.src.n.cmp + q.src.n.tec) / 4;
+  const gk = O.xi.find((q) => q.isGK);
+  O._buildQ = 0.8 * out.reduce((a, q) => a + k(q), 0) / Math.max(1, out.length) + 0.2 * (gk ? (gk.src.n.kic + gk.src.n.cmp) / 2 : 0.5);
+  return O._buildQ;
+}
+/**
+ * Role-trigger press success (§4 #6, press costs): a tiring presser (condition < 75) steps in less often, and a technical
+ * opponent with a good kicking keeper plays through the trigger more often (counter-play); a poor build-up side is pressed more.
+ */
+function pressTrigMul(m, p, O) {
+  const tired = clamp((75 - p.cond) / 40, 0, 0.5);
+  const q = buildQ(O); // engine-scale squads: about 0.45 (poor) … 0.75 (elite)
+  return clamp((1 - tired) * (1 + 2.2 * (0.58 - q)), 0.25, 1.2);
+}
 
 function defendShape(m, T, c) {
   const P = T.P; const side = T.side;
@@ -293,7 +315,7 @@ function defendShape(m, T, c) {
         : t === 'touch' ? m.clock - (carrier.gotAt ?? m.clock) > 1.0 : t === 'receive' ? m.clock - (carrier.gotAt ?? -9) < 0.8 && p._bd < 11 && ca > m.ax(p) - 1 : false);
       if (ok && p._bd < bdT) { bdT = p._bd; best = p; }
     }
-    if (best && m.rng() < 1 - 0.4 * (best.famD?.oop || 0)) { pressers.add(best); trig.add(best); if (!primary) primary = best; }
+    if (best && m.rng() < (1 - 0.4 * (best.famD?.oop || 0)) * pressTrigMul(m, best, O)) { pressers.add(best); trig.add(best); if (!primary) primary = best; }
   }
   // secondary pressers do not double-team: they cut the passing lane to the carrier's nearest options (cover shadow)
   const lanes = [];
@@ -667,7 +689,7 @@ function passProb(m, p, q, tx, ty, d, lofted, thr, press, throwIn) {
   let mk = 0; for (const o of m.teams[1 - p.side].xi) { if (!o.off && hyp(o.x - tx, o.y - ty) < 2.2) mk++; }
   keep *= Math.pow(0.82, mk);
   const skill = lofted ? 0.5 * p.e.pas + 0.25 * p.e.tec + 0.25 * p.e.vis : 0.62 * p.e.pas + 0.25 * p.e.tec + 0.13 * p.e.cmp;
-  const sd = PASS_SD * (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * (1 + 0.5 * clamp((3.6 - press) / 2.4, 0, 1)) * p.T.P.passErr * (p.T.counterUntil > m.clock ? 1.15 : 1);
+  const sd = PASS_SD * (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * (1 + 0.5 * clamp((3.6 - press) / 2.4, 0, 1)) * p.T.P.passErr * (p.T.counterUntil > m.clock ? 1.06 : 1);
   const acc = 1 - Math.exp(-(2.6 * 2.6) / (2 * sd * sd + 1e-6));
   const ctrl = clamp(0.985 - (lofted ? 0.06 : 0) * (1.2 - q.e.fir), 0.6, 0.99);
   let ps = keep * (0.35 + 0.65 * acc) * ctrl;
@@ -787,7 +809,7 @@ export function laneScan(m, T, c) {
   }
   Ln.box = box;
   const midPlay = c.bax > 35 && c.bax < 88; const bs = c.bay < CY ? 0 : 1;
-  const act = {}; const K = (id, side) => LS.conflicts.find((x) => x.id === id && (side === undefined || x.side === side));
+  const act = {}; const K = (id, side) => LS.conflicts.find((x) => x.id === id && !x.warnOnly && (side === undefined || x.side === side));
   const mul = (x) => (x ? x.k * (x.mul || 1) : 0);
   act.K1 = [0, 0]; act.K2 = [0, 0];
   for (const s of [-1, 1]) {
@@ -816,6 +838,7 @@ function laneOvlMul(T, sd) {
   const s = sd.l < 0 ? -1 : 1; let k = 1;
   const k1 = actK(T, 'K1', s); if (k1 > 0) k *= 1 - 0.5 * k1;
   if (hasS(T, 'S1', s) || hasS(T, 'S2', s)) k *= 1.3;
+  if (hasS(T, 'S3')) k *= 1.8; // the false-9 shape needs its full-backs for width
   return k;
 }
 

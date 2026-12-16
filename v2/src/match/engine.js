@@ -20,8 +20,8 @@ const EFF_KEYS = ATTR_KEYS.slice();
 const EFF_PHYS = EFF_KEYS.map((k) => PHYS.has(k));
 const PERIOD_START = [0, 0, 2700, 5400, 6300];
 const PERIOD_LEN = [0, 2700, 2700, 900, 900];
-/** Home advantage on non-physical attributes (scaled by crowd). */
-const HOME_ADV = 0.015;
+/** Home advantage on non-physical attributes (scaled by crowd). 0.045: about 45% home wins (balance round; was 0.015 → 38–39%). */
+const HOME_ADV = 0.045;
 
 /** Condition points lost per unit of drain per second (≈25–40 over 90 min for an outfield player). */
 const FATIGUE_K = 2.1;
@@ -31,7 +31,7 @@ const FATIGUE_K = 2.1;
  * DENS: chance-quality base for bodies in front of the shooter (×0.92 each). XGS: open-play xG scale inside 16 m.
  * PB: shot-block base probability. KSHOT: shot propensity in decisions.
  */
-export const TUNE = { TCMP: 0.55, ACMP: 0.85, DENS: 0.57, XGS: 0.6, PB: 1.0, KSHOT: K_SHOT, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.022, COLL: 33 };
+export const TUNE = { TCMP: 0.55, ACMP: 0.85, DENS: 0.57, XGS: 0.6, PB: 1.0, KSHOT: K_SHOT, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.022, COLL: 33, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -166,7 +166,7 @@ export class Match {
     const n = pl.nb || pl.src.n, e = pl.e;
     const cf = clamp((pl.cond - 25) / 65, 0, 1);
     const phys = (0.66 + 0.34 * cf) * (pl.knock ? 0.86 : 1);
-    const home = pl.side === 0 && !this.neutral ? 1 + HOME_ADV * this.crowd : 1;
+    const home = pl.side === 0 && !this.neutral ? 1 + K.HOME * this.crowd : 1;
     const morale = 0.97 + 0.06 * ((pl.src.morale ?? 60) / 100) * (pl.T.morale ?? 0.6) / 0.6;
     const sharp = 0.94 + 0.06 * (pl.src.sharp ?? 100) / 100;
     const ment = (0.9 + 0.1 * cf) * home * morale * sharp * (pl.T.shout && SHOUTS[pl.T.shout]?.morale ? 1 + SHOUTS[pl.T.shout].morale * 0.5 : 1);
@@ -266,6 +266,8 @@ export class Match {
         const inten = sp > 0.75 ? 2.6 : sp > 0.45 ? 1.25 : sp > 0.15 ? 0.7 : 0.35;
         const P = T.P;
         let drain = 0.0058 * inten * (1.5 - 0.95 * pl.src.n.sta) * (1.12 - 0.25 * pl.src.n.nat) * P.staminaT * (pl.press ? P.staminaP : 1);
+        // pressing roles (o_stp, o_wpr, o_amh, o_bwm, …) run more: ×1.08 always, and harder while actually pressing
+        const prR = pl.rpO && !pl.rpO.legacy ? pl.rpO.press : 1; if (prR >= 1.3) drain *= 1.08 * (pl.press ? 1 + 0.3 * (prR - 1) : 1);
         if (T.shout === 'press') drain *= 1.12;
         drain *= 1.25 - 0.05 * (T.staff.fitness ?? 10) / 10 - 0.1;
         pl.cond = clamp(pl.cond - drain * K.FAT + (inten < 0.5 ? 0.0009 : 0), 5, 100);
@@ -414,7 +416,7 @@ export class Match {
     this.lastPossChange = this.clock; this.chain = []; this.lastPass = null;
     if (how !== 'restart') {
       if (O.P.cpress) O.cpressUntil = this.clock + 5;
-      if (T.P.counter) T.counterUntil = this.clock + 7;
+      if (T.P.counter) T.counterUntil = this.clock + (T.P.lineX < 30 ? 9 : 7); // a deep block has further to go: a longer counter window
       // K6: the side that lost the ball had both full-backs high with no width cover → a counter window down the wings
       if (O.lanesStatic?.conflicts.some((c) => c.id === 'K6')) {
         const bx = this.tf(O.side, this.ball.x, this.ball.y)[0];
@@ -515,7 +517,7 @@ export class Match {
     const fromBehind = this.isBehind(d, o);
     let pWin = sig(5.2 * (def - att) + 0.05 + P.tackleWin + (takeOn ? -0.35 + takeOn.bonus : 0) - (fromBehind ? 0.5 : 0));
     // foul: careless lunges more likely with aggression, poor technique, fatigue, hard tackling, from behind
-    let pFoul = 0.08 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
+    let pFoul = (d.rpO && !d.rpO.legacy && d.rpO.press >= 1.3 ? 1.15 : 1) * 0.08 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
     if (o.side === 0 && !this.neutral) pFoul *= 1 + 0.06 * this.crowd; else if (!this.neutral) pFoul *= 1 - 0.05 * this.crowd;
     if (d.yel) pFoul *= 0.6; // booked players are careful
     const oi = P.opp && (P.opp[o.sd?.slot] || P.opp[o.sd?.g]); if (oi && oi.tackle) { pFoul *= oi.tackle > 0 ? 1.4 : 0.6; pWin += oi.tackle > 0 ? 0.03 : -0.04; }
@@ -779,7 +781,7 @@ export class Match {
     // accuracy error
     const skill = lofted ? 0.5 * p.e.pas + 0.25 * p.e.tec + 0.25 * (opt.kind === 'through' || opt.kind === 'switch' ? p.e.vis : p.e.pas) : 0.62 * p.e.pas + 0.25 * p.e.tec + 0.13 * p.e.cmp;
     const pmul = press < 1.5 ? 1.55 : press < 3 ? 1.25 : 1;
-    let sd = PASS_SD * (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * pmul * T.P.passErr * (T.counterUntil > this.clock ? 1.15 : 1) * (p.isGK ? (1.3 - 0.4 * p.e.kic) * (this.gkHands && T.P.gkSpeed === 'quick' ? 1.2 : 1) : 1) * (this.restart ? 0.85 : 1) * (1 + (p.weakPen || 0));
+    let sd = PASS_SD * (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * pmul * T.P.passErr * (T.counterUntil > this.clock ? 1.06 : 1) * (p.isGK ? (1.3 - 0.4 * p.e.kic) * (this.gkHands && T.P.gkSpeed === 'quick' ? 1.2 : 1) : 1) * (this.restart ? 0.85 : 1) * (1 + (p.weakPen || 0));
     // tactical familiarity: unfamiliar teams misjudge risky, progressive and quick combination passes (not simple short ones)
     const fd = p.famD ? p.famD.pass : 0;
     if (fd > 0) {
@@ -925,6 +927,13 @@ export class Match {
     const prog = ok && ta - fa > 10 && ta > 40;
     if (ok) p.st.passOk++;
     if (f.kind === 'throw') { return; }
+    // press broken: a pass out of our own half that bypasses three or more of their pressing roles leaves the pressers
+    // stranded upfield, so we get a short counter window into the gaps behind them
+    if (ok && fa < 52 && ta - fa > 8) {
+      const O = this.teams[1 - p.side]; let beaten = 0;
+      for (const q of O.xi) { if (q.off || q.isGK || !q.rpO || q.rpO.legacy || q.rpO.press < 1.3) continue; const qa = L - this.tf(O.side, q.x, q.y)[0]; if (qa > fa - 3 && qa < ta) beaten++; }
+      if (beaten >= 3) { p.T.counterUntil = Math.max(p.T.counterUntil, this.clock + 4); p.T.stats.pressBroken = (p.T.stats.pressBroken || 0) + 1; }
+    }
     if (this.o.lite) { this.record({ type: 'pass', side: p.side, ok, kind: f.pk, prog, key: false }); return; }
     this.emit({ type: 'pass', side: p.side, by: p.id, to: recv ? recv.id : null, ok, kind: f.pk || f.kind, x: +f.from.x.toFixed(1), y: +f.from.y.toFixed(1), tx: +f.to.x.toFixed(1), ty: +f.to.y.toFixed(1), prog, off: offside || undefined });
   }

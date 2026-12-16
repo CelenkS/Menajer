@@ -302,6 +302,7 @@ export function aiTactics(o) {
     if (opts.length && pick < 0.75) {
       const pid = opts[Math.floor(pick / 0.75 * opts.length)];
       const ps = presetSlots(pid, o.prevSlots || []);
+      Object.assign(t, ps.tac || {}); // the preset's own team instructions (measured as a package)
       t.formation = ps.formation; t.ipFormation = ps.ipFormation; t.slots = ps.slots; t.ipMap = `${ps.formation}>${ps.ipFormation || ps.formation}`; t.preset = pid;
     } else {
       // the legacy default roles in their v2 form (e.g. ST i_af/o_sth, W i_w/o_whi): the v2 default table is the cautious choice

@@ -561,6 +561,15 @@ export function laneStatic(t) {
     if (has(['i_if', 'i_iw', 'i_hw', 'i_wp']) && has(['i_ofb', 'i_wb'], ['FB', 'WB'])) synergies.push({ id: 'S2', side: s });
   }
   if (per.some((q) => q.ip === 'i_f9' || q.ip === 'i_dlf') && per.filter((q) => ['i_if', 'i_hw', 'i_ss', 'i_cf', 'i_box'].includes(q.ip)).length >= 2) synergies.push({ id: 'S3', side: 0 });
+  // S3 leaves both wings to the full-backs. Measured (balance round): even overlapping full-backs do not give the
+  // shape back its crosses (the box is empty when the false 9 drops), so a side with no wide forward gets a K2
+  // warning. warnOnly: the UI shows it, the engine does not apply the runtime K2 effects (it already plays the gap).
+  if (synergies.some((x) => x.id === 'S3')) for (const s of sides) {
+    if (conflicts.some((c) => c.id === 'K2' && c.side === s)) continue;
+    const wideFb = fbs.some((q) => q.s === s && ['i_ofb', 'i_wb'].includes(q.ip)), halfFb = fbs.some((q) => q.s === s && q.ip === 'i_fb');
+    const wideFw = per.some((q) => q.s === s && ['i_w', 'i_wm', 'i_wp', 'i_wb'].includes(q.ip));
+    if (!wideFw) conflicts.push({ id: 'K2', side: s, k: wideFb ? 0.4 : halfFb ? 0.6 : 0.8, mul: focMul('K2', s), why: 'S3', warnOnly: true });
+  }
   const hiS = sides.filter((s) => fbs.some((q) => q.s === s && high(q))), stS = sides.filter((s) => fbs.some((q) => q.s === s && ['i_sfb', 'i_ifb'].includes(q.ip)));
   if (hiS.length === 1 && stS.length === 1 && hiS[0] !== stS[0]) synergies.push({ id: 'S4', side: hiS[0] });
   return { O, R, conflicts, synergies, per: per.map((q) => ({ i: q.i, ip: q.ip, oop: q.oop, side: q.s })) };
@@ -569,7 +578,8 @@ export function laneStatic(t) {
 /** Turkish UI text for lane conflicts and synergies (side placeholder: {yan} = Sol/Sağ). */
 export const LANE_META = {
   K1: { name: 'Kanat sıkışması', msg: '{yan} kanatta iki oyuncu aynı koridora koşuyor: birbirlerinin yolunu kapatırlar.', fix: 'Beki İçeriden bindiren beke ya da kanadı Ters kanada çevir.' },
-  K2: { name: 'Boş kanat', msg: '{yan} kanat boş: hücum daralır, orta gelmez.', fix: 'Kanadı Açık kanada ya da beki Bindiren beke çevir.' },
+  K2: { name: 'Boş kanat', msg: '{yan} kanat boş: hücum daralır, orta gelmez.', fix: 'Kanadı Açık kanada ya da beki Bindiren beke çevir.',
+    msgS3: 'Sahte 9 ve iki içe kat eden kanatla {yan} kanatta genişlik yok: orta gelmez, ceza sahası boş kalır.', fixS3: 'Bir kanadı Açık kanada çevir; bekleri bindirmek tek başına yetmez.' },
   K3: { name: 'Aynı bölgede iki oyun kurucu', msg: 'İki oyun kurucu aynı yere geliyor.', fix: 'Birini koşu yapan bir role çevir.' },
   K4: { name: 'Boş ceza sahası', msg: 'Ceza sahasına giren yok.', fix: 'Forveti Fırsatçı golcüye ya da on numarayı Gölge forvete çevir.' },
   K5: { name: 'Arkaya koşan yok', msg: 'Savunma arkasına koşan yok; rakip çizgisini rahatça yükseltir.', fix: 'Forveti Derin koşu forvetine çevir.' },
@@ -577,7 +587,7 @@ export const LANE_META = {
   K7: { name: 'Odak boşa gidiyor', msg: '{yan} tarafa yükleniyoruz ama orada genişlik yok.', fix: 'Hücum yönünü karışık yap.' },
   S1: { name: 'Açık kanat ve içeriden bek', msg: '{yan} bekin içeriden koşusu açık kanatla iyi çalışır.' },
   S2: { name: 'İçe kat eden kanat ve bindiren bek', msg: '{yan} kanat içeri girince bek dışarıdan bindirir.' },
-  S3: { name: 'Sahte 9 ve koşucular', msg: 'Geri gelen forvet stoperi çekince koşucular boşluğu kullanır.' },
+  S3: { name: 'Sahte 9 ve koşucular', msg: 'Geri gelen forvet stoperi çekince koşucular boşluğu kullanır. Kanatlar içeri girdiği için genişlik yalnız beklerden gelir; en az bir açık kanat iyi olur.' },
   S4: { name: 'Dengeli bekler', msg: 'Bir bek yükselirken diğeri geride: kontrada kanat korunur.' },
 };
 
@@ -602,14 +612,16 @@ export const PRESETS = [
   { id: 'onde-pres', name: 'Önde pres', oop: '4-3-3', ip: '4-3-3',
     roles: { DL: ['i_fb', 'o_fbp'], DR: ['i_fb', 'o_fbp'], DCL: ['i_cb', 'o_cbs'], DCR: ['i_cb', 'o_cbz'], DM: ['i_anc', 'o_scr'], MCL: ['i_cm', 'o_bwm'], MCR: ['i_cm', 'o_mz'],
       AML: ['i_w', 'o_wpr'], AMR: ['i_w', 'o_wpr'], ST: ['i_st', 'o_stp'] },
-    tags: ['Önde top kazanma', 'Kısa kontra', 'Rakibe nefes yok'], cost: 'Kondisyon ve faul; çizgi arkası açık' },
+    tac: { press: 3, engage: 3, line: 3, cpress: true },
+    tags: ['Önde top kazanma', 'Kısa kontra', 'Rakibe nefes yok'], cost: 'Kondisyon ve faul; çizgi arkası açık; tekniği iyi rakibe karşı zor' },
   { id: 'kanat', name: 'Kanat oyunu', oop: '4-4-2', ip: '4-4-2',
     roles: { DL: ['i_ufb', 'o_fbd'], DR: ['i_ufb', 'o_fbd'], ML: ['i_w', 'o_wtr'], MR: ['i_w', 'o_wtr'], MCL: ['i_box', 'o_mz'], MCR: ['i_cm', 'o_wcv'], STL: ['i_tm', 'o_sts'], STR: ['i_af', 'o_sth'] },
     tags: ['Orta', 'Hedef forvet', 'Kanatta 2\'ye 1'], cost: 'Merkezde sayıca azız' },
   { id: 'blok-kontra', name: 'Blok ve kontra', oop: '4-4-1-1', ip: '4-2-3-1',
-    roles: { DL: ['i_fb', 'o_fbd'], DR: ['i_fb', 'o_fbd'], DCL: ['i_cb', 'o_cbc'], DCR: ['i_cb', 'o_cbz'], ML: ['i_if', 'o_wtr', 'AML'], MR: ['i_if', 'o_wtr', 'AMR'], MCL: ['i_anc', 'o_scr', 'DML'], MCR: ['i_dlp', 'o_scr', 'DMR'],
+    roles: { DL: ['i_fb', 'o_fbd'], DR: ['i_fb', 'o_fbd'], DCL: ['i_cb', 'o_cbz'], DCR: ['i_cb', 'o_cbz'], ML: ['i_w', 'o_wtr', 'AML'], MR: ['i_w', 'o_wtr', 'AMR'], MCL: ['i_anc', 'o_mz', 'DML'], MCR: ['i_dlp', 'o_mz', 'DMR'],
       AMC: ['i_am', 'o_amd', 'AMC'], ST: ['i_af', 'o_sth', 'ST'] },
-    tags: ['Kompakt blok', 'Hızlı kontra', 'Arkaya top'], cost: 'Topa az sahip oluruz' },
+    tac: { engage: 1, line: 2, counter: true, direct: 3 },
+    tags: ['Kompakt blok', 'Hızlı kontra', 'Arkaya top'], cost: 'Topa az sahip oluruz; öndeki hıza bağlı' },
   { id: 'uclu', name: 'Üçlü savunma', oop: '5-4-1', ip: '3-4-2-1',
     roles: { WBL: ['i_wb', 'o_fbd', 'WBL'], WBR: ['i_wb', 'o_fbd', 'WBR'], DCL: ['i_wcb', 'o_cbz', 'DCL'], DC: ['i_cb', 'o_cbz', 'DC'], DCR: ['i_wcb', 'o_cbz', 'DCR'],
       ML: ['i_hw', 'o_wtr', 'AML'], MR: ['i_hw', 'o_wtr', 'AMR'], MCL: ['i_dlp', 'o_scr', 'MCL'], MCR: ['i_box', 'o_mz', 'MCR'], ST: ['i_tm', 'o_sth', 'ST'] },
@@ -618,7 +630,7 @@ export const PRESETS = [
 
 /**
  * Build the v2 slot list of a preset (pids are kept from `prev` when the player stays in the same OOP slot code).
- * @returns {{formation:string, ipFormation:string|null, slots:Object[]}}
+ * @returns {{formation:string, ipFormation:string|null, slots:Object[], tac:Object}} (tac: the preset's team instructions, to apply on top)
  */
 export function presetSlots(id, prev = []) {
   const P = PRESETS.find((x) => x.id === id) || PRESETS[0];
@@ -633,7 +645,7 @@ export function presetSlots(id, prev = []) {
     const old = prev.find((u) => u && u.slot === s.slot);
     return { slot: s.slot, ipSlot: ipSd.slot, ip, oop, pid: old?.pid, pi: old?.pi || {} };
   });
-  return { formation: P.oop, ipFormation: P.ip === P.oop ? null : P.ip, slots };
+  return { formation: P.oop, ipFormation: P.ip === P.oop ? null : P.ip, slots, tac: { ...(P.tac || {}) } };
 }
 
 /** Role metadata for the UI (T5): Turkish names, descriptions, key attributes, groups, lanes, benefit/cost. */

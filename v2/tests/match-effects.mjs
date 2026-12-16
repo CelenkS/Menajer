@@ -64,16 +64,26 @@ export const VARIANTS = {
   'lane S1 A w+ufb': { _v2: true, _roles: { AML: ['i_w'], DL: ['i_ufb'] } }, 'lane S1 B w+sfb': { _v2: true, _roles: { AML: ['i_w'], DL: ['i_sfb'] } },
   'lane S2 A if+ofb': { _v2: true, _roles: { AML: ['i_if'], DL: ['i_ofb'] } }, 'lane S2 B if+sfb': { _v2: true, _roles: { AML: ['i_if'], DL: ['i_sfb'] } },
   'lane S3 A f9+if2': { _v2: true, _roles: { ST: ['i_f9'], AML: ['i_if'], AMR: ['i_if'] } }, 'lane S3 B f9+w2': { _v2: true, _roles: { ST: ['i_f9'], AML: ['i_w'], AMR: ['i_w'] } },
+  // blok-kontra decomposition (balance round)
+  'bk shape only': { _v2: true, formation: '4-4-1-1', ipFormation: '4-2-3-1' }, 'bk roles no tac': { _preset: 'blok-kontra', _noTac: true },
+  'bk ST sts': { _preset: 'blok-kontra', _roles: { ST: [null, 'o_sts'] } }, 'bk AMC amp': { _preset: 'blok-kontra', _roles: { AMC: [null, 'o_amp'] } },
+  'bk scr>mz': { _preset: 'blok-kontra', _roles: { MCL: [null, 'o_mz'], MCR: [null, 'o_mz'] } }, 'bk wtr>whi': { _preset: 'blok-kontra', _roles: { ML: [null, 'o_whi'], MR: [null, 'o_whi'] } },
+  'bk t line2': { _preset: 'blok-kontra', line: 2 }, 'bk t direct2': { _preset: 'blok-kontra', direct: 2 }, 'bk t engage2': { _preset: 'blok-kontra', engage: 2 },
+  'bk t nocounter': { _preset: 'blok-kontra', counter: false },
+  'bk c1 line2+mz': { _preset: 'blok-kontra', line: 2, _roles: { MCR: [null, 'o_mz'] } }, 'bk c2 line1+mz2': { _preset: 'blok-kontra', _roles: { MCL: [null, 'o_mz'], MCR: [null, 'o_mz'] } },
+  'bk c3 line2+mz2': { _preset: 'blok-kontra', line: 2, _roles: { MCL: [null, 'o_mz'], MCR: [null, 'o_mz'] } },
+  'lane S3 C f9+if2+ofb2': { _v2: true, _roles: { ST: ['i_f9'], AML: ['i_if'], AMR: ['i_if'], DL: ['i_ofb'], DR: ['i_ofb'] } }, 'lane S3 D f9+if2+ofbL': { _v2: true, _roles: { ST: ['i_f9'], AML: ['i_if'], AMR: ['i_if'], DL: ['i_ofb'] } },
+  'lane S3 E f9+ss+if+w': { _v2: true, _roles: { ST: ['i_f9'], AMC: ['i_ss'], AML: ['i_if'], AMR: ['i_w'] } },
   'fam 0.3': { _fam: 0.3 }, 'fam 0.6': { _fam: 0.6 }, 'fam 0.9': { _fam: 0.9 },
   'formation 3-5-2': { formation: '3-5-2' }, 'formation 4-4-2': { formation: '4-4-2' }, 'formation 4-3-3': { formation: '4-3-3' }, 'formation 5-3-2': { formation: '5-3-2' },
 };
 
 /** A v2 tactic: a preset, or the v2 default roles of a formation (no legacy adj), with per-slot role overrides. */
-async function v2Tactic(tvar, roles = {}, preset = null) {
+async function v2Tactic(tvar, roles = {}, preset = null, noTac = false) {
   const { normTactics, defaultTactics } = await import('../src/match/tactics.js');
   const R = await import('../src/match/roles.js');
   let t;
-  if (preset) { const ps = R.presetSlots(preset); t = normTactics({ ...defaultTactics(ps.formation), ...tvar, formation: ps.formation, ipFormation: ps.ipFormation, slots: ps.slots, ipMap: `${ps.formation}>${ps.ipFormation || ps.formation}` }); }
+  if (preset) { const ps = R.presetSlots(preset); t = normTactics({ ...defaultTactics(ps.formation), ...(noTac ? {} : ps.tac), ...tvar, formation: ps.formation, ipFormation: ps.ipFormation, slots: ps.slots, ipMap: `${ps.formation}>${ps.ipFormation || ps.formation}` }); }
   else {
     const t0 = normTactics({ ...defaultTactics(tvar.formation || '4-2-3-1'), ...tvar });
     const ipDefs = R.IP_FORMATIONS[t0.ipFormation || t0.formation], oopDefs = R.FORMATIONS[t0.formation];
@@ -91,9 +101,9 @@ async function play(job) {
   const r = makeRng('fx' + job.i);
   const lv = 10 + r() * 4, lo = lv + (r() - 0.5) * 1.5;
   const me = makeTeam(lv, 'me' + job.i, { id: 1 }), op = makeTeam(lo, 'op' + job.i, { id: 2 });
-  const { _fam, _v2, _roles, _preset, ...tvar } = VARIANTS[job.v];
+  const { _fam, _v2, _roles, _preset, _noTac, ...tvar } = VARIANTS[job.v];
   if (_fam != null) me.familiarity = _fam; // tactical familiarity of our side only (opponent: engine default)
-  const tv = _v2 || _preset ? await v2Tactic(tvar, _roles, _preset) : normTactics({ ...defaultTactics(), ...tvar });
+  const tv = _v2 || _preset ? await v2Tactic(tvar, _roles, _preset, _noTac) : normTactics({ ...defaultTactics(), ...tvar });
   const home = job.i % 2 === 0;
   const { result, match } = simulateMatch({ home: home ? me : op, away: home ? op : me, tactics: home ? { home: tv, away: defaultTactics() } : { home: defaultTactics(), away: tv }, seed: 'fx' + job.i, lite: true });
   const s = home ? 0 : 1; const S = result.stats;
