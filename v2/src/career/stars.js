@@ -1,6 +1,6 @@
 // Menajer 26 — ability / potential stars relative to the viewer's club (FM-style, 0.5 … 5 in half steps) (T4).
 //
-// Reference level R (CA units) = 0.75 · club best-XI level (valuation.teamLevel: best GK + top 10 outfield)
+// Reference level R (CA units) = 0.75 · (club best-XI level − 4) (valuation.teamLevel: best GK + top 10 outfield)
 //                               + 0.25 · average best-XI level of the club's league (cached per week).
 // Mapping (smooth, saturating at both ends; x = ca − R; continuous at 0, a little gentler below so a squad spreads):
 //   x ≥ 0: stars = 3 + 2.0 · tanh(x / 18)      x < 0: stars = 3 + 2.5 · tanh(x / 42)
@@ -17,7 +17,7 @@ import { teamLevel, caOf, paOf } from './valuation.js';
 import { knowledge, caRange, POT_KN, getReport } from './scouting.js';
 import { staffOf } from './staff.js';
 
-export const STAR_UP = 18, STAR_DOWN = 42;
+export const STAR_UP = 18, STAR_DOWN = 42, STAR_SHIFT = 4;
 /** Raw (unrounded) stars for a CA against a reference level. */
 export const rawStars = (ca, R) => { const x = ca - R; return x >= 0 ? 3 + 2 * Math.tanh(x / STAR_UP) : 3 + 2.5 * Math.tanh(x / STAR_DOWN); };
 const half = (x) => clamp(Math.round(x * 2) / 2, 0.5, 5);
@@ -41,7 +41,8 @@ export function refLevel(W, viewerClubId) {
     const top = Object.values(W.comps || {}).filter((c) => c.kind === 'league' && c.country === code).sort((a, b) => a.tier - b.tier)[0];
     return (top && leagueLevel(W, top.id)) || 120;
   }
-  const xi = teamLevel(W, club.id);
+  // the 3★ point is a regular starter: a little under the best-XI average (the XI's weaker half are regulars too)
+  const xi = teamLevel(W, club.id) - STAR_SHIFT;
   const lg = club.compId != null ? leagueLevel(W, club.compId) : null;
   return lg == null ? xi : xi * 0.75 + lg * 0.25;
 }

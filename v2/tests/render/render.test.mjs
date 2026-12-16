@@ -551,6 +551,7 @@ test('during a save the keeper faces the pitch and the shooter, not his own net'
 });
 
 test('save style follows the ball: low collapse, high stretch, near-post block, central catch or parry, one-on-one', () => {
+  // Arrange / Act / Assert: one pure call per situation (lat = metres along the goal line, z = height)
   assert.equal(saveStyle({ kind: 'parry', lat: 2.5, z: 0.2 }), 'low');
   assert.equal(saveStyle({ kind: 'parry', lat: 2.8, z: 2.1 }), 'high');
   assert.equal(saveStyle({ kind: 'tip', lat: 2.8, z: 2.2 }), 'tip');
@@ -564,49 +565,64 @@ test('save style follows the ball: low collapse, high stretch, near-post block, 
 });
 
 test('save timing: the set hop lands as the shooter strikes, the push-off follows the strike, landing and getting up follow the contact', () => {
-  const T = gkTimeline(10, 10.7, 'mid');
+  // Arrange: strike at 10 s, contact at 10.7 s (and a point-blank 0.18 s flight)
+  // Act
+  const T = gkTimeline(10, 10.7, 'mid'); const pb = gkTimeline(10, 10.18, 'mid');
+  // Assert
   assert.equal(T.hop1, 10); assert.ok(T.hop0 < T.hop1);
   assert.ok(T.push >= 10.1 && T.push < 10.7, `push-off after the strike (${T.push})`);
   assert.ok(T.land > 10.7 && T.rise > T.land && T.end > T.rise);
-  const pb = gkTimeline(10, 10.18, 'mid'); assert.ok(pb.push - 10 < 0.06, 'point blank: reflex dive');
+  assert.ok(pb.push - 10 < 0.06, 'point blank: reflex dive');
 });
 
 test('keeper travel along the goal line is smooth: no jump at the push-off, the landing or the hand-back', () => {
+  // Arrange: dive to −y, 1.5 m of travel by the contact at 10.45 s, landing 10.8 s, up at 12 s
   const m = { x0: 104, y0: 34, ly: -1, amt: 1.5, extra: 0.3, t0: 10, t1: 10.45, tl: 10.8, t2: 12 };
+  // Act: sample the drawn position (blended with the engine position at y 34) every 60 fps frame
   let prev = keeperAt(m, 9.9); let maxStep = 0;
   for (let t = 9.9; t <= 12.2; t += 1 / 60) { const k = keeperAt(m, t); const pos = k.at[1] * k.w + 34 * (1 - k.w); const pp = prev.at[1] * prev.w + 34 * (1 - prev.w); maxStep = Math.max(maxStep, Math.abs(pos - pp)); prev = k; }
+  // Assert
   assert.ok(maxStep < 0.1, `largest per-frame step ${maxStep.toFixed(3)} m at 60 fps (6 m/s is a keeper's top lateral speed)`);
   assert.equal(keeperAt(m, 10.45).at[1], 32.5, 'the body has covered its travel at the contact');
   assert.equal(keeperAt(m, 10.8).at[1], 32.2, 'and slid a little further by the landing'); assert.equal(keeperAt(m, 12.2).w, 0);
 });
 
 test('a mirrored keeper sprite swaps his left and right, so the dive still goes to the ball', () => {
-  // facing left on screen (mirrored 'r'): a dive to his left is drawn with the right-dive frames, flipped
-  const [k1, m1] = frameKey(GK_ANIMS, 'gkdML', 0.6, -1, 0); assert.equal(m1, true); assert.match(k1, /^gkdMR_r_/);
-  const [k2, m2] = frameKey(GK_ANIMS, 'gkdML', 0.6, 1, 0); assert.equal(m2, false); assert.match(k2, /^gkdML_r_/);
+  // Arrange: a dive to his left, keeper facing screen-left (mirrored 'r') and screen-right
+  // Act
+  const [k1, m1] = frameKey(GK_ANIMS, 'gkdML', 0.6, -1, 0); const [k2, m2] = frameKey(GK_ANIMS, 'gkdML', 0.6, 1, 0);
+  // Assert: the mirrored one is drawn with the right-dive frames, flipped
+  assert.equal(m1, true); assert.match(k1, /^gkdMR_r_/); assert.equal(m2, false); assert.match(k2, /^gkdML_r_/);
 });
 
 test('each save type shows a different keeper action', () => {
+  // Arrange: catch, parry, tip, punch and a central catch
   const kinds = [['catch', true, 2.5, 1.0], ['parry', false, 2.5, 1.0], ['tip', false, 2.8, 2.2], ['punch', false, 0.2, 2.1], ['catch', true, 0.2, 1.0]];
+  // Act: the keeper's action at the contact and a third of a second later
   const seen = kinds.map(([kind, c, lat, z]) => {
     const tr = createAnimTrack(gkCtx()); tr.add({ type: 'shot', by: 4, side: 0, t: 40, to: [34 - lat, z] });
     tr.add({ type: 'save', by: 12, vs: 4, side: 1, t: 40.6, kind, catch: c, z, ty: 34 - lat });
     const late = tr.query(12, 40.95) || { anim: 'loco' }, at = tr.query(12, 40.6); return (at.anim + (at.side || '')) + '/' + (late.anim + (late.side || ''));
   });
+  // Assert
   assert.equal(new Set(seen).size, kinds.length, seen.join(' '));
 });
 
 test('a diving catch keeps the ball in his hands on the turf and through getting up', () => {
+  // Arrange
   const tr = createAnimTrack(gkCtx()); tr.add({ type: 'shot', by: 4, side: 0, t: 40, to: [31.5, 0.9] });
+  // Act
   tr.add({ type: 'save', by: 12, vs: 4, side: 1, t: 40.6, kind: 'catch', catch: true, z: 0.9, ty: 31.5 });
-  assert.equal(tr.holding(12, 41.2), true);
-  const q = tr.query(12, 41.2); assert.equal(q.anim, 'gkdC'); assert.equal(q.lying, true);
-  assert.equal(spriteAnim(tr.query(12, 41.8), (a) => !!GK_ANIMS[a]).slice(0, 4), 'gkup');
+  const q = tr.query(12, 41.2); const later = spriteAnim(tr.query(12, 41.8), (a) => !!GK_ANIMS[a]);
+  // Assert
+  assert.equal(tr.holding(12, 41.2), true); assert.equal(q.anim, 'gkdC'); assert.equal(q.lying, true); assert.equal(later.slice(0, 4), 'gkup');
 });
 
 test('the assistant referee keeps level with the second-last defender, or the ball when it is nearer the goal line', async () => {
+  // Arrange: right half defended by side 1 (keeper 103, defenders 84 and 80)
   const { offsideLine } = await import('../../src/render/officials.js');
   const pl = [{ x: 103, side: 1, gk: true }, { x: 84, side: 1 }, { x: 80, side: 1 }, { x: 86, side: 0 }, { x: 2, side: 0, gk: true }];
+  // Act / Assert
   assert.equal(offsideLine(pl, 'R', 60), 84);
   assert.equal(offsideLine(pl, 'R', 95), 95);
   assert.equal(offsideLine(pl, 'L', 60), 52.5, 'side 0 pushed up: the line in their half is the halfway line');
@@ -614,15 +630,22 @@ test('the assistant referee keeps level with the second-last defender, or the ba
 });
 
 test('an offside call raises the right assistant referee flag, then he points at the pitch, then lowers it', async () => {
+  // Arrange
   const { flagPose, arFor } = await import('../../src/render/officials.js');
-  const tr = createAnimTrack(gkCtx()); tr.add({ type: 'offside', by: 4, side: 0, t: 30, x: 88 });
-  const f = tr.flagAt(30.5); assert.ok(f); assert.equal(arFor(f.x), 0, 'far-side AR covers the right half');
+  const tr = createAnimTrack(gkCtx());
+  // Act
+  tr.add({ type: 'offside', by: 4, side: 0, t: 30, x: 88 }); const f = tr.flagAt(30.5);
+  // Assert
+  assert.ok(f); assert.equal(arFor(f.x), 0, 'far-side AR covers the right half');
   assert.equal(flagPose(0.5).a, 0); assert.ok(flagPose(2).a > 0.5); assert.equal(flagPose(4), null); assert.equal(tr.flagAt(34), null);
 });
 
 test('engine offside events reach the presentation with the position, a whistle and a commentary line', () => {
+  // Arrange
   const c = { t: 12, ball: { x: 80, y: 30, z: 0 }, flight: null, lastShot: null, held: new Set(), chainStart: [0, 0], minute: 20, gkOf: () => null, posOf: () => null };
+  // Act
   const out = normalizeEvent({ type: 'offside', side: 0, by: 7, from: 5, x: 88.4, y: 22, line: 87.9, margin: 0.5 }, c);
+  // Assert
   assert.deepEqual(out.map((e) => e.type), ['offside', 'whistle']); assert.equal(out[0].x, 88.4);
   assert.match(lineFor(out[0], { name: () => 'Kurt', team: () => 'Mersin', score: [0, 0] }).txt, /ofsayt/);
 });

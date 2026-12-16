@@ -93,7 +93,7 @@ export function createPitch(canvas, o) {
       const looks = SP.looksOf(players), combos = [];
       for (const t of [0, 1]) for (const l of looks) combos.push({ kit: kits[t], gk: false, look: l });
       const gkC = (players || []).filter((q) => q.gk).map((q) => ({ kit: kits[q.side], gk: true, look: SP.lookFor(q) }));
-      return SP.prewarm(combos, ['run', 'idle', 'dribble', 'pass', 'tackle']).then(() => SP.prewarm(gkC, ['idle', 'run', 'gk_ready', 'gkcatch']));
+      return SP.prewarm(combos, ['run', 'idle', 'dribble', 'pass', 'tackle']).then(() => SP.prewarm(gkC, ['idle', 'run', 'gk_ready', 'gkcatch', 'gkdML', 'gkdMR', 'gkupL', 'gkupR']));
     });
     return warmP;
   }
