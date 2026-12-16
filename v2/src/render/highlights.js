@@ -63,9 +63,10 @@ const deadKind = (r) => { const k = String((r && (r.kind || r.type)) || ''); ret
 /**
  * Where to cut to within a dead ball, or null to keep playing. Pure; exported for tests.
  * @param {{frames:any[], index:(t:number)=>number}} tape @param {number} t playhead
+ * @param {boolean} [afterReplay] the goal replay has been shown: the kick-off wait can be cut at once
  * @returns {{to:number, td:number, tk:number, kind:string}|null}
  */
-export function deadCut(tape, t) {
+export function deadCut(tape, t, afterReplay = false) {
   const F = tape.frames; const i = tape.index(t); if (i < 0) return null;
   const f = F[i]; if (f.phase !== 'restart') return null;
   const kind = deadKind(f.restart); if (!kind || kind === 'other') return null;
@@ -73,7 +74,7 @@ export function deadCut(tape, t) {
   let b = i; while (b < F.length - 1 && F[b].phase === 'restart') b++;
   if (F[b].phase === 'restart') return null;   // the kick is not on tape yet
   const td = F[a].t, tk = F[b].t, to = tk - DEAD.LEAD_OUT[kind];
-  if (t < td + (kind === 'ko' ? DEAD.HOLD_KO : DEAD.HOLD_IN) || to - t < DEAD.MIN_SAVE) return null;
+  if (t < td + (kind === 'ko' ? (afterReplay ? 0 : DEAD.HOLD_KO) : DEAD.HOLD_IN) || to - t < DEAD.MIN_SAVE) return null;
   return { to, td, tk, kind };
 }
 
@@ -181,8 +182,8 @@ export function createDirector(match, o = {}) {
     if (!D.skipping && tape.frameAt(D.ph + adv)?.phase === 'restart') {
       const budget = performance.now() + 6; let guard = 0;
       while (!stalled && tape.frames[tape.frames.length - 1].phase === 'restart' && tape.end < D.ph + 120 && performance.now() < budget && guard++ < 400) stepEngine(5);
-      const cut = deadCut(tape, D.ph + adv);
-      if (cut && !(D.pendingReplay && D.pendingReplay.at <= cut.to)) { dispatch(cut.to, { skipping: true }); D.ph = cut.to; D.jumped = true; D.fade = Math.max(D.fade, 0.25); adv = 0; D.deadCuts = (D.deadCuts || 0) + 1; }
+      const cut = deadCut(tape, D.ph + adv, !!D.koFree);
+      if (cut && !(D.pendingReplay && D.pendingReplay.at <= cut.to)) { dispatch(cut.to, { skipping: true }); D.ph = cut.to; D.jumped = true; D.fade = Math.max(D.fade, 0.25); adv = 0; D.deadCuts = (D.deadCuts || 0) + 1; D.koFree = false; }
     }
     // never run past the tape
     const target = Math.min(D.ph + adv, Math.max(D.ph, tape.end - (stalled ? 0 : 0.15)));
@@ -212,8 +213,8 @@ export function createDirector(match, o = {}) {
   function updateReplay(dt) {
     const R = D.replay, c = R.plan[R.i];
     if (R.wait > 0) { R.wait -= dt; D.sample = tape.sample(R.t, D.sample || undefined); return D.sample; }
-    R.t += dt * c.rate * (D.speed >= 4 ? 2 : 1);
-    if (R.t >= c.t1) { R.i++; if (R.i >= R.plan.length) { D.replay = null; D.jumped = true; o.onPhase && o.onPhase('replayEnd'); D.sample = tape.sample(D.ph, D.sample || undefined); return D.sample; } R.t = R.plan[R.i].t0; R.wait = 0.2; D.jumped = true; }
+    R.t += dt * c.rate * (D.speed >= 4 ? 2 : D.speed >= 2 ? 1.5 : 1);
+    if (R.t >= c.t1) { R.i++; if (R.i >= R.plan.length) { D.replay = null; D.jumped = true; D.koFree = true; o.onPhase && o.onPhase('replayEnd'); D.sample = tape.sample(D.ph, D.sample || undefined); return D.sample; } R.t = R.plan[R.i].t0; R.wait = 0.2; D.jumped = true; }
     D.sample = tape.sample(R.t, D.sample || undefined); return D.sample;
   }
   D.skipReplay = () => { if (D.replay) { D.replay = null; D.jumped = true; o.onPhase && o.onPhase('replayEnd'); } };

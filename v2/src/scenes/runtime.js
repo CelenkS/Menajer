@@ -134,7 +134,9 @@
     // names are drawn with the UI's condensed face: give webfonts a short chance to arrive first
     if (document.fonts && document.fonts.load) await Promise.race([Promise.all(['700 40px "Sofia Sans Extra Condensed"', '800 40px "Sofia Sans Extra Condensed"'].map(x => document.fonts.load(x))).catch(() => {}), new Promise(r => setTimeout(r, 1500))]);
     // background (tinted once)
-    const B = M.bgs[bgKey]; const [bi, bm] = await Promise.all([loadImg(f(B.img)), loadImg(f(B.mask))]);
+    const B = M.bgs[bgKey];
+    // a scene whose assets are not in this build: fail cleanly (callers .catch() and show their static fallback)
+    if (!B) { container.innerHTML = ''; throw new Error('scene not available: ' + sceneName); } const [bi, bm] = await Promise.all([loadImg(f(B.img)), loadImg(f(B.mask))]);
     const bg = compose(bi, bm, colA, colB);
     if (scene === 'dress' && M.plates) {   // locker name plates
       const bgc = bg.getContext('2d');

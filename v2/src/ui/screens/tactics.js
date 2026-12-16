@@ -148,7 +148,7 @@ function piRows(slotName, g, roleId, compact = false) {
   const s = tac().slots.find((x) => x.slot === slotName);
   const list = playerMeta(g, roleId);
   if (!list.length) return h('p', { class: 'mu t-s' }, 'Bu rol için ek talimat yok.');
-  const cur = (m) => s?.pi?.[m.id] ?? (m.values.find((x) => !x.plus && !x.minus) || m.values[0]).v;
+  const cur = (m) => s?.pi?.[m.id] ?? (m.values.find((x) => x.v === 0 || x.v === false || x.v === 'mixed') || m.values.find((x) => !x.plus && !x.minus) || m.values[0]).v;
   const set = (m) => (nv) => act.setPI(slotName, m.id, nv === '' ? 0 : nv);
   const many = (m) => select(m.values.map((x) => ({ v: String(x.v), l: x.l })), String(cur(m)), (v) => set(m)(m.values.find((x) => String(x.v) === v)?.v ?? v), { label: m.label });
   return h('div', { class: ['tc-pi', compact && 'tc-pi--c'] }, list.map((m) => compact || m.values.length > 5
@@ -392,7 +392,7 @@ function oppInstrPanel(opp, ps) {
   return panel('Rakibe özel talimatlar', { cls: 'k-span2', sub: 'Maçta oyuncunun oynadığı mevkiye uygulanır (ör. tüm stoperler)' }, delegBar(['opposition']),
     list.length ? h('div', { class: 'tc-oi' }, list.map((p) => h('div', { class: ['tc-oi__r', oi[p.id] && 'is-set'] },
       h('a', { href: `#/oyuncu/${p.id}`, class: 'tc-oi__p' }, face(p, opp, 34), h('span', { class: 'ell' }, h('b', null, p.name), h('small', null, posChip(p.pos[0], { dim: true }), `${p.age} yaş`)), ovr(p, { size: 's' })),
-      h('div', { class: 'tc-oi__c' }, meta.map((m) => h('label', { class: 'tc-oi__f' }, h('small', null, m.label), select(m.values.map((x) => ({ v: String(x.v), l: x.l })), String(oi[p.id]?.[m.id] ?? m.values.find((x) => !x.plus)?.v ?? m.values[0].v), (v) => oiSet(opp.id, p.id, m.id, isNaN(+v) ? v : +v), { label: `${p.name}: ${m.label}` })))))))
+      h('div', { class: 'tc-oi__c' }, meta.map((m) => h('label', { class: 'tc-oi__f' }, h('small', null, m.label), select(m.values.map((x) => ({ v: String(x.v), l: x.l })), String(oi[p.id]?.[m.id] ?? (m.values.find((x) => x.v === 0 || x.v === false || x.v === 'mixed') ?? m.values.find((x) => !x.plus) ?? m.values[0]).v), (v) => oiSet(opp.id, p.id, m.id, isNaN(+v) ? v : +v), { label: `${p.name}: ${m.label}` })))))))
       : empty('eye', 'Rakip oyuncularını tanımıyoruz', 'Gözlemci raporu gelince oyuncu bazlı talimat verebilirsin.'));
 }
 function setPieces() {

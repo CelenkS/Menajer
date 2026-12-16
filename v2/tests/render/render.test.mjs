@@ -1009,3 +1009,12 @@ test('shoot-out line-up is one line across the centre circle, each team on its o
   for (const q of pts) { assert.ok(Math.abs(q.at[0] - 52.5) < 0.4, 'on the halfway line'); assert.ok(Math.hypot(q.at[0] - 52.5, q.at[1] - 34) < 9.15, 'inside the circle'); assert.ok(q.side ? q.at[1] > 34 : q.at[1] < 34, 'own half of the line'); }
   for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) assert.ok(Math.hypot(pts[i].at[0] - pts[j].at[0], pts[i].at[1] - pts[j].at[1]) > 0.6, 'no overlap');
 });
+test('after the goal replay the walk back to the kick-off is cut at once', () => {
+  // Arrange
+  const tp = createTape(2000); const sm = scriptedMatch('ko', 40); for (let i = 0; i < 600; i++) { sm.step(0.1); tp.push(sm.state); }
+  // Act
+  const before = deadCut(tp, 16), after = deadCut(tp, 16, true);
+  // Assert
+  assert.equal(before, null, 'celebration time is kept while no replay has run');
+  assert.ok(after && after.kind === 'ko' && Math.abs(after.to - (after.tk - DEAD.LEAD_OUT.ko)) < 1e-6, JSON.stringify(after));
+});

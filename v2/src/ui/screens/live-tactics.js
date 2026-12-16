@@ -25,6 +25,8 @@ const SHOUT_TXT = {
 const SUB_FAIL = { 'no-subs': 'Değişiklik hakkın kalmadı.', 'no-windows': 'Değişiklik arası hakkın kalmadı (devre arası hariç).', 'out-not-found': 'Bu oyuncu artık sahada değil.', 'in-not-found': 'Bu yedek artık oyuna giremez.', window: 'Değişiklik oyun durduğunda yapılacak.' };
 /** Pitch position (%) of a slot def, attack upward (same geometry as the tactics screen). */
 const P = (d) => ({ x: 50 + d.l * 40, y: d.d === -1 ? 89 : 74 - d.d * 58 });
+/** Neutral value of an instruction: 0 / off / 'mixed' when the list has it, else the one without a trade-off. */
+const neutral = (m) => (m.values.find((x) => x.v === 0 || x.v === false || x.v === 'mixed' || x.v === 'normal') || m.values.find((x) => !x.benefit && !x.cost && !x.plus && !x.minus) || m.values[0]).v;
 const plain = (p) => ({ pos: p.pos, at: Object.fromEntries(Object.entries(p.at || {}).map(([k, v]) => [k, Array.isArray(v) ? (v[0] + v[1]) / 2 : v])) });
 const last = (n) => String(n || '').split(' ').slice(-1)[0];
 const ui = { tab: 'subs', pick: null, slot: null, piSlot: null };
@@ -85,7 +87,7 @@ export function openLiveTactics(ctl, o = {}) {
   const SRC = {
     tactics: liveTac,
     set: (p) => apply(p),
-    setFormation: (f) => apply({ formation: f }, `Diziliş ${f}`),
+    setFormation: (f) => apply({ formation: f }),
     setSlot: (slot, pid) => {
       const i = liveTac().slots.findIndex((u) => u.slot === slot); const cur = onPitch().find((p) => p.si === i);
       if (onPitch().some((p) => p.id === pid)) { if (cur) swap(cur.id, pid); } else if (cur && bench().some((p) => p.id === pid)) doSub(cur.id, pid);
@@ -115,7 +117,7 @@ export function openLiveTactics(ctl, o = {}) {
     const tabs = h('div', { class: 'lt-tabs', role: 'tablist', 'aria-label': 'Bölümler' },
       TABS.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(ui.tab === k), class: ui.tab === k ? 'is-on' : '', onclick: () => { ui.tab = k; draw(); } }, l)));
     const body = ui.tab === 'subs' ? subsTab() : ui.tab === 'shape' ? shapeTab() : ui.tab === 'team' ? teamTab() : ui.tab === 'pi' ? piTab() : ui.tab === 'opp' ? oppTab() : ui.tab === 'shout' ? shoutTab() : savedTab();
-    host.replaceChildren(top, tabs, ended() ? h('p', { class: 'lt-ended' }, 'Maç bitti; değişiklik yapılamaz.') : null, h('div', { class: ['lt-body', ended() && 'is-off'], role: 'tabpanel' }, body));
+    host.replaceChildren(...[top, tabs, ended() ? h('p', { class: 'lt-ended' }, 'Maç bitti; değişiklik yapılamaz.') : null, h('div', { class: ['lt-body', ended() && 'is-off'], role: 'tabpanel' }, body)].filter(Boolean));
     host.querySelector('.lt-tabs .is-on')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
   }
 
@@ -170,10 +172,10 @@ export function openLiveTactics(ctl, o = {}) {
     }));
     const hint = pickedXi ? `${last(pickedXi.name)} seçildi: yerine girecek yedeğe dokun ya da yer değiştirmek için sahadan bir oyuncuya dokun.`
       : pickedBn != null ? `${last(T().bench.find((p) => p.id === pickedBn)?.name)} seçildi: çıkacak oyuncuya dokun ya da sürükleyip üstüne bırak.`
-        : 'Yedeği sürükleyip sahadaki oyuncunun üstüne bırak ya da önce yedeğe, sonra çıkacak oyuncuya dokun. Sahadaki iki oyuncuyu sürükleyerek yerlerini değiştirebilirsin.';
+        : 'Yedeği sürükleyip sahadaki oyuncunun üstüne bırak ya da yedeğe, sonra çıkacak oyuncuya dokun. Sahadaki iki oyuncuyu sürüklersen yer değiştirirler.';
     return h('div', { class: 'lt-subs' },
-      h('div', { class: 'lt-subs__p' }, pitch, h('p', { class: 'lt-hint' }, icon('info', { size: 14 }), hint)),
-      h('div', { class: 'lt-subs__s' }, h('h3', { class: 'lt-h' }, 'Yedekler', h('small', null, `${bn.length} oyuncu`)), benchEl,
+      h('div', { class: 'lt-subs__p' }, pitch),
+      h('div', { class: 'lt-subs__s' }, h('h3', { class: 'lt-h' }, 'Yedekler', h('small', null, `${bn.length} oyuncu`)), benchEl, h('p', { class: 'lt-hint' }, icon('info', { size: 14 }), hint),
         h('details', { class: 'lt-xi-d', open: !phone || null }, h('summary', null, 'Sahadakiler', h('small', null, 'kondisyon ve puan')), xiList)));
   }
   function onDragDrop(src, target) {
@@ -230,7 +232,7 @@ export function openLiveTactics(ctl, o = {}) {
     const i = ui.piSlot; const u = n.slots[i]; const d = D.oop[i]; const p = xi.find((x) => x.si === i); const q = p ? sel.player(p.id) : null;
     const list = d ? piFor(d.g, u.role) : [];
     const set = (k, v) => apply({ slots: n.slots.map((x, j) => (j === i ? { ...x, pi: { ...(x.pi || {}), [k]: v } } : x)) }, `${last(p?.name)}: talimat değişti`);
-    const curOf = (m) => u.pi?.[m.id] ?? (m.values.find((x) => !x.plus && !x.minus) || m.values[0]).v;
+    const curOf = (m) => u.pi?.[m.id] ?? neutral(m);
     return h('div', { class: 'lt-pi' },
       h('div', { class: 'lt-chips', role: 'listbox', 'aria-label': 'Oyuncu seç' }, xi.slice().sort((a, b) => (D.oop[a.si]?.d ?? 0) - (D.oop[b.si]?.d ?? 0)).map((x) => {
         const qq = sel.player(x.id); const nPi = Object.values(n.slots[x.si]?.pi || {}).filter(Boolean).length;
@@ -253,7 +255,7 @@ export function openLiveTactics(ctl, o = {}) {
         return h('li', { class: Object.keys(cur).length ? 'is-set' : '' },
           h('div', { class: 'lt-oppl__p' }, q ? face(q, q.club, 34) : null, h('span', { class: 'ell' }, h('b', null, p.name), h('small', null, GROUP_NAME[p.sd?.g] || '')), q ? ovr(q, { size: 's' }) : null),
           h('div', { class: 'lt-oppl__c' }, OI_META.map((m) => h('label', null, h('small', null, m.label),
-            select(m.values.map((x) => ({ v: String(x.v), l: x.l })), String(cur[m.id] ?? (m.values.find((x) => !x.plus && !x.minus) || m.values[0]).v), (v) => set(slot, m.id, isNaN(+v) ? v : +v), { label: `${p.name}: ${m.label}` })))));
+            select(m.values.map((x) => ({ v: String(x.v), l: x.l })), String(cur[m.id] ?? neutral(m)), (v) => set(slot, m.id, isNaN(+v) ? v : +v), { label: `${p.name}: ${m.label}` })))));
       })));
   }
 

@@ -3,7 +3,7 @@
 // individual intensity, with noise. Decline from ~30, physical attributes first. Every week stores a "why" record so
 // the UI can say: "+2 Pas bu ay: antrenör 4★, odak Teknik, 820 dakika" (competitors.md §3b-E).
 import { clamp, ageOf, gauss, slotOf, AREA_ATTR, ATTR, ALL_ATTR, month, loanOf } from './util.js';
-import { POS_WEIGHTS, computeCA } from '../world/ability.js';
+import { POS_WEIGHTS, computeCA, CA_PER_POINT } from '../world/ability.js';
 import { effects } from './staff.js';
 import { clubWealth } from './config.js';
 import { isInjured } from './injuries.js';
@@ -103,10 +103,10 @@ export function applyCaDelta(p, delta, focusWeights = null, rng = null) {
     w[i] = x; dot += pw[i] * x;
   }
   if (dot <= 0) return;
-  // d_k = c·w_k would move the position's weighted mean by delta/10 (T1: CA = 10 × weighted mean). Attributes are
+  // d_k = c·w_k would move the position's weighted mean by delta/CA_PER_POINT (T1: CA = CA_PER_POINT × weighted mean + offset). Attributes are
   // integers, so instead of storing fractional carry per attribute (≈0.8 MB per save), whole points are sampled:
   // the expected change of every attribute is exactly c·w_k (unbiased), with no per-player state.
-  const c = delta * base.pwSum / (10 * dot);
+  const c = delta * base.pwSum / (CA_PER_POINT * dot);
   const R = rng || hashRng(p.id * 7919 + (++HC) * 104729);
   let changed = false;
   for (const sign of [1, -1]) {

@@ -1467,3 +1467,24 @@ body.lt-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .mx-hlpop__i{display:grid;gap:2px;min-height:48px;padding:8px 12px;border-radius:7px;text-align:left;color:var(--mx-tx,#EEF3F1);background:none;border:0;cursor:pointer}
 .mx-hlpop__i b{font-size:15px} .mx-hlpop__i small{font-size:12px;color:var(--mx-tx2,#B9C4C0)}
 .mx-hlpop__i:hover,.mx-hlpop__i:focus-visible{background:var(--mx-s2,#1E282A);outline:none} .mx-hlpop__i.is-on{box-shadow:inset 3px 0 0 var(--mx-acc,#38D3B7)} .mx-hlpop__i.is-on b{color:var(--mx-acc,#38D3B7)}
+.lt-drag{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+@media (max-width:760px) and (orientation:portrait){
+  .lt-top{grid-template-columns:auto auto;gap:4px var(--sp-4);align-items:center}
+  .lt-top small{margin-bottom:2px}
+  .lt-fam,.lt-subsn{grid-template-columns:auto auto auto;align-items:baseline;gap:0 6px} .lt-fam small,.lt-subsn small{grid-column:1/-1}
+  .lt-fam b,.lt-subsn b{font-size:19px}
+  .lt-ment .k-seg button{min-height:36px;font-size:13px}
+  .lt-tabs{padding:4px var(--sp-3)} .lt-tabs button{min-height:40px;padding:0 12px}
+  .lt-pitch{width:auto;height:min(43dvh,380px);aspect-ratio:68/105}
+  .lt-d{width:60px} .lt-d__f,.lt-d__f .k-face,.lt-d__f img,.lt-d__f svg{width:34px;height:34px} .lt-d__n{font-size:11px}
+  .lt-subs__s .lt-h{margin-bottom:6px}
+  .lt-bench{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:6px;margin-inline:calc(var(--sp-4) * -1);padding-inline:var(--sp-4)}
+  .lt-b{flex:0 0 172px;scroll-snap-align:start;touch-action:pan-x}
+  .lt-b__btn{grid-template-columns:36px minmax(0,1fr);grid-template-areas:"f t" "c c" "o o";padding:8px;min-height:0}
+  .lt-b__btn>.k-face,.lt-b__btn>img,.lt-b__btn>svg:first-child{width:36px;height:36px}
+  .lt-b__t b{font-size:13.5px}
+  .lt-b__btn>.k-ovr,.lt-b__btn>[class*=ovr]{position:absolute;top:6px;right:6px}
+  .lt-b{position:relative}
+  .lt-b__c{grid-template-columns:minmax(40px,1fr) 34px} .lt-b__c small{display:none}
+  .lt-subs .lt-hint{font-size:12.5px}
+}
