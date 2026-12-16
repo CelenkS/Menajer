@@ -273,16 +273,16 @@ export function ipParams(roleId, pi = {}, traits = new Set(), adj = null) {
   const rp = ipBase(roleId);
   if (adj) for (const k in adj) if (k in rp && typeof rp[k] === 'number') rp[k] += adj[k];
   applyIpPI(rp, pi || {}, traits || new Set());
-  for (const k of ['shoot', 'dribble', 'cross', 'risk']) rp[k] = cl(rp[k], BOUND[k], 1.15);
+  // role × instruction multipliers are clamped (§4); migrated slots keep the legacy numbers (§1.5)
+  if (!adj) for (const k of ['shoot', 'dribble', 'cross', 'risk']) rp[k] = cl(rp[k], BOUND[k], 1.15);
   return rp;
 }
 /** Out-of-possession params (adj, instructions, traits). */
 export function oopParams(roleId, pi = {}, traits = new Set(), adj = null) {
   const rp = oopBase(roleId);
   if (adj) for (const k of ['press', 'track', 'tackle', 'stayUp', 'react']) if (adj[k]) rp[k] += adj[k];
-  rp.press = cl(rp.press, BOUND.press);
   if (pi?.press) rp.press *= pi.press > 0 ? 1.4 : 0.6;
-  rp.press = cl(rp.press, BOUND.press, 1.15);
+  if (!adj) rp.press = cl(rp.press, BOUND.press, 1.15); // migrated slots keep the legacy numbers (§1.5)
   if (pi?.tackle) rp.tackle = pi.tackle;
   rp.tight = !!pi?.tight || rp.mark === 'tight';
   rp.markPos = pi?.markPos || '';

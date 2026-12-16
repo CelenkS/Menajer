@@ -84,7 +84,7 @@ test('v2 tactics survive normTactics; IP shape, swaps, invalid roles and legacy 
   const v = JSON.parse(JSON.stringify(normTactics(defaultTactics('4-2-3-1'))));
   v.slots[1].ip = 'i_ufb'; v.slots[10].ip = 'i_ss'; v.slots[10].oop = 'o_stp';
   const n = normTactics(v);
-  assert.equal(n.slots[1].ip, 'i_ufb'); assert.equal(n.slots[1].adj, undefined); assert.deepEqual([n.slots[1].role, n.slots[1].duty], ['wb', 'at'].every((x) => ROLES.fb) ? [n.slots[1].role, n.slots[1].duty] : []);
+  assert.equal(n.slots[1].ip, 'i_ufb'); assert.equal(n.slots[1].adj, undefined); assert.ok(ROLES[n.slots[1].role].g.includes('FB') && ROLES[n.slots[1].role].duties.includes(n.slots[1].duty));
   assert.equal(n.slots[10].ip, DEFAULT_IP.ST); assert.equal(n.slots[10].oop, 'o_stp');
   // an old reader changing role/duty re-migrates the slot
   const o = JSON.parse(JSON.stringify(n)); o.slots[10].role = 'tm'; o.slots[10].duty = 'su';
@@ -120,8 +120,8 @@ test('laneStatic: conflicts and synergies for hand-built tactics (incl. the thre
     ['S2: inside forward + overlapping back', mk('4-2-3-1', { DL: ['i_ofb'], AML: ['i_if'] }), [], ['S2L']],
     ['K2 both sides', mk('4-2-3-1', { DL: ['i_ifb'], AML: ['i_if'], DR: ['i_ifb'], AMR: ['i_if'] }), ['K2L', 'K2R'], []],
     ['K5: nobody runs in behind', mk('4-2-3-1', { ST: ['i_tm'], AML: ['i_iw'], AMR: ['i_iw'] }), ['K5'], []],
-    ['K6: both backs high, no cover', mk('4-3-3', { DL: ['i_ofb'], DR: ['i_ofb'], AML: ['i_iw'], AMR: ['i_iw'] }), ['K6'], ['S2L', 'S2R'].slice(0, 0)],
-    ['S4: one high, one home', mk('4-3-3', { DL: ['i_ofb'], DR: ['i_sfb'], AML: ['i_iw'] }), [], ['S4L']],
+    ['K6: both backs high, no cover', mk('4-3-3', { DL: ['i_ofb'], DR: ['i_ofb'], AML: ['i_if'], AMR: ['i_if'] }), ['K6'], ['S2L', 'S2R']],
+    ['S4: one high, one home', mk('4-3-3', { DL: ['i_ofb'], DR: ['i_sfb'], AML: ['i_if'] }), [], ['S2L', 'S4L']],
     ['K7: empty left + focus left', mk('4-2-3-1', { DL: ['i_ifb'], AML: ['i_if'] }, { focus: 'left' }), ['K2L', 'K7L'], []],
     ['S3: false 9 + two inside forwards', mk('4-2-3-1', { ST: ['i_f9'], AML: ['i_if'], AMR: ['i_if'] }), [], ['S3']],
     ['ctl: false 9 + deep runner', mk('4-4-2', { STL: ['i_f9'], STR: ['i_af'] }), [], []],
