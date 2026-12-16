@@ -70,3 +70,21 @@ test('mid-match tactic change re-reads familiarity: changed areas drop, changing
   assert.equal(M.swapSlots(0, U.xi[0].id, a.id).ok, false);
   assert.equal(typeof M.match.swapSlots, 'function', 'live-tactics calls the Match instance directly');
 });
+
+test('the familiarity provider sees the live line-up: slot pids follow subs and swaps; the caller tactic is never mutated', async () => {
+  const { createMatch } = await import('../src/match/engine.js');
+  const a = makeTeam(12, 'sp1', { id: 1 }), b = makeTeam(12, 'sp2', { id: 2 });
+  const seen = []; a.familiarityFor = (t) => { seen.push(t.slots.map((u) => u.pid)); return { overall: 0.8, areas: {}, players: {} }; };
+  const tac = defaultTactics(); const M = createMatch({ home: a, away: b, tactics: { home: tac, away: defaultTactics() }, seed: 'sp' });
+  const T = M.match.teams[0]; const live = () => T.tac.slots.map((_, i) => T.xi.find((p) => !p.off && p.si === i)?.id ?? null);
+  for (let i = 0; i < 50; i++) M.step(0.1);
+  const out = T.xi[5], inn = T.bench.find((p) => !p.used);
+  M.match.phase = 'ht'; assert.equal(M.sub(0, out.id, inn.id).ok, true);
+  assert.deepEqual(seen.at(-1), live(), 'provider called after the sub with the live pids');
+  assert.equal(seen.at(-1)[inn.si], inn.id); assert.ok(!seen.at(-1).includes(out.id));
+  const p1 = T.xi[2], p2 = T.xi[3]; M.swapSlots(0, p1.id, p2.id);
+  assert.deepEqual(seen.at(-1), live(), 'provider called after the swap with the live pids');
+  M.setTactics(0, { formation: '4-3-3' });
+  assert.deepEqual(seen.at(-1), live(), 'and after a formation remap');
+  assert.ok(!tac.slots || tac.slots.every((u) => u.pid == null || u.pid !== inn.id), 'caller tactic untouched');
+});

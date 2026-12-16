@@ -1408,9 +1408,21 @@ export class Match {
       for (const p of act) if (!used.has(p)) { this.assignSlot(p, T.xi.length % slots.length, slots[T.xi.length % slots.length]); T.xi.push(p); }
       for (const p of offs) T.xi.push(p);
     } else T.xi.forEach((p) => { if (!p.off && p.si >= 0) this.assignSlot(p, p.si, p.sd); });
+    this.syncSlotPids(T);
     this.refamiliarize(T, opts.familiarity);
     this.emit({ type: 'tactic', side, change: t, fam: +T.famN.overall.toFixed(2) });
     return true;
+  }
+
+  /**
+   * Keep tac.slots[].pid in step with the live line-up (subs, swaps, formation remaps), so a familiarity provider that reads
+   * roles from slot pids (T4 engineFamiliarity) sees who actually plays where. A slot whose player was sent off is left
+   * empty (pid null). The slots array is copied, never written in place (it may be the club's saved tactic).
+   */
+  syncSlotPids(T) {
+    if (!T.tac.slots) return;
+    const bySi = new Map(); for (const p of T.xi) if (!p.off && p.si >= 0) bySi.set(p.si, p.id);
+    T.tac = { ...T.tac, slots: T.tac.slots.map((u, i) => ({ ...u, pid: bySi.has(i) ? bySi.get(i) : null })) };
   }
 
   /**
@@ -1444,10 +1456,9 @@ export class Match {
     if (pa === pb) return { ok: true };
     if (pa.isGK !== pb.isGK) return { ok: false, reason: 'goalkeeper' };
     const sa = pa.si, sda = pa.sd, sb = pb.si, sdb = pb.sd;
-    const slots = T.tac.slots || [];
-    if (slots[sa] && slots[sb]) { const t = slots[sa].pid; slots[sa] = { ...slots[sa], pid: slots[sb].pid ?? pb.src.id }; slots[sb] = { ...slots[sb], pid: t ?? pa.src.id }; }
     this.assignSlot(pa, sb, sdb); this.assignSlot(pb, sa, sda);
     const ia = T.xi.indexOf(pa), ib = T.xi.indexOf(pb); T.xi[ia] = pb; T.xi[ib] = pa;
+    this.syncSlotPids(T);
     this.refreshEff(pa); this.refreshEff(pb);
     this.refamiliarize(T);
     this.emit({ type: 'tactic', side, change: { swap: [pa.id, pb.id] }, fam: +T.famN.overall.toFixed(2) });
@@ -1475,6 +1486,7 @@ export class Match {
     if (this.restart && this.restart.taker === out) this.restart.taker = inn;
     if (out.isGK) T.gk = inn;
     this.refreshEff(inn);
+    this.syncSlotPids(T); this.refamiliarize(T); // the incoming player's own role familiarity counts from now on
     this.addAcc += 22;
     // the change itself takes about half a minute: it holds the pending restart (subs outside a break happen at stoppages)
     if (this.restart && this.phase === 'dead' && !atBreak) { const s = 22 + 12 * this.rng(); this.restart.timer += s; this.restart.stop = (this.restart.stop || 0) + s; }
