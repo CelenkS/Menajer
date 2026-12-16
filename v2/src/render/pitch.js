@@ -198,8 +198,9 @@ export function createPitch(canvas, o) {
   }
 
   // stands: far side plane (tv), end plane (replay cams), flat strips (top)
+  let roofY = null;   // screen y of the highest roof edge drawn this frame (masts are clipped above it)
   function drawStands(t) {
-    g.fillStyle = PAL.bg; g.fillRect(0, 0, W, H);
+    g.fillStyle = PAL.bg; g.fillRect(0, 0, W, H); roofY = null;
     const cv = crowdFar && crowdFar.frame(t, -14);
     if (cam.mode === 'top') {
       const fy = STAND.far.y; const a = P(-14, fy - 13), b = P(119, fy);
@@ -220,8 +221,14 @@ export function createPitch(canvas, o) {
       // end stands first (behind the goals), only when the camera looks toward that end
       const sw = cv.width * 84 / 133, sx = (cv.width - sw) / 2;
       const ce = crowdFar.endFrame ? crowdFar.endFrame() : cv;
-      if (cam.x > 62) endStand(ce, 1, sx, sw);
-      if (cam.x < 43) endStand(ce, -1, sx, sw);
+      for (const e of [1, -1]) { if (e > 0 ? cam.x <= 62 : cam.x >= 43) continue;
+        if (o.big) {
+          // big grounds: an upper tier set back above the lower one (ordinary crowd), the lower tier carries the mosaic
+          const D = STAND.far.depth, Hs = STAND.far.rise;
+          endStand(cv, e, cv.width * (e > 0 ? 0.52 : 0.06), cv.width * 0.42, { D: D * 0.62, Hs: Hs * 0.62, z0: 1 + Hs + 2.2, back: D + 1.5 });
+          endStand(ce, e, sx, sw, { D, Hs, z0: 1, back: 0, fascia: true });
+        } else endStand(ce, e, sx, sw);
+      }
       if (o.big) {
         // a second tier for big grounds: set back and above the lower one, with the roof on top; during a choreography
         // it carries the end-stand mosaic, so the two tiers show different pictures
@@ -230,16 +237,49 @@ export function createPitch(canvas, o) {
         standPlane(cv, 'y', STAND.far.y, -1, -14, 119, 0, cv.width, { D, Hs, z0: 1, noRoof: true });
       } else standPlane(cv, 'y', STAND.far.y, -1, -14, 119, 0, cv.width);
     }
-    else { const s = cam.mode === 'endR' ? -1 : 1; const x0 = s < 0 ? -6 : 111; const ce = crowdFar.endFrame ? crowdFar.endFrame() : cv; const sw = ce.width * 92 / 133; standPlane(ce, 'x', x0, s, -12, 80, (ce.width - sw) / 2, sw); }
+    else { const s = cam.mode === 'endR' ? -1 : 1; const x0 = s < 0 ? -6 : 111; const ce = crowdFar.endFrame ? crowdFar.endFrame() : cv; const sw = ce.width * 92 / 133;
+      if (o.big) {
+        const D = STAND.far.depth, Hs = STAND.far.rise;
+        standPlane(cv, 'x', x0 + s * (D + 1.5), s, -12, 80, cv.width * 0.12, cv.width * 0.76, { D: D * 0.62, Hs: Hs * 0.62, z0: 1 + Hs + 2.2 });
+        standPlane(ce, 'x', x0, s, -12, 80, (ce.width - sw) / 2, sw, { D, Hs, z0: 1, noRoof: true });
+      } else standPlane(ce, 'x', x0, s, -12, 80, (ce.width - sw) / 2, sw); }
+    drawMasts();
+  }
+  /**
+   * Floodlight masts at the four corners of the ground: a lattice pole and a tilted bank of lamps, lit at night.
+   * Drawn after the stands and clipped above the roof line, so only the part that rises over the roof shows.
+   */
+  const MASTS = [[-16, -34], [121, -34], [-16, 102], [121, 102]], MAST_H = 58;
+  function drawMasts() {
+    if (roofY == null || roofY <= 0) return;
+    g.save(); g.beginPath(); g.rect(0, 0, W, roofY + 1); g.clip();
+    for (const [mx, my] of MASTS) {
+      // only masts in front of the camera (behind it they would project wrongly)
+      const base = P(mx, my, 20), top = P(mx, my, MAST_H); if (!base || !top) continue;
+      if (cam.mode === 'tv' && my > 68) continue; if (cam.mode === 'endR' && mx > 105) continue; if (cam.mode === 'endL' && mx < 0) continue;
+      const k = top[2]; const w = Math.max(1.2, k * 0.55);
+      g.strokeStyle = PAL.girder; g.lineWidth = w; g.beginPath(); g.moveTo(base[0], base[1]); g.lineTo(top[0], top[1]); g.stroke();
+      // lattice: short cross ties up the pole
+      g.lineWidth = Math.max(0.6, w * 0.35); g.beginPath(); for (let z = 24; z < MAST_H - 2; z += 4) { const a = P(mx, my, z), b = P(mx, my, z + 4); if (a && b) { g.moveTo(a[0] - w, a[1]); g.lineTo(b[0] + w, b[1]); } } g.stroke();
+      // headframe: a lamp bank facing the centre spot, 4×3 lamps
+      const fx = 52.5 - mx, fy = 34 - my, fl = Math.hypot(fx, fy) || 1, px = -fy / fl, py = fx / fl, hw = 5.2, hh = 3.2;
+      const C = (u, v) => P(mx + px * hw * u, my + py * hw * u, MAST_H + hh * v);
+      const q = [C(-1, 0), C(1, 0), C(1, 1), C(-1, 1)]; if (q.some((x) => !x)) continue;
+      g.fillStyle = PAL.fascia; g.beginPath(); g.moveTo(q[0][0], q[0][1]); for (const x of q.slice(1)) g.lineTo(x[0], x[1]); g.closePath(); g.fill();
+      if (night) { const cx = (q[0][0] + q[2][0]) / 2, cy = (q[0][1] + q[2][1]) / 2, R = Math.max(40, k * 26); const gr = g.createRadialGradient(cx, cy, 0, cx, cy, R); gr.addColorStop(0, PAL.glow); gr.addColorStop(0.35, 'rgba(207,231,224,.10)'); gr.addColorStop(1, 'rgba(207,231,224,0)'); g.fillStyle = gr; g.fillRect(cx - R, cy - R, R * 2, R * 2); }
+      g.fillStyle = PAL.flood; const ls = Math.max(1, k * 0.7);
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { const l = C(-0.75 + i * 0.5, 0.2 + j * 0.3); if (l) g.fillRect(l[0] - ls / 2, l[1] - ls / 2, ls, ls); }
+    }
+    g.restore();
   }
   /**
    * End stand behind a goal in the broadcast view: the crowd texture mapped onto the inclined quad with affine
    * triangles (perspective is approximated per cell, 6×5 cells, so there is no visible warping).
    * @param {HTMLCanvasElement} cv @param {number} s +1 right end, −1 left end
    */
-  function endStand(cv, s, sx, sw) {
-    const D = STAND.far.depth, Hs = STAND.far.rise, x0 = s > 0 ? 110 : -5, y0 = -8, y1 = 76;
-    const pt = (u, v) => P(x0 + s * D * v, y1 + (y0 - y1) * u, 1 + Hs * v);
+  function endStand(cv, s, sx, sw, geo) {
+    const D = geo ? geo.D : STAND.far.depth, Hs = geo ? geo.Hs : STAND.far.rise, z0 = geo ? geo.z0 : 1, x0 = (s > 0 ? 110 : -5) + s * (geo ? geo.back : 0), y0 = -8, y1 = 76;
+    const pt = (u, v) => P(x0 + s * D * v, y1 + (y0 - y1) * u, z0 + Hs * v);
     const NU = lite ? 4 : 6, NV = lite ? 3 : 5, th = cv.height;
     // concrete backing so the gaps between cells never show the void
     const c00 = pt(0, 0), c10 = pt(1, 0), c11 = pt(1, 1), c01 = pt(0, 1);
@@ -251,6 +291,7 @@ export function createPitch(canvas, o) {
       const tx0 = sx + sw * u0, tx1 = sx + sw * u1, ty0 = th * (1 - v0), ty1 = th * (1 - v1);
       tri(cv, a, b, c, tx0, ty0, tx1, ty0, tx1, ty1); tri(cv, a, c, d, tx0, ty0, tx1, ty1, tx0, ty1);
     }
+    if (geo && geo.fascia) { tierFascia('x', x0 + s * D, z0 + Hs, y1, y0); return; }
     const top0 = pt(0, 1), top1 = pt(1, 1); if (top0 && top1) { g.strokeStyle = PAL.fascia; g.lineWidth = Math.max(2, top0[2] * 0.6); g.beginPath(); g.moveTo(top0[0], top0[1]); g.lineTo(top1[0], top1[1]); g.stroke(); }
   }
   /** Draw a textured triangle (affine). Screen points a,b,c ↔ texture (u,v) pairs. */
@@ -305,7 +346,7 @@ export function createPitch(canvas, o) {
   }
   let skyG = null, skyH = -1;
   function drawRoof(yTop, k, at, c0, c1) {
-    const rh = Math.max(14, k * 5), fh = Math.max(4, k * 0.9), yR = yTop - rh;
+    const rh = Math.max(14, k * 5), fh = Math.max(4, k * 0.9), yR = yTop - rh; roofY = roofY == null ? yR : Math.min(roofY, yR);
     if (yR > 0) { if (!skyG || skyH !== Math.round(yR)) { skyH = Math.round(yR); skyG = g.createLinearGradient(0, 0, 0, Math.max(1, yR)); skyG.addColorStop(0, PAL.sky[0]); skyG.addColorStop(1, PAL.sky[1]); } g.fillStyle = skyG; g.fillRect(0, 0, W, yR); }
     g.fillStyle = PAL.soffit; g.fillRect(0, Math.max(0, yR), W, yTop - Math.max(0, yR));
     // girders: trusses across the soffit, converging slightly with the perspective
@@ -613,7 +654,7 @@ export function createPitch(canvas, o) {
     // crest: affine map of the image square onto the ground (three projected corners)
     const im = c.crest; const s = R * 0.62;
     const a = P(52.5 - s, 34 - s, 0.08), b = P(52.5 + s, 34 - s, 0.08), d = P(52.5 - s, 34 + s, 0.08);
-    if (im && a && b && d) { const iw = im.width || 64, ih = im.height || 64; g.setTransform(dpr * (b[0] - a[0]) / iw, dpr * (b[1] - a[1]) / iw, dpr * (d[0] - a[0]) / ih, dpr * (d[1] - a[1]) / ih, dpr * a[0], dpr * a[1]); g.drawImage(im, 0, 0, iw, ih); g.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    if (im && a && b && d) { const iw = im.width || 64, ih = im.height || 64; g.setTransform(dpr * (b[0] - a[0]) / iw, dpr * (b[1] - a[1]) / iw, dpr * (d[0] - a[0]) / ih, dpr * (d[1] - a[1]) / ih, dpr * a[0], dpr * a[1]); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, iw, ih); g.setTransform(dpr, 0, 0, dpr, 0, 0); }
     // volunteers round the edge: small dots in bibs
     g.fillStyle = '#E9F0EE'; for (let i = 0; i < 28; i++) { const an = i / 28 * TAU; const q = P(52.5 + Math.cos(an) * (R + 0.5), 34 + Math.sin(an) * (R + 0.5), 0); if (q) { const r2 = Math.max(1.2, q[2] * 0.28); g.fillRect(q[0] - r2 / 2, q[1] - r2 * 3, r2, r2 * 3); } }
     g.restore();

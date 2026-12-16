@@ -136,3 +136,9 @@ Tests: `node --test tests/ui-units.test.mjs tests/ui-smoke.test.mjs` (7/7 pass).
 - **Mini diagrams:** `src/ui/screens/tac-diagrams.js`, added to each `metaRow`.
 - **Delegation:** `src/ui/screens/delegation.js` adds `delegBar`, `guard` and `responsibilities`.
 - **Canvas font:** Sofia Sans Condensed. Archivo has been dropped from code, the preload, credits and the SW.
+
+### Round 8 close
+- vc3 (171 checks, phone390/land844/desk1440 dark): 0 hard. ui-smoke + ui-units 11/11, render 87/87.
+- P2-3 tablet breadcrumb: search collapses to icon at 600–1023px; crumb shows full "Taktik › Rakip".
+- Soft polish after vc3: lane label / strip caption contrast + 11px, landscape fam-badge 44px.
+- Before/after phone montage: scratchpad/t5/ba1.png

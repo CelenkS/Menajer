@@ -925,3 +925,17 @@ test('the ceremony presentation card is never up while the centre-circle flag is
   assert.ok(shown.length * 0.05 >= 2, 'card shown long enough to read');
   assert.ok(shown.every((t) => lightsAt(t) === 1), 'card only once the floodlights are fully up');
 });
+
+import { splitSvgText } from '../../src/render/crestbmp.js';
+test('crest lettering is lifted out of the SVG so the canvas can draw it with the page fonts', () => {
+  // Arrange: the shape of a design-system crest (viewBox 0 0 100 100, a squeezed three-letter monogram)
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="256" height="256"><rect x="0" y="0" width="100" height="100" fill="#C8102E"/>'
+    + '<text x="50" y="58" text-anchor="middle" font-family="Sofia Sans Extra Condensed,Sofia Sans Condensed,sans-serif" font-weight="900" font-size="24" fill="#C8102E" textLength="40" lengthAdjust="spacingAndGlyphs">M&amp;R</text></svg>';
+  // Act
+  const r = splitSvgText(svg);
+  // Assert
+  assert.ok(!/<text/.test(r.svg) && /<rect/.test(r.svg), 'shapes kept, lettering removed');
+  assert.deepEqual(r.vb, [0, 0, 100, 100]);
+  assert.equal(r.texts.length, 1);
+  assert.deepEqual({ ...r.texts[0], family: undefined }, { str: 'M&R', x: 50, y: 58, size: 24, weight: 900, fill: '#C8102E', anchor: 'middle', family: undefined, len: 40 });
+});

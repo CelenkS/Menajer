@@ -24,6 +24,7 @@ import { buildReel, compactLog } from '../../render/replay.js';
 import { tapeFromFrames } from '../../render/tape.js';
 import { tifoLevel, planTifo } from '../../render/tifo.js';
 import { createCeremony, introOn, flagAt } from '../../render/ceremony.js';
+import { crestBitmap } from '../../render/crestbmp.js';
 import { crowdKindOf } from '../../render/crowd.js';
 import { ZOOMS } from '../../render/camera.js';
 import * as SFX from '../../audio/sfx.js';
@@ -165,9 +166,9 @@ export function mountMatch(root, o) {
   (function loadCrest() {
     const done = () => { pitch.setTifo(tPlan, { home: acc3(kits[0]), away: acc3(kits[1]), crest: crestImg, t0: cer ? -cer.dur + 0.5 : 0.5, mainDelay: cer ? 4.2 : 0.8 }); if (!cer) pitch.dropTifo(24); };
     try {
-      const n = crest({ name: teams[0].name, colors: teams[0].colors, abbr: teams[0].abbr }, 128); const sv = n && (n.tagName === 'svg' ? n : n.querySelector && n.querySelector('svg'));
-      if (!sv) { done(); return; } if (!sv.getAttribute('xmlns')) sv.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); sv.setAttribute('width', '128'); sv.setAttribute('height', '128');
-      const im = new Image(); im.onload = () => { crestImg = im; done(); }; im.onerror = () => done(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(sv));
+      const n = crest({ name: teams[0].name, colors: teams[0].colors, abbr: teams[0].abbr }, 256); const sv = n && (n.tagName === 'svg' ? n : n.querySelector && n.querySelector('svg'));
+      if (!sv) { done(); return; } if (!sv.getAttribute('xmlns')) sv.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); sv.setAttribute('width', '256'); sv.setAttribute('height', '256');   // twice the largest on-screen size, so the flag's crest stays sharp
+      crestBitmap(new XMLSerializer().serializeToString(sv), 256).then((cv) => { crestImg = cv; done(); }, () => done());   // lettering drawn with the page fonts (an <img> SVG cannot use them)
     } catch (e) { done(); }
   })();
   const skipCere = h('button', { type: 'button', class: 'mx-btn mx-cereskip', onclick: () => endCere() }, 'Seremoniyi geç');

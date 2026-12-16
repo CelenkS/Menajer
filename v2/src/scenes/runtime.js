@@ -58,6 +58,7 @@
   function compose(img, mimg, colA, colB) {
     const c = mk(img.width, img.height), g = c.getContext('2d');
     g.drawImage(img, 0, 0); g.globalCompositeOperation = 'multiply'; g.drawImage(tintedMask(mimg, colA, colB), 0, 0);
+    g.globalCompositeOperation = 'source-over';
     return c;
   }
 
@@ -100,7 +101,7 @@
     const S2 = 2, c = mk(Math.ceil(W * S2), Math.ceil(H * S2)), x = c.getContext('2d');
     x.drawImage(img, 0, 0, c.width, c.height);
     x.globalCompositeOperation = 'source-atop';   // light falls from the spot above: bright top, darker base
-    const lg = x.createLinearGradient(0, 0, 0, c.height); lg.addColorStop(0, 'rgba(255,236,210,0.10)'); lg.addColorStop(0.45, 'rgba(0,0,0,0.06)'); lg.addColorStop(1, 'rgba(0,0,0,0.42)');
+    const lg = x.createLinearGradient(0, 0, 0, c.height); lg.addColorStop(0, 'rgba(255,236,210,0.12)'); lg.addColorStop(0.5, 'rgba(0,0,0,0.0)'); lg.addColorStop(1, 'rgba(0,0,0,0.30)');
     x.fillStyle = lg; x.fillRect(0, 0, c.width, c.height);
     gc.save();
     const ux = (p1[0] - p0[0]) / (W / k), uy = (p1[1] - p0[1]) / (W / k), vx = (p2[0] - p0[0]) / (H / k), vy = (p2[1] - p0[1]) / (H / k);

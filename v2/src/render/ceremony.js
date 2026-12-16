@@ -16,7 +16,7 @@ export const CERE_DUR = 13.5;
 /** When the centre-circle flag starts to unfurl and how long it takes (s). */
 export const FLAG_T0 = 5, FLAG_DUR = 2.5;
 /** The presentation card's window (s); must close before the flag shows so the card never covers it. */
-export const INTRO = [5.2, 9.2];
+export const INTRO = [1.6, 4.5];
 /** Flag unfurl 0..1 at ceremony time t (≤0 = not out yet). @param {number} t */
 export const flagAt = (t) => (t - FLAG_T0) / FLAG_DUR;
 /** Is the presentation card up at ceremony time t? @param {number} t */

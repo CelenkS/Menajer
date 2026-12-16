@@ -1328,3 +1328,7 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
 .tn-ind{display:grid;gap:6px;min-width:0}
 @media (max-width:760px){ .tn-ind{padding:6px 0} .tn-ind .k-onphone{display:block} .tn-ind .k-seg{width:100%} .tn-ind .k-sel{width:100%} #train-ind,.k-tbl td .tn-ind{white-space:normal} .tn-ind__pos{display:block;margin-top:2px} }
 @media (hover:none) and (pointer:coarse){ .set-kbdp{display:none} }
+/* vc3 soft: lane labels / strip captions legible (contrast ≥4.5, ≥11px) */
+.ipp-lanes__t,.ipp-lanes__b{font-size:11px;color:rgba(240,246,244,.86);text-shadow:0 1px 2px rgba(0,0,0,.7)}
+.lstrip small{font-size:11px;color:var(--tx2)}
+@media (max-height:520px) and (orientation:landscape){ .fam-badge{min-height:44px} }
