@@ -17,7 +17,7 @@ import { teamLevel, caOf, paOf } from './valuation.js';
 import { knowledge, caRange, POT_KN, getReport } from './scouting.js';
 import { staffOf } from './staff.js';
 
-export const STAR_UP = 18, STAR_DOWN = 42, STAR_SHIFT = 4;
+export const STAR_UP = 15, STAR_DOWN = 42, STAR_SHIFT = 4;
 /** Raw (unrounded) stars for a CA against a reference level. */
 export const rawStars = (ca, R, f = 1) => { const x = ca - R; return x >= 0 ? 3 + 2 * Math.tanh((x * f) / STAR_UP) : 3 + 2.5 * Math.tanh(x / STAR_DOWN); }; // f stretches only the upper side (keeps the order across viewers below the anchor)
 const half = (x) => clamp(Math.round(x * 2) / 2, 0.5, 5);
@@ -41,7 +41,7 @@ function leagueLevel(W, compId) { const st = leagueStats(W, compId); return st ?
  * good players still read as clearly good. f = clamp(SD_REF / league sd, 0.85, 1.5); SD_REF = 10 (the median league).
  */
 export const SD_REF = 10;
-export function scaleFor(W, viewerClubId) { return 1;
+export function scaleFor(W, viewerClubId) {
   const club = viewerClubId != null ? W.clubs[viewerClubId] : null;
   const st = club && club.compId != null ? leagueStats(W, club.compId) : null;
   if (!st || !(st.sd > 0)) return 1;

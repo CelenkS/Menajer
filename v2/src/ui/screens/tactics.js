@@ -1,6 +1,7 @@
 // Taktik: formation pitch with role cards, bench/reserves, team & player instructions with plain-Turkish
 // benefits and costs, set pieces & takers, opposition report. Nothing changes without the manager's click.
 import { h, icon, btn, panel, pageHead, face, ovr, posChip, tag, seg, empty, select, toggle, attr, formRow, crest, attrStrip, meter10 } from '../ds/ui.js';
+import { famBadge, openFamiliarity } from './familiarity.js';
 import { teamMeta, playerMeta, oppMeta, ROUTINES, PRESETS, PHASES } from './tactics-meta.js';
 import { pitchSvg } from '../ds/charts.js';
 import { fmt, DUTY, ATTR, styleOf, clubShort, keysFor } from '../ds/football.js';
@@ -240,8 +241,8 @@ function analysis() {
   return h('div', null, tacticsHead('Analiz: bu ayarlar bu kadroya uyuyor mu?'),
     h('div', { class: 'tc-an' },
       h('div', { class: 'tc-an__l' },
-        panel('Taktik uyumu', { cls: 'k-pn--club' }, h('div', { class: 'tc-fam' }, h('b', { class: 'num' }, `%${t.familiarity ?? 0}`), meter10((t.familiarity ?? 0) / 10, { label: 'Taktik uyumu' }),
-          h('p', { class: 't-s mu' }, (t.familiarity ?? 0) >= 85 ? 'Oyuncular sistemi ezbere biliyor.' : (t.familiarity ?? 0) >= 60 ? 'Sistem oturuyor; birkaç hafta daha çalışılmalı.' : 'Oyuncular hâlâ yeni sisteme alışıyor; maçta kararsız kalabilirler.'))),
+        panel('Taktik uyumu', { cls: 'k-pn--club' }, h('div', { class: 'tc-fam' }, h('b', { class: 'num' }, `%${t.familiarity ?? 0}`), meter10(t.familiarity ?? 0, { label: 'Taktik uyumu' }),
+          h('p', { class: 't-s mu' }, (t.familiarity ?? 0) >= 85 ? 'Oyuncular sistemi ezbere biliyor.' : (t.familiarity ?? 0) >= 60 ? 'Sistem oturuyor; birkaç hafta daha çalışılmalı.' : 'Oyuncular hâlâ yeni sisteme alışıyor; maçta kararsız kalabilirler.'), btn('Alan alan ayrıntılar', { kind: 'ghost', size: 's', icon: 'right', onClick: openFamiliarity }))),
         panel('İlk 11 profili', { sub: 'Özellik ortalamaları (1–20)' }, h('ul', { class: 'tc-prof' }, bars.map(([l, v]) => h('li', null, h('span', null, l), h('i', { style: { '--w': `${v == null ? 0 : (v / 20) * 100}%` } }), h('b', { class: 'num' }, v == null ? '?' : fmt.dec(v, 1)))))),
         h('div', { class: 'k-grid2' },
           panel('Güçlü yönler', {}, good.length ? h('ul', { class: 'op-notes' }, good.map((x) => note(x, 'acc'))) : h('p', { class: 'mu t-s' }, 'Belirgin bir üstünlük görünmüyor.')),
@@ -269,7 +270,7 @@ function tacticsHead(sub) {
   const str = xi.length ? Math.round(xi.reduce((a, p) => a + p.ovr, 0) / xi.length) : 0;
   const tired = xi.filter((p) => p.cond < 80).length;
   const f = sel.nextFixture(); const me = sel.me().club.id;
-  return pageHead({ title: 'Taktik', sub: sub || (f ? `${sel.club(f.home === me ? f.away : f.home).name} maçı için` : 'Sezon planı'), kpis: [{ l: 'Taktik uyumu', v: `%${t.familiarity}`, tip: 'Yeni diziliş ve talimatlar antrenmanla oturur. Uyum düşükse oyuncular kararsız kalır.' }, { l: 'İlk 11 gücü', v: String(str) }, { l: 'Yorgun', v: String(tired), sub: 'oyuncu', tone: tired > 2 ? 'warn' : '' }] });
+  return pageHead({ title: 'Taktik', sub: sub || (f ? `${sel.club(f.home === me ? f.away : f.home).name} maçı için` : 'Sezon planı'), actions: famBadge(), kpis: [{ l: 'İlk 11 gücü', v: String(str) }, { l: 'Yorgun', v: String(tired), sub: 'oyuncu', tone: tired > 2 ? 'warn' : '' }] });
 }
 /** Best player for every slot (the engine's own XI picker), with a one-click swap. */
 function bestPerSlot() {
@@ -355,7 +356,7 @@ function setPieces() {
   const best = (k) => sq.filter((p) => xi.includes(p.id)).sort((a, b) => (b.at[k] || 0) - (a.at[k] || 0));
   const takerRow = (k, label, a, note) => {
     const list = best(a); const cur = t.takers?.[k]; const curP = cur ? sel.player(cur) : null;
-    return h('div', { class: 'tc-taker' }, curP ? face(curP, curP.club, 32) : h('span', { class: 'tc-pp__empty' }, icon('user', { size: 16 })),
+    return h('div', { class: 'tc-taker' }, curP ? face(curP, curP.club, 32) : h('span', { class: 'tc-taker__e', 'aria-hidden': 'true' }),
       h('div', { class: 'ell' }, h('b', null, label), h('small', null, curP ? `${ATTR[a]}: ${curP.at[a]}` : note || 'Otomatik: maçta en uygun oyuncu')),
       select([{ v: '', l: 'Otomatik' }, ...list.map((p) => ({ v: String(p.id), l: `${p.name} (${ATTR[a]} ${p.at[a]})` }))], cur ? String(cur) : '', (v) => act.setTaker(k, v ? +v : null), { label }));
   };
