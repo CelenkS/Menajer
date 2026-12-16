@@ -49,11 +49,12 @@ export function factors(m, side) {
   const gf = m.score[side], ga = m.score[1 - side];
   const xa = A.xg, xb = B.xg;
   const add = (w, txt) => out.push({ w, txt });
-  if (xa - xb > 0.7) add(xa - xb, `Daha kaliteli pozisyon ürettik (xG ${xa.toFixed(2)} – ${xb.toFixed(2)}).`);
-  if (xb - xa > 0.7) add(xb - xa, `Rakip bizden daha net pozisyonlar buldu (xG ${xa.toFixed(2)} – ${xb.toFixed(2)}).`);
-  if (gf - xa > 0.9) add(gf - xa, `Bitiricilikte çok etkiliydik: ${xa.toFixed(1)} xG'den ${gf} gol çıkardık.`);
-  if (xa - gf > 0.9) add(xa - gf, `Pozisyonları harcadık: ${xa.toFixed(1)} xG'ye karşın ${gf} gol.`);
-  if (ga - xb > 0.9) add(ga - xb, `Rakip az pozisyondan çok gol buldu (${xb.toFixed(1)} xG, ${ga} gol).`);
+  const dc = (v, n) => v.toFixed(n).replace('.', ',');   // Turkish decimal comma
+  if (xa - xb > 0.7) add(xa - xb, `Daha kaliteli pozisyon ürettik (gol beklentisi ${dc(xa, 2)} – ${dc(xb, 2)}).`);
+  if (xb - xa > 0.7) add(xb - xa, `Rakip bizden daha net pozisyonlar buldu (gol beklentisi ${dc(xa, 2)} – ${dc(xb, 2)}).`);
+  if (gf - xa > 0.9) add(gf - xa, `Bitiricilikte çok etkiliydik: ${dc(xa, 1)} gol beklentisinden ${gf} gol çıkardık.`);
+  if (xa - gf > 0.9) add(xa - gf, `Pozisyonları harcadık: ${dc(xa, 1)} gol beklentisine karşın ${gf} gol.`);
+  if (ga - xb > 0.9) add(ga - xb, `Rakip az pozisyondan çok gol buldu (${dc(xb, 1)} gol beklentisi, ${ga} gol).`);
   if (xb - ga > 0.9) add(xb - ga, `Kalecimiz ve savunmamız beklenen golleri önledi (${B.sot} isabetli şutta ${ga} gol).`);
   const pa = m.state.possPct[side];
   if (pa >= 60) add((pa - 50) / 15, `Topa sahip olan taraf bizdik (%${pa}).`);
@@ -73,7 +74,7 @@ export function factors(m, side) {
   // separate in/out-of-possession roles: slow transitions and lane problems (design note §7 phase D, §3B.6)
   const T = m.teams[side]; const tt = transTime(T);
   const cxga = m.events.filter((e) => e.type === 'shot' && e.side !== side && !['corner', 'fk', 'pen', 'setpiece'].includes(e.kind) && e.t - (e.chainT ?? -99) < 12).reduce((a, e) => a + (e.xg || 0), 0);
-  if (tt != null && tt > TRANS_BASE + 1 && cxga > 0.4) add(0.7, `Top kaybında geç kaldık (ortalama ${tt.toFixed(1)} sn; kontralardan ${cxga.toFixed(2)} xG yedik).`);
+  if (tt != null && tt > TRANS_BASE + 1 && cxga > 0.4) add(0.7, `Top kaybında geç kaldık (ortalama ${dc(tt, 1)} sn; kontralarda ${dc(cxga, 2)} gol beklentisi yedik).`);
   const LS = T.laneStats || {};
   if (A.crosses < 5 && (T.lanesStatic?.conflicts || []).some((c) => c.id === 'K2')) add(0.5, 'Kanatta genişlik yoktu: hücum daraldı, orta gelmedi.');
   for (const k of ['K1L', 'K1R']) if ((LS[k] || 0) >= 900) add(0.45, `${k[2] === 'L' ? 'Sol' : 'Sağ'} kanat sıkışıktı: iki oyuncu aynı koridorda birbirinin yolunu kapattı (${Math.round(LS[k] / 60)} dk).`);

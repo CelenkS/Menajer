@@ -355,7 +355,7 @@ export function mountMatch(root, o) {
       h('div', { class: 'mx-rt' }, h('h4', null, teams[me].short, h('span', null, 'Kondisyon, puan')),
         h('ul', { class: 'mx-pr' }, xi.map((p) => { const cond = Math.max(0, Math.min(100, p.cond ?? 100)); const rt = p.rating || 6;
           return h('li', null, h('span', { class: 'mx-pr__n' }, p.num != null ? p.num : ''), h('span', { class: 'mx-pr__nm', title: ((r) => r.m > 50 ? `${kmText(r.m)} · en yüksek ${r.top.toFixed(1).replace('.', ',')} km/sa` : null)(D.run.get(p.id)) }, nameOf(p.id) || p.short || p.name, p.card === 'y' ? h('i', { class: 'mx-card mx-card--y', 'aria-label': 'Sarı kart' }) : p.card === 'r' ? h('i', { class: 'mx-card mx-card--r', 'aria-label': 'Kırmızı kart' }) : null),
-            h('span', { class: 'mx-pr__c' + (cond < 62 ? ' lo' : ''), title: `Kondisyon %${Math.round(cond)}` }, h('i', { style: { width: `${cond}%` } })), h('b', { class: 'mx-pr__r' + (rt >= 7.5 ? ' hi' : rt < 6 ? ' lo' : '') }, rt.toFixed(1))); }))),
+            h('span', { class: 'mx-pr__c' + (cond < 62 ? ' lo' : ''), title: `Kondisyon %${Math.round(cond)}` }, h('i', { style: { width: `${cond}%` } })), h('b', { class: 'mx-pr__r' + (rt >= 7.5 ? ' hi' : rt < 6 ? ' lo' : '') }, rt.toFixed(1).replace('.', ','))); }))),
       evs.length ? h('div', { class: 'mx-evl' }, h('h4', null, 'Olaylar'), evs.map((e) => h('div', { class: 'mx-evl__e' + (e.side !== me ? ' op' : '') }, h('b', null, `${e.min}'`), evIcon(e), h('span', null, evTxt(e) + (e.side !== me && teams[e.side] ? ` (${teams[e.side].short})` : ''))))) : null,
       h('div', { class: 'mx-evl' }, h('h4', null, 'Şut haritası'), shotMap)].filter(Boolean));
   }

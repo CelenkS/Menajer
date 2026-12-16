@@ -117,9 +117,9 @@ export function startContinental(W, Y, prev, rng) {
     for (const id of comp.teams) entered(W, id);
     comp.ext = { direct, po, drop: [], lpDrawn: false };
     comp.stages = [
-      createStage({ key: 'PO', name: 'Play-off turu', type: 'ko', legs: 2, teams: po, dates: c.po }),
+      createStage({ key: 'PO', name: 'Baraj turu', type: 'ko', legs: 2, teams: po, dates: c.po }),
       createStage({ key: 'LP', name: 'Lig aşaması', type: 'leaguePhase', legs: 1, dates: c.lp }),
-      createStage({ key: 'KPO', name: 'Eleme play-off turu', type: 'ko', legs: 2, dates: c.kpo }),
+      createStage({ key: 'KPO', name: 'Eleme baraj turu', type: 'ko', legs: 2, dates: c.kpo }),
       createStage({ key: 'R16', name: 'Son 16 turu', type: 'ko', legs: 2, dates: c.r16 }),
       createStage({ key: 'QF', name: 'Çeyrek final', type: 'ko', legs: 2, dates: c.qf }),
       createStage({ key: 'SF', name: 'Yarı final', type: 'ko', legs: 2, dates: c.sf }),

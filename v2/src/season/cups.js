@@ -120,7 +120,7 @@ export function startPlayoffs(W, code, rng) {
     if (pl.promotePlayoff >= 2) {
       const cands = eligible.slice(pl.promote, pl.promote + 4);
       if (cands.length < 4) continue;
-      const comp = playoffComp(W, code, low, 'PO', `${low.name} Play-off`);
+      const comp = playoffComp(W, code, low, 'PO', `${low.name} Baraj`);
       comp.teams = cands;
       const d1 = addDays(lastDate, 3), d2 = addDays(lastDate, 7), d3 = addDays(lastDate, 13);
       comp.stages = [createStage({ key: 'SF', name: 'Yarı final', type: 'ko', legs: 2, dates: [d1, d2], teams: cands }),
@@ -134,7 +134,7 @@ export function startPlayoffs(W, code, rng) {
       const n = up.table.length;
       const top = up.table[n - up.places.relegate - 1]?.clubId, bot = eligible[pl.promote];
       if (top == null || bot == null) continue;
-      const comp = playoffComp(W, code, up, 'RPO', `${up.name} Play-off`);
+      const comp = playoffComp(W, code, up, 'RPO', `${up.name} Baraj`);
       comp.teams = [top, bot];
       const d1 = addDays(lastDate, 4), d2 = addDays(lastDate, 8);
       comp.stages = [createStage({ key: 'F', name: 'Final', type: 'ko', legs: 2, dates: [d1, d2], teams: [top, bot] })];
@@ -148,7 +148,7 @@ export function startPlayoffs(W, code, rng) {
 function playoffComp(W, code, base, suffix, name) {
   const key = `${base.key}-${suffix}`;
   let comp = Object.values(W.comps).find(c => c.key === key);
-  if (!comp) { comp = createCompetition({ id: nextId(W), key, name, short: 'Play-off', kind: 'playoff', country: code, tier: base.tier }); W.comps[comp.id] = comp; }
+  if (!comp) { comp = createCompetition({ id: nextId(W), key, name, short: 'Baraj', kind: 'playoff', country: code, tier: base.tier }); W.comps[comp.id] = comp; }
   comp.season = W.season; comp.winner = null; comp.cur = 0; comp.active = true; comp.table = [];
   return comp;
 }

@@ -70,7 +70,7 @@ export function pendingReceiver(events, t, owner) {
 /** Key events for the "Olaylar" list: goals, cards and substitutions up to time t, oldest first. Pure. */
 export function keyEvents(events, t) { return events.filter((e) => e.t <= t && (e.type === 'goal' || e.type === 'card' || e.type === 'sub')); }
 
-const STAT_ROWS = [['poss', 'Topa sahip olma', (v) => `%${v}`], ['shots', 'Şut'], ['sot', 'İsabetli şut'], ['xg', 'Gol beklentisi (xG)', (v) => (+v).toFixed(2)], ['big', 'Net fırsat'], ['corners', 'Korner'], ['fouls', 'Faul'],
+const STAT_ROWS = [['poss', 'Topa sahip olma', (v) => `%${v}`], ['shots', 'Şut'], ['sot', 'İsabetli şut'], ['xg', 'Gol beklentisi', (v) => (+v).toFixed(2).replace('.', ',')], ['big', 'Net fırsat'], ['corners', 'Korner'], ['fouls', 'Faul'],
   ['passPct', 'Pas isabeti', (v) => `%${v}`], ['saves', 'Kurtarış'], ['offsides', 'Ofsayt'], ['yel', 'Sarı kart'], ['red', 'Kırmızı kart']];
 /** Team stats → display numbers (pure). */
 export function statPairs(teams) {

@@ -57,7 +57,7 @@ export const ROLES = {
   anc: { id: 'anc', name: 'Çapa', g: ['DM'], duties: ['de'], push: -4, rest: 1, risk: 0.75, dribble: 0.5, track: 0.8, press: 0.8 },
   dlp: { id: 'dlp', name: 'Derin oyun kurucu', g: ['DM', 'CM'], duties: ['de', 'su'], push: -2, risk: 1.35, playmaker: 1, dribble: 0.7, rest: 0.6 },
   bwm: { id: 'bwm', name: 'Top kapıcı orta saha', g: ['DM', 'CM'], duties: ['de', 'su'], press: 1.5, track: 0.8, risk: 0.8, roam: 0.4 },
-  reg: { id: 'reg', name: 'Regista', g: ['DM'], duties: ['su'], push: 2, risk: 1.5, playmaker: 1, roam: 0.5, shoot: 1.1 },
+  reg: { id: 'reg', name: 'Derin oyun kurucu', g: ['DM'], duties: ['su'], push: 2, risk: 1.5, playmaker: 1, roam: 0.5, shoot: 1.1 },
   cm: { id: 'cm', name: 'Merkez orta saha', g: ['CM'], duties: ['de', 'su', 'at'] },
   b2b: { id: 'b2b', name: 'İki yönlü orta saha', g: ['CM'], duties: ['su'], push: 5, run: 0.3, shoot: 1.2, press: 1.2, track: 0.5 },
   ap: { id: 'ap', name: 'İleri oyun kurucu', g: ['CM', 'AM', 'W'], duties: ['su', 'at'], push: 4, risk: 1.45, playmaker: 1, dribble: 1.15, roam: 0.5, press: 0.8 },
