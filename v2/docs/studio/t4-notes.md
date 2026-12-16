@@ -226,6 +226,17 @@ Other real-world results:
 
 - Round 3d: every career message, mail and news item formats money with `util.eur`/`eurWk`, the same short form as the UI's `fmt.money` (€617B, €12,5M, €45B/hf). Career's `para()` returns it too. No raw `toLocaleString` money is left in career.
 
+- Round 3e, deadline day (T5 bug: 8 live hours, 0 deals in England):
+  - Cause: by 1 Sep almost every club in the country is at the 28-player cap or out of need, so `clubStep` did nothing, and each club got only one turn a day.
+  - New `deadlineMove`, used when `clubStep` does nothing, in this order:
+    1. a young surplus player goes on loan to a smaller club in the same league or one tier down that would play him (the parent club pays more of the wage);
+    2. a listed senior is sold at around his ask;
+    3. a panic buy from 14:00, which accepts up to 2.4× value and poaches starters (before 18:00 only for a real need).
+  - Listed players accept a step down (`aiTerms` relax).
+  - Clubs come back more often as midnight nears. Each club gets at most 2 extra moves, 3 after 18:00.
+  - Real virtual world, seeds 5 and 8 (England): 88–91 deadline-day deals (loans 42, transfers 39–42), of which 53–54 involve the user's league. Every late hour has deals (4–11). About 12 ms per hour.
+  - Test 9 was watched failing (0,0,0,0,0,0,0,0) without the change.
+
 **Fan feed** (`career/fans.js`, new): posts are made after each user match (onMatch) and by the daily hook `career.fans` (order 99).
 - Daily-hook triggers: pre-season / new-manager voices, transfers in and out (from `W.transfers.log`), the day before a match (derbies get 2), a long injury to the best player, and a window 10 days from closing with no signing.
 - What a result triggers: a main result voice (derby / late winner / big win / away win / draw / loss / big loss). After a bad result:

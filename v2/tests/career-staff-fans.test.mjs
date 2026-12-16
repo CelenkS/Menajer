@@ -242,3 +242,33 @@ test('club loan: monthly interest, repaid to zero by its end date, counted as de
   assert.ok(interest + (club.finance.history || []).reduce((t, h) => t + ((h.spend && h.spend.interest) || 0), 0) >= P0 * 0.05 * 0.45, 'interest charged');
   assert.equal(finance.summary(W, club.id).loan, null);
 });
+
+test('deadline day: the user league keeps doing deals through the late hours (loans, cheap sales, panic buys)', async () => {
+  const { deadlineHour } = await import('../src/career/ai-squad.js');
+  const { isDeadlineDay } = await import('../src/career/transfers.js');
+  const career = await import('../src/career/index.js');
+  // Arrange: play to the morning of deadline day in the user's country (squads are full by then)
+  const { W, ctx } = world({ seed: 31 });
+  const code = W.clubs[W.me.clubId].country; const lg = W.clubs[W.me.clubId].compId;
+  while (!isDeadlineDay(W, code)) runDay(W, ctx);
+  career.tick(W, ctx); // the morning hours run in the daily tick
+  const D = W.career.deadline;
+  assert.ok(D && D.hour === 4 && !D.closed);
+  // Act: the eight live hours (14:00 → 23:59)
+  const perHour = []; const inCountry = [];
+  while (!D.closed) {
+    const n = D.feed.length; deadlineHour(W, ctx);
+    const fresh = D.feed.slice(n);
+    perHour.push(fresh.filter((t) => [t.from, t.to].some((c) => c != null && W.clubs[c].compId === lg)).length);
+    inCountry.push(fresh.length);
+  }
+  // Assert: the user's league is alive in the late hours, spread across the evening, with more than one kind of deal
+  const total = perHour.reduce((a, b) => a + b, 0);
+  assert.ok(total >= 8, 'user-league deadline deals ' + perHour);
+  assert.ok(perHour.filter((x) => x > 0).length >= 5, 'deals spread over the hours ' + perHour);
+  assert.ok(inCountry.slice(4).some((x) => x > 0), 'something happens near midnight ' + inCountry);
+  const kinds = new Set(D.feed.map((t) => t.kind));
+  assert.ok(kinds.has('loan') && kinds.has('transfer'), [...kinds].join());
+  // every deal is real: the player is at the buying club
+  for (const t of D.feed) assert.equal(W.players[t.pid] ? W.players[t.pid].clubId : t.to, t.to);
+});

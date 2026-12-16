@@ -1,6 +1,6 @@
 # T2 Match Engine notes (Futbol Menajer 26)
 
-STATUS (end of night run; calibration on T1's actual worlds has landed): engine, tactics, set pieces, ratings, report and fast.js are done and callable. On T1 generated worlds (game.engineOptions, AI tactics, real squads), 200 matches give 2.88 (virtual) / 2.92 (real) goals and 32 shots per match (T1 had reported 5.67 / 38.4 before this round). Tests: `node --test tests/match.test.mjs tests/match-tactics.test.mjs tests/match-fast.test.mjs` (19 tests, all passing). Open items are listed under "Gaps" and are honest.
+STATUS (round 2 done): formation/style balance, home advantage, late goals, shot volume and fast.js were reworked at the source and re-verified on T1's worlds. Virtual world, 200 matches: 2.76 goals, 26.4 shots, H/D/A 42/28/30, late goals 20.8%, r 0.41. Real world: 2.70 goals, 26.6 shots, 48/23/30, late goals 18.7%, r 0.55. AI formation variety is restored (4-4-2, 3-5-2 and 5-3-2 are back in AI styles). Tests: `node --test tests/match.test.mjs tests/match-tactics.test.mjs tests/match-fast.test.mjs` (19 tests, all passing). The items that still miss their targets are listed under "Gaps".
 
 Code: `v2/src/match/` (engine.js, brain.js, tactics.js, roles.js, setpieces.js, manager.js, ratings.js, report.js, fast.js, adapt.js, geom.js, model.js).
 Scripts: `v2/tests/match-calibrate.mjs` (targets table), `v2/tests/match-effects.mjs` (instruction effects), `v2/tests/match-fast-fit.mjs` (fast.js fit).
@@ -119,59 +119,67 @@ Run: `node tests/match-effects.mjs 40 4`. Each variant plays 40 matches against 
 
 | Variant | xG for | xG agst | xGD Δ | Goals F–A | Shots F–A | Poss | Pass% | Fouls | Cards | End cond | Pts/g |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| base | 0.88 | 0.91 | -0.03 | 0.78–0.97 | 11.9–12.6 | 50.4 | 82.7 | 14.7 | 3.00 | 70 | 1.23 |
-| mentality 1 | 0.98 (+0.10) | 0.90 (-0.02) | +0.12 | 1.00–1.05 | 13.3–11.4 | 50.7 (+0.3) | 83.1 | 13.9 (-0.8) | 2.90 | 71 | 1.38 |
-| mentality 2 | 1.02 (+0.14) | 0.89 (-0.02) | +0.16 | 0.93–0.90 | 13.0–12.5 | 50.8 (+0.4) | 83.0 | 13.4 (-1.2) | 3.10 | 70 | 1.32 |
-| mentality 4 | 0.97 (+0.09) | 0.95 (+0.04) | +0.05 | 0.93–1.20 | 12.4–12.9 | 47.9 (-2.5) | 80.3 | 14.9 (+0.2) | 3.10 | 70 | 1.18 |
-| mentality 5 | 1.13 (+0.25) | 1.02 (+0.10) | +0.15 | 0.72–0.75 | 13.5–14.0 | 45.7 (-4.7) | 78.9 | 16.1 (+1.4) | 3.30 | 69 | 1.43 |
-| tempo 1 | 0.90 (+0.03) | 1.00 (+0.09) | -0.06 | 0.78–0.95 | 12.2–12.6 | 50.5 (+0.1) | 83.4 | 14.8 (+0.1) | 3.33 | 72 | 1.18 |
-| tempo 3 | 1.04 (+0.17) | 0.88 (-0.03) | +0.20 | 0.85–0.78 | 13.1–12.0 | 48.6 (-1.8) | 81.4 | 13.6 (-1.1) | 3.25 | 68 | 1.52 |
-| width 1 | 0.87 (-0.00) | 1.08 (+0.17) | -0.17 | 0.90–0.95 | 12.6–13.3 | 49.3 (-1.1) | 83.2 | 14.8 (+0.2) | 3.20 | 70 | 1.43 |
-| width 3 | 0.89 (+0.01) | 1.01 (+0.10) | -0.09 | 0.85–0.88 | 12.5–12.9 | 50.3 (-0.1) | 82.6 | 13.8 (-0.9) | 3.17 | 70 | 1.27 |
-| direct 1 | 0.90 (+0.03) | 1.03 (+0.12) | -0.09 | 0.80–1.13 | 12.5–12.5 | 50.5 (+0.1) | 82.8 | 14.9 (+0.3) | 3.15 | 70 | 0.93 |
-| direct 3 | 0.97 (+0.10) | 1.00 (+0.09) | +0.00 | 1.00–0.93 | 12.7–12.5 | 49.4 (-1.1) | 82.4 | 14.1 (-0.6) | 3.65 | 70 | 1.55 |
-| engage 1 | 0.80 (-0.07) | 1.07 (+0.16) | -0.23 | 1.00–1.15 | 10.5–14.3 | 53.3 (+2.8) | 83.7 | 14.1 (-0.6) | 2.92 | 70 | 1.18 |
-| engage 3 | 1.15 (+0.28) | 0.90 (-0.01) | +0.29 | 1.32–0.60 | 15.9–11.5 | 51.5 (+1.1) | 82.7 | 13.2 (-1.5) | 3.00 | 71 | 2.00 |
-| line 1 | 0.86 (-0.02) | 1.06 (+0.15) | -0.17 | 0.63–1.23 | 12.1–15.3 | 52.6 (+2.2) | 82.8 | 13.6 (-1.1) | 2.95 | 70 | 0.93 |
-| line 3 | 0.98 (+0.10) | 0.86 (-0.05) | +0.15 | 0.88–0.78 | 14.2–11.0 | 48.8 (-1.6) | 82.8 | 15.3 (+0.7) | 3.50 | 69 | 1.27 |
-| press 1 | 0.88 (+0.00) | 1.05 (+0.14) | -0.13 | 0.75–1.10 | 12.4–14.5 | 48.8 (-1.6) | 82.4 | 11.7 (-3.0) | 3.00 | 70 | 0.90 |
-| press 3 | 0.94 (+0.06) | 1.11 (+0.20) | -0.14 | 0.97–1.05 | 12.3–12.1 | 52.0 (+1.6) | 82.8 | 16.1 (+1.5) | 4.10 | 68 | 1.10 |
-| dwidth 1 | 1.00 (+0.12) | 0.85 (-0.06) | +0.18 | 0.78–0.85 | 12.8–12.9 | 50.1 (-0.3) | 82.8 | 13.8 (-0.9) | 2.95 | 69 | 1.20 |
-| dwidth 3 | 0.99 (+0.11) | 0.94 (+0.03) | +0.08 | 1.10–1.00 | 13.4–12.6 | 51.1 (+0.7) | 82.3 | 14.2 (-0.5) | 2.90 | 70 | 1.40 |
-| counter | 1.12 (+0.24) | 0.96 (+0.05) | +0.19 | 0.95–0.78 | 14.2–12.4 | 48.1 (-2.3) | 81.4 | 15.0 (+0.3) | 3.70 | 68 | 1.55 |
-| cpress | 1.01 (+0.14) | 1.05 (+0.14) | -0.00 | 1.05–1.15 | 13.7–13.4 | 52.1 (+1.7) | 82.5 | 13.7 (-1.0) | 3.05 | 69 | 1.30 |
-| playOut | 0.82 (-0.05) | 0.79 (-0.12) | +0.06 | 0.78–0.60 | 11.3–11.6 | 52.0 (+1.6) | 83.8 | 15.2 (+0.5) | 3.67 | 70 | 1.20 |
-| cross 0 | 0.89 (+0.01) | 0.93 (+0.02) | -0.00 | 0.60–1.02 | 11.8–11.9 | 49.8 (-0.6) | 82.2 | 14.3 (-0.4) | 2.85 | 70 | 1.13 |
-| cross 2 | 0.95 (+0.07) | 0.95 (+0.04) | +0.04 | 0.57–0.93 | 12.3–12.5 | 50.1 (-0.3) | 82.6 | 13.4 (-1.2) | 3.45 | 70 | 1.23 |
-| crossType low | 0.86 (-0.01) | 0.96 (+0.05) | -0.06 | 0.80–0.95 | 13.3–12.8 | 49.8 (-0.6) | 82.4 | 14.5 (-0.2) | 2.80 | 70 | 1.30 |
-| crossType high | 0.98 (+0.10) | 0.96 (+0.05) | +0.05 | 0.85–1.13 | 13.6–13.4 | 49.9 (-0.5) | 82.1 | 14.3 (-0.4) | 3.23 | 70 | 1.00 |
-| trap | 0.95 (+0.08) | 0.87 (-0.04) | +0.12 | 1.15–0.75 | 12.9–12.1 | 49.8 (-0.6) | 83.0 | 14.0 (-0.7) | 3.20 | 71 | 1.63 |
-| tackle 1 | 0.96 (+0.09) | 1.01 (+0.10) | -0.02 | 1.02–0.93 | 12.8–14.1 | 49.1 (-1.3) | 82.5 | 8.6 (-6.1) | 1.60 | 70 | 1.30 |
-| tackle 3 | 0.97 (+0.09) | 0.79 (-0.12) | +0.22 | 0.70–0.90 | 13.4–10.3 | 50.0 (-0.4) | 82.4 | 21.6 (+6.9) | 5.03 | 69 | 1.15 |
-| marking man | 0.90 (+0.02) | 0.65 (-0.27) | +0.29 | 0.88–0.75 | 14.1–9.6 | 50.5 (+0.1) | 82.6 | 14.9 (+0.3) | 3.15 | 70 | 1.43 |
-| shoot 0 | 0.82 (-0.06) | 0.97 (+0.06) | -0.11 | 0.93–1.00 | 9.6–12.6 | 51.0 (+0.6) | 82.5 | 15.1 (+0.5) | 3.50 | 70 | 1.35 |
-| shoot 2 | 0.96 (+0.08) | 0.96 (+0.05) | +0.03 | 0.82–0.85 | 15.5–12.4 | 49.8 (-0.7) | 82.5 | 13.6 (-1.1) | 3.55 | 70 | 1.35 |
-| dribble 0 | 0.74 (-0.14) | 0.85 (-0.06) | -0.09 | 0.65–0.63 | 10.8–12.3 | 51.6 (+1.2) | 83.3 | 13.3 (-1.3) | 2.65 | 71 | 1.30 |
-| dribble 2 | 1.02 (+0.14) | 0.94 (+0.03) | +0.11 | 0.93–0.90 | 12.3–12.1 | 47.8 (-2.6) | 81.9 | 14.3 (-0.3) | 3.40 | 70 | 1.30 |
-| waste 2 (when leading) | 0.89 (+0.01) | 0.92 (+0.01) | -0.01 | 0.68–1.15 | 11.7–12.8 | 49.6 (-0.8) | 82.6 | 14.4 (-0.3) | 3.13 | 70 | 0.93 |
-| focus left | 0.92 (+0.05) | 0.86 (-0.05) | +0.10 | 0.90–0.85 | 11.9–12.4 | 50.3 (-0.1) | 82.4 | 15.6 (+0.9) | 3.70 | 70 | 1.55 |
-| style: tiki-taka | 1.15 (+0.28) | 0.95 (+0.04) | +0.24 | 0.93–0.97 | 14.2–10.8 | 58.4 (+8.0) | 83.0 | 15.6 (+1.0) | 3.75 | 68 | 1.50 |
-| style: gegenpress | 1.35 (+0.47) | 0.87 (-0.04) | +0.51 | 1.57–0.97 | 17.8–9.2 | 52.5 (+2.0) | 81.3 | 22.3 (+7.7) | 5.58 | 67 | 1.75 |
-| style: low block counter | 0.75 (-0.13) | 1.72 (+0.81) | -0.93 | 0.78–1.73 | 9.3–23.7 | 50.5 (+0.1) | 80.3 | 12.6 (-2.1) | 3.20 | 68 | 0.70 |
-| style: park the bus | 0.29 (-0.59) | 1.31 (+0.40) | -0.98 | 0.30–1.07 | 3.8–21.9 | 66.5 (+16.1) | 87.8 | 8.8 (-5.8) | 2.23 | 73 | 0.70 |
-| style: wing play | 0.68 (-0.20) | 1.33 (+0.42) | -0.62 | 0.60–1.20 | 9.2–16.0 | 51.4 (+0.9) | 81.9 | 18.5 (+3.9) | 3.95 | 70 | 0.68 |
-| style: all-out attack | 1.50 (+0.62) | 1.09 (+0.17) | +0.44 | 1.30–0.95 | 17.3–11.9 | 46.5 (-3.9) | 76.1 | 16.4 (+1.7) | 3.88 | 67 | 1.50 |
-| formation 3-5-2 | 0.89 (+0.02) | 1.01 (+0.10) | -0.08 | 0.97–1.18 | 11.8–13.6 | 50.8 (+0.3) | 82.0 | 15.9 (+1.3) | 3.85 | 69 | 1.38 |
-| formation 4-4-2 | 0.70 (-0.17) | 1.31 (+0.40) | -0.57 | 0.88–1.23 | 9.2–15.5 | 52.7 (+2.3) | 83.1 | 16.1 (+1.5) | 3.98 | 69 | 1.13 |
-| formation 4-3-3 | 1.08 (+0.20) | 1.02 (+0.11) | +0.09 | 0.97–1.02 | 12.9–13.8 | 52.9 (+2.5) | 83.0 | 13.6 (-1.1) | 2.67 | 70 | 1.35 |
-| formation 5-3-2 | 0.74 (-0.14) | 1.24 (+0.33) | -0.46 | 0.63–1.10 | 9.6–16.3 | 53.7 (+3.3) | 83.4 | 16.2 (+1.6) | 3.98 | 70 | 0.90 |
+| base | 0.89 | 1.08 | -0.19 | 0.80–0.95 | 11.5–11.9 | 50.0 | 81.7 | 14.6 | 2.45 | 67 | 1.30 |
+| mentality 1 | 1.08 (+0.19) | 0.97 (-0.11) | +0.30 | 1.02–0.95 | 12.4–11.1 | 50.8 (+0.7) | 82.4 | 13.7 (-0.9) | 2.52 | 67 | 1.50 |
+| mentality 2 | 0.97 (+0.08) | 0.93 (-0.15) | +0.24 | 1.07–1.05 | 11.1–11.0 | 49.4 (-0.7) | 81.3 | 15.6 (+1.0) | 3.00 | 66 | 1.27 |
+| mentality 4 | 1.18 (+0.30) | 1.11 (+0.03) | +0.27 | 1.02–1.05 | 13.0–12.4 | 49.1 (-0.9) | 80.5 | 15.6 (+1.0) | 2.77 | 66 | 1.35 |
+| mentality 5 | 1.06 (+0.17) | 1.16 (+0.08) | +0.09 | 1.05–1.07 | 11.8–12.5 | 47.0 (-3.0) | 78.7 | 16.6 (+2.0) | 3.00 | 66 | 1.27 |
+| tempo 1 | 0.99 (+0.10) | 1.01 (-0.07) | +0.17 | 0.63–0.85 | 11.4–11.5 | 51.3 (+1.3) | 82.7 | 14.8 (+0.2) | 3.17 | 69 | 1.23 |
+| tempo 3 | 1.08 (+0.19) | 0.92 (-0.16) | +0.35 | 1.13–0.88 | 12.4–11.3 | 49.3 (-0.8) | 79.8 | 14.3 (-0.3) | 3.08 | 65 | 1.45 |
+| width 1 | 1.03 (+0.14) | 1.19 (+0.10) | +0.04 | 1.02–1.10 | 12.3–13.7 | 50.2 (+0.2) | 81.8 | 15.3 (+0.7) | 3.05 | 66 | 1.48 |
+| width 3 | 1.03 (+0.15) | 0.96 (-0.12) | +0.27 | 1.02–0.93 | 12.1–11.6 | 51.0 (+1.0) | 80.9 | 14.5 (-0.1) | 2.45 | 66 | 1.35 |
+| direct 1 | 1.01 (+0.12) | 0.99 (-0.09) | +0.21 | 0.97–1.10 | 11.9–11.8 | 51.1 (+1.1) | 81.9 | 15.1 (+0.5) | 3.30 | 66 | 1.10 |
+| direct 3 | 1.02 (+0.13) | 1.03 (-0.05) | +0.18 | 0.78–1.05 | 12.0–11.9 | 49.0 (-1.1) | 81.2 | 14.6 (+0.0) | 3.20 | 66 | 1.15 |
+| engage 1 | 0.89 (-0.00) | 1.01 (-0.07) | +0.07 | 0.82–0.97 | 10.4–10.7 | 49.9 (-0.1) | 81.8 | 16.0 (+1.4) | 2.92 | 67 | 1.27 |
+| engage 3 | 1.14 (+0.25) | 1.12 (+0.04) | +0.21 | 1.10–0.85 | 12.6–13.2 | 51.5 (+1.4) | 81.3 | 13.3 (-1.3) | 2.85 | 65 | 1.60 |
+| line 1 | 1.05 (+0.16) | 1.15 (+0.07) | +0.10 | 0.88–1.13 | 10.5–13.1 | 50.1 (+0.1) | 80.6 | 15.0 (+0.4) | 2.48 | 67 | 1.05 |
+| line 3 | 1.12 (+0.23) | 0.97 (-0.11) | +0.34 | 0.85–0.78 | 12.6–11.3 | 49.2 (-0.9) | 81.4 | 15.1 (+0.5) | 3.05 | 65 | 1.43 |
+| press 1 | 0.94 (+0.05) | 0.97 (-0.11) | +0.16 | 0.70–0.97 | 11.9–12.1 | 49.7 (-0.4) | 81.6 | 13.0 (-1.6) | 2.77 | 66 | 1.05 |
+| press 3 | 0.97 (+0.08) | 1.19 (+0.11) | -0.03 | 1.07–1.10 | 11.4–11.3 | 51.1 (+1.1) | 80.6 | 16.9 (+2.3) | 3.35 | 66 | 1.52 |
+| dwidth 1 | 1.04 (+0.15) | 1.16 (+0.07) | +0.07 | 1.13–0.88 | 12.2–12.3 | 50.4 (+0.4) | 81.4 | 14.7 (+0.1) | 2.77 | 66 | 1.60 |
+| dwidth 3 | 1.01 (+0.12) | 1.09 (+0.01) | +0.11 | 0.80–0.90 | 11.9–12.4 | 50.5 (+0.5) | 81.0 | 14.8 (+0.2) | 2.70 | 67 | 1.07 |
+| counter | 1.21 (+0.32) | 0.98 (-0.10) | +0.41 | 0.82–1.07 | 13.3–11.5 | 47.0 (-3.1) | 79.1 | 16.1 (+1.5) | 3.05 | 65 | 1.07 |
+| cpress | 1.12 (+0.23) | 1.08 (-0.00) | +0.24 | 1.10–1.05 | 12.7–13.5 | 51.7 (+1.6) | 81.5 | 14.9 (+0.3) | 2.95 | 64 | 1.32 |
+| playOut | 0.99 (+0.11) | 1.03 (-0.06) | +0.16 | 1.13–0.88 | 11.3–12.5 | 52.2 (+2.2) | 83.1 | 14.3 (-0.3) | 2.83 | 67 | 1.60 |
+| cross 0 | 0.98 (+0.10) | 1.01 (-0.08) | +0.17 | 1.10–1.18 | 11.3–12.3 | 49.8 (-0.3) | 81.2 | 14.7 (+0.1) | 3.27 | 66 | 1.32 |
+| cross 2 | 1.13 (+0.24) | 0.98 (-0.10) | +0.34 | 0.97–0.82 | 12.7–11.2 | 50.6 (+0.5) | 81.5 | 15.0 (+0.4) | 2.73 | 67 | 1.45 |
+| crossType low | 1.05 (+0.16) | 1.05 (-0.03) | +0.20 | 1.02–1.13 | 13.6–11.7 | 49.5 (-0.5) | 81.7 | 14.4 (-0.2) | 2.88 | 68 | 1.30 |
+| crossType high | 1.06 (+0.18) | 1.11 (+0.03) | +0.14 | 1.05–1.00 | 12.0–12.3 | 49.5 (-0.6) | 81.1 | 14.7 (+0.1) | 3.13 | 66 | 1.25 |
+| trap | 1.11 (+0.22) | 0.96 (-0.12) | +0.34 | 0.97–0.78 | 12.8–11.5 | 50.1 (+0.0) | 82.1 | 15.7 (+1.1) | 3.45 | 66 | 1.50 |
+| tackle 1 | 1.08 (+0.19) | 1.12 (+0.04) | +0.16 | 1.18–1.18 | 12.4–13.4 | 49.8 (-0.3) | 81.6 | 8.9 (-5.7) | 1.98 | 67 | 1.43 |
+| tackle 3 | 1.08 (+0.20) | 0.92 (-0.16) | +0.36 | 1.00–0.97 | 12.2–10.4 | 50.8 (+0.8) | 82.2 | 22.3 (+7.7) | 4.88 | 67 | 1.45 |
+| marking man | 0.99 (+0.11) | 1.01 (-0.07) | +0.18 | 1.05–0.82 | 11.2–10.8 | 50.9 (+0.9) | 81.5 | 15.4 (+0.8) | 3.15 | 66 | 1.55 |
+| shoot 0 | 0.81 (-0.08) | 1.03 (-0.05) | -0.03 | 0.88–0.85 | 8.6–11.9 | 51.0 (+0.9) | 81.5 | 16.1 (+1.5) | 3.13 | 66 | 1.25 |
+| shoot 2 | 1.08 (+0.19) | 0.95 (-0.13) | +0.32 | 1.02–0.97 | 15.4–11.5 | 49.5 (-0.6) | 81.9 | 15.6 (+1.0) | 2.67 | 67 | 1.50 |
+| dribble 0 | 0.96 (+0.07) | 1.13 (+0.05) | +0.02 | 0.80–0.95 | 11.1–12.8 | 51.6 (+1.5) | 82.0 | 14.7 (+0.1) | 3.27 | 65 | 1.15 |
+| dribble 2 | 0.97 (+0.09) | 1.00 (-0.08) | +0.17 | 1.05–0.85 | 11.5–11.0 | 48.9 (-1.2) | 81.1 | 15.6 (+1.0) | 3.08 | 67 | 1.57 |
+| waste 2 (when leading) | 0.93 (+0.04) | 1.03 (-0.05) | +0.10 | 0.95–0.90 | 11.4–11.9 | 50.1 (+0.1) | 81.7 | 14.3 (-0.3) | 2.45 | 67 | 1.38 |
+| focus left | 1.00 (+0.11) | 1.08 (-0.01) | +0.12 | 0.88–1.25 | 10.9–11.8 | 49.5 (-0.5) | 80.6 | 14.9 (+0.3) | 2.35 | 66 | 0.95 |
+| x press3 1presser | 0.98 (+0.09) | 1.00 (-0.08) | +0.17 | 1.02–0.80 | 11.8–10.6 | 51.0 (+0.9) | 81.6 | 17.4 (+2.8) | 3.73 | 66 | 1.50 |
+| x press3 rate1 | 1.08 (+0.19) | 1.22 (+0.14) | +0.05 | 1.18–1.13 | 11.7–12.3 | 50.9 (+0.9) | 81.5 | 15.5 (+0.9) | 2.88 | 66 | 1.38 |
+| x press3 dist2 | 1.14 (+0.25) | 1.10 (+0.02) | +0.23 | 1.10–0.93 | 12.8–11.7 | 51.4 (+1.4) | 81.9 | 15.6 (+1.0) | 3.00 | 65 | 1.52 |
+| style: tiki-taka | 1.11 (+0.22) | 1.09 (+0.01) | +0.21 | 1.15–0.90 | 11.4–11.4 | 57.3 (+7.2) | 81.9 | 15.5 (+0.9) | 3.13 | 61 | 1.50 |
+| style: gegenpress | 1.32 (+0.43) | 1.11 (+0.03) | +0.40 | 1.15–1.15 | 15.1–10.7 | 51.4 (+1.3) | 79.7 | 25.5 (+10.9) | 5.65 | 59 | 1.45 |
+| style: low block counter | 0.95 (+0.06) | 1.62 (+0.53) | -0.48 | 0.88–1.55 | 9.0–17.4 | 47.9 (-2.2) | 76.9 | 15.3 (+0.7) | 2.67 | 64 | 0.90 |
+| style: park the bus | 0.37 (-0.52) | 1.15 (+0.07) | -0.59 | 0.30–0.72 | 4.5–17.6 | 59.7 (+9.7) | 83.8 | 13.6 (-1.0) | 2.65 | 68 | 0.78 |
+| style: wing play | 0.94 (+0.05) | 1.20 (+0.12) | -0.07 | 0.75–1.05 | 9.9–13.8 | 50.7 (+0.6) | 80.6 | 16.9 (+2.3) | 3.05 | 66 | 1.20 |
+| style: all-out attack | 1.30 (+0.41) | 1.30 (+0.21) | +0.20 | 1.57–1.30 | 14.2–13.4 | 48.8 (-1.2) | 76.5 | 17.7 (+3.1) | 3.60 | 58 | 1.48 |
+| formation 3-5-2 | 1.15 (+0.26) | 1.02 (-0.06) | +0.32 | 1.25–0.78 | 11.4–12.7 | 50.9 (+0.9) | 81.8 | 15.1 (+0.5) | 3.05 | 67 | 1.82 |
+| formation 4-4-2 | 0.90 (+0.01) | 1.28 (+0.20) | -0.19 | 1.05–1.25 | 9.9–13.8 | 50.8 (+0.8) | 81.1 | 16.9 (+2.3) | 3.83 | 66 | 1.15 |
+| formation 4-3-3 | 1.22 (+0.33) | 1.12 (+0.04) | +0.29 | 1.27–1.25 | 12.1–13.6 | 52.1 (+2.0) | 81.8 | 15.4 (+0.8) | 3.13 | 66 | 1.20 |
+| formation 5-3-2 | 0.81 (-0.08) | 1.37 (+0.29) | -0.37 | 0.70–1.52 | 8.1–16.2 | 52.3 (+2.2) | 82.0 | 16.9 (+2.3) | 4.17 | 66 | 0.65 |
 
-Reading:
-- Single instructions stay within about ±0.3 xGD of the default, so no instruction dominates. Each one has a visible cost: fouls and cards for hard tackling and pressing, stamina (end condition) for pressing and tempo, and possession for counter and direct.
-- Mentality moves xG for and against in the expected directions.
-- Combined aggressive styles (tiki-taka, gegenpress, all-out attack) beat the default by about +0.5 xGD.
-- Deep styles (low block counter, park the bus) lose by about −1.0 to −1.2 xGD against an equal side. Park the bus also keeps sterile possession.
-- 4-4-2 and 5-3-2 lose about 0.5 xGD against 4-2-3-1. This is the main balance gap; see section 10.
+Reading (round 2; this run's base came out at −0.19 xGD by noise, so compare rows with each other, not only with the Δ column):
+- Single instructions stay within about ±0.3 xGD of the default. Each one has a visible cost: fouls and cards for hard tackling and pressing, stamina (end condition) for pressing, tempo and cpress, and possession for counter and direct.
+- Stacked aggressive styles now pay for it. Gegenpress gets about +0.4 xGD but commits 25 fouls and 5.7 cards per match and finishes on 59% condition. All-out attack is +0.2 and concedes +0.2 xG. Tiki-taka is +0.2 and finishes on 61% condition. The costs are space in behind (squeeze and high line), late fatigue and tired runners jogging back after 75'.
+- Formations: 3-5-2 and 4-3-3 are about +0.3 and 4-4-2 is about −0.2 against 4-2-3-1. These are within ±0.3 once the noisy base is allowed for. 5-3-2 is about −0.4: it creates less, gives fewer big chances inside the six-yard box, and gives more crosses and headers. That is its trade-off, but it is still slightly outside ±0.3.
+- Deep styles improved from about −1.0 to −0.5 (low block counter) and −0.6 (park the bus). A low block now concedes more shots from distance and fewer from inside 8 m. Park the bus still keeps too much sterile possession (60%).
+
+Round-2 changes behind these rows:
+- A deep block engages the carrier inside its own final third whatever its pressing setting (tackle rate ×1.2 for low-engage teams there).
+- Collapse (two players close the ball) now starts at 33 m instead of 26 m.
+- Squeeze: an opponent recycling the ball in its own half for more than 8 s draws the whole block up, with lines up to +11 m, the front up to +18 m and one more presser at closer distance.
+- Deep teams look for the outlet ball after the first counter window.
 
 ## 5. Report (`m.report()`)
 
@@ -180,58 +188,80 @@ Reading:
 
 ## 6. Calibration (ARCHITECTURE §4)
 
-Measured on T1 worlds with `node tests/match-calibrate.mjs 200 4 --world virtual`. This uses real generated squads, AI tactics from manager styles, and real crowds.
+Measured on T1 worlds with `node tests/match-calibrate.mjs 200 2 --world virtual` (real generated squads, AI tactics from manager styles, real crowds). `--tune '{"KSHOT":0.27}'` overrides any TUNE knob for experiments.
 
-Virtual world, 200 matches:
+Virtual world, 200 matches (round 2):
 
 | Measure | Engine | Target |
 |---|---|---|
-| Shots per match | 32.3 | ~25 |
-| On target % | 34.7 | 33–38 |
-| Goals per match | 2.88 | 2.6–2.9 |
-| Outside-box goals % | 7.3 | 10–15 |
-| Header goals % | 19.8 | 15–20 |
-| Direct FK goals / match | 0.080 | ~0.04 |
-| Penalties / match | 0.34 | 0.25–0.30 |
-| Corners / match | 9.4 | ~10 |
-| H / D / A % | 52 / 14 / 34 | 45 / 26 / 29 |
-| r(strength, GD) | 0.56 | ~0.5 |
-| Possession p10–p90 (home) | 41–58 (min 34, max 67) | ~30–70 |
-| Error goals / match | 0.06 | ~0.1 |
-| Big-chance conversion % (excl. pens) | 42.9 | 38–45 |
-| Goals / xG | 0.96 | ~1.0 |
-| Blocked % of shots | 20.9 | ~25 |
+| Shots per match | 26.4 | ~25 |
+| On target % | 36.4 | 33–38 |
+| Goals per match | 2.76 | 2.6–2.9 |
+| Outside-box goals % | 8.3 | 10–15 |
+| Header goals % | 17.2 | 15–20 |
+| Direct FK goals / match | 0.085 | ~0.04 |
+| Penalties / match | 0.32 | 0.25–0.30 |
+| Corners / match | 8.2 | ~10 |
+| H / D / A % | 42 / 28 / 30 | 45 / 26 / 29 |
+| r(strength, GD) | 0.41 | ~0.5 |
+| Possession p10–p90 (home) | 41–61 (min 33, max 70) | ~30–70 |
+| Error goals / match | 0.03 | ~0.1 |
+| Big-chance conversion % (excl. pens) | 31.5 | 38–45 |
+| Goals / xG | 0.98 | ~1.0 |
+| Blocked % of shots | 20.7 | ~25 |
 | Header shots / match | 4.8 | ~4.5 |
-| Outside-box shots % | 29.9 | ~35 |
-| Woodwork / match | 0.69 | ~0.5 |
-| Passes / completion % | 851 / 79.1 | 850–950 / 80–84 |
-| Crosses (ok%) | 36.7 (25%) | 35–40 (~22%) |
-| Fouls / match | 22.9 | 22–26 |
-| Yellow / red | 4.36 / 0.16 | 3.5–4.5 / 0.12–0.15 |
-| Offsides | 3.11 | 3.5–4 |
-| Throw-ins | 36.9 | ~40 |
-| Injuries (all / forced off) per match | 0.56 / 0.34 | ~0.55 (1 per team per 3–4) |
-| Skill moves / match | 15.3 | visible, ~5–12 |
-| Keeper catches / saves | 6.5 / 8.3 | most routine saves held |
-| Goals after 75' % | 15.9 | ~23 |
-| 0-0 % / 7+ goals % | 4.0 / 3.5 | ~7 / ≤3 |
-| Added time 1st/2nd half (avg) | 2.7 / 5.1 | ~2 / ~5 |
-| Full match ms (avg / max) | 762 / 2401 | < 1500 |
+| Outside-box shots % | 25.2 | ~35 |
+| Woodwork / match | 0.43 | ~0.5 |
+| Passes / completion % | 897 / 78.0 | 850–950 / 80–84 |
+| Crosses (ok%) | 33.6 (27%) | 35–40 (~22%) |
+| Fouls / match | 24.3 | 22–26 |
+| Yellow / red | 3.83 / 0.13 | 3.5–4.5 / 0.12–0.15 |
+| Offsides | 4.12 | 3.5–4 |
+| Throw-ins | 37.4 | ~40 |
+| Injuries (all / forced off) per match | 0.58 / 0.32 | ~0.55 (1 per team per 3–4) |
+| Skill moves / match | 10.9 | visible, ~5–12 |
+| Keeper catches / saves | 5.5 / 6.8 | most routine saves held |
+| Goals after 75' % | 20.8 | ~23 |
+| 0-0 % / 7+ goals % | 9.0 / 4.0 | ~7 / ≤3 |
+| Added time 1st/2nd half (avg) | 2.7 / 5.3 | ~2 / ~5 |
+| Full match ms (avg / max) | 977 / 4500 | < 1500 |
 
 Real world, 200 matches (`--world real`), key rows:
 
 | Measure | Engine | Target |
 |---|---|---|
-| Shots per match | 31.8 | ~25 |
-| Goals per match | 2.92 | 2.6–2.9 |
-| Outside-box goals % | 7.7 | 10–15 |
-| Header goals % | 19.9 | 15–20 |
-| H / D / A % | 50 / 20 / 31 | 45 / 26 / 29 |
-| r(strength, GD) | 0.67 | ~0.5 |
-| 0-0 % / 7+ goals % | 7.5 / 3.5 | ~7 / ≤3 |
-| Full match ms (avg / max) | 893 / 2503 | < 1500 |
+| Shots per match | 26.6 | ~25 |
+| Goals per match | 2.70 | 2.6–2.9 |
+| Outside-box goals % | 6.9 | 10–15 |
+| H / D / A % | 48 / 23 / 30 | 45 / 26 / 29 |
+| r(strength, GD) | 0.55 | ~0.5 |
+| Big-chance conversion % (excl. pens) | 33.9 | 38–45 |
+| Goals after 75' % | 18.7 | ~23 |
+| 0-0 % / 7+ goals % | 9.0 / 3.5 | ~7 / ≤3 |
+| Skill moves / match | 11.2 | visible, ~5–12 |
+| Full match ms (avg / max) | 978 / 4760 | < 1500 |
 
-Synthetic squads (`node tests/match-calibrate.mjs 200 4`, my test fixtures) score fewer goals (2.51 per match). World attackers are relatively stronger than defenders, compared with the synthetic profiles. The world run is the reference.
+These two runs went in parallel on a 4-core machine. The run just before them (DENS 0.55, HOME_ADV 0.012) gave virtual 2.60 goals, 27.3 shots, 42/27/31, late 20.4%, r 0.51, and real 2.60, 26.7, 39/25/37, late 21.2%, r 0.58. At 200 matches the run-to-run noise is about ±3% on H/D/A and ±0.1 on r.
+
+Round 1 → round 2, virtual world:
+
+| | Shots | Goals | H/D/A | Late goals | 7+ goals |
+|---|---|---|---|---|---|
+| Round 1 | 32.3 | 2.88 | 52/14/34 | 15.9% | 3.5% |
+| Round 2 | 26.4 | 2.76 | 42/28/30 | 20.8% | 4.0% |
+
+Round-2 knobs (engine.js `TUNE`):
+- DENS 0.57, KSHOT 0.27 and TCMP 0.55.
+- LATE 1.1: late concentration lapse.
+- LREC 1.2: tired, low-work-rate outfielders jog back after 70'.
+- SPEN 0.022: low-value, crowded-lane shots inside the box are worked rather than snatched.
+- COLL 33: collapse distance.
+- HOME_ADV 0.015.
+- Long-shot finishing ×2.2.
+- Score-state urgency from 70': the chaser pushes its line and runners up, and the leader sits.
+- Late box-marking slack, tied to concentration and condition.
+
+Synthetic squads (`node tests/match-calibrate.mjs 200 4`) score fewer goals than world squads. The world run is the reference.
 
 ## 7. fast.js
 
@@ -244,8 +274,8 @@ Synthetic squads (`node tests/match-calibrate.mjs 200 4`, my test fixtures) scor
 
 | | goals | H / D / A | r(strength, GD) | 0-0 % | 7+ % |
 |---|---|---|---|---|---|
-| engine (300 world fixtures) | 2.89 | 38 / 26 / 37 | 0.49 | 9 | 4 |
-| fast.js (same fixtures × 10 seeds) | 2.77 | 41 / 24 / 35 | 0.50 | 6 | 2.6 |
+| engine (300 world fixtures, round 2) | 2.82 | 44 / 29 / 27 | 0.54 | 9 | 4.7 |
+| fast.js (same fixtures × 10 seeds; base 1.50, home 0.30) | 2.83 | 43 / 24 / 33 | 0.52 | 6 | 2.7 |
 
 Speed: 3000 matches in about 125 ms, so 10k matches take about 0.4 s (test: under 5 s).
 
@@ -301,13 +331,17 @@ T1 now runs AI fixtures with its own quickSim, so fast.js is optional. It stays 
 
 ## 10. Gaps (honest)
 
-- **Shots are higher than the target:** 32 per match against about 25. Chance quality is lower to compensate (goals/xG 0.96). The owner asked for more attacks, but if 25 is a hard target, lower `TUNE.KSHOT` and raise `TUNE.DENS` together.
-- **Draws are 14–20%** against a target of 26% (varies by run; SE ±3%). Late goals are 16% against about 23%. The late concentration lapse and AI chasing exist, but late goals are still too rare.
-- **Outside-box goals are 7–8%** against a target of 10–15%. Corners 9.4, offsides 3.1, throw-ins 37 and blocked 21% are slightly under target. Direct FK goals are 0.08 against about 0.04, penalties 0.34 against 0.25–0.30, and reds 0.16 against 0.12–0.15.
-- **Formation balance:** 4-4-2 and 5-3-2 are about 0.5 xGD weaker than 4-2-3-1 or 4-3-3 against equal opposition. AI styles no longer use 4-4-2, but a human picking it is handicapped. The cause is probably an unmarked AM between the lines and a thin midfield of two. Not fixed tonight.
-- **Style balance:** deep low-block styles lose about 1 xGD against an equal side, and stacked aggressive styles gain about +0.5. Single instructions are balanced.
-- **Synthetic vs world squads:** my test fixtures (`tests/match-fixtures.mjs`) have weaker attackers than T1 worlds and give 2.5 goals. The world run is the reference.
-- **Skill moves:** 15 per match in the virtual world (target 5–12), because world squads carry many skill traits.
+- **Late goals:** 19–21% against about 23%, up from 16%. Late xG per 15 minutes is now about level with the first hour. Some of the shortfall is how the time bins fall: first-half stoppage goals count before 75'.
+- **Shots:** about 26.5 against about 25, down from 32. Shots fall slowly with KSHOT; pushing harder cost goals.
+- **Outside-box goals:** 7–8% against 10–15%. Outside-box shots are 25% against about 35%. The long-shot finishing multiplier is already ×2.2; the remaining gap is shot selection, since few shots are taken from 12–22 m.
+- **Big-chance conversion:** 32–34% against 38–45%, lower since the in-box density and collapse changes. Goals/xG is about 0.95.
+- **Draws:** 23–28% across runs against 26%. Home wins are 42–48%. Both are now inside noise of the target.
+- **r(strength, GD):** 0.41–0.58 across runs (target about 0.5).
+- **7+ goals:** 3.5–4% against ≤3%.
+- **Formation and style balance:**
+  - 5-3-2 is about −0.4 xGD, low block counter about −0.5 and park the bus about −0.6 against the default. That is better than round 1 (−0.5 / −0.9 / −1.0) but not inside ±0.3.
+  - Park the bus keeps 60% sterile possession because the default opponent does not press a deep back line hard enough. Squeeze helped only a little.
+  - Gegenpress is +0.4, but pays with 25 fouls, 5.7 cards and 59% end condition.
+- **Speed:** 0.98 s average per match with two calibrations in parallel on 4 cores. Single matches can take 3–4.5 s under that load.
 - **Determinism:** same seed gives the same result in the same JS engine only. Replays must use the stored event log.
-- **Speed:** 0.76–0.9 s average per match with the machine at load average 8; the worst single match took 2.4 s under that load. That is under 1.5 s average, but not a hard per-match guarantee on a loaded machine.
-- **Penalty-position test:** it checks positions only if the seed produces a penalty. Coverage of that invariant is weak.
+- **Other teams' tests:** `node --test tests/*.test.mjs` currently has one failure in `career-staff-fans.test.mjs`. In two runs it was a different test each time (fan feed, deadline day), so it looks flaky or in progress on the career side. fast.js base/home changed slightly this round.
