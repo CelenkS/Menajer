@@ -11,7 +11,9 @@ const stack = [];
 export function sheet(o, ...body) {
   const prev = /** @type {HTMLElement|null} */ (document.activeElement);
   const bodyEl = h('div', { class: 'k-sh__b' }, ...body);
+  let closed = false;
   const close = () => {
+    if (closed) return; closed = true;
     const i = stack.indexOf(handle); if (i >= 0) stack.splice(i, 1);
     root.classList.add('is-out'); setTimeout(() => root.remove(), 160);
     o.onClose && o.onClose(); if (prev && prev.focus) prev.focus();
@@ -29,12 +31,17 @@ export function sheet(o, ...body) {
     }
   });
   document.getElementById('overlays').appendChild(root);
-  const handle = { close, body: bodyEl, root, set: (...kids) => mount(bodyEl, ...kids) };
+  const handle = { close, body: bodyEl, root, noClose: !!o.noClose, set: (...kids) => mount(bodyEl, ...kids) };
   stack.push(handle);
   requestAnimationFrame(() => { const f = /** @type {HTMLElement|null} */ (box.querySelector('[autofocus],.k-sh__b button,.k-sh__b input,.k-sh__b select,.k-sh__h button')); (f || box).focus?.(); });
   return handle;
 }
 export const topSheet = () => stack[stack.length - 1] || null;
+// Escape closes the top sheet even when focus has left it (e.g. after a tap on the scrim edge or a re-render).
+if (typeof document !== 'undefined') document.addEventListener('keydown', (e) => {
+  const top = stack[stack.length - 1];
+  if (e.key === 'Escape' && top && !top.noClose && !top.root.contains(document.activeElement)) { e.preventDefault(); top.close(); }
+});
 export const closeAllSheets = () => { while (stack.length) stack[stack.length - 1].close(); };
 
 /**

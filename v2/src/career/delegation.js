@@ -80,7 +80,7 @@ export function setDelegation(W, ctx, area, who) {
   const s = to === 'staff' ? staffFor(W, cid, area) : null;
   if (to === 'staff' && !s) return { ok: false, msg: area === 'setpieces' ? 'Duran top antrenörünüz ya da yardımcınız yok.' : 'Yardımcı antrenörünüz yok.' };
   const D = state(W); D.who[area] = to;
-  if (to === 'staff') { delete D.last[area]; note(W, area, s, `${A.n} artık bende. ${qualityLine(dqOf(s, area))}`); act(W, ctx, cid, area, true); }
+  if (to === 'staff') { delete D.last[area]; note(W, area, s, `${A.n} artık bende. ${qualityLine(dqOf(s, area))}`); act(W, ctx, cid, area, true); remember(W, cid); }
   else { if (area === 'training' || area === 'matchPrep') clearPlan(W, cid); note(W, area, null, `${A.n} yeniden sizde.`); }
   return { ok: true, who: to };
 }
@@ -116,6 +116,7 @@ export function daily(W, ctx) {
   detectOverrides(W, cid);
   const monday = dow(W.date) === 1;
   for (const a of DELEG_AREAS) if (D.who[a.id] === 'staff') act(W, ctx, cid, a.id, monday);
+  remember(W, cid);
 }
 function act(W, ctx, cid, area, weekly) {
   const s = staffFor(W, cid, area); if (!s) { takeBack(W, area, 'görevli personel kalmadı'); return; }
@@ -129,11 +130,17 @@ function act(W, ctx, cid, area, weekly) {
 
 /** Detect user edits made outside career actions (tactics screen): set pieces and opposition instructions. */
 function detectOverrides(W, cid) {
-  const D = state(W); const t = W.clubs[cid].tactics;
+  const D = state(W); const t = W.clubs[cid].tactics; const tr = training.ensure(W.clubs[cid]);
+  // training screen edits made directly on club.training (ui-port setSession / setIntensity / setIndividual)
+  if (D.who.training === 'staff' && D.last.trSig && D.last.trSig !== trSig(tr)) takeBack(W, 'training', 'programı değiştirdiniz');
+  if (D.who.individual === 'staff' && D.last.indSig && D.last.indSig !== JSON.stringify(tr.ind || {})) takeBack(W, 'individual', 'bireysel programı değiştirdiniz');
   if (!t) return;
   if (D.who.setpieces === 'staff' && D.last.setpieces && D.last.setpieces !== spSig(t)) takeBack(W, 'setpieces', 'duran toplarda değişiklik yaptınız');
   if (D.who.opposition === 'staff' && D.last.opposition && D.last.opposition !== JSON.stringify(t.opp || {})) takeBack(W, 'opposition', 'rakip talimatlarını değiştirdiniz');
 }
+const trSig = (t) => JSON.stringify([t.schedule, t.intensity, !!t.auto]);
+/** Remember what the staff left, so later edits by the user can be told apart. */
+function remember(W, cid) { const D = state(W); const tr = training.ensure(W.clubs[cid]); D.last.trSig = trSig(tr); D.last.indSig = JSON.stringify(tr.ind || {}); }
 const spSig = (t) => JSON.stringify([t.takers || {}, t.routines || {}, t.setDef || 'mixed']);
 
 // ------------------------------------------------------------------ training plan

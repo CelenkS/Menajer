@@ -44,7 +44,7 @@ export function offBallTargets(m, only = -1) {
 /** Run timing from off-the-ball, anticipation and decisions (0..1). */
 function offTiming(p) { return (0.45 * p.e.otb + 0.35 * p.e.ant + 0.2 * p.e.dec) * (1 - FAM_RUN * (p.famD ? p.famD.ip : 0)); }
 /** Familiarity sizes (mirrors engine.js FAM; kept local to avoid an import cycle). */
-const FAM_RUN = 0.12, FAM_JIT = 2.2, FAM_LINE = 2.2, FAM_TRAP = 0.25, FAM_PDIST = 0.22, FAM_PURG = 0.12, FAM_TAU = 0.08;
+const FAM_RUN = 0.12, FAM_JIT = 1.5, FAM_LINE = 1.4, FAM_TRAP = 0.25, FAM_PDIST = 0.15, FAM_PURG = 0.08, FAM_TAU = 0.08;
 /** Small positional error of a player unfamiliar with the shape/role, redrawn every 3 s (metres, team frame). */
 function famJitter(m, p, d, amp) {
   if (!(d > 0)) return null;
@@ -442,6 +442,7 @@ function defendShape(m, T, c) {
     // goal-side recovery: if I'm upfield of the ball, sprint back
     const meOwn = m.ax(p);
     if (meOwn > bd + 3 && ax < meOwn) urg = Math.max(urg, 0.9 * (ro ? ro.recover : 1));
+    if (ro && m.clock - m.lastPossChange < 4 && m.poss !== side) urg = Math.max(urg, 0.85 * ro.recover); // just lost it: get back into shape
     // late in the game tired, low-work-rate outfielders jog back instead of sprinting (space opens after 75')
     if (sd.g !== 'CB' && sd.g !== 'FB' && m.clock > 4200) {
       const tired = (m.period === 2 ? clamp((m.clock - 4200) / 1200, 0, 1) : 1) * clamp((78 - p.cond) / 38, 0, 1) * (1.25 - 0.5 * p.e.wor) * m.kLateRec;

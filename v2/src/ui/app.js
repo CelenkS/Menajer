@@ -310,7 +310,20 @@ function render(isNav) {
   document.title = `${t} | Futbol Menajer 26`;
   const nm = document.getElementById('main');
   if (keepScroll) nm.scrollTop = keepScroll; else if (isNav) { nm.scrollTop = 0; nm.focus({ preventScroll: true }); }
+  revealTab();
   state.scrollKey = hash;
+}
+
+/** Keep the current sub-page tab in view when the strip scrolls (phone/tablet: 'Rakip' was off-screen to the right). */
+function revealTab() {
+  const strip = /** @type {HTMLElement|null} */ (document.querySelector('.sh-tabs')); const on = strip?.querySelector('a.is-on');
+  if (!strip) return;
+  const edge = () => { const max = strip.scrollWidth - strip.clientWidth; strip.classList.toggle('is-sl', strip.scrollLeft > 4); strip.classList.toggle('is-sr', max > 4 && strip.scrollLeft < max - 4); };
+  strip.addEventListener('scroll', edge, { passive: true }); requestAnimationFrame(edge);
+  if (!on || strip.scrollWidth <= strip.clientWidth + 2) return;
+  const a = on.getBoundingClientRect(), b = strip.getBoundingClientRect();
+  if (a.left >= b.left + 8 && a.right <= b.right - 32) return;
+  strip.scrollLeft += a.left - b.left - (b.width - a.width) / 2; edge();
 }
 
 // ------------------------------------------------------------------ boot

@@ -150,7 +150,7 @@ export const ROUTINES = {
 
 /** Presets: a formation plus a team-instruction patch. */
 export const PRESETS = [
-  { id: 'gegen', n: 'Gegenpress', d: 'Top kaybında anında baskı, yüksek blok, hızlı ve dikine oyun', formation: '4-3-3', patch: { mentality: 4, press: 3, engage: 3, line: 3, cpress: true, counter: true, tempo: 3, direct: 2, width: 2, dwidth: 2, tackle: 2 } },
+  { id: 'gegen', n: 'Karşı pres', d: 'Top kaybında anında baskı, yüksek blok, hızlı ve dikine oyun', formation: '4-3-3', patch: { mentality: 4, press: 3, engage: 3, line: 3, cpress: true, counter: true, tempo: 3, direct: 2, width: 2, dwidth: 2, tackle: 2 } },
   { id: 'tiki', n: 'Tiki-taka', d: 'Kısa pas, sabırlı oyun kurma, topu kaybedince bastırma', formation: '4-3-3', patch: { mentality: 3, direct: 1, tempo: 1, width: 2, playOut: true, cpress: true, press: 3, engage: 2, line: 3, shoot: 0, dribble: 1, cross: 0 } },
   { id: 'kontra', n: 'Kontra', d: 'Derin blok, top kazanınca hızlı ve direkt geçiş', formation: '4-4-2', patch: { mentality: 2, line: 1, engage: 1, press: 1, counter: true, cpress: false, direct: 3, tempo: 3, width: 2, dwidth: 1 } },
   { id: 'kanat', n: 'Kanat oyunu', d: 'Geniş hücum, sık orta, kanatlarda bire bir', formation: '4-4-2', patch: { mentality: 3, width: 3, cross: 2, crossType: 'mixed', focus: 'mixed', dribble: 2, tempo: 2, direct: 2 } },

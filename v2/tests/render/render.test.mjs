@@ -821,3 +821,79 @@ test('the viz block carries per-player heat as 96 base-36 digits and the run row
   assert.ok(JSON.stringify(v).length < 12000, `size ${JSON.stringify(v).length}`);
   assert.equal(vz.heatOf({ id: 100 }).length, 96);
 });
+
+// ---------- choreography and ceremony (T3 round 6) ----------
+import { tifoLevel, planTifo, patternSlot, flipAt, lineText, PATTERNS, LINES } from '../../src/render/tifo.js';
+import { walkAt, ceremonyShot, lightsAt, createCeremony, CERE_DUR } from '../../src/render/ceremony.js';
+
+test('the choreography scales with the crowd: a half-empty small ground gets flags only, a full derby the full show', () => {
+  // Arrange
+  const small = { fill: 0.3, seats: 8000, atmo: 0.5 }, league = { fill: 0.85, seats: 25000, atmo: 0.8 }, derby = { fill: 0.95, seats: 40000, atmo: 0.9, derby: true };
+  // Act
+  const a = tifoLevel(small), b = tifoLevel(league), c = tifoLevel(derby), d = tifoLevel({ fill: 0.9, seats: 52000, final: true });
+  // Assert
+  assert.equal(a, 0); assert.ok(b >= 1 && b <= 2); assert.equal(c, 3); assert.equal(d, 3);
+});
+
+test('a full-show plan fills every stand and is the same for the same seed', () => {
+  // Arrange
+  const o = { level: 3, seed: 42, home: { name: 'Mersin', city: 'Mersin' }, derby: true };
+  // Act
+  const p1 = planTifo(o), p2 = planTifo(o), none = planTifo({ level: 0, seed: 42, home: {} });
+  // Assert
+  assert.deepEqual(p1, p2);
+  assert.ok(p1.main && p1.end && p1.away); assert.equal(p1.main.reveal, 'flip'); assert.equal(p1.flares, true);
+  assert.equal(none.main, null); assert.equal(none.end, null);
+});
+
+test('banner lines are filled with the city and club, upper-cased in Turkish, and fall back when a name is missing', () => {
+  // Arrange / Act
+  const a = lineText('{S} BİZİMDİR', { city: 'İzmir' }), b = lineText('{K} SONSUZA DEK', { name: 'Kartalspor' }), c = lineText('{S} BİZİMDİR', { name: 'Kartalspor' });
+  // Assert
+  assert.equal(a, 'İZMİR BİZİMDİR'); assert.equal(b, 'KARTALSPOR SONSUZA DEK'); assert.equal(c, 'KARTALSPOR SONSUZA DEK');
+  assert.ok(LINES.length >= 6 && PATTERNS.length >= 8 && PATTERNS.length <= 12);
+});
+
+test('geometric patterns use both club colours across the stand', () => {
+  for (const p of ['stripes', 'bands', 'checks', 'diagonal', 'chevron', 'halves', 'ring', 'stars']) {
+    // Arrange
+    const seen = new Set();
+    // Act
+    for (let i = 0; i < 40; i++) for (let j = 0; j < 12; j++) seen.add(patternSlot(p, (i + 0.5) / 40, (j + 0.5) / 12));
+    // Assert
+    assert.ok(seen.has(0) && seen.has(1), `${p} uses ${[...seen]}`);
+  }
+});
+
+test('the card flip reveals the front row first and every card is turned by the end', () => {
+  // Arrange
+  const rows = 20;
+  // Act
+  const front = flipAt(0, rows, 0.5, 0.6), back = flipAt(rows - 1, rows, 0.5, 0.6), end = [0, 10, 19].map((r) => flipAt(r, rows, 1, 3.6));
+  // Assert
+  assert.ok(front > back); assert.equal(back, 0); assert.deepEqual(end, [1, 1, 1]);
+});
+
+test('teams walk out of the tunnel and end in two lines either side of halfway, facing the main stand', () => {
+  // Arrange
+  const players = [...Array(11)].map((_, i) => ({ id: i + 1, side: 0, gk: i === 0, num: i + 1 })).concat([...Array(11)].map((_, i) => ({ id: 20 + i, side: 1, gk: i === 0, num: i + 1 })));
+  const cer = createCeremony({ players });
+  // Act
+  const start = cer.sample(0.5).players.map((p) => ({ ...p })), end = cer.sample(CERE_DUR).players;
+  // Assert
+  assert.ok(start.every((p) => p.y > 68), 'everyone is still in the tunnel at the start');
+  assert.ok(cer.lined(CERE_DUR - 0.3), 'lined up before the camera hands over');
+  for (const p of end) { assert.equal(p.vx, 0); assert.ok(p.side === 0 ? p.x < 52.5 : p.x > 52.5); }
+  const xs = end.filter((p) => p.side === 0).map((p) => p.x).sort((a, b) => a - b);
+  for (let i = 1; i < xs.length; i++) assert.ok(xs[i] - xs[i - 1] > 0.9, 'nobody stands inside a team-mate');
+  assert.ok(Math.abs(walkAt(0, 3, 6).vx) + Math.abs(walkAt(0, 3, 6).vy) > 2, 'walking at a jog');
+});
+
+test('the ceremony camera blends within a shot, the lights strike up, and every shot is on a supported camera axis', () => {
+  // Arrange / Act
+  const a = ceremonyShot(5), b = ceremonyShot(5 + 1 / 60), modes = new Set([0, 2, 4.5, 8, 10, 13].map((t) => ceremonyShot(t).mode));
+  // Assert
+  assert.ok(Math.hypot(a.px - b.px, a.py - b.py, a.pz - b.pz) < 0.5, 'no jump between frames inside a shot');
+  assert.ok([...modes].every((m) => ['tv', 'endR', 'endL'].includes(m)));
+  assert.ok(lightsAt(0.2) < 0.5 && lightsAt(3) === 1);
+});

@@ -11,6 +11,8 @@ import { sel, act } from '../port.js';
 import { defaultTactics } from '../../match/tactics.js';
 import { register, refresh } from '../router.js';
 import { statusTags } from './squad.js';
+import { laneStatic } from '../../match/roles2.js';
+import { ipui, v2, ipPitch, phaseToggle, setPhase, formationPills, validator, laneStrip, laneAdvice, transitionAdvice, longest, gfoot, rolePicker, piTags, swapIp, installPhaseKeys } from './ipoop.js';
 
 const ui = { slot: null, panel: 'ti', pick: null };
 
@@ -291,25 +293,41 @@ function bestPerSlot() {
   }));
 }
 function tacticsMain() {
-  const t = tac();
+  installPhaseKeys();
+  const t = tac(); const n = v2(); const ls = laneStatic(n);
   const probs = xiProblems();
   const view = ui.slot ? 'pl' : ui.panel === 'best' ? 'best' : 'pl';
+  const pick = (slot) => { ui.slot = ui.slot === slot ? null : slot; ui.panel = ui.slot ? 'pl' : 'ti'; ipui.tab = null; ipui.open = null; refresh(); };
+  const drop = (slot, d) => {
+    if (d.from && ipui.phase === 'ip' && d.from !== slot) return swapIp(n, d.from, slot);
+    if (d.pid) act.setSlot(slot, d.pid);
+  };
+  const piMeta = (slotIdx) => (k, v) => { const defs = slotDefs(); const m = playerMeta(defs[slotIdx].g, t.slots[slotIdx].role).find((x) => x.id === k); const val = m?.values.find((x) => String(x.v) === String(v)); return m ? `${m.label}: ${val?.l ?? v}` : null; };
+  const si = ui.slot ? n.slots.findIndex((u) => u.slot === ui.slot) : -1;
+  const right = view === 'pl' && si >= 0
+    ? rolePicker(n, ui.slot, { onClose: () => { ui.slot = null; ui.panel = 'ti'; refresh(); }, piTags: (ph) => piTags(n, si, ph, piMeta(si)) })
+    : h('section', { class: 'tc-right k-pn k-pn--club' },
+      h('div', { class: 'tc-tabs', role: 'tablist' },
+        h('button', { role: 'tab', 'aria-selected': String(view === 'pl'), class: view === 'pl' ? 'is-on' : '', onclick: () => { ui.panel = 'pl'; refresh(); } }, 'Oyuncu ve rol'),
+        h('button', { role: 'tab', 'aria-selected': String(view === 'best'), class: view === 'best' ? 'is-on' : '', onclick: () => { ui.slot = null; ui.panel = 'best'; refresh(); } }, 'Her mevkinin en iyisi')),
+      h('div', { class: 'tc-right__b' }, view === 'pl' ? h('p', { class: 'mu tc-pick' }, 'Sahada bir oyuncuya tıkla. Top bizdeyken ve top rakipteyken ayrı rol seçersin; her rolün uyumunu, alışkanlığını ve koridorlara etkisini burada görürsün.') : bestPerSlot()));
+  const aside = ipui.phase === 'tr'
+    ? [panel('Yardımcının notu', { cls: 'tc-asst-pn' }, h('p', { class: 't-voice' }, transitionAdvice(n))), panel('En uzun geçişler', {}, longest(n))]
+    : [panel('Koridor uyarıları', { sub: ls.conflicts.length ? `${ls.conflicts.length} uyarı` : null }, validator(n, ls)),
+      panel('Son üçlükte koridorlar', { sub: 'top bizde' }, laneStrip(ls)),
+      panel('Yardımcının notu', { cls: 'tc-asst-pn' }, h('p', { class: 't-voice' }, laneAdvice(n, ls)))];
   return h('div', null, tacticsHead(),
-    h('div', { class: 'tc' },
+    h('div', { class: 'tc tc--v2' },
       h('div', { class: 'tc-left' },
-        h('div', { class: 'tc-tools' },
-          select(sel.formations().map((f) => ({ v: f, l: f })), t.formation, (v) => { act.setFormation(v); toast(`Diziliş ${v}. İlk 11 korunarak yerleştirildi.`); }, { label: 'Diziliş', cls: 'tc-form' }),
+        h('div', { class: 'tc-tools' }, formationPills(n),
           btn('En iyi 11', { kind: 'sec', icon: 'bolt', onClick: async () => { const ch = sel.suggestXI(); if (!ch.length) { toast('Mevcut 11 zaten en iyisi.'); return; } if (await confirmBox({ title: 'En iyi 11 kurulsun mu?', text: `${ch.length} mevkide değişiklik yapılacak: ${ch.map((c) => sel.player(c.pid)?.name).join(', ')}.`, ok: 'Değiştir' })) { act.applyBestXI(); toast('İlk 11 güncellendi'); } } }),
           probs.length ? h('span', { class: ['tc-prob', probs.some((p) => !p.soft) && 'is-bad'], 'data-tip': probs.map((p) => p.text).join('\n') }, icon('alert', { size: 16 }), `${probs.length} uyarı`) : null),
-        pitchBoard({ selectable: true }),
-        h('p', { class: 'tc-hint t-xs mu' }, 'Oyuncuya tıkla: rolü, görevi ve talimatları açılır. Sürükleyip başka bir oyuncunun üstüne bırakırsan yer değiştirirler.')),
-      h('div', { class: 'tc-mid' },
-        h('section', { class: 'tc-right k-pn k-pn--club' },
-          h('div', { class: 'tc-tabs', role: 'tablist' },
-            h('button', { role: 'tab', 'aria-selected': String(view === 'pl'), class: view === 'pl' ? 'is-on' : '', onclick: () => { ui.panel = 'pl'; if (!ui.slot) ui.slot = t.slots[Math.min(5, t.slots.length - 1)].slot; refresh(); } }, ui.slot ? `Rol: ${sel.roles()[t.slots.find((s) => s.slot === ui.slot)?.role]?.name || ''}` : 'Oyuncu ve rol'),
-            h('button', { role: 'tab', 'aria-selected': String(view === 'best'), class: view === 'best' ? 'is-on' : '', onclick: () => { ui.slot = null; ui.panel = 'best'; refresh(); } }, 'Her mevkinin en iyisi')),
-          h('div', { class: 'tc-right__b' }, view === 'pl' && ui.slot ? playerPanel(ui.slot) : view === 'pl' ? h('p', { class: 'mu tc-pick' }, 'Sahada bir oyuncuya tıkla. Rolünü, görevini, rol için kritik özelliklerini ve en iyi alternatifleri burada görürsün.') : bestPerSlot()))),
-      h('div', { class: 'tc-side' }, panel('Yedekler', { sub: `${t.bench.length} oyuncu`, cls: 'tc-bench-pn' }, benchList()), assistantNote())));
+        phaseToggle(setPhase),
+        ipPitch(n, { slot: ui.slot, onPick: pick, onDrop: drop, problems: new Map(probs.map((x) => [x.slot, x])) }),
+        ipui.phase === 'tr' ? gfoot(n) : validator(n, ls, { compact: true }),
+        h('p', { class: 'tc-hint t-xs mu' }, ipui.phase === 'ip' ? 'Oyuncuya tıkla: iki rolü de buradan seçersin. Top bizde görünümünde sürükleyip bırakırsan top bizdeki yerleri değişir.' : 'Oyuncuya tıkla: iki rolü de buradan seçersin. Sürükleyip bırakırsan oyuncular yer değiştirir. 1, 2, 3 tuşları görünümü değiştirir.')),
+      h('div', { class: 'tc-mid' }, right),
+      h('div', { class: 'tc-side' }, ...aside, panel('Yedekler', { sub: `${t.bench.length} oyuncu`, cls: 'tc-bench-pn' }, benchList()))));
 }
 /** One phase tab: instruction rows from the metadata + the live shape. */
 function phase(group) {

@@ -302,6 +302,8 @@
 .sh-bot>.sh-devam--bot .sh-devam__l{width:auto;justify-content:center;gap:4px}
 .sh-bot>.sh-devam--bot .sh-devam__l .ic{margin-left:0}
 /* P2-3: scrolling tab strips fade at the edge instead of cutting a label mid-word */
-@media (max-width:1240px){
-  .sh-tabs{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);padding-right:32px!important;scroll-padding-inline:16px}
-}
+.sh-tabs.is-sr{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent)}
+.sh-tabs.is-sl{-webkit-mask-image:linear-gradient(90deg,transparent,#000 32px);mask-image:linear-gradient(90deg,transparent,#000 32px)}
+.sh-tabs.is-sl.is-sr{-webkit-mask-image:linear-gradient(90deg,transparent,#000 32px,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(90deg,transparent,#000 32px,#000 calc(100% - 32px),transparent)}
+/* P2-4: on phone the crest and the title share a row even when the subtitle is long (Teknik ekip) */
+@media (max-width:760px){ .sh-mast__tx{flex:1 1 200px;min-width:0} }

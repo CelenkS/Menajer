@@ -13,7 +13,7 @@
 import { lerpShot } from './camera.js';
 
 export const CERE_DUR = 13.5;
-const TUNNEL = [52.5, 70.5], LINE_Y = 58.5, WALK = 3.2, GAP = 0.26, START = 2.8;
+const TUNNEL = [52.5, 70.5], LINE_Y = 58.5, WALK = 3.2, GAP = 0.22, START = 2.6;
 
 /** Camera script: [t0, t1, from, to]; shots of the same mode are blended, a new mode is a cut. */
 const SHOTS = [
@@ -46,7 +46,7 @@ export function lightsAt(t) {
 export function walkAt(side, i, t) {
   const s = side ? 1 : -1; const col = TUNNEL[0] + s * 0.8;
   const slot = TUNNEL[0] + s * (1.6 + i * 1.15);
-  const pts = [[col, TUNNEL[1] + 3], [col, LINE_Y + 2.2], [slot, LINE_Y]];
+  const pts = [[col, TUNNEL[1] + 0.6], [col, LINE_Y + 2.2], [slot, LINE_Y]];
   const t0 = START + i * GAP; let d = Math.max(0, (t - t0) * WALK);
   for (let k = 1; k < pts.length; k++) {
     const a = pts[k - 1], b = pts[k], L = Math.hypot(b[0] - a[0], b[1] - a[1]);

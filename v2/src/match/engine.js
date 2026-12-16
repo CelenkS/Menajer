@@ -6,6 +6,7 @@ import { L, W, CY, DT, GOAL_HW, BAR, BOX_D, BOX_HW, clamp, hyp, segDist, makeRng
 import { xgBase, xT, goalDist, PEN_BASE } from './model.js';
 import { FORMATIONS, IP_FORMATIONS, IP_ROLES, OOP_ROLES, DEFAULT_IP, DEFAULT_OOP, ipParams, oopParams, laneStatic } from './roles.js';
 import { normTactics, teamParams, SHOUTS } from './tactics.js';
+import { teamDebt, DEBT0 } from './shape.js';
 import { adaptTeam, ATTR_KEYS } from './adapt.js';
 import { offBallTargets, decide, teamContext, PASS_SD, K_SHOT } from './brain.js';
 import { planRestart, pickTaker, cornerRoutine, applyRestartTargets } from './setpieces.js';
@@ -103,6 +104,7 @@ export class Match {
     // lane conflicts/synergies are part of the v2 role model: a fully migrated legacy tactic keeps the legacy behaviour (§1.5)
     T.legacyOnly = (t.slots || []).every((u) => u.adj);
     T.lanesStatic = T.legacyOnly ? null : laneStatic(t); T.lane = null; T.laneStats = T.laneStats || {};
+    T.debt = T.legacyOnly ? 0 : teamDebt(t);
   }
 
   mkPlayer(src, T, si, sd) {
@@ -343,7 +345,7 @@ export class Match {
   playTick() {
     const b = this.ball;
     if (!this.ctx[0]) { this.ctx[0] = teamContext(this, 0); this.ctx[1] = teamContext(this, 1); offBallTargets(this); }
-    else if (this.tickN % 2 === 0) { const sd = (this.tickN >> 1) & 1; this.ctx[0] = teamContext(this, 0); this.ctx[1] = teamContext(this, 1); offBallTargets(this, sd); }
+    else if (this.tickN % 2 === 0) { const sd = (this.tickN >> 1) & 1; this.ctx[0] = teamContext(this, 0); this.ctx[1] = teamContext(this, 1); offBallTargets(this, sd); if (sd) this.transTick(); }
     // owner logic
     if (b.owner) this.ownerTick(b.owner);
     this.movePlayers();
@@ -402,6 +404,8 @@ export class Match {
     // pressure, tempo and counter speed-ups never stack below 0.55 × the base decision time (old-engine lesson)
     const speed = Math.max(0.55, (1 - 0.38 * clamp((3.6 - pressure) / 2.4, 0, 1)) * pl.T.P.hold * (pl.T.counterUntil > this.clock ? 0.85 : 1));
     pl.decT = (how === 'restart' ? 0.3 : 0.25 + (1 - pl.e.fir) * 0.35 + (1 - pl.e.dec) * 0.25) * speed * (pl.rp.dwell ? 1.4 : 1) * (0.7 + 0.6 * this.rng());
+    // K1: in a crowded wide lane the carrier needs longer to find the pass
+    const k1 = pl.T.lane?.act?.K1; if (k1 && (k1[0] > 0 || k1[1] > 0)) { const dy = this.ay(pl) - CY; if (Math.abs(dy) > 18) pl.decT *= 1 + 0.12 * k1[dy < 0 ? 0 : 1]; }
     pl.carry = null;
   }
 
@@ -411,10 +415,17 @@ export class Match {
     if (how !== 'restart') {
       if (O.P.cpress) O.cpressUntil = this.clock + 5;
       if (T.P.counter) T.counterUntil = this.clock + 7;
+      // K6: the side that lost the ball had both full-backs high with no width cover → a counter window down the wings
+      if (O.lanesStatic?.conflicts.some((c) => c.id === 'K6')) {
+        const bx = this.tf(O.side, this.ball.x, this.ball.y)[0];
+        const fbs = O.xi.filter((q) => !q.off && (q.sd.g === 'FB' || q.sd.g === 'WB'));
+        if (fbs.length >= 2 && fbs.every((q) => this.ax(q) > bx + 8)) { O.k6Until = this.clock + (T.P.counter ? 7 : 4) + (T.P.counter && O.P.counter ? 1 : 0); O.laneStats.K6 = (O.laneStats.K6 || 0) + 1; }
+      }
     }
     for (const pl of this.ps) { pl.run = null; }
     // tactical familiarity: an unfamiliar team switches between its with-ball and without-ball shapes a little later
     // (a few tenths of a second at most; players near the ball always react at once)
+    if (how !== 'restart') O.transT0 = this.clock;
     if (how !== 'restart') {
       if (this.ball.x > 0) { const ax = this.tf(side, this.ball.x, this.ball.y)[0]; if (ax > L * 0.45) T.stats.regHigh++; }
       for (const pl of this.ps) {
@@ -422,6 +433,28 @@ export class Match {
         if (hyp(pl.x - this.ball.x, pl.y - this.ball.y) < 6) { pl.lagUntil = 0; continue; }
         pl.lagUntil = this.clock + FAM.lag * d * (0.6 + 0.8 * this.rng());
       }
+      // v2 roles (§1.4): stay-up / free roles and a long shape change (transition debt) react later after losing the ball;
+      // counter-pressers react at once. Legacy slots: no extra delay (the dec/tea base terms are not applied to anyone).
+      const cpN = O.P.cpress ? new Set(O.xi.filter((q) => !q.off && !q.isGK).sort((a, b) => hyp(a.x - this.ball.x, a.y - this.ball.y) - hyp(b.x - this.ball.x, b.y - this.ball.y)).slice(0, 3)) : null;
+      const debtT = clamp(((O.debt || 0) - DEBT0) / 250, 0, 0.25), debtG = clamp(((T.debt || 0) - DEBT0) / 250, 0, 0.25);
+      for (const pl of this.ps) {
+        if (pl.off || pl.isGK || !pl.rpO || pl.rpO.legacy || (cpN && cpN.has(pl)) || hyp(pl.x - this.ball.x, pl.y - this.ball.y) < 6) continue;
+        const lost = pl.side === O.side;
+        const extra = lost ? debtT + pl.rpO.react + (pl.rp.ipReact || 0) : debtG;
+        if (extra > 0) pl.lagUntil = Math.max(pl.lagUntil || 0, this.clock + Math.min(1.1, extra));
+      }
+    }
+  }
+
+  /** Transition time (Gate C1): seconds from losing the ball until 9 outfielders are goal-side of it (capped 15 s). */
+  transTick() {
+    for (const T of this.teams) {
+      if (T.transT0 == null) continue;
+      if (this.poss === T.side && !this.restart) { T.transT0 = null; continue; }
+      const age = this.clock - T.transT0; if (this.restart) { T.transT0 = null; continue; }
+      const bx = this.tf(T.side, this.ball.x, this.ball.y)[0]; let n = 0;
+      for (const q of T.xi) if (!q.off && !q.isGK && this.ax(q) < bx) n++;
+      if (n >= 9 || age >= 15) { T.stats.transSum += Math.min(age, 15); T.stats.transN++; T.transT0 = null; }
     }
   }
 
@@ -1437,7 +1470,7 @@ function fitScore(p, sd) { const pos = p.src.pos; const map = { GK: ['GK'], CB: 
  * d = clamp((0.9 − f) / 0.6, 0, 1): 0 at 90%+, 1 at 30%. Effects are coordination only (timing, spacing, risky-pass
  * accuracy, press synchrony); finishing, dribbling and tackling quality are never touched. Sizes in FAM.
  */
-export const FAM = { passErr: 0.3, tau: 0.08, run: 0.12, jitter: 2.2, lineSpread: 2.2, trap: 0.25, pressDist: 0.22, pressUrg: 0.12, pressEager: 0.1, lag: 0.38 };
+export const FAM = { passErr: 0.3, tau: 0.08, run: 0.12, jitter: 1.5, lineSpread: 1.4, trap: 0.25, pressDist: 0.15, pressUrg: 0.08, pressEager: 0.06, lag: 0.38 };
 const AREAS = ['mentality', 'passing', 'tempo', 'shapeIn', 'shapeOut', 'press', 'engage', 'line', 'buildup', 'chances', 'transition', 'setpieces'];
 export function normFam(f) {
   if (f == null) f = 0.9;
@@ -1461,7 +1494,7 @@ function playerFamD(T, pl) {
 }
 
 function newStats() {
-  return { regHigh: 0, passes: 0, passOk: 0, keyPasses: 0, long: 0, through: 0, prog: 0, shots: 0, sot: 0, off: 0, blocked: 0, wood: 0, big: 0, outBox: 0, headers: 0, fkShots: 0, pens: 0, pensWon: 0, xg: 0,
+  return { regHigh: 0, transSum: 0, transN: 0, passes: 0, passOk: 0, keyPasses: 0, long: 0, through: 0, prog: 0, shots: 0, sot: 0, off: 0, blocked: 0, wood: 0, big: 0, outBox: 0, headers: 0, fkShots: 0, pens: 0, pensWon: 0, xg: 0,
     goalsOut: 0, goalsHead: 0, goalsFk: 0, goalsPen: 0, goalsSp: 0, errGoals: 0, errors: 0, saves: 0, crosses: 0, crossOk: 0, tackles: 0, tackleOk: 0, inter: 0, clear: 0, fouls: 0, yel: 0, red: 0,
     corners: 0, offsides: 0, fks: 0, throws: 0, aerials: 0, aerialWon: 0, dribbles: 0, dribOk: 0, skills: 0, injuries: 0, subs: 0 };
 }

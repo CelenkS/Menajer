@@ -7,6 +7,7 @@
 //   ctl.setMood('fired' | 'focused' | 'dejected' | 'celebrate');
 //   const o = await mountScene(el, 'office', { colors });  o.outcome('deal' | 'fail');
 //   await mountScene(el, 'signing', { colors, names:['EMRE KAYA'], number:10, kicker:'Yeni transfer', subline:'…' });
+//   const p = await mountScene(el, 'press', { club, colors, state:'talk' });  p.setState('tense' | 'calm' | 'talk');
 //   ctl.stop();  // always, when the view closes
 import './runtime.js';
 import { crest } from '../ui/ds/ui.js';
@@ -19,7 +20,7 @@ export const moodFor = (o) => M().moodFor({ ...o, phase: PHASE[o.phase] || 'pre'
 
 /**
  * @param {HTMLElement} el container (width set by CSS; height follows at 16:9)
- * @param {'dressing'|'office'|'signing'} name
+ * @param {'dressing'|'office'|'signing'|'press'} name
  * @param {{club?:any, colors?:string[], phase?:string, mood?:string, state?:string, names?:string[], number?:number, kicker?:string, subline?:string, res?:'hi'|'lo'}} [o]
  */
 export function mountScene(el, name, o = {}) {

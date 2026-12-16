@@ -7,6 +7,7 @@
 //   o.outcome('deal')  /  o.outcome('fail')  // sign -> handshake loop   /   head shake + walk-out, then fade
 //   await MScenes.playScene(el, 'signing', { clubColors, state: 'shirt', playerNames: ['EMRE KAYA'], number: 10 });
 //   MScenes.moodFor({ phase: 'half', talk: 'good'|'ok'|'bad', gf: 1, ga: 0 })  -> mood name
+//   const p = await MScenes.playScene(el, 'press', { clubColors, crestSvg, state: 'talk' });  p.setState('tense' | 'calm' | 'talk')
 //   ctl.stop()
 // Assets (assets/): scenes.json + webp plates (hi 1280x720, lo 640x360) + character atlases (hi = 0.75, lo = 0.5 of the
 // 1280 basis; base frame + changed 32px tiles per frame, rebuilt on the fly into two small canvases per layer). Character grids are rendered with kits in
@@ -23,7 +24,10 @@
     'reveal.scarf': { fps: 7, mode: 'pingpong' },
     // round 3 dressing room (dress3): 10-frame loops
     'dress3.focused': { fps: 5, mode: 'loop' }, 'dress3.dejected': { fps: 4, mode: 'loop' }, 'dress3.fired': { fps: 8, mode: 'loop' },
-    'dress3.celebrate': { fps: 7, mode: 'loop' }
+    'dress3.celebrate': { fps: 7, mode: 'loop' },
+    'office3.talk': { fps: 7, mode: 'loop' }, 'office3.sign': { fps: 8, mode: 'loop' }, 'office3.deal': { fps: 8, mode: 'tail', from: 6 },
+    'office3.fail': { fps: 7, mode: 'once' },
+    'press3.talk': { fps: 7, mode: 'loop' }, 'press3.tense': { fps: 5, mode: 'loop' }, 'press3.calm': { fps: 5, mode: 'loop' }
   };
   // per-state colour grade (multiply; optional warm screen) + vignette, eased when the state changes
   const GRADE = {
@@ -117,8 +121,9 @@
     const SC = tag === 'hi' ? 1 : 0.5;                        // plate px per 1280-basis px
     canvas.width = Math.min(cw, 1280); canvas.height = Math.round(canvas.width * 9 / 16);
     const g = canvas.getContext('2d'); const K = canvas.width / 1280;  // basis -> canvas
-    const scene = sceneName === 'dressing' ? (M.bgs.dress3 ? 'dress3' : 'dress') : sceneName === 'signing' ? 'reveal' : 'office';
-    const bgKey = scene === 'dress3' ? 'dress3' : scene === 'dress' ? (opts.phase === 'pre' ? 'dress_pre' : 'dress_post') : scene;
+    const scene = sceneName === 'dressing' ? (M.bgs.dress3 ? 'dress3' : 'dress') : sceneName === 'signing' ? 'reveal'
+      : sceneName === 'press' ? 'press3' : (M.bgs.office3 ? 'office3' : 'office');
+    const bgKey = scene === 'dress' ? (opts.phase === 'pre' ? 'dress_pre' : 'dress_post') : scene;
     const X = (M.extra && M.extra[scene]) || {};
     const f = s => S.base + s.replace('%s', tag);
 
@@ -137,6 +142,7 @@
     }
     if (X.crest) await drawCrest(bg.getContext('2d'), X.crest, SC, opts.crestSvg, colA, colB);
     const vig = (scene === 'dress3' || X.vignette) ? vignette(canvas.width, canvas.height) : null;
+    let flash = 0, nextFlash = performance.now() + 1500;   // press: camera flashes (screen-add pulse, now and then)
     let gradeFrom = null, gradeTo = null, grade0 = 0;
 
     const cache = new Map();
@@ -207,7 +213,8 @@
     function paint(now) {
       raf = 0; if (!running) return;
       if (visible && L.cur) {
-        const fading = (L.prev && now - L.fade0 < 300) || (gradeFrom && now - grade0 < 700); const sig = frameIndex(L.cur, now) + (L.prev ? ':' + frameIndex(L.prev, now) : '') + (fading ? now : '') + (L.out ? now : '');
+        if (scene === 'press3' && now > nextFlash) { flash = Math.round(now); nextFlash = now + 1800 + Math.random() * 4200; if (Math.random() < 0.3) nextFlash = now + 260; }
+        const fading = (L.prev && now - L.fade0 < 300) || (gradeFrom && now - grade0 < 700) || (flash && now - flash < 160); const sig = frameIndex(L.cur, now) + (L.prev ? ':' + frameIndex(L.prev, now) : '') + (fading ? now : '') + (L.out ? now : '');
         if (sig !== last) {
           last = sig; g.globalCompositeOperation = 'source-over'; g.drawImage(bg, 0, 0, canvas.width, canvas.height);
           const fa = fading ? (now - L.fade0) / 300 : 1;
@@ -216,6 +223,12 @@
           if (L.out) ca *= Math.max(0, 1 - (now - L.out) / 700);
           const i = drawLayer(L.cur, now, ca);
           applyGrade(now);
+          if (scene === 'press3' && !reduce && flash && now - flash < 140) {
+            const k = 1 - (now - flash) / 140, fx = canvas.width * (flash % 2 ? 0.86 : 0.12);
+            const fg = g.createRadialGradient(fx, canvas.height * 0.95, 0, fx, canvas.height * 0.95, canvas.width * 0.9);
+            fg.addColorStop(0, `rgba(255,255,255,${0.55 * k})`); fg.addColorStop(1, 'rgba(235,240,255,0)');
+            g.globalCompositeOperation = 'screen'; g.fillStyle = fg; g.fillRect(0, 0, canvas.width, canvas.height); g.globalCompositeOperation = 'source-over';
+          }
           caption();
           if (L.cur.T.mode === 'once' && i === L.cur.E.n - 1 && !L.out && L.fadeOutAtEnd) { L.out = now + 900; }
           if (L.onEnd && L.cur.T.mode !== 'once' && L.cur.T.mode !== 'tail' && (now - L.cur.t0) / 1000 * L.cur.T.fps >= L.cur.E.n * (L.loops || 1)) { const fn = L.onEnd; L.onEnd = null; fn(); }
@@ -236,9 +249,10 @@
     const onVis = () => { visible = !document.hidden; }; document.addEventListener('visibilitychange', onVis);
 
     let first = opts.state || opts.mood || (scene === 'dress' || scene === 'dress3' ? 'focused' : scene === 'reveal' ? 'shirt' : 'talk');
+    if (scene === 'press3' && !M.states['press3.' + first]) first = 'talk';
     if ((scene === 'dress' || scene === 'dress3') && opts.phase && !opts.mood && opts.talk) first = moodFor(opts);
     g.drawImage(bg, 0, 0, canvas.width, canvas.height);
-    await setState(first, { prefetch: scene === 'office' ? ['sign', 'deal', 'fail'] : scene === 'reveal' ? ['scarf'] : scene === 'dress3' ? ['focused', 'fired', 'dejected', 'celebrate'].filter(s => s !== first) : [] });
+    await setState(first, { prefetch: scene === 'office' || scene === 'office3' ? ['sign', 'deal', 'fail'] : scene === 'press3' ? ['tense', 'calm'] : scene === 'reveal' ? ['scarf'] : scene === 'dress3' ? ['focused', 'fired', 'dejected', 'celebrate'].filter(s => s !== first) : [] });
     raf = requestAnimationFrame(paint);
     return {
       canvas, setState, setMood: m => setState(m),

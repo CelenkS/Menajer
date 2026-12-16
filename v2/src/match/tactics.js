@@ -1,6 +1,7 @@
 // Team tactics, instructions and shouts for Menajer 26.
 // Every instruction maps to engine parameters (teamParams) with a benefit AND a cost.
-import { FORMATIONS, DEFAULT_ROLE, ROLES, roleRating, posFit, slotSide, IP_FORMATIONS, mapSlots, ipRoleOk, oopRoleOk, DEFAULT_IP, DEFAULT_OOP, legacyToV2, legacyAdj, REVERSE_MAP, piLocked } from './roles.js';
+import { FORMATIONS, DEFAULT_ROLE, ROLES, roleRating, posFit, slotSide, IP_FORMATIONS, mapSlots, ipRoleOk, oopRoleOk, DEFAULT_IP, DEFAULT_OOP, legacyToV2, legacyAdj, REVERSE_MAP, piLocked,
+  presetSlots, roleRatingPhase, slotRating } from './roles.js';
 import { makeRng } from './geom.js';
 
 /**
@@ -250,13 +251,31 @@ export function pickXI(players, t) {
     const ss = slotSide(slots[i].slot);
     for (const p of avail) {
       if (used.has(p.id)) continue;
-      let v = roleRating(p, g, role) * (0.88 + 0.12 * (p.cond ?? 100) / 100);
+      const u = t.slots?.[i];
+      // v2 slots (no legacy adj): combined in/out-of-possession suitability; migrated legacy slots: the legacy rating
+      const ipSd = u && u.ip && !u.adj ? (IP_FORMATIONS[t.ipFormation || t.formation]?.find((d) => d.slot === u.ipSlot) || slots[i]) : null;
+      let v = (ipSd ? slotRating(p, slots[i], ipSd, u) : roleRating(p, g, role)) * (0.88 + 0.12 * (p.cond ?? 100) / 100);
       if (ss) { const sides = (p.pos || []).map((c) => (/L$/.test(c) && c !== 'DC' ? -1 : /R$/.test(c) ? 1 : 0)); if (!sides.includes(ss) && sides.includes(-ss) && !sides.includes(0)) v *= 0.93; }
       if (v > bv) { bv = v; best = p; }
     }
     if (best) { out[i] = best; used.add(best.id); }
   }
   return out;
+}
+
+/** Preset choices per AI style (§7 phase D). */
+export const AI_PRESETS = { possession: ['pozisyon', 'bekler-iceride'], pressing: ['onde-pres'], counter: ['blok-kontra'], wing: ['kanat'], defensive: ['uclu', 'dengeli'], balanced: ['dengeli'] };
+/** Per slot, keep the preset role or the group default, whichever the best available player for that slot rates higher in. */
+function chooseRoles(t, players) {
+  const oopDefs = FORMATIONS[t.formation], ipDefs = IP_FORMATIONS[t.ipFormation || t.formation];
+  const xi = pickXI(players, normTactics(t));
+  t.slots.forEach((u, i) => {
+    const p = xi[i]; if (!p) return; const so = oopDefs[i], si = ipDefs.find((d) => d.slot === u.ipSlot) || so;
+    const ipC = [u.ip, DEFAULT_IP[si.g]], oopC = [u.oop, DEFAULT_OOP[so.g]];
+    // the preset role is kept unless the default suits this player clearly better (ties favour the preset's plan)
+    if (roleRatingPhase(p, si.g, ipC[1], 'ip') > roleRatingPhase(p, si.g, ipC[0], 'ip') + 0.8) u.ip = ipC[1];
+    if (roleRatingPhase(p, so.g, oopC[1], 'oop') > roleRatingPhase(p, so.g, oopC[0], 'oop') + 0.8) u.oop = oopC[1];
+  });
 }
 
 /**
@@ -275,6 +294,14 @@ export function aiTactics(o) {
   const keys = Object.keys(styles);
   const style = styles[o.style] ? o.style : keys[Math.floor(r() * keys.length)];
   const t = Object.assign(defaultTactics(), styles[style]);
+  // v2 roles (design note §7 phase D): each style plays a preset pair of shapes and roles; the style's instructions stay
+  if (o.v2 !== false) {
+    const opts = AI_PRESETS[style] || ['dengeli'];
+    const pid = opts[Math.floor(r() * opts.length)];
+    const ps = presetSlots(pid, o.prevSlots || []);
+    t.formation = ps.formation; t.ipFormation = ps.ipFormation; t.slots = ps.slots; t.ipMap = `${ps.formation}>${ps.ipFormation || ps.formation}`; t.preset = pid;
+    if (o.players && o.players.length >= 11) chooseRoles(t, o.players);
+  }
   t.mentality = Math.max(1, Math.min(5, (t.mentality || 3) + (rel > 1.4 ? 1 : rel < -1.4 ? -1 : 0)));
   const op = o.oppTactics;
   if (op) {

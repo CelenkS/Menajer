@@ -1,0 +1,436 @@
+// Diziliş ve roller, v2: separate in-possession ("Top bizde") and out-of-possession ("Top rakipte") shapes and roles.
+// Design: studio note ip-oop-roles §1–3B, §6; mockups r3 tac-ip-lanes / tac-ip-gecis / tac-analysis.
+// Data comes from T2's pure tables (src/match/roles2.js). The club tactic is read through sel.tactics() and written back
+// only through act.setTactics() with the engine's own normalised v2 fields (ipFormation, slots[].ip/oop/ipSlot), so the
+// match engine plays exactly what is shown. When the port grows the dedicated selectors (sel.ipRoles, validateShape, …)
+// this adapter is the one place to switch over.
+import { h, s, icon, btn, face, ovr, select, toggle } from '../ds/ui.js';
+import { toast } from '../ds/overlay.js';
+import { ATTR, ATTR3 } from '../ds/football.js';
+import { pitchSvg } from '../ds/charts.js';
+import { sel, act } from '../port.js';
+import { refresh } from '../router.js';
+import { normTactics } from '../../match/tactics.js';
+import * as R2 from '../../match/roles2.js';
+import { roleFamWord } from './familiarity.js';
+
+/** View state (phase, lanes overlay, picker tab, expanded row, hovered role preview). */
+export const ipui = (() => {
+  let o = {}; try { o = JSON.parse(localStorage.getItem('menajer2_ipoop_ui') || '{}'); } catch { /* default */ }
+  return { phase: ['ip', 'oop', 'tr'].includes(o.phase) ? o.phase : 'ip', lanes: o.lanes !== false, tab: null, open: null, hover: null };
+})();
+const saveUi = () => { try { localStorage.setItem('menajer2_ipoop_ui', JSON.stringify({ phase: ipui.phase, lanes: ipui.lanes })); } catch { /* quota */ } };
+
+export const PHASE_NAME = { ip: 'Top bizde', oop: 'Top rakipte', tr: 'Geçiş' };
+const LANE_NAME = ['Sol kanat', 'Sol iç', 'Merkez', 'Sağ iç', 'Sağ kanat'];
+const LANE_X = [0, 23.5, 41.2, 58.8, 76.5, 100];
+const BAND_Y = [0, 16, 33, 67, 100]; // Z4 box, Z3 final third, Z2 middle, Z1 build-up (attack upward)
+const GROUP_NAME = { GK: 'Kaleci', CB: 'Stoper', FB: 'Bek', WB: 'Kanat bek', DM: 'Ön libero', CM: 'Merkez orta saha', WM: 'Kenar orta saha', W: 'Kanat', AM: 'Ofansif orta saha', ST: 'Forvet' };
+const SIDE_WORD = (l) => (l < -0.12 ? 'Sol' : l > 0.12 ? 'Sağ' : '');
+
+// ------------------------------------------------------------------ model
+/** Normalised v2 copy of the club tactic (never the live object). */
+export function v2() { return normTactics(JSON.parse(JSON.stringify(sel.tactics()))); }
+/** OOP and IP slot definitions plus, per OOP slot index, its IP slot def. */
+export function defsOf(n) {
+  const oop = R2.IP_FORMATIONS[n.formation] || [], ip = R2.IP_FORMATIONS[n.ipFormation || n.formation] || oop;
+  return { oop, ip, ipOf: n.slots.map((u, i) => ip.find((d) => d.slot === u.ipSlot) || oop[i]) };
+}
+/** Write a v2 tactic back (only the v2 fields; team instructions are untouched). */
+function commit(n) {
+  const m = normTactics(n);
+  act.setTactics({ v: 2, ipFormation: m.ipFormation, ipMap: m.ipMap, slots: m.slots });
+  return m;
+}
+const plain = (p) => ({ pos: p.pos, at: Object.fromEntries(Object.entries(p.at || {}).map(([k, v]) => [k, Array.isArray(v) ? (v[0] + v[1]) / 2 : v])) });
+/** Suitability 0..20 of a player for a role in one phase. */
+export const rate = (p, g, roleId, phase) => (p ? R2.roleRatingPhase(plain(p), g, roleId, phase) : 0);
+const roleOf = (phase, id) => (phase === 'oop' ? R2.OOP_ROLES : R2.IP_ROLES)[id];
+/**
+ * Player familiarity with a role, 0..100. Uses the port when it has it (T4 sel.roleFam); otherwise an estimate:
+ * the role he plays now 75, same role family 55, anything else 30.
+ */
+export function roleFam(p, roleId, phase, cur) {
+  if (sel.roleFam) { const v = sel.roleFam(p.id, roleId); if (v != null) return v; }
+  if (roleId === cur) return 75;
+  const a = roleOf(phase, roleId)?.fam, b = roleOf(phase, cur)?.fam;
+  return a && a === b ? 55 : 30;
+}
+/** Pitch position (%) of a slot def, attack upward. */
+const P = (d) => ({ x: 50 + d.l * 40, y: d.d === -1 ? 92 : 74 - d.d * 58 });
+/** Distance in metres between two slot defs on a 68×105 pitch. */
+const metres = (a, b) => { const A = P(a), B = P(b); return Math.hypot((A.x - B.x) * 0.68, (A.y - B.y) * 1.05); };
+const debtWord = (m) => (m < 100 ? 'Kısa' : m < 160 ? 'Orta' : 'Uzun');
+const moveTone = (m) => (m > 22 ? 'is-long' : m >= 15 ? 'is-mid' : 'is-short');
+
+/** All transitions (IP slot → OOP slot) of the outfield players, longest first. */
+export function transitions(n) {
+  const D = defsOf(n);
+  return n.slots.map((u, i) => ({ i, u, m: D.oop[i].g === 'GK' ? 0 : metres(D.ipOf[i], D.oop[i]) })).filter((x) => x.m > 0).sort((a, b) => b.m - a.m);
+}
+
+// ------------------------------------------------------------------ lanes, conflicts, fixes
+const yan = (side) => (side < 0 ? 'Sol' : side > 0 ? 'Sağ' : '');
+const msgOf = (c) => R2.LANE_META[c.id].msg.replace('{yan}', yan(c.side)).replace(/^\s+/, '');
+const sevWord = (k) => (k >= 0.66 ? 'ciddi' : k >= 0.33 ? 'orta' : 'hafif');
+const fixCache = new Map();
+/**
+ * Smallest single-role change that clears a conflict without creating a new one; prefers the player who suits the new
+ * role best. Returns {i, role} or {focus:'mixed'} (K7), or null.
+ */
+export function fixFor(n, c) {
+  if (c.id === 'K7') return { focus: 'mixed' };
+  const key = `${c.id}|${c.side}|${n.formation}|${n.ipFormation}|${n.focus}|${n.slots.map((u) => `${u.ipSlot}:${u.ip}:${u.oop}:${u.pid || ''}`).join(',')}`;
+  if (fixCache.has(key)) return fixCache.get(key);
+  const D = defsOf(n); const base = R2.laneStatic(n); const nBase = base.conflicts.length;
+  let best = null;
+  n.slots.forEach((u, i) => {
+    const sd = D.ipOf[i]; if (sd.g === 'GK') return;
+    const side = sd.l < -0.12 ? -1 : sd.l > 0.12 ? 1 : 0;
+    if (c.side && side !== c.side) return;
+    const p = u.pid ? sel.player(u.pid) : null;
+    for (const id of R2.IP_ROLE_IDS) {
+      if (id === u.ip || !R2.ipRoleOk(id, sd, D.ip)) continue;
+      const t = { ...n, slots: n.slots.map((x, j) => (j === i ? { ...x, ip: id } : x)) };
+      const r = R2.laneStatic(t);
+      if (r.conflicts.some((x) => x.id === c.id && x.side === c.side) || r.conflicts.length >= nBase) continue;
+      const score = (p ? rate(p, sd.g, id, 'ip') : 10) - (r.conflicts.length * 2);
+      if (!best || score > best.score) best = { i, role: id, score };
+    }
+  });
+  if (fixCache.size > 200) fixCache.clear();
+  fixCache.set(key, best);
+  return best;
+}
+function applyFix(n, f) {
+  if (!f) return;
+  if (f.focus) { act.setTactics({ focus: f.focus }); toast('Hücum yönü karışık yapıldı'); return; }
+  const u = n.slots[f.i]; const p = u.pid ? sel.player(u.pid) : null;
+  commit({ ...n, slots: n.slots.map((x, j) => (j === f.i ? { ...x, ip: f.role } : x)) });
+  toast(`${p ? p.name : 'Oyuncu'}: top bizdeyken ${R2.IP_ROLES[f.role].name}`);
+}
+const fixLabel = (n, f) => {
+  if (!f) return null;
+  if (f.focus) return 'Düzelt: hücum yönü → Karışık';
+  const u = n.slots[f.i]; const p = u.pid ? sel.player(u.pid) : null;
+  return `Düzelt: ${p ? p.name.split(' ').slice(-1)[0] : GROUP_NAME[defsOf(n).ipOf[f.i].g]} → ${R2.IP_ROLES[f.role].name}`;
+};
+/** Players of the side involved in a conflict (for the "Taşkın + Bozkurt" line). */
+function involved(n, c) {
+  const D = defsOf(n);
+  return n.slots.map((u, i) => ({ u, i, sd: D.ipOf[i] })).filter(({ sd }) => sd.g !== 'GK' && (c.side ? Math.sign(sd.l) === c.side && Math.abs(sd.l) > 0.12 : false))
+    .filter(({ u }) => { const R = R2.IP_ROLES[u.ip]; return R && (R.lane === 'flank' || (R.width || 0) > 0.5 || R.high); })
+    .map(({ u }) => { const p = u.pid ? sel.player(u.pid) : null; return `${p ? p.name.split(' ').slice(-1)[0] : '?'} (${R2.IP_ROLES[u.ip].name})`; });
+}
+
+/** Validator rows: conflicts with the fix button, or one calm row. @param {{compact?:boolean}} [o] */
+export function validator(n, ls, o = {}) {
+  const cs = ls.conflicts;
+  if (!cs.length) return h('div', { class: ['val', 'is-ok', o.compact && 'val--c'], role: 'status' }, icon('check', { size: 16 }), h('b', null, 'Koridorlar dengeli'), ls.synergies.length ? h('small', null, ls.synergies.map((x) => R2.LANE_META[x.id].name).join(' · ')) : null);
+  if (o.compact) {
+    const c = cs[0]; const f = fixFor(n, c);
+    return h('div', { class: 'val val--c', role: 'status' }, h('span', { class: 'val__id' }, c.id), h('span', { class: 'ell' }, msgOf(c)), cs.length > 1 ? h('small', { class: 'mu' }, `+${cs.length - 1}`) : null,
+      f ? btn(fixLabel(n, f), { kind: 'sec', size: 's', onClick: () => applyFix(n, f) }) : null);
+  }
+  return h('ul', { class: 'val', 'aria-label': 'Koridor uyarıları' }, cs.map((c) => {
+    const f = fixFor(n, c); const who = c.id === 'K1' ? involved(n, c) : [];
+    return h('li', { class: `val--${c.id.toLowerCase()}` }, h('span', { class: 'val__id' }, c.id),
+      h('div', null, h('p', null, msgOf(c)), h('small', { class: 'mu' }, [who.length ? who.join(' + ') : null, `etkisi ${sevWord(c.k)}`].filter(Boolean).join(' · ')),
+        f ? btn(fixLabel(n, f), { kind: 'sec', size: 's', onClick: () => applyFix(n, f) }) : h('small', { class: 'mu' }, R2.LANE_META[c.id].fix)));
+  }));
+}
+
+/** "Son üçlükte koridorlar": five cells with the number of players arriving in each lane of the final third. */
+export function laneStrip(ls) {
+  const k1 = new Set(ls.conflicts.filter((c) => c.id === 'K1').map((c) => (c.side < 0 ? 0 : 4)));
+  const k2 = new Set(ls.conflicts.filter((c) => c.id === 'K2').map((c) => (c.side < 0 ? 0 : 4)));
+  return h('ol', { class: 'lstrip', 'aria-label': 'Son üçlükte koridor doluluğu' }, LANE_NAME.map((nm, l) => {
+    const v = ls.O.final[l][2] + ls.R[l][2];
+    return h('li', { class: [k1.has(l) && 'is-k1', k2.has(l) && 'is-k2', v >= 0.75 && 'is-on'] }, h('b', { class: 'num' }, String(Math.round(v))), h('small', null, nm));
+  }));
+}
+
+/** 5×4 heat grid of the attack (lanes × zones), for the Analiz tab. */
+export function laneHeat(ls) {
+  const v = (l, z) => ls.O.build[l][z] * 0.4 + ls.O.final[l][z] + ls.R[l][z];
+  const max = Math.max(1, ...LANE_NAME.flatMap((_, l) => [0, 1, 2, 3].map((z) => v(l, z))));
+  const ZN = ['Kuruluş', 'Orta', 'Son üçlük', 'Ceza sahası'];
+  const bad = new Set(ls.conflicts.filter((c) => c.id === 'K1' || c.id === 'K2').map((c) => `${c.side < 0 ? 0 : 4}:2`));
+  return h('div', { class: 'lheat' },
+    h('div', { class: 'lheat__g', role: 'table', 'aria-label': 'Koridor ve bölge doluluğu' },
+      [3, 2, 1, 0].map((z) => h('div', { class: 'lheat__r', role: 'row' }, h('span', { class: 'lheat__z', role: 'rowheader' }, ZN[z]),
+        LANE_NAME.map((nm, l) => { const x = v(l, z); return h('span', { role: 'cell', class: ['lheat__c', bad.has(`${l}:${z}`) && 'is-bad'], style: { '--a': String(Math.min(1, x / max)) }, 'aria-label': `${nm}, ${ZN[z]}: ${x.toFixed(1).replace('.', ',')}` }, x >= 0.15 ? x.toFixed(1).replace('.', ',') : ''); }))),
+      h('div', { class: 'lheat__r lheat__h', role: 'row' }, h('span'), LANE_NAME.map((nm) => h('span', { role: 'columnheader' }, nm)))),
+    h('p', { class: 'lheat__lg t-xs mu' }, h('i', { class: 'lg-lo' }), 'Az', h('i', { class: 'lg-hi' }), 'Kalabalık', h('i', { class: 'lg-bad' }), 'Sorunlu koridor'));
+}
+
+/** Assistant line about lanes (plain Turkish, names). */
+export function laneAdvice(n, ls) {
+  const c = ls.conflicts[0];
+  if (!c) return ls.synergies.length ? `${R2.LANE_META[ls.synergies[0].id].msg.replace('{yan}', yan(ls.synergies[0].side))} Koridorlar dengeli, böyle devam.` : 'Koridorlar dengeli: her kanatta bir oyuncu var, ceza sahasına giren ve arkaya koşan da var.';
+  const f = fixFor(n, c);
+  const fix = f && !f.focus ? (() => { const u = n.slots[f.i]; const p = u.pid ? sel.player(u.pid) : null; return ` ${p ? p.name.split(' ').slice(-1)[0] : 'Oyuncuyu'} ${R2.IP_ROLES[f.role].name} yaparsak bu düzelir.`; })() : f ? ' Hücum yönünü karışık yaparsak bu düzelir.' : ` ${R2.LANE_META[c.id].fix}`;
+  return `${msgOf(c)}${fix}`;
+}
+
+// ------------------------------------------------------------------ pitch
+/** Phase toggle (radiogroup, keys 1/2/3) with the lanes switch. */
+export function phaseToggle(onChange) {
+  const opts = [['ip', 1], ['oop', 2], ['tr', 3]];
+  const el = h('div', { class: 'phs', role: 'radiogroup', 'aria-label': 'Görünüm' }, opts.map(([v, k]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(ipui.phase === v), class: ipui.phase === v ? 'is-on' : '', tabindex: ipui.phase === v ? 0 : -1, onclick: () => onChange(v) },
+    PHASE_NAME[v], h('kbd', { class: 'phs__k', 'aria-hidden': 'true' }, String(k)))));
+  el.addEventListener('keydown', (e) => {
+    const i = opts.findIndex(([v]) => v === ipui.phase);
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); const nx = opts[(i + (e.key === 'ArrowRight' ? 1 : 2)) % 3][0]; onChange(nx); requestAnimationFrame(() => /** @type {HTMLElement|null} */ (document.querySelector('.phs .is-on'))?.focus()); }
+  });
+  return h('div', { class: 'phs-row' }, el, h('div', { class: ['phs-lanes', ipui.phase !== 'ip' && 'is-off'] }, toggle('Koridorlar', ipui.lanes, (v) => { ipui.lanes = v; saveUi(); document.querySelectorAll('.ipp').forEach((x) => x.classList.toggle('show-lanes', v)); })));
+}
+
+/** Lane overlay: grid, K1 hatch + count, K2 dashed "boş", synergy connectors. */
+function laneLayer(n, ls) {
+  const D = defsOf(n);
+  const layer = h('div', { class: 'ipp-lanes', 'aria-hidden': 'true' });
+  for (const x of LANE_X.slice(1, -1)) layer.appendChild(h('i', { class: 'ipp-lanes__v', style: { left: `${x}%` } }));
+  for (const y of BAND_Y.slice(1, -1)) layer.appendChild(h('i', { class: 'ipp-lanes__h', style: { top: `${y}%` } }));
+  LANE_NAME.forEach((nm, l) => layer.appendChild(h('small', { class: 'ipp-lanes__t', style: { left: `${(LANE_X[l] + LANE_X[l + 1]) / 2}%` } }, nm)));
+  layer.appendChild(h('small', { class: 'ipp-lanes__b', style: { top: `${(BAND_Y[1] + BAND_Y[2]) / 2}%` } }, 'Son üçlük'));
+  layer.appendChild(h('small', { class: 'ipp-lanes__b', style: { top: `${(BAND_Y[3] + BAND_Y[4]) / 2}%` } }, 'Kuruluş'));
+  for (const c of ls.conflicts) {
+    if (c.id !== 'K1' && c.id !== 'K2') continue;
+    const l = c.side < 0 ? 0 : 4; const v = ls.O.final[l][2] + ls.R[l][2];
+    layer.appendChild(h('div', { class: ['ipp-zone', `is-${c.id.toLowerCase()}`], style: { left: `${LANE_X[l]}%`, width: `${LANE_X[l + 1] - LANE_X[l]}%`, top: `${BAND_Y[1]}%`, height: `${BAND_Y[2] - BAND_Y[1]}%` } },
+      h('b', { class: 'ipp-zone__c' }, c.id === 'K1' ? String(Math.max(2, Math.round(v))) : 'boş')));
+  }
+  // synergy connectors between the two players on that flank
+  const svg = s('svg', { class: 'ipp-syn', viewBox: '0 0 100 100', preserveAspectRatio: 'none' });
+  for (const y of ls.synergies) {
+    if (!y.side) continue;
+    const on = n.slots.map((u, i) => ({ u, sd: D.ipOf[i] })).filter(({ sd }) => sd.g !== 'GK' && Math.sign(sd.l) === y.side && Math.abs(sd.l) > 0.3).sort((a, b) => b.sd.d - a.sd.d);
+    if (on.length < 2) continue;
+    const a = P(on[0].sd), b = P(on[on.length - 1].sd);
+    svg.appendChild(s('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'vector-effect': 'non-scaling-stroke' }));
+  }
+  layer.appendChild(svg);
+  return layer;
+}
+
+/** Geçiş layer: ghosts at the OOP spot and arrows for moves of 8 m or more. */
+function transitLayer(n) {
+  const D = defsOf(n);
+  const svg = s('svg', { class: 'ipp-arr', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' },
+    s('defs', null, ...['short', 'mid', 'long'].map((k) => s('marker', { id: `ipp-ah-${k}`, viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 5, markerHeight: 5, orient: 'auto-start-reverse' }, s('path', { d: 'M0 0L10 5L0 10z', class: `ipp-ah is-${k}` })))));
+  const ghosts = h('div', { class: 'ipp-ghosts', 'aria-hidden': 'true' });
+  n.slots.forEach((u, i) => {
+    if (D.oop[i].g === 'GK') return;
+    const m = metres(D.ipOf[i], D.oop[i]); if (m < 8) return;
+    const a = P(D.ipOf[i]), b = P(D.oop[i]); const tone = moveTone(m);
+    svg.appendChild(s('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: tone, 'vector-effect': 'non-scaling-stroke', 'marker-end': `url(#ipp-ah-${tone.slice(3)})` }));
+    ghosts.appendChild(h('i', { class: ['ipp-ghost', tone], style: { left: `${b.x}%`, top: `${b.y}%` } }));
+  });
+  return h('div', { class: 'ipp-tr' }, svg, ghosts);
+}
+
+const discLabel = (u, phase) => (phase === 'oop' ? R2.OOP_ROLES[u.oop]?.name : phase === 'ip' ? R2.IP_ROLES[u.ip]?.name : `${R2.IP_ROLES[u.ip]?.name || ''} ▸ ${R2.OOP_ROLES[u.oop]?.name || ''}`) || '';
+
+/**
+ * The v2 pitch: discs at the phase's positions, animated between phases; lanes overlay; Geçiş arrows.
+ * @param {{slot:string|null, onPick:(slot:string)=>void, onDrop:(slot:string, data:any)=>void, problems?:Map<string,{soft?:boolean,text:string}>}} o
+ */
+export function ipPitch(n, o) {
+  const D = defsOf(n); const ls = R2.laneStatic(n);
+  const root = h('div', { class: ['tc-pitch', 'ipp', 'on-pitch', `is-${ipui.phase}`, ipui.lanes && 'show-lanes'], 'data-phase': ipui.phase });
+  root.appendChild(pitchSvg({ fit: 'none' }));
+  root.appendChild(laneLayer(n, ls));
+  root.appendChild(transitLayer(n));
+  const order = n.slots.map((_, i) => i).sort((a, b) => D.oop[a].d - D.oop[b].d);
+  n.slots.forEach((u, i) => {
+    const p = u.pid ? sel.player(u.pid) : null; const pr = o.problems?.get(u.slot);
+    const at = P(ipui.phase === 'oop' ? D.oop[i] : D.ipOf[i]); // Geçiş: disc at the IP spot, ghost at the OOP spot
+    const g = ipui.phase === 'oop' ? D.oop[i].g : D.ipOf[i].g; const roleId = ipui.phase === 'oop' ? u.oop : u.ip;
+    const r = p ? rate(p, g, roleId, ipui.phase === 'oop' ? 'oop' : 'ip') : 0;
+    const el = h('button', { type: 'button', class: ['tc-disc', 'ipp-d', !p && 'is-empty', pr && (pr.soft ? 'is-warn' : 'is-bad'), o.slot === u.slot && 'is-sel', D.oop[i].g === 'GK' && 'is-gk', at.x < 28 && 'is-edge-l', at.x > 72 && 'is-edge-r'],
+      style: { left: `${at.x}%`, top: `${at.y}%`, '--dl': `${order.indexOf(i) * 15}ms` }, draggable: 'true', 'data-i': String(i),
+      'aria-label': `${GROUP_NAME[D.oop[i].g]}: ${p ? p.name : 'boş'}, ${discLabel(u, ipui.phase)}`, 'aria-pressed': String(o.slot === u.slot), 'data-tip': pr ? pr.text : null,
+      onclick: () => o.onPick(u.slot),
+      ondragstart: (e) => e.dataTransfer.setData('text/plain', JSON.stringify({ pid: u.pid, from: u.slot, i })),
+      ondragover: (e) => e.preventDefault(), ondrop: (e) => { e.preventDefault(); try { o.onDrop(u.slot, JSON.parse(e.dataTransfer.getData('text/plain'))); } catch { /* foreign drag */ } } },
+    p ? h('span', { class: 'tc-disc__f' }, face(p, p.club, 44, { cls: 'tc-disc__img' }), p.squadNo ? h('i', { class: 'tc-disc__no num' }, p.squadNo) : null, ovr(p, { size: 's' })) : h('b', null, icon('plus', { size: 16 })),
+    h('span', { class: 'tc-disc__n' }, p ? p.name.split(' ').slice(-1)[0] : 'Boş'),
+    p ? miniStars(R2.ratingStars(r)) : null,
+    h('em', null, discLabel(u, ipui.phase)));
+    root.appendChild(el);
+  });
+  return root;
+}
+const miniStars = (v) => h('span', { class: 'tc-stars ipp-st', role: 'img', 'aria-label': `Rol uyumu ${v}/5` }, [1, 2, 3, 4, 5].map((i) => h('i', { class: v >= i ? 'on' : v >= i - 0.5 ? 'half' : '' })));
+const starsRow = miniStars;
+
+/**
+ * Switch the phase in place so the discs glide (650 ms, back to front); falls back to a re-render when the board is gone.
+ * Reduced motion: CSS swaps the glide for a short cross-fade.
+ */
+export function setPhase(v) {
+  if (ipui.phase === v) return;
+  ipui.phase = v; saveUi();
+  const board = /** @type {HTMLElement|null} */ (document.querySelector('.ipp'));
+  if (!board) { refresh(); return; }
+  const n = v2(); const D = defsOf(n);
+  board.classList.remove('is-ip', 'is-oop', 'is-tr'); board.classList.add(`is-${v}`); board.dataset.phase = v;
+  board.classList.add('is-moving'); setTimeout(() => board.classList.remove('is-moving'), 820);
+  board.querySelectorAll('.ipp-d').forEach((el) => {
+    const i = +(/** @type {HTMLElement} */ (el).dataset.i || 0); const u = n.slots[i]; const at = P(v === 'oop' ? D.oop[i] : D.ipOf[i]);
+    /** @type {HTMLElement} */ (el).style.left = `${at.x}%`; /** @type {HTMLElement} */ (el).style.top = `${at.y}%`;
+    const em = el.querySelector('em'); if (em) em.textContent = discLabel(u, v);
+  });
+  // the rest of the screen (picker tab, aside, footer) re-renders after the glide
+  setTimeout(() => refresh(), 680);
+}
+
+/** Geçiş footer: total distance word + legend. */
+export function gfoot(n) {
+  const tr = transitions(n); const total = Math.round(tr.reduce((a, x) => a + x.m, 0));
+  return h('div', { class: 'gfoot' }, h('span', { class: 'mu' }, 'Geçiş mesafesi'), h('b', null, debtWord(total)), h('small', { class: 'mu num' }, `toplam ${total} m`),
+    h('span', { class: 'gfoot__lg' }, h('i', { class: 'is-short' }), '<15 m', h('i', { class: 'is-mid' }), '15–22 m', h('i', { class: 'is-long' }), '>22 m'));
+}
+/** Top-3 longest transitions (Geçiş aside). */
+export function longest(n) {
+  const tr = transitions(n).slice(0, 3);
+  return h('ol', { class: 'glong' }, tr.map((x) => { const p = x.u.pid ? sel.player(x.u.pid) : null;
+    return h('li', null, h('b', { class: ['num', moveTone(x.m)] }, `${Math.round(x.m)} m`), h('span', null, `${p ? p.name.split(' ').slice(-1)[0] : GROUP_NAME[defsOf(n).oop[x.i].g]}: ${R2.IP_ROLES[x.u.ip]?.name} ▸ ${R2.OOP_ROLES[x.u.oop]?.name}`)); }));
+}
+/** Assistant line in Geçiş: the longest run and what would shorten it. */
+export function transitionAdvice(n) {
+  const x = transitions(n)[0]; if (!x || x.m < 15) return 'Top kaybında herkes yerine yakın: geçiş mesafeleri kısa, kontraya karşı rahatız.';
+  const p = x.u.pid ? sel.player(x.u.pid) : null; const nm = p ? p.name.split(' ').slice(-1)[0] : 'Bir oyuncu';
+  return `Top kaybında ${nm} ${Math.round(x.m)} metre koşuyor (${R2.IP_ROLES[x.u.ip]?.name} ▸ ${R2.OOP_ROLES[x.u.oop]?.name}). Kontraya karşı en uzun yol bu; top rakipteyken rolünü yerine yakın bir rolle değiştirmek açığı kapatır.`;
+}
+
+// ------------------------------------------------------------------ formation pills
+export function formationPills(n) {
+  const sug = R2.SUGGEST_IP[n.formation] || [n.formation];
+  const rest = R2.IP_FORMATION_IDS.filter((f) => !sug.includes(f));
+  return h('div', { class: 'fsel-row' },
+    h('label', { class: 'fsel' }, h('small', null, 'Top rakipte'), select(sel.formations().map((f) => ({ v: f, l: f })), n.formation, (v) => { act.setFormation(v); toast(`Top rakipteyken ${v}. İlk 11 korunarak yerleştirildi.`); }, { label: 'Top rakipteyken diziliş' })),
+    h('label', { class: 'fsel' }, h('small', null, 'Top bizde'), select([{ group: 'Önerilen', items: sug.map((f) => ({ v: f, l: f === n.formation ? `${f} (aynı)` : f })) }, { group: 'Diğer', items: rest.map((f) => ({ v: f, l: f })) }], n.ipFormation || n.formation, (v) => {
+      const m = commit({ ...n, ipFormation: v === n.formation ? null : v });
+      if ((m.ipFormation || m.formation) !== v) toast(`${v} bu dizilişle eşleşmiyor; top bizdeyken ${m.formation} kaldı.`, { tone: 'warn' }); else toast(`Top bizdeyken ${v}`);
+    }, { label: 'Top bizdeyken diziliş' })));
+}
+
+// ------------------------------------------------------------------ role picker
+const keyChips = (p, keys) => h('span', { class: 'rk-at' }, keys.slice(0, 5).map((k) => { const v = p?.at?.[k]; const x = Array.isArray(v) ? Math.round((v[0] + v[1]) / 2) : v;
+  return h('span', { class: ['rk-at__i', x >= 15 ? 'is-hi' : x <= 10 ? 'is-lo' : ''], title: ATTR[k] }, h('small', null, ATTR3[k] || k), h('b', { class: 'num' }, x == null ? '–' : String(x))); }));
+/** Small occupancy diagram of a role ("Ne yapar?"). */
+function roleMini(R, side) {
+  const svg = s('svg', { class: 'rk-mini', viewBox: '0 0 68 105', 'aria-hidden': 'true' }, s('rect', { x: 0.5, y: 0.5, width: 67, height: 104, rx: 2, class: 'rk-mini__p' }), s('line', { x1: 0, y1: 52.5, x2: 68, y2: 52.5, class: 'rk-mini__l' }));
+  if (!R?.occ) return svg;
+  const sd = side || -1; const lanes = { W: sd < 0 ? 0 : 4, H: sd < 0 ? 1 : 3, C: 2, oH: sd < 0 ? 3 : 1, oW: sd < 0 ? 4 : 0 };
+  const cell = (str, cls) => { const [ln, zn] = str.split(' '); const zs = zn.includes('-') ? zn.split('-').map((z) => +z.slice(1) - 1) : [+zn.slice(1) - 1, +zn.slice(1) - 1];
+    for (const l of ln.split('/')) { const li = lanes[l] ?? 2; const y0 = BAND_Y[4 - zs[1] - 1] ?? 0, y1 = BAND_Y[4 - zs[0]] ?? 100;
+      svg.appendChild(s('rect', { x: LANE_X[li] * 0.68, y: y0 * 1.05, width: (LANE_X[li + 1] - LANE_X[li]) * 0.68, height: (y1 - y0) * 1.05, class: cls })); } };
+  for (const c of R.occ.build || []) cell(c, 'rk-mini__b');
+  for (const c of R.occ.final || []) cell(c, 'rk-mini__f');
+  for (const c of R.occ.run || []) cell(c, 'rk-mini__r');
+  return svg;
+}
+/** Roles a slot can take in a phase. */
+function rolesFor(n, i, phase) {
+  const D = defsOf(n);
+  return phase === 'oop' ? R2.OOP_ROLE_IDS.filter((id) => R2.oopRoleOk(id, D.oop[i])) : R2.IP_ROLE_IDS.filter((id) => R2.ipRoleOk(id, D.ipOf[i], D.ip));
+}
+/** Lane warnings a role would cause / synergies it would create, for the row badge. */
+function roleBadge(n, i, id, ls0) {
+  const t = { ...n, slots: n.slots.map((x, j) => (j === i ? { ...x, ip: id } : x)) };
+  const r = R2.laneStatic(t); const was = new Set(ls0.conflicts.map((c) => `${c.id}${c.side}`)); const sy0 = new Set(ls0.synergies.map((c) => `${c.id}${c.side}`));
+  const add = r.conflicts.find((c) => !was.has(`${c.id}${c.side}`)); const fixd = ls0.conflicts.find((c) => !r.conflicts.some((x) => x.id === c.id && x.side === c.side));
+  const sy = r.synergies.find((c) => !sy0.has(`${c.id}${c.side}`));
+  if (add) return h('span', { class: 'rk-b wn' }, `${add.id} · ${R2.LANE_META[add.id].name}`);
+  if (sy || fixd) return h('span', { class: 'rk-b sy' }, [sy && `${sy.id} uyum`, fixd && `${fixd.id} çözülür`].filter(Boolean).join(' · '));
+  return null;
+}
+/**
+ * Role picker for one slot (header, IP⇄OOP pair, tabs, rows with stars/familiarity/attributes, "Ne yapar?", PI tags,
+ * best candidates). @param {{onClose:()=>void, piTags?:(phase:string)=>Node|null}} o
+ */
+export function rolePicker(n, slot, o) {
+  const i = n.slots.findIndex((u) => u.slot === slot); if (i < 0) return null;
+  const D = defsOf(n); const u = n.slots[i]; const p = u.pid ? sel.player(u.pid) : null;
+  const tab = ipui.tab || (ipui.phase === 'oop' ? 'oop' : 'ip');
+  const ls0 = R2.laneStatic(n);
+  const sd = tab === 'oop' ? D.oop[i] : D.ipOf[i]; const cur = tab === 'oop' ? u.oop : u.ip;
+  const ids = rolesFor(n, i, tab).map((id) => ({ id, R: roleOf(tab, id), r: p ? rate(p, sd.g, id, tab) : 0 })).sort((a, b) => (b.id === cur) - (a.id === cur) || b.r - a.r);
+  const slotR = p ? R2.slotRating(plain(p), D.oop[i], D.ipOf[i], u) : 0;
+  const nIp = rolesFor(n, i, 'ip').length, nOop = rolesFor(n, i, 'oop').length;
+  const setTab = (v) => { ipui.tab = v; ipui.open = null; refresh(); };
+  const pick = (id) => {
+    if (id === cur) { ipui.open = ipui.open === id ? null : id; refresh(); return; }
+    commit({ ...n, slots: n.slots.map((x, j) => (j === i ? { ...x, [tab]: id } : x)) });
+    ipui.open = id; toast(`${p ? p.name : GROUP_NAME[sd.g]}: ${PHASE_NAME[tab].toLocaleLowerCase('tr')} ${roleOf(tab, id).name}`);
+  };
+  const preview = (id) => {
+    if (tab !== 'ip') return;
+    const board = document.querySelector('.ipp'); if (!board) return;
+    const t = id ? { ...n, slots: n.slots.map((x, j) => (j === i ? { ...x, ip: id } : x)) } : n;
+    board.querySelector('.ipp-lanes')?.replaceWith(laneLayer(t, R2.laneStatic(t)));
+    board.classList.toggle('is-preview', !!id);
+  };
+  const best = sel.squad().filter((q) => !q.inj && !q.ban).map((q) => ({ q, r: R2.slotRating(plain(q), D.oop[i], D.ipOf[i], u) })).sort((a, b) => b.r - a.r).slice(0, 5);
+  return h('section', { class: 'rk', 'aria-label': `${p ? p.name : 'Boş mevki'} için rol seçimi` },
+    h('header', { class: 'rk-h' }, p ? face(p, p.club, 48) : h('span', { class: 'rk-h__e' }, icon('user', { size: 22 })),
+      h('div', { class: 'rk-h__t' }, h('h3', null, p ? h('a', { href: `#/oyuncu/${p.id}` }, p.name) : 'Boş mevki'),
+        h('small', null, `${SIDE_WORD(D.oop[i].l)} ${GROUP_NAME[D.oop[i].g].toLocaleLowerCase('tr')}`.trim().replace(/^./, (c) => c.toLocaleUpperCase('tr')), D.ipOf[i].slot !== D.oop[i].slot || D.ipOf[i].g !== D.oop[i].g ? ` → (top bizde) ${`${SIDE_WORD(D.ipOf[i].l)} ${GROUP_NAME[D.ipOf[i].g].toLocaleLowerCase('tr')}`.trim()}` : '', ' · slot uyumu'),
+        p ? starsRow(R2.ratingStars(slotR)) : null),
+      p ? h('dl', { class: 'rk-h__k' }, h('div', null, h('dt', null, 'Güç'), h('dd', { class: 'num' }, String(p.ovr))), h('div', null, h('dt', null, 'Kond.'), h('dd', { class: ['num', p.cond < 75 && 'warn'] }, `%${p.cond}`))) : null,
+      btn(null, { kind: 'ghost', icon: 'x', title: 'Seçimi kapat', onClick: o.onClose })),
+    h('div', { class: 'pair' },
+      h('button', { type: 'button', class: tab === 'ip' ? 'is-on' : '', onclick: () => setTab('ip') }, h('small', null, 'Top bizde'), h('b', null, R2.IP_ROLES[u.ip]?.name)),
+      h('span', { class: 'pair__x', 'aria-hidden': 'true' }, icon('swap', { size: 16 })),
+      h('button', { type: 'button', class: tab === 'oop' ? 'is-on' : '', onclick: () => setTab('oop') }, h('small', null, 'Top rakipte'), h('b', null, R2.OOP_ROLES[u.oop]?.name))),
+    h('div', { class: 'rk-tabs', role: 'tablist' },
+      h('button', { role: 'tab', 'aria-selected': String(tab === 'ip'), class: tab === 'ip' ? 'is-on' : '', onclick: () => setTab('ip') }, 'Top bizde', h('small', null, `${nIp} rol`)),
+      h('button', { role: 'tab', 'aria-selected': String(tab === 'oop'), class: tab === 'oop' ? 'is-on' : '', onclick: () => setTab('oop') }, 'Top rakipte', h('small', null, `${nOop} rol`))),
+    h('ul', { class: 'rk-list', role: 'listbox', 'aria-label': `${PHASE_NAME[tab]} rolleri`, onmouseleave: () => preview(null) }, ids.map(({ id, R, r }) => {
+      const fam = p ? roleFam(p, id, tab, cur) : 0; const open = ipui.open === id;
+      return h('li', { class: ['rk-row', id === cur && 'is-cur', open && 'is-open'], role: 'option', 'aria-selected': String(id === cur), onmouseenter: () => preview(id), onfocusin: () => preview(id) },
+        h('button', { type: 'button', class: 'rk-row__m', onclick: () => pick(id), 'aria-expanded': String(open) },
+          h('span', { class: 'rk-row__n' }, h('b', null, R.name), h('small', { class: 'ell' }, R.desc)),
+          p ? starsRow(R2.ratingStars(r)) : null,
+          p ? h('span', { class: ['rk-fam', `f${fam >= 85 ? 4 : fam >= 65 ? 3 : fam >= 40 ? 2 : 1}`] }, h('i', { style: { '--v': `${fam}%` } }), roleFamWord(fam)) : null),
+        h('div', { class: 'rk-row__s' }, p ? keyChips(p, Object.entries(R.key || {}).sort((a, b) => b[1] - a[1]).map(([k]) => k)) : null, tab === 'ip' ? roleBadge(n, i, id, ls0) : null),
+        open ? h('div', { class: 'rk-what' }, roleMini(tab === 'ip' ? R : null, Math.sign(D.ipOf[i].l)), h('div', null, h('h4', { class: 't-s mu' }, 'Ne yapar?'), h('p', { class: 't-voice' }, R.desc),
+          h('p', { class: 'rk-pm' }, h('span', { class: 'pos' }, `+ ${R.pros}`), R.cons ? h('span', { class: 'neg' }, `− ${R.cons}`) : null))) : null);
+    })),
+    h('footer', { class: 'rk-f' }, o.piTags ? o.piTags(tab) : null,
+      h('div', { class: 'rk-best' }, h('small', { class: 'mu' }, 'En uygun'), h('ul', null, best.map(({ q, r }) => h('li', null, h('button', { type: 'button', class: q.id === u.pid ? 'is-cur' : '', onclick: () => { if (q.id !== u.pid) act.setSlot(slot, q.id); }, 'aria-label': `${q.name} bu mevkiye`, 'data-tip': q.name },
+        face(q, q.club, 32), h('small', { class: 'ell' }, q.name.split(' ').slice(-1)[0]), starsRow(R2.ratingStars(r)))))))));
+}
+
+/** PI tags for a phase (conflicting ones struck through). */
+export function piTags(n, i, phase, meta) {
+  const u = n.slots[i]; const pi = u.pi || {}; const keys = Object.keys(pi).filter((k) => (R2.PI_PHASE[k] || 'ip') === phase);
+  if (!keys.length) return h('p', { class: 'rk-pi t-xs mu' }, `${PHASE_NAME[phase]}: özel talimat yok`);
+  return h('ul', { class: 'rk-pi' }, keys.map((k) => { const m = meta?.(k, pi[k]); const lock = R2.piLocked(k, pi[k], u.ip, u.oop);
+    return h('li', { class: lock ? 'is-x' : '', 'data-tip': lock ? 'Bu rolle çelişiyor; maçta uygulanmaz' : null }, m || k); }));
+}
+
+/** Keyboard 1/2/3 on the tactics screen. Installed once. */
+let keysOn = false;
+export function installPhaseKeys() {
+  if (keysOn || typeof document === 'undefined') return; keysOn = true;
+  document.addEventListener('keydown', (e) => {
+    if (!document.querySelector('.ipp') || e.altKey || e.ctrlKey || e.metaKey) return;
+    const t = /** @type {HTMLElement} */ (e.target); if (t && (t.closest('input,select,textarea,[contenteditable]') || t.closest('.k-shw'))) return;
+    const v = { 1: 'ip', 2: 'oop', 3: 'tr' }[e.key]; if (v) { e.preventDefault(); setPhase(v); }
+  });
+}
+
+/** Swap two players' in-possession slots (drag in the Top bizde view). */
+export function swapIp(n, a, b) {
+  const i = n.slots.findIndex((u) => u.slot === a), j = n.slots.findIndex((u) => u.slot === b); if (i < 0 || j < 0 || i === j) return;
+  const before = n.slots[i].ipSlot;
+  const t = { ...n, slots: n.slots.map((x, k) => (k === i ? { ...x, ipSlot: n.slots[j].ipSlot } : k === j ? { ...x, ipSlot: n.slots[i].ipSlot } : x)) };
+  const m = commit(t);
+  if (m.slots[i].ipSlot === before) toast('Bu iki oyuncunun top bizdeki yerleri değişemez: mevkiler birbirinden çok uzak.', { tone: 'warn' });
+  else toast('Top bizdeyken yer değiştirdiler');
+}
+export { LANE_NAME, GROUP_NAME };

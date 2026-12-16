@@ -222,7 +222,13 @@ export function createPitch(canvas, o) {
       const ce = crowdFar.endFrame ? crowdFar.endFrame() : cv;
       if (cam.x > 62) endStand(ce, 1, sx, sw);
       if (cam.x < 43) endStand(ce, -1, sx, sw);
-      standPlane(cv, 'y', STAND.far.y, -1, -14, 119, 0, cv.width);
+      if (o.big) {
+        // a second tier for big grounds: set back and above the lower one, with the roof on top; during a choreography
+        // it carries the end-stand mosaic, so the two tiers show different pictures
+        const D = STAND.far.depth, Hs = STAND.far.rise, up = crowdFar.endFrame ? crowdFar.endFrame() : cv;
+        standPlane(up, 'y', STAND.far.y - D - 1.5, -1, -14, 119, up === cv ? cv.width * 0.31 : 0, up === cv ? cv.width * 0.69 : cv.width, { D: D * 0.62, Hs: Hs * 0.62, z0: 1 + Hs + 2.2 });
+        standPlane(cv, 'y', STAND.far.y, -1, -14, 119, 0, cv.width, { D, Hs, z0: 1, noRoof: true });
+      } else standPlane(cv, 'y', STAND.far.y, -1, -14, 119, 0, cv.width);
     }
     else { const s = cam.mode === 'endR' ? -1 : 1; const x0 = s < 0 ? -6 : 111; const ce = crowdFar.endFrame ? crowdFar.endFrame() : cv; const sw = ce.width * 92 / 133; standPlane(ce, 'x', x0, s, -12, 80, (ce.width - sw) / 2, sw); }
   }
@@ -266,8 +272,8 @@ export function createPitch(canvas, o) {
    * Map the crowd canvas onto an inclined stand plane rising away from the pitch.
    * axis 'y': plane at y = a0 + dir*depth*v (tv far stand); 'x': end stand. Cross range c0..c1 metres ↔ texture sx..sx+sw.
    */
-  function standPlane(cv, axis, a0, dir, c0, c1, sx, sw) {
-    const N = lite ? 18 : 40, D = STAND.far.depth, Hs = STAND.far.rise; const z0 = 1.0;
+  function standPlane(cv, axis, a0, dir, c0, c1, sx, sw, geo) {
+    const N = lite ? 18 : 40, D = geo ? geo.D : STAND.far.depth, Hs = geo ? geo.Hs : STAND.far.rise; const z0 = geo ? geo.z0 : 1.0;
     let prev = null;
     // roof/backdrop line first
     for (let i = 0; i <= N; i++) {
@@ -286,8 +292,16 @@ export function createPitch(canvas, o) {
       prev = { y: q[1], v };
     }
     // roof: sky, soffit with girders, fascia with floodlight panels (glow at night only)
+    if (geo && geo.noRoof) { tierFascia(axis, a0 + dir * D, z0 + Hs, c0, c1); return; }
     const top = axis === 'y' ? P(52.5, a0 + dir * D, z0 + Hs) : P(a0 + dir * D, 34, z0 + Hs);
     if (top && top[1] > 0) drawRoof(top[1], top[2], (cc) => (axis === 'y' ? P(cc, a0 + dir * D, z0 + Hs + 0.6) : P(a0 + dir * D, cc, z0 + Hs + 0.6)), c0, c1);
+  }
+  /** the band between two tiers: a dark fascia with a thin club-colour line (big grounds only) */
+  function tierFascia(axis, a, z, c0, c1) {
+    const q0 = axis === 'y' ? P(c0, a, z) : P(a, c0, z), q1 = axis === 'y' ? P(c1, a, z) : P(a, c1, z), r0 = axis === 'y' ? P(c0, a, z + 1.6) : P(a, c0, z + 1.6), r1 = axis === 'y' ? P(c1, a, z + 1.6) : P(a, c1, z + 1.6);
+    if (!q0 || !q1 || !r0 || !r1) return;
+    g.fillStyle = PAL.fascia; g.beginPath(); g.moveTo(q0[0], q0[1]); g.lineTo(q1[0], q1[1]); g.lineTo(r1[0], r1[1]); g.lineTo(r0[0], r0[1]); g.closePath(); g.fill();
+    g.strokeStyle = kits[0].main; g.lineWidth = Math.max(1, q0[2] * 0.12); g.beginPath(); g.moveTo((q0[0] + r0[0]) / 2, (q0[1] + r0[1]) / 2); g.lineTo((q1[0] + r1[0]) / 2, (q1[1] + r1[1]) / 2); g.stroke();
   }
   let skyG = null, skyH = -1;
   function drawRoof(yTop, k, at, c0, c1) {
@@ -500,6 +514,24 @@ export function createPitch(canvas, o) {
     g.fillStyle = PITCH.labelTx; g.fillText(nm, lx + 8 + wn, ty); g.restore();
   }
 
+  // ---------------- touchline furniture: the players' tunnel and the two benches (near side, under the main stand) ----------------
+  const BENCHES = [{ x: 38, y: 70.2, w: 9, h: 1.7, side: 0 }, { x: 51.2, y: 69.6, w: 2.6, h: 2.3, tunnel: true }, { x: 58, y: 70.2, w: 9, h: 1.7, side: 1 }];
+  /** a box of perspex and steel: back wall, sloped roof, side panels; the tunnel is a dark extendable canopy */
+  function drawBench(b) {
+    const y0 = b.y, y1 = b.y + 2.2, x0 = b.x, x1 = b.x + b.w, hz = b.h;
+    const quad = (pts, fill, stroke) => { const q = pts.map((p) => P(p[0], p[1], p[2])); if (q.some((v) => !v)) return; g.beginPath(); g.moveTo(q[0][0], q[0][1]); for (let i = 1; i < q.length; i++) g.lineTo(q[i][0], q[i][1]); g.closePath(); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1; g.stroke(); } };
+    if (b.tunnel) {
+      quad([[x0, y1, 0], [x1, y1, 0], [x1, y1, hz], [x0, y1, hz]], '#05090A');
+      for (const xx of [x0, x1]) quad([[xx, y0, 0], [xx, y1, 0], [xx, y1, hz], [xx, y0, hz * 0.92]], kits[0].main, 'rgba(0,0,0,.35)');
+      quad([[x0, y0, hz * 0.92], [x1, y0, hz * 0.92], [x1, y1, hz], [x0, y1, hz]], kits[0].sec || '#E9F0EE', 'rgba(0,0,0,.3)');
+      return;
+    }
+    quad([[x0, y1, 0], [x1, y1, 0], [x1, y1, hz], [x0, y1, hz]], 'rgba(20,28,31,.95)');
+    quad([[x0 + 0.3, y0 + 0.9, 0.45], [x1 - 0.3, y0 + 0.9, 0.45], [x1 - 0.3, y1 - 0.2, 0.45], [x0 + 0.3, y1 - 0.2, 0.45]], kits[b.side].main);
+    for (const xx of [x0, x1]) quad([[xx, y0, 0], [xx, y1, 0], [xx, y1, hz], [xx, y0, hz * 0.8]], 'rgba(200,220,226,.18)', 'rgba(220,235,238,.5)');
+    quad([[x0, y0, hz * 0.8], [x1, y0, hz * 0.8], [x1, y1, hz], [x0, y1, hz]], 'rgba(200,220,226,.22)', 'rgba(220,235,238,.55)');
+  }
+
   // ---------------- analysis view ("Analiz görünümü") ----------------
   const AN = { t: -1e9, res: null };
   const teamInk = (side) => (kits[side].main === '#FFFFFF' || /^#F[0-9A-F]F[0-9A-F]F/i.test(kits[side].main) ? '#DCE4E2' : kits[side].main);
@@ -631,6 +663,7 @@ export function createPitch(canvas, o) {
     list.push({ d: cam.mode === 'top' ? -1e3 : depth(side0x(0), 34) + (cam.mode === 'endL' ? -1 : 0), k: 2, side: 0 });
     list.push({ d: cam.mode === 'top' ? -1e3 : depth(side0x(1), 34) + (cam.mode === 'endR' ? 1 : 0), k: 2, side: 1 });
     list.push({ d: depth(ball.x, ball.y) + (ball.z > 1.2 ? 500 : 0.01), k: 1 });
+    if (cam.mode !== 'top') for (const b of BENCHES) list.push({ d: depth(b.x + b.w / 2, b.y + 2.2), k: 4, b });
     if ((cam.mode !== 'top' || view.officials) && !view.cere) { updateARs(view, poses, dt); ars.forEach((a, i) => list.push({ d: depth(a.x, a.y), k: 3, i })); }
     list.sort((a, b) => a.d - b.d);
     const heads = [];
@@ -638,6 +671,7 @@ export function createPitch(canvas, o) {
       if (it.k === 2) { if (cam.mode === 'top') drawGoalTop(it.side, netFor(it.side), view.t); else drawGoal3d(it.side, netFor(it.side), view.t); continue; }
       if (it.k === 1) { drawBall(ball.x, ball.y, ball.z, bsp); continue; }
       if (it.k === 3) { drawAR(it.i, view); continue; }
+      if (it.k === 4) { drawBench(it.b); continue; }
       const q = it.q, ps = poses.get(q.id); const p = P(it.x, it.y, 0); if (!p) continue;
       if (p[0] < -60 || p[0] > W + 60 || p[1] < -40 || p[1] > H + 140) continue;
       const pl = ps.lift > 0 ? P(it.x, it.y, ps.lift) || p : p;
