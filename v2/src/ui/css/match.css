@@ -243,7 +243,7 @@
 .mx-util .mx-anbtn{width:auto;padding:0 10px}
 @media (max-width:1720px){ .mx-util .mx-anbtn{width:36px;padding:0} .mx-anbtn span{display:none} }
 .mx-an{position:absolute;left:12px;bottom:12px;z-index:6;width:min(300px,calc(100% - 24px));padding:10px 12px 10px;background:var(--mx-glass);border:1px solid var(--mx-line);border-radius:var(--mx-korner);
-  backdrop-filter:blur(6px);font-size:13px;line-height:1.25}
+  background:rgba(9,15,16,.86);font-size:13px;line-height:1.25}
 .mx-an[hidden]{display:none}
 .mx-an__h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-family:var(--mx-fd);font-weight:var(--mx-black);text-transform:uppercase;letter-spacing:.06em;font-size:14px}
 .mx-an__t{display:flex;gap:6px;align-items:center;font-family:var(--mx-f);font-weight:var(--mx-semi);text-transform:none;letter-spacing:0;font-size:12px;color:var(--mx-tx2)}

@@ -173,13 +173,15 @@ function individual() {
     h('p', { class: 't-s mu tn-note' }, icon('info', { size: 16 }), 'Hafif: gelişim −%16, sakatlık riski −%25. Yoğun: gelişim +%16, sakatlık riski +%70. Odak alanı, o alanın özelliklerine daha fazla antrenman puanı ayırır.'),
     panel(null, { flush: true }, rows.length ? table({ id: 'train-ind', rows, sort: { k: 'pos', dir: 1 },
       cols: [
-        { k: 'pos', l: 'Mvk', w: '58px', sort: (p) => POS_ORDER.indexOf(p.pos[0]), cell: (p) => posChip(p.pos[0]) },
-        { k: 'name', l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname' }, h('span', { class: 'k-cellname__n' }, p.name)) },
+        { k: 'pos', l: 'Mvk', w: '58px', phone: false, sort: (p) => POS_ORDER.indexOf(p.pos[0]), cell: (p) => posChip(p.pos[0]) },
+        { k: 'name', l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname' }, h('span', { class: 'k-cellname__n' }, p.name), h('small', { class: 'k-onphone mu tn-ind__pos' }, posChip(p.pos[0], { dim: true }))) },
         { k: 'age', l: 'Yaş', num: true, phone: false, sort: (p) => p.age, cell: (p) => p.age },
         { k: 'dev', l: 'Gelişim', w: '150px', phone: false, sort: (p) => p.ovr, cell: (p) => devBar(p) },
         { k: 'cond', l: 'Kond.', num: true, phone: false, sort: (p) => p.cond, cell: (p) => h('span', { class: p.cond < 80 ? 'warn' : '' }, `%${p.cond ?? 100}`) },
-        { k: 'focus', l: 'Odak alanı', w: '170px', cell: (p) => select(opts, ind[p.id]?.focus || '', (v) => { guard('individual', () => act.setIndividual(p.id, { focus: v || null })); }, { label: `${p.name} odak alanı` }) },
-        { k: 'int', l: 'Yoğunluk', w: '230px', cell: (p) => seg(['low', 'normal', 'high'].map((v) => ({ v, l: INTENSITY[v].n })), ind[p.id]?.intensity || 'normal', (v) => guard('individual', () => act.setIndividual(p.id, { intensity: v })), { label: `${p.name} yoğunluk`, size: 's' }) },
+        { k: 'focus', l: 'Odak alanı', w: '170px', cell: (p) => h('div', { class: 'tn-ind' }, select(opts, ind[p.id]?.focus || '', (v) => { guard('individual', () => act.setIndividual(p.id, { focus: v || null })); }, { label: `${p.name} odak alanı` }),
+          // phone: the intensity control sits under the focus, so both things the manager came to edit are on screen
+          h('div', { class: 'k-onphone' }, seg(['low', 'normal', 'high'].map((v) => ({ v, l: INTENSITY[v].n })), ind[p.id]?.intensity || 'normal', (v) => guard('individual', () => act.setIndividual(p.id, { intensity: v })), { label: `${p.name} yoğunluk`, size: 's' }))) },
+        { k: 'int', l: 'Yoğunluk', w: '230px', phone: false, cell: (p) => seg(['low', 'normal', 'high'].map((v) => ({ v, l: INTENSITY[v].n })), ind[p.id]?.intensity || 'normal', (v) => guard('individual', () => act.setIndividual(p.id, { intensity: v })), { label: `${p.name} yoğunluk`, size: 's' }) },
       ] }) : h('div', { class: 'k-pn__b' }, empty('squad', 'Kadroda oyuncu yok', 'Oyuncu kaydettiğinde bireysel programları buradan yönetirsin.'))));
 }
 

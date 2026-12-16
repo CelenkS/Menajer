@@ -1324,3 +1324,7 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
 :root[data-theme=light] .lstrip li.is-k1{color:var(--warn-tx)} :root[data-theme=light] .lstrip li.is-k2{color:var(--neg-tx)}
 :root[data-theme=light] .rk-b.wn{color:var(--warn-tx);background:var(--warn-soft)}
 :root[data-theme=light] .glong .is-long{color:var(--neg-tx)}
+@media (max-width:760px){ .hm-wk__s span{overflow-wrap:normal;word-break:normal;font-size:11px;letter-spacing:-.01em} .hm-wk__s{padding-left:12px} }
+.tn-ind{display:grid;gap:6px;min-width:0}
+@media (max-width:760px){ .tn-ind{padding:6px 0} .tn-ind .k-onphone{display:block} .tn-ind .k-seg{width:100%} .tn-ind .k-sel{width:100%} #train-ind,.k-tbl td .tn-ind{white-space:normal} .tn-ind__pos{display:block;margin-top:2px} }
+@media (hover:none) and (pointer:coarse){ .set-kbdp{display:none} }

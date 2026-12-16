@@ -11,6 +11,7 @@ import { register, go, allScreens, refresh } from '../router.js';
 import { xiProblems, candidates, lastName } from './tactics.js';
 import { compName, roundName } from './home.js';
 import { mountScene } from '../../scenes/scenes.js';
+import { famData, famWord } from './familiarity.js';
 
 /** Script (text library) is loaded by the game port after this module; read it when needed, never at import. */
 const Sc = () => /** @type {any} */ (globalThis).Script || null;
@@ -145,7 +146,7 @@ function prematch(params) {
           h('dl', { class: 'pm-opp' }, h('div', null, h('dt', null, 'Oyun tarzı'), h('dd', null, styleOf(mgr) || 'Dengeli')), h('div', null, h('dt', null, 'Teknik direktör'), h('dd', null, mgr?.name || '–')), h('div', null, h('dt', null, 'Diziliş'), h('dd', null, opp.tactics?.formation || '4-4-2'))),
           oppTop ? h('a', { class: 'pm-star', href: `#/oyuncu/${oppTop.id}` }, face(oppTop, opp, 44), h('span', null, h('b', null, oppTop.name), h('small', null, `${oppTop.stats.g} gol, ${oppTop.stats.apps} maç`))) : null),
         h('section', { class: 'k-pn pm-go' }, h('h2', { class: 't-h' }, 'Hazır mısın?'),
-          h('p', { class: 'mu' }, hard.length ? `Başlamadan önce ${hard.length} sorunu çözmelisin: ${hard.map((x) => x.text).join(', ')}.` : `İlk 11 tamam. Taktik uyumu %${t.familiarity}.${ui.pressed[f.id] ? ' Basın toplantısı bitti.' : ''}`),
+          h('p', { class: 'mu' }, hard.length ? `Başlamadan önce ${hard.length} sorunu çözmelisin: ${hard.map((x) => x.text).join(', ')}.` : `İlk 11 tamam. Taktik uyumu %${famData().overall ?? 0}, ${famWord(famData().overall ?? 0).toLocaleLowerCase('tr')}.${ui.pressed[f.id] ? ' Basın toplantısı bitti.' : ''}`),
           !isToday ? h('p', { class: 'warn t-s' }, `Maç ${fmt.rel(sel.date(), f.date)}. Devam ile maç gününe gelebilirsin.`) : null,
           isToday && !talked ? btn('Soyunma odasına geç', { kind: 'pri', size: 'l', icon: 'door', disabled: hard.length > 0, onClick: () => openTeamTalk('pre', f.id, { onDone: () => refresh() }) }) : null,
           isToday ? btn(talked ? 'Maça çık' : 'Konuşmadan maça çık', { kind: talked ? 'pri' : 'sec', size: talked ? 'l' : null, icon: 'whistle', disabled: hard.length > 0, onClick: () => kickoff(f.id), attrs: { 'data-test': 'kickoff' } }) : null,

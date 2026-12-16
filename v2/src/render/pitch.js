@@ -533,7 +533,7 @@ export function createPitch(canvas, o) {
   }
 
   // ---------------- analysis view ("Analiz görünümü") ----------------
-  const AN = { t: -1e9, res: null };
+  const AN = { t: -1e9, res: null, cv: null, cvFor: null };
   const teamInk = (side) => (kits[side].main === '#FFFFFF' || /^#F[0-9A-F]F[0-9A-F]F/i.test(kits[side].main) ? '#DCE4E2' : kits[side].main);
   /** own goal x of a side at this moment (tape frames carry the attack directions) */
   function ownGoal(S, side, view) {
@@ -543,7 +543,7 @@ export function createPitch(canvas, o) {
   /** Ground overlays under the players: heat, space control, team shape, defensive lines, trails. */
   function drawAnalysis(view, S, poses) {
     const an = view.an; if (!an || !an.on) { AN.res = null; return; }
-    if (view.jumped || Math.abs(view.t - AN.t) > 0.2 || !AN.res || (an.control && !AN.res.control)) {
+    if (view.jumped || Math.abs(view.t - AN.t) > 0.25 || !AN.res || (an.control && !AN.res.control)) {
       const pl = S.players.map((q) => { const ps = poses.get(q.id); return { id: q.id, side: q.side, x: ps ? ps.px : q.x, y: ps ? ps.py : q.y }; });
       AN.res = analyse(pl, (id) => !!(view.info(id) || {}).gk, (sd) => ownGoal(S, sd, view), { control: an.control }); AN.t = view.t;
     }
@@ -560,7 +560,14 @@ export function createPitch(canvas, o) {
       g.globalAlpha = 1;
     }
     // space control: nearest player owns the cell, tinted in team colour
-    if (an.control && R.control) {
+    if (an.control && R.control && cam.mode === 'top') {
+      // 2D camera: the grid as a tiny image, scaled up with smoothing (one draw, soft borders between the areas)
+      const cg = R.control; if (AN.cvFor !== cg) { AN.cvFor = cg; AN.cv = AN.cv || document.createElement('canvas'); AN.cv.width = cg.nx; AN.cv.height = cg.ny;
+        const x = AN.cv.getContext('2d'), im = x.createImageData(cg.nx, cg.ny), d = im.data; const C = [0, 1].map((sd) => { const n = parseInt(teamInk(sd).slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; });
+        for (let i = 0; i < cg.g.length; i++) { const sd = cg.g[i]; if (sd < 0) continue; d[i * 4] = C[sd][0]; d[i * 4 + 1] = C[sd][1]; d[i * 4 + 2] = C[sd][2]; d[i * 4 + 3] = 51; }
+        x.putImageData(im, 0, 0); }
+      const a = P(0, 0), b = P(105, 68); if (a && b) { g.imageSmoothingEnabled = true; g.drawImage(AN.cv, a[0], a[1], b[0] - a[0], b[1] - a[1]); }
+    } else if (an.control && R.control) {
       const cg = R.control, c = cg.cell, ch = 68 / cg.ny;
       for (const sd of [0, 1]) { g.fillStyle = teamInk(sd); g.globalAlpha = 0.2; g.beginPath();
         for (const [j, i0, i1, s2] of controlRuns(cg)) if (s2 === sd) quad(i0 * c, j * ch, (i1 + 1) * c, (j + 1) * ch);

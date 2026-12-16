@@ -66,7 +66,7 @@ export function roleFam(p, roleId, phase, cur) {
   return a && a === b ? 55 : 30;
 }
 /** Pitch position (%) of a slot def, attack upward. */
-const P = (d) => ({ x: 50 + d.l * 40, y: d.d === -1 ? 92 : 74 - d.d * 58 });
+const P = (d) => ({ x: 50 + d.l * 40, y: d.d === -1 ? 89 : 74 - d.d * 58 });
 /** Distance in metres between two slot defs on a 68×105 pitch. */
 const metres = (a, b) => { const A = P(a), B = P(b); return Math.hypot((A.x - B.x) * 0.68, (A.y - B.y) * 1.05); };
 const debtWord = (m) => (m < 100 ? 'Kısa' : m < 160 ? 'Orta' : 'Uzun');

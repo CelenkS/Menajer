@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, runDays } from '../src/career/sandbox.js';
+import { makeRng } from '../src/career/util.js';
 import { dispatch } from '../src/game/actions.js';
 import '../src/career/api.js';
 import { sel } from '../src/career/api.js';
@@ -53,7 +54,8 @@ test('user transfer: bid → clubs agree → personal terms → medical → play
   const offer = bid.result.offer;
   // the seller answers on a later day: run days until a decision exists
   let o = W.transfers.offers[offer.id];
-  for (let i = 0; i < 10 && ['pending', 'open', 'sent'].includes(o.status); i++) { runDays(W, { rng: Math.random, nameFn: null }, 1); o = W.transfers.offers[offer.id]; }
+  const rng = makeRng(43); // seeded: with Math.random a rival club outbid us in about 1 run of 3 (a legitimate outcome, but not this test's subject)
+  for (let i = 0; i < 10 && ['pending', 'open', 'sent'].includes(o.status); i++) { runDays(W, { rng, nameFn: null }, 1); o = W.transfers.offers[offer.id]; }
   if (o.status === 'countered') assert.ok(dispatch(game, 'transfer.acceptCounter', { offerId: o.id }).ok);
   o = W.transfers.offers[offer.id];
   assert.equal(o.status, 'agreed', 'status ' + o.status + ' ' + (o.reason || ''));

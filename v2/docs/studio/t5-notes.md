@@ -125,3 +125,14 @@ Tests: `node --test tests/ui-units.test.mjs tests/ui-smoke.test.mjs` (7/7 pass).
 - Fixes: `.k-shw` now uses `grid-template:minmax(0,1fr)/minmax(0,1fr)`, so long sheets no longer overflow the viewport (they did on every screen size). The tactics card no longer overflows in phone landscape. On light theme the night pitch keeps dark chips and tips.
 - sw.js is `mj2-ui-6`. WARM is regenerated from the tree, with the Sofia/Newsreader fonts.
 - Screenshots: scratchpad/t5/shots_r7 (d_ desktop, m_ 844x390, l_ light). Harness: scratchpad/t5/r7.js.
+
+## Round 8 (T5): QA sweep, IP/OOP roles, diagrams, delegation
+- **QA P0/P1/P2 fixes.** Details are in the final report.
+  - Visual gate: `tests/ui-visual.test.mjs` runs `tests/ui-visual-check.mjs` (a QA copy) at 390, 844 landscape and 1440 in the dark theme.
+  - Overflow gate: `ui-smoke` Act 1b.
+- **Diziliş ve roller v2:** `src/ui/screens/ipoop.js` is an adapter over T2's `roles2.js`, through `normTactics` and `act.setTactics({v, ipFormation, ipMap, slots})`.
+  - `tactics.js` `tacticsMain` uses it, and the Analiz screen has a Koridorlar card.
+  - `snapshot()`/`applySnap()` keep the v2 fields, and the round-5 presets are joined by the "Rol planları" panel (`roles2.js` PRESETS).
+- **Mini diagrams:** `src/ui/screens/tac-diagrams.js`, added to each `metaRow`.
+- **Delegation:** `src/ui/screens/delegation.js` adds `delegBar`, `guard` and `responsibilities`.
+- **Canvas font:** Sofia Sans Condensed. Archivo has been dropped from code, the preload, credits and the SW.
