@@ -141,7 +141,12 @@ function audit(o) {
   }
   // 5. overlapping interactive elements
   const inter = vis.filter((e) => e.matches('button, a[href], input:not([type=hidden]), select, textarea, label, summary, [role=button], [role=tab], [role=switch], [role=checkbox], [role=radio], [tabindex]:not([tabindex="-1"])'));
-  const ir = inter.map((e) => e.getBoundingClientRect());
+  // visible part only: cut each rect by its scrolling/clipping ancestors (a tab scrolled out of view does not overlap anything)
+  const clipRect = (e) => { const r = e.getBoundingClientRect(); let L = r.left, T = r.top, R = r.right, B = r.bottom;
+    for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { const cs = getComputedStyle(p); if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
+      const q = p.getBoundingClientRect(); L = Math.max(L, q.left); T = Math.max(T, q.top); R = Math.min(R, q.right); B = Math.min(B, q.bottom); }
+    return { left: L, top: T, right: R, bottom: B }; };
+  const ir = inter.map(clipRect);
   for (let i = 0; i < inter.length; i++) for (let j = i + 1; j < inter.length; j++) {
     const a = inter[i], b = inter[j]; if (a.contains(b) || b.contains(a)) continue;
     if (a.tagName === 'LABEL' && (a.control === b || a.htmlFor && b.id === a.htmlFor)) continue;

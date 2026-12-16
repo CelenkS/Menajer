@@ -576,7 +576,7 @@ export class Match {
     const sev = r();
     const yP = (f.counter ? 0.5 : 0.15) * this.refStrict * (d.yel ? 0.3 : 1) * (0.7 + 0.6 * d.e.agg) * (f.fromBehind ? 1.5 : 1) * (d.T.P.foulMul > 1 ? 1.15 : 1);
     if (lastMan && !adv) card = 'R';
-    else if (sev < 0.0012 * this.refStrict * (0.5 + d.e.agg)) card = 'R';
+    else if (sev < 0.0008 * this.refStrict * (0.5 + d.e.agg)) card = 'R';
     else if (sev < yP) card = 'Y';
     if (card) this.card(d, card, lastMan ? 'dogso' : f.counter ? 'tactical' : 'foul');
     // natural stoppages: the referee books the player, or the fouled player stays down for a moment

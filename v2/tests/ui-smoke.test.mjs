@@ -35,7 +35,7 @@ const OVERFLOW_CHECK = () => {
     const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || +cs.opacity === 0 || e.closest('.sr, [hidden], .tc-disc__tip') || clipped(e)) continue;
     out.push(`${name(e)} crosses the edge`); if (out.length > 4) return out;
   }
-  const SCROLLERS = '.sr, .sr *, [data-hscroll], .sh-tabs, .k-tbls, .cp-scroll, .k-tabs, .k-seg, .tn-scroll, .cp-bar, .sh-mast';
+  const SCROLLERS = '.sr, .sr *, [data-hscroll], .sh-tabs, .sh-tabs__in, .k-tbls, .cp-scroll, .k-tabs, .k-seg, .tn-scroll, .cp-bar, .sh-mast';
   for (const e of document.querySelectorAll('body *')) {
     const cs = getComputedStyle(e); if (cs.overflowX === 'visible' || cs.display === 'none' || e.clientWidth < 3) continue;
     if (e.scrollWidth <= e.clientWidth + 2 || cs.textOverflow === 'ellipsis' || e.matches(SCROLLERS) || e.closest('.sr')) continue;
