@@ -41,7 +41,7 @@ export function devBar(p) {
 }
 
 function playerCols(view) {
-  const name = { k: 'name', l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => h('span', { class: 'k-cellname' }, face(p.id, p.club, 28), h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname__n' }, p.name), h('small', { class: 'k-nophone' }, p.nat)) };
+  const name = { k: 'name', l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => h('span', { class: 'k-cellname' }, face(p, p.club, 28), h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname__n' }, p.name), h('small', { class: 'k-nophone' }, p.nat)) };
   const base = [
     { k: 'no', l: 'No', num: true, w: '44px', phone: false, sort: (p) => p.squadNo, cell: (p) => h('span', { class: 'mu' }, p.squadNo || '') },
     { k: 'pos', l: 'Mvk', w: '58px', sort: posIdx, cell: (p) => posChip(p.pos[0]) },
@@ -88,7 +88,7 @@ function preview(p) {
   const key = (KEY_ATTR[p.pos[0]] || []).slice(0, 5);
   const form = (p.p.form || []).slice(-5);
   return h('aside', { class: 'sq-pv', 'aria-label': `${p.name} özeti` },
-    h('div', { class: 'sq-pv__h' }, face(p.id, p.club, 76), h('div', null, posChip(p.pos[0]), h('h2', { class: 't-d3' }, p.name), h('p', { class: 'mu t-s' }, `${(slotOf(p.id)?.name) || ROLE_WORD[p.role] || ''}, ${p.age} yaş`))),
+    h('div', { class: 'sq-pv__h' }, face(p, p.club, 76), h('div', null, posChip(p.pos[0]), h('h2', { class: 't-d3' }, p.name), h('p', { class: 'mu t-s' }, `${(slotOf(p.id)?.name) || ROLE_WORD[p.role] || ''}, ${p.age} yaş`))),
     h('div', { class: 'sq-pv__k' }, h('div', null, h('small', null, 'Güç'), h('b', null, p.ovr)), h('div', null, h('small', null, 'Potansiyel'), h('b', null, p.pot ?? (p.potR ? p.potR.join('–') : '?'))), h('div', null, h('small', null, 'Değer'), h('b', null, fmt.money(p.value)))),
     h('div', null, h('small', { class: 'sq-pv__l' }, 'Gelişim çizgisi'), devBar(p)),
     h('div', null, h('small', { class: 'sq-pv__l' }, 'Mevkisi için kritik'), h('ul', { class: 'sq-pv__a' }, key.map((k) => h('li', null, h('span', null, ATTR[k]), attr(p.at[k]))))),
@@ -109,7 +109,7 @@ function cardList(rows) {
     : p.cond < 80 ? ['warn', `Kondisyon %${p.cond}`] : [p.morale >= 70 ? 'acc' : 'mu', `${slotOf(p.id)?.name || ROLE_WORD[p.role] || 'Kadroda'}, moral ${moraleWord(p.morale).toLocaleLowerCase('tr')}`];
   return h('div', { class: 'sq-cards' }, groups.map(({ g, list }) => h('section', null, h('h2', { class: 'sq-cards__g' }, LINE_NAME[g], h('small', null, String(list.length))),
     h('ul', null, list.map((p) => { const [tone, txt] = status(p);
-      return h('li', null, h('a', { href: `#/oyuncu/${p.id}`, class: ['sq-card', (p.inj || p.ban) && 'is-dim'] }, face(p.id, p.club, 40),
+      return h('li', null, h('a', { href: `#/oyuncu/${p.id}`, class: ['sq-card', (p.inj || p.ban) && 'is-dim'] }, face(p, p.club, 40),
         h('span', { class: 'sq-card__t' }, h('b', null, p.name), h('small', { class: `is-${tone}` }, txt)), posChip(p.pos[0]), ovr(p))); })))));
 }
 
@@ -150,9 +150,9 @@ function dynamics() {
     pageHead({ title: 'Takım dinamikleri', sub: 'Moral, uyum ve soyunma odası liderleri', kpis: [{ l: 'Takım morali', v: `${mor}`, sub: w(mor) }, { l: 'Uyum', v: `${har}`, sub: w(har) }, { l: 'Mutlu oyuncu', v: `${happy}/${sq.length}` }] }),
     h('div', { class: 'k-grid2' },
       panel('Soyunma odası liderleri', { sub: 'Sözü geçen oyuncular. Onları kızdırmak takımı da etkiler.' },
-        h('ul', { class: 'dy-lead' }, leaders.map((p, i) => h('li', null, face(p.id, p.club, 40), h('div', null, h('a', { href: `#/oyuncu/${p.id}` }, h('b', null, p.name)), h('small', null, i === 0 ? 'Takım lideri' : 'Etkili oyuncu')), h('span', { class: 'sq-m' }, meter10(p.morale, { label: 'Moral' }), h('small', null, moraleWord(p.morale))))))),
+        h('ul', { class: 'dy-lead' }, leaders.map((p, i) => h('li', null, face(p, p.club, 40), h('div', null, h('a', { href: `#/oyuncu/${p.id}` }, h('b', null, p.name)), h('small', null, i === 0 ? 'Takım lideri' : 'Etkili oyuncu')), h('span', { class: 'sq-m' }, meter10(p.morale, { label: 'Moral' }), h('small', null, moraleWord(p.morale))))))),
       panel('Dikkat isteyenler', { sub: unhappy.length ? `${unhappy.length} oyuncu` : 'Herkes yerinde' },
-        unhappy.length ? h('ul', { class: 'dy-lead' }, unhappy.map((p) => h('li', null, face(p.id, p.club, 40), h('div', null, h('a', { href: `#/oyuncu/${p.id}` }, h('b', null, p.name)), h('small', null, p.wantsAway ? 'Ayrılmak istiyor: transfer listesi ya da yeni sözleşme konuşulmalı' : p.stats.apps < 2 ? 'Az süre aldığı için mutsuz' : 'Moral düşük')), btn('Konuş', { kind: 'sec', size: 's', icon: 'mic', href: `#/oyuncu/${p.id}?t=talk` }))))
+        unhappy.length ? h('ul', { class: 'dy-lead' }, unhappy.map((p) => h('li', null, face(p, p.club, 40), h('div', null, h('a', { href: `#/oyuncu/${p.id}` }, h('b', null, p.name)), h('small', null, p.wantsAway ? 'Ayrılmak istiyor: transfer listesi ya da yeni sözleşme konuşulmalı' : p.stats.apps < 2 ? 'Az süre aldığı için mutsuz' : 'Moral düşük')), btn('Konuş', { kind: 'sec', size: 's', icon: 'mic', href: `#/oyuncu/${p.id}?t=talk` }))))
           : empty('heart', 'Sorun yok', 'Moral ya da süre şikâyeti olan oyuncu yok. Maç sonu konuşmaları ve sözler moral üstünde etkilidir.')),
       panel('Moral nasıl değişir?', { cls: 'k-span2' }, h('ul', { class: 'dy-how' },
         h('li', null, h('b', null, 'Sonuçlar'), h('span', null, 'Galibiyet serisi morali yükseltir, üst üste yenilgi düşürür.')),
@@ -170,7 +170,7 @@ function youth() {
     panel(null, { flush: true }, table({ id: 'youth', rows: y, sort: { k: 'pot', dir: -1 },
       onRow: (p) => go(`#/oyuncu/${p.id}`),
       cols: [{ k: 'pos', l: 'Mvk', w: '58px', sort: posIdx, cell: (p) => posChip(p.pos[0]) },
-        { k: 'name', l: 'Oyuncu', sort: (p) => p.name, cell: (p) => h('span', { class: 'k-cellname' }, face(p.id, p.club, 28), h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname__n' }, p.name)) },
+        { k: 'name', l: 'Oyuncu', sort: (p) => p.name, cell: (p) => h('span', { class: 'k-cellname' }, face(p, p.club, 28), h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname__n' }, p.name)) },
         { k: 'age', l: 'Yaş', num: true, sort: (p) => p.age, cell: (p) => p.age },
         { k: 'ovr', l: 'Güç', num: true, sort: (p) => p.ovr, cell: (p) => ovr(p) },
         { k: 'pot', l: 'Potansiyel', num: true, sort: (p) => p.pot ?? 0, cell: (p) => pot(p) },

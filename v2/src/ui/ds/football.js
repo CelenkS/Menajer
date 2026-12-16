@@ -9,6 +9,13 @@ export const ATTR = {
   pac: 'Hız', acc: 'Hızlanma', sta: 'Dayanıklılık', str: 'Güç', agi: 'Çeviklik', bal: 'Denge', jum: 'Zıplama', nat: 'Doğal kondisyon',
   ref: 'Refleks', han: 'Elle kontrol', one: 'Bire bir', aer: 'Hava hakimiyeti', kic: 'Degaj', thr: 'Elle oyun başlatma', cmd: 'Ceza alanı hakimiyeti', ecc: 'Sıra dışılık',
 };
+/** Three-letter attribute labels for compact strips and column headers. */
+export const ATTR3 = {
+  fin: 'BİT', lon: 'UZK', pas: 'PAS', cro: 'ORT', dri: 'DRİ', fir: 'İLK', tec: 'TEK', hea: 'KAF', tck: 'KAP', mar: 'MRK', fk: 'SRB', pen: 'PEN', cor: 'KOR',
+  dec: 'KRR', ant: 'ÖNS', pos: 'POZ', otb: 'TPS', vis: 'VİZ', com: 'İLT', cmp: 'SĞK', con: 'KON', wor: 'ÇLŞ', agg: 'AGR', bra: 'CES', ldr: 'LDR', tea: 'TKM', fla: 'YRT', det: 'KRL',
+  pac: 'HIZ', acc: 'HZL', sta: 'DYN', str: 'GÜÇ', agi: 'ÇVK', bal: 'DNG', jum: 'ZIP', nat: 'DKN',
+  ref: 'REF', han: 'ELK', one: 'BİR', aer: 'HAV', kic: 'DGJ', thr: 'ELO', cmd: 'CAH', ecc: 'SRD',
+};
 export const GROUPS = [
   { k: 'tech', n: 'Teknik', a: ['fin', 'lon', 'pas', 'cro', 'dri', 'fir', 'tec', 'hea', 'tck', 'mar', 'fk', 'pen', 'cor'] },
   { k: 'ment', n: 'Zihinsel', a: ['dec', 'ant', 'pos', 'otb', 'vis', 'com', 'cmp', 'con', 'wor', 'agg', 'bra', 'ldr', 'tea', 'fla', 'det'] },
@@ -38,6 +45,10 @@ export const KEY_ATTR = {
   ML: ['cro', 'dri', 'pas', 'pac', 'sta', 'wor'], AMR: ['dri', 'pac', 'acc', 'cro', 'tec', 'fla', 'otb'], AML: ['dri', 'pac', 'acc', 'cro', 'tec', 'fla', 'otb'],
   AMC: ['pas', 'vis', 'tec', 'fir', 'dri', 'fla', 'dec', 'lon'], ST: ['fin', 'otb', 'cmp', 'fir', 'hea', 'acc', 'dri'],
 };
+/** Line → the attributes that matter most for that line (squad tables, one column each, sortable). */
+export const LINE_KEYS = { gk: ['ref', 'han', 'one', 'aer', 'cmd', 'kic'], def: ['tck', 'mar', 'pos', 'hea', 'pac', 'str'], mid: ['pas', 'dec', 'vis', 'fir', 'tec', 'sta'], att: ['fin', 'otb', 'cmp', 'dri', 'acc', 'pac'] };
+/** The n attributes that matter for a player's main position (goalkeepers get goalkeeping attributes). */
+export const keysFor = (p, n = 5) => (KEY_ATTR[p?.pos?.[0]] || KEY_ATTR.MC).slice(0, n);
 export const DUTY = { de: 'Savunma', su: 'Destek', at: 'Hücum', st: 'Durdurucu', co: 'Koruyucu', au: 'Otomatik' };
 
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];

@@ -43,7 +43,7 @@ function head(p, ids) {
   const rest = ids.filter((x) => x !== p.id);
   return h('div', { class: 'cmp2-card' },
     h('button', { type: 'button', class: 'k-ibtn cmp2-x', 'aria-label': `${p.name}: karşılaştırmadan çıkar`, 'data-tip': 'Çıkar', onclick: () => { save(rest); go(href(rest)); } }, icon('x', { size: 14 })),
-    face(p.id, p.club, 64), h('a', { href: `#/oyuncu/${p.id}`, class: 'cmp2-n' }, p.name),
+    face(p, p.club, 64), h('a', { href: `#/oyuncu/${p.id}`, class: 'cmp2-n' }, p.name),
     h('span', { class: 'cmp2-c' }, p.club ? [crest(p.club, 16), h('span', null, clubShort(p.club))] : 'Serbest'),
     h('span', { class: 'cmp2-p' }, p.pos.slice(0, 3).map((x) => posChip(x)), h('small', { class: 'mu' }, `${p.age} yaş`)));
 }

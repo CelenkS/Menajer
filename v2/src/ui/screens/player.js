@@ -79,7 +79,7 @@ function profile(params, ctx) {
   const fog = !p.own && p.kn < 100;
   return h('div', { class: 'pl' },
     h('section', { class: 'pl-hero k-pn--stage' },
-      h('div', { class: 'pl-hero__face' }, face(p.id, p.club, 150), p.squadNo ? h('b', { class: 'pl-no' }, p.squadNo) : null),
+      h('div', { class: 'pl-hero__face' }, face(p, p.club, 150), p.squadNo ? h('b', { class: 'pl-no' }, p.squadNo) : null),
       h('div', { class: 'pl-hero__t' },
         h('div', { class: 'row pl-chips' }, p.pos.map((x) => posChip(x)), sl?.name ? tag('İlk 11', 'acc') : null, p.role === 'star' ? tag('Yıldız oyuncu') : null, statusTags(p)),
         h('h1', { class: 'pl-name' }, p.name),

@@ -724,7 +724,10 @@ export class Match {
     const f = { kind: opt.kind === 'throw' ? 'throw' : opt.gk ? 'gk' : 'pass', pk: opt.kind, by: p, to: { x: tx, y: ty }, T: Tm, h: lofted ? clamp(1.5 + d * 0.11, 2, 14) : 0, ground: !lofted, speed, target: opt.to,
       res: {}, intended: { x: opt.x, y: opt.y }, offside: false, sp: opt.sp, est: opt.ps };
     // offside of the target at release (not from throw-ins, goal kicks, corners)
-    if (opt.to && !opt.noOff && this.isOffside(opt.to, p)) { f.offside = true; }
+    if (opt.to && !opt.noOff && this.isOffside(opt.to, p)) {
+      const ol = this.offLine(opt.to.side); const [lx] = this.tf(opt.to.side, ol, CY);
+      f.offside = { x: opt.to.x, y: opt.to.y, line: lx, margin: this.ax(opt.to) - ol }; // position when the ball was played (world x of the line)
+    }
     // interception along the lane
     const ints = this.laneRisks(p, tx, ty, lofted, speed, Tm, opt.to);
     let tot = 0; for (const it of ints) tot += it.p;
@@ -772,9 +775,8 @@ export class Match {
   isOffside(recv, passer) {
     const ra = this.ax(recv);
     if (ra <= L / 2) return false;
-    if (ra <= this.ax(passer) + 0.2) return false;
-    // a well-timed run: the pass is released as the runner breaks the line
-    if (recv.run && recv.run.go && !recv.run.early && this.clock - recv.run.goT < 0.7) return false;
+    // judged on positions at the moment of the pass: ahead of the ball and of the second-last defender (level is onside)
+    if (ra <= this.tf(recv.side, this.ball.x, this.ball.y)[0] + 0.2) return false;
     return ra > this.offLine(recv.side) + 0.25;
   }
   /** Offside line (attacker frame x) for attacking side: second-last opponent incl. GK. */
@@ -796,10 +798,14 @@ export class Match {
       if (p.side === f.by.side) { if (sc < bs) { bs = sc; best = p; } } else if (sc < bso) { bso = sc; bestO = p; }
     }
     // offside
-    if (f.offside && tgt && best === tgt && bs < 3.5) {
+    // offside: penalised when the offside player becomes involved (he is the one who plays the ball, and no defender gets there first)
+    if (f.offside && tgt && best === tgt && bs < 3.5 && !(bestO && bso < bs - 0.5)) {
       this.passEvent(f, false, null, true);
-      this.emit({ type: 'offside', side: tgt.side, by: tgt.id, x: tgt.x, y: tgt.y });
-      this.setRestart({ type: 'fk', side: 1 - tgt.side, x: tgt.x, y: tgt.y, ifk: true });
+      tgt.st.offsides++;
+      const o = f.offside;
+      this.emit({ type: 'offside', side: tgt.side, by: tgt.id, from: f.by.id, x: +o.x.toFixed(1), y: +o.y.toFixed(1), line: +o.line.toFixed(1), margin: +o.margin.toFixed(2), rx: +tgt.x.toFixed(1), ry: +tgt.y.toFixed(1) });
+      // indirect free kick to the defending side where the offender stood when the ball was played
+      this.setRestart({ type: 'fk', side: 1 - tgt.side, x: o.x, y: o.y, ifk: true });
       return;
     }
     if (this.checkOut()) { this.passEvent(f, false, null); return; }

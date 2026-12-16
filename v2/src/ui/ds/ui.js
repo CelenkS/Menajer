@@ -1,7 +1,7 @@
 // Design-system components. Every class is namespaced (k-*) to avoid the old collisions (.v2, .ph, .nm).
 import { h, s, append, mount } from './dom.js';
 import { icon } from './icons.js';
-import { POS, fmt } from './football.js';
+import { POS, fmt, ATTR, ATTR3 } from './football.js';
 
 /**
  * Button.
@@ -89,16 +89,27 @@ export function attr(v, o = {}) {
   if (Array.isArray(v)) return h('span', { class: ['k-at', 'k-at--r', `k-at--b${band(v[1])}`], 'data-tip': 'Tahmini aralık' }, `${v[0]}–${v[1]}`);
   return h('span', { class: ['k-at', `k-at--b${band(v)}`, o.key && 'is-key'] }, v);
 }
+/**
+ * Compact key-attribute strip: three-letter label over the value (exact, range or hidden).
+ * @param {any} p player view @param {string[]} keys
+ */
+export function attrStrip(p, keys, o = {}) {
+  return h('span', { class: ['k-astrip', o.cls], role: 'list', 'aria-label': 'Ana özellikler' }, keys.map((k) => h('span', { class: 'k-astrip__i', role: 'listitem', title: ATTR[k] },
+    h('small', null, ATTR3[k] || k), attr(p.at?.[k]))));
+}
 /** @param {number} v */
 export const band = (v) => (v <= 5 ? 1 : v <= 10 ? 2 : v <= 15 ? 3 : 4);
 
 /** Rating badge (current ability on a 1–100 scale) with fog-of-war range. */
 export function ovr(pv, o = {}) {
   if (!pv) return h('span', { class: 'k-ovr k-ovr--x' }, '–');
-  if (pv.ovrR) return h('span', { class: 'k-ovr k-ovr--r', 'data-tip': 'Tahmini puan aralığı. Gözlemci gönderdikçe daralır.' }, `${pv.ovrR[0]}–${pv.ovrR[1]}`);
+  if (pv.ovrR) { const t = tierOf((pv.ovrR[0] + pv.ovrR[1]) / 2); return h('span', { class: ['k-ovr', 'k-ovr--r', `k-ovr--t${t}`, o.size && `k-ovr--${o.size}`], 'data-tip': 'Tahmini genel güç aralığı. Gözlemci gönderdikçe daralır.', 'aria-label': `Genel ${pv.ovrR[0]}–${pv.ovrR[1]}` }, `${pv.ovrR[0]}–${pv.ovrR[1]}`); }
   const v = pv.ovr;
-  return h('span', { class: ['k-ovr', v >= 80 ? 'k-ovr--e' : v >= 70 ? 'k-ovr--g' : '', o.size && `k-ovr--${o.size}`] }, v);
+  if (v == null) return h('span', { class: 'k-ovr k-ovr--x', 'data-tip': 'Bilinmiyor' }, '?');
+  return h('span', { class: ['k-ovr', `k-ovr--t${tierOf(v)}`, o.size && `k-ovr--${o.size}`], 'aria-label': `Genel ${v}` }, v);
 }
+/** Overall tier 1..5: <50, 50–59, 60–69, 70–79, 80+. */
+export const tierOf = (v) => (v >= 80 ? 5 : v >= 70 ? 4 : v >= 60 ? 3 : v >= 50 ? 2 : 1);
 /** Potential, known or range or unknown. */
 export function pot(pv) {
   if (pv.pot != null) return h('span', { class: 'k-pot num' }, pv.pot);
@@ -171,6 +182,21 @@ export function crest(club, size = 28) {
 }
 
 /** Skin tones and hair colours offered in the new-career wizard (index = stored value). */
+/**
+ * Portrait options from a player view: the world's procedural face params (skin 0–5, hair 0–11, hairColor 0–3,
+ * beard 0–2, bald) mapped onto this renderer, plus age; a manager's chosen look (ext.look) wins.
+ * @param {any} pv
+ */
+export function lookOf(pv) {
+  if (pv?.ext?.look) return { ...pv.ext.look };
+  const f = pv?.face; if (!f) return { age: pv?.age };
+  const skin = Math.max(0, Math.min(7, Math.round((f.skin ?? 2) * 7 / 5)));
+  const dark = (f.skin ?? 0) >= 4;
+  const styles = dark ? ['buzz', 'afro', 'curly', 'fade', 'short', 'buzz'] : ['short', 'side', 'fade', 'buzz', 'curly', 'long', 'short', 'side'];
+  const hair = f.bald ? 'bald' : styles[(f.hair ?? 0) % styles.length];
+  let hairc = [0, 2, 4, 5][f.hairColor ?? 0] ?? 1; if (dark) hairc = 0; if ((pv.age || 0) >= 34 && (f.hair ?? 0) % 2) hairc = 6;
+  return { skin, hair, hairc, beard: ['none', 'stub', 'full'][f.beard ?? 0] || 'none', age: pv.age };
+}
 export const SKIN = ['#F3D2B8', '#E8BE9C', '#D9A47F', '#C68C63', '#A8704A', '#8A5636', '#6B4029', '#4E2E1E'];
 export const HAIRC = ['#1B1512', '#2E211A', '#4A3324', '#6E4A2F', '#9A6B3F', '#C9A46A', '#5A5552', '#B8B2AA'];
 export const HAIRS = ['short', 'side', 'fade', 'curly', 'buzz', 'afro', 'long', 'bald'];
@@ -183,6 +209,7 @@ export const BEARDS = ['none', 'stub', 'full', 'mous'];
  * @param {{skin?:number, hairc?:number, hair?:string|number, style?:number, beard?:string|boolean, age?:number, cls?:string}} [o]
  */
 export function face(seed, club, size = 40, o = {}) {
+  if (seed && typeof seed === 'object') { const pv = seed; return face(pv.id, club === undefined ? pv.club : club, size, { ...lookOf(pv), ...o }); }
   const r = rng(`p${seed}`);
   const skin = o.skin != null ? SKIN[o.skin] || SKIN[2] : pick(r, SKIN); const dark = shade(skin, -0.16);
   const hcI = o.hairc ?? (typeof o.hair === 'number' && o.style == null ? o.hair : null);

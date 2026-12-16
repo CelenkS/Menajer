@@ -42,7 +42,7 @@ export function openBid(pid, o = {}) {
   const draw = () => {
     const ch = act.bidChance(pid, st.fee); const over = st.fee > fin.transferBudget;
     body.replaceChildren(
-      h('div', { class: 'bd-who' }, face(p.id, p.club, 56), h('div', null, h('b', null, p.name), h('small', null, `${p.club?.name || 'Serbest'}, ${p.age} yaş, değer ${fmt.money(p.value)}`)), ovr(p)),
+      h('div', { class: 'bd-who' }, face(p, p.club, 56), h('div', null, h('b', null, p.name), h('small', null, `${p.club?.name || 'Serbest'}, ${p.age} yaş, değer ${fmt.money(p.value)}`)), ovr(p)),
       h('div', { class: 'bd-fee' }, h('span', { class: 'bd-l' }, 'Bonservis bedeli'),
         stepper(st.fee, { min: 0, max: 400e6, step: feeStep, label: 'Bonservis bedeli', fmtv: fmt.money, onChange: (v) => { st.fee = v; draw(); } }),
         h('div', { class: 'bd-chips' }, [0.8, 0.9, 1, 1.1].map((m) => chip(m === 1 ? 'İstenen' : `%${Math.round(m * 100)}`, { on: st.fee === Math.round(ask * m / feeStep(ask * m)) * feeStep(ask * m), onClick: () => { st.fee = Math.round(ask * m / feeStep(ask * m)) * feeStep(ask * m); draw(); } })))),
@@ -132,7 +132,7 @@ function transferHead(sub) {
   return pageHead({ title: 'Transfer', sub: sub || (w.open ? `${w.name} transfer dönemi açık, ${w.days} gün kaldı` : `${w.name} dönemi ${fmt.long(w.opens)} tarihinde açılıyor`),
     kpis: [{ l: 'Transfer bütçesi', v: fmt.money(fin.transferBudget) }, { l: 'Maaş alanı', v: fmt.money(Math.max(0, fin.wageBudget - fin.wages)), sub: '/hf' }, { l: 'Takip', v: String(sel.shortlist().length), sub: 'oyuncu' }] });
 }
-function playerCell(p) { return h('span', { class: 'k-cellname' }, face(p.id, p.club, 28), h('span', { class: 'k-cellname__t' }, h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname__n' }, p.name), h('small', null, `${(p.club ? clubShort(p.club) : 'Serbest')}, ${natName(p.nat)}`))); }
+function playerCell(p) { return h('span', { class: 'k-cellname' }, face(p, p.club, 28), h('span', { class: 'k-cellname__t' }, h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname__n' }, p.name), h('small', null, `${(p.club ? clubShort(p.club) : 'Serbest')}, ${natName(p.nat)}`))); }
 const eyeBtn = (p) => h('button', { type: 'button', class: ['k-ibtn', p.shortlisted && 'is-on'], 'aria-pressed': String(!!p.shortlisted), 'aria-label': p.shortlisted ? 'Takipten çıkar' : 'Takibe al', 'data-tip': p.shortlisted ? 'Takipten çıkar' : 'Takibe al', onclick: () => act.toggleShortlist(p.id) }, icon(p.shortlisted ? 'eyeOn' : 'eye', { size: 16 }));
 
 // ------------------------------------------------------------------ centre
@@ -157,7 +157,7 @@ function centre() {
 function offerList(list) {
   const word = { open: ['Yanıt bekliyor', 'warn'], accepted: ['Kabul edildi', 'acc'], rejected: ['Reddedildi', 'neg'], countered: ['Karşı teklif', 'warn'], expired: ['Süresi doldu', 'mu'], done: ['Tamamlandı', 'acc'] };
   return h('ul', { class: 'tr-offers' }, list.map((o) => { const p = sel.player(o.pid); const other = sel.club(o.kind === 'in' ? o.from : o.to);
-    return h('li', null, face(o.pid, p?.club, 36), h('div', { class: 'grow ell' }, h('a', { href: `#/oyuncu/${o.pid}` }, h('b', null, p?.name || '')), h('small', null, `${o.kind === 'in' ? 'Talip' : 'Kulüp'}: ${other?.name || 'Serbest'}, ${fmt.money(o.fee)}${o.counter ? `, karşı ${fmt.money(o.counter)}` : ''}`)),
+    return h('li', null, face(p || o.pid, p?.club, 36), h('div', { class: 'grow ell' }, h('a', { href: `#/oyuncu/${o.pid}` }, h('b', null, p?.name || '')), h('small', null, `${o.kind === 'in' ? 'Talip' : 'Kulüp'}: ${other?.name || 'Serbest'}, ${fmt.money(o.fee)}${o.counter ? `, karşı ${fmt.money(o.counter)}` : ''}`)),
       tag(...(word[o.status] || ['', ''])),
       o.kind === 'in' && o.status === 'open' ? h('span', { class: 'row' }, btn('Kabul', { kind: 'sec', size: 's', onClick: async () => { if (await confirmBox({ title: `${p.name} satılsın mı?`, text: `${other.name}, ${fmt.money(o.fee)} ödeyecek. Oyuncu ilk 11'deyse yerine birini seçmen gerekecek.`, ok: 'Sat' })) { act.respondOffer(o.id, 'accept'); toast(`${p.name} satıldı`); } } }), btn('Reddet', { kind: 'ghost', size: 's', onClick: () => act.respondOffer(o.id, 'reject') })) : null,
       o.kind === 'out' && o.status === 'accepted' ? btn('Sözleşme', { kind: 'pri', size: 's', onClick: () => openContract(p, o) }) : null,

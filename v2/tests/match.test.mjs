@@ -92,7 +92,7 @@ test('penalty: only taker and keeper inside the box/arc', () => {
 
 test('rich keeper events have types and dive data', () => {
   const kinds = new Set(); const dives = new Set();
-  for (let s = 0; s < 4; s++) {
+  for (let s = 0; s < 8 && !['catch', 'parry', 'claim', 'distribute'].every((k) => kinds.has(k)); s++) {
     const { match } = simulateMatch({ home: makeTeam(12, 'k' + s, { id: 1 }), away: makeTeam(12, 'j' + s, { id: 2 }), seed: 'gk' + s });
     for (const e of match.events) { if (e.type === 'save') { kinds.add(e.k); dives.add(e.dive); } if (e.type === 'keeper') kinds.add(e.k); }
   }

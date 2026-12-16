@@ -36,6 +36,20 @@ export function offBallTargets(m, only = -1) {
   }
 }
 
+/** Run timing from off-the-ball, anticipation and decisions (0..1). */
+function offTiming(p) { return 0.45 * p.e.otb + 0.35 * p.e.ant + 0.2 * p.e.dec; }
+/**
+ * How far behind the offside line an attacker waits. Sharp movers sit on the shoulder (≈0.3 m) and rarely stray;
+ * poor ones either hang too deep or drift past the last defender (a fresh drift is drawn every few seconds).
+ */
+function onsideMargin(m, p) {
+  const t = offTiming(p);
+  if (!p.offD || p.offD.until < m.clock) {
+    const u = m.rng();
+    p.offD = { until: m.clock + 3 + 4 * u, v: u < 0.42 * (1.15 - t) ? -(0.4 + 1.6 * (1 - t)) : 0.25 + 0.9 * t };
+  }
+  return p.offD.v;
+}
 function setT(m, p, ax, ay, urg) {
   const [x, y] = m.tf(p.side, clamp(ax, 0.5, L - 0.5), clamp(ay, 0.8, W - 0.8));
   p.tx = x; p.ty = y; p.urg = urg;
@@ -99,19 +113,19 @@ function attackShape(m, T, c) {
       if (p.run) {
         const age = m.clock - p.run.t0;
         if (age > 4.5 || bax < 30) p.run = null;
-        else if (age < p.run.hold && !p.run.early) { ax = c.offL - 0.7; ay = p.run.ay; urg = 0.7; p.run.go = false; }
+        else if (age < p.run.hold && !p.run.early) { ax = c.offL - onsideMargin(m, p); ay = p.run.ay; urg = 0.7; p.run.go = false; }
         else { ax = Math.min(L - 6, c.offL + 14); ay = p.run.ay; urg = 1; if (!p.run.go) { p.run.go = true; p.run.goT = m.clock; } }
       }
     }
     // stay onside (non-runners)
-    if (!(p.run && p.run.go)) ax = Math.min(ax, c.offL - 0.6);
+    if (!(p.run && p.run.go)) ax = Math.min(ax, c.offL - onsideMargin(m, p));
     // support: nearest players offer a short option
     if (owner && !p.run && !boxSlots && nSupport < 3 && hyp(p.x - owner.x, p.y - owner.y) < 20) {
       nSupport++;
       const best = supportSpot(m, p, owner, ax, ay);
       if (best) { ax = best[0]; ay = best[1]; urg = Math.max(urg, 0.65); }
     }
-    if (!(p.run && p.run.go)) { ax = Math.min(ax, c.offL - 0.6); if (m.ax(p) > c.offL - 0.3) urg = Math.max(urg, 0.95); }
+    if (!(p.run && p.run.go)) { ax = Math.min(ax, c.offL - onsideMargin(m, p)); if (m.ax(p) > c.offL - 0.3 && r() < 0.35 + 0.6 * offTiming(p)) urg = Math.max(urg, 0.95); }
     setT(m, p, clamp(ax, 3, L - 3), clamp(ay, 1.5, W - 1.5), urg);
   }
 }
@@ -158,7 +172,11 @@ function defendShape(m, T, c) {
   let line = P.lineX + (T.shout === 'tighten' ? -4 : 0) + 4 * (T.urgency || 0) + squeeze * 0.6;
   if (bd > 60) line += (bd - 60) * 0.25;
   if (free && !P.trap && bd < 80) line -= 4; // drop off an unpressured passer
-  if (P.trap && carrier && !free) line += 2;
+  // offside trap: the back line steps up together as the passer looks up; how well depends on the defenders' positioning/teamwork
+  if (P.trap && carrier && bd > 28) {
+    let cs = 0, cn = 0; for (const q of T.xi) if (!q.off && (q.sd.g === 'CB' || q.sd.g === 'FB' || q.sd.g === 'WB')) { cs += 0.4 * q.e.pos + 0.3 * q.e.tea + 0.3 * q.e.dec; cn++; }
+    line += 1.5 + 2.5 * (cn ? cs / cn : 0.5);
+  }
   line = Math.max(line, P.lineMin);
   // never stand upfield of the ball when it is near our goal (wide balls: hold the six-yard line)
   line = clamp(Math.min(line, Math.abs(by - CY) > 18 ? Math.max(bd - 6, 6) : bd - 6), 3, 52);

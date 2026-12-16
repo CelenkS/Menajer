@@ -33,6 +33,4 @@ async function bridgeCareer() {
   act.pressOpen ??= (phase, fixture = null, extra = {}) => run('press.open', { phase, fixture, extra });
   act.pressAnswer ??= (q, a) => run('press.answer', { q, a });
   act.pressSkip ??= () => run('press.skip', {});
-  sel.deadline ??= () => { const g = G(); return g ? api.sel.deadline(g.W) : null; };
-  act.deadlineHour ??= () => run('deadline.hour', {});
 }
