@@ -16,6 +16,7 @@ const segsQ = demo ? demo.segs.map((x) => x.join('-')).join(',') : Q.get('segs')
 const euro = !!Q.get('euro');
 // long=1: long club names (phone end-card and bug checks)
 const LONG = !!Q.get('long'); const H0 = LONG ? Object.assign({}, HOME, { name: 'Ormborough Argyle Athletic', short: 'Ormborough Argyle', abbr: 'ORM' }) : HOME; const A0 = LONG ? Object.assign({}, AWAY, { name: 'Holmford Albion Kulübü', short: 'Holmford Albion', abbr: 'HOL' }) : AWAY;
+if (Q.get('pv')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '../../src/ui/css/ds.css'; document.head.appendChild(l); }
 const ctl = mountMatch(document.getElementById('app'), {
   engine, home: H0, away: A0, seed: +(Q.get('seed') || 3), userSide: 0,
   comp: euro ? { name: 'Avrupa Kupası', round: 'Son 16 · Rövanş', euro: true, ko: true, pens: true } : { name: 'Süper Lig', round: Q.get('final') ? 'Final' : '12. hafta', ko: !!Q.get('ko'), pens: !!Q.get('ko'), et: Q.get('et') ? true : false, derby: !!Q.get('derby') },
@@ -27,6 +28,8 @@ const ctl = mountMatch(document.getElementById('app'), {
   mode: segsQ ? 'key' : (Q.get('mode') || 'full'), speed: +(Q.get('speed') || 1),
   onHalfTime: segsQ || Q.get('autoht') ? () => {} : undefined,
   manualClock: !!Q.get('capture'),
+  // ?pv=1 (with ds.css, loaded below): a stand-in for the game's sel.player (overall from the fixture attributes) to check the picker's faces/overall
+  pview: Q.get('pv') ? (id) => { const p = [...H0.players, ...A0.players].find((q) => q.id === id); if (!p) return null; const v = Object.values(p.at); return { id, ovr: Math.round(30 + v.reduce((a, b) => a + b, 0) / v.length * 3.2), pos: p.pos, age: 24 + (id % 9), club: { colors: id < 900 ? H0.colors : A0.colors } }; } : undefined,
   onFullTime: (result, report) => { window.__ft = { result, report }; },
   onLeave: () => { document.getElementById('app').textContent = 'Maçtan çıkıldı.'; },
 });

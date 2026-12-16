@@ -219,7 +219,7 @@ test('role familiarity selectors: one player and the XI, in four words', () => {
   // Act
   const xi = sel.roleFamXI(W);
   const one = sel.roleFam(W, xi[4].pid);
-  const p = W.players[xi[4].pid]; p.roleFam[one.ip.id] = 85; p.roleFam[one.oop.id] = 62;
+  const p = W.players[xi[4].pid]; p.roleFam[one.ip.id] = 85; p.roleFam[one.oop.id] = 72;
   const after = sel.roleFam(W, xi[4].pid);
   // Assert
   assert.equal(xi.length, 11);
@@ -228,6 +228,9 @@ test('role familiarity selectors: one player and the XI, in four words', () => {
   assert.equal(after.ip.word, 'Ustalaştı'); assert.equal(after.oop.word, 'Alışık');
   assert.deepEqual([10, 45, 70, 90].map(fam.roleWord), ['Yeni', 'Öğreniyor', 'Alışık', 'Ustalaştı']);
   assert.equal(sel.roleFam(W, -1), null);
+  const r = sel.roleFam(W, xi[4].pid, one.ip.id); assert.equal(r.v, 85); assert.equal(r.word, 'Ustalaştı'); assert.equal(r.current, true);
+  const other = sel.roleFam(W, xi[4].pid, 'i_tm'); assert.equal(other.current, false); assert.ok(other.v >= 10 && other.v < 40, 'an unplayed role is Yeni');
+  assert.deepEqual([39, 40, 64, 65, 84, 85].map(fam.roleWord), ['Yeni', 'Öğreniyor', 'Öğreniyor', 'Alışık', 'Alışık', 'Ustalaştı']);
 });
 
 test('words follow the six steps', () => {

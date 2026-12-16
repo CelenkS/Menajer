@@ -84,6 +84,11 @@
 .mx-pl__b:hover{background:var(--mx-s2)} .mx-pl--sel .mx-pl__b{background:var(--mx-s3);box-shadow:inset 3px 0 0 var(--mx-acc)} .mx-pl--q .mx-pl__b{opacity:.6}
 .mx-pl__n{color:var(--mx-mu);text-align:right}
 .mx-pl__nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* with game data: face, then name over overall + stars (the same pieces as the squad screen) */
+.mx-pl__b--pv{grid-template-columns:22px 28px 1fr 46px 34px;min-height:44px}
+.mx-pl__f{display:block;width:28px;height:28px;border-radius:6px;overflow:hidden} .mx-pl__f>*{width:28px;height:28px}
+.mx-pl__nm{display:flex;flex-direction:column;gap:2px;min-width:0} .mx-pl__nt{overflow:hidden;text-overflow:ellipsis}
+.mx-pl__m{display:flex;align-items:center;gap:6px;font-size:11px} .mx-pl__m .k-ovr{min-width:26px;height:18px;font-size:11px;padding:0 4px}
 .mx-pl__c{height:4px;background:var(--mx-s3);border-radius:2px;overflow:hidden} .mx-pl__c i{display:block;height:100%;background:var(--mx-tx2)}
 .mx-pl__r{text-align:right} .mx-pl__r.hi{color:var(--mx-acc-tx)} .mx-pl__r.lo{color:var(--mx-neg-tx)}
 .mx-pl__pos{text-align:right;color:var(--mx-mu);font-size:12px}

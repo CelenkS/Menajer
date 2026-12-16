@@ -1,9 +1,10 @@
 // Menajer 26 — player generation for career needs (youth intakes, regens, free-agent top-ups, sandbox) (T4).
 // World creation is T1's (world/gen-*.js); this delegates to T1's genPlayer so the CA scale is T1's
-// (CA = 10 × importance-weighted attribute mean, world/ability.js).
+// (CA = 15 × importance-weighted attribute mean − 30, world/ability.js, scale v2).
 import { pick, seasonOf } from './util.js';
 import { genPlayer as t1GenPlayer } from '../world/gen-common.js';
 import { Rng } from '../core/rng.js';
+import { levelOfCA } from '../world/ability.js';
 
 const NAMES = {
   TR: { f: 'Ahmet Mehmet Mustafa Emre Burak Can Kaan Arda Kerem Yusuf Eren Berk Mert Onur Hakan Oğuz Furkan Enes Batuhan Umut Cenk Barış Doğukan Alper Taha Efe Ömer Halil Sinan Tolga Emirhan Yiğit Selim Bora Deniz Koray Uğur Ozan Çağan Rüzgar'.split(' '), l: 'Yılmaz Kaya Demir Şahin Çelik Yıldız Yıldırım Öztürk Aydın Özdemir Arslan Doğan Kılıç Aslan Çetin Kara Koç Kurt Özkan Şimşek Polat Korkmaz Güneş Aktaş Tekin Bulut Keskin Ünal Turan Ekinci Akın Bozkurt Sarı Avcı Uçar Tuna Kaplan Altun Taş Erdem'.split(' ') },
@@ -19,7 +20,7 @@ export function randomPos(rng) { let t = 0; for (const [, w] of POS_W) t += w; l
 const SECOND_UNUSED = { DC: ['DM', 'DR', 'DL'], DL: ['ML', 'DC'], DR: ['MR', 'DC'], DM: ['MC', 'DC'], MC: ['DM', 'AMC'], ML: ['AML', 'DL'], MR: ['AMR', 'DR'], AMC: ['MC', 'ST'], AML: ['ML', 'ST', 'AMR'], AMR: ['MR', 'ST', 'AML'], ST: ['AMC', 'AML', 'AMR'], GK: [] };
 
 /** Approximate key-attribute level for a CA on T1's scale (CA = 10 × weighted attribute mean). */
-export const keyLevel = (ca) => ca / 10 + 1.5;
+export const keyLevel = (ca) => levelOfCA(ca) + 2.5; // T1 scale v2 (was ca / 10 + 1.5)
 
 /** Wrap a plain `() => float` rng into T1's Rng interface (next/int/float/chance/pick/weighted/normal) without touching W.rng. */
 export function rngShim(rng) {

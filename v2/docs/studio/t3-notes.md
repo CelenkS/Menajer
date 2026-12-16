@@ -314,3 +314,14 @@ The measurement machine is a headless Chromium on a 4-core VM with no GPU (softw
 - Substitution picker faces, overall and stars. The data path is clear (`sel.player(id)` gives the pview; engine ids are game player ids; `starsEl` needs `sel` and throws in the harness without the port).
 
 **Archivo:** none in canvas code. palette.js FONT and TAG_FONT are Sofia Sans Condensed; the only mention left is a deprecated comment in ds/tokens.css (not ours).
+
+## Round 8 (T3)
+- **Goal replay:** the in-match replay is now one angle (the broadcast camera, close), about 7.3 s: real time to 1.2 s before the goal, then 0.6× slow motion with no cut. "Tekrarı uzat" (key E) restarts it as the full two-angle replay; "Tekrarı geç" (R or Esc) skips it. The replay starts 3.8 s after the goal (was 5.6), and the kick-off cut lands 1.2 s before the kick.
+  - Goal to kick-off at 1×: 14.6 s (two goals, seeds 4 and 12), down from about 29 s.
+  - The post-match highlight reel is unchanged.
+  - Test: the default replay is one angle lasting 6–8 s; it fails on the previous plan (2 angles, 19.5 s).
+- **Player list (side panel, "Oyuncular"):** each row shows a face, the overall and stars when the game supplies `sel.player` (passed as `o.pview` from routeRender). Every piece is guarded, so the list stays as before without game data.
+  - T5's live-tactics panel (drag substitutions) already shows face, overall and stars and is what the "Değişiklik" button opens. I did not touch it; a note is in requests/t5.md.
+  - mount.check: rows with a face and an overall, no page errors (harness `?pv=1` stand-in).
+  - Stars are only verifiable with a running career; in the harness they are absent by design.
+- **Masts:** checked with a high camera in day and night frames (t3-r8-masts-day.png, t3-r8-masts-night.png); they look right, so I kept them. In the end camera on big grounds the masts fall outside the frame; the two-tier end stand is in t3-r8-endstand-tiers.png.

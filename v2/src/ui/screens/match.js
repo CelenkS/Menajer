@@ -13,7 +13,8 @@ import { createPitch } from '../../render/pitch.js';
 import { resolveKits, lookFor } from '../../render/sprites.js';
 import { createHud, hudFrame, momentumSeries, pendingReceiver, keyEvents, clubUi, statPairs, abbrOf } from '../../render/hud.js';
 export { statPairs };
-import { crest } from '../ds/ui.js';
+import { crest, face, ovr } from '../ds/ui.js';
+import { starsEl } from '../ds/stars.js';
 import { lstar } from '../../render/palette.js';
 import { displayNames } from '../../render/names.js';
 import { NAMES_MODES, nextNames } from '../../render/carrier.js';
@@ -359,14 +360,28 @@ export function mountMatch(root, o) {
       h('div', { class: 'mx-evl' }, h('h4', null, 'Şut haritası'), shotMap)].filter(Boolean));
   }
   let pSoon = 0; function renderPlayersSoon() { if (st.tab !== 'players') return; clearTimeout(pSoon); pSoon = setTimeout(renderPlayers, 150); }
+  /** The game's player view for an engine player id (sel.player), or null without game data (dev harness, tests). */
+  const pvCache = new Map();
+  function pvOf(id) {
+    if (!o.pview) return null; if (pvCache.has(id)) return pvCache.get(id);
+    let v = null; try { v = o.pview(id) || null; } catch (e) { v = null; } pvCache.set(id, v); return v;
+  }
+  /** Face, overall and stars for one picker row; empty without game data. starsEl reads the port, so it is guarded. */
+  function pvBits(id) {
+    const pv = pvOf(id); if (!pv) return { face: null, meta: null };
+    let st2 = null; try { st2 = starsEl(pv, { size: 's' }); } catch (e) { st2 = null; }
+    let ov = null; try { ov = ovr(pv, { size: 's' }); } catch (e) { ov = null; }
+    let fc = null; try { fc = face(pv, pv.club, 28); } catch (e) { fc = null; }
+    return { face: fc && h('span', { class: 'mx-pl__f' }, fc), meta: (ov || st2) ? h('span', { class: 'mx-pl__m' }, ov, st2) : null };
+  }
   function renderPlayers() {
     const T = teams[userSide]; const onP = S.players.filter((p) => p.side === userSide).sort((a, b) => (b.gk - a.gk) || (a.num - b.num));
     const bench = T.bench || [];
     const row = (p, kind) => h('li', { class: 'mx-pl' + (st.pickOut === p.id ? ' mx-pl--sel' : '') + (st.subQ.some((q) => q.out === p.id || q.in === p.id) ? ' mx-pl--q' : '') },
-      h('button', { type: 'button', class: 'mx-pl__b', disabled: st.ended || null, onclick: () => pickPlayer(p, kind) },
-        h('span', { class: 'mx-pl__n' }, p.num != null ? p.num : ''), h('span', { class: 'mx-pl__nm' }, nameOf(p.id) || p.short || p.name, p.card === 'y' ? h('i', { class: 'mx-card mx-card--y', 'aria-label': 'Sarı kart' }) : p.card === 'r' ? h('i', { class: 'mx-card mx-card--r', 'aria-label': 'Kırmızı kart' }) : null, p.inj ? h('i', { class: 'mx-inj', 'aria-label': 'Sakat' }, '+') : null),
+      ((b) => h('button', { type: 'button', class: 'mx-pl__b' + (b.face ? ' mx-pl__b--pv' : ''), disabled: st.ended || null, onclick: () => pickPlayer(p, kind) },
+        h('span', { class: 'mx-pl__n' }, p.num != null ? p.num : ''), b.face, h('span', { class: 'mx-pl__nm' }, h('span', { class: 'mx-pl__nt' }, nameOf(p.id) || p.short || p.name, p.card === 'y' ? h('i', { class: 'mx-card mx-card--y', 'aria-label': 'Sarı kart' }) : p.card === 'r' ? h('i', { class: 'mx-card mx-card--r', 'aria-label': 'Kırmızı kart' }) : null, p.inj ? h('i', { class: 'mx-inj', 'aria-label': 'Sakat' }, '+') : null), b.meta),
         h('span', { class: 'mx-pl__c', title: `Kondisyon %${Math.round(p.cond ?? 100)}` }, h('i', { style: { width: `${Math.max(0, Math.min(100, p.cond ?? 100))}%` } })),
-        kind === 'xi' ? h('b', { class: 'mx-pl__r' + ((p.rating || 6) >= 7.5 ? ' hi' : (p.rating || 6) < 6 ? ' lo' : '') }, (p.rating || 6).toFixed(1)) : h('span', { class: 'mx-pl__pos' }, p.pos || '')));
+        kind === 'xi' ? h('b', { class: 'mx-pl__r' + ((p.rating || 6) >= 7.5 ? ' hi' : (p.rating || 6) < 6 ? ' lo' : '') }, (p.rating || 6).toFixed(1).replace('.', ',')) : h('span', { class: 'mx-pl__pos' }, p.pos || '')))(pvBits(p.id)));
     const q = st.subQ.map((s) => h('li', null, `${nameOf(s.out)} → ${nameOf(s.in)}`, h('button', { type: 'button', class: 'mx-x', 'aria-label': 'Kaldır', onclick: () => { st.subQ = st.subQ.filter((x) => x !== s); renderPlayers(); } }, '×')));
     const tac = T.tactics || {};
     pane.replaceChildren(...[
@@ -530,6 +545,7 @@ async function routeRender(params, ctx, wrap) {
         let r = null; try { r = openTeamTalk('ht', params.id, { score: sc ? [sc[us], sc[1 - us]] : undefined, onDone: () => res() }); } catch (e) { console.error(e); } if (!r) res(false); }) : undefined,   // false: no scene, the screen's own resume button
       openSheet: openScreenSheet || undefined,
       openTactics: openLiveTactics || undefined,
+      pview: sel && sel.player ? (id) => sel.player(id) : undefined,   // faces, overall and stars in the player list
       onFullTime: (result, report) => { try { if (act && act.finishMatch) act.finishMatch(+params.id, result, report); } catch (e) { console.error(e); } },
       onLeave: () => { leaveLive(); ctx.nav(`#/mac/${params.id}/sonuc`); },
     }));

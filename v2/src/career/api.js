@@ -141,7 +141,7 @@ export const sel = {
   familiarity: (W, tactics = null) => famM.view(W, W.me.clubId, tactics),
   familiarityPreview: (W, patch) => famM.preview(W, W.me.clubId, patch),
   engineFamiliarity: (W, clubId, tactics = null) => famM.engineFamiliarity(W, clubId, tactics),
-  roleFam: (W, pid) => famM.roleFamView(W, pid),
+  roleFam: (W, pid, roleId = null) => (roleId ? famM.roleFamView(W, pid, String(roleId)) : famM.roleFamView(W, pid)),
   roleFamXI: (W) => famM.roleFamXI(W),
   trainingProgress: (W, range = '4w') => progressM.trainingProgress(W, range),
   playerProgress: (W, pid) => progressM.playerProgress(W, pid),

@@ -28,10 +28,18 @@ const mapTraits = (ts) => new Set((ts || []).map((t) => TRAIT_MAP[t] || t));
  * @param {any} p world Player
  * @returns {any} engine player record
  */
-export function adaptPlayer(p) {
+/**
+ * World attribute scale (T1, world/ability.js AT_SCALE). Scale 2: CA = 15·mean − 30; the engine was calibrated on scale 1
+ * (CA = 10·mean), so scale-2 values map back with a = 1.5·v − 3 (same CA → same engine level; clipped to 1..20 as before).
+ * Teams say `atScale: 1` for old-scale data (the engine's own test fixtures); everything else is read as the current world scale.
+ */
+export const AT_SCALE_DEFAULT = 2;
+export const toEngineAttr = (v, scale = AT_SCALE_DEFAULT) => (scale >= 2 ? 1.5 * v - 3 : v);
+
+export function adaptPlayer(p, scale = AT_SCALE_DEFAULT) {
   const at = {};
   const src = p.at || {};
-  for (const k of ATTR_KEYS) at[k] = Math.max(1, Math.min(20, Number(src[k]) || (p.pos?.includes('GK') ? (['ref', 'han', 'one', 'aer', 'kic', 'thr', 'cmd'].includes(k) ? 10 : 6) : (['ref', 'han', 'one', 'aer', 'kic', 'thr', 'cmd', 'ecc'].includes(k) ? 2 : 10))));
+  for (const k of ATTR_KEYS) { const v = Number(src[k]); at[k] = Math.max(1, Math.min(20, v ? toEngineAttr(v, scale) : (p.pos?.includes('GK') ? (['ref', 'han', 'one', 'aer', 'kic', 'thr', 'cmd'].includes(k) ? 10 : 6) : (['ref', 'han', 'one', 'aer', 'kic', 'thr', 'cmd', 'ecc'].includes(k) ? 2 : 10)))); }
   const n = {}; for (const k of ATTR_KEYS) n[k] = at[k] / 20;
   const name = p.name || ('Oyuncu ' + p.id);
   const short = p.short || String(name).split(' ').slice(-1)[0];
@@ -50,7 +58,8 @@ export function adaptPlayer(p) {
  */
 export function adaptTeam(team, tactics) {
   const t = normTactics(tactics || team.tactics || {});
-  const players = (team.players || []).map(adaptPlayer);
+  const scale = team.atScale ?? AT_SCALE_DEFAULT;
+  const players = (team.players || []).map((p) => adaptPlayer(p, scale));
   let xi;
   if (team.xi && team.xi.length >= 11) {
     xi = team.xi.slice(0, 11).map((id) => players.find((p) => p.id == id)).filter(Boolean);

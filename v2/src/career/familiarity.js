@@ -423,9 +423,9 @@ export function roleSim(a, b) {
   if (AREA_OF[a] && AREA_OF[a] === AREA_OF[b]) return a[0] === b[0] ? 0.55 : 0.35;
   return 0.15;
 }
-/** Role familiarity words (player cards): Yeni < 40 ≤ Öğreniyor < 60 ≤ Alışık < 80 ≤ Ustalaştı. */
+/** Role familiarity words (player cards): Yeni < 40 ≤ Öğreniyor < 65 ≤ Alışık < 85 ≤ Ustalaştı (T5's role picker bands). */
 export const ROLE_NEW_MAX = 38;
-export const roleWord = (v) => (v < 40 ? 'Yeni' : v < 60 ? 'Öğreniyor' : v < 80 ? 'Alışık' : 'Ustalaştı');
+export const roleWord = (v) => (v < 40 ? 'Yeni' : v < 65 ? 'Öğreniyor' : v < 85 ? 'Alışık' : 'Ustalaştı');
 /** Start value for a role a player has never played: position fit at the slot, or transfer from a similar known role. */
 export function roleStart(p, roleId, pos) {
   const base = 15 + 20 * clamp(posRating(p, pos) / 20, 0, 1);
@@ -646,16 +646,24 @@ const roleRow = (p, id, pos, cur) => { const v = roleFamOf(p, id, pos); return {
 /**
  * Role familiarity of one player (default club: the user's): his current slot's IP and OOP role, and every role he
  * has learnt, newest knowledge first. Pure read.
+ * With a role id instead of a club (roleFamView(W, pid, 'i_cb')) it returns that one role row.
  * @returns {{pid, name, slot, pos, ip:{id,name,phase,v,word,peak,learnt,current}|null, oop:{…}|null, fit:number|null, roles:Array}}
  */
 export function roleFamView(W, pid, cid = W.me && W.me.clubId) {
   const p = W.players[pid]; if (!p) return null;
+  if (typeof cid === 'string') return roleFamOne(W, p, cid); // (pid, roleId) form
   const tac = cid != null && W.clubs[cid] ? activeTactics(W, cid) : null;
   const s = tac ? slotsByPid(tac)[pid] : null;
   const ip = s ? roleRow(p, s.roles[0], s.pos, true) : null, oop = s ? roleRow(p, s.roles[1], s.pos, true) : null;
   const pos = s ? s.pos : (p.pos || [])[0];
   const roles = Object.keys(p.roleFam || {}).filter((id) => !s || !s.roles.includes(id)).map((id) => roleRow(p, id, pos, false)).sort((a, b) => b.v - a.v);
   return { pid: +pid, name: p.name, slot: s ? s.slot : null, pos, ip, oop, fit: s ? roleFit(p, s).fit : null, roles: [ip, oop].filter(Boolean).concat(roles) };
+}
+/** One role id (i_* / o_*) for a player: {id, name, phase, v, word, peak, learnt, current}, at his current slot if he has one. */
+function roleFamOne(W, p, roleId) {
+  const me = W.me && W.me.clubId, tac = me != null && W.clubs[me] ? activeTactics(W, me) : null;
+  const s = tac ? slotsByPid(tac)[p.id] : null;
+  return roleRow(p, roleId, s ? s.pos : (p.pos || [])[0], !!(s && s.roles.includes(roleId)));
 }
 /** The XI in slot order with each player's IP / OOP role familiarity (for the tactics pitch). */
 export function roleFamXI(W, cid = W.me && W.me.clubId) {

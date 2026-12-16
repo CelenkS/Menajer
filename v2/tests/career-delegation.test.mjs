@@ -105,9 +105,11 @@ test('the set-piece coach picks takers and routines from the squad; a poor coach
   let miss = 0, missGood = 0;
   for (let i = 0; i < 40; i++) {
     const pool = xi.map((p, j) => ({ ...p, id: p.id * 100 + i, at: { ...p.at, cor: Math.max(1, Math.min(20, p.at.cor + ((i * 7 + j * 13) % 9) - 4)) } }));
-    const best = pool.slice().sort((a, b) => (b.at.cor * 0.6 + b.at.cro * 0.25 + b.at.tec * 0.15) - (a.at.cor * 0.6 + a.at.cro * 0.25 + a.at.tec * 0.15))[0].id;
-    if (deleg.spPlan(pool, { id: 'weak', sat: { setPieces: 4, tactical: 4 } }).takers.corner !== best) miss++;
-    if (deleg.spPlan(pool, { id: 'good', sat: { setPieces: 19, tactical: 19 } }).takers.corner !== best) missGood++;
+    // a miss = a clearly worse taker (half a point of corner score); near-ties are not misjudgements (scale v2 packs them)
+    const sc = (p) => p.at.cor * 0.6 + p.at.cro * 0.25 + p.at.tec * 0.15, top = Math.max(...pool.filter((p) => p.pos[0] !== 'GK').map(sc));
+    const worse = (id) => sc(pool.find((p) => p.id === id)) < top - 0.5;
+    if (worse(deleg.spPlan(pool, { id: 'weak', sat: { setPieces: 4, tactical: 4 } }).takers.corner)) miss++;
+    if (worse(deleg.spPlan(pool, { id: 'good', sat: { setPieces: 19, tactical: 19 } }).takers.corner)) missGood++;
   }
   const same = deleg.spPlan(xi, { id: 'weak', sat: { setPieces: 4, tactical: 4 } });
   // the user edits the routines on the tactics screen

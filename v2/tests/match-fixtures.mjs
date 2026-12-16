@@ -45,7 +45,7 @@ export function makeTeam(level, seed, o = {}) {
     return { id: id * 100 + i, name: 'O' + id + '-' + (i + 1), short: 'O' + (i + 1), pos: pos2, foot: r() < 0.25 ? 'L' : 'R', height: pos === 'DC' || pos === 'GK' ? 186 + r.int(-4, 8) : 178 + r.int(-8, 10), squadNo: i + 1,
       at, hid: { inj: r.int(4, 16), cons: r.int(6, 16), imp: r.int(6, 16), temp: r.int(6, 16), pres: r.int(6, 16) }, traits, cond: 100, sharp: 100, morale: 60 };
   });
-  return { id, name: o.name || 'Takım ' + id, short: o.name || 'T' + id, abbr: 'T' + id, colors: ['#c00', '#fff', '#000'], players, rep: level * 5, tactics: o.tactics, staff: o.staff };
+  return { id, name: o.name || 'Takım ' + id, short: o.name || 'T' + id, abbr: 'T' + id, colors: ['#c00', '#fff', '#000'], players, rep: level * 5, tactics: o.tactics, staff: o.staff, atScale: 1 /* engine-scale attributes (CA = 10·mean) */ };
 }
 
 /** Average outfield attribute of a team (strength measure). */

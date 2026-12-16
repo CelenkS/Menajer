@@ -17,6 +17,8 @@ import { rawStars, refLevel, scaleFor } from './stars.js';
 import { levelOfCA } from '../world/ability.js';
 /** Opposition report: a keeper below this (scale v2; was 11 on the old CA = 10 × M scale) is called weak. */
 const WEAK_GK = levelOfCA(110);
+/** Opposition-report threshold tuned on the old scale (CA = 10 × M), on scale v2 (same CA). */
+const OT = (t) => levelOfCA(10 * t);
 
 export const MIN_KN_ATTR = 0.25, POT_KN = 0.7;
 
@@ -348,13 +350,13 @@ export function oppositionReport(W, clubId, oppId, rng = null) {
   const dcs = by('DC').slice(0, 2), fbs = by('FB').slice(0, 2), gk = by('GK')[0];
   const all = [];
   const a2 = (arr, k) => avg(arr, (p) => (p.at && p.at[k]) || 10);
-  if (dcs.length && a2(dcs, 'pac') < 11) all.push({ k: 'slowCB', w: 11 - a2(dcs, 'pac'), text: 'Stoperleri yavaş: savunma arkasına atılan toplara açıklar.', tip: 'throughBalls' });
-  if (dcs.length && (a2(dcs, 'hea') + a2(dcs, 'jum')) / 2 < 11.5) all.push({ k: 'weakAir', w: 11.5 - (a2(dcs, 'hea') + a2(dcs, 'jum')) / 2, text: 'Hava toplarında zayıflar: orta ve kornerler etkili olur.', tip: 'crossMore' });
-  if (fbs.length && a2(fbs, 'tck') < 11) all.push({ k: 'weakFB', w: 11 - a2(fbs, 'tck'), text: 'Bek oyuncuları savunmada zayıf: kanatlardan yüklenin.', tip: 'attackFlanks' });
+  if (dcs.length && a2(dcs, 'pac') < OT(11)) all.push({ k: 'slowCB', w: OT(11) - a2(dcs, 'pac'), text: 'Stoperleri yavaş: savunma arkasına atılan toplara açıklar.', tip: 'throughBalls' });
+  if (dcs.length && (a2(dcs, 'hea') + a2(dcs, 'jum')) / 2 < OT(11.5)) all.push({ k: 'weakAir', w: OT(11.5) - (a2(dcs, 'hea') + a2(dcs, 'jum')) / 2, text: 'Hava toplarında zayıflar: orta ve kornerler etkili olur.', tip: 'crossMore' });
+  if (fbs.length && a2(fbs, 'tck') < OT(11)) all.push({ k: 'weakFB', w: OT(11) - a2(fbs, 'tck'), text: 'Bek oyuncuları savunmada zayıf: kanatlardan yüklenin.', tip: 'attackFlanks' });
   if (gk && ((gk.at?.ref || 10) + (gk.at?.one || 10)) / 2 < WEAK_GK) all.push({ k: 'weakGK', w: WEAK_GK - ((gk.at?.ref || 10) + (gk.at?.one || 10)) / 2, text: 'Kalecileri zayıf: uzaktan şut deneyin.', tip: 'shootOnSight' });
-  if (a2(sq, 'sta') < 11) all.push({ k: 'lowSta', w: 11 - a2(sq, 'sta'), text: 'Kondisyonları düşük: son 20 dakikada tempoyu artırın.', tip: 'lateTempo' });
-  if (a2(sq, 'agg') > 12.5) all.push({ k: 'aggressive', w: a2(sq, 'agg') - 12.5, text: 'Sert oynuyorlar: top saklayın, duran top fırsatları doğar.', tip: 'keepBall' });
-  if (a2(sq, 'pas') < 11) all.push({ k: 'poorPassing', w: 11 - a2(sq, 'pas'), text: 'Pas kaliteleri düşük: önde baskı top kazandırır.', tip: 'pressHigh' });
+  if (a2(sq, 'sta') < OT(11)) all.push({ k: 'lowSta', w: OT(11) - a2(sq, 'sta'), text: 'Kondisyonları düşük: son 20 dakikada tempoyu artırın.', tip: 'lateTempo' });
+  if (a2(sq, 'agg') > OT(12.5)) all.push({ k: 'aggressive', w: a2(sq, 'agg') - OT(12.5), text: 'Sert oynuyorlar: top saklayın, duran top fırsatları doğar.', tip: 'keepBall' });
+  if (a2(sq, 'pas') < OT(11)) all.push({ k: 'poorPassing', w: OT(11) - a2(sq, 'pas'), text: 'Pas kaliteleri düşük: önde baskı top kazandırır.', tip: 'pressHigh' });
   all.sort((a, b) => b.w - a.w);
   const insights = all.slice(0, n);
   if (an && q < 8 && rng && rng() < 0.5) insights.push({ k: 'misread', text: 'Orta sahada çok kalabalık oynuyorlar; kanatları boş bırakıyorlar.', tip: 'attackFlanks', unsure: true });

@@ -189,6 +189,8 @@ export function planWeek(W, rng, cid) {
   const doT = D.who.training === 'staff' && sT, doP = D.who.matchPrep === 'staff' && sP;
   if (!doT && !doP) { delete t.plan; return null; }
   const eT = errRate(dqOf(sT, 'training')), eP = errRate(dqOf(sP, 'matchPrep'));
+  // overload mistakes near a match (the injury-risk kind): the 3% floor of small slips does not apply, so a good assistant (≥ 16) never makes them
+  const oT = Math.max(0, eT - 0.05) * 1.08, oP = Math.max(0, eP - 0.05) * 1.08;
   const md = training.matchDates(W)[cid] || [];
   const from = W.date, to = addDays(W.date, 6);
   // what to work on: familiarity gaps of the current tactic and the squad's weakest area
@@ -218,11 +220,11 @@ export function planWeek(W, rng, cid) {
     let ss;
     if (toM === 1) { // day before the match
       if (!doP) continue; // the user's own day
-      ss = rng() < eP ? ['physical', pickNeed(), 'rest'] : ['matchPrep', rng() < eP ? 'tactical' : 'setpiece', 'rest'];
+      ss = rng() < oP ? ['physical', pickNeed(), 'rest'] : ['matchPrep', rng() < eP ? 'tactical' : 'setpiece', 'rest'];
       if (LOAD(ss[0]) + LOAD(ss[1]) > 3) notes.overload++;
     } else if (!doT) continue;
-    else if (since === 1) ss = rng() < eT ? ['physical', pickNeed(), 'rest'] : ['recovery', 'rest', 'rest'];
-    else if (toM === 2) { const a = pickNeed(); ss = rng() < eT ? ['physical', a, 'rest'] : [a === 'physical' ? 'tactical' : a, doP && rng() >= eP ? 'matchPrep' : 'rest', 'rest']; }
+    else if (since === 1) ss = rng() < oT ? ['physical', pickNeed(), 'rest'] : ['recovery', 'rest', 'rest'];
+    else if (toM === 2) { const a = pickNeed(); ss = rng() < oT ? ['physical', a, 'rest'] : [a === 'physical' ? 'tactical' : a, doP && rng() >= eP ? 'matchPrep' : 'rest', 'rest']; }
     else if (!matchesIn.length && dow(d) === 0 && rng() >= eT) ss = ['recovery', 'rest', 'rest']; // a matchless week still gets a day off
     else {
       const a = pickNeed(), b = pickNeed();
