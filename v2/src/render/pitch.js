@@ -249,7 +249,7 @@ export function createPitch(canvas, o) {
    * Floodlight masts at the four corners of the ground: a lattice pole and a tilted bank of lamps, lit at night.
    * Drawn after the stands and clipped above the roof line, so only the part that rises over the roof shows.
    */
-  const MASTS = [[-16, -34], [121, -34], [-16, 102], [121, 102]], MAST_H = 58;
+  const MASTS = o.big ? [[-28, -50], [133, -50], [-28, 118], [133, 118]] : [[-22, -38], [127, -38], [-22, 106], [127, 106]], MAST_H = o.big ? 66 : 54;
   function drawMasts() {
     if (roofY == null || roofY <= 0) return;
     g.save(); g.beginPath(); g.rect(0, 0, W, roofY + 1); g.clip();
