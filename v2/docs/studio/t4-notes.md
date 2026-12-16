@@ -490,7 +490,7 @@ Files: `src/career/familiarity.js` (new), `src/career/progress.js` (new), and ch
 
 ## Round 5d
 - **Take-back:** `delegation.tacticsEdited(W, patch)` takes back set pieces (takers / routines / setDef / setPieces) and opposition (opp) immediately. Requested in T1's setTaker / setRoutine / setTactics; the daily detection remains as a fallback.
-- **Role words:** Yeni < 40 ≤ Öğreniyor < 60 ≤ Alışık < 80 ≤ Ustalaştı. `familiarity.roleFamView(W, pid)` / `roleFamXI(W)`; `sel.roleFam` / `sel.roleFamXI`. Role names come from roles2 IP_ROLES / OOP_ROLES. `formationDist` now also knows IP_FORMATIONS.
+- **Role words (T5's bands):** Yeni < 40 ≤ Öğreniyor < 65 ≤ Alışık < 85 ≤ Ustalaştı. Also `sel.roleFam(W, pid, roleId)` → one row. `familiarity.roleFamView(W, pid)` / `roleFamXI(W)`; `sel.roleFam` / `sel.roleFamXI`. Role names come from roles2 IP_ROLES / OOP_ROLES. `formationDist` now also knows IP_FORMATIONS.
 - **Day-one cap (capTakeover, TAKEOVER_MAX 39):** after the takeover seeding, unless the user keeps the predecessor's setup (fewer than 2 areas differ), area values are scaled toward FLOOR until the overall is under 39. The target is 35.5–37.5, hashed per club.
 - Measured (seed 7, average staff), day one / day 42:
 
@@ -511,3 +511,23 @@ Files: `src/career/familiarity.js` (new), `src/career/progress.js` (new), and ch
 | 1030 | 4-1-4-1 | 28 | 69 |
 
   Before the cap, 1008 was 42–43 and 1020/1024 were up to 43. Keeping the exact previous setup is about 50 (unchanged rule).
+
+### Attribute scale v2 (T1, CA = 15·M − 30)
+- **What I changed:**
+  - `development.applyCaDelta` uses CA_PER_POINT (requested +4 CA was giving +6.2);
+  - `playergen.keyLevel = levelOfCA(ca) + 2.5`;
+  - familiarity `atT(at, k) = caOfLevel(x) / 10` for dec/tea (mind, new-player k, role cap);
+  - delegation `spPlan` thresholds `AT(t) = levelOfCA(10t)` and noise × 10/CA_PER_POINT;
+  - scouting opposition-report thresholds `OT(t)`.
+- **Measured familiarity after the change (13 clubs):** day one 26–37, day 42 69–78; before the fix it was 67–75 at day 42.
+- **Overload near matches:** assistants with an error rate ≤ 8% (about 14/20 and up) never overload. q18 0/10 near-match days and q4 3–5/10, over 4 seeds.
+- **Delegation familiarity gap (3 seeds):**
+
+| | q5 | q17 |
+|---|---|---|
+| 2 weeks | 47–59 | 56–63 |
+| 4 weeks | 66–72 | 77–81 |
+| 6 weeks | 76–80 | 86–90 |
+
+- **Not converted (centred on 10 = average, which v2 now matches):** development det/nat personality, training nat recovery, dynamics ldr. Their CA-drift tests pass.
+- **Order dependence:** `development.js` hashRng uses a module-level counter (HC), so results within one process depend on what ran before. It is deterministic per process order. Tests should not rely on single-seed knife edges.

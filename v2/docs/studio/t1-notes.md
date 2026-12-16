@@ -1,4 +1,4 @@
-STATUS: PLAYABLE END TO END IN THE BROWSER (real and virtual, desktop and phone, 0 console errors). Season-2 crash fixed: the continental league-phase draw backtracks, relaxes rules and falls back to a round robin, so it never throws; real seed 7 runs 3 seasons with and without the career layer. Event minutes are numbers plus `added`. Wizard licence maps to person.licence; no clubless wizard saves; autosave moved out of Devam jumps (21 days ≈ 2.1 s quiet box, 2.5–3.6 s loaded). National teams in; no third tier (no data). Tests: see the Round 3b section.
+STATUS: round 10 done — roleFam/roleFamView/roleFamXI/savedTacticBody in ui-port; T5 told to drop stopgaps; live-tactics path checked (clean).
 
 # T1 Core & World — notes
 
@@ -164,3 +164,8 @@ Tests: `node --test tests/core.test.mjs tests/world-gen.test.mjs tests/season-ru
 | WLF/FM: international football | National teams: qualifiers, friendlies, 32/16-team summer tournaments, caps, call-up mail | Done (no NT manager job, no NT injuries) |
 | FM: women's football | — | Gap (not scheduled) |
 | WLF: mod support | Data-driven JSON (countries, names, club styles, real clubs) | Partial (no editor) |
+
+## Round 10
+- ui-port sel: roleFam(pid, roleId, slot), roleFamView(pid), roleFamXI(), savedTacticBody(i) (deep copy). Test in game-port (5/5 pass).
+- requests/t5.md: remove port.js stopgaps. live-tactics: engine setTactics → normTactics, match-only, no W write-back; swap() fallback uses engine internals (harmless).
+- Still open: T4 5d — call delegM.tacticsEdited in setTaker/setRoutine/setTactics.
