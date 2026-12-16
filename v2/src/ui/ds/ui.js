@@ -1,6 +1,7 @@
 // Design-system components. Every class is namespaced (k-*) to avoid the old collisions (.v2, .ph, .nm).
 import { h, s, append, mount } from './dom.js';
 import { icon } from './icons.js';
+import { faceSvg, lookOf as lookOfF } from './face.js';
 import { POS, fmt, ATTR, ATTR3 } from './football.js';
 
 /**
@@ -212,64 +213,17 @@ export function crest(club, size = 28) {
  * beard 0–2, bald) mapped onto this renderer, plus age; a manager's chosen look (ext.look) wins.
  * @param {any} pv
  */
-export function lookOf(pv) {
-  if (pv?.ext?.look) return { ...pv.ext.look };
-  const f = pv?.face; if (!f) return { age: pv?.age };
-  const skin = Math.max(0, Math.min(7, Math.round((f.skin ?? 2) * 7 / 5)));
-  const dark = (f.skin ?? 0) >= 4;
-  const styles = dark ? ['buzz', 'afro', 'curly', 'fade', 'short', 'buzz'] : ['short', 'side', 'fade', 'buzz', 'curly', 'long', 'short', 'side'];
-  const hair = f.bald ? 'bald' : styles[(f.hair ?? 0) % styles.length];
-  let hairc = [0, 2, 4, 5][f.hairColor ?? 0] ?? 1; if (dark) hairc = 0; if ((pv.age || 0) >= 34 && (f.hair ?? 0) % 2) hairc = 6;
-  return { skin, hair, hairc, beard: ['none', 'stub', 'full'][f.beard ?? 0] || 'none', age: pv.age };
-}
-export const SKIN = ['#F3D2B8', '#E8BE9C', '#D9A47F', '#C68C63', '#A8704A', '#8A5636', '#6B4029', '#4E2E1E'];
-export const HAIRC = ['#1B1512', '#2E211A', '#4A3324', '#6E4A2F', '#9A6B3F', '#C9A46A', '#5A5552', '#B8B2AA'];
-export const HAIRS = ['short', 'side', 'fade', 'curly', 'buzz', 'afro', 'long', 'bald'];
-export const BEARDS = ['none', 'stub', 'full', 'mous'];
+export { SKIN, HAIRC, HAIRS, BEARDS, SHAPES, HAIR_TR, BEARD_TR, SHAPE_TR, lookOf, normLook } from './face.js';
 /**
- * Procedural bust portrait (no facial likeness of anyone). Cosmetic hashing only.
- * @param {number|string} seed
+ * Procedural bust portrait (no facial likeness of anyone). Cosmetic hashing only; see face.js.
+ * @param {number|string|object} seed person id, or a person (its look is read with lookOf)
  * @param {{colors?:string[]}|null} club shirt colours
  * @param {number} [size]
- * @param {{skin?:number, hairc?:number, hair?:string|number, style?:number, beard?:string|boolean, age?:number, cls?:string}} [o]
+ * @param {{skin?:number, hairc?:number, hair?:string|number, style?:number, beard?:string|boolean, beardc?:number, shape?:string, brow?:number, glasses?:number, age?:number, cls?:string, crop?:string}} [o]
  */
 export function face(seed, club, size = 40, o = {}) {
-  if (seed && typeof seed === 'object') { const pv = seed; return face(pv.id, club === undefined ? pv.club : club, size, { ...lookOf(pv), ...o }); }
-  const r = rng(`p${seed}`);
-  const skin = o.skin != null ? SKIN[o.skin] || SKIN[2] : pick(r, SKIN); const dark = shade(skin, -0.16);
-  const hcI = o.hairc ?? (typeof o.hair === 'number' && o.style == null ? o.hair : null);
-  const hc = hcI != null ? HAIRC[hcI] || HAIRC[1] : (o.age > 33 && r() < 0.5 ? pick(r, HAIRC.slice(6)) : pick(r, HAIRC.slice(0, 6)));
-  let hair = typeof o.hair === 'string' ? o.hair : o.style != null ? HAIRS[o.style] : pick(r, ['buzz', 'short', 'side', 'curly', 'afro', 'bald', 'long', 'fade']);
-  if (!HAIRS.includes(hair)) hair = 'short';
-  const beard = typeof o.beard === 'string' ? o.beard : o.beard != null ? (o.beard ? 'stub' : 'none') : pick(r, ['none', 'none', 'stub', 'full', 'mous']);
-  const [k1, k2] = club?.colors || ['#34474C', '#D5DFDC'];
-  const W = [20, 21.5, 23][Math.floor(r() * 3)];
-  let hp = '';
-  const top = `M${50 - W - 1} 40C${50 - W - 1} 20 ${50 + W + 1} 20 ${50 + W + 1} 40`;
-  if (hair === 'buzz') hp = `<path d="${top}V36C${50 + W} 26 ${50 - W} 26 ${50 - W - 1} 36Z" fill="${hc}" opacity=".7"/>`;
-  if (hair === 'short') hp = `<path d="M${50 - W - 1} 42C${48 - W} 16 ${52 + W} 16 ${51 + W} 42C${50 + W - 2} 31 ${50 - W + 6} 29 ${50 - W - 1} 42Z" fill="${hc}"/>`;
-  if (hair === 'side') hp = `<path d="M${50 - W - 1} 44C${46 - W} 14 ${56 + W} 14 ${51 + W} 40C44 34 40 29 36 28S${50 - W + 2} 32 ${50 - W - 1} 44Z" fill="${hc}"/>`;
-  if (hair === 'curly') hp = Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (1 + i / 8); return `<circle cx="${50 + Math.cos(a) * (W - 2)}" cy="${36 + Math.sin(a) * 15}" r="7.5" fill="${hc}"/>`; }).join('');
-  if (hair === 'afro') hp = `<ellipse cx="50" cy="31" rx="${W + 9}" ry="20" fill="${hc}"/>`;
-  if (hair === 'long') hp = `<path d="M${50 - W - 3} 60C${44 - W} 14 ${56 + W} 14 ${53 + W} 60L${49 + W} 58C${50 + W} 36 ${50 - W} 32 ${51 - W} 58Z" fill="${hc}"/>`;
-  if (hair === 'fade') hp = `<path d="M${50 - W + 2} 36C${50 - W + 2} 16 ${50 + W - 2} 16 ${50 + W - 2} 36C${50 + W - 6} 28 ${50 - W + 6} 28 ${50 - W + 2} 36Z" fill="${hc}"/><path d="${top}" fill="none" stroke="${hc}" stroke-width="2" opacity=".35"/>`;
-  const behind = hair === 'afro' || hair === 'long' ? hp : ''; const front = behind ? '' : hp;
-  let b = '';
-  if (beard === 'stub') b = `<path d="M${50 - W + 3} 50C${50 - W + 5} 66 ${50 + W - 5} 66 ${50 + W - 3} 50C${50 + W - 6} 62 ${50 - W + 6} 62 ${50 - W + 3} 50Z" fill="${hc}" opacity=".35"/>`;
-  if (beard === 'full') b = `<path d="M${50 - W + 1} 46C${50 - W + 2} 70 ${50 + W - 2} 70 ${50 + W - 1} 46C${50 + W - 4} 58 ${50 - W + 4} 58 ${50 - W + 1} 46Z" fill="${hc}"/>`;
-  if (beard === 'mous') b = `<path d="M43 55.5c3-2 11-2 14 0" stroke="${hc}" stroke-width="3" stroke-linecap="round" fill="none"/>`;
-  const id = `p${hash(`${seed}|${skin}|${hc}|${hair}|${beard}|${k1}`) % 1e7}`;
-  return svgEl(`<svg class="k-face${o.cls ? ` ${o.cls}` : ''}" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true"><defs><clipPath id="${id}"><rect width="100" height="100"/></clipPath>
-<radialGradient id="${id}g" cx=".3" cy=".2" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".10"/><stop offset="1" stop-color="#000" stop-opacity=".10"/></radialGradient></defs>
-<g clip-path="url(#${id})"><rect width="100" height="100" fill="var(--s3)"/><rect width="100" height="100" fill="url(#${id}g)"/>${behind}
-<path d="M8 104C10 82 26 74 50 74s40 8 42 30Z" fill="${k1}"/><path d="M38 75 50 90 62 75" fill="none" stroke="${k2}" stroke-width="4.5" stroke-linejoin="round"/>
-<path d="M43 62h14v14c-3 3-11 3-14 0Z" fill="${dark}"/><ellipse cx="${50 - W}" cy="46" rx="3.5" ry="5.5" fill="${dark}"/><ellipse cx="${50 + W}" cy="46" rx="3.5" ry="5.5" fill="${skin}"/>
-<path d="M${50 - W} 40C${50 - W} 22 ${50 + W} 22 ${50 + W} 40V48C${50 + W} 62 58 68 50 68S${50 - W} 62 ${50 - W} 48Z" fill="${skin}"/>
-<path d="M50 22C${50 + W + 2} 22 ${50 + W} 40 ${50 + W} 48C${50 + W} 62 58 68 50 68C56 60 ${50 + W - 4} 52 ${50 + W - 4} 42 ${50 + W - 4} 30 56 23 50 22Z" fill="${dark}" opacity=".28"/>${b}
-<path d="M${41 - W / 8} 41.5h7M${52 + W / 8} 41.5h7" stroke="${shade(hc, -0.1)}" stroke-width="2.4" stroke-linecap="round" opacity=".85"/>
-<ellipse cx="${44.5 - W / 12}" cy="46.5" rx="1.9" ry="2.2" fill="#1A1412"/><ellipse cx="${55.5 + W / 12}" cy="46.5" rx="1.9" ry="2.2" fill="#1A1412"/>
-<path d="M50 46v6.5l-2.2 1" stroke="${shade(skin, -0.32)}" stroke-width="1.5" fill="none" stroke-linecap="round" opacity=".7"/>
-<path d="M45.5 58.2c2.8 1.3 6.2 1.3 9 0" stroke="${shade(skin, -0.4)}" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".75"/>${front}</g></svg>`);
+  if (seed && typeof seed === 'object') { const pv = seed; return face(pv.id, club === undefined ? pv.club : club, size, { ...lookOfF(pv), ...o }); }
+  return svgEl(faceSvg(seed, club, size, o));
 }
 
 /** Empty state: what is missing and what to do. */

@@ -1,5 +1,5 @@
 // Start menu (continue / new / load / delete / settings / credits) and the new-career wizard ("contract" preview).
-import { h, mount, icon, btn, crest, face, field, select, seg, tag, SKIN, HAIRC, HAIRS, BEARDS } from '../ds/ui.js';
+import { h, mount, icon, btn, crest, face, field, select, seg, tag, SKIN, HAIRC, HAIRS, BEARDS, SHAPES, HAIR_TR, BEARD_TR, SHAPE_TR } from '../ds/ui.js';
 import { confirmBox, toast, sheet, closeAllSheets } from '../ds/overlay.js';
 import { fmt } from '../ds/football.js';
 import { sel, act, meta } from '../port.js';
@@ -82,7 +82,7 @@ function startScreen() {
 }
 
 // ------------------------------------------------------------------ wizard
-const W8 = { step: 0, club: null, built: null, mode: 'virtual', name: '', born: '1986', nat: 'TR', look: { skin: 2, hairc: 1, hair: 'side', beard: 'stub' }, lic: 'a', past: 'semi', style: 'Topa sahip olma', league: 'TR1' };
+const W8 = { step: 0, club: null, built: null, mode: 'virtual', name: '', born: '1986', nat: 'TR', look: { skin: 2, hairc: 1, hair: 'side', beard: 'stub', beardc: -1, shape: 'oval', brow: 1, glasses: 0 }, lic: 'a', past: 'semi', style: 'Topa sahip olma', league: 'TR1' };
 const STEPS = ['Dünya', 'Teknik direktör', 'Geçmiş', 'Kulüp', 'İmza'];
 const LIC = [['none', 'Lisans yok', 'Alt liglerden başlarsın'], ['c', 'C lisansı', 'Amatör ve alt lig kulüpleri'], ['b', 'B lisansı', 'Orta sıra kulüpler'], ['a', 'A lisansı', 'Üst lig kulüplerinin çoğu'], ['pro', 'Pro lisans', 'Her kulüp kapını çalabilir']];
 const PAST = [['none', 'Hiç oynamadım', 'Saygıyı sahada kazanırsın'], ['amat', 'Amatör', 'Yerel tanınırlık'], ['semi', 'Yarı profesyonel', 'Soyunma odası seni dinler'], ['pro', 'Profesyonel', 'Oyuncular baştan güvenir'], ['intl', 'Milli oyuncu', 'Basın ve yönetim seni tanır']];
@@ -146,15 +146,15 @@ function stepNav(draw, canNext = true, nextLabel = 'Sonraki adım', reason = '')
   return h('div', { class: 'wz-nav' }, W8.step > 0 && btn('Geri', { kind: 'ghost', onClick: () => { W8.step--; draw(); } }),
     h('span', { class: 'grow' }), reason && h('span', { class: 'wz-why', id: 'wz-why', hidden: canNext }, reason), btn(nextLabel, { kind: 'pri', iconRight: 'next', disabled: !canNext, onClick: async () => { if (W8.step === 2) await buildWorld(); W8.step++; draw(); }, attrs: { 'data-test': 'wz-next' } }));
 }
-const HAIR_TR = { short: 'Kısa', side: 'Yana taranmış', fade: 'Kısa kesim', curly: 'Kıvırcık', buzz: 'Kazınmış', afro: 'Afro', long: 'Uzun', bald: 'Saçsız' };
-const BEARD_TR = { none: 'Sakalsız', stub: 'Kirli sakal', full: 'Sakallı', mous: 'Bıyık' };
 const lookRow = (label, control) => h('div', { class: 'wz-lrow' }, h('span', { class: 'wz-lrow__l' }, label), control);
 function swatches(list, value, onPick, label) {
   return h('div', { class: 'wz-sw', role: 'radiogroup', 'aria-label': label }, list.map((c, i) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(i === value), 'aria-label': `${label} ${i + 1}`, class: i === value ? 'is-on' : '', style: { background: c }, onclick: () => onPick(i) })));
 }
-function thumbs(list, value, onPick, label) {
-  return h('div', { class: 'wz-th', role: 'radiogroup', 'aria-label': label }, list.map((o) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(o.v === value), 'aria-label': o.l, 'data-tip': o.l, class: o.v === value ? 'is-on' : '', onclick: () => onPick(o.v) }, face(1, null, 52, o.look))));
+function thumbs(list, value, onPick, label, o = {}) {
+  return h('div', { class: ['wz-th', o.cls], role: 'radiogroup', 'aria-label': label }, list.map((x) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(x.v === value), 'aria-label': x.l, class: x.v === value ? 'is-on' : '', onclick: () => onPick(x.v) },
+    face(1, null, o.size || 60, { ...x.look, crop: o.crop }), h('span', { class: 'wz-th__l' }, x.l))));
 }
+const BEARDC = [[-1, 'Saçla aynı'], [6, 'Kır'], [7, 'Ak']];
 function choice(list, value, onPick, cls = '') {
   return h('div', { class: ['wz-choices', cls], role: 'radiogroup' }, list.map(([v, t, d]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(v === value), class: v === value ? 'is-on' : '', onclick: () => onPick(v) }, h('b', null, t), d && h('small', null, d))));
 }
@@ -172,12 +172,16 @@ function stepBody(draw) {
         field('Doğum yılı', select(Array.from({ length: 36 }, (_, i) => ({ v: String(1996 - i), l: String(1996 - i) })), W8.born, (v) => { W8.born = v; re(); }, { label: 'Doğum yılı' })),
         field('Uyruk', select(Object.entries(COUNTRY).map(([v, l]) => ({ v, l })), W8.nat, (v) => { W8.nat = v; re(); }, { label: 'Uyruk' }))),
       h('h2', { class: 't-h wz-sub' }, 'Görünüm'),
-      h('div', { class: 'wz-look' }, h('div', { class: 'wz-look__pv' }, face(1, null, 112, W8.look)),
+      h('div', { class: 'wz-look' }, h('div', { class: 'wz-look__pv' }, face(1, null, 176, W8.look)),
         h('div', { class: 'wz-look__opts' },
           lookRow('Ten rengi', swatches(SKIN, W8.look.skin, (i) => { W8.look.skin = i; re(); }, 'Ten rengi')),
           lookRow('Saç rengi', swatches(HAIRC, W8.look.hairc, (i) => { W8.look.hairc = i; re(); }, 'Saç rengi')),
-          lookRow('Saç modeli', thumbs(HAIRS.map((v) => ({ v, l: HAIR_TR[v], look: { ...W8.look, hair: v, beard: 'none' } })), W8.look.hair, (v) => { W8.look.hair = v; re(); }, 'Saç modeli')),
-          lookRow('Sakal', thumbs(BEARDS.map((v) => ({ v, l: BEARD_TR[v], look: { ...W8.look, beard: v } })), W8.look.beard, (v) => { W8.look.beard = v; re(); }, 'Sakal')))),
+          lookRow('Saç modeli', thumbs(HAIRS.map((v) => ({ v, l: HAIR_TR[v], look: { ...W8.look, hair: v, beard: 'none', glasses: 0 } })), W8.look.hair, (v) => { W8.look.hair = v; re(); }, 'Saç modeli', { crop: 'hair' })),
+          lookRow('Sakal', thumbs(BEARDS.map((v) => ({ v, l: BEARD_TR[v], look: { ...W8.look, beard: v, glasses: 0 } })), W8.look.beard, (v) => { W8.look.beard = v; re(); }, 'Sakal', { crop: 'beard' })),
+          lookRow('Sakal rengi', h('div', { class: 'wz-sw wz-sw--l', role: 'radiogroup', 'aria-label': 'Sakal rengi' }, BEARDC.map(([v, l]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String((W8.look.beardc ?? -1) === v), 'aria-label': l, class: (W8.look.beardc ?? -1) === v ? 'is-on' : '', onclick: () => { W8.look.beardc = v; re(); } }, h('i', { style: { background: v < 0 ? HAIRC[W8.look.hairc] : HAIRC[v] } }), l)))),
+          lookRow('Yüz şekli', thumbs(SHAPES.map((v) => ({ v, l: SHAPE_TR[v], look: { ...W8.look, shape: v } })), W8.look.shape || 'oval', (v) => { W8.look.shape = v; re(); }, 'Yüz şekli', { cls: 'wz-th--s' })),
+          lookRow('Kaşlar', thumbs([[0, 'İnce'], [1, 'Normal'], [2, 'Kalın']].map(([v, l]) => ({ v, l, look: { ...W8.look, brow: v } })), W8.look.brow ?? 1, (v) => { W8.look.brow = v; re(); }, 'Kaşlar', { cls: 'wz-th--s', crop: 'hair' })),
+          lookRow('Gözlük', thumbs([[0, 'Yok'], [1, 'İnce çerçeve'], [2, 'Kalın çerçeve']].map(([v, l]) => ({ v, l, look: { ...W8.look, glasses: v } })), W8.look.glasses ?? 0, (v) => { W8.look.glasses = v; re(); }, 'Gözlük', { cls: 'wz-th--s', crop: 'hair' })))),
       stepNav(draw, W8.name.trim().length >= 3, 'Sonraki adım', 'Ad en az üç harf')];
   }
   if (W8.step === 2) return [h('h1', { class: 't-d2' }, 'Futbol geçmişin'), h('p', { class: 'wz-lede' }, 'Lisans ve oyunculuk geçmişi başlangıç itibarını belirler. İtibar, hangi kulüplerin seninle görüşeceğini etkiler.'),

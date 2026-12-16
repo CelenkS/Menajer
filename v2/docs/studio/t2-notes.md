@@ -345,6 +345,25 @@ Final world numbers are in §6.
 | Reds | 0.20 | 0.27 | 0.12–0.15 (high: not tuned yet) |
 | Full match (load about 2–4) | 2.4 s | 2.4 s | < 1.5 s |
 
+- **Final tune (after commit 930a32d):**
+  - KSHOT 0.215.
+  - Red cards: DOGSO probability 0.4 → 0.22, second-yellow factor 0.4 → 0.3, straight red 0.0012 → 0.0008.
+
+  200 world matches each:
+
+| Measure | Virtual | Real | Target |
+|---|---|---|---|
+| Goals per match | 2.69 | 2.85 | 2.6–2.9 |
+| Shots | 23.4 | 23.3 | ~25 |
+| r(strength, GD) | 0.52 | 0.47 | ~0.5 |
+| Yellow / red | 3.94 / 0.14 | 4.04 / 0.14 | 3.5–4.5 / 0.12–0.15 |
+| Fouls | 23.9 | 25.0 | 22–26 |
+| Penalties | 0.30 | 0.24 | 0.25–0.30 |
+| Offsides | 3.7 | 3.8 | 3.5–4 |
+| H / D / A % | 38 / 32 / 31 | 40 / 28 / 32 | 45 / 26 / 29 |
+
+  Home wins are low in the last two runs (38–43%). HOME_ADV has not been retuned since the restart change.
+
 ## 4e. Set-piece coach (with T4)
 
 The engine's own coach effect (`staff.setpiece`):

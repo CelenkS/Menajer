@@ -145,7 +145,7 @@ function audit(o) {
   const clipRect = (e) => { const r = e.getBoundingClientRect(); let L = r.left, T = r.top, R = r.right, B = r.bottom;
     for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { const cs = getComputedStyle(p); if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
       const q = p.getBoundingClientRect(); L = Math.max(L, q.left); T = Math.max(T, q.top); R = Math.min(R, q.right); B = Math.min(B, q.bottom); }
-    return { left: L, top: T, right: R, bottom: B }; };
+    return { left: L, top: T, right: R, bottom: B, width: Math.max(0, R - L), height: Math.max(0, B - T) }; };
   const ir = inter.map(clipRect);
   for (let i = 0; i < inter.length; i++) for (let j = i + 1; j < inter.length; j++) {
     const a = inter[i], b = inter[j]; if (a.contains(b) || b.contains(a)) continue;
@@ -159,7 +159,7 @@ function audit(o) {
   if (o.phone) {
     for (const e of textEls) { const fs = parseFloat(cs(e).fontSize); if (fs < 11) push('tiny-text', 'soft', e, `font-size ${fs}px`); }
     for (let i = 0; i < inter.length; i++) {
-      const e = inter[i]; const r = ir[i]; if (e.tagName === 'LABEL' && !e.querySelector('input,select')) continue;
+      const e = inter[i]; const r = e.getBoundingClientRect(); if (e.tagName === 'LABEL' && !e.querySelector('input,select')) continue;
       const inline = e.tagName === 'A' && e.closest('p, li > p, .t-prose'); if (inline) continue;
       if ((r.width < 32 || r.height < 32) && r.bottom > 0) push('small-target', 'soft', e, `${Math.round(r.width)}x${Math.round(r.height)}`);
     }
