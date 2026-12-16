@@ -310,3 +310,4 @@
 .k-stars.is-fog{--st-a:color-mix(in srgb,var(--warn) 70%,var(--s3))}
 :root[data-theme=light] .k-stars{--st-a:#D99A00;--st-p:#F3DC9B;--st-t:var(--s4)}
 .on-pitch .k-stars,.tc-disc__tip .k-stars{--st-t:rgba(255,255,255,.14)}
+.k-stars__q{font:700 10px/1 var(--f-head);color:var(--mu);margin-left:2px}

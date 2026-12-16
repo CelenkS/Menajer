@@ -17,13 +17,13 @@ function clubRef() {
   return ref.v;
 }
 const toStars = (ovr, r) => half(3.5 + (ovr - r) / 6);
-/** Normalise whatever the port returns into {ab, lo, hi, sure}. */
+/** Normalise the port's stars ({ability, abilityRange, potential, potentialRange, src}) into {ab, lo, hi, sure, src}. */
 function fromPort(x) {
   if (x == null) return null;
-  if (typeof x === 'number') return { ab: x, lo: x, hi: x, sure: true };
-  const ab = x.ab ?? x.ability ?? x.ca ?? x.cur ?? null; const p = x.pot ?? x.pa ?? x.potential ?? null;
-  const lo = x.potLo ?? x.potR?.[0] ?? (Array.isArray(p) ? p[0] : p); const hi = x.potHi ?? x.potR?.[1] ?? (Array.isArray(p) ? p[1] : p);
-  return ab == null ? null : { ab, lo: lo ?? ab, hi: hi ?? lo ?? ab, sure: x.sure ?? lo === hi };
+  if (typeof x === 'number') return { ab: x, lo: x, hi: x, sure: true, src: 'known' };
+  const ab = x.ability ?? x.ab ?? null; if (ab == null) return null;
+  const pr = x.potentialRange; const pot = x.potential ?? ab;
+  return { ab, abR: x.abilityRange || null, lo: pr ? pr[0] : pot, hi: pr ? pr[1] : pot, sure: !pr && !x.abilityRange, src: x.src || 'known' };
 }
 /**
  * Stars for a player view. @param {any} pv
@@ -31,7 +31,7 @@ function fromPort(x) {
  */
 export function starsOf(pv) {
   if (!pv) return { ab: 0, lo: null, hi: null, sure: false, fog: true };
-  if (typeof sel.stars === 'function') { try { const s = fromPort(sel.stars(pv.id)); if (s) return { ...s, fog: pv.ovr == null }; } catch { /* fall back to the stub */ } }
+  if (typeof sel.stars === 'function') { try { const s = fromPort(sel.stars(pv.id)); if (s) return { ...s, fog: s.src === 'fog' || !!s.abR }; } catch { /* fall back to the stub */ } }
   const r = clubRef();
   const ovr = pv.ovr ?? (pv.ovrR ? (pv.ovrR[0] + pv.ovrR[1]) / 2 : null);
   if (ovr == null) return { ab: 0, lo: null, hi: null, sure: false, fog: true };
@@ -43,8 +43,9 @@ export function starsOf(pv) {
 const tr = (v) => String(v).replace('.', ',');
 /** Accessible text, e.g. "Yetenek 3,5 yıldız, potansiyel 4–4,5 yıldız". */
 export function starsText(s) {
+  const abT = s.abR && s.abR[0] !== s.abR[1] ? `${tr(s.abR[0])}–${tr(s.abR[1])}` : tr(s.ab);
   const pot = s.lo == null ? 'potansiyel bilinmiyor' : s.lo === s.hi ? `potansiyel ${tr(s.hi)} yıldız` : `potansiyel ${tr(s.lo)}–${tr(s.hi)} yıldız`;
-  return `Yetenek ${tr(s.ab)} yıldız, ${pot}`;
+  return `Yetenek ${abT} yıldız, ${pot}${s.src === 'report' ? ' (gözlemci görüşü)' : s.src === 'fog' ? ' (tahmin)' : ''}`;
 }
 /**
  * One row of five stars: solid = current ability, lighter = potential, hatched = the uncertain part of a scouted range.
@@ -54,7 +55,7 @@ export function starsEl(pv, o = {}) {
   const s = starsOf(pv); const lo = s.lo ?? s.ab, hi = s.hi ?? s.ab;
   const pc = (v, i) => `${Math.max(0, Math.min(1, v - i)) * 100}%`;
   return h('span', { class: ['k-stars', o.size && `k-stars--${o.size}`, s.fog && 'is-fog', s.lo == null && 'is-nopot', o.cls], role: 'img', 'aria-label': starsText(s), 'data-tip': starsText(s) },
-    [0, 1, 2, 3, 4].map((i) => h('i', { style: { '--a': pc(s.ab, i), '--p': pc(lo, i), '--u': pc(hi, i) } })));
+    [0, 1, 2, 3, 4].map((i) => h('i', { style: { '--a': pc(s.abR ? s.abR[0] : s.ab, i), '--p': pc(lo, i), '--u': pc(hi, i) } })), s.src === 'fog' ? h('small', { class: 'k-stars__q', 'aria-hidden': 'true' }, '?') : null);
 }
 /** Sort key: ability first, potential second. */
 export const starsKey = (pv) => { const s = starsOf(pv); return s.ab * 10 + (s.hi ?? s.ab); };

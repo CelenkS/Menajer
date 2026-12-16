@@ -13,7 +13,7 @@ export const SECTIONS = [
   { k: 'home', l: 'Merkez', i: 'home', href: '#/merkez', tabs: [['#/merkez', 'Genel bakış'], ['#/gelen', 'Gelen kutusu', 'unread'], ['#/haberler', 'Haberler'], ['#/takvim', 'Takvim']] },
   { k: 'squad', l: 'Kadro', i: 'squad', href: '#/kadro', tabs: [['#/kadro', 'Oyuncular'], ['#/kadro/dinamik', 'Takım dinamikleri'], ['#/altyapi', 'Altyapı']] },
   { k: 'tactics', l: 'Taktik', i: 'tactic', href: '#/taktik', tabs: [['#/taktik', 'Diziliş ve roller'], ['#/taktik/hucum', 'Top bizdeyken'], ['#/taktik/gecis', 'Geçişler'], ['#/taktik/savunma', 'Top rakipteyken'], ['#/taktik/oyuncu', 'Oyuncu talimatları'], ['#/taktik/duran', 'Duran toplar'], ['#/taktik/rakip', 'Rakip'], ['#/taktik/analiz', 'Analiz'], ['#/taktik/kayitli', 'Kayıtlı']] },
-  { k: 'training', l: 'Antrenman', i: 'train', href: '#/antrenman', tabs: [['#/antrenman', 'Haftalık plan'], ['#/antrenman/bireysel', 'Bireysel'], ['#/altyapi', 'Altyapı']] },
+  { k: 'training', l: 'Antrenman', i: 'train', href: '#/antrenman', tabs: [['#/antrenman', 'Haftalık plan'], ['#/antrenman/bireysel', 'Bireysel'], ['#/antrenman/gelisim', 'Gelişim'], ['#/altyapi', 'Altyapı']] },
   { k: 'comps', l: 'Maçlar', i: 'comps', href: '#/maclar', tabs: [['#/maclar', 'Fikstür'], ['#/maclar/lig', 'Puan durumu'], ['#/maclar/kupa', 'Kupa'], ['#/maclar/avrupa', 'Avrupa'], ['#/maclar/katsayi', 'Katsayılar']] },
   { k: 'transfer', l: 'Transfer', i: 'transfer', href: '#/transfer', tabs: [['#/transfer', 'Transfer merkezi'], ['#/transfer/arama', 'Oyuncu arama'], ['#/transfer/takip', 'Takip listesi'], ['#/transfer/gozlem', 'Gözlem'], ['#/transfer/teklifler', 'Teklifler'], ['#/transfer/son-gun', 'Son gün'], ['#/karsilastir', 'Karşılaştır']] },
   { k: 'club', l: 'Kulüp', i: 'club', href: '#/kulup', tabs: [['#/kulup', 'Genel'], ['#/finans', 'Finans'], ['#/ekip', 'Teknik ekip'], ['#/kulup/tarih', 'Tarih kitabı']] },
@@ -296,6 +296,7 @@ function render(isNav) {
   let body;
   try { body = m.sc.render(m.params, { ...ctx, query: m.query }); } catch (err) { console.error(err); body = h('div', { class: 'k-empty' }, h('p', { class: 'k-empty__t' }, 'Bu ekran açılamadı'), h('p', { class: 'k-empty__x' }, String(err && err.message || err)), h('a', { class: 'k-btn k-btn--sec', href: '#/merkez' }, h('span', null, 'Merkeze dön'))); }
   if (m.sc.onboarding) act.visit(m.sc.onboarding);
+  if (sel.active() && sel.me()?.club) import('./screens/progress.js').then((x) => x.recordProgress()).catch(() => {});
   const main = document.getElementById('main');
   const keepScroll = !isNav && main && state.scrollKey === hash ? main.scrollTop : 0;
   const bare = typeof m.sc.noShell === 'function' ? m.sc.noShell() : m.sc.noShell;

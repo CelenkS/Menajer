@@ -9,6 +9,7 @@ import { sel, act, meta } from '../port.js';
 import { register } from '../router.js';
 import { catalogue, CATS, INTENSITY, loadWord, AREAS_TR } from './training-data.js';
 import { devBar } from './squad.js';
+import { progressScreen } from './progress.js';
 
 const ui = { pick: { d: 0, i: 0 } };
 const DAY3 = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
@@ -180,4 +181,5 @@ function individual() {
 }
 
 register({ id: 'training', path: 'antrenman', section: 'training', title: 'Antrenman', render: weekly, onboarding: 'training' });
+register({ id: 'training-prog', path: 'antrenman/gelisim', section: 'training', title: 'Gelişim', render: () => h('div', null, pageHead({ title: 'Gelişim', sub: 'Antrenmanın kadroya etkisi: alan eğilimleri, gelişenler ve düşenler' }), progressScreen()) });
 register({ id: 'training-ind', path: 'antrenman/bireysel', section: 'training', title: 'Bireysel gelişim', render: individual });

@@ -4,6 +4,7 @@ import { h, icon, btn, panel, face, ovr, pot, posChip, tag, empty, attr, crest, 
 import { positionMap } from '../ds/charts.js';
 import { fmt, GROUPS, ATTR, KEY_ATTR, POS, clubShort } from '../ds/football.js';
 import { sheet, toast } from '../ds/overlay.js';
+import { playerProgressPanel } from './progress.js';
 import { starsEl, starsOf, starsKey } from '../ds/stars.js';
 import { sel, act } from '../port.js';
 import { register, refresh } from '../router.js';
@@ -103,7 +104,7 @@ function profile(params, ctx) {
       panel('Özellikler', { sub: fog ? (p.kn < 25 ? 'Bu oyuncuyu tanımıyoruz. Gözlemci gönder.' : 'Çizgili değerler tahmini aralık; gözlem arttıkça daralır.') : `Turkuaz işaret: ${POS[p.pos[0]]?.[1].toLocaleLowerCase('tr')} için kritik`, cls: 'pl-attrs' },
         h('div', { class: 'pl-acols' }, shownGroups.map((g) => attrColumn(g, p, key))),
         h('div', { class: 'k-legend pl-leg' }, [[4, '16–20'], [3, '11–15'], [2, '6–10'], [1, '1–5']].map(([b, l]) => h('span', null, h('i', { class: `k-at--b${b}` }), l)), h('span', null, h('i', { class: 'k-at--r' }), 'Tahmini'))),
-      h('div', { class: 'pl-side' },
+      h('div', { class: 'pl-side' }, playerProgressPanel(p),
         p.own ? null : scoutPanel(p),
         panel('Mevki', { sub: 'Doğal ve oynayabildiği; yıldızlar o mevkideki en iyi rol uyumu' }, positionMap(p.pos, { stars: posStars(p) })),
         panel('Rol uyumu', {}, h('ul', { class: 'pl-roles' }, roleFit(p).map(({ r, v }) => { const pct = Math.round(Math.max(0, Math.min(100, (v - 6) / 12 * 100))); return h('li', null, h('span', null, r.name), meter10(pct, { tone: 'acc', label: r.name }), h('b', { class: 'num' }, pct)); }))),

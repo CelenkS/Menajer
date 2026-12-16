@@ -1,5 +1,5 @@
 // Merkez: home portal, inbox, news + fan feed, calendar.
-import { h, icon, btn, panel, pageHead, crest, face, formRow, meter10, tag, empty, ovr, posChip, seg } from '../ds/ui.js';
+import { h, icon, btn, panel, pageHead, crest, face, formRow, meter10, tag, empty, ovr, posChip, seg, clubVars } from '../ds/ui.js';
 import { table } from '../ds/table.js';
 import { fmt, addDays, styleOf, expText, teamMood, clubShort } from '../ds/football.js';
 import { sel, act } from '../port.js';
@@ -24,25 +24,22 @@ function nextMatchStage() {
   const posOf = (id) => { const i = tbl ? tbl.findIndex((r) => r.clubId === id) : -1; return i < 0 ? undefined : tbl[i].pos || i + 1; };
   const formOf = (id) => sel.form(id, 5).map((x) => x.r);
   const mgr = sel.person(opp.managerId);
-  const side = (c) => h('div', { class: ['hm-team', c.id === me.club.id && 'is-me'] }, crest(c, 56),
+  const sideOld = (c) => h('div', { class: ['hm-team', c.id === me.club.id && 'is-me'] }, crest(c, 56),
     h('div', { class: 'hm-team__t' }, h('a', { href: `#/kulupler/${c.id}`, class: 'hm-team__n' }, c.name), h('span', { class: 'hm-team__m' }, posOf(c.id) ? `${posOf(c.id)}. sırada` : c.city, formOf(c.id).length ? formRow(formOf(c.id)) : null)));
   const days = fmt.diff(today, f.date);
   const cal = sel.calendar(today, 14);
-  return h('section', { class: 'hm-stage', 'aria-label': 'Sıradaki maç' },
-    h('div', { class: 'hm-stage__top' },
-      h('div', { class: 'hm-when' }, h('b', { class: 'num' }, fmt.dayNum(f.date)), h('span', null, fmt.mon3(f.date)), h('small', null, fmt.day3(f.date))),
-      h('div', { class: 'hm-match' },
-        h('p', { class: 'hm-meta' }, h('span', null, compName(f)), h('span', null, roundName(f)), h('span', null, isHome(f) ? `İç saha, ${home.stadium.name}` : `Deplasman, ${home.stadium.name}`), h('span', { class: days <= 0 ? 'acc b' : '' }, days <= 0 ? 'Bugün' : fmt.rel(today, f.date))),
-        h('div', { class: 'hm-teams' }, side(home), h('span', { class: 'hm-vs', 'aria-hidden': 'true' }, '–'), side(away)),
-        h('p', { class: 'hm-scout' }, icon('scout', { size: 16 }), h('span', null, `${clubShort(opp)}: ${styleOf(mgr) || 'dengeli oyun'}, genelde ${opp.tactics?.formation || '4-4-2'}. Teknik direktör ${mgr?.name || 'bilinmiyor'}.`))),
-      h('div', { class: 'hm-actions' }, days <= 0 ? btn('Maç önü', { kind: 'pri', icon: 'whistle', href: `#/mac/${f.id}` }) : btn('Rakip raporu', { kind: 'sec', icon: 'scout', href: '#/taktik/rakip' }), btn('Taktik', { kind: 'ghost', icon: 'tactic', href: '#/taktik' }))),
-    h('ol', { class: 'hm-rib', 'aria-label': 'Önümüzdeki 14 gün' }, cal.map((d, i) => {
-      const m = d.items.find((x) => x.kind === 'match'); const other = d.items.find((x) => x.kind !== 'match');
-      const sess = (d.training || []).filter(Boolean).map((x) => catalogue(sel.training())[x]?.n).filter(Boolean);
-      return h('li', { class: [i === 0 && 'is-today', m && 'is-match', other && 'is-event'], 'data-tip': m ? `${fmt.dm(d.date)}: ${oppOf(m.f).name} (${isHome(m.f) ? 'İç saha' : 'Deplasman'})` : other ? `${fmt.dm(d.date)}: ${other.label}` : `${fmt.dm(d.date)}: ${sess.join(', ') || 'Dinlenme'}` },
-        h('span', { class: 'hm-rib__d' }, fmt.day3(d.date)), h('b', { class: 'num' }, fmt.dayNum(d.date)),
-        m ? h('span', { class: 'hm-rib__m' }, crest(oppOf(m.f), 18), h('small', null, isHome(m.f) ? 'İ' : 'D')) : other ? h('span', { class: 'hm-rib__e' }, icon(other.kind === 'deadline' ? 'clock' : 'flag', { size: 14 })) : h('span', { class: 'hm-rib__t' }, h('i', { style: { width: `${Math.min(100, sess.length * 34)}%` } })));
-    })));
+  const side = (c, right) => h('div', { class: ['hm-pst__t', right && 'is-r', c.id === me.club.id && 'is-me'] }, crest(c, 78),
+    h('a', { href: `#/kulupler/${c.id}`, class: 'hm-pst__n' }, c.name),
+    h('span', { class: 'hm-pst__m' }, posOf(c.id) ? `${posOf(c.id)}. sırada, ${c.id === home.id ? 'iç sahada' : 'deplasmanda'}` : c.city), formOf(c.id).length ? formRow(formOf(c.id)) : null);
+  const insight = `${compName(f)}, ${roundName(f)}. ${clubShort(opp)}: ${styleOf(mgr) || 'dengeli oyun'}, genelde ${opp.tactics?.formation || '4-4-2'}.`;
+  return h('section', { class: 'hm-pst', 'aria-label': 'Sıradaki maç' },
+    h('div', { class: 'hm-pst__stage grain' },
+      h('div', { class: 'hm-pst__h', style: clubVars(home) }), h('div', { class: 'hm-pst__a', style: clubVars(away) }),
+      side(home, false),
+      h('div', { class: 'hm-pst__c' }, h('small', null, `${fmt.dayName(f.date)}`), h('b', { class: 'num' }, `${fmt.dayNum(f.date)} ${fmt.mon3(f.date)}`), h('span', null, `${home.stadium?.name || ''}`), h('em', { class: days <= 0 ? 'is-today' : '' }, days <= 0 ? 'Bugün' : fmt.rel(today, f.date))),
+      side(away, true)),
+    h('div', { class: 'hm-pst__bar' }, h('p', null, insight, ' ', h('span', { class: 'mu' }, `Teknik direktör ${mgr?.name || 'bilinmiyor'}.`)),
+      h('div', { class: 'hm-pst__act' }, btn('Rakip raporu', { kind: 'sec', icon: 'scout', href: '#/taktik/rakip' }), btn('Taktik', { kind: 'sec', icon: 'tactic', href: '#/taktik' }), days <= 0 ? btn('Maç önü', { kind: 'pri', icon: 'whistle', href: `#/mac/${f.id}` }) : btn('Analiz', { kind: 'pri', icon: 'chart', href: '#/taktik/analiz' }))));
 }
 
 function onboardingPanel() {
@@ -86,13 +83,32 @@ function pulse() {
   const row = (l, v, word, href) => h('a', { class: 'hm-pulse__r', href }, h('span', null, l), h('b', { class: 'num' }, v), meter10(v, { label: l }), h('small', null, word));
   const w = (v) => (v >= 75 ? 'Çok iyi' : v >= 60 ? 'İyi' : v >= 45 ? 'Normal' : v >= 30 ? 'Gergin' : 'Kritik');
   const tm = teamMood(c, sel.squad(), sel.season());
-  return panel('Kulüp nabzı', {}, h('div', { class: 'hm-pulse' }, row('Yönetim güveni', c.board.confidence, w(c.board.confidence), '#/kulup'), row('Taraftar', c.fans.mood, w(c.fans.mood), '#/kulup'), row('Takım morali', tm.morale, w(tm.morale), '#/kadro/dinamik'), row('Takım uyumu', tm.harmony, w(tm.harmony), '#/kadro/dinamik')));
+  return panel('Kulüp nabzı', {}, h('div', { class: 'hm-pulse' }, row('Yönetim güveni', Math.round(c.board.confidence), w(c.board.confidence), '#/kulup'), row('Taraftar', c.fans.mood, w(c.fans.mood), '#/kulup'), row('Takım morali', tm.morale, w(tm.morale), '#/kadro/dinamik'), row('Takım uyumu', tm.harmony, w(tm.harmony), '#/kadro/dinamik')));
 }
+/** "Bu hafta": seven day rows, each with its three session slots (Sabah, Öğleden sonra, Ek), the day's load and match days. */
 function trainingMini() {
-  const t = sel.training(); const SESSIONS = catalogue(t); const today = (new Date(sel.date() + 'T12:00:00Z').getUTCDay() + 6) % 7;
-  const days = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
-  return panel('Bu hafta antrenman', { action: h('a', { class: 'k-link', href: '#/antrenman' }, 'Plan', icon('right', { size: 14 })) },
-    h('ol', { class: 'hm-tw' }, t.week.map((d, i) => h('li', { class: i === today ? 'is-today' : '' }, h('span', null, days[i]), h('div', null, d.filter(Boolean).map((sid) => h('i', { class: `hm-tw__s hm-tw--${SESSIONS[sid]?.cat || 'x'}`, 'data-tip': SESSIONS[sid]?.n || sid })))))));
+  const t = sel.training(); const S = catalogue(t); const today = sel.date(); const me = sel.me().club;
+  const d0 = new Date(`${today}T12:00:00Z`); const mon = addDays(today, -((d0.getUTCDay() + 6) % 7));
+  const dates = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(mon, i));
+  const fx = sel.fixtures({ clubId: me.id, from: dates[0], to: dates[6] });
+  const DAY = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']; const SLOT = ['Sabah', 'Öğleden sonra', 'Ek seans'];
+  const mult = { low: 0.75, normal: 1, high: 1.3 }[t.intensity] || 1;
+  const empty0 = (sid, i) => !sid || (i > 0 && sid === 'rest');
+  const rows = dates.map((d, i) => {
+    const m = fx.find((f) => f.date === d); const ss = (t.week[i] || []).slice(0, 3); while (ss.length < 3) ss.push(null);
+    const load = m ? 4 : ss.reduce((a, k, j) => a + (empty0(k, j) ? 0 : (S[k]?.load || 0)), 0) * mult;
+    const lw = m ? 'Maç' : load > 4 ? 'Riskli' : load >= 3 ? 'Ağır' : load >= 2 ? 'Orta' : load > 0 ? 'Hafif' : 'Dinlenme';
+    return h('li', { class: ['hm-wk__d', d === today && 'is-today', m && 'is-match', d < today && 'is-past'] },
+      h('span', { class: 'hm-wk__n' }, h('b', { class: 'num' }, fmt.dayNum(d)), h('small', null, d === today ? 'Bugün' : DAY[i])),
+      m ? h('a', { class: 'hm-wk__m', href: m.result ? `#/mac/${m.id}/sonuc` : d === today ? `#/mac/${m.id}` : '#/taktik/rakip' }, crest(oppOf(m), 22), h('b', { class: 'ell' }, `${clubShort(oppOf(m))} (${isHome(m) ? 'İ' : 'D'})`), h('small', null, compName(m)))
+        : h('span', { class: 'hm-wk__ss' }, ss.map((k, j) => (empty0(k, j)
+          ? h('i', { class: 'hm-wk__s is-empty', 'data-tip': `${SLOT[j]}: boş` }, h('small', null, SLOT[j]))
+          : h('i', { class: ['hm-wk__s', `is-${S[k]?.cat || 'x'}`], 'data-tip': `${SLOT[j]}: ${S[k]?.n || k}` }, h('small', null, SLOT[j]), h('span', { class: 'ell' }, S[k]?.n || k))))),
+      h('span', { class: ['hm-wk__l', `is-${m ? 'match' : load > 4 ? 'neg' : load >= 3 ? 'warn' : 'ok'}`], 'aria-label': `Günün yükü: ${lw}` }, h('i', { style: { '--l': `${Math.min(100, (load / 5) * 100)}%` } }), h('small', null, lw)));
+  });
+  return panel('Bu hafta', { sub: `${fmt.dm(dates[0])}–${fmt.dm(dates[6])}`, cls: 'hm-wk-pn', action: h('a', { class: 'k-link', href: '#/antrenman' }, 'Antrenman', icon('right', { size: 14 })) },
+    h('div', { class: 'hm-wk__key', 'aria-hidden': 'true' }, h('span', null), ...['Sabah', 'Öğleden sonra', 'Ek seans'].map((x) => h('small', null, x)), h('small', null, 'Yük')),
+    h('ol', { class: 'hm-wk' }, rows));
 }
 /** One supporter post: tone colours the left rule (angry = c3, happy = c1), rival fans are marked. */
 const TONE_TR = { angry: 'Öfkeli', happy: 'Mutlu', neutral: 'Nötr' };
@@ -129,8 +145,8 @@ function home() {
   return h('div', { class: 'hm' },
     pageHead({ title: me.club.name, sub: `${me.comp.name}, beklenti: ${expText(me.club.board.expectation).toLocaleLowerCase('tr')}`, kpis: [{ l: 'Transfer bütçesi', v: fmt.money(fin.transferBudget) }, { l: 'Maaşlar', v: fmt.money(fin.wages), sub: `/ ${fmt.money(fin.wageBudget)} hf` }, { l: 'Kasa', v: fmt.money(fin.balance), tone: fin.balance < 0 ? 'neg' : '' }] }),
     h('div', { class: 'hm-grid' },
-      h('div', { class: 'hm-main' }, nextMatchStage(), onboardingPanel(), h('div', { class: 'hm-two' }, inboxMini(), newsMini()), resultsMini(), topPerformers()),
-      h('div', { class: 'hm-rail' }, tableMini(), pulse(), trainingMini(), fanMini())));
+      h('div', { class: 'hm-main' }, nextMatchStage(), onboardingPanel(), trainingMini(), h('div', { class: 'hm-two' }, inboxMini(), newsMini()), resultsMini(), topPerformers()),
+      h('div', { class: 'hm-rail' }, tableMini(), pulse(), fanMini())));
 }
 
 // ------------------------------------------------------------------ inbox

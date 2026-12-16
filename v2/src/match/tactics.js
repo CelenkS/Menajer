@@ -28,6 +28,21 @@ import { makeRng } from './geom.js';
  * @property {number} dribble 0 less .. 2 more (team)
  * @property {string} focus 'mixed'|'left'|'right'|'centre' attacking focus
  * @property {string} setDef 'zonal'|'man'|'mixed' set-piece marking
+ * @property {string} passStyle 'mixed'|'feet'|'space' play to feet or into space
+ * @property {boolean} workBox work the ball into the box (fewer speculative shots)
+ * @property {number} overlapL left flank: -1 underlap, 0 role default, 1 overlap
+ * @property {number} overlapR right flank: -1 underlap, 0 role default, 1 overlap
+ * @property {number} creative 1 disciplined .. 3 expressive
+ * @property {boolean} earlyCross hit early crosses from deeper
+ * @property {string} distTo 'mixed'|'cbs'|'fbs'|'playmaker'|'targetman' goalkeeper/back-line distribution target
+ * @property {string} gkDist 'mixed'|'short'|'long' goalkeeper distribution length (short = playOut)
+ * @property {string} gkSpeed 'normal'|'quick'|'slow' goalkeeper release speed in transition
+ * @property {number} trigger 1 press less often .. 3 more often (pressing triggers)
+ * @property {boolean} preventShort forwards mark the defenders on opposition goal kicks / keeper in hands
+ * @property {string} force 'mixed'|'outside'|'inside' show the carrier onto the flank or into the centre
+ * @property {number} stepUp 1 drop off more .. 3 step up more (line reaction to an unpressured passer / back pass)
+ * @property {boolean} tightMark use tighter marking (team)
+ * @property {Record<string,{tight?:number,press?:number,tackle?:number,foot?:number}>} [opp] opposition instructions by opponent slot code (or group)
  * @property {Record<string,string>} [routines] corner/fk/throw routine ids
  * @property {Record<string,string|number>} [takers] set-piece takers
  */
@@ -35,7 +50,9 @@ import { makeRng } from './geom.js';
 /** @returns {Tactics} */
 export function defaultTactics(formation = '4-2-3-1') {
   return { formation, mentality: 3, tempo: 2, width: 2, direct: 2, engage: 2, line: 2, press: 2, dwidth: 2, counter: false, cpress: false, playOut: false,
-    cross: 1, crossType: 'mixed', waste: 0, trap: false, tackle: 2, marking: 'zonal', shoot: 1, dribble: 1, focus: 'mixed', setDef: 'mixed', routines: {}, takers: {} };
+    cross: 1, crossType: 'mixed', waste: 0, trap: false, tackle: 2, marking: 'zonal', shoot: 1, dribble: 1, focus: 'mixed', setDef: 'mixed',
+    passStyle: 'mixed', workBox: false, overlapL: 0, overlapR: 0, creative: 2, earlyCross: false, distTo: 'mixed', gkDist: 'mixed', gkSpeed: 'normal',
+    trigger: 2, preventShort: false, force: 'mixed', stepUp: 2, tightMark: false, opp: {}, routines: {}, takers: {} };
 }
 
 /** Clamp & fill a tactics object coming from UI/AI. */
@@ -48,16 +65,25 @@ export function normTactics(t) {
   o.cross = Math.max(0, Math.min(2, Math.round(o.cross ?? 1))); o.waste = Math.max(0, Math.min(2, Math.round(o.waste ?? 0))); ci('tackle', 1, 3);
   o.shoot = Math.max(0, Math.min(2, Math.round(o.shoot ?? 1))); o.dribble = Math.max(0, Math.min(2, Math.round(o.dribble ?? 1)));
   if (!['zonal', 'man'].includes(o.marking)) o.marking = 'zonal';
-  if (!['mixed', 'low', 'high'].includes(o.crossType)) o.crossType = 'mixed';
+  if (!['mixed', 'low', 'high', 'whipped'].includes(o.crossType)) o.crossType = 'mixed';
   if (!['mixed', 'left', 'right', 'centre'].includes(o.focus)) o.focus = 'mixed';
-  o.counter = !!o.counter; o.cpress = !!o.cpress; o.playOut = !!o.playOut; o.trap = !!o.trap;
+  const cs = (k, list) => { if (!list.includes(o[k])) o[k] = list[0]; };
+  cs('passStyle', ['mixed', 'feet', 'space']); cs('distTo', ['mixed', 'cbs', 'fbs', 'playmaker', 'targetman']); cs('gkSpeed', ['normal', 'quick', 'slow']); cs('force', ['mixed', 'outside', 'inside']);
+  // goalkeeper distribution length: the older boolean playOut is the 'short' setting (kept in sync both ways)
+  if (!['mixed', 'short', 'long'].includes(o.gkDist)) o.gkDist = 'mixed';
+  if (o.gkDist === 'mixed' && o.playOut) o.gkDist = 'short';
+  o.playOut = o.gkDist === 'short';
+  ci('creative', 1, 3); ci('trigger', 1, 3); ci('stepUp', 1, 3);
+  o.overlapL = Math.max(-1, Math.min(1, Math.round(Number(o.overlapL) || 0))); o.overlapR = Math.max(-1, Math.min(1, Math.round(Number(o.overlapR) || 0)));
+  o.counter = !!o.counter; o.cpress = !!o.cpress; o.trap = !!o.trap; o.workBox = !!o.workBox; o.earlyCross = !!o.earlyCross; o.preventShort = !!o.preventShort; o.tightMark = !!o.tightMark;
+  o.opp = normOpp(o.opp);
   const slots = FORMATIONS[o.formation];
   o.slots = slots.map((s, i) => {
     const u = (t?.slots && t.slots[i]) || {};
     let role = u.role && ROLES[u.role] && ROLES[u.role].g.includes(s.g) ? u.role : DEFAULT_ROLE[s.g][0];
     const R = ROLES[role];
     const duty = R.duties.includes(u.duty) ? u.duty : (R.duties.includes(DEFAULT_ROLE[s.g][1]) ? DEFAULT_ROLE[s.g][1] : R.duties[0]);
-    return { slot: s.slot, role, duty, pid: u.pid, pi: { ...(u.pi || {}) } };
+    return { slot: s.slot, role, duty, pid: u.pid, pi: normPI(u.pi, s.g, role) };
   });
   return o;
 }
@@ -98,9 +124,60 @@ export function teamParams(t) {
     man: t.marking === 'man',
     shoot: [0.68, 1, 1.4][t.shoot], dribble: [0.7, 1, 1.35][t.dribble],
     focus: t.focus,
+    // ─ round 3: detailed instructions (each has a benefit and a cost in the simulation)
+    // into space: more through balls and runs in behind, passes led further ahead. Cost: lower completion. To feet: the reverse.
+    passStyle: t.passStyle, thrMul: { mixed: 1, feet: 0.6, space: 1.4 }[t.passStyle], runMul: { mixed: 1, feet: 0.8, space: 1.3 }[t.passStyle],
+    lead: { mixed: 0.55, feet: 0.3, space: 0.85 }[t.passStyle],
+    // work into the box: long shots ×0.55 and fewer snatched in-box shots. Cost: fewer shots, more turnovers in a crowded box.
+    workBox: t.workBox, longShot: t.workBox ? 0.55 : 1, boxPatience: t.workBox ? 1.5 : 1,
+    // overlap (+1) / underlap (-1) per flank. Cost: the full-back leaves his post (rest-defence lower on that side).
+    ovl: [t.overlapL || 0, t.overlapR || 0],
+    // creative freedom: expressive = more varied choices, dribbles, skills and roaming; disciplined = predictable, keeps shape.
+    creative: t.creative, tauMul: [0.8, 1, 1.3][t.creative - 1], noiseMul: [0.8, 1, 1.25][t.creative - 1], flairMul: [0.88, 1, 1.12][t.creative - 1], roamAdd: [-0.4, 0, 0.4][t.creative - 1],
+    // early crosses from deeper (before the defence is set). Cost: lower accuracy over the longer distance.
+    earlyCross: t.earlyCross, crossX: t.earlyCross ? 56 : 68,
+    // distribution target from the back / goalkeeper
+    distTo: t.distTo, gkLong: t.gkDist === 'long',
+    // keeper release in transition: quick launches counters (less accurate), slow lets the team reset (no counter).
+    gkSpeed: t.gkSpeed, gkHold: { normal: 1, quick: 0.45, slow: 1.9 }[t.gkSpeed],
+    // pressing triggers: how quickly a stalled or backward-facing opponent sets off the press. Cost: stamina.
+    trigger: t.trigger, stallT: [14, 8, 5][t.trigger - 1], trigPress: t.trigger - 2,
+    preventShort: t.preventShort,
+    force: t.force,
+    // reaction of the line to an unpressured passer / back pass: drop off (safe, concede territory) or step up (squeeze, space behind)
+    stepUp: t.stepUp, dropFree: [-7, -4, -1][t.stepUp - 1], stepBack: [0, 1.5, 4][t.stepUp - 1],
+    tightMark: t.tightMark,
+    opp: t.opp || {},
     ...(t._p || {}), // calibration-only parameter overrides (never set by the game)
   };
 }
+
+/** Clamp opposition instructions. */
+function normOpp(o) {
+  const out = {};
+  for (const [k, v] of Object.entries(o || {})) {
+    if (!v || typeof v !== 'object') continue;
+    const c = (x, a, b) => Math.max(a, Math.min(b, Math.round(Number(x) || 0)));
+    const e = { tight: c(v.tight, 0, 1), press: c(v.press ?? v.close, -1, 1), tackle: c(v.tackle, -1, 1), foot: c(v.foot, 0, 1) };
+    if (e.tight || e.press || e.tackle || e.foot) out[k] = e;
+  }
+  return out;
+}
+
+/** Keep only the player instructions that make sense for this slot group / role, clamped. */
+export function normPI(pi, g, roleId) {
+  const out = {};
+  for (const [k, v] of Object.entries(pi || {})) {
+    const M = PI_BY_ID[k]; if (!M || !piAllowed(M, g, roleId)) continue;
+    if (M.values.some((x) => x.v === v) && v !== 0 && v !== '' && v != null) out[k] = v;
+    else if (typeof v === 'number' && M.values.every((x) => typeof x.v === 'number')) { const c = Math.max(-1, Math.min(1, Math.round(v))); if (c && M.values.some((x) => x.v === c)) out[k] = c; }
+  }
+  return out;
+}
+const piAllowed = (M, g, roleId) => (!M.groups || M.groups.includes(g)) && (!M.notRoles || !M.notRoles.includes(roleId));
+
+/** Player instructions valid for a slot group and role. */
+export function piFor(g, roleId) { return PI_META.filter((M) => piAllowed(M, g, roleId)); }
 
 /** Player-instruction keys and their scale (-1/0/+1). */
 export const PLAYER_INSTR = {
