@@ -1,7 +1,7 @@
 // Kadro: player list (views, line filter, grouped by line, side preview), team dynamics, youth academy.
-import { h, icon, btn, panel, pageHead, face, ovr, pot, posChip, tag, seg, empty, meter10, attr, formRow, facts } from '../ds/ui.js';
+import { h, icon, btn, panel, pageHead, face, ovr, pot, posChip, tag, seg, empty, meter10, attr, formRow, facts, attrStrip } from '../ds/ui.js';
 import { table } from '../ds/table.js';
-import { fmt, LINE, LINE_NAME, POS_ORDER, KEY_ATTR, ATTR, teamMood } from '../ds/football.js';
+import { fmt, LINE, LINE_NAME, POS_ORDER, KEY_ATTR, ATTR, ATTR3, LINE_KEYS, keysFor, teamMood } from '../ds/football.js';
 import { sel, act } from '../port.js';
 import { register, go, refresh } from '../router.js';
 
@@ -11,6 +11,14 @@ const ui = { line: 'all', view: 'gen', sort: { k: 'pos', dir: 1 }, pick: null, y
 const ROLE_WORD = { star: 'Yıldız', first: 'İlk 11', rotation: 'Rotasyon', backup: 'Yedek', youth: 'Genç' };
 const lineOf = (p) => LINE[p.pos[0]] || 'mid';
 const posIdx = (p) => POS_ORDER.indexOf(p.pos[0]);
+
+const midv = (v) => (v == null ? null : Array.isArray(v) ? (v[0] + v[1]) / 2 : v);
+/** Average of the last five match ratings, or null. */
+export const formAvg = (p) => { const f = (p.p?.form || p.form || []).slice(-5).filter((x) => x > 0); return f.length ? f.reduce((a, b) => a + b, 0) / f.length : null; };
+const formCell = (p) => { const v = formAvg(p); return v == null ? h('span', { class: 'mu', 'data-tip': 'Son maçlarda oynamadı' }, '–') : h('b', { class: ['num', v >= 7.5 ? 'rt-hi' : v < 6.5 ? 'rt-lo' : 'rt-mid'], 'data-tip': `Son ${Math.min(5, (p.p?.form || []).length)} maç ortalaması` }, fmt.dec(v, 1)); };
+const moraleCell = (p) => h('span', { class: 'sq-m sq-m--s', 'data-tip': `Moral: ${moraleWord(p.morale)}` }, meter10(p.morale, { tone: p.morale < 40 ? 'neg' : p.morale >= 70 ? 'acc' : '', label: `Moral ${moraleWord(p.morale)}` }));
+/** Key-attribute columns for one line (one sortable column per attribute). */
+const keyCols = (line) => (LINE_KEYS[line] || LINE_KEYS.mid).map((k) => ({ k: `a:${k}`, l: ATTR3[k], tip: ATTR[k], num: true, w: '46px', sort: (p) => midv(p.at?.[k]) ?? -1, cell: (p) => attr(p.at?.[k]) }));
 
 /** The tactical role a player fills in the current XI, if any. */
 export function slotOf(pid) {
@@ -40,7 +48,7 @@ export function devBar(p) {
     h('i', { style: { width: sc(cur) } }), potV && potV > cur ? h('u', { class: p.pot == null ? 'is-fog' : '', style: { left: sc(cur), width: `calc(${sc(potV)} - ${sc(cur)})` } }) : null);
 }
 
-function playerCols(view) {
+function playerCols(view, line = null) {
   const name = { k: 'name', l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => h('span', { class: 'k-cellname' }, face(p, p.club, 28), h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname__n' }, p.name), h('small', { class: 'k-nophone' }, p.nat)) };
   const base = [
     { k: 'no', l: 'No', num: true, w: '44px', phone: false, sort: (p) => p.squadNo, cell: (p) => h('span', { class: 'mu' }, p.squadNo || '') },
@@ -68,6 +76,14 @@ function playerCols(view) {
     { k: 'until', l: 'Bitiş', num: true, sort: (p) => p.until, cell: (p) => h('span', { class: untilTone(p.until) }, fmt.until(p.until)) },
     { k: 'rel', l: 'Serbest kalma', num: true, phone: false, sort: (p) => p.release || 0, cell: (p) => (p.release ? fmt.money(p.release) : h('span', { class: 'mu' }, 'Yok')) },
     { k: 'val', l: 'Değer', num: true, sort: (p) => p.value, cell: (p) => fmt.money(p.value) }];
+  if (view === 'gen') return [...base,
+    { ...ovrC, l: 'Gen', tip: 'Genel güç: mevkisine göre ağırlıklı ortalama (1–100)' },
+    ...keyCols(line),
+    { k: 'cond', l: 'Kond.', num: true, w: '60px', sort: (p) => p.cond, cell: (p) => h('span', { class: p.cond < 75 ? 'warn' : '' }, `%${p.cond}`) },
+    { k: 'mor', l: 'Moral', w: '84px', sort: (p) => p.morale, cell: moraleCell },
+    { k: 'form', l: 'Form', num: true, w: '56px', tip: 'Son 5 maçın ortalama puanı', sort: (p) => formAvg(p) ?? 0, cell: formCell },
+    { k: 'age', l: 'Yaş', num: true, wide: false, sort: (p) => p.age, cell: (p) => p.age },
+    { k: 'st', l: 'Durum', wide: false, cell: statusTags }];
   return [...base,
     { k: 'role', l: 'Rol', phone: false, sort: (p) => slotOf(p.id)?.name || 'zz', cell: (p) => { const s = slotOf(p.id); return s?.name ? h('span', null, s.name) : s?.bench ? h('span', { class: 'mu' }, 'Yedek') : h('span', { class: 'dim' }, 'Kadro dışı'); } },
     { k: 'age', l: 'Yaş', num: true, sort: (p) => p.age, cell: (p) => p.age },
