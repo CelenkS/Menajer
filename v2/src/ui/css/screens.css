@@ -1488,3 +1488,16 @@ body.lt-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
   .lt-b__c{grid-template-columns:minmax(40px,1fr) 34px} .lt-b__c small{display:none}
   .lt-subs .lt-hint{font-size:12.5px}
 }
+@media (max-height:520px) and (orientation:landscape){
+  .lt-sheet--b .k-sh__h{padding:4px 8px 4px 14px} .lt-sheet--b .k-sh__h h2{font-size:17px} .lt-sheet--b .k-sh__h .k-btn{min-height:36px}
+  .lt-top{padding:4px 12px;gap:4px 14px;align-items:center} .lt-top small{display:none}
+  .lt-ment .k-seg button{min-height:34px;font-size:12.5px}
+  .lt-fam,.lt-subsn{grid-template-columns:auto auto;gap:0 6px;align-items:baseline} .lt-fam b,.lt-subsn b{font-size:18px} .lt-fam__d{display:none}
+  .lt-tabs{padding:2px 8px} .lt-tabs button{min-height:36px;font-size:13px;padding:0 10px}
+  .lt-body{padding:8px 12px 16px}
+  .lt-pitch{height:calc(100dvh - 140px);width:auto;max-height:none;aspect-ratio:68/105}
+  .lt-subs{grid-template-columns:auto minmax(0,1fr)}
+  .lt-d{width:58px} .lt-d__f,.lt-d__f .k-face,.lt-d__f img,.lt-d__f svg{width:30px;height:30px} .lt-d__n{font-size:10.5px} .lt-d__r{display:none}
+  .lt-shape .ipp{height:calc(100dvh - 190px);width:auto;aspect-ratio:68/105}
+}
+.lt-ti .tc-dg{display:block;width:100%;grid-template-columns:none} .lt-ti .tc-dg svg{width:100%;height:auto;display:block} .lt-ti .tc-dg figcaption{display:none}

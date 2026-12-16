@@ -285,3 +285,32 @@ The measurement machine is a headless Chromium on a 4-core VM with no GPU (softw
 **Name tags.** Pill over the ball carrier (`render/carrier.js`), Sofia Sans Condensed, fades in 0.18 s, out 0.7 s after he loses the ball, keeps clear of the ball, one at a time. Setting `menajer2_match_names` = none | carrier (default) | all; N key / tag button.
 **Analysis view ("Analiz").** `render/analysis.js`: nearest-player space control (1 m grid, drawn as merged runs), defensive line height (last outfield player), convex-hull team shape with width × length, 4 s trails from the tape, speeds (km/sa), heat (home / away / player on the ball, from the 1 s sampler). Button "Analiz" or A; then C D T H S K toggle layers. Panel: possession, passes, space, shape, line. Same in replays and highlights (the tape). Off by default; on a phone the speed labels start off. Distance covered and top speed (`createRunStats`) are in the stats tab and in `viz.run`; per-player heat in `viz.ph` (requests/t1.md). Idea credit: pitch-replay (MIT, Sujar Henry), sent to T5.
 **Ceremony + choreography.** `render/tifo.js` (12 patterns, 6 original Turkish lines, level 0–3 from fill × size, derby / final / decider), `render/crowd.js` (cards over the fans at 0.25 m, two shimmer variants, card-flip and rise reveals, end-stand texture of its own, Mexican wave, confetti, flares + smoke), `render/ceremony.js` (13.5 s: lights strike up, end-stand flip, pan along the main stand, walk-out from the tunnel, line-up, centre-circle crest flag), `camera.js` `setCine`. Two tiers when `seats > 30000`; tunnel and benches on the near touchline. Crowd cutaways after goals (2.6 s) and big chances (1.4 s). Settings for T5: `menajer2_match_cere` on/off, `menajer2_match_flares` on/off, `menajer2_match_quality` auto/high/low.
+
+## Round 7 (T3)
+**Restarts (user bug, done first)**
+- The renderer added no holds: the tape shows engine positions as they are. The long waits were engine dead time (probe, seed 4, before T2's fix: free kick 32 s, corner 34 s, goal kick 29 s, throw-in 13 s; after it: 10.5, 16.8, 7.7 and 4.6 s).
+- New dead-ball pacing in the director (`deadCut` and `DEAD` in render/highlights.js): it shows 1 s of the stoppage, then cuts to just before the kick (throw-in 1.4 s, goal kick 1.8, corner and free kick 2.4, penalty 3.2). After a goal, the celebration and replay play out, then the walk back is cut to 1.6 s before kick-off. This works in every mode and at every speed.
+- On screen per dead ball:
+  - 1×: free kick 3.4 s, goal kick 2.8, throw-in 2.4, corner 3.4, penalty 4.2;
+  - 2×: about half of that;
+  - 4×: 0.6 to 1.1 s.
+- Probe: `node tests/render/restart-probe.mjs [seed] [minutes]`.
+- Goal replays now run 1.5× at 2× speed (they already ran 2× at 4×).
+- tape.js: a teleport (set-piece placement) no longer bends the Catmull–Rom curve of the next span (players swung up to 0.8 m back toward their old spot).
+- The free-kick foam line now draws: the tape stores the restart x,y, and the engine kind 'fk' is accepted.
+- Shoot-out line-up: one line across the centre circle on the halfway line, arm in arm, each team on its own half (`penLine`). The waiting keeper stands by the corner of the box.
+- In-match penalty "two columns": these come from the engine's penSetup (x 17.4 and 17.8, along y). Sent to requests/t2.md.
+
+**Ceremony card and crest**
+- The card now shows at t 1.6–4.5 s (`INTRO`), before the flag starts at t 5 (`FLAG_T0`), so they never overlap (regression test). During the ceremony the card has no backdrop blur.
+- Crest: render/crestbmp.js draws the shapes from the SVG at 256 px and the lettering with the page's own fonts. An SVG drawn through an `<img>` cannot use web fonts, so the monogram fell back to another font. The lettering gets a thin outline in the opposite tone so it stays legible on striped crests. It is drawn with high-quality smoothing.
+
+**Tiers and masts (partial)**
+- Big grounds: the end stands have an upper tier (ordinary crowd) above the lower tier (mosaic) with a fascia, in both the end cameras and the tv end view. Each end stand has its own roof slab.
+- The main roof now spans only its stand, with sky beyond it.
+- Floodlight masts at the four corners: a lattice pole and a lamp bank, glowing at night. They are drawn only above the roof line. I did not see them in any captured frame: the ceremony and live cameras do not show enough sky. Unverified.
+
+**Not done**
+- Substitution picker faces, overall and stars. The data path is clear (`sel.player(id)` gives the pview; engine ids are game player ids; `starsEl` needs `sel` and throws in the harness without the port).
+
+**Archivo:** none in canvas code. palette.js FONT and TAG_FONT are Sofia Sans Condensed; the only mention left is a deprecated comment in ds/tokens.css (not ours).

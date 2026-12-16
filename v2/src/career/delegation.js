@@ -15,6 +15,7 @@
 // Coaching quality per area (staff.areaQuality) and facilities still scale every training gain as before.
 import { clamp, addDays, dow, daysBetween, avg, AREA_ATTR, KEY_ATTR, ALL_ATTR } from './util.js';
 import { staffOf } from './staff.js';
+import { levelOfCA, CA_PER_POINT } from '../world/ability.js';
 import { isInjured } from './injuries.js';
 import * as training from './training.js';
 import * as fam from './familiarity.js';
@@ -277,6 +278,10 @@ const takerScore = {
   throw: (p) => g(p, 'lth') * 0.8 + g(p, 'str') * 0.2,
 };
 const g = (p, k) => (p.at && p.at[k]) || 1;
+/** An attribute threshold tuned on the old scale (CA = 10 × M) expressed on T1's scale v2 (same CA). */
+const AT = (t) => levelOfCA(10 * t);
+/** Attribute spreads shrink by 10 / CA_PER_POINT on scale v2; misjudgement noise shrinks with them. */
+const SPREAD = 10 / CA_PER_POINT;
 const aerial = (p) => g(p, 'hea') * 0.6 + g(p, 'jum') * 0.4;
 /**
  * The set-piece coach (or assistant) sets takers, routines and marking from the XI's attributes; a poor coach adds
@@ -302,7 +307,7 @@ export function setPieces(W, rng, cid, s, weekly = true) {
  */
 export function spPlan(xi, s, t = {}) {
   const key = xi.map((p) => p.id).sort().join(',');
-  const dq = dqOf(s, 'setpieces'), e = errRate(dq), noise = (20 - dq) * 0.35;
+  const dq = dqOf(s, 'setpieces'), e = errRate(dq), noise = (20 - dq) * 0.35 * SPREAD;
   let n = 0; const rng = () => (hashStr(`${s.id}|${key}|${n++}`) % 100000) / 100000;
   const out = xi.filter((p) => p.pos[0] !== 'GK');
   const judge = (f) => out.map((p) => ({ p, v: f(p) + gauss(rng) * noise })).sort((a, b) => b.v - a.v)[0].p;
@@ -312,11 +317,11 @@ export function spPlan(xi, s, t = {}) {
   const bestHeader = out.slice().sort((a, b) => aerial(b) - aerial(a))[0];
   const fkBest = Math.max(...out.map(takerScore.fk)), lthBest = Math.max(...out.map((p) => g(p, 'lth')));
   const rnd = (arr) => arr[Math.floor(rng() * arr.length)];
-  let corner = airTop >= 13 ? (['ST', 'AMC'].includes(bestHeader.pos[0]) ? 'near' : 'far') : airTop < 10 ? 'short' : 'mixed';
-  let fk = fkBest >= 14 ? 'direct' : airTop >= 13 ? 'cross' : 'auto';
-  let thr = lthBest >= 14 ? 'long' : 'short';
+  let corner = airTop >= AT(13) ? (['ST', 'AMC'].includes(bestHeader.pos[0]) ? 'near' : 'far') : airTop < AT(10) ? 'short' : 'mixed';
+  let fk = fkBest >= AT(14) ? 'direct' : airTop >= AT(13) ? 'cross' : 'auto';
+  let thr = lthBest >= AT(14) ? 'long' : 'short';
   const mar = avg(xi, (p) => g(p, 'mar')), hea = avg(xi, (p) => g(p, 'hea')), pos = avg(xi, (p) => g(p, 'pos'));
-  let setDef = mar >= 12 && hea >= 12 ? 'man' : pos >= 12 ? 'zonal' : 'mixed';
+  let setDef = mar >= AT(12) && hea >= AT(12) ? 'man' : pos >= AT(12) ? 'zonal' : 'mixed';
   if (rng() < e) corner = rnd(['near', 'far', 'centre', 'short', 'edge', 'mixed']);
   if (rng() < e) fk = rnd(['auto', 'direct', 'cross', 'short']);
   if (rng() < e) thr = rnd(['short', 'long']);
