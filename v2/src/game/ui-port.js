@@ -29,6 +29,7 @@ import * as morale from '../career/morale.js';
 import * as jobs from '../career/jobs.js';
 import * as staffFx from '../career/staff.js';
 import * as fans from '../career/fans.js';
+import * as starsM from '../career/stars.js';
 import * as aiSquad from '../career/ai-squad.js';
 import { ctxFor } from '../career/index.js';
 import { contComp } from '../season/continental.js';
@@ -372,6 +373,11 @@ export const sel = {
     const ms = Object.values(W.intl.matches).filter(m => m.home === code || m.away === code).sort((a, b) => (a.date < b.date ? -1 : 1));
     return { ...t, name: W.countries[code]?.name, flag: W.countries[code]?.flag, players: t.squad.map(id => P(id)).filter(Boolean).map(p => ({ id: p.id, name: p.name, pos: p.pos[0], ca: p.ca, clubId: p.clubId, caps: p.ext?.intl?.caps || 0, goals: p.ext?.intl?.goals || 0 })), matches: ms };
   },
+  /** Ability/potential stars (0.5–5) as the viewer club sees them, with the user's scouting fog:
+   *  {ability, abilityRange:[lo,hi]|null, potential, potentialRange:[lo,hi]|null, kn, src:'known'|'report'|'fog'}. */
+  stars: (pid, viewerClubId = myId()) => (W && W.players[pid] ? starsM.starsFor(W, +pid, viewerClubId) : null),
+  /** Stars for a list: {id: stars}. */
+  starsMany: (ids, viewerClubId = myId()) => (W ? starsM.starsMany(W, (ids || []).map(Number).filter(id => W.players[id]), viewerClubId) : {}),
   /** Transfer deadline day state (T4: W.career.deadline) or null. */
   deadline: () => (W && W.career && W.career.deadline) || null,
   dateLabel: (d = W.date, o) => formatDate(d, o)

@@ -81,3 +81,16 @@ test('port: match-viz block stored on the user fixture, survives save/load, prun
   slimOldResults(W, '1900-01-01', new Set([W.me.clubId]), '2999-01-01');
   assert.equal(W.fixtures[f.id].result.viz, undefined, 'pruned after a year');
 });
+
+test('port: ability/potential stars for one player and lists (viewer = user club)', () => {
+  const W = sel.world();
+  const own = W.clubs[W.me.clubId].squad.slice(0, 5);
+  const other = Object.values(W.players).filter(p => p.clubId != null && p.clubId !== W.me.clubId).slice(0, 5).map(p => p.id);
+  const ok = s => s && s.ability >= 0.5 && s.ability <= 5 && s.potential >= 0.5 && s.potential <= 5 && (s.ability * 2) % 1 === 0 && ['known', 'report', 'fog'].includes(s.src);
+  for (const id of own.concat(other)) assert.ok(ok(sel.stars(id)), JSON.stringify(sel.stars(id)));
+  assert.equal(sel.stars(own[0]).src, 'known');
+  const many = sel.starsMany(own.concat(other, [-1]));
+  assert.equal(Object.keys(many).length, 10);
+  assert.deepEqual(many[own[0]], sel.stars(own[0]));
+  assert.equal(sel.stars(-1), null);
+});
