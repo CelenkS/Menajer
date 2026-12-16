@@ -115,3 +115,13 @@ Tests: `node --test tests/ui-units.test.mjs tests/ui-smoke.test.mjs` (7/7 pass).
 - Player position map: best-role stars per playable position. Opponent report: club, manager, table position and every player name are links; full squad by line.
 - `s()` SVG helper now supports style objects (CSS variables).
 - Shots: `t5/shots_r5/d_*.png`, `p_*.png`.
+
+## Round 6/7 (T5)
+- Faces, overall ("Gen", same as `scouting.ovrOf`), key-attribute columns and stars (`sel.stars` / `starsMany`) across squad, tactics, profile, search, shortlist, compare and scout reports. Star filters in search. The deadline bridge in port.js is gone.
+- Visual round 3, stage 1: Sofia Sans and Newsreader through the `--ty-*` roles, no font-stretch (also in scenes and the match.css font lines), grain, `--edge`, club theme vars, 62px top bar, a masthead with the tabs inside, round-3 tables, overall tiles and the matchday poster.
+- Tactics rebuilt with 9 tabs. It renders from T2's `TACTIC_META`, `piFor`/`PI_META` and `OI_META`, merged over local text in screens/tactics-meta.js. Opposition instructions are written to `tactics.opp[group]`. Saved slots and presets are kept in localStorage until T1 adds actions.
+- Familiarity badge and sheet (screens/familiarity.js) and the Gelişim tab plus the profile history (screens/progress.js) are stubs until T1 exposes T4's `fam.view`, `trainingProgress` and `playerProgress`. The adapters for T4's shapes are already in place.
+- Hub: "Bu hafta" widget with 3 slots a day and the matchday poster.
+- Fixes: `.k-shw` now uses `grid-template:minmax(0,1fr)/minmax(0,1fr)`, so long sheets no longer overflow the viewport (they did on every screen size). The tactics card no longer overflows in phone landscape. On light theme the night pitch keeps dark chips and tips.
+- sw.js is `mj2-ui-6`. WARM is regenerated from the tree, with the Sofia/Newsreader fonts.
+- Screenshots: scratchpad/t5/shots_r7 (d_ desktop, m_ 844x390, l_ light). Harness: scratchpad/t5/r7.js.

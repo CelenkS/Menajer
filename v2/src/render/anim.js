@@ -294,7 +294,7 @@ export function createAnimTrack(ctx) {
         if (c.pre != null) ph = Math.min(0.999, lt <= c.pre ? 0.55 * lt / c.pre : 0.55 + 0.45 * (lt - c.pre) / Math.max(0.05, c.dur - c.pre));
         let anim = c.anim;
         if (c.catchLand && ph >= 4 / 6) { anim = 'gkdC'; ph = Math.min(0.999, (ph - 4 / 6) * 3); }   // ball pulled into the chest, curled up on landing
-        return { anim, side: c.side, phase: ph, face: c.face, soft: c.soft, dv: c.dv, z: c.z, at: mv && mv.at, w: mv ? mv.w : 0, lying: lt > c.pre + 0.08 && !!c.side && c.anim !== 'gkblk', lat: c.move ? [0, c.move.ly] : null, key: anim + (c.side || '') + c.t0 };
+        return { anim, side: c.side, phase: ph, face: c.face, soft: c.soft, dv: c.dv, z: c.z, at: mv && mv.at, w: mv ? mv.w : 0, lying: lt > c.pre + 0.08 && !!c.side && c.anim !== 'gkblk', lat: c.move ? [0, c.move.ly] : null, key: c.anim + (c.side || '') + c.t0 };   // one key per dive: the catch landing frames do not cross-fade
       }
       return { anim: c.after, side: c.afterSided ? c.side : undefined, phase: Math.min(0.999, (lt - c.dur - c.hold) / c.afterDur), face: c.face, soft: false, at: mv && mv.at, w: mv ? mv.w : 0, lying: false, key: c.after + c.t0 };
     },

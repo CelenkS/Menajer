@@ -5,6 +5,8 @@ import { teamLevel, caOf } from './valuation.js';
 import { isInjured } from './injuries.js';
 import { effects } from './staff.js';
 import { ensure as ensureTraining } from './training.js';
+import { evaluate as famEvaluate } from './familiarity.js';
+const famOverall = (W, cid) => { const e = famEvaluate(W, cid); return e ? Math.round(e.overall) / 100 : 0.8; };
 import { FACTOR_TR } from './morale.js';
 
 /** Influence score: tenure, age, leadership, ability vs team, role. */
@@ -104,7 +106,8 @@ const dedupe = (a) => { const s = new Set(); return a.filter((x) => { const k = 
  * Team modifiers handed to the match engine (T2). All are small multipliers around 1 (or additive around 0).
  *  morale     0.97..1.03  avg morale of the XI
  *  cohesion   0.97..1.02  harmony + gelling
- *  tacticalFam / setPieceFam  0.3..1 (training)
+ *  tacticalFam / setPieceFam  0.3..1 (derived from the per-area familiarity)
+ *  familiarity 0..1 overall, famMul 0.97..1.01 strength factor for the fast model
  *  setPiece   additive (set-piece coach), prep additive (match preparation + analyst, valid until the match)
  */
 function talkToday(W, clubId) {
@@ -124,6 +127,8 @@ export function teamModifiers(W, clubId, xi = null) {
     morale: clamp(1 + (m - 60) / 1300, 0.97, 1.03),
     cohesion: clamp(1 + (harm - 60) / 1500, 0.97, 1.02),
     tacticalFam: t.fam.tactical, setPieceFam: t.fam.setpiece,
+    // per-area familiarity (familiarity.js): overall 0..1 and a strength factor for the fast model (0.976 at 30%, 1.0 at 80%, 1.006 at 95%)
+    familiarity: famOverall(W, clubId), famMul: clamp(0.968 + 0.04 * famOverall(W, clubId), 0.97, 1.01),
     setPiece: fx.setPiece, prep,
     sharpness: avg(ps, (p) => p.sharp ?? 60), condition: avg(ps, (p) => p.cond ?? 90),
     // today's team talk (user club): mood and match hints {agg, focus, press, calm, tempo} for the engine

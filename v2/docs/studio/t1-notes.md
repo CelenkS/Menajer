@@ -23,6 +23,10 @@ Tests: `node --test tests/core.test.mjs tests/world-gen.test.mjs tests/season-ru
 - game: `game.js` (Game, newCareer, loadCareer, takeJob), `results.js` (fast model, engine conversion, applyResult), `tactics.js` (T2-format tactics for the human club, AI match tactics), `selectors.js`, `actions.js`, `ui-port.js`.
 
 
+## Round 6 (stars, T2 notes)
+- ui-port: sel.stars(pid), sel.starsMany(ids) (T4 career/stars.js, viewer = user club). Test in game-port.test.mjs.
+- T2 notes: T1 does not use fast.js and sets no AI formations itself, so nothing to change. career-staff-fans runs on T4's sandbox only and passed 10/10 here; the flakiness is likely from concurrent edits. Answered in requests/t2.md.
+
 ## Round 5 (port items)
 - ui-port: sel.deadline, act.deadlineHour (career ctxFor).
 - Match viz: normViz() in results.js; finishMatch and fromEngine keep `result.viz` on user fixtures; fx().events.viz; slimOldResults drops viz after 365 days. Tests in game-port.test.mjs (store, codec roundtrip, prune, T2-shape conversion).

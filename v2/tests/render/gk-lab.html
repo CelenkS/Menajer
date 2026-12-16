@@ -10,11 +10,11 @@ import { resolveKits, lookFor } from '../../src/render/sprites.js';
 import { HOME, AWAY } from '../fixtures/teams.js';
 const Q = new URLSearchParams(location.search);
 const SC = {   // shooter [x,y], target [y,z] at the goal line, save kind, held, caption
-  lowL: { sh: [90, 40], to: [31.2, 0.2], kind: 'parry', held: false, cap: 'Alçak top, sola yatış (parry)' },
-  highR: { sh: [89, 30], to: [37.2, 2.05], kind: 'parry', held: false, cap: 'Yüksek top, sağa tam uzanma' },
+  lowL: { sh: [90, 40], to: [31.2, 0.2], kind: 'parry', held: false, cap: 'Alçak top, kalecinin sağına yatış (çeldi)' },
+  highR: { sh: [89, 30], to: [37.2, 2.05], kind: 'parry', held: false, cap: 'Yüksek top, kalecinin soluna tam uzanma' },
   tip: { sh: [84, 33], to: [36.6, 2.35], kind: 'tip', held: false, cap: 'Üst köşe, parmak ucuyla üstten' },
   near: { sh: [97, 49], to: [36.2, 0.7], kind: 'parry', held: false, cap: 'Yakın direk: kısa adım ve blok' },
-  catch: { sh: [88, 37], to: [31.6, 1.0], kind: 'catch', held: true, cap: 'Yan yatışla tutuş' },
+  catch: { sh: [88, 37], to: [31.6, 1.0], kind: 'catch', held: true, cap: 'Kalecinin sağına yatışla tutuş' },
   chest: { sh: [86, 34], to: [34.2, 1.1], kind: 'catch', held: true, cap: 'Ortaya: göğüste tutuş' },
   spread: { sh: [98, 36], to: [34.6, 0.3], kind: 'parry', held: false, gd: 'smother', cap: 'Bire bir: açılarak blok' },
 };

@@ -259,6 +259,50 @@ Other real-world results:
 - A player job stores `knFrom`, and the report carries it. `reportView(W, pid)` (selector `reportView`) returns the stored report plus the live fog: `at` {k: n | [lo,hi] | null} (T5's `attr()` input), CA/PA ranges, `kn`, `width`, `fog {hidden, ranged, exact}` and `stale`.
 - Tested on a foreign player: all attributes hidden at the start. After the job, knowledge rose by more than 0.4, the ranges narrowed step by step and always held the true value, and none stayed hidden. After 95 more days the knowledge faded, the width grew and the report was marked stale.
 
+## Ability / potential stars relative to the viewer's club (round 4, league-spread follow-up)
+Code: `career/stars.js`. Selectors in career/api.js: `sel.stars(W, pid, viewerClubId?)` and `sel.starsMany(W, ids, viewerClubId?)`. The port wrappers are requested from T1.
+- **Reference level R** (CA units): R = 0.75 · (club best-XI level − 4) + 0.25 · average best-XI level of its league.
+  - The best-XI level is `teamLevel`: best GK + top 10 outfield players, cached weekly.
+  - The −4 puts 3★ at a regular starter rather than at the XI's average.
+  - Without a club, R is the average of the user's home top league.
+- **League spread factor:** f = clamp(10 / sd of the league's best-XI levels, 0.85, 1.5). A flatter league gets a tighter scale; sd 10 is about the median league.
+  - Examples: Süper Lig sd 12.2 → f 0.85. TR 1. Lig → f 1.11. Virtual England 1 sd 8.1 → f 1.23.
+  - f stretches only the upper side. The 3★ anchor and everything below it are unchanged, which keeps the order between viewers.
+- **Mapping**, with x = CA − R, rounded to half steps between 0.5 and 5:
+  - x ≥ 0: 3 + 2·tanh(f·x/15). With f = 1: 3.5★ at +4, 4★ at +8, 4.5★ at +12, 5★ from about +19.
+  - x < 0: 3 + 2.5·tanh(x/42). 2.5★ at −10, 2★ at −15, 1.5★ at −25, 1★ at −40, 0.5★ from about −70.
+  - Round-4 values were 18 above and no f. Flat squads then topped out at 3.5★.
+- **Fog** (the user's knowledge):
+  - Ability: the `caRange` in stars.
+  - Potential: the scout report if there is one; otherwise a stable range around the true PA. The range's width is (1 − kn) · 70 · (1.3 − best scout judging-potential / 33), plus 6 below kn 0.7, and it always contains the truth.
+  - Potential is never shown below ability. Own players are exact.
+  - Scout-report stars use the same mapping and factor. The shortlist filter is cur ≥ 3 / pot ≥ 4. Grades are unchanged.
+- **Speed:** `starsMany` takes about 0.9 ms per 200 rows.
+
+Measured at career start, 2026/27. The viewer is the user, so own squads are exact.
+- "Own squad" includes registered teenagers.
+- Probe = the 4th-best player of (top club / mid club / 2nd-tier club), seen by each viewer.
+
+| world | viewer | club | XI lvl | R | n | min–max | median | histogram | probe A / B / C |
+|---|---|---|---|---|---|---|---|---|---|
+| real | top | Galatasaray | 166 | 156 | 32 | 0.5–5 | 2.5 | 0.5:3 1:4 1.5:4 2:5 2.5:2 3:3 3.5:2 4:4 4.5:4 5:1 | 4.5 / 2.5 (2–3) / 1 (0.5–1) |
+| real | mid | Alanyaspor | 135 | 133 | 32 | 1–4 | 2.5 | 1:3 1.5:5 2:3 2.5:9 3:7 3.5:2 4:3 | 5 / 3.5 / 1.5 (1–1.5) |
+| real | 2nd tier | Vanspor FK | 101 | 98 | 25 | 2–4 | 2.5 | 2:3 2.5:11 3:3 3.5:6 4:2 | 5 / 5 / 3.5 |
+| virtual | top | Calderton Town | 181 | 174 | 32 | 0.5–4.5 | 3 | 0.5:5 1.5:3 2:3 2.5:3 3:5 3.5:4 4:4 4.5:5 | 4.5 / 2 (1.5–2.5) / 1 (0.5–1.5) |
+| virtual | mid | Ellerley Town | 162 | 159 | 27 | 0.5–4 | 2 | 0.5:4 1:3 1.5:2 2:5 2.5:2 3:3 3.5:7 4:1 | 5 / 3.5 / 1.5 (1–2) |
+| virtual | 2nd tier | Glenfield Rovers | 123 | 120 | 28 | 1–4.5 | 2.5 | 1:2 1.5:5 2:4 2.5:8 3:2 3.5:3 4:1 4.5:3 | 5 / 5 / 4 |
+
+- **Targets:**
+  - Best own player is 4–5★ in all 6 cases (before: 3.5★ at Vanspor and Ellerley).
+  - Top real club: one 5★ player (Galatasaray), so no saturation.
+- **Weaker viewer, more stars:**
+  - Checked over 72,666 (viewer pair × CA) combinations on the real world, with the second club clearly weaker (≥ 3 CA lower R).
+  - Same country: 0 violations in 5,874.
+  - Across countries: 185 (0.25%), each half a star, where the weaker viewer sits in a much wider league. Before the upper-side-only rule it was 3.2%.
+- **Foreign players:** 84–98% show a potential range, 1.4–1.6★ wide. Potential below ability: 0.
+- **Sandbox (120 clubs):** every club's best player is ≥ 4★ and no club has more than three 5★ players. With the old scale, two clubs topped out at 3.5★; that test (6) was watched failing.
+- Tests: `tests/career-stars.test.mjs` (6 tests).
+
 ## 4. Competitor checklist (FM24 and earlier, FM26, WLF) → Menajer 26 career systems
 
 | competitor feature / complaint | our implementation | status |
