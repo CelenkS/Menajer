@@ -13,6 +13,7 @@
  * @module render/highlights
  */
 import { createTape } from './tape.js';
+import { createRunStats } from './analysis.js';
 import { createAnimTrack } from './anim.js';
 import { planGoalReplay, captureGoals } from './replay.js';
 
@@ -74,7 +75,7 @@ export function createDirector(match, o = {}) {
   const events = []; let evIdx = 0;
   const segs = [];       // highlight segments {t0,t1,e}
   const D = {
-    tape, track, events, segs, goals: [],
+    tape, track, events, segs, goals: [], run: createRunStats(),
     mode: o.mode || 'full', speed: o.speed || 1, ph: 0, state: 'live', paused: false, lead: o.lead || 2.2,
     replay: null, sample: null, rate: 1, skipping: false, fade: 0, jumped: true, replays: o.replays !== false,
   };
@@ -104,7 +105,7 @@ export function createDirector(match, o = {}) {
     for (let i = 0; i < n; i++) {
       const ph = S.phase;
       if (ph === 'ft' || ph === 'ht') { stalled = true; return; }
-      match.step(TICK); const f = tape.push(S); f.dir = S.dir ? S.dir.slice() : null;
+      match.step(TICK); const f = tape.push(S); f.dir = S.dir ? S.dir.slice() : null; D.run.push(f);
     }
     stalled = false;
   }
@@ -168,7 +169,7 @@ export function createDirector(match, o = {}) {
   /** Snap the playhead to the live engine state (used before management actions in highlight modes). */
   D.syncLive = () => { if (tape.end - D.ph > 3) { dispatch(tape.end - 0.2, { skipping: true }); D.ph = tape.end - 0.2; D.jumped = true; } };
   /** Run the engine to the end (Sonuca git): no rendering, events still dispatched (skipped). */
-  D.skipToEnd = () => { D.replay = null; D.pendingReplay = null; let n = 0; while (S.phase !== 'ft' && n++ < 200000) { if (S.phase === 'ht') { match.resume && match.resume(); } match.step(TICK); const f = tape.push(S); f.dir = S.dir ? S.dir.slice() : null; }
+  D.skipToEnd = () => { D.replay = null; D.pendingReplay = null; let n = 0; while (S.phase !== 'ft' && n++ < 200000) { if (S.phase === 'ht') { match.resume && match.resume(); } match.step(TICK); const f = tape.push(S); f.dir = S.dir ? S.dir.slice() : null; D.run.push(f); }
     dispatch(1e9, { skipping: true }); D.ph = tape.end; D.state = 'ft'; o.onPhase && o.onPhase('ft'); };
 
   // ---------------- replays ----------------

@@ -17,6 +17,7 @@ import { crest } from '../ds/ui.js';
 import { lstar } from '../../render/palette.js';
 import { displayNames } from '../../render/names.js';
 import { NAMES_MODES, nextNames } from '../../render/carrier.js';
+import { AN_OFF, AN_PRESET, AN_KEYS, AN_TR, HEAT_TR, toggleAn, kmText, mText } from '../../render/analysis.js';
 import { lineFor, momentum } from '../../render/commentary.js';
 import { wrapEngine } from '../../render/adapter.js';
 import { buildReel, compactLog } from '../../render/replay.js';
@@ -48,6 +49,7 @@ const IC = {
   mus: '<path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>', zoom: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5M8 10.5h5M10.5 8v5"/>',
   side: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M14.5 4.5v15"/>', end: '<path d="M5 5.5v13l7-6.5zM12 5.5v13l7-6.5z"/>',
   tag: '<rect x="3.5" y="7" width="17" height="10" rx="5"/><path d="M8 12h8"/>',
+  an: '<path d="M4 19.5h16"/><path d="M6 16l4.5-5 3.5 3 5-7"/><circle cx="10.5" cy="11" r="1.3"/><circle cx="14" cy="14" r="1.3"/>',
   ball: '<circle cx="12" cy="12" r="8"/><path d="m12 8 3.2 2.3-1.2 3.7h-4l-1.2-3.7z"/>', card: '<rect x="7" y="4.5" width="10" height="15" rx="1.5"/>',
 };
 const NAMES_TR = { none: 'Kapalı', carrier: 'Topu süren', all: 'Tüm oyuncular' };
@@ -89,6 +91,38 @@ export function mountMatch(root, o) {
 
   // ---------- state ----------
   const st = { speed: +(o.speed || LS('match_speed', 1)) || 1, mode: o.mode || LS('match_hl', 'full'), paused: o.autoplay === false, view: LS('match_view', 'tv'), zoom: +LS('match_zoom', 1), names: NAMES_MODES.includes(LS('match_names', 'carrier')) ? LS('match_names', 'carrier') : 'carrier', tab: 'stats', side: false, subQ: [], ended: false, ht: false, destroyed: false, lastStatT: 0, feedN: 0, pickOut: null };
+  st.an = Object.assign({}, AN_OFF); st.anView = null; st.lastOwner = null; st.anHeat = null; let anT = 0;
+  // ---------- analysis view ("Analiz"): overlays on the pitch + a numbers panel; off by default, one tap on ----------
+  const anPanel = h('div', { class: 'mx-an', hidden: true, role: 'region', 'aria-label': 'Analiz görünümü' }); stage.appendChild(anPanel);
+  function setAn(next) {
+    const was = st.an.on; st.an = next;
+    // the 2D camera reads best for analysis; the saved camera choice is not changed
+    if (next.on && !was) { st.anView = st.view; st.view = 'top'; pitch.setView('top'); }
+    else if (!next.on && was) { if (st.anView) { st.view = st.anView; pitch.setView(st.anView); } st.anView = null; }
+    anPanel.hidden = !next.on; anT = 1; renderAn(); renderControls();
+  }
+  /** heat grid for the overlay, refreshed once a second: home, away or the last player on the ball */
+  function anHeat() {
+    const k = st.an.heat; if (!k || !match.heatOf) return null;
+    if (k < 3) return { side: k - 1, g: match.heatOf(k - 1) };
+    const id = st.lastOwner; if (id == null) return null; const inf = info(id); return inf ? { side: inf.side, g: match.heatOf({ id }) } : null;
+  }
+  function anOpts() { return st.an.on ? Object.assign({ heatGrid: st.anHeat }, st.an) : null; }
+  function renderAn() {
+    if (!st.an.on) return;
+    const R = pitch.analysis(); const sp = statPairs(teams); const poss = sp.find((r) => r.k === 'poss');
+    const ps = teams.map((T) => (T.stats || {}).passes || 0);
+    const row = (label, a, b) => h('div', { class: 'mx-an__r' }, h('b', { style: { '--c': kits[0].main } }, a), h('small', null, label), h('b', { style: { '--c': kits[1].main } }, b));
+    const sh = (i) => { const x = R && R.sides[i].shape; return x ? `${Math.round(x.w)} × ${Math.round(x.l)} m` : '–'; };
+    const ln = (i) => { const x = R && R.sides[i].line; return x ? mText(x.h) : '–'; };
+    const ctrl = R && R.control ? R.control.share.map((v) => `%${Math.round(v * 100)}`) : ['–', '–'];
+    const chip = (k, label) => btn(label, () => setAn(toggleAn(st.an, k)), { on: k === 'heat' ? st.an.heat > 0 : st.an[k], cls: 'mx-chip', title: `${AN_TR[k]} (${Object.keys(AN_KEYS).find((c) => AN_KEYS[c] === k).toUpperCase()})` });
+    anPanel.replaceChildren(
+      h('div', { class: 'mx-an__h' }, h('span', null, 'Analiz'), h('span', { class: 'mx-an__t' }, h('i', { style: { background: kits[0].main } }), teams[0].short, ' – ', teams[1].short, h('i', { style: { background: kits[1].main } }))),
+      row('Topa sahip olma', poss.fa, poss.fb), row('Pas', String(ps[0]), String(ps[1])), row('Alan kontrolü', ctrl[0], ctrl[1]),
+      row('Şekil (en × boy)', sh(0), sh(1)), row('Savunma çizgisi', ln(0), ln(1)),
+      h('div', { class: 'mx-an__c', role: 'group', 'aria-label': 'Katmanlar' }, chip('control', 'Alan'), chip('lines', 'Çizgi'), chip('shape', 'Şekil'), chip('trails', 'İz'), chip('speed', 'Hız'), chip('heat', st.an.heat ? `Isı: ${HEAT_TR[st.an.heat]}` : 'Isı')));
+  }
   if (!MODES[st.mode]) st.mode = 'full'; if (!SPEEDS.includes(st.speed)) st.speed = 1;
   // display names: surname, or first initial where two team-mates share it (render/names.js)
   const disp = displayNames([...S.players, ...teams.flatMap((t, i) => (t.bench || []).map((q) => (q.side != null ? q : Object.assign({ side: i }, q))))]);
@@ -178,6 +212,7 @@ export function mountMatch(root, o) {
       h('div', { class: 'mx-sh', role: 'group', 'aria-label': 'Bağırış' }, SHOUT_CHIPS.map((k) => btn(CHIP_TR[k], () => { match.shout(userSide, k); setTimeout(renderControls, 60); }, { on: T.shout === k, cls: 'mx-chip', disabled: st.ended }))),
       h('div', { class: 'mx-util' },
         ib('cam', () => setView(pitch.view === 'top' ? 'tv' : 'top'), { title: `Kamera: ${pitch.view === 'top' ? '2D' : 'TV'} (V)`, aria: 'Kamera' }),
+        ib('an', () => setAn(st.an.on ? Object.assign({}, AN_OFF) : Object.assign({}, AN_PRESET)), { on: st.an.on, title: 'Analiz görünümü (A)', aria: 'Analiz görünümü', txt: 'Analiz', cls: 'mx-anbtn' }),
         ib('tag', () => setNames(nextNames(st.names)), { on: st.names !== 'none', title: `Oyuncu isimleri: ${NAMES_TR[st.names]} (N)`, aria: `Oyuncu isimleri: ${NAMES_TR[st.names]}`, cls: 'mx-opt' }),
         ib('zoom', () => setZoom((st.zoom + 1) % 3), { title: `Yakınlık: ${ZOOMS[st.zoom]} (Z)`, aria: 'Yakınlık', cls: 'mx-opt' }),
         ib('mus', () => { MUS.toggle(); renderControls(); }, { on: MUS.isOn(), title: 'Müzik', aria: 'Müzik aç/kapat', cls: 'mx-opt' }),
@@ -227,6 +262,10 @@ export function mountMatch(root, o) {
   }
   function renderStats() {
     const rows = statPairs(teams).filter((r) => ['poss', 'xg', 'shots', 'sot', 'passPct', 'corners', 'fouls', 'saves'].includes(r.k));
+    // distance covered and top speed (from the tape, the same for replays)
+    const dist = [0, 1].map((sd) => D.run.team(sd)); const top = [0, 1].map((sd) => Math.max(0, ...S.players.filter((p) => p.side === sd).map((p) => D.run.get(p.id).top)));
+    if (dist[0] + dist[1] > 50) rows.push({ k: 'run', label: 'Koşu mesafesi', a: dist[0], b: dist[1], fa: kmText(dist[0]), fb: kmText(dist[1]) },
+      { k: 'top', label: 'En yüksek hız', a: top[0], b: top[1], fa: `${top[0].toFixed(1).replace('.', ',')} km/sa`, fb: `${top[1].toFixed(1).replace('.', ',')} km/sa` });
     const me = userSide; const cu = getComputedStyle(hud.root).getPropertyValue('--club-ui').trim();
     const vt = D.viewTime();
     // shot map from the event log (the same log the result stores for replays)
@@ -247,7 +286,7 @@ export function mountMatch(root, o) {
         return h('div', { class: 'mx-st__r' }, h('b', null, a.fa), h('div', { class: 'mx-st__m' }, h('small', null, rw.label), h('span', { class: 'mx-st__bar' }, h('i', { style: { flex: `${Math.max(0.02, fa / tot)}` } }), h('i', { style: { flex: `${Math.max(0.02, fb / tot)}` } }))), h('b', null, a.fb)); })),
       h('div', { class: 'mx-rt' }, h('h4', null, teams[me].short, h('span', null, 'Kondisyon, puan')),
         h('ul', { class: 'mx-pr' }, xi.map((p) => { const cond = Math.max(0, Math.min(100, p.cond ?? 100)); const rt = p.rating || 6;
-          return h('li', null, h('span', { class: 'mx-pr__n' }, p.num != null ? p.num : ''), h('span', { class: 'mx-pr__nm' }, nameOf(p.id) || p.short || p.name, p.card === 'y' ? h('i', { class: 'mx-card mx-card--y', 'aria-label': 'Sarı kart' }) : p.card === 'r' ? h('i', { class: 'mx-card mx-card--r', 'aria-label': 'Kırmızı kart' }) : null),
+          return h('li', null, h('span', { class: 'mx-pr__n' }, p.num != null ? p.num : ''), h('span', { class: 'mx-pr__nm', title: ((r) => r.m > 50 ? `${kmText(r.m)} · en yüksek ${r.top.toFixed(1).replace('.', ',')} km/sa` : null)(D.run.get(p.id)) }, nameOf(p.id) || p.short || p.name, p.card === 'y' ? h('i', { class: 'mx-card mx-card--y', 'aria-label': 'Sarı kart' }) : p.card === 'r' ? h('i', { class: 'mx-card mx-card--r', 'aria-label': 'Kırmızı kart' }) : null),
             h('span', { class: 'mx-pr__c' + (cond < 62 ? ' lo' : ''), title: `Kondisyon %${Math.round(cond)}` }, h('i', { style: { width: `${cond}%` } })), h('b', { class: 'mx-pr__r' + (rt >= 7.5 ? ' hi' : rt < 6 ? ' lo' : '') }, rt.toFixed(1))); }))),
       evs.length ? h('div', { class: 'mx-evl' }, h('h4', null, 'Olaylar'), evs.map((e) => h('div', { class: 'mx-evl__e' + (e.side !== me ? ' op' : '') }, h('b', null, `${e.min}'`), evIcon(e), h('span', null, evTxt(e) + (e.side !== me && teams[e.side] ? ` (${teams[e.side].short})` : ''))))) : null,
       h('div', { class: 'mx-evl' }, h('h4', null, 'Şut haritası'), shotMap)].filter(Boolean));
@@ -314,10 +353,12 @@ export function mountMatch(root, o) {
     // presentation card while sprites and the crowd stream in (never start play with placeholder players)
     if (!assetsOk) { const cr = pitch.crowd(); if (cr) cr.urgent = true; assetsOk = (spritesOk && (!cr || cr.done || now - t0Mount > 6000)) || now - t0Mount > 12000; if (cr && cr.done && !st.crowdMark) { st.crowdMark = 1; performance.mark('mx-crowd'); } if (assetsOk) { performance.mark('mx-play'); if (cr) cr.urgent = false; } if (!assetsOk) { hud.intro(true); if (baseOk && s0) pitch.render({ s: s0, t: D.viewTime(), track: D.track, info, jumped: true, emphasis: null, replay: false, names: st.names }, dt); return; } }
     if (introT > 0) { if (D.ph > 5) introT = 0; introT -= dt; hud.intro(introT > 0.4); }
-    if (st.reel) { const r = reelStep(dt); if (r && r.s) { pitch.setView('tv'); pitch.setZoom(1); pitch.render({ s: r.s, t: r.t, track: D.track, info, jumped: r.jumped, replay: true, names: st.names }, dt); } return; }
+    if (st.reel) { const r = reelStep(dt); if (r && r.s) { pitch.setView('tv'); pitch.setZoom(1); pitch.render({ s: r.s, t: r.t, track: D.track, info, jumped: r.jumped, replay: true, names: st.names, an: anOpts(), tape: st.reel && st.reel.tape }, dt); } return; }
     const s = D.update(introT > 0 ? 0 : dt);
     const ov = D.cameraOverride(); if (ov) { if (pitch.view !== ov.cam) pitch.setView(ov.cam); pitch.setZoom(ov.zoom); } else if (pitch.view !== st.view || pitch.zoom !== st.zoom) { pitch.setView(st.view); pitch.setZoom(st.zoom); }
-    if (s) pitch.render({ s, t: D.viewTime(), track: D.track, info, jumped: D.jumped, names: st.names, receiver: pendingReceiver(D.events, D.viewTime(), s.ball.owner), emphasis: D.emphasis, replay: !!D.replay, fade: D.fade, focus: celebFocus(s, D.viewTime()), zoomBoost: D.replay ? 0 : D.emphasis ? 0.8 : D.track.shotAt(D.viewTime()) ? 0.5 : 0 }, dt);
+    if (s && s.ball.owner != null) st.lastOwner = s.ball.owner;
+    if (st.an.on) { anT += dt; if (anT > 0.5) { anT = 0; st.anHeat = anHeat(); renderAn(); } }
+    if (s) pitch.render({ s, t: D.viewTime(), track: D.track, info, jumped: D.jumped, names: st.names, an: anOpts(), tape: D.tape, receiver: pendingReceiver(D.events, D.viewTime(), s.ball.owner), emphasis: D.emphasis, replay: !!D.replay, fade: D.fade, focus: celebFocus(s, D.viewTime()), zoomBoost: D.replay ? 0 : D.emphasis ? 0.8 : D.track.shotAt(D.viewTime()) ? 0.5 : 0 }, dt);
     const f = hudFrame(D, s);
     if (f) { hud.score(f.score || S.score); hud.clock(f.clock != null ? f.clock : S.clock, f.ml || String(f.min), S.added); }
     hud.skipping(D.skipping && !D.replay);
@@ -331,6 +372,9 @@ export function mountMatch(root, o) {
   // ---------- keyboard ----------
   function onKey(e) {
     if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+    const lk = e.key.length === 1 ? e.key.toLocaleLowerCase('en') : '';
+    if (lk === 'a') { setAn(st.an.on ? Object.assign({}, AN_OFF) : Object.assign({}, AN_PRESET)); return; }
+    if (st.an.on && AN_KEYS[lk]) { setAn(toggleAn(st.an, AN_KEYS[lk])); return; }
     if (e.key === ' ') { e.preventDefault(); setPaused(!D.paused); }
     else if (e.key >= '1' && e.key <= '4') setSpeed(SPEEDS[+e.key - 1]);
     else if (e.key === 's' || e.key === 'S') setTab('players');
@@ -353,7 +397,7 @@ export function mountMatch(root, o) {
     // the event log travels with the result (T2: store the log for replays; never re-simulate on another device)
     if (result && !result.log) try { result.log = compactLog(D.events); } catch (e) { /* keep the result */ }
     // shot map, heat map and pass network for the result screen (T5's compact viz block)
-    if (result && !result.viz && match.viz) try { result.viz = match.viz(); } catch (e) { /* maps are optional */ }
+    if (result && !result.viz && match.viz) try { result.viz = match.viz({ run: D.run.rows() }); } catch (e) { /* maps are optional */ }
     const reel = buildReel(D.goals);
     const card = h('div', { class: 'mx-end', role: 'dialog', 'aria-label': 'Maç sonu' },
       h('div', { class: 'mx-end__k' }, 'MAÇ SONU'),

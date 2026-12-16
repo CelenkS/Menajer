@@ -3,8 +3,11 @@
 // Reference level R (CA units) = 0.75 · (club best-XI level − 4) (valuation.teamLevel: best GK + top 10 outfield)
 //                               + 0.25 · average best-XI level of the club's league (cached per week).
 // Mapping (smooth, saturating at both ends; x = ca − R; continuous at 0, a little gentler below so a squad spreads):
-//   x ≥ 0: stars = 3 + 2.0 · tanh(x / 18)      x < 0: stars = 3 + 2.5 · tanh(x / 42)
-//   x =   0 → 3★ (a regular starter at the viewer's club)   x = +7 → 3.5★, +11 → 4★, +16 → 4.5★, ≥ +25 → 5★ (far above)
+//   x ≥ 0: stars = 3 + 2.0 · tanh(f · x / 15)      x < 0: stars = 3 + 2.5 · tanh(x / 42)
+//   f = clamp(10 / sd, 0.85, 1.5): sd = standard deviation of the viewer league's best-XI levels (scaleFor). A flat
+//   league (small sd: most virtual and 2nd-tier leagues) gets a tighter upper scale, so its good players read 4–5★;
+//   a wide top league (large sd) a looser one, so top clubs do not fill up with 5★. f only stretches the upper side.
+//   f = 1 (rounded to half stars): x = 0 → 3★ (a regular starter at the viewer's club), +2 → 3.5★, +6 → 4★, +11 → 4.5★, ≥ +20 → 5★
 //   x = −10 → 2.5★, −15 → 2★, −25 → 1.5★, −40 → 1★, ≤ −70 → 0.5★ (far below)
 // The same player therefore shows more stars to a weaker club.
 //

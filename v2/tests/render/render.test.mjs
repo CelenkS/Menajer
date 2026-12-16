@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { frameKey, pickDir, resolveKits } from '../../src/render/sprites.js';
 import { createTape } from '../../src/render/tape.js';
-import { CLIP, createAnimTrack, gkSaveKind, diveAnim, gkSide, saveStyle, gkTimeline, keeperAt, spriteAnim } from '../../src/render/anim.js';
+import { CLIP, createAnimTrack, gkSaveKind, diveAnim, gkSide, saveStyle, gkTimeline, keeperAt, spriteAnim, fadeKey } from '../../src/render/anim.js';
 import { highlightTail, buildUpStart } from '../../src/render/highlights.js';
 import { planGoalReplay } from '../../src/render/replay.js';
 import { normalizeEvent, wrapEngine } from '../../src/render/adapter.js';
@@ -687,4 +687,136 @@ test('the names setting cycles off, ball carrier, all players', async () => {
   // Act / Assert
   assert.deepEqual(NAMES_MODES, ['none', 'carrier', 'all']);
   assert.equal(nextNames('carrier'), 'all'); assert.equal(nextNames('all'), 'none'); assert.equal(nextNames('none'), 'carrier');
+});
+
+test('a diving catch switching to its landing frames keeps one fade key, so no ghost body is blended in', () => {
+  // Arrange: the same dive clip (one key) drawn first with the dive sprite, then with the catch-landing sprite
+  const clip = { key: 'gkdML12.5' };
+  // Act
+  const k0 = fadeKey('gkdML', true, clip), k1 = fadeKey('gkdCL', true, clip);
+  // Assert
+  assert.equal(k0, k1);
+  assert.notEqual(fadeKey('run', false, null), fadeKey('idle', false, null));
+});
+
+// ---------- analysis view (T3 round 6) ----------
+import { hull, shapeOf, defLine, controlGrid, controlRuns, trailOf, createRunStats, toggleAn, AN_OFF, AN_PRESET, analyse } from '../../src/render/analysis.js';
+
+test('the convex hull of a square with an inner point keeps only the four corners', () => {
+  // Arrange
+  const pts = [[0, 0], [10, 0], [10, 10], [0, 10], [5, 5], [5, 0]];
+  // Act
+  const h = hull(pts);
+  // Assert
+  assert.equal(h.length, 4);
+  assert.deepEqual(h.map((p) => p.join(',')).sort(), ['0,0', '0,10', '10,0', '10,10']);
+});
+
+test('team shape reports width across and length along the pitch, and needs at least four players', () => {
+  // Arrange
+  const back = [[30, 10], [30, 58], [45, 20], [55, 34]];
+  // Act
+  const s = shapeOf(back);
+  // Assert
+  assert.equal(s.w, 48); assert.equal(s.l, 25); assert.equal(s.n, 4);
+  assert.equal(shapeOf(back.slice(0, 3)), null);
+});
+
+test('the defensive line is the outfield player nearest his own goal, measured from that goal line', () => {
+  // Arrange: a team defending the right-hand goal (x = 105)
+  const pts = [[80, 10], [78, 30], [60, 40], [50, 50]];
+  // Act
+  const a = defLine(pts, 105), b = defLine(pts, 0);
+  // Assert
+  assert.deepEqual(a, { x: 80, h: 25 });
+  assert.deepEqual(b, { x: 50, h: 50 });
+});
+
+test('space control splits a symmetric line-up evenly and favours the side spread wider', () => {
+  // Arrange
+  const mk = (side, xs) => xs.map(([x, y]) => ({ side, x, y }));
+  const home = mk(0, [[20, 17], [20, 51], [40, 34]]), away = mk(1, [[85, 17], [85, 51], [65, 34]]);
+  const awayWide = mk(1, [[60, 5], [60, 63], [65, 34]]);
+  // Act
+  const even = controlGrid([...home, ...away]), lop = controlGrid([...home, ...awayWide]);
+  // Assert
+  assert.ok(Math.abs(even.share[0] - 0.5) < 0.02, `even split, got ${even.share[0]}`);
+  assert.ok(lop.share[1] > lop.share[0] - 0.2);
+  assert.ok(Math.abs(even.share[0] + even.share[1] - 1) < 1e-9);
+});
+
+test('control runs cover every owned cell exactly once', () => {
+  // Arrange
+  const mk = (side, xs) => xs.map(([x, y]) => ({ side, x, y }));
+  const cg = controlGrid([...mk(0, [[10, 10], [30, 50], [50, 20]]), ...mk(1, [[70, 30], [90, 60], [60, 60]])], 3);
+  // Act
+  const runs = controlRuns(cg);
+  // Assert
+  const covered = runs.reduce((n, [, i0, i1]) => n + i1 - i0 + 1, 0);
+  const owned = cg.g.reduce((n, v) => n + (v >= 0 ? 1 : 0), 0);
+  assert.equal(covered, owned);
+  for (const [j, i0, i1, s] of runs) for (let i = i0; i <= i1; i++) assert.equal(cg.g[j * cg.nx + i], s);
+});
+
+test('a trail stops at a teleport (a reset), so no line is drawn across the pitch', () => {
+  // Arrange: 30 frames, the player jumps 40 m at frame 20 (kick-off reset)
+  const tape = createTape(100);
+  for (let i = 0; i < 30; i++) { const x = i < 20 ? 10 + i * 0.5 : 60 + (i - 20) * 0.5; tape.push({ t: i * 0.1, players: [{ id: 7, side: 0, x, y: 30 }], ball: {} }); }
+  // Act
+  const tr = trailOf(tape, 7, tape.end, 4);
+  // Assert
+  assert.equal(tr.length, 10);
+  assert.ok(tr.every(([x]) => x >= 60));
+});
+
+test('run stats add up distance, ignore teleports and cap the top speed at a human 36 km/h', () => {
+  // Arrange: 6 m/s for 5 s, then a 50 m teleport, then a glitchy 20 m/s burst
+  const run = createRunStats(); const fr = (t, x) => ({ t, ids: [4], sides: [1], P: [x, 30, 0] });
+  let x = 0, t = 0;
+  for (let i = 0; i < 50; i++) { run.push(fr(t, x)); t += 0.1; x += 0.6; }
+  x += 50; for (let i = 0; i < 15; i++) { run.push(fr(t, x)); t += 0.1; x += 2; }
+  // Act
+  const r = run.get(4);
+  // Assert
+  assert.ok(Math.abs(r.m - (49 * 0.6 + 14 * 2)) < 0.01, `distance ${r.m}`);
+  assert.equal(r.top, 36);
+  assert.equal(run.team(1), r.m); assert.equal(run.team(0), 0);
+  assert.deepEqual(run.rows()[0].slice(0, 1), [4]);
+});
+
+test('analysis toggles: one tap turns the preset on, heat cycles through four states', () => {
+  // Arrange
+  let o = Object.assign({}, AN_OFF);
+  // Act
+  o = Object.assign({}, AN_PRESET); const h1 = toggleAn(o, 'heat'), h4 = toggleAn(toggleAn(toggleAn(h1, 'heat'), 'heat'), 'heat'); const noCtrl = toggleAn(o, 'control');
+  // Assert
+  assert.equal(o.on && o.control && o.lines && o.shape && o.speed, true);
+  assert.equal(h1.heat, 1); assert.equal(h4.heat, 0); assert.equal(noCtrl.control, false); assert.equal(o.control, true);
+});
+
+test('analyse leaves the keepers out of the shape and the defensive line', () => {
+  // Arrange: home keeper at x 2, back line at x 25
+  const pl = [{ id: 1, side: 0, x: 2, y: 34 }, ...[10, 25, 43, 58].map((y, i) => ({ id: 2 + i, side: 0, x: 25, y })), { id: 9, side: 0, x: 40, y: 34 },
+    { id: 20, side: 1, x: 103, y: 34 }, ...[10, 25, 43, 58].map((y, i) => ({ id: 21 + i, side: 1, x: 70, y }))];
+  // Act
+  const R = analyse(pl, (id) => id === 1 || id === 20, (s) => (s ? 105 : 0));
+  // Assert
+  assert.deepEqual(R.sides[0].line, { x: 25, h: 25 });
+  assert.equal(R.sides[0].shape.l, 15);
+  assert.deepEqual(R.sides[1].line, { x: 70, h: 35 });
+});
+
+test('the viz block carries per-player heat as 96 base-36 digits and the run rows, within the 12 KB budget', () => {
+  // Arrange: 22 players sampled once a second for 90 minutes
+  const vz = createVizSampler(); const ps = Array.from({ length: 22 }, (_, i) => ({ id: 100 + i, side: i < 11 ? 0 : 1, isGK: i % 11 === 0 }));
+  for (let s = 0; s < 5400; s++) vz.sample(ps, (p) => (p.id * 7 + s * 0.3) % 105, (p) => (p.id * 3 + s * 0.2) % 68);
+  const run = ps.map((p) => [p.id, 10234, 31.5]);
+  // Act
+  const v = vz.build({ shots: [], passNet: [] }, { run });
+  // Assert
+  assert.equal(Object.keys(v.ph).length, 22);
+  for (const g of Object.values(v.ph)) { assert.equal(g.length, 96); assert.match(g, /^[0-9a-z]+$/); }
+  assert.equal(v.run.length, 22);
+  assert.ok(JSON.stringify(v).length < 12000, `size ${JSON.stringify(v).length}`);
+  assert.equal(vz.heatOf({ id: 100 }).length, 96);
 });

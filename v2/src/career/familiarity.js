@@ -6,7 +6,7 @@
 //    pressing area remembers its value for {press 2, trigger 2, tackle 2, preventShort 0} and separately for {press 3…}.
 //    So saved tactics keep their familiarity when switching between them, and going back to an old setting restores it.
 //  • Changing an option activates a new signature. Its starting value is seeded from the closest remembered one minus
-//    a loss that grows with the size of the change: v' = 20 + (v − 20)·(1 − loss), loss = min(.9, .1 + .7·dist).
+//    a loss that grows with the size of the change: v' = 20 + (v − 20)·(1 − loss), loss = min(.9, .15 + .75·dist).
 //    Pressing Orta→Yüksek (dist .5) from 85 → 56; Düşük→Yüksek (dist 1) → 35. A new formation moves both shape areas.
 //  • Growth per day: dv = B · units · staff · mind · intensity · (1 − v/100). Units come from today's sessions
 //    (SESSION_UNITS: tactical, match prep, set pieces, and a little from attack/defence/technical/teamBond/physical)
@@ -24,7 +24,7 @@ import { clamp, avg, dow, daysBetween, hash } from './util.js';
 import { effects } from './staff.js';
 import { isInjured } from './injuries.js';
 import { FORMATIONS, ROLES } from '../match/roles.js';
-import { normTactics, defaultTactics, pickXI } from '../match/tactics.js';
+import { normTactics, defaultTactics, pickXI, aiTactics } from '../match/tactics.js';
 
 /** k: [key, type, weight]. type n:a:b numeric range, b boolean, c categorical ('mixed' is half-way), F formation, R roles, O object. */
 export const AREA_DEF = [
@@ -61,8 +61,8 @@ export const SESSION_UNITS = {
 };
 /** Units from a full match played with the setup. */
 export const MATCH_UNITS = Object.assign(Object.fromEntries(AREA_IDS.map((id) => [id, 1])), { setpieces: 0.6, roles: 1.2 });
-const B = 3.4; // points per unit at v = 0 for an average staff/squad (calibrated: new tactic → İyi in ≈ 5–7 weeks)
-const FLOOR = 20;
+const B = 6; // points per unit at v = 0 for an average staff/squad (calibrated: new career → İyi in ≈ 5 weeks, 70–80 at 6 weeks)
+const FLOOR = 15;
 const MEM_MAX = 5; // remembered signatures per area
 
 // ------------------------------------------------------------------ signatures and distances
@@ -119,7 +119,7 @@ export function sigDist(areaId, s1, s2) {
   return clamp(mx + 0.35 * (tot - mx), 0, 1);
 }
 /** Loss of familiarity for a change of the given distance. */
-export const changeLoss = (d) => (d <= 0 ? 0 : Math.min(0.9, 0.1 + 0.7 * d));
+export const changeLoss = (d) => (d <= 0 ? 0 : Math.min(0.9, 0.15 + 0.75 * d));
 const seeded = (v, d) => FLOOR + Math.max(0, v - FLOOR) * (1 - changeLoss(d));
 
 // ------------------------------------------------------------------ state
@@ -141,25 +141,45 @@ export function ensureFam(club) {
       const tv = clamp((t.fam.tactical - 0.3) / 0.7 * 100, 15, 100), sv = clamp((t.fam.setpiece - 0.3) / 0.7 * 100, 15, 100);
       for (const id of AREA_IDS) a[id] = id === 'setpieces' ? sv : tv;
     }
-    t.fm = { v: 1, a, use: {}, mgr: club.managerId ?? null };
+    // a save from before per-area familiarity in which the user had already worked with the squad keeps its level
+    t.fm = { v: 1, a, use: {}, mgr: club.managerId ?? null, legacy: !!(t.fam && (t.fam.tactical !== 0.55 || t.fam.setpiece !== 0.45)) };
   }
   return t.fm;
 }
 const isDetail = (W, cid) => !!(W.me && W.me.clubId != null && +W.me.clubId === +cid);
 
-/** The tactic the familiarity is measured against: the club's tactics, or a default one in the manager's formation. */
+/** The setup a manager drills (AI clubs, and the squad's knowledge when the user takes over): his style's tactic with
+ *  deterministic personal details (pass style, pressing triggers, focus, routines…), so two managers rarely match. */
+export function managerTactics(W, cid, mgrId) {
+  const m = W.people && W.people[mgrId];
+  const st = m && m.style && (m.style.philosophy || m.style);
+  const STY = { possession: 'possession', gegenpress: 'pressing', counter: 'counter', direct: 'counter', wing: 'wing', balanced: 'balanced', defensive: 'defensive' };
+  const seed = mgrId != null ? mgrId : 'club' + cid;
+  let n = 0; const rng = () => (hash('mgrTac', seed, n++) % 100000) / 100000;
+  const t = aiTactics({ style: STY[st] || ['balanced', 'counter', 'pressing', 'possession', 'wing', 'defensive'][hash('mgrSty', seed) % 6], rel: 0, rng });
+  const f = m && m.style && m.style.formation; if (f && FORMATIONS[f]) t.formation = f;
+  const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+  Object.assign(t, { passStyle: pick(['mixed', 'feet', 'space']), trigger: pick([1, 2, 2, 3]), creative: pick([1, 2, 2, 3]), focus: pick(['mixed', 'mixed', 'left', 'right', 'centre']),
+    gkDist: t.gkDist !== 'mixed' ? t.gkDist : pick(['mixed', 'short', 'long']), stepUp: pick([1, 2, 2, 3]), marking: pick(['zonal', 'zonal', 'man']), tempo: t.tempo !== 2 ? t.tempo : pick([1, 2, 2, 3]),
+    routines: { corner: pick(['near', 'far', 'short']), fk: pick(['auto', 'direct', 'cross']), throw: pick(['short', 'long']) }, playOut: undefined });
+  return normTactics(t);
+}
+/** The tactic the familiarity is measured against: the club's tactics, or (AI) its manager's setup. */
 export function activeTactics(W, cid) {
   const c = W.clubs[cid];
   if (c.tactics && c.tactics.slots) return c.tactics;
-  const f = (W.people && W.people[c.managerId] && W.people[c.managerId].style && W.people[c.managerId].style.formation) || '4-2-3-1';
-  if (!isDetail(W, cid)) return normTactics(defaultTactics(FORMATIONS[f] ? f : '4-2-3-1'));
+  if (!isDetail(W, cid)) return managerTactics(W, cid, c.managerId);
   // the user's club before any tactic is saved: default tactic with the best XI (cached per day and squad)
   const key = W.date + '|' + (c.squad || []).length;
   if (c.__famT && c.__famT.key === key) return c.__famT.t;
-  const t = normTactics(defaultTactics(FORMATIONS[f] ? f : '4-2-3-1'));
+  const t = normTactics(defaultTactics('4-2-3-1'));
+  withXI(W, c, t);
+  Object.defineProperty(c, '__famT', { value: { key, t }, enumerable: false, configurable: true, writable: true });
+  return t;
+}
+function withXI(W, c, t) {
   const xi = pickXI((c.squad || []).map((id) => W.players[id]).filter((p) => p && !isInjured(W, p)), t);
   t.slots.forEach((s, i) => { s.pid = xi[i] ? xi[i].id : null; });
-  Object.defineProperty(c, '__famT', { value: { key, t }, enumerable: false, configurable: true, writable: true });
   return t;
 }
 
@@ -176,22 +196,24 @@ export function lookup(fm, area, sig) {
 /** Bring the detail state (memory per signature, players) in line with the club's current tactic and squad. */
 export function sync(W, cid) {
   const club = W.clubs[cid]; const fm = ensureFam(club);
+  const prevMgr = fm.mgr ?? null;
   // a new manager brings new ideas
-  if ((club.managerId ?? null) !== (fm.mgr ?? null)) {
-    if (fm.mgr != null && club.managerId != null) {
+  if ((club.managerId ?? null) !== prevMgr) {
+    if (prevMgr != null && club.managerId != null) {
       for (const id of AREA_IDS) fm.a[id] = seeded(fm.a[id], 0.29);
       if (fm.mem) for (const id in fm.mem) for (const s in fm.mem[id]) fm.mem[id][s] = r1(seeded(fm.mem[id][s], 0.29));
     }
     fm.mgr = club.managerId ?? null;
   }
-  if (!isDetail(W, cid)) return fm;
-  const sig = signatures(activeTactics(W, cid));
-  if (!fm.mem) { // first time in detail mode: the current setup is the one the club knows
-    fm.mem = {}; fm.cur = {};
-    const lf = club.tactics && typeof club.tactics.familiarity === 'number' ? club.tactics.familiarity : null; // design §5.2 migration
-    if (lf != null) fm.a.shapeIn = fm.a.shapeOut = clamp(lf <= 1 ? lf * 100 : lf, FLOOR, 100);
-    for (const id of AREA_IDS) { fm.mem[id] = { [sig[id]]: r1(fm.a[id]) }; fm.cur[id] = sig[id]; notePeak(fm, id, sig[id], fm.a[id]); }
+  if (!isDetail(W, cid)) {
+    if (fm.taken) { delete fm.mem; delete fm.cur; delete fm.pk; delete fm.p; fm.taken = false; } // the user left: back to the light model
+    return fm;
   }
+  if (!fm.taken) {
+    if (fm.legacy) legacyStart(W, cid, fm); else takeover(W, cid, fm, prevMgr);
+    fm.taken = true;
+  }
+  const sig = signatures(activeTactics(W, cid));
   for (const id of AREA_IDS) {
     if (fm.cur[id] === sig[id]) continue;
     const m = fm.mem[id];
@@ -207,8 +229,38 @@ export function sync(W, cid) {
   const ids = new Set((club.squad || []).concat(club.youthSquad || []));
   for (const pid in fm.p) if (!ids.has(+pid) && !ids.has(pid)) delete fm.p[pid];
   for (const pid of ids) if (!fm.p[pid]) fm.p[pid] = newPlayerFam(W, W.players[pid], first);
-  if (first) migrateRoles(W, cid);
   return fm;
+}
+/**
+ * The user takes over (new career or job change): the squad knows the PREVIOUS manager's setup, moderately
+ * (53–60 per area: they have not worked with the new coach yet), and each player knows the roles he played in it.
+ * The user's own tactic is then seeded from that setup by distance: kept options stay ≈ 53–60, changed ones ≈ 15–40.
+ */
+function takeover(W, cid, fm, prevMgr) {
+  const club = W.clubs[cid];
+  const prevT = withXI(W, club, managerTactics(W, cid, prevMgr != null && prevMgr !== (W.me && W.me.personId) ? prevMgr : null));
+  const ps = signatures(prevT);
+  fm.mem = {}; fm.cur = {}; fm.pk = {}; delete fm.p;
+  for (const id of AREA_IDS) { const v = r1(clamp(0.9 * fm.a[id], 53, 60)); fm.a[id] = v; fm.mem[id] = { [ps[id]]: v }; fm.cur[id] = ps[id]; notePeak(fm, id, ps[id], v); }
+  fm.prevSetup = { formation: prevT.formation, mgr: prevMgr };
+  // roles each player actually played for the previous manager: 50 + 4 per year at the club, max 62
+  const by = slotsByPid(prevT);
+  for (const pid of club.squad || []) {
+    const p = W.players[pid]; const s = by[pid]; if (!p || !s) continue;
+    const yrs = p.con && p.con.since ? Math.max(0, daysBetween(p.con.since, W.date) / 365) : 0;
+    const v = Math.min(62, Math.round(50 + 4 * yrs));
+    p.roleFam = p.roleFam || {}; p.roleFamPk = p.roleFamPk || {};
+    for (const r of s.roles) { if (!(p.roleFam[r] >= v)) p.roleFam[r] = v; if (!(p.roleFamPk[r] >= v)) p.roleFamPk[r] = v; }
+  }
+}
+/** Old save in which the user already worked with the squad: keep the level (design §5.2 migration). */
+function legacyStart(W, cid, fm) {
+  const club = W.clubs[cid]; const sig = signatures(activeTactics(W, cid));
+  const lf = club.tactics && typeof club.tactics.familiarity === 'number' ? club.tactics.familiarity : null;
+  if (lf != null) fm.a.shapeIn = fm.a.shapeOut = clamp(lf <= 1 ? lf * 100 : lf, FLOOR, 100);
+  fm.mem = {}; fm.cur = {}; fm.pk = {};
+  for (const id of AREA_IDS) { fm.mem[id] = { [sig[id]]: r1(fm.a[id]) }; fm.cur[id] = sig[id]; notePeak(fm, id, sig[id], fm.a[id]); }
+  migrateRoles(W, cid);
 }
 /** Understanding ratio for a player who has just appeared in the squad. */
 function newPlayerFam(W, p, first) {
@@ -234,7 +286,7 @@ function xiIds(W, cid) {
   return (c.squad || []).map((id) => W.players[id]).filter(Boolean).sort((a, b) => (b.ca || 0) - (a.ca || 0)).slice(0, 11).map((p) => p.id);
 }
 /** Ceiling a club can reach in an area: coaching and the XI's football intelligence (avg staff/squad → 84; best ≈ 99). */
-export const ceilOf = (fx, area, mind) => clamp(84 + (((area === 'setpieces' ? fx.q.setpiece : fx.q.assistant) || 10) - 10) * 1.1 + (mind - 1) * 25, 70, 99);
+export const ceilOf = (fx, area, mind) => clamp(98 + (((area === 'setpieces' ? fx.q.setpiece : fx.q.assistant) || 10) - 10) * 0.5 + (mind - 1) * 15, 88, 100);
 function grow(fm, area, units, mul, ceil = 100) {
   const v = fm.a[area];
   const nv = clamp(v + B * units * mul * (1 - v / ceil), 0, 100);
@@ -273,12 +325,19 @@ export function trainDay(W, cid, sessions, k = 1, intensityDev = 1) {
     const tac = activeTactics(W, cid);
     const roleOf = slotsByPid(tac);
     for (const pid in fm.p) {
-      const p = W.players[pid]; if (!p || isInjured(W, p)) continue;
-      const P = fm.p[pid]; const pm = mindOf(p) * staffMul(fx, 'roles') * intM;
+      const p = W.players[pid]; const P = fm.p[pid];
+      if (!p) continue;
+      if (isInjured(W, p)) { P.out = (P.out || 0) + k; continue; }
+      if (P.out >= 28) { // back from a long injury: a little of the plan has slipped
+        const f = P.out >= 90 ? 0.9 : 0.95;
+        P.k = P.k.map((x) => r2(x * f));
+        if (p.roleFam) for (const r in p.roleFam) p.roleFam[r] = r1(p.roleFam[r] * (f + 0.03));
+      }
+      if (P.out) delete P.out; const pm = mindOf(p) * staffMul(fx, 'roles') * intM;
       const cap = 1 + ((p.at && p.at.dec) || 10) / 200; // smart players can read the plan a bit better than the team
       for (let i = 0; i < AREA_IDS.length; i++) {
         const u = units[AREA_IDS[i]] || 0; if (!u) continue;
-        P.k[i] = r2(Math.min(cap, P.k[i] + 0.018 * u * k * pm * Math.max(0, cap - P.k[i])));
+        P.k[i] = r2(Math.min(cap, P.k[i] + 0.04 * u * k * pm * Math.max(0, cap - P.k[i])));
       }
       const s = roleOf[pid];
       if (s && units.roles) for (const r of s.roles) roleGain(p, r, s.pos, units.roles * k * pm * 0.8);
@@ -332,12 +391,15 @@ export function roleSim(a, b) {
   if (AREA_OF[a] && AREA_OF[a] === AREA_OF[b]) return a[0] === b[0] ? 0.55 : 0.35;
   return 0.15;
 }
+/** Role familiarity words (player cards): Yeni < 40 ≤ Öğreniyor < 60 ≤ Alışık < 80 ≤ Doğal. */
+export const ROLE_NEW_MAX = 38;
+export const roleWord = (v) => (v < 40 ? 'Yeni' : v < 60 ? 'Öğreniyor' : v < 80 ? 'Alışık' : 'Doğal');
 /** Start value for a role a player has never played: position fit at the slot, or transfer from a similar known role. */
 export function roleStart(p, roleId, pos) {
-  const base = 25 + 30 * clamp(posRating(p, pos) / 20, 0, 1);
+  const base = 15 + 20 * clamp(posRating(p, pos) / 20, 0, 1);
   let best = 0; const rf = (p && p.roleFam) || {};
   for (const r in rf) best = Math.max(best, rf[r] * roleSim(roleId, r));
-  return r1(clamp(Math.max(base, best), 15, 85));
+  return r1(clamp(Math.max(base, best), 10, ROLE_NEW_MAX)); // a role he has never played is always 'Yeni'
 }
 /** Current familiarity of a player with a role (start value when never played; nothing is stored by reading). */
 export const roleFamOf = (p, roleId, pos) => (p && p.roleFam && p.roleFam[roleId] != null ? p.roleFam[roleId] : roleStart(p, roleId, pos));
@@ -413,11 +475,11 @@ function overallOf(areas, roles) {
   if (roles != null) { s += roles * ROLES_W; w += ROLES_W; }
   return s / w;
 }
-/** Role fit 0..100 of a player in a slot: position rating (×5) 40%, IP role familiarity 30%, OOP role familiarity 30%. */
+/** Role fit 0..100 of a player in a slot: position rating (×5) 20%, IP role familiarity 40%, OOP role familiarity 40%. */
 function roleFit(p, s) {
   const pos = posRating(p, s.pos) * 5;
   const ip = roleFamOf(p, s.roles[0], s.pos), oop = roleFamOf(p, s.roles[1], s.pos);
-  return { fit: Math.round(0.4 * pos + 0.3 * ip + 0.3 * oop), pos: Math.round(pos), ip: Math.round(ip), oop: Math.round(oop), ipRole: s.roles[0], oopRole: s.roles[1] };
+  return { fit: Math.round(0.2 * pos + 0.4 * ip + 0.4 * oop), pos: Math.round(pos), ip: Math.round(ip), oop: Math.round(oop), ipRole: s.roles[0], oopRole: s.roles[1] };
 }
 /**
  * Effective familiarity of a club for a tactic (default: its active one). Pure read.
@@ -509,7 +571,7 @@ export function view(W, cid = W.me && W.me.clubId, tactics = null) {
     const weakest = AREA_IDS.map((id, i) => ({ id, name: AREA_DEF[i].n, v: Math.round(pv[i]) })).sort((a, b) => a.v - b.v).slice(0, 2);
     const tenure = p.con && p.con.since ? daysBetween(p.con.since, W.date) : 999;
     return { pid: +pid, name: p.name, slot: x.slot, pos: slotPos(x.slot), role: x.roleId, roleName: (ROLES[x.roleId] && ROLES[x.roleId].name) || x.roleId, duty: x.duty,
-      v: Math.round(avg(pv)), fit: x.fit, posFit: x.pos, ipRole: x.ipRole, oopRole: x.oopRole, ip: x.ip, oop: x.oop, roleFam: Math.round((x.ip + x.oop) / 2), isNew: tenure < 90 && avg(x.k) < 0.8, weakest };
+      v: Math.round(avg(pv)), fit: x.fit, posFit: x.pos, ipRole: x.ipRole, oopRole: x.oopRole, ip: x.ip, oop: x.oop, roleFam: Math.round((x.ip + x.oop) / 2), ipWord: roleWord(x.ip), oopWord: roleWord(x.oop), isNew: tenure < 90 && avg(x.k) < 0.8, weakest };
   });
   return {
     overall: Math.round(e.overall), word: famWord(e.overall), level: famLevel(e.overall),

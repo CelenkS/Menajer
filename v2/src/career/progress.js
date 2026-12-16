@@ -5,7 +5,7 @@
 //   weekIdx is absolute (off + position in weeks). at0 is the attribute set at week w0; ch holds only changes, so a
 //   week's full attribute set is at0 with every change up to that week applied. Players who leave are dropped.
 // Team familiarity history lives in club.training.fm.hist (familiarity.weekly), recorded in the same weekly step.
-import { ATTR_TR, ageOf, daysBetween } from './util.js';
+import { ATTR_TR, AREA_ATTR, ageOf, daysBetween } from './util.js';
 import { ATTRS } from '../world/schema.js';
 import * as fam from './familiarity.js';
 
@@ -103,8 +103,30 @@ export function trainingProgress(W, range = '4w') {
     from, to, weeks: b - a, range,
     improvers, decliners,
     players: players.sort((x, y) => score(y) - score(x)),
-    team: { overall: { from: h0 ? h0[1] : null, to: h1 ? h1[1] : null, d: h0 && h1 ? h1[1] - h0[1] : 0 }, areas, history: hs.map((h) => ({ date: h[0], v: h[1] })) },
+    team: { attrAreas: attrAreas(W, S, a, b), overall: { from: h0 ? h0[1] : null, to: h1 ? h1[1] : null, d: h0 && h1 ? h1[1] - h0[1] : 0 }, areas, history: hs.map((h) => ({ date: h[0], v: h[1] })) },
   };
+}
+
+const ATTR_AREAS = [['attack', 'Hücum'], ['technical', 'Teknik'], ['defence', 'Savunma'], ['physical', 'Fiziksel'], ['mental', 'Zihinsel'], ['gk', 'Kalecilik']];
+/** Squad average per attribute area per week (outfield players; Kalecilik: goalkeepers) → [{id, name, series:[{date, v}]}]. */
+function attrAreas(W, S, a, b) {
+  const out = ATTR_AREAS.map(([id, name]) => ({ id, name, series: [] }));
+  const recs = Object.entries(S.pl).map(([pid, R]) => ({ R, gk: ((W.players[pid] && W.players[pid].pos) || [])[0] === 'GK', at: null, ci: 0 }));
+  for (let i = a; i <= b; i++) {
+    const acc = out.map(() => [0, 0]);
+    for (const x of recs) {
+      if (i < x.R.w0 || i - x.R.w0 >= x.R.ca.length) continue;
+      if (!x.at) x.at = { ...x.R.at0 };
+      while (x.ci < x.R.ch.length && x.R.ch[x.ci][0] <= i) { x.at[x.R.ch[x.ci][1]] = x.R.ch[x.ci][2]; x.ci++; }
+      ATTR_AREAS.forEach(([id], j) => {
+        if ((id === 'gk') !== x.gk) return;
+        const ks = AREA_ATTR[id]; let s = 0; for (const k of ks) s += x.at[k] || 0;
+        acc[j][0] += s / ks.length; acc[j][1]++;
+      });
+    }
+    out.forEach((o, j) => o.series.push({ date: S.weeks[i - S.off], v: acc[j][1] ? Math.round(acc[j][0] / acc[j][1] * 10) / 10 : null }));
+  }
+  return out;
 }
 
 /** Attribute history of one player for charts: weekly dates, CA and each attribute per week, plus the change list. */

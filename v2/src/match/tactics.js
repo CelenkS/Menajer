@@ -1,6 +1,6 @@
 // Team tactics, instructions and shouts for Menajer 26.
 // Every instruction maps to engine parameters (teamParams) with a benefit AND a cost.
-import { FORMATIONS, DEFAULT_ROLE, ROLES, roleRating, posFit, slotSide } from './roles.js';
+import { FORMATIONS, DEFAULT_ROLE, ROLES, roleRating, posFit, slotSide, IP_FORMATIONS, mapSlots, ipRoleOk, oopRoleOk, DEFAULT_IP, DEFAULT_OOP, legacyToV2, legacyAdj, REVERSE_MAP, piLocked } from './roles.js';
 import { makeRng } from './geom.js';
 
 /**
@@ -78,12 +78,41 @@ export function normTactics(t) {
   o.counter = !!o.counter; o.cpress = !!o.cpress; o.trap = !!o.trap; o.workBox = !!o.workBox; o.earlyCross = !!o.earlyCross; o.preventShort = !!o.preventShort; o.tightMark = !!o.tightMark;
   o.opp = normOpp(o.opp);
   const slots = FORMATIONS[o.formation];
+  // v2 (separate in-possession / out-of-possession roles): IP shape, slot mapping, per-slot ip/oop roles.
+  // Legacy slots (role/duty only, or a role changed by a not-yet-ported reader) are migrated through LEGACY_MAP with the
+  // private `adj` that reproduces the legacy numbers; `role`/`duty` stay as a legacy mirror (REVERSE_MAP for v2 picks).
+  o.v = 2;
+  if (!o.ipFormation || !IP_FORMATIONS[o.ipFormation] || o.ipFormation === o.formation) o.ipFormation = null;
+  let ipDefs = IP_FORMATIONS[o.ipFormation || o.formation];
+  const fixed = {}; const mapKey = `${o.formation}>${o.ipFormation || o.formation}`;
+  if (t?.ipMap === mapKey) (t?.slots || []).forEach((u, i) => { if (u && u.ipSlot && u.slot === slots[i]?.slot) { const j = ipDefs.findIndex((d) => d.slot === u.ipSlot); if (j >= 0) fixed[i] = j; } });
+  let map = mapSlots(slots, ipDefs, fixed);
+  if (!map) { o.ipFormation = null; ipDefs = slots; map = slots.map((_, i) => i); }
+  o.ipMap = `${o.formation}>${o.ipFormation || o.formation}`;
   o.slots = slots.map((s, i) => {
     const u = (t?.slots && t.slots[i]) || {};
-    let role = u.role && ROLES[u.role] && ROLES[u.role].g.includes(s.g) ? u.role : DEFAULT_ROLE[s.g][0];
-    const R = ROLES[role];
-    const duty = R.duties.includes(u.duty) ? u.duty : (R.duties.includes(DEFAULT_ROLE[s.g][1]) ? DEFAULT_ROLE[s.g][1] : R.duties[0]);
-    return { slot: s.slot, role, duty, pid: u.pid, pi: normPI(u.pi, s.g, role) };
+    const ipSd = ipDefs[map[i]];
+    const legacyChanged = u.mig && u.role && `${u.role}|${u.duty}` !== u.mig;
+    let ip, oop, adj = null, role, duty;
+    if (u.ip && u.oop && !legacyChanged) {
+      ip = ipRoleOk(u.ip, ipSd, ipDefs) ? u.ip : DEFAULT_IP[ipSd.g];
+      oop = oopRoleOk(u.oop, s) ? u.oop : DEFAULT_OOP[s.g];
+      if (u.adj && u.adjFor === `${ip}|${oop}`) adj = u.adj;
+      const mr = adj && u.role && ROLES[u.role]?.g.includes(s.g) ? [u.role, u.duty] : REVERSE_MAP[ip] || [];
+      if (ROLES[mr[0]] && ROLES[mr[0]].g.includes(s.g) && ROLES[mr[0]].duties.includes(mr[1])) { role = mr[0]; duty = mr[1]; }
+      else { role = DEFAULT_ROLE[s.g][0]; duty = DEFAULT_ROLE[s.g][1]; }
+    } else {
+      role = u.role && ROLES[u.role] && ROLES[u.role].g.includes(s.g) ? u.role : DEFAULT_ROLE[s.g][0];
+      const R = ROLES[role];
+      duty = R.duties.includes(u.duty) ? u.duty : (R.duties.includes(DEFAULT_ROLE[s.g][1]) ? DEFAULT_ROLE[s.g][1] : R.duties[0]);
+      ({ ip, oop } = legacyToV2(role, duty, s, ipSd, ipDefs));
+      adj = legacyAdj(role, duty, ip, oop, s.g);
+    }
+    const pi = normPI(u.pi, s.g, role);
+    for (const k of Object.keys(pi)) if (piLocked(k, pi[k], ip, oop)) delete pi[k];
+    const out = { slot: s.slot, ipSlot: ipSd.slot, ip, oop, role, duty, mig: `${role}|${duty}`, pid: u.pid, pi };
+    if (adj && Object.keys(adj).length) { out.adj = adj; out.adjFor = `${ip}|${oop}`; }
+    return out;
   });
   return o;
 }

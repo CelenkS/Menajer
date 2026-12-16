@@ -113,6 +113,13 @@ export function gkTimeline(ts, tc, style) {
 }
 
 /** Atlas animation for a clip query result (sided keeper sprites, legacy dives, aliases). Pure; `has` checks the atlas. */
+/**
+ * Cross-fade key of a drawn animation: a new key starts a short blend from the last frame. A one-shot clip carries its
+ * own key, so sprite swaps inside one clip (a diving catch switching to its landing frames) do not blend.
+ * @param {string} anim sprite animation @param {boolean} oneShot @param {{key?:string}|null} clip
+ */
+export function fadeKey(anim, oneShot, clip) { return oneShot && clip && clip.key ? 'c:' + clip.key : anim; }
+
 export function spriteAnim(q, has) {
   if (!q) return 'idle';
   if (q.side) { const a = q.anim + q.side; if (has(a)) return a; const legacy = q.anim === 'gkdL' ? 0.3 : q.anim === 'gkdH' || q.anim === 'gktip' ? 1.9 : 1; return /^gkd|^gktip/.test(q.anim) ? diveAnim('dive', q.dv || 1, legacy, has) : 'gk_ready'; }

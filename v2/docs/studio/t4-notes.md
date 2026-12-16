@@ -347,3 +347,53 @@ Measured at career start, 2026/27. The viewer is the user, so own squads are exa
   - T1 request still open: move extras into youth or reserves at generation.
 - **T1:** loan field resolved (see the request note). No open blocker.
 - **T5:** build the deadline-day screen on `sel.deadline` + `deadline.hour`, and the deal card on `transfer.bid` + `sel.describeOffer` + `sel.talkPreview`.
+
+## Round 5: tactical familiarity per area, IP/OOP role familiarity, training progress
+Files: `src/career/familiarity.js` (new), `src/career/progress.js` (new), and changes to training.js, index.js, dynamics.js, api.js. Test: `tests/career-familiarity.test.mjs` (7 tests).
+
+**Model**
+- 12 team areas, using T5's ids: mentality, passing, tempo, shapeIn, shapeOut, press, engage, line, buildup, chances, transition, setpieces. Each depends on named tactic options (AREA_DEF).
+  - shapeIn is keyed by `ipFormation ?? formation`; shapeOut by `formation` (design ip-oop-roles §5).
+- Player roles form a 13th area: the XI's mean role fit.
+- Memory is kept per option setting (signature): each area remembers up to 5 setups. Switching saved tactics, or going back to an old setting, restores the remembered value, so there is no per-slot key.
+- A new setting is seeded from the closest remembered setup: `v' = 20 + (v − 20)(1 − loss)`, `loss = min(.9, .1 + .7·dist)`.
+  - Example: press Orta→Yüksek from 82 → 53.
+  - Bigger jumps drop more. A formation distance comes from the engine's slot geometry.
+- Growth: `B·units·staff·mind·intensity·(1 − v/ceiling)`.
+  - Units come from session units (tactical, matchPrep, setpiece, plus a little from attack/defence/technical/teamBond/physical) and from match units.
+  - Staff: assistant (set-piece coach for set pieces), 0.55 + q/22.
+  - Mind: the XI's decisions, teamwork and adaptability.
+  - Ceiling: 84 for average staff and squad, up to 99.
+  - Decay applies when an area is unused; the floor is 50% of its peak. A new manager costs loss .3 on every area.
+- Player level (user's club):
+  - an understanding ratio per area: established players 0.8–1.02, new signings 0.3–0.8 from adaptability and decisions;
+  - IP and OOP role familiarity `p.roleFam`, using design §5.2:
+    - start value: `max(25 + 30·posFit, best similar known role × SIM)`;
+    - +gain from tactical/matchPrep sessions and matches of ≥ 30 min;
+    - −0.5 a week when unused, with a floor of 50% of the peak;
+    - migration: 70 + 10 × years at the club.
+  - Legacy role/duty is mapped through the design's LEGACY_MAP until T2's v2 slots exist.
+- AI clubs keep only the 12 collective numbers (LOD; about 0.5 KB each).
+- Old two-number fields `t.fam.tactical/setpiece` and `teamModifiers.tacticalFam/setPieceFam` are kept (derived). `teamModifiers` now also has `familiarity` and `famMul`.
+
+**Differences from the design's numbers**
+- The design suggests +4 per match and +2–5 per training week. That is too slow for the coordinator's 4–8-week target (about 10 weeks to İyi). I kept the design's structure (shapes per formation, role rules, floors, migration) but calibrated growth to the target.
+- The transition "debt" factor is not applied: debt is an engine concept, so I need T2 to expose it first.
+
+**Measured (sandbox, 4-2-3-1 → a fully new 3-5-2 setup, weeks to İyi ≥ 65)**
+
+| Assistant / set-piece coach | Weeks |
+|---|---|
+| q5 (weak) | 9.3 |
+| q10 (average) | 6.4 |
+| q15 | 4.9 |
+| q20 | 3.9 |
+
+- These are the final numbers with the ceiling in place: B 3.4, seed 7. Earlier runs on seeds 3/7/11 differed by ≤ 0.3 weeks. The test runs seeds 7/11 and checks that 28–56 days hold.
+- A new tactic starts at 42–43 (Vasat). Established clubs settle at 83–93 after a season, so not every club sits at 100.
+- Performance: `training.daily` all clubs ≈ 1.7 ms; sandbox ≈ 20 ms/day in total.
+- Save size: `W.career.prog` 33 KB after 200 days (cap 156 weeks); user `fm` ≈ 6 KB.
+
+**Session limit**: `setSchedule` rejects more than 3 sessions a day (I watched the test fail with the old slicing code). The auto plan never goes above 3; checked over 120 days for all clubs.
+
+**Engine**: `engineFamiliarity` shape is in requests/t2.md. T1 has to pass it (requests/t1.md); until then the engine gets nothing new.

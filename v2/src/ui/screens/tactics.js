@@ -130,11 +130,12 @@ function roleText(r, duty) {
 function metaRow(m, cur, onSet) {
   const v = m.values.find((x) => x.v === cur) ?? m.values.find((x) => !x.plus) ?? m.values[0];
   const ctl = m.kind === 'toggle' ? toggle(m.label, !!cur, (nv) => onSet(nv)) : seg(m.values.map((x) => ({ v: x.v, l: x.l })), cur ?? v.v, onSet, { label: m.label, size: 'wide' });
-  return h('div', { class: ['tc-ti', m.kind === 'toggle' && 'tc-ti--t'], 'data-id': m.id },
-    m.kind === 'toggle' ? h('div', { class: 'tc-ti__h' }, ctl, h('small', null, m.hint)) : h('div', { class: 'tc-ti__h' }, h('h3', { class: 't-h' }, m.label), h('small', null, m.hint)),
+  const isDef = !(v && (v.plus || v.minus));
+  const defTag = isDef ? h('span', { class: 'tc-def', 'data-tip': 'Varsayılan ayar' }, 'Varsayılan') : null;
+  return h('div', { class: ['tc-ti', m.kind === 'toggle' && 'tc-ti--t', isDef && 'is-def'], 'data-id': m.id },
+    m.kind === 'toggle' ? h('div', { class: 'tc-ti__h' }, ctl, defTag, m.hint ? h('small', null, m.hint) : null) : h('div', { class: 'tc-ti__h' }, h('h3', { class: 't-h' }, m.label), defTag, m.hint ? h('small', null, m.hint) : null),
     m.kind === 'toggle' ? null : ctl,
-    v && (v.plus || v.minus) ? h('div', { class: 'tc-fx' }, v.plus ? h('p', { class: 'tc-fx__p' }, h('i', null, '+'), v.plus) : null, v.minus ? h('p', { class: 'tc-fx__m' }, h('i', null, '−'), v.minus) : null)
-      : h('p', { class: 'tc-fx__0' }, 'Varsayılan ayar: belirgin bir artısı ya da eksisi yok.'));
+    isDef ? null : h('div', { class: 'tc-fx' }, v.plus ? h('p', { class: 'tc-fx__p' }, h('i', null, '+'), v.plus) : null, v.minus ? h('p', { class: 'tc-fx__m' }, h('i', null, '−'), v.minus) : null));
 }
 const teamRow = (m) => metaRow(m, tac()[m.id], (nv) => act.setTactics({ [m.id]: nv }));
 /** Player instructions valid for the slot's role. */

@@ -5,7 +5,7 @@
  */
 import { normTactics, defaultTactics, pickXI as enginePickXI, aiTactics } from '../match/tactics.js';
 import { FORMATIONS } from '../match/roles.js';
-import { unavailable } from './selectors.js';
+import { unavailable, teamStrength } from './selectors.js';
 import { rngFrom, seedFor } from '../core/rng.js';
 
 const STYLE_MAP = { possession: 'possession', gegenpress: 'pressing', counter: 'counter', direct: 'counter', wing: 'wing', balanced: 'balanced', defensive: 'defensive' };
@@ -61,5 +61,25 @@ export function aiMatchTactics(W, clubId, rel, f) {
   const style = STYLE_MAP[mgr && mgr.style && (mgr.style.philosophy || mgr.style)] || 'balanced';
   const r = rngFrom(seedFor(W, 'aitac', f.id, clubId));
   return aiTactics({ style, rel, rng: () => r.next() });
+}
+
+/**
+ * The AI manager's setup for fixture f, as the engine will receive it (same seed as engineOptions), with the probable
+ * XI picked from the club's available players. Used for the rival screen and per-player opposition instructions.
+ * @returns {{fixtureId:number, clubId:number, style:string, formation:string, mentality:any, tactics:Object, slots:Object[], bench:number[]}|null}
+ */
+export function predictOpponent(W, f, clubId) {
+  const c = W.clubs[clubId]; if (!c || !f) return null;
+  const other = f.home === clubId ? f.away : f.home;
+  const rel = (teamStrength(W, clubId, f.compId).xi - teamStrength(W, other, f.compId).xi) / 8;
+  const t = c.tactics && c.tactics.slots && clubId === W.me.clubId ? normTactics(c.tactics) : aiMatchTactics(W, clubId, rel, f);
+  const players = availablePlayers(W, clubId, f.compId);
+  const xi = enginePickXI(players, t);
+  t.slots.forEach((s, i) => { s.pid = xi[i] ? xi[i].id : null; });
+  const used = new Set(t.slots.map(s => s.pid));
+  const bench = players.filter(p => !used.has(p.id)).sort((a, b) => b.ca - a.ca).slice(0, 9).map(p => p.id);
+  const mgr = W.people[c.managerId];
+  return { fixtureId: f.id, clubId, style: STYLE_MAP[mgr && mgr.style && (mgr.style.philosophy || mgr.style)] || 'balanced', formation: t.formation, mentality: t.mentality,
+    tactics: t, slots: t.slots.map(s => ({ slot: s.slot, pid: s.pid, role: s.role, duty: s.duty })), bench };
 }
 export { FORMATIONS };

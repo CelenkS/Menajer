@@ -234,7 +234,7 @@ export function wrapEngine(api, o = {}) {
         if (m.phase === 'end') break;
         if ((m.phase === 'ht' || m.phase === 'ftb' || m.phase === 'etb')) { refresh(); break; }
         ctx.prevFlight = m.ball.flight || null; api.step(DT); S.t = +(m.tickN * DT).toFixed(1);
-        if (m.tickN % 50 === 0 && !m.pens && typeof m.ax === 'function') vizS.sample(m.ps.filter((p) => !p.off && !p.red).map((p) => (p.isGK || p === p.T?.gk ? Object.assign({}, p, { isGK: true }) : p)), (p) => m.ax(p), (p) => m.ay(p));   // every 5 s of match time
+        if (m.tickN % 10 === 0 && !m.pens && typeof m.ax === 'function') vizS.sample(m.ps.filter((p) => !p.off && !p.red).map((p) => (p.isGK || p === p.T?.gk ? Object.assign({}, p, { isGK: true }) : p)), (p) => m.ax(p), (p) => m.ay(p));   // every 1 s of match time (counts only: the saved size does not grow)
         ctx.t = S.t; ctx.flight = m.ball.flight; ctx.ball = m.ball;
         refresh(); ctx.minute = S.minute;
         if (m.poss !== poss) { poss = m.poss; ctx.chainStart[poss] = S.t; }
@@ -254,7 +254,9 @@ export function wrapEngine(api, o = {}) {
     resume() { if (m.phase === 'ht' || m.phase === 'ftb' || m.phase === 'etb') { api.resume(); refresh(); } },
     result: () => api.result(), report: () => api.report(),
     /** compact positional block for the post-match maps (T5 format); null if the engine has no report */
-    viz() { let rep = null; try { rep = api.report ? api.report() : null; } catch (e) { /* engine without report */ } return rep ? vizS.build(rep) : null; },
+    viz(extra) { let rep = null; try { rep = api.report ? api.report() : null; } catch (e) { /* engine without report */ } return rep ? vizS.build(rep, extra) : null; },
+    /** live heat for the analysis overlay (attacking frame): side 0/1 or {id} */
+    heatOf: (k) => vizS.heatOf(k),
     setTactics: (side, t) => api.setTactics(side, t), sub: (side, out, inn) => api.sub(side, out, inn), shout: (side, k) => api.shout(side, k),
     ratings: () => ratings, raw: api,
   };

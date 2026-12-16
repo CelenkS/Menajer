@@ -15,10 +15,11 @@
 import * as SP from './sprites.js';
 import * as CAM from './camera.js';
 import { createCrowd } from './crowd.js';
-import { spriteAnim } from './anim.js';
+import { spriteAnim, fadeKey } from './anim.js';
 import { AR, offsideLine, flagPose, arFor } from './officials.js';
 import { stadiumPalette, INK, FONT, TAG_FONT, fontsReady, boardFont } from './palette.js';
 import { createCarrierLabel, placeLabel } from './carrier.js';
+import { analyse, controlRuns, trailOf, kmh, mText } from './analysis.js';
 
 /** Canvas colour set ("Çini Gece" stadium palette, render/palette.js; night turf by default). */
 export const PITCH = {
@@ -394,7 +395,7 @@ export function createPitch(canvas, o) {
     const da = shortest(v.ang, ta); v.ang += Math.sign(da) * Math.min(Math.abs(da), rate * dt);
     if (view.jumped) v.ang = ta;
     // cross-fade between different animations
-    const key = anim + (oneShot ? (clip && clip.key) : '');
+    const key = fadeKey(anim, oneShot, clip);
     if (key !== v.key) { if (v.key && v.last) { v.prev = v.last; v.fade = 0.09; } v.key = key; }
     if (v.fade > 0) v.fade -= dt;
     // keeper dives: drawn position travels along the goal line (blends back to the engine position as he gets up); set hop
@@ -498,6 +499,68 @@ export function createPitch(canvas, o) {
     g.fillStyle = PITCH.labelTx; g.fillText(nm, lx + 8 + wn, ty); g.restore();
   }
 
+  // ---------------- analysis view ("Analiz görünümü") ----------------
+  const AN = { t: -1e9, res: null };
+  const teamInk = (side) => (kits[side].main === '#FFFFFF' || /^#F[0-9A-F]F[0-9A-F]F/i.test(kits[side].main) ? '#DCE4E2' : kits[side].main);
+  /** own goal x of a side at this moment (tape frames carry the attack directions) */
+  function ownGoal(S, side, view) {
+    const d = S.frame && S.frame.dir; if (d) return d[side] > 0 ? 0 : 105;
+    const k = S.players.find((q) => q.side === side && (view.info(q.id) || {}).gk); return k ? (k.x < 52.5 ? 0 : 105) : (side ? 105 : 0);
+  }
+  /** Ground overlays under the players: heat, space control, team shape, defensive lines, trails. */
+  function drawAnalysis(view, S, poses) {
+    const an = view.an; if (!an || !an.on) { AN.res = null; return; }
+    if (view.jumped || Math.abs(view.t - AN.t) > 0.2 || !AN.res || (an.control && !AN.res.control)) {
+      const pl = S.players.map((q) => { const ps = poses.get(q.id); return { id: q.id, side: q.side, x: ps ? ps.px : q.x, y: ps ? ps.py : q.y }; });
+      AN.res = analyse(pl, (id) => !!(view.info(id) || {}).gk, (sd) => ownGoal(S, sd, view), { control: an.control }); AN.t = view.t;
+    }
+    const R = AN.res; g.save();
+    const quad = (x0, y0, x1, y1) => { const a = P(x0, y0), b = P(x1, y0), c = P(x1, y1), d = P(x0, y1); if (!a || !b || !c || !d) return; g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(c[0], c[1]); g.lineTo(d[0], d[1]); g.closePath(); };
+    // heat (whole match so far, from the sampler; grids are in the attacking frame of their side)
+    const hg = an.heatGrid;
+    if (hg && hg.g && hg.g.length === 96) {
+      const mx = Math.max(1, ...hg.g); const cw = 105 / 12, rh = 68 / 8; const flip = ownGoal(S, hg.side, view) === 105;
+      g.fillStyle = teamInk(hg.side);
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 12; c++) { const v = hg.g[r * 12 + c] / mx; if (v < 0.04) continue;
+        let x0 = c * cw, y0 = r * rh; if (flip) { x0 = 105 - x0 - cw; y0 = 68 - y0 - rh; }
+        g.globalAlpha = 0.06 + v * 0.5; g.beginPath(); quad(x0, y0, x0 + cw, y0 + rh); g.fill(); }
+      g.globalAlpha = 1;
+    }
+    // space control: nearest player owns the cell, tinted in team colour
+    if (an.control && R.control) {
+      const cg = R.control, c = cg.cell, ch = 68 / cg.ny;
+      for (const sd of [0, 1]) { g.fillStyle = teamInk(sd); g.globalAlpha = 0.2; g.beginPath();
+        for (const [j, i0, i1, s2] of controlRuns(cg)) if (s2 === sd) quad(i0 * c, j * ch, (i1 + 1) * c, (j + 1) * ch);
+        g.fill(); }
+      g.globalAlpha = 1;
+    }
+    // team shape: convex hull of the outfield players
+    if (an.shape) for (const sd of [0, 1]) { const sh = R.sides[sd].shape; if (!sh) continue;
+      g.beginPath(); poly(sh.hull, true); g.fillStyle = teamInk(sd); g.globalAlpha = 0.12; g.fill(); g.globalAlpha = 0.85; g.strokeStyle = teamInk(sd); g.lineWidth = 1.5; g.lineJoin = 'round'; g.stroke(); g.globalAlpha = 1; }
+    // defensive lines: last outfield defender, height from his own goal line
+    if (an.lines) for (const sd of [0, 1]) { const ln = R.sides[sd].line; if (!ln) continue;
+      const a = P(ln.x, 0), b = P(ln.x, 68); if (!a || !b) continue;
+      g.strokeStyle = teamInk(sd); g.lineWidth = 2; g.setLineDash([8, 6]); g.globalAlpha = 0.9; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+      const txt = mText(ln.h); g.font = `700 13px ${TAG_FONT}`; const w = g.measureText(txt).width + 10; const lx = b[0] + 4, ly = Math.min(H - 22, b[1] - 20);
+      g.fillStyle = 'rgba(9,15,16,.74)'; g.fillRect(lx, ly, w, 17); g.fillStyle = teamInk(sd); g.fillRect(lx, ly, 2, 17); g.fillStyle = '#E9F0EE'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(txt, lx + 6, ly + 9); }
+    // movement trails: the last few seconds of tape
+    if (an.trails && view.tape) { g.lineWidth = 2; g.lineCap = 'round';
+      for (const q of S.players) { const tr = trailOf(view.tape, q.id, view.t, 4); if (tr.length < 3) continue;
+        g.strokeStyle = teamInk(q.side);
+        for (let k = 1; k < tr.length; k++) { g.globalAlpha = 0.08 + 0.6 * k / tr.length; g.beginPath(); poly([tr[k - 1], tr[k]]); g.stroke(); } }
+      g.globalAlpha = 1; }
+    g.restore();
+  }
+  /** Per-player speed under the feet (km/sa), from the smoothed tape velocity. */
+  function drawSpeeds(view, heads) {
+    if (!view.an || !view.an.on || !view.an.speed) return;
+    g.save(); g.font = `600 11px ${TAG_FONT}`; g.textAlign = 'center'; g.textBaseline = 'top';
+    for (const h of heads) { const v = kmh(h.q.vx, h.q.vy); const p = P(h.q.x, h.q.y, 0); if (!p) continue;
+      const txt = `${Math.round(v)} km/sa`; const w = g.measureText(txt).width + 8;
+      g.fillStyle = 'rgba(9,15,16,.62)'; g.fillRect(p[0] - w / 2, p[1] + 3, w, 14); g.fillStyle = v > 24 ? '#F4C744' : '#DCE4E2'; g.fillText(txt, p[0], p[1] + 4.5); }
+    g.restore();
+  }
+
   // ---------------- main render ----------------
   /**
    * @param {any} view see module doc. Required: s (tape sample), t, info(pid). Optional: track, focus, labels, nets,
@@ -529,6 +592,7 @@ export function createPitch(canvas, o) {
     const rs = S.frame && S.frame.restart;
     if (rs && rs.kind === 'freekick' && rs.at) { const [ax, ay] = rs.at; const gx = rs.side === (S.frame.dirs ? 0 : 0) ? (ax > 52.5 ? 105 : 0) : 0; const dx = (ax > 52.5 ? 105 : 0) - ax, dy = 34 - ay, dl = Math.hypot(dx, dy) || 1;
       const mx = ax + dx / dl * 9.15, my = ay + dy / dl * 9.15; const px = -dy / dl, py = dx / dl; g.strokeStyle = 'rgba(244,248,246,.55)'; g.lineWidth = 2; g.beginPath(); poly([[mx - px * 3, my - py * 3], [mx + px * 3, my + py * 3]]); g.stroke(); void gx; }
+    drawAnalysis(view, S, poses);
     // pass prediction: dashed çini line from the ball to the receiver while the pass is on its way
     const rq = view.receiver != null ? byId.get(view.receiver) : null;
     if (rq && !view.replay && Math.hypot(rq.x - ball.x, rq.y - ball.y) > 4) { const a0 = P(ball.x, ball.y, 0), b0 = P(rq.x, rq.y, 0);
@@ -555,6 +619,7 @@ export function createPitch(canvas, o) {
       const r = drawPlayer(Object.assign({}, q, { x: it.x, y: it.y }), ps.info, ps, pl[0], pl[1], p[2], p);
       heads.push({ q, ps, x: p[0], y: p[1] - r.hpx * 1.02 });
     }
+    drawSpeeds(view, heads);
     // labels: event labels; name tags (setting: 'none' | 'carrier' (default) | 'all'), same in replays and highlights
     const names = view.names || 'carrier';
     const edgeOf = (side) => (kits[side].main === '#FFFFFF' ? '#AEBDBA' : kits[side].main);
@@ -587,6 +652,8 @@ export function createPitch(canvas, o) {
     setView(m) { CAM.setMode(cam, m); }, setZoom(z) { CAM.setZoom(cam, z); }, get view() { return cam.mode; }, get zoom() { return cam.zoom; },
     shake(a) { CAM.kick(cam, a); },
     crowd: () => crowdFar, crowdNear: () => crowdNear,
+    /** Latest analysis numbers for the HUD panel: {sides:[{shape,line}], control:{share}} or null when the view is off. */
+    analysis: () => AN.res,
     stats() { const s = stats.p95.slice().sort((a, b) => a - b); return { avg: +stats.avg.toFixed(2), p95: +(s[Math.floor(s.length * 0.95)] || 0).toFixed(2), frames: stats.frames, mem: SP.memory(), crowdMs: crowdFar ? crowdFar.buildMs : 0 }; },
     destroy() { destroyed = true; SP.release(); if (crowdFar) crowdFar.dispose(); if (crowdNear) crowdNear.dispose(); tex = texRot = null; canvas.width = canvas.height = 1; },
   };

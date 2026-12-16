@@ -238,3 +238,21 @@
   .mx .mx-ctl .mx-btn{min-height:44px} .mx .mx-seg .mx-btn{min-height:38px}
   .mx-ctl{overflow-x:auto}
 }
+
+/* ---------- analysis view ("Analiz", T3 round 6): numbers panel + layer chips over the pitch ---------- */
+.mx-util .mx-anbtn{width:auto;padding:0 10px}
+@media (max-width:1560px){ .mx-util .mx-anbtn{width:36px;padding:0} .mx-anbtn span{display:none} }
+.mx-an{position:absolute;left:12px;bottom:12px;z-index:6;width:min(300px,calc(100% - 24px));padding:10px 12px 10px;background:var(--mx-glass);border:1px solid var(--mx-line);border-radius:var(--mx-korner);
+  backdrop-filter:blur(6px);font-size:13px;line-height:1.25}
+.mx-an[hidden]{display:none}
+.mx-an__h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-family:var(--mx-fd);font-weight:var(--mx-black);text-transform:uppercase;letter-spacing:.06em;font-size:14px}
+.mx-an__t{display:flex;gap:6px;align-items:center;font-family:var(--mx-f);font-weight:var(--mx-semi);text-transform:none;letter-spacing:0;font-size:12px;color:var(--mx-tx2)}
+.mx-an__t i{width:8px;height:8px;border-radius:50%;box-shadow:0 0 0 1px rgba(233,240,238,.35)}
+.mx-an__r{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:baseline;padding:3px 0;border-top:1px solid rgba(233,240,238,.08)}
+.mx-an__r small{color:var(--mx-mu);font-size:11.5px;text-align:center;white-space:nowrap}
+.mx-an__r b{font-weight:var(--mx-bold);border-left:3px solid var(--c);padding-left:6px;white-space:nowrap}
+.mx-an__r b:last-child{text-align:right;border-left:0;border-right:3px solid var(--c);padding:0 6px 0 0}
+.mx-an__c{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.mx-an__c .mx-chip{height:28px;padding:0 9px;font-size:12.5px}
+@media (max-height:520px) and (orientation:landscape){ .mx-an{left:8px;bottom:8px;width:250px;padding:6px 8px;font-size:12px} .mx-an__r{padding:1px 0} .mx-an__c .mx-chip{height:30px} }
+@media (max-width:760px) and (orientation:portrait){ .mx-an{left:6px;right:6px;bottom:6px;width:auto} }

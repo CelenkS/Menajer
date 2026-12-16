@@ -94,3 +94,49 @@ test('port: ability/potential stars for one player and lists (viewer = user club
   assert.deepEqual(many[own[0]], sel.stars(own[0]));
   assert.equal(sel.stars(-1), null);
 });
+
+test('port: familiarity, training progress, opponent setup, saved tactic slots', { timeout: 300000 }, async () => {
+  const { encodeWorld, decodeWorld } = await import('../src/core/store.js');
+  const { FORMATIONS } = await import('../src/match/roles.js');
+  const W = sel.world();
+  // familiarity and progress (T4) through the port
+  const fam = sel.familiarity();
+  assert.ok(fam && fam.overall >= 0 && fam.overall <= 100 && typeof fam.word === 'string' && fam.areas.length >= 10 && Array.isArray(fam.players));
+  const pv = sel.familiarityPreview({ formation: '3-5-2' });
+  assert.ok(pv && 'before' in pv && 'after' in pv);
+  assert.ok(sel.trainingProgress('4w') != null && sel.trainingProgress('season') != null);
+  assert.ok(sel.playerProgress(W.clubs[W.me.clubId].squad[0]) != null);
+  assert.equal(sel.playerProgress(-1), null);
+
+  // the next opponent's likely setup: real formation, 11 slots with slot codes, deterministic, same tactic the engine gets
+  const o = sel.oppTactics();
+  assert.ok(o && FORMATIONS[o.formation], JSON.stringify(o && o.formation));
+  assert.equal(o.slots.length, 11);
+  const opp = W.clubs[o.clubId];
+  for (const s of o.slots) { assert.ok(s.slot && s.g && s.role); assert.ok(s.pid == null || opp.squad.concat(opp.youthSquad).includes(s.pid)); }
+  assert.ok(o.slots.filter(s => s.pid != null).length >= 10);
+  assert.deepEqual(sel.oppTactics(o.clubId, o.fixtureId).slots, o.slots);
+  const { Game } = await import('../src/game/game.js');
+  const eng = Game.prototype.engineOptions.call({ W }, o.fixtureId);
+  const side = eng.home.id === o.clubId ? eng.home : eng.away;
+  assert.equal(side.tactics.formation, o.formation);
+
+  // saved tactic slots live in the career save, each keeps its own familiarity
+  assert.deepEqual(sel.savedTactics(), [null, null, null]);
+  const f0 = sel.tactics().formation;
+  assert.ok(act.saveTactic(0, 'Ana plan').ok);
+  act.setFormation(f0 === '4-3-3' ? '3-5-2' : '4-3-3');
+  const f1 = sel.tactics().formation;
+  assert.ok(act.saveTactic(1, 'Kanat oyunu').ok);
+  const saved = sel.savedTactics();
+  assert.equal(saved[0].formation, f0); assert.equal(saved[1].formation, f1); assert.equal(saved[2], null);
+  assert.ok(saved[0].fam && saved[1].fam && saved[0].fam.overall !== saved[1].fam.overall, 'each slot has its own familiarity');
+  assert.equal(act.loadTactic(2).ok, false);
+  assert.ok(act.loadTactic(0).ok);
+  assert.equal(sel.tactics().formation, f0);
+  assert.equal(sel.tactics().slots.filter(s => s.pid != null).length, 11);
+  const W2 = decodeWorld(encodeWorld(W));
+  assert.deepEqual(W2.ui.tacticSlots[W.me.clubId].map(x => x && x.name), ['Ana plan', 'Kanat oyunu', null]);
+  assert.ok(act.deleteTactic(1).ok);
+  assert.equal(sel.savedTactics()[1], null);
+});

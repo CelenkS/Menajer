@@ -16,7 +16,7 @@ import { openStore } from '../core/store.js';
 import { addDays, windowState, formatDate } from '../core/time.js';
 import { ageOn, clamp } from '../core/util.js';
 import { POS_LABEL } from '../world/schema.js';
-import { autoTactics } from './tactics.js';
+import { autoTactics, predictOpponent, repairTactics } from './tactics.js';
 import { FORMATIONS, ROLES, roleRating, posFit } from '../match/roles.js';
 import { defaultTactics, normTactics } from '../match/tactics.js';
 import * as S from './selectors.js';
@@ -30,6 +30,8 @@ import * as jobs from '../career/jobs.js';
 import * as staffFx from '../career/staff.js';
 import * as fans from '../career/fans.js';
 import * as starsM from '../career/stars.js';
+import * as famM from '../career/familiarity.js';
+import * as progM from '../career/progress.js';
 import * as aiSquad from '../career/ai-squad.js';
 import { ctxFor } from '../career/index.js';
 import { contComp } from '../season/continental.js';
@@ -378,6 +380,43 @@ export const sel = {
   stars: (pid, viewerClubId = myId()) => (W && W.players[pid] ? starsM.starsFor(W, +pid, viewerClubId) : null),
   /** Stars for a list: {id: stars}. */
   starsMany: (ids, viewerClubId = myId()) => (W ? starsM.starsMany(W, (ids || []).map(Number).filter(id => W.players[id]), viewerClubId) : {}),
+  /** Tactical familiarity of the user's club (T4 career/familiarity.js view): {overall, word, level, areas[{id,v,…}], roles, players[{pid,v,roleName,…}], trend[{date,v}], history, staff, words}. */
+  familiarity: (clubId = myId()) => (W && clubId != null ? famM.view(W, clubId) : null),
+  /** What a tactic change would do before applying it: {before, after, word, areas[{id,name,before,after,d}]}. */
+  familiarityPreview: patch => (W && myId() != null ? famM.preview(W, myId(), patch || {}) : null),
+  /** Training progress of the user's squad over '4w' | '8w' | 'season' (T4 career/progress.js). */
+  trainingProgress: (range = '4w') => (W ? progM.trainingProgress(W, range) : null),
+  /** One player's progress history (T4 career/progress.js). */
+  playerProgress: pid => (W && W.players[pid] ? progM.playerProgress(W, +pid) : null),
+  /**
+   * The opponent's likely setup for a fixture (default: the user's next match): the AI manager's tactic for that
+   * fixture (same seed as the engine gets) and the probable XI from available players.
+   * {fixtureId, clubId, style, formation, mentality, slots:[{slot, g, pid, name, pos, role, duty}], bench:[pid], tactics}
+   */
+  oppTactics(clubId = null, fid = null) {
+    if (!W || myId() == null) return null;
+    let f = fid != null ? W.fixtures[fid] : null;
+    if (!f) f = clubId != null ? S.fixturesOf(W, myId(), { from: W.date, played: false }).find(x => x.home === +clubId || x.away === +clubId) : S.nextFixture(W, myId());
+    if (!f) return null;
+    const opp = clubId != null ? +clubId : f.home === myId() ? f.away : f.home;
+    const r = predictOpponent(W, f, opp); if (!r) return null;
+    const shape = FORMATIONS[r.formation] || [];
+    r.slots = r.slots.map((x, i) => { const p = P(x.pid); return { ...x, g: shape[i] ? shape[i].g : null, name: p ? p.name : null, pos: p ? p.pos[0] : null }; });
+    return r;
+  },
+  /** Same as oppTactics (T5's name). */
+  oppXI(clubId = null, fid = null) { return sel.oppTactics(clubId, fid); },
+  /** Saved tactic slots of the user's club (3), stored in the career: [{slot, name, savedAt, formation, mentality, fam:{overall, word}} | null]. */
+  savedTactics(clubId = myId()) {
+    if (!W || clubId == null) return [];
+    const list = tacSlots(clubId);
+    return list.map((x, i) => {
+      if (!x) return null;
+      const e = safe(() => famM.evaluate(W, clubId, x.tactics));
+      return { slot: i, name: x.name, savedAt: x.savedAt, formation: x.tactics.formation, mentality: x.tactics.mentality, fam: e ? { overall: Math.round(e.overall), word: famM.famWord(e.overall) } : null };
+    });
+  },
+  tacticSlots() { return sel.savedTactics(); },
   /** Transfer deadline day state (T4: W.career.deadline) or null. */
   deadline: () => (W && W.career && W.career.deadline) || null,
   dateLabel: (d = W.date, o) => formatDate(d, o)
@@ -390,6 +429,14 @@ const offerStatus = o => OFFER_STATUS[o.status] || o.status;
 
 // ------------------------------------------------------------------------------------------ actions
 const tac = () => tacticsView();
+const TAC_SLOTS = 3;
+/** Saved tactic slots for a club: W.ui.tacticSlots[clubId] = [slot|null ×3] (travels with the save). */
+function tacSlots(clubId) {
+  const all = (W.ui.tacticSlots ||= {});
+  const L = (all[clubId] ||= []);
+  while (L.length < TAC_SLOTS) L.push(null);
+  return L;
+}
 export const act = {
   /** Start a new career. o: {mode, seed?, clubId|clubAbbr|clubName, manager:{name, born, nat, look, lic, past, style}} → slot id */
   async newCareer(o = {}) {
@@ -471,6 +518,25 @@ export const act = {
   setDuty(slot, duty) { const s = tac().slots.find(x => x.slot === slot); if (s) s.duty = duty; touch(); },
   setMentality(m) { tac().mentality = m; touch(); },
   setTI(k, v) { tac()[k] = v; touch(); },
+  /** Save the active tactic into slot 0..2 (kept in the career save, per club). */
+  saveTactic(slot, name) {
+    const i = +slot; if (!(i >= 0 && i < TAC_SLOTS) || myId() == null) return { ok: false, msg: 'Geçersiz taktik yuvası.' };
+    const t = JSON.parse(JSON.stringify(tac()));
+    tacSlots(myId())[i] = { name: String(name || `Taktik ${i + 1}`).slice(0, 40), savedAt: W.date, tactics: t };
+    touch(); return { ok: true, msg: `Taktik kaydedildi: ${tacSlots(myId())[i].name}` };
+  },
+  /** Make a saved tactic active. Departed or unavailable players are replaced; familiarity follows T4's per-setting memory. */
+  loadTactic(slot) {
+    const x = myId() != null ? tacSlots(myId())[+slot] : null; if (!x) return { ok: false, msg: 'Bu yuvada kayıtlı taktik yok.' };
+    const c = C(myId());
+    c.tactics = normTactics(JSON.parse(JSON.stringify(x.tactics)));
+    for (const k of ['takers', 'routines', 'opp']) if (x.tactics[k]) c.tactics[k] = JSON.parse(JSON.stringify(x.tactics[k]));
+    repairTactics(W, myId()); tacticsView();
+    touch(); return { ok: true, msg: `Taktik yüklendi: ${x.name}` };
+  },
+  deleteTactic(slot) { const L = myId() != null ? tacSlots(myId()) : null; if (!L || !L[+slot]) return { ok: false }; L[+slot] = null; touch(); return { ok: true }; },
+  saveTacticSlot(i, name) { return act.saveTactic(i, name); },
+  loadTacticSlot(i) { return act.loadTactic(i); },
   setTactics(patch) { const t = tac(); Object.assign(t, patch); const n = normTactics(t); for (const k of Object.keys(defaultTactics())) if (k !== 'slots') t[k] = n[k]; touch(); },
   setPI(slot, k, v) { const s = tac().slots.find(x => x.slot === slot); if (!s) return; s.pi = { ...(s.pi || {}), [k]: v }; if (!v) delete s.pi[k]; touch(); },
   setTaker(k, pid) { tac().takers = { ...(tac().takers || {}), [k]: pid }; touch(); },

@@ -287,11 +287,12 @@ function defendShape(m, T, c) {
       p.press = true;
       const ca = L - carrier.fx, cy = W - carrier.fy;
       // close down from the goal side
-      const gx = 0, gy = CY; const dx = gx - ca, dy = gy - cy; const dn = hyp(dx, dy) || 1;
+      const gx = 0, gy = CY; let dx = gx - ca, dy = gy - cy; let dn = hyp(dx, dy) || 1;
       const dist = bd < 30 ? 1.8 : engage ? P.pressDist * (rp.press >= 1.3 ? 0.8 : 1) * (squeeze > 8 ? 0.6 : 1) : 4.5;
+      // show the carrier outside (presser takes the inside line) or inside (presser takes the touchline side):
+      // the approach angle is rotated, the closing distance is unchanged (so the presser can still challenge)
+      if (P.force === 'outside' || P.force === 'inside') { dx /= dn; dy /= dn; dy += (P.force === 'outside' ? 1 : -1) * Math.sign(CY - cy || 1) * 0.55; dn = hyp(dx, dy) || 1; }
       ax = ca + dx / dn * dist; ay = cy + dy / dn * dist;
-      // show the carrier outside (presser takes the inside line) or inside (presser takes the touchline side)
-      if (P.force === 'outside') ay += Math.sign(CY - cy || 1) * 1.6; else if (P.force === 'inside') ay -= Math.sign(CY - cy || 1) * 1.6;
       urg = engage ? 0.95 : 0.7;
       p.press = engage;
     } else if (pressers.has(p) && !carrier && m.phase === 'play') { // ball loose / in flight: go for it
