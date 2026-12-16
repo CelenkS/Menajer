@@ -8,8 +8,9 @@ import { sheet } from '../ds/overlay.js';
 import { sel } from '../port.js';
 import { go } from '../router.js';
 
-export const famWord = (v) => (v >= 90 ? 'Kusursuz' : v >= 75 ? 'İyi' : v >= 60 ? 'Yeterli' : v >= 40 ? 'Zayıf' : 'Yeni');
-const tone = (v) => (v >= 75 ? 'acc' : v >= 60 ? '' : v >= 40 ? 'warn' : 'neg');
+/** Same bands as the career model (T4, src/career/familiarity.js WORDS). */
+export const famWord = (v) => (v >= 92 ? 'Tam uyum' : v >= 80 ? 'Çok iyi' : v >= 65 ? 'İyi' : v >= 50 ? 'Yeterli' : v >= 35 ? 'Vasat' : 'Yetersiz');
+const tone = (v) => (v >= 65 ? 'acc' : v >= 50 ? '' : v >= 35 ? 'warn' : 'neg');
 
 /** Areas: id, Turkish label, the tactic keys it depends on, the training sessions that teach it. */
 export const AREAS = [
@@ -42,7 +43,7 @@ export function famData() {
     return { ...a, v: Math.max(0, Math.min(100, Math.round(overall - 2 - off * 7 + Math.min(10, drills * 3)))) };
   });
   const defs = sel.formation(t.formation); const R = sel.roles();
-  const players = port?.players || t.slots.map((s, i) => { if (!s.pid) return null; const fit = sel.posFit(s.pid, defs[i].g); const rr = sel.roleRating(s.pid, defs[i].g, s.role) / 20; return { pid: s.pid, role: R[s.role]?.name || '', v: Math.round(Math.max(0, Math.min(100, overall * 0.55 + 45 * fit * Math.min(1, rr + 0.1)))) }; }).filter(Boolean);
+  const players = port?.players?.map((x) => ({ pid: x.pid, v: Math.round(x.v ?? 0), role: x.roleName || x.role || '' })) || t.slots.map((s, i) => { if (!s.pid) return null; const fit = sel.posFit(s.pid, defs[i].g); const rr = sel.roleRating(s.pid, defs[i].g, s.role) / 20; return { pid: s.pid, role: R[s.role]?.name || '', v: Math.round(Math.max(0, Math.min(100, overall * 0.55 + 45 * fit * Math.min(1, rr + 0.1)))) }; }).filter(Boolean);
   let trend = port?.trend;
   if (!trend) {
     try { trend = JSON.parse(localStorage.getItem(histKey()) || '[]'); } catch { trend = []; }

@@ -19,7 +19,7 @@ const num = (v) => (Array.isArray(v) ? (v[0] + v[1]) / 2 : v);
 function snaps() { try { return JSON.parse(localStorage.getItem(key()) || '[]'); } catch { return []; } }
 /** Take a weekly snapshot of the squad's attributes (cheap; once a week at most). */
 export function recordProgress() {
-  if (sel.trainingProgress || !sel.me?.()?.club) return;
+  if (!sel.me?.()?.club) return; // attribute-area trends always come from these snapshots; movers prefer the port
   const list = snaps(); const d = sel.date(); const last = list[list.length - 1];
   if (last && fmt.diff(last.date, d) < 7) return;
   const at = {}; for (const p of sel.squad(sel.me().club.id)) { const o = {}; for (const k in p.at) { const v = num(p.at[k]); if (v != null) o[k] = Math.round(v); } at[p.id] = o; }
@@ -28,20 +28,21 @@ export function recordProgress() {
 }
 /** Team progress: {areas:[{id,l,series:[{date,v}]}], movers:[{pid, delta, ch:{k:+n}}], since} */
 export function teamProgress(weeks = 8) {
-  const port = sel.trainingProgress?.({ weeks });
-  if (port) return { areas: port.areas || [], movers: port.movers || port.players || [], since: port.since || port.from || null };
+  const port = sel.trainingProgress?.(weeks >= 26 ? 'season' : `${weeks}w`);
   recordProgress();
+  const pm = port && (port.players || []).filter((x) => x.sum || x.ca?.d).map((x) => ({ pid: x.pid, delta: x.sum, ch: x.deltas || {} }));
   const list = snaps(); if (!list.length) return { areas: [], movers: [], since: null };
   const squad = sel.squad(sel.me().club.id); const ids = new Set(squad.map((p) => String(p.id)));
   const areas = AREAS.map((A) => ({ id: A.id, l: A.l, series: list.map((sn) => { const vals = []; for (const id in sn.at) { if (!ids.has(id)) continue; const p = squad.find((q) => String(q.id) === id); if (!p || (A.gk ? p.pos[0] !== 'GK' : p.pos[0] === 'GK')) continue; for (const k of A.a) if (sn.at[id][k] != null) vals.push(sn.at[id][k]); } return { date: sn.date, v: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null }; }).filter((x) => x.v != null) }));
   const base = list[Math.max(0, list.length - 1 - weeks)];
   const movers = squad.map((p) => { const a = base.at[p.id]; if (!a) return null; const ch = {}; let delta = 0; for (const k in p.at) { const v = num(p.at[k]); if (v == null || a[k] == null) continue; const d = Math.round(v) - a[k]; if (d) { ch[k] = d; delta += d; } } return { pid: p.id, delta, ch }; }).filter((x) => x && Object.keys(x.ch).length);
-  return { areas, movers, since: base.date };
+  return { areas, movers: pm || movers, since: port?.from || base.date };
 }
 /** Attribute history for one player: [{date, at}] (port, else the squad snapshots). */
 export function playerHistory(pid) {
   const port = sel.playerProgress?.(pid);
-  if (port) return Array.isArray(port) ? port : port.series || port.history || [];
+  if (port?.weeks?.length) return port.weeks.map((date, i) => ({ date, at: Object.fromEntries(Object.entries(port.attrs || {}).map(([k, a]) => [k, a[i]])) }));
+  if (Array.isArray(port)) return port;
   return snaps().filter((sn) => sn.at[pid]).map((sn) => ({ date: sn.date, at: sn.at[pid] }));
 }
 

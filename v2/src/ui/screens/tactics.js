@@ -8,6 +8,7 @@ import { fmt, DUTY, ATTR, styleOf, clubShort, keysFor } from '../ds/football.js'
 import { toast, confirmBox } from '../ds/overlay.js';
 import { starsEl, starsOf, starsKey } from '../ds/stars.js';
 import { sel, act } from '../port.js';
+import { defaultTactics } from '../../match/tactics.js';
 import { register, refresh } from '../router.js';
 import { statusTags } from './squad.js';
 
@@ -141,9 +142,12 @@ function piRows(slotName, g, roleId, compact = false) {
   const s = tac().slots.find((x) => x.slot === slotName);
   const list = playerMeta(g, roleId);
   if (!list.length) return h('p', { class: 'mu t-s' }, 'Bu rol için ek talimat yok.');
-  return h('div', { class: ['tc-pi', compact && 'tc-pi--c'] }, list.map((m) => compact
-    ? h('div', { class: 'tc-pi__r' }, h('small', null, m.label), seg(m.values.map((x) => ({ v: x.v, l: x.l })), s?.pi?.[m.id] || 0, (nv) => act.setPI(slotName, m.id, nv), { label: m.label, size: 's' }))
-    : metaRow({ ...m, group: 'poss', kind: 'seg', hint: '' }, s?.pi?.[m.id] || 0, (nv) => act.setPI(slotName, m.id, nv))));
+  const cur = (m) => s?.pi?.[m.id] ?? (m.values.find((x) => !x.plus && !x.minus) || m.values[0]).v;
+  const set = (m) => (nv) => act.setPI(slotName, m.id, nv === '' ? 0 : nv);
+  const many = (m) => select(m.values.map((x) => ({ v: String(x.v), l: x.l })), String(cur(m)), (v) => set(m)(m.values.find((x) => String(x.v) === v)?.v ?? v), { label: m.label });
+  return h('div', { class: ['tc-pi', compact && 'tc-pi--c'] }, list.map((m) => compact || m.values.length > 5
+    ? h('div', { class: 'tc-pi__r' }, h('small', null, m.label), m.values.length > 5 ? many(m) : seg(m.values.map((x) => ({ v: x.v, l: x.l })), cur(m), set(m), { label: m.label, size: 's' }))
+    : metaRow({ ...m, group: 'poss', kind: 'seg' }, cur(m), set(m))));
 }
 /** Role suitability as stars (0–5 from the 0–20 role rating), turquoise so it never reads as ability. */
 function fitStars(r, o = {}) {
@@ -335,16 +339,32 @@ function playerInstr() {
 /** Opposition instructions stored per opponent (port action when T1 adds one; else a local plan for this career). */
 const oiKey = (oppId) => `menajer2_oi_${sel.me().person.id}_${oppId}`;
 function oiGet(oppId) { if (sel.oppInstr) return sel.oppInstr(oppId) || {}; try { return JSON.parse(localStorage.getItem(oiKey(oppId)) || '{}'); } catch { return {}; } }
+/** Natural position → engine slot group. The engine reads tactics.opp[slot] || tactics.opp[group]. */
+const POS_G = { GK: 'GK', DC: 'CB', DL: 'FB', DR: 'FB', WBL: 'WB', WBR: 'WB', DM: 'DM', MC: 'CM', ML: 'WM', MR: 'WM', AMC: 'AM', AML: 'W', AMR: 'W', ST: 'ST' };
+const engineReadsOpp = () => 'opp' in defaultTactics();
+/** Push the per-player UI choices to the engine's tactics.opp map, keyed by the player's position group, for this opponent only. */
+function oiSync(oppId) {
+  if (act.setOppInstr || !engineReadsOpp()) return;
+  const all = oiGet(oppId); const map = {};
+  for (const [pid, v] of Object.entries(all)) { const p = sel.player(pid); const g = p && POS_G[p.pos?.[0]]; if (g) map[g] = { ...(map[g] || {}), ...v }; }
+  try { localStorage.setItem(`menajer2_oifor_${sel.me().person?.id || 'x'}`, oppId); } catch { /* private mode */ }
+  act.setTactics({ opp: map });
+}
+function oiFresh(oppId) {
+  if (act.setOppInstr || !engineReadsOpp()) return;
+  let cur = null; try { cur = localStorage.getItem(`menajer2_oifor_${sel.me().person?.id || 'x'}`); } catch { /* */ }
+  if (cur !== oppId && Object.keys(sel.tactics()?.opp || {}).length) oiSync(oppId);
+}
 function oiSet(oppId, pid, k, v) {
   if (act.setOppInstr) { act.setOppInstr(oppId, pid, k, v); return; }
   const all = oiGet(oppId); const cur = { ...(all[pid] || {}) }; if (v) cur[k] = v; else delete cur[k];
   if (Object.keys(cur).length) all[pid] = cur; else delete all[pid];
-  localStorage.setItem(oiKey(oppId), JSON.stringify(all)); refresh();
+  localStorage.setItem(oiKey(oppId), JSON.stringify(all)); oiSync(oppId); refresh();
 }
 function oppInstrPanel(opp, ps) {
-  const meta = oppMeta(); const oi = oiGet(opp.id);
+  const meta = oppMeta(); oiFresh(opp.id); const oi = oiGet(opp.id);
   const list = ps.filter((p) => p.kn >= 25).slice(0, 11);
-  return panel('Rakibe özel talimatlar', { cls: 'k-span2', sub: 'Sıradaki maçta bu oyunculara nasıl davranılacağı' },
+  return panel('Rakibe özel talimatlar', { cls: 'k-span2', sub: 'Maçta oyuncunun oynadığı mevkiye uygulanır (ör. tüm stoperler)' },
     list.length ? h('div', { class: 'tc-oi' }, list.map((p) => h('div', { class: ['tc-oi__r', oi[p.id] && 'is-set'] },
       h('a', { href: `#/oyuncu/${p.id}`, class: 'tc-oi__p' }, face(p, opp, 34), h('span', { class: 'ell' }, h('b', null, p.name), h('small', null, `${p.pos[0]} · ${p.age} yaş`)), ovr(p, { size: 's' })),
       h('div', { class: 'tc-oi__c' }, meta.map((m) => h('label', { class: 'tc-oi__f' }, h('small', null, m.label), select(m.values.map((x) => ({ v: String(x.v), l: x.l })), String(oi[p.id]?.[m.id] ?? m.values.find((x) => !x.plus)?.v ?? m.values[0].v), (v) => oiSet(opp.id, p.id, m.id, isNaN(+v) ? v : +v), { label: `${p.name}: ${m.label}` })))))))

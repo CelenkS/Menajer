@@ -13,6 +13,8 @@ import * as training from './training.js';
 import * as staff from './staff.js';
 import * as fans from './fans.js';
 import * as starsM from './stars.js';
+import * as famM from './familiarity.js';
+import * as progressM from './progress.js';
 import * as jobs from './jobs.js';
 import * as press from './press.js';
 import * as teamtalk from './teamtalk.js';
@@ -130,6 +132,12 @@ export const sel = {
   trainingWeek: (W) => training.weekForecast(W, W.me.clubId),
   trainingExplain: (key) => training.explain(key),
   devExplain: (W, pid) => explainDev(W, W.players[pid]),
+  // tactical familiarity (per area, per player role) and training progress
+  familiarity: (W, tactics = null) => famM.view(W, W.me.clubId, tactics),
+  familiarityPreview: (W, patch) => famM.preview(W, W.me.clubId, patch),
+  engineFamiliarity: (W, clubId, tactics = null) => famM.engineFamiliarity(W, clubId, tactics),
+  trainingProgress: (W, range = '4w') => progressM.trainingProgress(W, range),
+  playerProgress: (W, pid) => progressM.playerProgress(W, pid),
   medical: (W, pid) => injuries.medical(W, W.players[pid], () => 0.5),
   // staff
   staffEffects: (W) => staff.effectLines(W, W.me.clubId),

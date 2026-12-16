@@ -31,9 +31,10 @@ function credits() {
         h('p', { class: 'cr-names' }, CC0.join(', '))),
       panel('Yazı tipleri', {},
         h('ul', { class: 'cr-list' },
-          h('li', null, h('span', null, 'Archivo'), h('small', null, 'Omnibus-Type, SIL Open Font License 1.1')),
-          h('li', null, h('span', null, 'Source Serif 4'), h('small', null, 'Frank Grießhammer / Adobe, SIL Open Font License 1.1'))),
-        h('p', { class: 't-s mu' }, 'Lisans metinleri: assets/brand/fonts/OFL-Archivo.txt ve OFL-SourceSerif4.txt.')),
+          h('li', null, h('span', null, 'Sofia Sans, Sofia Sans Semi Condensed, Condensed, Extra Condensed'), h('small', null, 'Lettersoup (The Sofia Sans Project Authors), SIL Open Font License 1.1')),
+          h('li', null, h('span', null, 'Newsreader'), h('small', null, 'Production Type (The Newsreader Project Authors), SIL Open Font License 1.1')),
+          h('li', null, h('span', null, 'Archivo'), h('small', null, 'Omnibus-Type, SIL Open Font License 1.1 (maç sahası etiketleri)'))),
+        h('p', { class: 't-s mu' }, 'Lisans metinleri: assets/fonts/OFL-SofiaSans.txt, assets/fonts/OFL-Newsreader.txt ve assets/brand/fonts/OFL-Archivo.txt.')),
       panel('Görseller', {},
         h('p', { class: 't-prose' }, 'Logo, simgeler, arma ve portre üreticileri, maç sahası çizimleri ve sinematik sahneler (soyunma odası, görüşme odası, yeni transfer tanıtımı) bu oyun için stüdyo içinde hazırlanmıştır. Sahneler Blender ile işlenmiş, kulüp renkleri oyun sırasında uygulanır.'))));
 }

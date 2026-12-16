@@ -121,7 +121,9 @@ export const PI_GROUPS = { GK: ['risk'], CB: ['risk', 'tackle', 'forward', 'tigh
 export function playerMeta(g, roleId) {
   const eng = (() => { const t = sel.playerInstrMeta?.() || ENG.PLAYER_INSTR_META || ENG.PI_META || null; if (!t) return null; return Array.isArray(t) ? t : Object.entries(t).map(([id, x]) => ({ id, ...x })); })();
   if (eng) {
-    return eng.filter((x) => !x.roles || x.roles.includes(roleId) || x.roles.includes(g) || (x.groups || []).includes(g)).map((x) => fromEngine(x)).filter(Boolean).map((e) => ({ id: e.id, label: e.label, values: e.values }));
+    const ok = (x) => (!x.groups || x.groups.includes(g)) && (!x.roles || x.roles.includes(roleId) || x.roles.includes(g)) && (!x.notRoles || !x.notRoles.includes(roleId));
+    const list = typeof ENG.piFor === 'function' && !sel.playerInstrMeta ? ENG.piFor(g, roleId) : eng.filter(ok);
+    return list.map((x) => { const e = fromEngine(x); return e && { id: e.id, label: e.label, hint: x.hint || '', values: e.values }; }).filter(Boolean);
   }
   const keys = PI_GROUPS[g] || PI_GROUPS.CM;
   return PI_LOCAL.filter(([k]) => keys.includes(k)).map(([k, label, lo, hi]) => ({ id: k, label, values: [lo && V(-1, lo, PI_PLUS[k][0], PI_MINUS[k][0]), V(0, 'Rolüne göre'), V(1, hi, PI_PLUS[k][1], PI_MINUS[k][1])].filter(Boolean) }));
