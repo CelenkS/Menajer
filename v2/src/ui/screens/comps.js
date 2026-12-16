@@ -71,9 +71,9 @@ function zoneOf(comp, pos, n) {
     return { k, l: named?.name || CONT_WORD[k] };
   }
   if (pl.promote && pos <= pl.promote) return { k: 'up', l: 'Üst lige çıkış' };
-  if (pl.promotePlayoff && pos <= (pl.promote || 0) + pl.promotePlayoff) return { k: 'po', l: 'Play-off' };
+  if (pl.promotePlayoff && pos <= (pl.promote || 0) + pl.promotePlayoff) return { k: 'po', l: 'Baraj' };
   if (pl.relegate && pos > n - pl.relegate) return { k: 'down', l: 'Küme düşme' };
-  if (pl.relegatePlayoff && pos > n - pl.relegate - pl.relegatePlayoff) return { k: 'po', l: 'Play-off' };
+  if (pl.relegatePlayoff && pos > n - pl.relegate - pl.relegatePlayoff) return { k: 'po', l: 'Baraj' };
   return null;
 }
 function league() {

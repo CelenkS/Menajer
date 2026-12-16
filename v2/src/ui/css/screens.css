@@ -1571,4 +1571,5 @@ li > button > .grow.ell > small{color:var(--tx2)}
 .tc-shape__d{font-size:11px}
 .rk-h__k dt{opacity:.9}
 .cal-n{color:var(--tx2)!important}
-.lheat__c{color:var(--tx)} .lheat__c.is-hot{color:#06231F} .lheat__c.is-k1,.lheat__c.is-k2{color:var(--tx)}
+.lheat__c{color:var(--tx);background:color-mix(in srgb,var(--acc) calc(var(--a,0) * 45%),var(--s2))} .lheat__c.is-hot{box-shadow:inset 0 0 0 2px var(--acc)} .lheat__c.is-k1,.lheat__c.is-k2{color:var(--tx)}
+.st-cap__yr::before{content:attr(data-yr)} /* decorative outline numeral: drawn as generated content, not text */

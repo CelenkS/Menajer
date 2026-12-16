@@ -60,7 +60,7 @@ export function xgTimeline(shots, names, o = {}) {
   pts[0].push([95, tot[0]]); pts[1].push([95, tot[1]]);
   const hi = Math.max(1, tot[0], tot[1]) * 1.1;
   const X = (m) => pl + (m / 95) * (W - pl - pr), Y = (v) => pt + (1 - v / hi) * (H - pt - pb);
-  const g = s('svg', { class: 'k-chart', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.label || 'Beklenen gol (xG) zaman çizelgesi' });
+  const g = s('svg', { class: 'k-chart', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.label || 'Gol beklentisi zaman çizelgesi' });
   for (const v of [0, hi / 2, hi]) { g.appendChild(s('line', { x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), class: 'k-chart__grid' })); g.appendChild(s('text', { x: pl - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 'k-chart__ax' }, v.toFixed(1).replace('.', ','))); }
   for (const m of [0, 45, 90]) g.appendChild(s('text', { x: X(m), y: H - 5, 'text-anchor': 'middle', class: 'k-chart__ax' }, `${m}'`));
   const cols = o.colors || ['var(--c1)', 'var(--c3)'];
@@ -106,5 +106,5 @@ export function shotMap(shots, o = {}) {
     s('rect', { width: 68, height: 52, fill: 'var(--turf-a)' }),
     s('g', { fill: 'none', stroke: 'var(--chalk)', 'stroke-width': 0.35 }, s('rect', { x: 1.5, y: 1.5, width: 65, height: 60 }), s('rect', { x: 13.85, y: 1.5, width: 40.3, height: 16.5 }), s('rect', { x: 24.85, y: 1.5, width: 18.3, height: 5.5 }), s('path', { d: 'M26.7 18a9.15 9.15 0 0 0 14.6 0' }), s('circle', { cx: 34, cy: 52.5, r: 9.15 })));
   for (const sh of shots) g.appendChild(s('circle', { cx: sh.x, cy: sh.y, r: 0.9 + Math.sqrt(sh.xg) * 3.2, fill: sh.goal ? 'var(--c2)' : 'none', stroke: sh.goal ? 'var(--bg)' : 'var(--chalk)', 'stroke-width': sh.goal ? 0.4 : 0.45, opacity: sh.goal ? 1 : 0.85 }, s('title', null, `${sh.min}' · xG ${sh.xg.toFixed(2)}${sh.goal ? ' · Gol' : ''}`)));
-  return h('div', { class: 'k-chartw' }, g, h('div', { class: 'k-legend' }, h('span', null, h('i', { style: { background: 'var(--c2)' } }), 'Gol'), h('span', null, h('i', { class: 'k-legend__ring' }), 'Şut (büyüklük = xG)')));
+  return h('div', { class: 'k-chartw' }, g, h('div', { class: 'k-legend' }, h('span', null, h('i', { style: { background: 'var(--c2)' } }), 'Gol'), h('span', null, h('i', { class: 'k-legend__ring' }), 'Şut (büyüklük = gol beklentisi)')));
 }

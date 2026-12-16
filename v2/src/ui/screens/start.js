@@ -78,7 +78,7 @@ function startScreen() {
           icon('tema', { size: 18 }), h('span', null, light ? 'Koyu temaya geç' : 'Açık temaya geç')),
         h('span', null, 'Çevrimdışı oynanabilir'), h('span', { class: 'st-foot__v' }, `Sürüm ${VERSION}`))),
     h('section', { class: 'st-scene' }, cornerScene(light),
-      h('div', { class: 'st-cap' }, h('p', { class: 'st-cap__q' }, '“Plan sende, son vuruş sahada.”', h('small', null, 'Yeni sezon 1 Temmuz’da başlıyor')), h('span', { class: 'st-cap__yr', 'aria-hidden': 'true' }, '26'))));
+      h('div', { class: 'st-cap' }, h('p', { class: 'st-cap__q' }, '“Plan sende, son vuruş sahada.”', h('small', null, 'Yeni sezon 1 Temmuz’da başlıyor')), h('span', { class: 'st-cap__yr', 'data-yr': '26', 'aria-hidden': 'true' }))));
 }
 
 // ------------------------------------------------------------------ wizard

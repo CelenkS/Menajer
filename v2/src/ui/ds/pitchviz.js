@@ -47,7 +47,7 @@ export function shotMap(shots, o = {}) {
     const mirror = x.side !== right; const cx = mirror ? L - x.x : x.x; const cy = mirror ? W - x.y : x.y;
     const r = 0.9 + Math.sqrt(Math.max(0, x.xg)) * 4.2;
     const g = s('g', { class: ['pv-shot', `is-${x.o}`], style: { '--c': col[x.side] } },
-      s('title', null, `${x.min}'${o.nameOf && x.by != null ? ` ${o.nameOf(x.by)}` : ''}, ${(x.xg || 0).toFixed(2).replace('.', ',')} xG, ${OUT_TR[x.o] || ''}`),
+      s('title', null, `${x.min}'${o.nameOf && x.by != null ? ` ${o.nameOf(x.by)}` : ''}, ${(x.xg || 0).toFixed(2).replace('.', ',')} gol beklentisi, ${OUT_TR[x.o] || ''}`),
       s('circle', { cx, cy, r }), x.o === 'g' ? s('circle', { cx, cy, r: r + 1.1, class: 'pv-ring' }) : null);
     return g;
   });
@@ -55,7 +55,7 @@ export function shotMap(shots, o = {}) {
   const label = `Şut haritası: ${[0, 1].map((sd) => `${o.names?.[sd] || ''} ${sum(sd).length} şut, ${sum(sd).filter((x) => x.o === 'g').length} gol`).join('; ')}`;
   return h('figure', { class: 'pv-fig' }, pitch(label, ...dots),
     h('figcaption', { class: 'pv-leg' },
-      [right === 0 ? 1 : 0, right].map((sd) => h('span', { class: 'pv-leg__t' }, h('i', { style: { background: col[sd] } }), h('b', null, o.names?.[sd] || ''), h('small', { class: 'mu num' }, `${sum(sd).length} şut, ${sum(sd).reduce((a, x) => a + x.xg, 0).toFixed(2).replace('.', ',')} xG`))),
+      [right === 0 ? 1 : 0, right].map((sd) => h('span', { class: 'pv-leg__t' }, h('i', { style: { background: col[sd] } }), h('b', null, o.names?.[sd] || ''), h('small', { class: 'mu num' }, `${sum(sd).length} şut, ${sum(sd).reduce((a, x) => a + x.xg, 0).toFixed(2).replace('.', ',')} gol beklentisi`))),
       h('span', { class: 'pv-leg__k mu' }, h('i', { class: 'pv-k is-g' }), 'Gol', h('i', { class: 'pv-k is-s' }), 'İsabetli', h('i', { class: 'pv-k is-o' }), 'İsabetsiz ya da blok', h('span', null, 'Daire büyüklüğü: gol beklentisi'))));
 }
 

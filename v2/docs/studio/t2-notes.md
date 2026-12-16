@@ -455,6 +455,28 @@ Real world, 200 matches (`--world real`), key rows:
 | Skill moves / match | 11.2 | visible, ~5–12 |
 | Full match ms (avg / max) | 978 / 4760 | < 1500 |
 
+Round 4, after the snappy restarts, the recalibration and T1's attribute scale v2 (150 matches each; `cal_fin2_v.txt`, `cal_fin2_r.txt` in the scratchpad):
+
+| Measure | Virtual | Real | Target |
+|---|---|---|---|
+| Goals per match | 2.75 | 2.60 | 2.6–2.9 |
+| Shots per match | 23.1 | 23.3 | ~25 |
+| H / D / A % | 44 / 27 / 29 | 47 / 23 / 29 | 45 / 26 / 29 |
+| r(strength, GD) | 0.60 | 0.49 | ~0.5 (T1 measured 0.35 on the new scale before the fix) |
+| Big-chance conversion % | 54.1 | 40.6 | 38–45 |
+| Penalties / match | 0.31 | 0.32 | 0.25–0.30 |
+| Fouls / yellow / red | 24.9 / 3.87 / 0.13 | 25.8 / 4.31 / 0.16 | 22–26 / 3.5–4.5 / 0.12–0.15 |
+| Offsides | 4.21 | 4.21 | 3.5–4 |
+| Throw-ins | 53.7 | 51.7 | ~40 (more ball-in-play time) |
+| Passes / completion % | 1336 / 77.4 | 1298 / 76.9 | 850–950 / 80–84 |
+| Injuries (all / forced off) | 0.61 / 0.35 | 0.61 / 0.40 | ~0.55 |
+| Goals after 75' % | 24.5 | 27.2 | ~23 |
+| 0-0 % / 7+ % | 9.3 / 4.7 | 9.3 / 1.3 | ~7 / ≤3 |
+| Full match ms (avg) | 5933 | 5893 | < 1500 (box loaded at ~10 on 4 cores; not measured idle) |
+
+- With the extra ball-in-play time, passes and throw-ins are well above the targets; they are not yet tuned.
+- A full match is also probably about 40% slower on an idle core, but I could not measure that on the loaded box.
+
 These two runs went in parallel on a 4-core machine. The run just before them (DENS 0.55, HOME_ADV 0.012) gave virtual 2.60 goals, 27.3 shots, 42/27/31, late 20.4%, r 0.51, and real 2.60, 26.7, 39/25/37, late 21.2%, r 0.58. At 200 matches the run-to-run noise is about ±3% on H/D/A and ±0.1 on r.
 
 Round 1 → round 2, virtual world:
@@ -544,6 +566,12 @@ T1 now runs AI fixtures with its own quickSim, so fast.js is optional. It stays 
   - core/rng.js: the engine keeps its own seeded `makeRng`, seeded with your per-fixture seed.
 
 ## 10. Gaps (honest)
+
+- **Round 4:**
+  - Snappy restarts give about 72 min of ball in play (real football is about 55–60), so there are more passes (1300) and throw-ins (52) than the targets.
+  - Big-chance conversion is noisy (41–54%).
+  - Full-match time is 5.9 s on a loaded box, versus about 1 s in round 2 on a lighter box.
+  - The IP/OOP role and lane effect tables need a re-run (§4g).
 
 - **Late goals:** 19–21% against about 23%, up from 16%. Late xG per 15 minutes is now about level with the first hour. Some of the shortfall is how the time bins fall: first-half stoppage goals count before 75'.
 - **Shots:** about 26.5 against about 25, down from 32. Shots fall slowly with KSHOT; pushing harder cost goals.
