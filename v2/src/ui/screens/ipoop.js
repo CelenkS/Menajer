@@ -311,7 +311,7 @@ export function formationPills(n) {
   const rest = R2.IP_FORMATION_IDS.filter((f) => !sug.includes(f));
   return h('div', { class: 'fsel-row' },
     h('label', { class: 'fsel' }, h('small', null, 'Top rakipte'), select(sel.formations().map((f) => ({ v: f, l: f })), n.formation, (v) => { act.setFormation(v); toast(`Top rakipteyken ${v}. İlk 11 korunarak yerleştirildi.`); }, { label: 'Top rakipteyken diziliş' })),
-    h('label', { class: 'fsel' }, h('small', null, 'Top bizde'), select([{ group: 'Önerilen', items: sug.map((f) => ({ v: f, l: f === n.formation ? `${f} (aynı)` : f })) }, { group: 'Diğer', items: rest.map((f) => ({ v: f, l: f })) }], n.ipFormation || n.formation, (v) => {
+    h('label', { class: 'fsel' }, h('small', null, 'Top bizde'), select([{ group: 'Önerilen', items: sug.map((f) => ({ v: f, l: f })) }, { group: 'Diğer', items: rest.map((f) => ({ v: f, l: f })) }], n.ipFormation || n.formation, (v) => {
       const m = commit({ ...n, ipFormation: v === n.formation ? null : v });
       if ((m.ipFormation || m.formation) !== v) toast(`${v} bu dizilişle eşleşmiyor; top bizdeyken ${m.formation} kaldı.`, { tone: 'warn' }); else toast(`Top bizdeyken ${v}`);
     }, { label: 'Top bizdeyken diziliş' })));

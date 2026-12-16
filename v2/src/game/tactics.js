@@ -32,7 +32,7 @@ export function autoTactics(W, clubId, formation = null, keep = null) {
   t.bench = (gk ? [gk] : []).concat(rest.filter(p => p !== gk)).slice(0, 9).map(p => p.id);
   t.takers = t.takers && Object.keys(t.takers).length ? t.takers : { corner: null, fk: null, pen: null, captain: null };
   t.routines = t.routines && Object.keys(t.routines).length ? t.routines : { corner: 'near', fk: 'auto', throw: 'short' };
-  t.familiarity = base.familiarity ?? 75;
+  delete t.familiarity; // familiarity lives in career/familiarity.js (club.training.fm)
   return t;
 }
 

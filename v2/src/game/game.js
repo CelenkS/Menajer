@@ -15,6 +15,8 @@
  */
 import { generateWorld } from '../world/generate.js';
 import { shortName } from '../world/gen-common.js';
+import * as famM from '../career/familiarity.js';
+const safe = fn => { try { return fn(); } catch { return null; } };
 import { createPerson, validate } from '../world/schema.js';
 import { stream, rngFrom, seedFor } from '../core/rng.js';
 import { nextId, syncSeq } from '../core/ids.js';
@@ -283,7 +285,8 @@ export class Game {
       const tactics = human ? c.tactics : aiMatchTactics(W, cid, rel / 8, f);
       const players = c.squad.concat(c.squad.length < 18 ? c.youthSquad : []).map(id => W.players[id]).filter(Boolean);
       const staff = {}; for (const sid of c.staffIds) { const s = W.people[sid]; if (s && s.role === 'setpiece') staff.setpiece = s.sat.setPieces; if (s && s.role === 'fitness') staff.fitness = s.sat.fitness; if (s && s.role === 'physio') staff.physio = s.sat.physio; }
-      return { id: c.id, name: c.name, short: c.short, abbr: c.abbr, colors: c.colors, rep: c.rep, players, tactics, staff,
+      const familiarity = safe(() => famM.engineFamiliarity(W, cid, human ? tactics : null)) || undefined;
+      return { id: c.id, name: c.name, short: c.short, abbr: c.abbr, colors: c.colors, rep: c.rep, players, tactics, staff, familiarity,
         xi: human ? c.tactics.slots.map(s => s.pid).filter(x => x != null) : undefined, bench: human ? c.tactics.bench : undefined, ai: !human };
     };
     return {

@@ -32,6 +32,7 @@ import * as fans from '../career/fans.js';
 import * as starsM from '../career/stars.js';
 import * as famM from '../career/familiarity.js';
 import * as progM from '../career/progress.js';
+import * as delegM from '../career/delegation.js';
 import * as aiSquad from '../career/ai-squad.js';
 import { ctxFor } from '../career/index.js';
 import { contComp } from '../season/continental.js';
@@ -417,6 +418,8 @@ export const sel = {
     });
   },
   tacticSlots() { return sel.savedTactics(); },
+  /** Who runs training, match prep, individual training, set pieces and opposition (T4 delegation view). */
+  delegation: () => (W && myId() != null ? delegM.view(W) : null),
   /** Transfer deadline day state (T4: W.career.deadline) or null. */
   deadline: () => (W && W.career && W.career.deadline) || null,
   dateLabel: (d = W.date, o) => formatDate(d, o)
@@ -537,7 +540,33 @@ export const act = {
   deleteTactic(slot) { const L = myId() != null ? tacSlots(myId()) : null; if (!L || !L[+slot]) return { ok: false }; L[+slot] = null; touch(); return { ok: true }; },
   saveTacticSlot(i, name) { return act.saveTactic(i, name); },
   loadTacticSlot(i) { return act.loadTactic(i); },
-  setTactics(patch) { const t = tac(); Object.assign(t, patch); const n = normTactics(t); for (const k of Object.keys(defaultTactics())) if (k !== 'slots') t[k] = n[k]; touch(); },
+  /**
+   * Change tactic settings. Keeps every key T5 sends (takers.cornerR/fkShort/captain, routines.back, setDef, opp, …),
+   * merging takers/routines/opp into the stored ones, and passes T2's v2 fields through (ipFormation, per-slot
+   * ip/oop/ipSlot/pi, merged by slot index). A formation change keeps the same players where the new shape has room.
+   */
+  setTactics(patch = {}) {
+    patch = { ...(patch || {}) };
+    if (patch.formation && patch.formation !== tac().formation && FORMATIONS[patch.formation]) act.setFormation(patch.formation);
+    delete patch.formation;
+    const t = tac();
+    for (const k of ['takers', 'routines', 'opp']) if (patch[k] && typeof patch[k] === 'object' && !Array.isArray(patch[k])) patch[k] = { ...(t[k] || {}), ...patch[k] };
+    let slots = t.slots;
+    if (Array.isArray(patch.slots)) slots = t.slots.map((x, i) => (patch.slots[i] ? { ...x, ...patch.slots[i] } : x));
+    else if (patch.slots && typeof patch.slots === 'object') slots = t.slots.map((x, i) => (patch.slots[i] || patch.slots[x.slot] ? { ...x, ...(patch.slots[i] || patch.slots[x.slot]) } : x));
+    delete patch.slots;
+    const n = normTactics({ ...t, ...patch, slots });
+    const shape = FORMATIONS[n.formation] || [];
+    n.slots.forEach((x, i) => { if (shape[i]) x.g = shape[i].g; });
+    Object.assign(t, patch, n);
+    // normTactics rebuilds takers/routines from the patch object as given: keep extra keys T2 does not know yet
+    for (const k of ['takers', 'routines']) if (patch[k]) t[k] = { ...patch[k], ...(n[k] || {}) };
+    safe(() => famM.sync(W, myId())); // familiarity drop shows at once
+    touch();
+    return t;
+  },
+  /** Delegation of training, match prep, individual training, set pieces and opposition to staff (T4 career/delegation.js). */
+  setDelegation(area, who) { const r = delegM.setDelegation(W, ctxFor(G), area, who); touch(); return r; },
   setPI(slot, k, v) { const s = tac().slots.find(x => x.slot === slot); if (!s) return; s.pi = { ...(s.pi || {}), [k]: v }; if (!v) delete s.pi[k]; touch(); },
   setTaker(k, pid) { tac().takers = { ...(tac().takers || {}), [k]: pid }; touch(); },
   setRoutine(k, v) { tac().routines = { ...(tac().routines || {}), [k]: v }; touch(); },
@@ -550,9 +579,9 @@ export const act = {
     tac().bench.push(pid); touch();
   },
   // training
-  setSession(day, i, sid) { const c = C(myId()); training.ensure(c); const sch = c.training.schedule.map(d => d.slice()); sch[day][i] = sid; training.setSchedule(c, sch); c.training.auto = false; touch(); },
-  setIntensity(v) { const c = C(myId()); training.ensure(c); c.training.intensity = v; touch(); },
-  setIndividual(pid, o) { const c = C(myId()); training.setIndividual(c, pid, o); touch(); },
+  setSession(day, i, sid) { const c = C(myId()); training.ensure(c); const sch = c.training.schedule.map(d => d.slice()); sch[day][i] = sid; training.setSchedule(c, sch); c.training.auto = false; delegM.takeBack(W, 'training'); touch(); },
+  setIntensity(v) { const c = C(myId()); training.ensure(c); c.training.intensity = v; delegM.takeBack(W, 'training'); touch(); },
+  setIndividual(pid, o) { const c = C(myId()); training.setIndividual(c, pid, o); delegM.takeBack(W, 'individual'); touch(); },
   // scouting & search
   toggleShortlist(pid) { const s = W.ui.shortlist; const i = s.indexOf(pid); if (i >= 0) s.splice(i, 1); else s.push(pid); touch(); return i < 0; },
   saveSearch(name, f) { const id = 's' + Date.now().toString(36); W.ui.searches.push({ id, name, f }); touch(); return id; },

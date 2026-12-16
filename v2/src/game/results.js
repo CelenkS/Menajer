@@ -53,7 +53,7 @@ export function quickSim(W, f, o = {}) {
   const str = (L, id) => {
     const xi = L.xi.filter(s => s.id != null);
     let s = xi.reduce((t, x) => t + x.a, 0) / 11; // missing players count as zero
-    if (teamMods && !o.lineups) { try { s *= teamMods(W, id, xi.map(x => x.id)).morale || 1; } catch { /* optional */ } }
+    if (teamMods && !o.lineups) { try { const m = teamMods(W, id, xi.map(x => x.id)); s *= (m.morale || 1) * (m.famMul || 1); } catch { /* optional */ } }
     return s;
   };
   const home = f.neutral ? 0 : 5.5;
@@ -182,6 +182,8 @@ export function normViz(v) {
   const L = v.links ?? v.passNet;
   if (Array.isArray(L) && (L.length === 0 || Array.isArray(L[0]) && (L[0].length === 0 || Array.isArray(L[0][0])))) out.links = L;
   else if (L && typeof L === 'object' && !Array.isArray(L)) out.links = ('h' in L || 'a' in L || 0 in L) ? [linksOf(L.h ?? L[0]), linksOf(L.a ?? L[1])] : [linksOf(L), []];
+  if (v.ph && typeof v.ph === 'object' && !Array.isArray(v.ph)) out.ph = v.ph;
+  if (Array.isArray(v.run)) out.run = v.run;
   if (Object.keys(out).length === 1) return null;
   return JSON.stringify(out).length > 12000 ? null : out;
 }

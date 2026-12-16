@@ -140,3 +140,49 @@ test('port: familiarity, training progress, opponent setup, saved tactic slots',
   assert.ok(act.deleteTactic(1).ok);
   assert.equal(sel.savedTactics()[1], null);
 });
+
+test('port: setTactics keeps extra keys, merges takers/routines/opp, passes IP/OOP fields; delegation wrappers', async () => {
+  const { IP_FORMATIONS, OOP_ROLES, oopRoleOk } = await import('../src/match/roles2.js');
+  const { FORMATIONS } = await import('../src/match/roles.js');
+  const { normViz } = await import('../src/game/results.js');
+  const W = sel.world();
+  act.setFormation('4-2-3-1');
+  const pids = sel.tactics().slots.map(s => s.pid);
+  const xi = pids.filter(Boolean);
+  act.setTactics({ takers: { corner: xi[5], cornerR: xi[6], fkShort: xi[7], captain: xi[1] }, routines: { back: 3 } });
+  act.setTactics({ takers: { pen: xi[9] }, routines: { corner: 'far' }, setDef: 'zonal', tempo: 3, futureKey: 'x' });
+  let t = sel.tactics();
+  assert.deepEqual([t.takers.corner, t.takers.cornerR, t.takers.fkShort, t.takers.captain, t.takers.pen], [xi[5], xi[6], xi[7], xi[1], xi[9]]);
+  assert.equal(t.routines.back, 3); assert.equal(t.routines.corner, 'far');
+  assert.equal(t.tempo, 3); assert.equal(t.setDef, 'zonal'); assert.equal(t.futureKey, 'x');
+  assert.deepEqual(t.slots.map(s => s.pid), pids, 'players stay in their slots');
+  // opposition instructions merge per key
+  act.setTactics({ opp: { ST: { tight: true } } }); act.setTactics({ opp: { DCL: { press: 'always' } } });
+  assert.ok(sel.tactics().opp && Object.keys(sel.tactics().opp).length >= 1);
+  // IP shape and per-slot OOP role pass through to T2's v2 model
+  const ipf = Object.keys(IP_FORMATIONS).find(k => k !== '4-2-3-1' && (act.setTactics({ ipFormation: k }), sel.tactics().ipFormation === k));
+  assert.ok(ipf, 'some IP shape is accepted for 4-2-3-1');
+  t = sel.tactics();
+  assert.equal(t.v, 2); assert.ok(t.slots.every(s => s.ip && s.oop && s.ipSlot));
+  const shape = FORMATIONS['4-2-3-1'];
+  const i = t.slots.findIndex((s, k) => shape[k].g === 'FB' || shape[k].g === 'CM');
+  const alt = Object.keys(OOP_ROLES).find(r => r !== t.slots[i].oop && oopRoleOk(r, shape[i]));
+  act.setTactics({ slots: { [i]: { oop: alt } } });
+  assert.equal(sel.tactics().slots[i].oop, alt); assert.equal(sel.tactics().ipFormation, ipf);
+  assert.deepEqual(sel.tactics().slots.map(s => s.pid), pids);
+  // formation through setTactics keeps the players
+  act.setTactics({ formation: '4-3-3' });
+  assert.equal(sel.tactics().formation, '4-3-3');
+  assert.equal(sel.tactics().slots.filter(s => s.pid != null).length, 11);
+  assert.equal(sel.tactics().familiarity, undefined, 'no fixed 75 % familiarity on the tactic');
+  // delegation (T4)
+  const d = sel.delegation();
+  assert.ok(d);
+  const r = act.setDelegation('training', 'staff');
+  assert.ok('ok' in r);
+  if (r.ok) { act.setIntensity(2); assert.equal(sel.delegation().areas.find(a => a.id === 'training').who, 'user', 'editing training takes it back'); }
+  assert.equal(act.setDelegation('nope', 'staff').ok, false);
+  // viz extras from T3
+  const v = normViz({ shots: [], ph: { 7: '0'.repeat(96) }, run: [[7, 10450, 33.1]] });
+  assert.ok(v.ph && v.run);
+});
