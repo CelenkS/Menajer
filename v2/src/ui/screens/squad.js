@@ -126,7 +126,22 @@ function cardList(rows) {
   return h('div', { class: 'sq-cards' }, groups.map(({ g, list }) => h('section', null, h('h2', { class: 'sq-cards__g' }, LINE_NAME[g], h('small', null, String(list.length))),
     h('ul', null, list.map((p) => { const [tone, txt] = status(p);
       return h('li', null, h('a', { href: `#/oyuncu/${p.id}`, class: ['sq-card', (p.inj || p.ban) && 'is-dim'] }, face(p, p.club, 40),
-        h('span', { class: 'sq-card__t' }, h('b', null, p.name), h('small', { class: `is-${tone}` }, txt)), posChip(p.pos[0]), ovr(p))); })))));
+        h('span', { class: 'sq-card__t' }, h('b', null, p.name), h('small', { class: `is-${tone}` }, txt), attrStrip(p, keysFor(p, 4), { cls: 'sq-card__a' })), posChip(p.pos[0]), ovr(p))); })))));
+}
+
+/** Genel view with "Tümü": one table per line so each line gets its own key-attribute columns; otherwise one table. */
+function squadTables(rows) {
+  const opts = (id, list, line) => ({ id, chooser: true, rows: list, cols: playerCols(ui.view, line), sort: ui.sort, onSort: (s) => { ui.sort = s; refresh(); },
+    group: ui.view === 'gen' ? null : (p) => lineOf(p), groupName: (g) => LINE_NAME[g], rowKey: (p) => p.id,
+    rowClass: (p) => [p.id === ui.pick && 'is-own', (p.inj || p.ban) && 'is-dim', slotOf(p.id)?.name && 'is-xi'].filter(Boolean).join(' '),
+    onRow: (p) => { if (matchMedia('(max-width: 1100px)').matches) go(`#/oyuncu/${p.id}`); else { ui.pick = p.id; refresh(); } },
+    empty: empty('squad', 'Bu hatta oyuncu yok', 'Filtreyi değiştir ya da transfer merkezinde oyuncu ara.', btn('Oyuncu ara', { kind: 'sec', href: '#/transfer/arama' })) });
+  if (ui.view === 'gen') {
+    const lines = ui.line === 'all' ? ['gk', 'def', 'mid', 'att'] : [ui.line];
+    return lines.map((l) => { const list = rows.filter((p) => lineOf(p) === l); if (!list.length && ui.line === 'all') return null;
+      return panel(LINE_NAME[l], { flush: true, cls: 'sq-tbl sq-tbl--line', sub: `${list.length} oyuncu; sütun başlığına tıkla, sırala` }, table(opts(`squad-gen-${l}`, list, l))); });
+  }
+  return [panel(null, { flush: true, cls: 'sq-tbl' }, table(opts(`squad-${ui.view}`, rows, null)))];
 }
 
 function squad() {
@@ -144,13 +159,9 @@ function squad() {
       h('div', { class: 'sq-main' },
         h('div', { class: 'sq-bar' },
           seg([{ v: 'all', l: 'Tümü' }, { v: 'gk', l: 'Kaleci' }, { v: 'def', l: 'Savunma' }, { v: 'mid', l: 'Orta saha' }, { v: 'att', l: 'Hücum' }], ui.line, (v) => { ui.line = v; refresh(); }, { label: 'Hat' }),
-          seg([{ v: 'gen', l: 'Genel' }, { v: 'phys', l: 'Fizik ve moral' }, { v: 'stats', l: 'İstatistik' }, { v: 'con', l: 'Sözleşme' }], ui.view, (v) => { ui.view = v; refresh(); }, { label: 'Görünüm' })),
+          seg([{ v: 'gen', l: 'Genel' }, { v: 'phys', l: 'Fizik ve moral' }, { v: 'stats', l: 'İstatistik' }, { v: 'dev', l: 'Gelişim' }, { v: 'con', l: 'Sözleşme' }], ui.view, (v) => { ui.view = v; refresh(); }, { label: 'Görünüm' })),
         cardList(rows),
-        panel(null, { flush: true, cls: 'sq-tbl' }, table({ id: `squad-${ui.view}`, chooser: true, rows, cols: playerCols(ui.view), sort: ui.sort, onSort: (s) => { ui.sort = s; refresh(); },
-          group: (p) => lineOf(p), groupName: (g) => LINE_NAME[g], rowKey: (p) => p.id,
-          rowClass: (p) => [p.id === ui.pick && 'is-own', (p.inj || p.ban) && 'is-dim', slotOf(p.id)?.name && 'is-xi'].filter(Boolean).join(' '),
-          onRow: (p) => { if (matchMedia('(max-width: 1100px)').matches) go(`#/oyuncu/${p.id}`); else { ui.pick = p.id; refresh(); } },
-          empty: empty('squad', 'Bu hatta oyuncu yok', 'Filtreyi değiştir ya da transfer merkezinde oyuncu ara.', btn('Oyuncu ara', { kind: 'sec', href: '#/transfer/arama' })) }))),
+        ...squadTables(rows)),
       preview(cur || rows.slice().sort((a, b) => b.ovr - a.ovr)[0])));
 }
 
