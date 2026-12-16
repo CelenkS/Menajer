@@ -99,3 +99,21 @@ test('speed: 500 list rows in well under a frame', () => {
   assert.ok(ms < 16, `starsMany(500) took ${ms.toFixed(1)} ms`);
   assert.ok(starsFor(W, ids[0]).ability >= 0.5);
 });
+
+test('league spread: flatter leagues get a tighter scale, so every squad\'s best player reads 4–5★', async () => {
+  const { scaleFor } = await import('../src/career/stars.js');
+  // Arrange
+  const { W } = world();
+  const clubs = Object.values(W.clubs).filter((c) => c.squad && c.squad.length >= 18);
+  // Act
+  const best = clubs.map((c) => { const s = starsMany(W, c.squad, c.id); return Math.max(...c.squad.map((id) => s[id].ability)); });
+  const fives = clubs.map((c) => { const s = starsMany(W, c.squad, c.id); return c.squad.filter((id) => s[id].ability === 5).length; });
+  // Assert: the best player is clearly good everywhere, and no squad is full of 5★ players
+  assert.ok(best.every((b) => b >= 4), 'best per club ' + best.join(','));
+  assert.ok(fives.every((n) => n <= 3), '5★ per club ' + fives.join(','));
+  // the factor follows the league's spread of best-XI levels (smaller spread → larger factor), within its bounds
+  const byComp = {}; for (const c of clubs) byComp[c.compId] = scaleFor(W, c.id);
+  for (const f of Object.values(byComp)) assert.ok(f >= 0.85 && f <= 1.5);
+  // and the anchor stays put: a player exactly at the reference level is 3★ for any factor
+  assert.equal(rawStars(150, 150, 0.85), 3); assert.equal(rawStars(150, 150, 1.5), 3);
+});
