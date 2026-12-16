@@ -6,6 +6,7 @@ import { table } from '../ds/table.js';
 import { lineChart, hbars } from '../ds/charts.js';
 import { fmt, expText, styleOf, clubShort } from '../ds/football.js';
 import { sel, act } from '../port.js';
+import { responsibilities } from './delegation.js';
 import { register, go, refresh } from '../router.js';
 import { posChip, ovr } from '../ds/ui.js';
 
@@ -172,6 +173,7 @@ function staff() {
   const status = (r) => (r.willing ? h('span', { class: 'acc-tx' }, 'Görüşmeye açık') : h('span', { class: r.code === 'limit' || r.code === 'budget' ? 'warn-tx' : 'mu', title: r.why }, { limit: 'Görev dolu', budget: 'Bütçe yetmiyor', interest: 'İlgilenmiyor', money: 'Kasa yetmiyor', contracted: 'Sözleşmeli' }[r.code] || r.why || 'Uygun değil'));
   return h('div', null,
     pageHead({ title: 'Teknik ekip', sub: 'Her görev bir şeyi iyileştirir; ana özellikleri yüksek olanlar daha çok etki eder', kpis: [{ l: 'Ekip', v: String(list.length) }, { l: 'Haftalık maaş', v: fmt.money(bill) }, { l: 'Boş görev', v: String(missing.length), tone: missing.length ? 'warn' : null }] }),
+    responsibilities() ? panel('Sorumluluklar', { sub: 'Hangi işi kim yapıyor; ekibe bıraktığın işlerde planı onlar yapar, notlarını bırakır', cls: 'dl-pn' }, responsibilities()) : null,
     h('div', { class: 'cl-staff' }, STAFF_ROLES.map((r) => panel(ROLE_TR[r], { sub: ROLE_FX[r] },
       byRole[r] ? h('ul', { class: 'cl-st' }, byRole[r].map(member))
         : h('p', { class: 'cl-st__e' }, icon('alert', { size: 16 }), 'Bu görevde kimse yok. Etkisi en düşük seviyede kalır.')))),

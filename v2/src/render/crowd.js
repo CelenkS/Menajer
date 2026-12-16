@@ -31,6 +31,27 @@ const HAIRS = ['short', 'afro', 'long', 'buzz'];
 /** Frames: 0,1 idle · 2,3 cheer · 4,5 everyone standing (tension) */
 const NF = 6;
 
+/**
+ * What the crowd does about a match event, independent of the sound: the stands must react even when the stadium
+ * sound is off (the sound module returns nothing without an audio context). Pure.
+ * @param {any} e display event @param {{sideOf?:(pid:number)=>number}} [ctx]
+ * @returns {'goal'|'awayGoal'|'chance'|'miss'|'save'|'boo'|'kickoff'|null}
+ */
+export function crowdKindOf(e, ctx = {}) {
+  const side = e.side != null ? e.side : ctx.sideOf && e.by != null ? ctx.sideOf(e.by) : null;
+  switch (e.type) {
+    case 'goal': return side === 1 ? 'awayGoal' : 'goal';
+    case 'penkick': return e.scored === (side === 0) ? (e.scored ? 'goal' : 'save') : e.scored ? 'awayGoal' : 'miss';
+    case 'shot': return side === 0 ? 'chance' : null;
+    case 'post': return side === 0 ? 'miss' : null;
+    case 'save': case 'miss': { const shooterHome = e.type === 'save' ? side === 1 : side === 0; return shooterHome && Math.min(1, (e.xg || 0) * 2.5 + (e.hard ? 0.3 : 0)) > 0.25 ? 'miss' : null; }
+    case 'card': return side === 0 ? 'boo' : null;
+    case 'penalty': return side === 1 ? 'boo' : 'chance';
+    case 'whistle': return e.k === 'start' ? 'kickoff' : null;
+    default: return null;
+  }
+}
+
 let SHARED = null;   // decoded fan planes + stand tile (loaded once)
 /** @param {string} base sprites url prefix */
 export async function loadCrowdAssets(base) {
@@ -176,7 +197,7 @@ export function createCrowd(o) {
     else if (kind === 'miss' || kind === 'save' || kind === 'chance') R.ohT = t;
     else if (kind === 'kickoff') R.kickT = t;
     else if (kind === 'wave') R.waveT = t;
-    if (kind === 'goal' && st.atmo > 0.3) out.burst('confetti', R.goalX, e.c);
+    if (kind === 'goal' && st.atmo > 0.3) { out.burst('confetti', R.goalX, e.c); if (tifoS && tifoS.flares) out.burst('flare', R.goalX); }
     if (kind === 'awayGoal' && tifoS && tifoS.flares) out.burst('flare', null);
   };
   out.setTension = (v) => { R.tension = Math.max(0, Math.min(1, v)); };
@@ -309,7 +330,7 @@ export function createCrowd(o) {
   out.burst = (kind, xm, cols) => {
     if (!out.w) return; const r = Math.random; const Wn = out.w, Hn = out.h;
     const cx = xm == null ? (Math.min(1, A0) + Math.min(1, A1)) / 2 * Wn : (xm + 14) * out.ppm; const t = R.lastT;
-    if (kind === 'confetti') { const cc = (cols && cols.length ? cols : [o.hc || '#B22222', o.hc2 || '#F2F2F2']).map(rgb); const n = lite ? 90 : 260;
+    if (kind === 'confetti') { const cc = (cols && cols.length ? cols : [o.hc || '#B22222', o.hc2 || '#F2F2F2']).map(rgb); const n = lite ? 140 : 420;
       for (let i = 0; i < n; i++) parts.push({ k: 0, t0: t + r() * 0.6, x: cx + (r() - 0.5) * Wn * 0.3, y: -10 - r() * 30, vx: (r() - 0.5) * 12, vy: 18 + r() * 22, c: cc[i % cc.length], ph: r() * 6, life: 5 }); }
     else if (kind === 'flare') { const n = lite ? 2 : 5; for (let i = 0; i < n; i++) { const x = cx + (r() - 0.5) * Wn * 0.12, y = Hn * (0.3 + r() * 0.45);
       parts.push({ k: 1, t0: t + r() * 1.5, x, y, life: 14, ph: r() * 6 });
@@ -321,8 +342,8 @@ export function createCrowd(o) {
     if (!flareSpr) { flareSpr = mkCanvas(32, 32); const f = flareSpr.getContext('2d'); const gr = f.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,240,220,1)'); gr.addColorStop(0.25, 'rgba(255,92,72,.9)'); gr.addColorStop(1, 'rgba(255,60,40,0)'); f.fillStyle = gr; f.fillRect(0, 0, 32, 32);
       smokeSpr = mkCanvas(48, 48); const s2 = smokeSpr.getContext('2d'); const gs = s2.createRadialGradient(24, 24, 0, 24, 24, 24); gs.addColorStop(0, 'rgba(206,196,200,.55)'); gs.addColorStop(1, 'rgba(206,196,200,0)'); s2.fillStyle = gs; s2.fillRect(0, 0, 48, 48); }
     for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; const a = t - p.t0; if (a > p.life) { if (!end) parts.splice(i, 1); continue; } if (a < 0) continue;
-      if (p.k === 0) { const x = p.x + p.vx * a + Math.sin(a * 5 + p.ph) * 4, y = p.y + p.vy * a; if (y > out.h) continue; const w = 2 + Math.abs(Math.sin(a * 7 + p.ph)) * 2;
-        g.fillStyle = `rgb(${p.c[0]},${p.c[1]},${p.c[2]})`; g.fillRect(x, y, w, 2); }
+      if (p.k === 0) { const x = p.x + p.vx * a + Math.sin(a * 5 + p.ph) * 4, y = p.y + p.vy * a; if (y > out.h) continue; const w = 2 + Math.abs(Math.sin(a * 7 + p.ph)) * 4;   // paper turning in the air
+        g.fillStyle = `rgb(${p.c[0]},${p.c[1]},${p.c[2]})`; g.fillRect(x, y, w, 3); }
       else if (p.k === 1) { const fl = 0.75 + 0.25 * Math.sin(a * 23 + p.ph) * Math.sin(a * 7.3); const s = 22 + fl * 10; g.globalAlpha = Math.min(1, a * 2, (p.life - a) / 2); g.globalCompositeOperation = 'lighter'; g.drawImage(flareSpr, p.x - s / 2, p.y - s / 2, s, s); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
       else { const s = 20 + a * 9, al = Math.min(1, a) * Math.max(0, 1 - a / p.life) * 0.9; g.globalAlpha = al; g.drawImage(smokeSpr, p.x + p.vx * a - s / 2, p.y + p.vy * a - s / 2, s, s); g.globalAlpha = 1; } }
   }

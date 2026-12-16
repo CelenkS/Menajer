@@ -44,7 +44,7 @@ export function offBallTargets(m, only = -1) {
 /** Run timing from off-the-ball, anticipation and decisions (0..1). */
 function offTiming(p) { return (0.45 * p.e.otb + 0.35 * p.e.ant + 0.2 * p.e.dec) * (1 - FAM_RUN * (p.famD ? p.famD.ip : 0)); }
 /** Familiarity sizes (mirrors engine.js FAM; kept local to avoid an import cycle). */
-const FAM_RUN = 0.12, FAM_JIT = 1.5, FAM_LINE = 1.4, FAM_TRAP = 0.25, FAM_PDIST = 0.15, FAM_PURG = 0.08, FAM_TAU = 0.08;
+const FAM_RUN = 0.12, FAM_JIT = 1.5, FAM_LINE = 1.1, FAM_TRAP = 0.25, FAM_PDIST = 0.08, FAM_PURG = 0.05, FAM_TAU = 0.08;
 /** Small positional error of a player unfamiliar with the shape/role, redrawn every 3 s (metres, team frame). */
 function famJitter(m, p, d, amp) {
   if (!(d > 0)) return null;

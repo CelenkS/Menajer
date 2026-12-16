@@ -37,6 +37,15 @@ export function defsOf(n) {
   return { oop, ip, ipOf: n.slots.map((u, i) => ip.find((d) => d.slot === u.ipSlot) || oop[i]) };
 }
 /** Write a v2 tactic back (only the v2 fields; team instructions are untouched). */
+export function applyV2(n) { return commit(n); }
+/** Apply one of T2's role plans (roles2.js PRESETS): OOP formation through the port, then the v2 slots; the XI is kept. */
+export function applyPreset(id) {
+  const P0 = R2.PRESETS.find((x) => x.id === id); if (!P0) return;
+  if (sel.tactics().formation !== P0.oop) act.setFormation(P0.oop);
+  const cur = sel.tactics().slots; const ps = R2.presetSlots(id, cur);
+  const slots = ps.slots.map((u, i) => ({ ...cur[i], ...u, pid: cur[i]?.pid, pi: cur[i]?.pi || {}, mig: `${cur[i]?.role}|${cur[i]?.duty}` }));
+  commit({ ...v2(), ipFormation: ps.ipFormation, ipMap: `${P0.oop}>${ps.ipFormation || P0.oop}`, slots });
+}
 function commit(n) {
   const m = normTactics(n);
   act.setTactics({ v: 2, ipFormation: m.ipFormation, ipMap: m.ipMap, slots: m.slots });
@@ -70,6 +79,8 @@ export function transitions(n) {
 }
 
 // ------------------------------------------------------------------ lanes, conflicts, fixes
+/** Accusative with Script.ek (Chambers'ı, Queiroz'u); plain fallback when the script is not loaded. */
+const ekI = (w) => (globalThis.Script?.ek ? globalThis.Script.ek(w, 'I') : w);
 const yan = (side) => (side < 0 ? 'Sol' : side > 0 ? 'Sağ' : '');
 const msgOf = (c) => R2.LANE_META[c.id].msg.replace('{yan}', yan(c.side)).replace(/^\s+/, '');
 const sevWord = (k) => (k >= 0.66 ? 'ciddi' : k >= 0.33 ? 'orta' : 'hafif');
@@ -155,13 +166,13 @@ export function laneHeat(ls) {
   const v = (l, z) => ls.O.build[l][z] * 0.4 + ls.O.final[l][z] + ls.R[l][z];
   const max = Math.max(1, ...LANE_NAME.flatMap((_, l) => [0, 1, 2, 3].map((z) => v(l, z))));
   const ZN = ['Kuruluş', 'Orta', 'Son üçlük', 'Ceza sahası'];
-  const bad = new Set(ls.conflicts.filter((c) => c.id === 'K1' || c.id === 'K2').map((c) => `${c.side < 0 ? 0 : 4}:2`));
+  const bad = new Map(ls.conflicts.filter((c) => c.id === 'K1' || c.id === 'K2').map((c) => [`${c.side < 0 ? 0 : 4}:2`, c.id.toLowerCase()]));
   return h('div', { class: 'lheat' },
     h('div', { class: 'lheat__g', role: 'table', 'aria-label': 'Koridor ve bölge doluluğu' },
       [3, 2, 1, 0].map((z) => h('div', { class: 'lheat__r', role: 'row' }, h('span', { class: 'lheat__z', role: 'rowheader' }, ZN[z]),
-        LANE_NAME.map((nm, l) => { const x = v(l, z); return h('span', { role: 'cell', class: ['lheat__c', bad.has(`${l}:${z}`) && 'is-bad'], style: { '--a': String(Math.min(1, x / max)) }, 'aria-label': `${nm}, ${ZN[z]}: ${x.toFixed(1).replace('.', ',')}` }, x >= 0.15 ? x.toFixed(1).replace('.', ',') : ''); }))),
+        LANE_NAME.map((nm, l) => { const x = v(l, z); return h('span', { role: 'cell', class: ['lheat__c', bad.has(`${l}:${z}`) && `is-${bad.get(`${l}:${z}`)}`], style: { '--a': String(Math.min(1, x / max)) }, 'aria-label': `${nm}, ${ZN[z]}: ${x.toFixed(1).replace('.', ',')}` }, x >= 0.15 ? x.toFixed(1).replace('.', ',') : ''); }))),
       h('div', { class: 'lheat__r lheat__h', role: 'row' }, h('span'), LANE_NAME.map((nm) => h('span', { role: 'columnheader' }, nm)))),
-    h('p', { class: 'lheat__lg t-xs mu' }, h('i', { class: 'lg-lo' }), 'Az', h('i', { class: 'lg-hi' }), 'Kalabalık', h('i', { class: 'lg-bad' }), 'Sorunlu koridor'));
+    h('p', { class: 'lheat__lg t-xs mu' }, h('i', { class: 'lg-lo' }), 'Az', h('i', { class: 'lg-hi' }), 'Kalabalık', h('i', { class: 'lg-k1' }), 'Sıkışık', h('i', { class: 'lg-k2' }), 'Boş kanat'));
 }
 
 /** Assistant line about lanes (plain Turkish, names). */
@@ -169,7 +180,7 @@ export function laneAdvice(n, ls) {
   const c = ls.conflicts[0];
   if (!c) return ls.synergies.length ? `${R2.LANE_META[ls.synergies[0].id].msg.replace('{yan}', yan(ls.synergies[0].side))} Koridorlar dengeli, böyle devam.` : 'Koridorlar dengeli: her kanatta bir oyuncu var, ceza sahasına giren ve arkaya koşan da var.';
   const f = fixFor(n, c);
-  const fix = f && !f.focus ? (() => { const u = n.slots[f.i]; const p = u.pid ? sel.player(u.pid) : null; return ` ${p ? p.name.split(' ').slice(-1)[0] : 'Oyuncuyu'} ${R2.IP_ROLES[f.role].name} yaparsak bu düzelir.`; })() : f ? ' Hücum yönünü karışık yaparsak bu düzelir.' : ` ${R2.LANE_META[c.id].fix}`;
+  const fix = f && !f.focus ? (() => { const u = n.slots[f.i]; const p = u.pid ? sel.player(u.pid) : null; const who = p ? ekI(p.name.split(' ').slice(-1)[0]) : 'Oyuncuyu'; return ` ${who} ${R2.IP_ROLES[f.role].name.toLocaleLowerCase('tr')} rolüne çekersek bu düzelir.`; })() : f ? ' Hücum yönünü karışık yaparsak bu düzelir.' : ` ${R2.LANE_META[c.id].fix}`;
   return `${msgOf(c)}${fix}`;
 }
 
@@ -230,7 +241,8 @@ function transitLayer(n) {
   return h('div', { class: 'ipp-tr' }, svg, ghosts);
 }
 
-const discLabel = (u, phase) => (phase === 'oop' ? R2.OOP_ROLES[u.oop]?.name : phase === 'ip' ? R2.IP_ROLES[u.ip]?.name : `${R2.IP_ROLES[u.ip]?.name || ''} ▸ ${R2.OOP_ROLES[u.oop]?.name || ''}`) || '';
+/** Role line under a disc. Geçiş shows "IP ▸ OOP" only for the runs that matter (15 m or more) to keep the board legible. */
+const discLabel = (u, phase, m = 99) => (phase === 'oop' ? R2.OOP_ROLES[u.oop]?.name : phase === 'ip' ? R2.IP_ROLES[u.ip]?.name : m >= 15 ? `${R2.IP_ROLES[u.ip]?.name || ''} ▸ ${R2.OOP_ROLES[u.oop]?.name || ''}` : '') || '';
 
 /**
  * The v2 pitch: discs at the phase's positions, animated between phases; lanes overlay; Geçiş arrows.
@@ -257,7 +269,7 @@ export function ipPitch(n, o) {
     p ? h('span', { class: 'tc-disc__f' }, face(p, p.club, 44, { cls: 'tc-disc__img' }), p.squadNo ? h('i', { class: 'tc-disc__no num' }, p.squadNo) : null, ovr(p, { size: 's' })) : h('b', null, icon('plus', { size: 16 })),
     h('span', { class: 'tc-disc__n' }, p ? p.name.split(' ').slice(-1)[0] : 'Boş'),
     p ? miniStars(R2.ratingStars(r)) : null,
-    h('em', null, discLabel(u, ipui.phase)));
+    h('em', null, discLabel(u, ipui.phase, D.oop[i].g === 'GK' ? 0 : metres(D.ipOf[i], D.oop[i]))));
     root.appendChild(el);
   });
   return root;
@@ -280,7 +292,7 @@ export function setPhase(v) {
   board.querySelectorAll('.ipp-d').forEach((el) => {
     const i = +(/** @type {HTMLElement} */ (el).dataset.i || 0); const u = n.slots[i]; const at = P(v === 'oop' ? D.oop[i] : D.ipOf[i]);
     /** @type {HTMLElement} */ (el).style.left = `${at.x}%`; /** @type {HTMLElement} */ (el).style.top = `${at.y}%`;
-    const em = el.querySelector('em'); if (em) em.textContent = discLabel(u, v);
+    const em = el.querySelector('em'); if (em) em.textContent = discLabel(u, v, D.oop[i].g === 'GK' ? 0 : metres(D.ipOf[i], D.oop[i]));
   });
   // the rest of the screen (picker tab, aside, footer) re-renders after the glide
   setTimeout(() => refresh(), 680);
@@ -310,8 +322,8 @@ export function formationPills(n) {
   const sug = R2.SUGGEST_IP[n.formation] || [n.formation];
   const rest = R2.IP_FORMATION_IDS.filter((f) => !sug.includes(f));
   return h('div', { class: 'fsel-row' },
-    h('label', { class: 'fsel' }, h('small', null, 'Top rakipte'), select(sel.formations().map((f) => ({ v: f, l: f })), n.formation, (v) => { act.setFormation(v); toast(`Top rakipteyken ${v}. İlk 11 korunarak yerleştirildi.`); }, { label: 'Top rakipteyken diziliş' })),
-    h('label', { class: 'fsel' }, h('small', null, 'Top bizde'), select([{ group: 'Önerilen', items: sug.map((f) => ({ v: f, l: f })) }, { group: 'Diğer', items: rest.map((f) => ({ v: f, l: f })) }], n.ipFormation || n.formation, (v) => {
+    h('label', { class: 'fsel' }, h('small', null, h('span', { class: 'fsel__l' }, 'Top rakipte'), h('span', { class: 'fsel__s' }, 'Rakipte')), select(sel.formations().map((f) => ({ v: f, l: f })), n.formation, (v) => { act.setFormation(v); toast(`Top rakipteyken ${v}. İlk 11 korunarak yerleştirildi.`); }, { label: 'Top rakipteyken diziliş' })),
+    h('label', { class: 'fsel' }, h('small', null, h('span', { class: 'fsel__l' }, 'Top bizde'), h('span', { class: 'fsel__s' }, 'Bizde')), select([{ group: 'Önerilen', items: sug.map((f) => ({ v: f, l: f })) }, { group: 'Diğer', items: rest.map((f) => ({ v: f, l: f })) }], n.ipFormation || n.formation, (v) => {
       const m = commit({ ...n, ipFormation: v === n.formation ? null : v });
       if ((m.ipFormation || m.formation) !== v) toast(`${v} bu dizilişle eşleşmiyor; top bizdeyken ${m.formation} kaldı.`, { tone: 'warn' }); else toast(`Top bizdeyken ${v}`);
     }, { label: 'Top bizdeyken diziliş' })));

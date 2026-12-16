@@ -24,6 +24,7 @@ import { buildReel, compactLog } from '../../render/replay.js';
 import { tapeFromFrames } from '../../render/tape.js';
 import { tifoLevel, planTifo } from '../../render/tifo.js';
 import { createCeremony } from '../../render/ceremony.js';
+import { crowdKindOf } from '../../render/crowd.js';
 import { ZOOMS } from '../../render/camera.js';
 import * as SFX from '../../audio/sfx.js';
 import * as MUS from '../../audio/music.js';
@@ -204,9 +205,11 @@ export function mountMatch(root, o) {
     if (ln) { feed.push({ min: e.min, txt: ln.txt, kind: ln.kind, side: e.side }); if (feed.length > 400) feed.shift(); if (st.tab === 'feed') renderFeed(true); }
     // sound + crowd
     const k = SFX.onEvent(e, { score: hudScore(e), minute: e.min, quiet, derby: !!comp.derby, attMood: 0.5, sideOf: (pid) => { const i = info(pid); return i ? i.side : 0; } });
-    if (k && !inf.skipped) crowdReact(k, e.x != null ? e.x : S.ball.x);
+    // the stands react whether or not the stadium sound is on (SFX returns nothing without audio)
+    const ck = crowdKindOf(e, { sideOf: (pid) => { const i = info(pid); return i ? i.side : 0; } });
+    if (ck && !inf.skipped) crowdReact(ck, e.x != null ? e.x : S.ball.x);
     // crowd cutaway: a goal (2.6 s) or a big chance (1.4 s) cuts to the stand behind that goal, at normal speed only
-    if (!quiet && !D.replay && (e.type === 'goal' || ((k === 'save' || k === 'miss') && (e.xg || 0) > 0.3))) st.cut = { t: e.type === 'goal' ? -0.9 : -0.5, dur: e.type === 'goal' ? 2.6 : 1.4, x: e.x != null ? e.x : S.ball.x };
+    if (!quiet && !D.replay && (e.type === 'goal' || ((ck === 'save' || ck === 'miss') && (e.xg || 0) > 0.3))) st.cut = { t: e.type === 'goal' ? -0.9 : -0.5, dur: e.type === 'goal' ? 2.6 : 1.4, x: e.x != null ? e.x : S.ball.x };
     // lower-third event cards, assistant whispers & camera
     if (inf.skipped) return;
     if (e.type === 'goal') { const how = e.how === 'pen' ? 'Penaltı' : e.how === 'header' ? 'Kafa vuruşu' : e.how === 'fk' ? 'Serbest vuruş' : e.how === 'long' ? 'Uzaktan şut' : '';
@@ -411,6 +414,8 @@ export function mountMatch(root, o) {
     if (f) { hud.score(f.score || S.score); hud.clock(f.clock != null ? f.clock : S.clock, f.ml || String(f.min), S.added); }
     hud.skipping(D.skipping && !D.replay);
     hud.pens(S.phase === 'pens' || S.pens ? S.pens : null);
+    // now and then, when the home side is not losing, a Mexican wave goes round (cosmetic: Math.random is fine here)
+    if (S.phase === 'live' && !D.skipping && !D.replay && S.score[0] >= S.score[1] && Math.random() < dt / 300 * (venue.atmo ?? 0.7)) crowdReact('wave', 52.5);
     sndT += dt; if (sndT > 0.25) { sndT = 0; const bx = s ? s.ball.x : 52.5; const dirH = S.dir ? S.dir[0] : 1; const adv = dirH > 0 ? bx / 105 : 1 - bx / 105;
       SFX.setAmb(D.paused || st.ht ? 0.04 : 0.12 + 0.14 * adv); SFX.setTension(Math.max(0, (adv - 0.7) / 0.3)); for (const c of [pitch.crowd(), pitch.crowdNear()]) if (c && c.setTension) c.setTension(Math.max(0, (adv - 0.72) / 0.28));
       SFX.update({ playing: !D.paused, live: S.phase === 'live' || S.phase === 'restart', fast: st.speed >= 4 || D.skipping, score: S.score, minute: S.minute, homeShots: (teams[0].stats || {}).shots || 0 }); }

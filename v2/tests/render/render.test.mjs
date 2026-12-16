@@ -897,3 +897,18 @@ test('the ceremony camera blends within a shot, the lights strike up, and every 
   assert.ok([...modes].every((m) => ['tv', 'endR', 'endL'].includes(m)));
   assert.ok(lightsAt(0.2) < 0.5 && lightsAt(3) === 1);
 });
+
+import { crowdKindOf } from '../../src/render/crowd.js';
+import * as SFXmod from '../../src/audio/sfx.js';
+test('the stands react to a home goal even with the stadium sound off', () => {
+  // Arrange: no audio context in Node, as for a player who muted the stadium sound
+  const e = { type: 'goal', side: 0 }, ctx = { score: [1, 0], minute: 20, quiet: false, derby: false, attMood: 0.5 };
+  // Act
+  const sound = SFXmod.onEvent(e, ctx), crowd = crowdKindOf(e);
+  // Assert: the sound module is silent, the crowd still erupts (it used to take its cue from the sound)
+  assert.equal(sound, null);
+  assert.equal(crowd, 'goal');
+  assert.equal(crowdKindOf({ type: 'goal', side: 1 }), 'awayGoal');
+  assert.equal(crowdKindOf({ type: 'save', side: 1, xg: 0.4 }), 'miss');
+  assert.equal(crowdKindOf({ type: 'pass', side: 0 }), null);
+});

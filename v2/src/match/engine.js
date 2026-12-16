@@ -1470,7 +1470,7 @@ function fitScore(p, sd) { const pos = p.src.pos; const map = { GK: ['GK'], CB: 
  * d = clamp((0.9 − f) / 0.6, 0, 1): 0 at 90%+, 1 at 30%. Effects are coordination only (timing, spacing, risky-pass
  * accuracy, press synchrony); finishing, dribbling and tackling quality are never touched. Sizes in FAM.
  */
-export const FAM = { passErr: 0.3, tau: 0.08, run: 0.12, jitter: 1.5, lineSpread: 1.4, trap: 0.25, pressDist: 0.15, pressUrg: 0.08, pressEager: 0.06, lag: 0.38 };
+export const FAM = { passErr: 0.3, tau: 0.08, run: 0.12, jitter: 1.5, lineSpread: 1.1, trap: 0.25, pressDist: 0.08, pressUrg: 0.05, pressEager: 0.04, lag: 0.38 };
 const AREAS = ['mentality', 'passing', 'tempo', 'shapeIn', 'shapeOut', 'press', 'engage', 'line', 'buildup', 'chances', 'transition', 'setpieces'];
 export function normFam(f) {
   if (f == null) f = 0.9;

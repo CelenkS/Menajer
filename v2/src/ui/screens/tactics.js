@@ -1,7 +1,7 @@
 // Taktik: formation pitch with role cards, bench/reserves, team & player instructions with plain-Turkish
 // benefits and costs, set pieces & takers, opposition report. Nothing changes without the manager's click.
 import { h, icon, btn, panel, pageHead, face, ovr, posChip, tag, seg, empty, select, toggle, attr, formRow, crest, attrStrip, meter10 } from '../ds/ui.js';
-import { famBadge, openFamiliarity } from './familiarity.js';
+import { famBadge, openFamiliarity, famData } from './familiarity.js';
 import { teamMeta, playerMeta, oppMeta, ROUTINES, PRESETS, PHASES } from './tactics-meta.js';
 import { pitchSvg } from '../ds/charts.js';
 import { fmt, DUTY, ATTR, styleOf, clubShort, keysFor } from '../ds/football.js';
@@ -11,8 +11,10 @@ import { sel, act } from '../port.js';
 import { defaultTactics } from '../../match/tactics.js';
 import { register, refresh } from '../router.js';
 import { statusTags } from './squad.js';
-import { laneStatic } from '../../match/roles2.js';
-import { ipui, v2, ipPitch, phaseToggle, setPhase, formationPills, validator, laneStrip, laneAdvice, transitionAdvice, longest, gfoot, rolePicker, piTags, swapIp, installPhaseKeys } from './ipoop.js';
+import { laneStatic, PRESETS as R2PRESETS } from '../../match/roles2.js';
+import { diagram } from './tac-diagrams.js';
+import { delegBar, guard, delegated } from './delegation.js';
+import { ipui, v2, defsOf, ipPitch, phaseToggle, setPhase, formationPills, validator, laneStrip, laneHeat, laneAdvice, transitionAdvice, longest, gfoot, rolePicker, piTags, swapIp, installPhaseKeys, applyPreset, applyV2 } from './ipoop.js';
 
 const ui = { slot: null, panel: 'ti', pick: null };
 
@@ -137,7 +139,8 @@ function metaRow(m, cur, onSet) {
   return h('div', { class: ['tc-ti', m.kind === 'toggle' && 'tc-ti--t', isDef && 'is-def'], 'data-id': m.id },
     m.kind === 'toggle' ? h('div', { class: 'tc-ti__h' }, ctl, defTag, m.hint ? h('small', null, m.hint) : null) : h('div', { class: 'tc-ti__h' }, h('h3', { class: 't-h' }, m.label), defTag, m.hint ? h('small', null, m.hint) : null),
     m.kind === 'toggle' ? null : ctl,
-    isDef ? null : h('div', { class: 'tc-fx' }, v.plus ? h('p', { class: 'tc-fx__p' }, h('i', null, '+'), v.plus) : null, v.minus ? h('p', { class: 'tc-fx__m' }, h('i', null, '−'), v.minus) : null));
+    isDef ? null : h('div', { class: 'tc-fx' }, v.plus ? h('p', { class: 'tc-fx__p' }, h('i', null, '+'), v.plus) : null, v.minus ? h('p', { class: 'tc-fx__m' }, h('i', null, '−'), v.minus) : null),
+    diagram(m.id, cur ?? v.v));
 }
 const teamRow = (m) => metaRow(m, tac()[m.id], (nv) => act.setTactics({ [m.id]: nv }));
 /** Player instructions valid for the slot's role. */
@@ -174,19 +177,19 @@ function roleKeys(g, roleId, n = 6) {
 // ------------------------------------------------------------------ shape model (in vs out of possession)
 /** Pitch positions (0–100, attack upward) for each XI slot, in possession and out of it, from the current instructions. */
 function shapeOf() {
-  const t = tac(); const defs = slotDefs(); const R = sel.roles();
+  // v2: the in-possession dots start from the IP shape (separate formation/slots), the out-of-possession ones from the OOP shape
+  const t = tac(); const n = v2(); const D = defsOf(n);
   const out = { inP: [], outP: [] };
-  defs.forEach((d, i) => {
-    const s = t.slots[i]; const r = R[s.role] || {};
+  D.oop.forEach((d, i) => {
+    const s = n.slots[i]; const di = D.ipOf[i];
     if (d.d === -1) { const gk = { x: 50, y: 93, g: d.g, pid: s.pid }; out.inP.push({ ...gk, y: t.playOut ? 90 : 93 }); out.outP.push(gk); return; }
-    const duty = s.duty;
-    let dI = d.d + 0.08 * (t.mentality - 3) + (duty === 'at' ? 0.12 : duty === 'de' ? -0.06 : 0) + (r.overlap > 0 && ['FB', 'WB'].includes(d.g) ? 0.16 : 0) - (r.drop > 0 ? 0.1 : 0) + (r.run > 0.5 ? 0.06 : 0);
-    let lI = d.l * (1 + 0.12 * (t.width - 2)) * (r.inside > 0 ? 0.72 : 1) * (['FB', 'WB'].includes(d.g) ? 1.08 : 1);
-    if (t.focus === 'left' && d.l < 0) dI += 0.05; if (t.focus === 'right' && d.l > 0) dI += 0.05;
+    let dI = di.d + 0.08 * (t.mentality - 3);
+    const lI = di.l * (1 + 0.12 * (t.width - 2));
+    if (t.focus === 'left' && di.l < 0) dI += 0.05; if (t.focus === 'right' && di.l > 0) dI += 0.05;
     const dO = 0.1 * (t.line - 2) + d.d * (0.58 + 0.12 * (t.engage - 2)) - (['W', 'WM', 'AM'].includes(d.g) ? 0.08 : 0);
     const lO = d.l * (0.84 + 0.09 * (t.dwidth - 2));
     const y = (dd) => Math.max(8, Math.min(88, 80 - dd * 64)); const x = (ll) => Math.max(6, Math.min(94, 50 + ll * 42));
-    out.inP.push({ x: x(lI), y: y(dI), g: d.g, pid: s.pid }); out.outP.push({ x: x(lO), y: y(dO), g: d.g, pid: s.pid });
+    out.inP.push({ x: x(lI), y: y(dI), g: di.g, pid: s.pid }); out.outP.push({ x: x(lO), y: y(dO), g: d.g, pid: s.pid });
   });
   return out;
 }
@@ -237,20 +240,22 @@ function analysisNotes() {
   if (t.cross === 2 && air != null) (air >= 14 ? good : air < 11.5 ? bad : []).push(air >= 14 ? ['Ortalar için güçlü forvet', `Forvetlerin kafa ve sıçrama ortalaması ${fmt.dec(air, 1)}.`] : ['Ortaları karşılayacak forvet yok', `Forvetlerin kafa ve sıçrama ortalaması ${fmt.dec(air, 1)}. Yerden orta ya da az orta daha verimli.`, { crossType: 'low' }]);
   if (t.counter && attPace != null) (attPace >= 14 ? good : attPace < 12 ? bad : []).push(attPace >= 14 ? ['Kontra için hızlı hücum hattı', `Hücum oyuncularının hız ortalaması ${fmt.dec(attPace, 1)}.`] : ['Kontraya hız yetmiyor', `Hücum oyuncularının hız ortalaması ${fmt.dec(attPace, 1)}.`, { counter: false }]);
   if (t.mentality >= 4 && dec != null && dec < 12) bad.push(['Hücum mentalitesi riskli', `Karar ve soğukkanlılık ortalaması ${fmt.dec(dec, 1)}; top kayıpları kontra getirebilir.`, { mentality: 3 }]);
-  if ((t.familiarity ?? 100) < 60) bad.push(['Taktik henüz oturmadı', `Uyum %${t.familiarity}. Antrenmanda taktik çalışması ve aynı dizilişte kalmak uyumu artırır.`]);
+  const famV = famData().overall ?? 100;
+  if (famV < 60) bad.push(['Taktik henüz oturmadı', `Uyum %${famV}. Antrenmanda taktik çalışması ve aynı dizilişte kalmak uyumu artırır.`]);
   if (!good.length && run != null && run >= 13) good.push(['Kondisyonlu kadro', 'Yoğun maç takvimini kaldırabilir.']);
   return { good, bad };
 }
 function analysis() {
-  const t = tac(); const xi = xiPlayers(); const ps = xi.map((x) => x.p); const { good, bad } = analysisNotes();
+  const t = tac(); const xi = xiPlayers(); const ps = xi.map((x) => x.p); const { good, bad } = analysisNotes(); const fam = famData().overall ?? 0;
   const bars = [['Pas ve teknik', ['pas', 'fir', 'tec']], ['Hız', ['pac', 'acc']], ['Dayanıklılık', ['sta', 'wor']], ['Hava topu', ['hea', 'jum']], ['Savunma', ['tck', 'mar', 'pos']], ['Bitiricilik', ['fin', 'cmp']], ['Karar', ['dec', 'ant']]].map(([l, k]) => [l, avgAt(ps, k)]);
   const note = (x, tone) => h('li', { class: `is-${tone}` }, h('b', null, x[0]), h('p', null, x[1]), x[2] ? btn('Düzelt', { kind: 'ghost', size: 's', onClick: () => { act.setTactics(x[2]); toast('Talimat güncellendi'); } }) : null);
   return h('div', null, tacticsHead('Analiz: bu ayarlar bu kadroya uyuyor mu?'),
     h('div', { class: 'tc-an' },
       h('div', { class: 'tc-an__l' },
-        panel('Taktik uyumu', { cls: 'k-pn--club' }, h('div', { class: 'tc-fam' }, h('b', { class: 'num' }, `%${t.familiarity ?? 0}`), meter10(t.familiarity ?? 0, { label: 'Taktik uyumu' }),
-          h('p', { class: 't-s mu' }, (t.familiarity ?? 0) >= 85 ? 'Oyuncular sistemi ezbere biliyor.' : (t.familiarity ?? 0) >= 60 ? 'Sistem oturuyor; birkaç hafta daha çalışılmalı.' : 'Oyuncular hâlâ yeni sisteme alışıyor; maçta kararsız kalabilirler.'), btn('Alan alan ayrıntılar', { kind: 'ghost', size: 's', icon: 'right', onClick: openFamiliarity }))),
+        panel('Taktik uyumu', { cls: 'k-pn--club' }, h('div', { class: 'tc-fam' }, h('b', { class: 'num' }, `%${fam}`), meter10(fam, { label: 'Taktik uyumu' }),
+          h('p', { class: 't-s mu' }, fam >= 85 ? 'Oyuncular sistemi ezbere biliyor.' : fam >= 60 ? 'Sistem oturuyor; birkaç hafta daha çalışılmalı.' : 'Oyuncular hâlâ yeni sisteme alışıyor; maçta kararsız kalabilirler.'), btn('Alan alan ayrıntılar', { kind: 'ghost', size: 's', icon: 'right', onClick: openFamiliarity }))),
         panel('İlk 11 profili', { sub: 'Özellik ortalamaları (1–20)' }, h('ul', { class: 'tc-prof' }, bars.map(([l, v]) => h('li', null, h('span', null, l), h('i', { style: { '--w': `${v == null ? 0 : (v / 20) * 100}%` } }), h('b', { class: 'num' }, v == null ? '?' : fmt.dec(v, 1)))))),
+        (() => { const n = v2(); const ls = laneStatic(n); return panel('Koridorlar', { sub: 'Top bizdeyken oyuncuların kullandığı alanlar', cls: 'tc-lanes-pn' }, laneHeat(ls), h('div', { class: 'tc-lanes__v' }, validator(n, ls))); })(),
         h('div', { class: 'k-grid2' },
           panel('Güçlü yönler', {}, good.length ? h('ul', { class: 'op-notes' }, good.map((x) => note(x, 'acc'))) : h('p', { class: 'mu t-s' }, 'Belirgin bir üstünlük görünmüyor.')),
           panel('Zayıf yönler', {}, bad.length ? h('ul', { class: 'op-notes' }, bad.map((x) => note(x, 'neg'))) : h('p', { class: 'mu t-s' }, 'Ayarlarla kadro arasında belirgin bir çelişki yok.')))),
@@ -370,11 +375,12 @@ function oiSync(oppId) {
   act.setTactics({ opp: map });
 }
 function oiFresh(oppId) {
-  if (act.setOppInstr || !engineReadsOpp()) return;
+  if (act.setOppInstr || !engineReadsOpp() || delegated('opposition')) return; // the assistant's own map stays as he set it
   let cur = null; try { cur = localStorage.getItem(`menajer2_oifor_${sel.me().person?.id || 'x'}`); } catch { /* */ }
   if (cur !== oppId && Object.keys(sel.tactics()?.opp || {}).length) oiSync(oppId);
 }
 function oiSet(oppId, pid, k, v) {
+  if (delegated('opposition')) { guard('opposition', () => oiSet(oppId, pid, k, v)); return; }
   if (act.setOppInstr) { act.setOppInstr(oppId, pid, k, v); return; }
   const all = oiGet(oppId); const cur = { ...(all[pid] || {}) }; if (v) cur[k] = v; else delete cur[k];
   if (Object.keys(cur).length) all[pid] = cur; else delete all[pid];
@@ -383,7 +389,7 @@ function oiSet(oppId, pid, k, v) {
 function oppInstrPanel(opp, ps) {
   const meta = oppMeta(); oiFresh(opp.id); const oi = oiGet(opp.id);
   const list = ps.filter((p) => p.kn >= 25).slice(0, 11);
-  return panel('Rakibe özel talimatlar', { cls: 'k-span2', sub: 'Maçta oyuncunun oynadığı mevkiye uygulanır (ör. tüm stoperler)' },
+  return panel('Rakibe özel talimatlar', { cls: 'k-span2', sub: 'Maçta oyuncunun oynadığı mevkiye uygulanır (ör. tüm stoperler)' }, delegBar(['opposition']),
     list.length ? h('div', { class: 'tc-oi' }, list.map((p) => h('div', { class: ['tc-oi__r', oi[p.id] && 'is-set'] },
       h('a', { href: `#/oyuncu/${p.id}`, class: 'tc-oi__p' }, face(p, opp, 34), h('span', { class: 'ell' }, h('b', null, p.name), h('small', null, posChip(p.pos[0], { dim: true }), `${p.age} yaş`)), ovr(p, { size: 's' })),
       h('div', { class: 'tc-oi__c' }, meta.map((m) => h('label', { class: 'tc-oi__f' }, h('small', null, m.label), select(m.values.map((x) => ({ v: String(x.v), l: x.l })), String(oi[p.id]?.[m.id] ?? m.values.find((x) => !x.plus)?.v ?? m.values[0].v), (v) => oiSet(opp.id, p.id, m.id, isNaN(+v) ? v : +v), { label: `${p.name}: ${m.label}` })))))))
@@ -397,11 +403,11 @@ function setPieces() {
     const list = best(a); const cur = t.takers?.[k]; const curP = cur ? sel.player(cur) : null;
     return h('div', { class: 'tc-taker' }, curP ? face(curP, curP.club, 32) : h('span', { class: 'tc-taker__e', 'aria-hidden': 'true' }),
       h('div', { class: 'ell' }, h('b', null, label), h('small', null, curP ? `${ATTR[a]}: ${curP.at[a]}` : note || 'Otomatik: maçta en uygun oyuncu')),
-      select([{ v: '', l: 'Otomatik' }, ...list.map((p) => ({ v: String(p.id), l: `${p.name} (${ATTR[a]} ${p.at[a]})` }))], cur ? String(cur) : '', (v) => act.setTaker(k, v ? +v : null), { label }));
+      select([{ v: '', l: 'Otomatik' }, ...list.map((p) => ({ v: String(p.id), l: `${p.name} (${ATTR[a]} ${p.at[a]})` }))], cur ? String(cur) : '', (v) => guard('setpieces', () => act.setTaker(k, v ? +v : null)), { label }));
   };
-  const routine = (k, label, opts, d) => h('div', { class: 'tc-ti' }, h('div', { class: 'tc-ti__h' }, h('h3', { class: 't-h' }, label), h('small', null, d)), seg(opts, t.routines?.[k] || opts[0].v, (v) => act.setRoutine(k, v), { label, size: 'wide' }));
+  const routine = (k, label, opts, d) => h('div', { class: 'tc-ti' }, h('div', { class: 'tc-ti__h' }, h('h3', { class: 't-h' }, label), h('small', null, d)), seg(opts, t.routines?.[k] || opts[0].v, (v) => guard('setpieces', () => act.setRoutine(k, v)), { label, size: 'wide' }));
   const SD = [{ v: 'zonal', l: 'Alan', plus: 'Ceza sahası bölgeleri hep dolu', minus: 'Koşu yapan oyuncu boşta kalabilir' }, { v: 'mixed', l: 'Karışık' }, { v: 'man', l: 'Adam adama', plus: 'Rakibin hava topu iyi oyuncuları tutulur', minus: 'Perdelemeyle kolay kurtulunur' }];
-  return h('div', null, tacticsHead('Kornerler, serbest vuruşlar, taçlar ve kullanıcılar'),
+  return h('div', null, tacticsHead('Kornerler, serbest vuruşlar, taçlar ve kullanıcılar'), delegBar(['setpieces']),
     h('div', { class: 'tc-sp' },
       panel('Kullanıcılar', { sub: 'Yalnızca ilk 11 listelenir', cls: 'k-pn--club' }, h('div', { class: 'tc-takers' },
         takerRow('captain', 'Kaptan', 'ldr'), takerRow('pen', 'Penaltı', 'pen'),
@@ -414,18 +420,20 @@ function setPieces() {
           routine('fk', 'Serbest vuruş', ROUTINES.fk, 'Kaleye yakın vuruşlarda'),
           routine('throw', 'Taç', ROUTINES.throw, 'Rakip yarı sahada'))),
         panel('Savunmada', {}, h('div', { class: 'tc-tis' },
-          metaRow({ id: 'setDef', label: 'Duran topta markaj', hint: 'Rakip korner ve serbest vuruşlarında', group: 'def', kind: 'seg', values: SD }, t.setDef || 'mixed', (v) => act.setTactics({ setDef: v })),
+          metaRow({ id: 'setDef', label: 'Duran topta markaj', hint: 'Rakip korner ve serbest vuruşlarında', group: 'def', kind: 'seg', values: SD }, t.setDef || 'mixed', (v) => guard('setpieces', () => act.setTactics({ setDef: v }))),
           routine('back', 'Hücum kornerinde geride kalan', [{ v: '2', l: '2 oyuncu' }, { v: '3', l: '3 oyuncu' }, { v: '4', l: '4 oyuncu' }], 'Kontraya karşı güvence'))))));
 }
 /** Saved tactics: three slots (port when offered, else this career's local storage) and presets. */
 const slotsKey = () => `menajer2_tacslots_${sel.me().person.id}_${sel.me().club.id}`;
 function savedSlots() { if (sel.tacticSlots) return sel.tacticSlots() || []; try { return JSON.parse(localStorage.getItem(slotsKey()) || '[]'); } catch { return []; } }
-function snapshot() { const t = tac(); const keys = teamMeta().map((m) => m.id).concat(['setDef']); const o = { formation: t.formation, ti: {}, slots: t.slots.map((s) => ({ role: s.role, duty: s.duty, pi: { ...(s.pi || {}) } })), routines: { ...(t.routines || {}) } }; for (const k of keys) if (t[k] !== undefined) o.ti[k] = t[k]; return o; }
+function snapshot() { const t = tac(); const n = v2(); const keys = teamMeta().map((m) => m.id).concat(['setDef']); const o = { formation: t.formation, ipFormation: n.ipFormation, ti: {}, slots: n.slots.map((s) => ({ role: s.role, duty: s.duty, ip: s.ip, oop: s.oop, ipSlot: s.ipSlot, pi: { ...(s.pi || {}) } })), routines: { ...(t.routines || {}) } }; for (const k of keys) if (t[k] !== undefined) o.ti[k] = t[k]; return o; }
 function applySnap(o) {
   if (o.formation && o.formation !== tac().formation) act.setFormation(o.formation);
   if (o.ti) act.setTactics(o.ti);
   const t = tac(); (o.slots || []).forEach((x, i) => { const s = t.slots[i]; if (!s || !x.role) return; act.setRole(s.slot, x.role, x.duty); for (const [k, v] of Object.entries(x.pi || {})) act.setPI(s.slot, k, v); });
   for (const [k, v] of Object.entries(o.routines || {})) act.setRoutine(k, v);
+  // v2 roles (separate in/out of possession): restore after the legacy mirror so they win
+  if ((o.slots || []).some((x) => x.ip)) { const n = v2(); applyV2({ ...n, ipFormation: o.ipFormation ?? null, ipMap: `${n.formation}>${o.ipFormation || n.formation}`, slots: n.slots.map((s, i) => (o.slots[i]?.ip ? { ...s, ip: o.slots[i].ip, oop: o.slots[i].oop, ipSlot: o.slots[i].ipSlot, mig: `${s.role}|${s.duty}` } : s)) }); }
 }
 function saveSlot(i, name) {
   const snap = { name, date: sel.date(), ...snapshot() };
@@ -442,6 +450,9 @@ function saved() {
   return h('div', null, tacticsHead('Kayıtlı taktikler ve hazır planlar'),
     h('div', { class: 'tc-saved' },
       panel('Kayıtlı taktikler', { sub: 'Üç yuva: maç planı, alternatif plan, skor koruma gibi', cls: 'k-pn--club' }, h('div', { class: 'tc-slots' }, [0, 1, 2].map(slot))),
+      panel('Rol planları', { sub: 'Top bizde ve top rakipte için ayrı diziliş ve roller; ilk 11 korunur, takım talimatları değişmez', cls: 'k-span2' }, h('div', { class: 'tc-presets' }, R2PRESETS.map((p) => h('div', { class: 'tc-preset' },
+        h('div', { class: 'tc-preset__h' }, h('b', null, p.name), h('span', { class: 'k-pos' }, p.ip === p.oop ? p.oop : `${p.oop} › ${p.ip}`)), h('p', null, p.tags.join(' · ')), p.cost ? h('p', { class: 't-s mu' }, `Bedeli: ${p.cost}`) : null,
+        btn('Bu planı kullan', { kind: 'ghost', size: 's', onClick: async () => { if (await confirmBox({ title: `${p.name} yüklensin mi?`, text: `Top rakipteyken ${p.oop}, top bizdeyken ${p.ip}. Roller plana göre değişir; ilk 11 korunur.`, ok: 'Yükle' })) { applyPreset(p.id); toast(`${p.name} yüklendi`); } } }))))),
       panel('Hazır planlar', { sub: 'Bir planı yüklemek dizilişi ve takım talimatlarını değiştirir; roller ve ilk 11 korunur' }, h('div', { class: 'tc-presets' }, PRESETS.map((p) => h('div', { class: 'tc-preset' },
         h('div', { class: 'tc-preset__h' }, h('b', null, p.n), h('span', { class: 'k-pos' }, p.formation)), h('p', null, p.d),
         btn('Bu planı kullan', { kind: 'ghost', size: 's', onClick: async () => { if (await confirmBox({ title: `${p.n} yüklensin mi?`, text: `Diziliş ${p.formation} olur ve takım talimatları değişir.`, ok: 'Yükle' })) { applySnap({ formation: p.formation, ti: p.patch }); toast(`${p.n} yüklendi. Uyum bir süre düşük kalabilir.`); } } })))))));

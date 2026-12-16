@@ -397,3 +397,89 @@ Files: `src/career/familiarity.js` (new), `src/career/progress.js` (new), and ch
 **Session limit**: `setSchedule` rejects more than 3 sessions a day (I watched the test fail with the old slicing code). The auto plan never goes above 3; checked over 120 days for all clubs.
 
 **Engine**: `engineFamiliarity` shape is in requests/t2.md. T1 has to pass it (requests/t1.md); until then the engine gets nothing new.
+
+## Round 5b: familiarity starts low in a new career (user rule)
+- **On taking over** (new career or job change), the squad knows the previous manager's setup (`managerTactics`: his style plus deterministic personal details) at 48–55% per area.
+  - The user's tactic is seeded from that setup by distance, with loss .15 + .75·dist and floor 15.
+  - "Churn" adds a further loss: −3.5% per area changed in the last ~2 weeks, at most −50%. So changing the system, or changing often, keeps familiarity low.
+  - Players keep the roles they played for the previous manager (50 + 4/yr, max 62). A role a player has never played starts at "Yeni" (≤ 38: 15 + 20·posFit, or 80% of a similar known role, capped).
+- **Growth** (B = 6, ceiling ≈ 98 for average staff and squad):
+  - within a day, a second session on the same area adds a third as much;
+  - a player back from an injury of ≥ 28 days loses 5% of his understanding (10% after 90 days).
+- **Measured, sandbox, default 4-2-3-1, average staff (q10), normal auto training plus matches** (`scratchpad/t4dist.mjs`, `t4new.mjs`):
+
+  | | day 1 | 6 weeks | İyi (65) | Tam uyum (92) |
+  |---|---|---|---|---|
+  | 13 clubs | 28–43 (12 of 13 under 40; 43 is a club whose previous manager also played 4-2-3-1) | 69–79 | 3.9–5.3 weeks | 12.3–13.9 weeks; never in one low-mind squad, which settles at 90 |
+
+  Curve, club 1005 seed 7, by week:
+
+  | Week | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 10 | 12 | 14 | 18 |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | Overall | 30 | 40 | 49 | 56 | 62 | 67 | 73 | 78 | 82 | 87 | 90 | 92 | 94 |
+
+  Keeping the previous manager's own setup starts at 49–54 (Vasat/Yeterli, never İyi).
+- **By staff quality** (same club, weeks to İyi / Tam uyum):
+
+  | Staff | İyi | Tam uyum |
+  |---|---|---|
+  | weak q5 | 5.3 | never in 18 weeks (90) |
+  | q18 | 2.9 | 7.9 |
+
+- **Mid-career full system change**: 88 → 33. It is back to İyi in ≈ 3 weeks, faster than a new career because the players' roles and general understanding carry over.
+- Tests: tests/career-familiarity.test.mjs (8).
+  - Day one is under 40 and six weeks gives 69–80, on 5 clubs.
+  - Keeping the previous setup starts at 45–64.
+
+## Round 5c: delegation to staff
+`src/career/delegation.js`.
+- **Areas**: training, matchPrep, individual, setpieces (set-piece coach, else the assistant), opposition.
+- **API**: `sel.delegation()` and the `delegation.set` action.
+- **Decision quality**: dq from the staff member's attributes per area. The error rate per decision is (15 − dq)/14, clamped .03–.65.
+- **Assistant's plan**: a dated 7-day plan, rebuilt on Mondays or when fixtures move.
+  - The day after a match is recovery. Within 2 days of a match the load stays ≤ 4. One physical day a week, far from matches, at load ≤ 4. A matchless week gets a Sunday off.
+  - A weekly priority list covers: the biggest familiarity gap, the squad's weakest area, tactics, the second gap, the second weakest area, and set pieces while they are below 90.
+  - Intensity is low in two-match weeks, otherwise normal.
+  - A poor assistant often ignores familiarity, picks random sessions, puts physical work after and before matches, and uses high intensity at random.
+- **Individual focus**: the weakest key attribute for the player's position (a poor assistant picks at random or nothing).
+- **Set pieces** (pure `spPlan`):
+  - takers by attributes with judgement noise (20 − dq)·0.35;
+  - routines from the XI: aerial strength → near/far post, a good free-kick taker → direct, a long thrower → long;
+  - marking from mar/hea/pos.
+  - A poor coach's mistakes are stable for a given XI, not weekly dice.
+- **Opposition** (the day before a match): tight marking on their main attacker, press on their playmaker, show their best winger onto his weaker foot.
+- **Notes** are plain Turkish (see requests/t5.md).
+- **Overrides** (actions, or direct edits to `club.training` / `tactics.takers|routines|setDef|opp`) take the area back. I watched the direct-edit test fail with detection off.
+- Without a set-piece coach, `staff.effects` now lets the assistant or a coach cover set pieces (spQ = best setPieces − 2).
+
+**Season, same squad, assistant 5/20 vs 17/20, everything delegated, no set-piece coach** (sandbox, seeds 3/7/11, 330 days, `scratchpad/t4deleg.mjs`):
+
+| | 5/20 | 17/20 |
+|---|---|---|
+| Familiarity at 4 weeks | 67 / 74 / 73 | 79 / 79 / 83 |
+| Familiarity at 8 weeks | 84 / 87 / 87 | 94 / 95 / 95 |
+| Familiarity at season end | 96–98 | 99–100 |
+| Training injuries | 2 / 4 / 2 | 0 / 0 / 1 |
+| All injuries | 13 / 12 / 14 | 8 / 13 / 14 |
+| Squad CA change per player | +0.32 / +0.04 / −0.40 | +0.36 / +0.12 / −0.20 |
+| Attribute sum change per player | +0.68 / −0.52 / −1.44 | +0.76 / −0.12 / −1.72 |
+| Set-piece familiarity at season end | 96 / 87 / 88 | 90 / 89 / 90 |
+
+- Familiarity, CA and attributes: a clear difference, not huge. On average CA is +0.11 per player per season. The attribute sum is mixed: a poor assistant trains more sessions overall, so total points are similar, but they are less targeted.
+- Training injuries: 8 vs 1 over three seasons.
+- Set-piece familiarity: no clear difference. Both end in the high 80s/90s. The 17/20 coach is faster during the season (week 10: 90 vs 51 in `scratchpad/t4spdbg.mjs`), but the poor plan's random sessions include many set-piece sessions.
+- A delegated pre-season has no free weekends, so familiarity rises faster than with the default week (≈ 80 at 4 weeks with a good assistant). This is "heavy pre-season work is fastest".
+
+**Set pieces on T2's engine**: set-piece coach 5/20 vs 17/20 picks takers, routines and marking and sets `staff.setpiece`. Opponent coach 10. 200 lite matches per arm on the same makeTeam fixtures and seeds (`scratchpad/t4sp.mjs`, 4 × 50).
+
+| Per match | 5/20 | 17/20 | Difference |
+|---|---|---|---|
+| Set-piece xG | 0.111 | 0.191 | +0.08 |
+| Goals for | 0.98 | 1.17 | |
+| Goals against | 0.99 | 0.90 | |
+| Goal difference | | | +0.27 |
+| xG for | 0.98 | 1.05 | |
+
+- The GD difference has a standard error of about ±0.15 at this sample size.
+- My script counted set-piece goals as 0 in both arms: it read the wrong field on `report.shots`. I reported xG and total goals instead.
+- The goal difference may be on the large side for "clear but not huge". It includes T2's own `staff.setpiece` effect on delivery and marking, not just T4's picks. I'm flagging it to T2 rather than tuning it from here.

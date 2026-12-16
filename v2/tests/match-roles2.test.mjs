@@ -142,3 +142,44 @@ test('presets: valid shapes and roles, no lane conflict', () => {
     assert.deepEqual(laneStatic(t).conflicts, [], P.id);
   }
 });
+
+test('validateShape and shapePreview: presets and AI tactics pass, a flip warns about debt, broken roles are errors', async () => {
+  const { validateShape, shapePreview, teamDebt, DEBT0 } = await import('../src/match/shape.js');
+  const { aiTactics } = await import('../src/match/tactics.js');
+  for (const P of PRESETS) {
+    const ps = presetSlots(P.id);
+    const v = validateShape(normTactics({ formation: ps.formation, ipFormation: ps.ipFormation, slots: ps.slots, ipMap: `${ps.formation}>${ps.ipFormation || ps.formation}` }));
+    assert.equal(v.errors.length, 0, P.id + JSON.stringify(v.errors));
+    assert.ok(['kısa', 'orta', 'uzun'].includes(v.debtWord));
+  }
+  for (const style of ['possession', 'counter', 'pressing', 'wing', 'balanced', 'defensive']) for (let k = 0; k < 4; k++) {
+    const t = aiTactics({ style, rel: 0, rng: (() => { let x = k + 1; return () => ((x = (x * 9301 + 49297) % 233280) / 233280); })() });
+    assert.equal(t.v, 2); assert.ok(t.slots.every((u) => u.ip && u.oop && !u.adj), style);
+    assert.equal(validateShape(t).errors.length, 0, style);
+  }
+  const flip = validateShape(normTactics({ formation: '5-4-1', ipFormation: '2-3-5' }));
+  assert.ok(flip.warnings.some((w) => w.id === 'debt'));
+  const legacy = normTactics({ formation: '4-2-3-1' });
+  assert.ok(teamDebt(legacy) > 60 && teamDebt(legacy) < DEBT0 * 1.25);
+  const bad = JSON.parse(JSON.stringify(legacy)); bad.slots[10].ip = 'i_cb'; // normTactics repairs it; validate the raw object
+  bad.v = 2; assert.ok(!validateShape(bad).ok);
+  const prev = shapePreview(normTactics({ formation: '4-2-3-1', ipFormation: '3-2-5' }));
+  assert.equal(prev.length, 11); assert.equal(prev[4].slot, 'DR'); assert.equal(prev[4].ipSlot, 'DMR');
+  assert.ok(prev[4].ip.y < prev[4].oop.y - 5, 'the inverting right back is more central in possession');
+});
+
+test('engine: v2 roles play a match (IP slot, merged params, lanes, report fields); migrated legacy keeps legacy params', async () => {
+  const { simulateMatch } = await import('../src/match/engine.js');
+  const { makeTeam } = await import('./match-fixtures.mjs');
+  const ps = presetSlots('pozisyon');
+  const t = normTactics({ ...defaultTactics(ps.formation), formation: ps.formation, ipFormation: ps.ipFormation, slots: ps.slots, ipMap: `${ps.formation}>${ps.ipFormation}` });
+  const { result, match } = simulateMatch({ home: makeTeam(12, 'v2a', { id: 1 }), away: makeTeam(12, 'v2b', { id: 2 }), tactics: { home: t, away: defaultTactics() }, seed: 'v2', lite: true });
+  const T = match.teams[0];
+  const dr = T.xi.find((p) => p.sd.slot === 'DR');
+  assert.equal(dr.sdI.slot, 'DMR'); assert.equal(dr.ipRole, 'i_anc'); assert.equal(dr.oopRole, 'o_fbd'); assert.equal(dr.rp.legacy, undefined);
+  assert.ok(T.lanesStatic && !T.legacyOnly); assert.ok(match.teams[1].legacyOnly && !match.teams[1].lanesStatic);
+  assert.ok(match.teams[1].xi.every((p) => p.rp.legacy && p.rpO.legacy));
+  const rep = match.report ? match.report() : null;
+  if (rep) { assert.equal(rep.teams[0].shapes.oop, ps.formation); assert.ok([ps.ipFormation, '2-3-5'].includes(rep.teams[0].shapes.ip)) /* the AI manager may switch to 2-3-5 when chasing late */; assert.ok(rep.players.some((p) => p.ipRole === 'i_anc')); }
+  assert.ok(result.stats[0].passes > 200);
+});

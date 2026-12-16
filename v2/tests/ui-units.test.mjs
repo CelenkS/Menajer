@@ -67,3 +67,46 @@ test('match viz block parses compact arrays and the full engine report shape', a
   const r = vizOf({ events: { viz: { shots: [{ side: 1, min: 3, x: 90, y: 40, xg: 0.1, outcome: 'saved', by: 4 }, { side: 0, x: null, y: 1 }], links: [{ '1>2': 3 }, {}] } } });
   assert.equal(r.shots.length, 1); assert.equal(r.shots[0].o, 's'); assert.deepEqual(r.links[0][0], { a: 1, b: 2, n: 3 });
 });
+
+// ---------- round 8: Diziliş ve roller v2 (src/ui/screens/ipoop.js) ----------
+test('lane fix: the suggested single role change clears the conflict and adds none', async () => {
+  // Arrange: "Önde pres" with the left back overlapping behind a touchline winger (K1) and no right winger width (K2)
+  const R2 = await import('../src/match/roles2.js'); const { normTactics } = await import('../src/match/tactics.js');
+  const ip = await import('../src/ui/screens/ipoop.js');
+  const ps = R2.presetSlots('onde-pres');
+  const set = { DL: 'i_ofb', AMR: 'i_if', DR: 'i_sfb' };
+  const n = normTactics({ formation: ps.formation, ipFormation: ps.ipFormation, ipMap: `${ps.formation}>${ps.ipFormation || ps.formation}`, slots: ps.slots.map((s) => (set[s.slot] ? { ...s, ip: set[s.slot], mig: undefined } : s)) });
+  const before = R2.laneStatic(n);
+  assert.ok(before.conflicts.length > 0, 'the setup has a lane conflict');
+  for (const c of before.conflicts) {
+    // Act
+    const f = ip.fixFor(n, c);
+    if (!f || f.focus) continue;
+    const after = R2.laneStatic({ ...n, slots: n.slots.map((x, j) => (j === f.i ? { ...x, ip: f.role } : x)) });
+    // Assert
+    assert.ok(!after.conflicts.some((x) => x.id === c.id && x.side === c.side), `${c.id} is cleared`);
+    assert.ok(after.conflicts.length < before.conflicts.length, 'no new conflict replaces it');
+    assert.ok(R2.ipRoleOk(f.role, ip.defsOf(n).ipOf[f.i], ip.defsOf(n).ip), 'the role is valid for the slot');
+  }
+});
+
+test('transitions are the IP→OOP runs, longest first, keeper excluded', async () => {
+  // Arrange
+  const R2 = await import('../src/match/roles2.js'); const { normTactics } = await import('../src/match/tactics.js');
+  const ip = await import('../src/ui/screens/ipoop.js');
+  const ps = R2.presetSlots('pozisyon');
+  const n = normTactics({ formation: ps.formation, ipFormation: ps.ipFormation, ipMap: `${ps.formation}>${ps.ipFormation}`, slots: ps.slots });
+  // Act
+  const tr = ip.transitions(n);
+  // Assert
+  assert.ok(tr.length > 0 && tr.length <= 10);
+  for (let i = 1; i < tr.length; i++) assert.ok(tr[i - 1].m >= tr[i].m);
+  assert.ok(tr.every((x) => ip.defsOf(n).oop[x.i].g !== 'GK'));
+});
+
+test('per-player role familiarity has four words', async () => {
+  // Arrange
+  const { roleFamWord } = await import('../src/ui/screens/familiarity.js');
+  // Act / Assert
+  assert.deepEqual([10, 39, 40, 64, 65, 84, 85, 100].map(roleFamWord), ['Yeni', 'Yeni', 'Öğreniyor', 'Öğreniyor', 'Alışık', 'Alışık', 'Ustalaştı', 'Ustalaştı']);
+});

@@ -6,6 +6,7 @@ import { sheet, toast } from '../ds/overlay.js';
 import { table } from '../ds/table.js';
 import { fmt, addDays, POS_ORDER, clubShort } from '../ds/football.js';
 import { sel, act, meta } from '../port.js';
+import { delegBar, guard } from './delegation.js';
 import { register } from '../router.js';
 import { catalogue, CATS, INTENSITY, loadWord, AREAS_TR } from './training-data.js';
 import { devBar } from './squad.js';
@@ -61,7 +62,7 @@ function sessionCell(mo, day, i) {
 /** Session picker: every session with what it does and what it costs. */
 function pickSession(mo, day, i) {
   const cur = day.ss[i];
-  const choose = (sid) => { act.setSession(day.i, i, sid); sh.close(); toast(`${DAYN[day.i]}, ${SLOT[i].toLocaleLowerCase('tr')}: ${sid && !isEmpty(sid, i) ? mo.S[sid].n : 'boş'}`); };
+  const choose = (sid) => { sh.close(); guard('training', () => { act.setSession(day.i, i, sid); toast(`${DAYN[day.i]}, ${SLOT[i].toLocaleLowerCase('tr')}: ${sid && !isEmpty(sid, i) ? mo.S[sid].n : 'boş'}`); }); };
   const groups = {};
   for (const [k, s] of Object.entries(mo.S)) { if (k === 'match') continue; (groups[s.cat] = groups[s.cat] || []).push([k, s]); }
   const sh = sheet({ title: `${DAYN[day.i]}, ${SLOT[i].toLocaleLowerCase('tr')}`, size: 'm' },
@@ -97,7 +98,7 @@ function riskPanel(mo) {
         : h('p', null, 'Hiçbir gün 4 yük sınırını aşmıyor. Kalan risk maçlardan ve oyuncuların kondisyonundan gelir.'),
       worst ? btn('Öneriyi uygula', { kind: 'sec', size: 's', onClick: () => {
         const j = worst.ss.map((k, x) => [k, x]).filter(([k, x]) => !isEmpty(k, x)).sort((a, b) => (mo.S[b[0]]?.load || 0) - (mo.S[a[0]]?.load || 0))[0];
-        if (j) { act.setSession(worst.i, j[1], 'recovery'); toast(`${DAYN[worst.i]}: ${mo.S[j[0]].n} yerine toparlanma`); }
+        if (j) { guard('training', () => { act.setSession(worst.i, j[1], 'recovery'); toast(`${DAYN[worst.i]}: ${mo.S[j[0]].n} yerine toparlanma`); }); }
       } }) : null));
 }
 
@@ -127,6 +128,7 @@ function weekly() {
       { l: 'Haftalık yük', v: mo.total >= 22 ? 'Ağır' : mo.total >= 12 ? 'Orta' : 'Hafif' },
       { l: 'Sakatlık riski', v: `%${mo.chance}` },
       { l: 'Yoğunluk', v: INTENSITY[intens]?.n || 'Normal' }] }),
+    delegBar(['training', 'matchPrep']),
     h('div', { class: 'tn' },
       h('section', { class: 'k-pn tn-plan' },
         h('header', { class: 'k-pn__h tn-plan__h' }, h('h2', { class: 't-h' }, 'Program'),
@@ -144,7 +146,7 @@ function weekly() {
               h('small', { class: 'num' }, d.load == null ? 'Maç' : fmt.dec(d.load, 1).replace(',0', '')))))),
         h('footer', { class: 'tn-foot' },
           h('div', { class: 'tn-int' }, h('span', { class: 't-s mu' }, 'Yoğunluk'),
-            seg(['low', 'normal', 'high'].map((v) => ({ v, l: INTENSITY[v].n })), intens, (v) => act.setIntensity(v), { label: 'Antrenman yoğunluğu', size: 's' }),
+            seg(['low', 'normal', 'high'].map((v) => ({ v, l: INTENSITY[v].n })), intens, (v) => guard('training', () => act.setIntensity(v)), { label: 'Antrenman yoğunluğu', size: 's' }),
             h('small', { class: 'mu' }, INTENSITY[intens]?.fx)),
           h('small', { class: 'mu' }, 'Kesik çizgi risk sınırıdır: bir günün toplam yükü 4\'ü geçerse sakatlık riski başlar.'))),
       h('aside', { class: 'tn-side' }, riskPanel(mo), detailPanel(mo), focusPanel(mo))));
@@ -167,6 +169,7 @@ function individual() {
   const hard = rows.filter((p) => ind[p.id]?.intensity === 'high').length;
   return h('div', null,
     pageHead({ title: 'Bireysel gelişim', sub: 'Her oyuncuya bir gelişim alanı ve yoğunluk seç', kpis: [{ l: 'Odaklı oyuncu', v: String(focused) }, { l: 'Yoğun çalışan', v: String(hard) }, { l: 'Kadro', v: String(rows.length) }] }),
+    delegBar(['individual']),
     h('p', { class: 't-s mu tn-note' }, icon('info', { size: 16 }), 'Hafif: gelişim −%16, sakatlık riski −%25. Yoğun: gelişim +%16, sakatlık riski +%70. Odak alanı, o alanın özelliklerine daha fazla antrenman puanı ayırır.'),
     panel(null, { flush: true }, rows.length ? table({ id: 'train-ind', rows, sort: { k: 'pos', dir: 1 },
       cols: [
@@ -175,8 +178,8 @@ function individual() {
         { k: 'age', l: 'Yaş', num: true, phone: false, sort: (p) => p.age, cell: (p) => p.age },
         { k: 'dev', l: 'Gelişim', w: '150px', phone: false, sort: (p) => p.ovr, cell: (p) => devBar(p) },
         { k: 'cond', l: 'Kond.', num: true, phone: false, sort: (p) => p.cond, cell: (p) => h('span', { class: p.cond < 80 ? 'warn' : '' }, `%${p.cond ?? 100}`) },
-        { k: 'focus', l: 'Odak alanı', w: '170px', cell: (p) => select(opts, ind[p.id]?.focus || '', (v) => { act.setIndividual(p.id, { focus: v || null }); }, { label: `${p.name} odak alanı` }) },
-        { k: 'int', l: 'Yoğunluk', w: '230px', cell: (p) => seg(['low', 'normal', 'high'].map((v) => ({ v, l: INTENSITY[v].n })), ind[p.id]?.intensity || 'normal', (v) => act.setIndividual(p.id, { intensity: v }), { label: `${p.name} yoğunluk`, size: 's' }) },
+        { k: 'focus', l: 'Odak alanı', w: '170px', cell: (p) => select(opts, ind[p.id]?.focus || '', (v) => { guard('individual', () => act.setIndividual(p.id, { focus: v || null })); }, { label: `${p.name} odak alanı` }) },
+        { k: 'int', l: 'Yoğunluk', w: '230px', cell: (p) => seg(['low', 'normal', 'high'].map((v) => ({ v, l: INTENSITY[v].n })), ind[p.id]?.intensity || 'normal', (v) => guard('individual', () => act.setIndividual(p.id, { intensity: v })), { label: `${p.name} yoğunluk`, size: 's' }) },
       ] }) : h('div', { class: 'k-pn__b' }, empty('squad', 'Kadroda oyuncu yok', 'Oyuncu kaydettiğinde bireysel programları buradan yönetirsin.'))));
 }
 

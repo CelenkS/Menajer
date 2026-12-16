@@ -23,6 +23,19 @@ Tests: `node --test tests/core.test.mjs tests/world-gen.test.mjs tests/season-ru
 - game: `game.js` (Game, newCareer, loadCareer, takeJob), `results.js` (fast model, engine conversion, applyResult), `tactics.js` (T2-format tactics for the human club, AI match tactics), `selectors.js`, `actions.js`, `ui-port.js`.
 
 
+## Round 8 (setTactics, IP/OOP, delegation, familiarity wiring)
+- act.setTactics merges takers/routines/opp, keeps unknown keys, passes ipFormation and per-slot ip/oop/ipSlot/pi through T2's normTactics (v2), formation via setFormation; famM.sync after change.
+- sel.delegation / act.setDelegation; training edits take the area back (delegation.takeBack).
+- engineOptions passes T4 engineFamiliarity; quickSim uses famMul; autoTactics no longer writes familiarity 75; normViz keeps T3's ph/run.
+- Test: game-port.test.mjs case 5. Full suite under load average 26: 109/113. Failures are T4 sandbox tests (pass alone), T2's match-familiarity (edited during the run) and T5's ui-smoke. None import the changed T1 code.
+
+## Round 7 (familiarity, progress, opponent setup, saved tactics)
+- ui-port: sel.familiarity / familiarityPreview (T4 familiarity.view / preview), sel.trainingProgress / playerProgress (T4 progress.js).
+- game/tactics.js predictOpponent(): the AI tactic for the fixture (same seed as engineOptions) plus the probable XI from available players; sel.oppTactics / oppXI with slot codes for opposition instructions.
+- Saved tactics in the career save: W.ui.tacticSlots[clubId] (3 slots); act.saveTactic / loadTactic / deleteTactic (+ T5 aliases); sel.savedTactics with per-slot familiarity from T4's signature memory.
+- Test: game-port.test.mjs case 4 (shapes, opponent = engine formation, slots, save/load codec, per-slot familiarity).
+- Full suite with other teams editing: 101/102. The only failure is T5's ui-smoke phone overflow on the tactics screen while T5 was editing it. Earlier attempts hit T2's roles.js → roles2.js split and T4's familiarity edits mid-change.
+
 ## Round 6 (stars, T2 notes)
 - ui-port: sel.stars(pid), sel.starsMany(ids) (T4 career/stars.js, viewer = user club). Test in game-port.test.mjs.
 - T2 notes: T1 does not use fast.js and sets no AI formations itself, so nothing to change. career-staff-fans runs on T4's sandbox only and passed 10/10 here; the flakiness is likely from concurrent edits. Answered in requests/t2.md.
