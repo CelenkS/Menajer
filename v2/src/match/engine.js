@@ -4,7 +4,7 @@
 // Team logic works in a "team frame" (ax, ay) where the team always attacks toward ax = 105.
 import { L, W, CY, DT, GOAL_HW, BAR, BOX_D, BOX_HW, clamp, hyp, segDist, makeRng, sig } from './geom.js';
 import { xgBase, xT, goalDist, PEN_BASE } from './model.js';
-import { FORMATIONS, roleParams } from './roles.js';
+import { FORMATIONS, IP_FORMATIONS, IP_ROLES, OOP_ROLES, DEFAULT_IP, DEFAULT_OOP, ipParams, oopParams, laneStatic } from './roles.js';
 import { normTactics, teamParams, SHOUTS } from './tactics.js';
 import { adaptTeam, ATTR_KEYS } from './adapt.js';
 import { offBallTargets, decide, teamContext, PASS_SD, K_SHOT } from './brain.js';
@@ -88,11 +88,19 @@ export class Match {
     const T = { side, info: a, tac: a.tactics, P: teamParams(a.tactics), xi: [], bench: [], subsLeft: 5, windows: 3, inWindow: false, used: [],
       stats: newStats(), shout: null, shoutUntil: 0, cpressUntil: 0, counterUntil: 0, progT: 0, staff: a.staff, fam: a.familiarity, morale: a.morale, ai: a.ai };
     T.famN = normFam(a.familiarity); T.famD = famDeficits(T.famN);
+    this.setShapes(T);
     const slots = FORMATIONS[T.tac.formation];
     T.xi = a.xi.map((src, i) => this.mkPlayer(src, T, i, slots[i]));
     T.bench = a.bench.map((src) => this.mkPlayer(src, T, -1, null));
     T.gk = T.xi[0];
     return T;
+  }
+
+  /** IP shape, OOP→IP slot indices and the static lane analysis of a team's current tactic. */
+  setShapes(T) {
+    const t = T.tac; const defs = IP_FORMATIONS[t.ipFormation || t.formation] || FORMATIONS[t.formation];
+    T.ipDefs = defs; T.ipIdx = (t.slots || []).map((u, i) => { const j = defs.findIndex((d) => d.slot === u.ipSlot); return j >= 0 ? j : i; });
+    T.lanesStatic = laneStatic(t); T.lane = null; T.laneStats = T.laneStats || {};
   }
 
   mkPlayer(src, T, si, sd) {
@@ -108,36 +116,21 @@ export class Match {
   assignSlot(pl, si, sd) {
     const T = pl.T; const s = T.tac.slots[si] || {};
     pl.si = si; pl.sd = sd; pl.role = s.role; pl.duty = s.duty; pl.pi = s.pi || {};
-    const rp = roleParams(s.role, s.duty); const pi = pl.pi;
-    if (pi.shoot) rp.shoot *= pi.shoot > 0 ? 1.35 : 0.65;
-    if (pi.dribble) rp.dribble *= pi.dribble > 0 ? 1.35 : 0.65;
-    if (pi.cross) rp.cross *= pi.cross > 0 ? 1.4 : 0.6;
-    if (pi.risk) rp.risk *= pi.risk > 0 ? 1.3 : 0.75;
-    if (pi.press) rp.press *= pi.press > 0 ? 1.4 : 0.6;
-    if (pi.forward) { rp.push += pi.forward * 6; rp.rest = clamp(rp.rest - pi.forward * 0.3, 0, 1); }
-    if (pi.wide) rp.width = clamp(rp.width + pi.wide * 0.5, -1, 1);
-    if (pi.runs) rp.run = clamp(rp.run + pi.runs * 0.35, 0, 1.2);
-    rp.tackle = pi.tackle || 0; rp.tight = !!pi.tight || !!T.P.tightMark;
-    // round-3 player instructions
-    if (pi.roam) rp.roam = clamp(rp.roam + pi.roam * 0.5, 0, 1.2);
-    rp.roam = clamp(rp.roam + (T.P.roamAdd || 0) * (rp.roam > 0 || ['AM', 'W', 'ST', 'CM'].includes(sd.g) ? 1 : 0), 0, 1.2);
-    if (pi.cutIn > 0) { rp.inside = Math.max(rp.inside, 0.85); rp.width = Math.min(rp.width, 0.5); } else if (pi.cutIn < 0) { rp.inside = 0; rp.width = Math.max(rp.width, 0.85); rp.cross *= 1.15; }
-    rp.channels = pi.channels ? 1 : 0; if (pi.channels) rp.run = Math.max(rp.run, 0.5);
-    if (pi.holdUp) { rp.hold = Math.max(rp.hold, 0.8); rp.run *= 0.6; }
-    rp.crossTgt = pi.crossTgt || '';
-    rp.flair = pi.flair ? 1 : 0; if (pi.flair) { rp.risk *= 1.15; rp.dribble *= 1.15; }
-    rp.markPos = pi.markPos || ''; if (rp.markPos) T.hasMarkPos = true;
+    // in possession the player stands in his IP slot (p.sdI); out of possession in the OOP slot (p.sd, read by every old reader)
+    pl.sdI = (T.ipDefs && T.ipDefs[T.ipIdx?.[si]]) || sd;
+    const ipId = s.ip && IP_ROLES[s.ip] ? s.ip : DEFAULT_IP[pl.sdI.g], oopId = s.oop && OOP_ROLES[s.oop] ? s.oop : DEFAULT_OOP[sd.g];
+    pl.ipRole = ipId; pl.oopRole = oopId;
+    const pi = pl.pi; const tr = pl.src.traits;
+    const rpI = ipParams(ipId, pi, tr, s.adj || null), rpO = oopParams(oopId, pi, tr, s.adj || null);
+    rpO.tight = rpO.tight || !!T.P.tightMark;
+    pl.rpI = rpI; pl.rpO = rpO;
+    // merged view: every existing p.rp.* reader keeps working (decide, duels, aerials, gkCanCome)
+    const rp = { ...rpI, press: rpO.press, track: rpO.track, tight: rpO.tight, tackle: rpO.tackle, keeper: rpO.keeper, markPos: rpO.markPos };
+    rp.roam = clamp(rp.roam + (T.P.roamAdd || 0) * (rp.roam > 0 || ['AM', 'W', 'ST', 'CM'].includes(pl.sdI.g) ? 1 : 0), 0, 1.2);
+    if (rp.markPos) T.hasMarkPos = true;
     // flank overlap / underlap (team instruction) for full-backs and wing-backs
     const fl = sd.l < -0.5 ? T.P.ovl?.[0] : sd.l > 0.5 ? T.P.ovl?.[1] : 0;
     if (fl && (sd.g === 'FB' || sd.g === 'WB')) { rp.overlap = Math.max(rp.overlap, 0.85); rp.under = fl < 0 ? 1 : 0; rp.rest = clamp(rp.rest - 0.2, 0, 1); }
-    const tr = pl.src.traits;
-    if (tr.has('runsbehind')) rp.run += 0.25; if (tr.has('longshots')) rp.long = 1.6; else rp.long = 1;
-    if (tr.has('cutsinside')) rp.inside = Math.max(rp.inside, 0.7); if (tr.has('killerballs')) rp.risk *= 1.2;
-    if (tr.has('dwells')) rp.dwell = 1;
-    if (tr.has('runswithball')) rp.dribble *= 1.2; if (tr.has('hugsline')) rp.width = Math.max(rp.width, 0.6);
-    if (tr.has('getsforward')) rp.push += 3; if (tr.has('staysback')) { rp.push -= 3; rp.rest = Math.max(rp.rest, 0.6); }
-    if (tr.has('markstight')) rp.tight = true; if (tr.has('divesin') && !rp.tackle) rp.tackle = 1; if (tr.has('staysonfeet') && !rp.tackle) rp.tackle = -1;
-    if (tr.has('poacher')) { rp.push += 2; rp.long *= 0.8; } if (tr.has('playslong')) rp.risk *= 1.1; if (tr.has('playsshort')) rp.risk *= 0.92;
     pl.rp = rp; pl.isGK = sd.g === 'GK';
     pl.famD = playerFamD(T, pl);
   }
@@ -1345,7 +1338,7 @@ export class Match {
     if (t && t.playOut !== undefined && t.gkDist === undefined) t = { ...t, gkDist: t.playOut ? 'short' : 'mixed' }; // legacy boolean
     const nt = normTactics({ ...T.tac, ...t, slots: t.slots || (t.formation && t.formation !== T.tac.formation ? undefined : T.tac.slots) });
     const formChanged = nt.formation !== T.tac.formation;
-    T.tac = nt; T.P = teamParams(nt);
+    T.tac = nt; T.P = teamParams(nt); this.setShapes(T);
     if (formChanged) {
       // remap active players to new slots by best fit (GK stays GK)
       const slots = FORMATIONS[nt.formation];

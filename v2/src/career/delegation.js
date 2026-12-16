@@ -175,20 +175,19 @@ export function planWeek(W, rng, cid) {
   const gaps = ev ? fam.AREA_IDS.map((id) => ({ id, v: ev.areas[id] })).filter((g) => g.v < 72).sort((a, b) => a.v - b.v) : [];
   const useFam = rng() >= eT; // a poor assistant often does not look at familiarity at all
   const weak = weakAreas(W, cid);
-  const needs = [];
-  if (useFam) for (const g of gaps.slice(0, 3)) needs.push(FAM_SESSION[g.id]);
-  needs.push(weak[0].a, 'tactical', weak[1].a);
+  // a weekly priority list, used in turn: the biggest familiarity gap, the weakest area, tactics, the next gap, the
+  // second weakest area, technique — so development and familiarity are balanced (≈ 4 familiarity sessions a week)
+  const f0 = useFam && gaps[0] ? FAM_SESSION[gaps[0].id] : 'tactical', f1 = useFam && gaps[1] && gaps[1].v < 60 ? FAM_SESSION[gaps[1].id] : weak[2].a;
+  const needs = [f0, weak[0].a, 'tactical', weak[1].a, f1, 'technical'];
   const pool = ['attack', 'defence', 'technical', 'tactical', 'physical', 'setpiece', 'mental', 'teamBond'];
-  const pickNeed = (i) => (rng() < eT ? pool[Math.floor(rng() * pool.length)] : needs[i % needs.length]);
+  let ni = 0;
+  const pickNeed = () => (rng() < eT ? pool[Math.floor(rng() * pool.length)] : needs[ni++ % needs.length]);
   const days = {}; let physicalDone = false; const notes = { overload: 0, famN: 0, focusN: 0 };
   const matchesIn = md.filter((d) => d >= from && d <= to);
   const intensity = (() => {
     if (rng() < eT * 0.6) return rng() < 0.6 ? 'high' : 'normal'; // generic or overloaded
-    const sq = (club.squad || []).map((id) => W.players[id]).filter((p) => p && !isInjured(W, p));
-    const cond = avg(sq, (p) => p.cond ?? 90);
-    if (matchesIn.length >= 2) return 'low';
-    if (!matchesIn.length && cond > 85) return 'high';
-    return 'normal';
+    // a good assistant never pushes the daily load over 4 (where training injuries start): low in congested weeks
+    return matchesIn.length >= 2 ? 'low' : 'normal';
   })();
   for (let i = 0; i < 7; i++) {
     const d = addDays(from, i);
@@ -197,15 +196,16 @@ export function planWeek(W, rng, cid) {
     let ss;
     if (toM === 1) { // day before the match
       if (!doP) continue; // the user's own day
-      ss = rng() < eP ? ['physical', pickNeed(1), 'rest'] : ['matchPrep', rng() < eP ? 'tactical' : 'setpiece', 'rest'];
+      ss = rng() < eP ? ['physical', pickNeed(), 'rest'] : ['matchPrep', rng() < eP ? 'tactical' : 'setpiece', 'rest'];
       if (LOAD(ss[0]) + LOAD(ss[1]) > 3) notes.overload++;
     } else if (!doT) continue;
-    else if (since === 1) ss = rng() < eT ? ['physical', pickNeed(0), 'rest'] : ['recovery', 'rest', 'rest'];
-    else if (toM === 2) ss = rng() < eT ? ['physical', pickNeed(i), 'rest'] : [pickNeed(i) === 'physical' ? 'tactical' : pickNeed(i), doP && rng() >= eP ? 'matchPrep' : 'tactical', 'rest'];
+    else if (since === 1) ss = rng() < eT ? ['physical', pickNeed(), 'rest'] : ['recovery', 'rest', 'rest'];
+    else if (toM === 2) { const a = pickNeed(); ss = rng() < eT ? ['physical', a, 'rest'] : [a === 'physical' ? 'tactical' : a, doP && rng() >= eP ? 'matchPrep' : 'rest', 'rest']; }
     else {
-      const a = pickNeed(i), b = pickNeed(i + 1);
+      const a = pickNeed(), b = pickNeed();
       const wantPhys = !physicalDone && toM >= 4 && rng() >= eT;
-      ss = wantPhys ? ['physical', a === 'physical' ? 'tactical' : a, 'rest'] : [a, b, toM >= 4 ? (rng() < eT ? pickNeed(i + 2) : 'rest') : 'rest'];
+      const light = (x) => (LOAD(x) <= 1 ? x : x === 'defence' || x === 'attack' ? 'tactical' : 'mental'); // keeps physical days at load ≤ 4
+      ss = wantPhys ? ['physical', light(a === 'physical' ? 'tactical' : a), 'rest'] : [a, b === 'physical' ? 'tactical' : b, toM >= 4 ? (rng() < eT ? pickNeed() : 'rest') : 'rest'];
       if (wantPhys) physicalDone = true;
     }
     ss = ss.slice(0, training.MAX_SESSIONS);
@@ -267,6 +267,9 @@ export function setPieces(W, rng, cid, s, weekly = true) {
   const key = xi.map((p) => p.id).sort().join(',');
   if (!weekly && D.last.spXi === key && D.last.setpieces === spSig(t)) return null;
   const dq = dqOf(s, 'setpieces'), e = errRate(dq), noise = (20 - dq) * 0.35;
+  // his judgement errors are stable for a given XI (re-judged only when the XI changes), so a poor coach is
+  // consistently wrong rather than reshuffling every week
+  let n = 0; rng = () => (hashStr(`${s.id}|${key}|${n++}`) % 100000) / 100000;
   const out = xi.filter((p) => p.pos[0] !== 'GK');
   const judge = (f) => out.map((p) => ({ p, v: f(p) + gauss(rng) * noise })).sort((a, b) => b.v - a.v)[0].p;
   const takers = { ...(t.takers || {}) };
@@ -295,6 +298,7 @@ export function setPieces(W, rng, cid, s, weekly = true) {
   }
   return { takers, routines, setDef };
 }
+function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function gauss(rng) { return (rng() + rng() + rng() + rng() - 2) * 1.22; }
 
 // ------------------------------------------------------------------ opposition instructions

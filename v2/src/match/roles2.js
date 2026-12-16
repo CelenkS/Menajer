@@ -272,6 +272,8 @@ const cl = (v, [a, b], k = 1) => Math.max(a / k, Math.min(b * k, v));
 export function ipParams(roleId, pi = {}, traits = new Set(), adj = null) {
   const rp = ipBase(roleId);
   if (adj) for (const k in adj) if (k in rp && typeof rp[k] === 'number') rp[k] += adj[k];
+  // a migrated legacy slot keeps the legacy movement: runs in behind only, the old inverted-back tuck, no new role mechanics
+  if (adj) { rp.legacy = true; rp.runType = 'behind'; rp.tuck = roleId === 'i_ifb' ? { legacy: true } : null; rp.wideCB = false; rp.carry = 0; rp.cutback = 1; rp.gkHigh = 0; rp.ipReact = 0; }
   applyIpPI(rp, pi || {}, traits || new Set());
   // role × instruction multipliers are clamped (§4); migrated slots keep the legacy numbers (§1.5)
   if (!adj) for (const k of ['shoot', 'dribble', 'cross', 'risk']) rp[k] = cl(rp[k], BOUND[k], 1.15);
@@ -281,6 +283,8 @@ export function ipParams(roleId, pi = {}, traits = new Set(), adj = null) {
 export function oopParams(roleId, pi = {}, traits = new Set(), adj = null) {
   const rp = oopBase(roleId);
   if (adj) for (const k of ['press', 'track', 'tackle', 'stayUp', 'react']) if (adj[k]) rp[k] += adj[k];
+  // migrated legacy slot: zonal marking, the old "one striker stays up" rule, no new out-of-possession mechanics
+  if (adj) Object.assign(rp, { legacy: true, depth: 0, band: null, narrow: 0, shiftMul: 1, line1: false, trigger: [], mark: 'zone', leash: 11, step: 0, cover: 0, recover: 1, react: 0, fromInside: false });
   if (pi?.press) rp.press *= pi.press > 0 ? 1.4 : 0.6;
   if (!adj) rp.press = cl(rp.press, BOUND.press, 1.15); // migrated slots keep the legacy numbers (§1.5)
   if (pi?.tackle) rp.tackle = pi.tackle;

@@ -111,7 +111,7 @@ export function normTactics(t) {
     const pi = normPI(u.pi, s.g, role);
     for (const k of Object.keys(pi)) if (piLocked(k, pi[k], ip, oop)) delete pi[k];
     const out = { slot: s.slot, ipSlot: ipSd.slot, ip, oop, role, duty, mig: `${role}|${duty}`, pid: u.pid, pi };
-    if (adj && Object.keys(adj).length) { out.adj = adj; out.adjFor = `${ip}|${oop}`; }
+    if (adj) { out.adj = adj; out.adjFor = `${ip}|${oop}`; } // present (possibly {}) only on migrated legacy slots
     return out;
   });
   return o;

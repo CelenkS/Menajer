@@ -219,11 +219,12 @@ export function createPitch(canvas, o) {
     if (cam.mode === 'tv') {
       // end stands first (behind the goals), only when the camera looks toward that end
       const sw = cv.width * 84 / 133, sx = (cv.width - sw) / 2;
-      if (cam.x > 62) endStand(cv, 1, sx, sw);
-      if (cam.x < 43) endStand(cv, -1, sx, sw);
+      const ce = crowdFar.endFrame ? crowdFar.endFrame() : cv;
+      if (cam.x > 62) endStand(ce, 1, sx, sw);
+      if (cam.x < 43) endStand(ce, -1, sx, sw);
       standPlane(cv, 'y', STAND.far.y, -1, -14, 119, 0, cv.width);
     }
-    else { const s = cam.mode === 'endR' ? -1 : 1; const x0 = s < 0 ? -6 : 111; const sw = cv.width * 92 / 133; standPlane(cv, 'x', x0, s, -12, 80, (cv.width - sw) / 2, sw); }
+    else { const s = cam.mode === 'endR' ? -1 : 1; const x0 = s < 0 ? -6 : 111; const ce = crowdFar.endFrame ? crowdFar.endFrame() : cv; const sw = ce.width * 92 / 133; standPlane(ce, 'x', x0, s, -12, 80, (ce.width - sw) / 2, sw); }
   }
   /**
    * End stand behind a goal in the broadcast view: the crowd texture mapped onto the inclined quad with affine
@@ -561,6 +562,28 @@ export function createPitch(canvas, o) {
     g.restore();
   }
 
+  // ---------------- ceremony: the centre-circle banner and the choreography hook ----------------
+  /** Giant flag over the centre circle in the home colours with the home crest, held flat by volunteers round the edge. */
+  function drawCereBanner(view) {
+    const c = view.cere; const R = 9.15 * Math.min(1, Math.max(0.05, c.flag)); if (R < 0.6) return;
+    const ring = (r) => { const pts = []; for (let i = 0; i < 40; i++) { const a = i / 40 * TAU; pts.push([52.5 + Math.cos(a) * r, 34 + Math.sin(a) * r, 0.05]); } return pts; };
+    const wob = (pts, k) => pts.map((p, i) => [p[0], p[1], p[2] + Math.sin(view.t * 2.2 + i * 0.7) * 0.12 * k]);
+    g.save(); g.fillStyle = kits[0].main; g.beginPath(); poly(wob(ring(R), 1), true); g.fill();
+    g.fillStyle = kits[0].sec || '#F2F2F2'; g.beginPath(); poly(wob(ring(R * 0.86), 1), true); g.fill();
+    g.fillStyle = kits[0].main; g.beginPath(); poly(wob(ring(R * 0.8), 0.8), true); g.fill();
+    // crest: affine map of the image square onto the ground (three projected corners)
+    const im = c.crest; const s = R * 0.62;
+    const a = P(52.5 - s, 34 - s, 0.08), b = P(52.5 + s, 34 - s, 0.08), d = P(52.5 - s, 34 + s, 0.08);
+    if (im && a && b && d) { const iw = im.width || 64, ih = im.height || 64; g.setTransform(dpr * (b[0] - a[0]) / iw, dpr * (b[1] - a[1]) / iw, dpr * (d[0] - a[0]) / ih, dpr * (d[1] - a[1]) / ih, dpr * a[0], dpr * a[1]); g.drawImage(im, 0, 0, iw, ih); g.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    // volunteers round the edge: small dots in bibs
+    g.fillStyle = '#E9F0EE'; for (let i = 0; i < 28; i++) { const an = i / 28 * TAU; const q = P(52.5 + Math.cos(an) * (R + 0.5), 34 + Math.sin(an) * (R + 0.5), 0); if (q) { const r2 = Math.max(1.2, q[2] * 0.28); g.fillRect(q[0] - r2 / 2, q[1] - r2 * 3, r2, r2 * 3); } }
+    g.restore();
+  }
+  /** Card mosaics in the stands (plan from render/tifo.js); waits for the crowd texture. */
+  let tifoPending = null;
+  function setTifo(plan, o2) { tifoPending = { plan, o2 }; applyTifo(); }
+  function applyTifo() { if (!tifoPending || !crowdFar) return; if (!crowdFar.w) { setTimeout(applyTifo, 250); return; } crowdFar.setTifo(tifoPending.plan, tifoPending.o2); tifoPending = null; }
+
   // ---------------- main render ----------------
   /**
    * @param {any} view see module doc. Required: s (tape sample), t, info(pid). Optional: track, focus, labels, nets,
@@ -584,7 +607,8 @@ export function createPitch(canvas, o) {
     const bsp = Math.hypot(S.ball.vx || 0, S.ball.vy || 0); ball.rot += bsp * dt / 0.11 * 0.5; ball.trail.push([ball.x, ball.y, ball.z]); if (ball.trail.length > 5) ball.trail.shift();
     // camera
     const f = view.focus || { x: ball.x, y: ball.y, vx: S.ball.vx * 0.6, vy: S.ball.vy * 0.6 };
-    CAM.follow(cam, f, Math.min(0.1, dt), { snap: !!view.jumped, zoomBoost: view.zoomBoost || 0 });
+    if (view.cine) CAM.setCine(cam, view.cine);
+    else { if (cam.cine) { CAM.setCine(cam, null); view.jumped = true; } CAM.follow(cam, f, Math.min(0.1, dt), { snap: !!view.jumped, zoomBoost: view.zoomBoost || 0 }); }
     // scene
     drawStands(view.t);
     drawGround(); drawLines(); drawBoards();
@@ -593,6 +617,7 @@ export function createPitch(canvas, o) {
     if (rs && rs.kind === 'freekick' && rs.at) { const [ax, ay] = rs.at; const gx = rs.side === (S.frame.dirs ? 0 : 0) ? (ax > 52.5 ? 105 : 0) : 0; const dx = (ax > 52.5 ? 105 : 0) - ax, dy = 34 - ay, dl = Math.hypot(dx, dy) || 1;
       const mx = ax + dx / dl * 9.15, my = ay + dy / dl * 9.15; const px = -dy / dl, py = dx / dl; g.strokeStyle = 'rgba(244,248,246,.55)'; g.lineWidth = 2; g.beginPath(); poly([[mx - px * 3, my - py * 3], [mx + px * 3, my + py * 3]]); g.stroke(); void gx; }
     drawAnalysis(view, S, poses);
+    if (view.cere) drawCereBanner(view);
     // pass prediction: dashed çini line from the ball to the receiver while the pass is on its way
     const rq = view.receiver != null ? byId.get(view.receiver) : null;
     if (rq && !view.replay && Math.hypot(rq.x - ball.x, rq.y - ball.y) > 4) { const a0 = P(ball.x, ball.y, 0), b0 = P(rq.x, rq.y, 0);
@@ -606,7 +631,7 @@ export function createPitch(canvas, o) {
     list.push({ d: cam.mode === 'top' ? -1e3 : depth(side0x(0), 34) + (cam.mode === 'endL' ? -1 : 0), k: 2, side: 0 });
     list.push({ d: cam.mode === 'top' ? -1e3 : depth(side0x(1), 34) + (cam.mode === 'endR' ? 1 : 0), k: 2, side: 1 });
     list.push({ d: depth(ball.x, ball.y) + (ball.z > 1.2 ? 500 : 0.01), k: 1 });
-    if (cam.mode !== 'top' || view.officials) { updateARs(view, poses, dt); ars.forEach((a, i) => list.push({ d: depth(a.x, a.y), k: 3, i })); }
+    if ((cam.mode !== 'top' || view.officials) && !view.cere) { updateARs(view, poses, dt); ars.forEach((a, i) => list.push({ d: depth(a.x, a.y), k: 3, i })); }
     list.sort((a, b) => a.d - b.d);
     const heads = [];
     for (const it of list) {
@@ -642,6 +667,8 @@ export function createPitch(canvas, o) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const vg = g.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.42, W / 2, H * 0.55, Math.max(W, H) * 0.78); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, night ? PITCH.vignette : 'rgba(4,10,12,.15)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
     if (view.replay) { g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(0, 0, W, 24); g.fillRect(0, H - 24, W, 24); }
+    if (view.cere) { const lv = view.cere.lights; if (lv < 1) { g.fillStyle = `rgba(2,5,8,${(1 - lv) * 0.72})`; g.fillRect(0, 0, W, H); }
+      g.fillStyle = 'rgba(0,0,0,.55)'; const bar = Math.round(H * 0.075); g.fillRect(0, 0, W, bar); g.fillRect(0, H - bar, W, bar); }
     // perf
     const ms = performance.now() - t0; stats.frames++; stats.p95.push(ms); if (stats.p95.length > 240) stats.p95.shift(); stats.avg = stats.avg ? stats.avg * 0.95 + ms * 0.05 : ms; lastT = view.t;
   }
@@ -654,6 +681,9 @@ export function createPitch(canvas, o) {
     crowd: () => crowdFar, crowdNear: () => crowdNear,
     /** Latest analysis numbers for the HUD panel: {sides:[{shape,line}], control:{share}} or null when the view is off. */
     analysis: () => AN.res,
+    setTifo, dropTifo: (t) => crowdFar && crowdFar.dropTifo && crowdFar.dropTifo(t),
+    react: (k, e) => { for (const c of [crowdFar, crowdNear]) if (c) c.react(k, e); },
+    burst: (k, x, cols) => crowdFar && crowdFar.burst(k, x, cols),
     stats() { const s = stats.p95.slice().sort((a, b) => a - b); return { avg: +stats.avg.toFixed(2), p95: +(s[Math.floor(s.length * 0.95)] || 0).toFixed(2), frames: stats.frames, mem: SP.memory(), crowdMs: crowdFar ? crowdFar.buildMs : 0 }; },
     destroy() { destroyed = true; SP.release(); if (crowdFar) crowdFar.dispose(); if (crowdNear) crowdNear.dispose(); tex = texRot = null; canvas.width = canvas.height = 1; },
   };

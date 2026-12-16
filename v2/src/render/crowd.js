@@ -5,6 +5,9 @@
  *  await cr.ready        // stand base is usable at once; fans are composited in idle-time chunks (no frame hitch)
  *  cr.react(kind, o)     // 'goal'|'awayGoal'|'chance'|'miss'|'boo'|'save'|'kickoff'|'card' (+ {x} metres for waves)
  *  cr.setTension(0..1)   // home fans stand up as an attack builds
+ *  cr.setTifo(plan, {colours, crest, t0}) // card mosaics (see render/tifo.js); cr.dropTifo(t) lowers the cards
+ *  cr.react('wave') / cr.burst(kind, x)   // Mexican wave; confetti / flares / smoke in a stand
+ *  cr.endFrame()         // the end-stand texture (its own mosaic) for the stands behind the goals
  *  const cv = cr.frame(t)  // canvas in texture space (x: widthM metres from x0, y: stand rows, back rows on top)
  *
  * Density follows attendance (fill), the away end is a section on the right with its own colours and fill,
@@ -13,6 +16,7 @@
  */
 import { loadPlanes, loadImg, mkCanvas, rgb } from './sprites.js';
 import { stadiumPalette, seatColors, NEUTRALS, MUTED, TROUSERS, boardFont } from './palette.js';
+import { paintDesign, flipAt } from './tifo.js';
 
 /**
  * A neutral (non-club) clothing colour from two uniform draws: ~4 % denim, ~4 % tan, otherwise the cool neutrals
@@ -54,7 +58,7 @@ export function createCrowd(o) {
   const widthM = o.widthM || 133, back = !!o.back;
   const out = { cv: null, w: 0, h: 0, ppm: 16, widthM, done: false, fans: 0, buildMs: 0, ready: null, frames: [] };
   // react state
-  const R = { goalT: -1e9, goalX: 0, awayT: -1e9, booT: -1e9, booLv: 0, ohT: -1e9, tension: 0, ten: 0, lastT: 0, kickT: -1e9 };
+  const R = { goalT: -1e9, goalX: 0, awayT: -1e9, booT: -1e9, booLv: 0, ohT: -1e9, tension: 0, ten: 0, lastT: 0, kickT: -1e9, waveT: -1e9 };
 
   out.ready = loadCrowdAssets(o.base || 'assets/sprites/').then((S) => build(S));
 
@@ -171,6 +175,9 @@ export function createCrowd(o) {
     else if (kind === 'boo') { R.booT = t; R.booLv = e.lv || 0.6; }
     else if (kind === 'miss' || kind === 'save' || kind === 'chance') R.ohT = t;
     else if (kind === 'kickoff') R.kickT = t;
+    else if (kind === 'wave') R.waveT = t;
+    if (kind === 'goal' && st.atmo > 0.3) out.burst('confetti', R.goalX, e.c);
+    if (kind === 'awayGoal' && tifoS && tifoS.flares) out.burst('flare', null);
   };
   out.setTension = (v) => { R.tension = Math.max(0, Math.min(1, v)); };
   out.state = () => ({ tension: R.ten, goal: R.lastT - R.goalT < 9, away: R.lastT - R.awayT < 8, boo: R.lastT - R.booT < 7 });
@@ -195,6 +202,9 @@ export function createCrowd(o) {
         else if (R.ten > 0.15 && s.nz < R.ten * 1.2) { mode = 4; rate = 1 + R.ten; }
         else if (booAge < 6) { mode = 0; rate = 0.35; }
         else if (kickAge < 3) { mode = 4; rate = 1.4; }
+        const wp = (t - R.waveT) * 0.16, xr = (s.x0 + s.x1) / 2 / out.w;     // the wave crosses the stand in ~6 s, twice
+        if (wp > 0 && wp < 2 && Math.abs((wp % 1) - xr) < 0.045) { mode = 2; rate = 0.01; }
+        if (tifoS && tifoS.up) { mode = 4; rate = 0.9; }                 // everyone stands for the choreography
       } else {
         if (awayAge < 9) { mode = 2; rate = 3.4; } else if (goalAge < 8) { mode = 0; rate = 0.1; } else { mode = R.ten < 0.1 ? 0 : 0; rate = 0.9; }
       }
@@ -202,6 +212,7 @@ export function createCrowd(o) {
       const k = ((t * rate + s.ph) % 1) < 0.5 ? 0 : 1; const fr = FR[mode + k] || FR[0];
       g.drawImage(fr, s.x0, 0, s.x1 - s.x0, Hn, s.x0, 0, s.x1 - s.x0, Hn);
     }
+    if (tifoS) drawTifo(g, t);
     // flags & banners
     const exc = Math.max(goalAge < 10 ? 1 : 0, R.ten * 0.7, ohAge < 2 ? 0.6 : 0);
     for (const f of flags) {
@@ -222,8 +233,99 @@ export function createCrowd(o) {
     if (o.name && !back) { const bw = Math.min(out.w * 0.22, 240), bx = out.w * 0.06, by = Hn - 12;
       g.fillStyle = `rgb(${hc})`; g.fillRect(bx, by, bw, 9); g.fillStyle = `rgb(${hc2})`; g.fillRect(bx, by + 7, bw, 2);
       g.fillStyle = `rgb(${hc2})`; boardFont(g, 7); g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText(String(o.name).toLocaleUpperCase('tr'), bx + bw / 2, by + 4); if ('fontStretch' in g) g.fontStretch = 'normal'; }
+    drawParts(g, t, 0);
     return cv;
   };
-  out.dispose = () => { out.frames = []; out.cv = null; };
+
+  // ---------------- choreography: cards held up over the fans ----------------
+  /** @type {any} */ let tifoS = null; let cvEnd = null;
+  const CW = 4, CH = 4;                    // one card per 4 × 4 texture px (0.25 m): finer than the baked rows, as in a real stand
+  /**
+   * Prepare the card mosaics of a plan (see render/tifo.js planTifo). Cards sample the design once each; two shimmer
+   * variants (per-card brightness and a 1 px lift) alternate per section so the mosaic is held by living people.
+   * @param {any} plan @param {{home:string[], away:string[], crest?:CanvasImageSource|null, t0:number, mainDelay?:number}} o2
+   */
+  out.setTifo = (plan, o2) => {
+    tifoS = null; if (!plan || !plan.level || !out.w) return;
+    const Wn = out.w, Hn = out.h, y0 = Math.round(Hn * 0.09), y1 = Math.round(Hn * 0.84), rows = Math.floor((y1 - y0) / CH);
+    const r = rng((o.seed || 1) + 31); const xA0 = Math.round(Math.min(1, A0) * Wn), xA1 = Math.round(Math.min(1, A1) * Wn);
+    const mkStand = (spec, cols3, x0, x1, d = 0) => {
+      if (!spec) return null; const cols = Math.floor((x1 - x0) / CW); if (cols < 8) return null;
+      const des = paintDesign(spec, cols, rows, cols3, o2.crest || null, mkCanvas).getContext('2d').getImageData(0, 0, cols, rows).data;
+      const v = [0, 1].map((k) => { const c = mkCanvas(cols * CW, rows * CH), g = c.getContext('2d');
+        for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+          if (r() < 0.035 * (1 - st.fill)) continue;                     // an empty seat: a gap in the mosaic
+          const q = (j * cols + i) * 4, sh = 0.86 + r() * 0.2 - (rows - j) / rows * 0.06, lift = k && r() < 0.3 ? -1 : 0;
+          g.fillStyle = `rgb(${des[q] * sh | 0},${des[q + 1] * sh | 0},${des[q + 2] * sh | 0})`; g.fillRect(i * CW, j * CH + lift, CW - 1, CH - 1); }
+        return c; });
+      const back = mkCanvas(cols * CW, rows * CH), gb = back.getContext('2d'); const bc = rgb(cols3[1]);
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const sh = 0.7 + r() * 0.2; gb.fillStyle = `rgb(${bc[0] * sh | 0},${bc[1] * sh | 0},${bc[2] * sh | 0})`; gb.fillRect(i * CW, j * CH, CW - 1, CH - 1); }
+      return { x0, y0, cols, rows, v, back, reveal: spec.reveal || 'rise', d };
+    };
+    const H3 = o2.home, A3 = o2.away;
+    const main = mkStand(plan.main, H3, Math.round(Wn * 0.04), xA0 - Math.round(Wn * 0.03), o2.mainDelay || 0);
+    const away = A0 < 1 ? mkStand(plan.away, A3, xA0 + Math.round(Wn * 0.012), Math.min(Wn, xA1) - 4, o2.mainDelay || 0) : null;
+    const endSpec = plan.end; const ex0 = Math.round(Wn * (133 - 84) / 2 / 133), ex1 = Wn - ex0;
+    const end = mkStand(endSpec, H3, ex0 + 6, ex1 - 6);
+    tifoS = { t0: o2.t0, main, away, end, flares: !!plan.flares, up: true, drop: 1e9 };
+    if (end && !lite) cvEnd = cvEnd || mkCanvas(Wn, Hn);
+  };
+  /** Lower the cards (from time t, over a second). */
+  out.dropTifo = (t) => { if (tifoS) tifoS.drop = Math.min(tifoS.drop, t); };
+  out.tifo = () => tifoS;
+  function drawStand(g, S, t) {
+    if (!S) return; const age = t - tifoS.t0 - S.d; if (age < 0) return;
+    const dropA = Math.max(0, Math.min(1, 1 - (t - tifoS.drop)));
+    if (dropA <= 0) return;
+    g.save(); g.globalAlpha = dropA; const k = ((t * 2.2) | 0) & 1; const cw = S.cols * CW, chh = S.rows * CH;
+    if (S.reveal === 'flip' && age < 4.2) {
+      // card flip: rows turn front row first, a ripple across each row (chunks), each card squashes through edge-on
+      const NCH = lite ? 4 : 8, cwc = cw / NCH;
+      for (let j = 0; j < S.rows; j++) { const fromFront = S.rows - 1 - j;
+        for (let c2 = 0; c2 < NCH; c2++) { const p = flipAt(fromFront, S.rows, (c2 + 0.5) / NCH, age, 3);
+          const src = p < 0.5 ? S.back : S.v[k]; const sc = Math.abs(Math.cos(p * Math.PI)); if (sc < 0.08) continue;
+          const hh = CH * sc; g.drawImage(src, c2 * cwc, j * CH, cwc, CH, S.x0 + c2 * cwc, S.y0 + j * CH + (CH - hh) / 2, cwc, hh); } }
+    } else {
+      // rise: the cards come up over a second from the front rows back
+      const up = S.reveal === 'flip' ? 1 : Math.min(1, age / 1.2); const n = Math.ceil(S.rows * up);
+      g.drawImage(S.v[k], 0, (S.rows - n) * CH, cw, n * CH, S.x0, S.y0 + (S.rows - n) * CH, cw, n * CH);
+    }
+    g.restore();
+  }
+  function drawTifo(g, t) {
+    if (t - tifoS.drop > 1.2) { tifoS.up = false; return; }
+    drawStand(g, tifoS.main, t); drawStand(g, tifoS.away, t);
+    if (cvEnd && tifoS.end) { const ge = cvEnd.getContext('2d'); ge.clearRect(0, 0, out.w, out.h); ge.drawImage(out.cv, 0, 0); drawStand(ge, tifoS.end, t); drawParts(ge, t, 1); }
+  }
+  /** The end-stand texture: its own mosaic while a choreography is up, otherwise the shared crowd. */
+  out.endFrame = () => (cvEnd && tifoS && tifoS.up && tifoS.end ? cvEnd : out.cv);
+
+  // ---------------- particles: confetti, flares and smoke (texture space) ----------------
+  const parts = []; let flareSpr = null, smokeSpr = null;
+  /**
+   * @param {'confetti'|'flare'|'smoke'} kind @param {number|null} xm pitch metres (null = the away end)
+   * @param {string[]} [cols] confetti colours
+   */
+  out.burst = (kind, xm, cols) => {
+    if (!out.w) return; const r = Math.random; const Wn = out.w, Hn = out.h;
+    const cx = xm == null ? (Math.min(1, A0) + Math.min(1, A1)) / 2 * Wn : (xm + 14) * out.ppm; const t = R.lastT;
+    if (kind === 'confetti') { const cc = (cols && cols.length ? cols : [o.hc || '#B22222', o.hc2 || '#F2F2F2']).map(rgb); const n = lite ? 90 : 260;
+      for (let i = 0; i < n; i++) parts.push({ k: 0, t0: t + r() * 0.6, x: cx + (r() - 0.5) * Wn * 0.3, y: -10 - r() * 30, vx: (r() - 0.5) * 12, vy: 18 + r() * 22, c: cc[i % cc.length], ph: r() * 6, life: 5 }); }
+    else if (kind === 'flare') { const n = lite ? 2 : 5; for (let i = 0; i < n; i++) { const x = cx + (r() - 0.5) * Wn * 0.12, y = Hn * (0.3 + r() * 0.45);
+      parts.push({ k: 1, t0: t + r() * 1.5, x, y, life: 14, ph: r() * 6 });
+      for (let j = 0; j < (lite ? 3 : 7); j++) parts.push({ k: 2, t0: t + 0.8 + j * 1.6 + r(), x: x + (r() - 0.5) * 8, y, vx: (r() - 0.3) * 4, vy: -5 - r() * 3, life: 9, ph: r() }); } }
+    while (parts.length > 700) parts.shift();
+  };
+  function drawParts(g, t, end) {
+    if (!parts.length) return;
+    if (!flareSpr) { flareSpr = mkCanvas(32, 32); const f = flareSpr.getContext('2d'); const gr = f.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,240,220,1)'); gr.addColorStop(0.25, 'rgba(255,92,72,.9)'); gr.addColorStop(1, 'rgba(255,60,40,0)'); f.fillStyle = gr; f.fillRect(0, 0, 32, 32);
+      smokeSpr = mkCanvas(48, 48); const s2 = smokeSpr.getContext('2d'); const gs = s2.createRadialGradient(24, 24, 0, 24, 24, 24); gs.addColorStop(0, 'rgba(206,196,200,.55)'); gs.addColorStop(1, 'rgba(206,196,200,0)'); s2.fillStyle = gs; s2.fillRect(0, 0, 48, 48); }
+    for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; const a = t - p.t0; if (a > p.life) { if (!end) parts.splice(i, 1); continue; } if (a < 0) continue;
+      if (p.k === 0) { const x = p.x + p.vx * a + Math.sin(a * 5 + p.ph) * 4, y = p.y + p.vy * a; if (y > out.h) continue; const w = 2 + Math.abs(Math.sin(a * 7 + p.ph)) * 2;
+        g.fillStyle = `rgb(${p.c[0]},${p.c[1]},${p.c[2]})`; g.fillRect(x, y, w, 2); }
+      else if (p.k === 1) { const fl = 0.75 + 0.25 * Math.sin(a * 23 + p.ph) * Math.sin(a * 7.3); const s = 22 + fl * 10; g.globalAlpha = Math.min(1, a * 2, (p.life - a) / 2); g.globalCompositeOperation = 'lighter'; g.drawImage(flareSpr, p.x - s / 2, p.y - s / 2, s, s); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
+      else { const s = 20 + a * 9, al = Math.min(1, a) * Math.max(0, 1 - a / p.life) * 0.9; g.globalAlpha = al; g.drawImage(smokeSpr, p.x + p.vx * a - s / 2, p.y + p.vy * a - s / 2, s, s); g.globalAlpha = 1; } }
+  }
+  out.dispose = () => { out.frames = []; out.cv = null; cvEnd = null; tifoS = null; parts.length = 0; };
   return out;
 }

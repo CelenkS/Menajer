@@ -315,6 +315,8 @@ export function trainDay(W, cid, sessions, k = 1, intensityDev = 1) {
   const fx = effects(W, cid);
   const units = {};
   for (const s of sessions) { const u = SESSION_UNITS[s]; if (u) for (const a in u) units[a] = (units[a] || 0) + u[a]; }
+  // diminishing returns within one day: beyond one session's worth an area gains a third as much
+  for (const a in units) if (units[a] > 1) units[a] = 1 + (units[a] - 1) * 0.35;
   const xi = xiIds(W, cid).map((id) => W.players[id]).filter(Boolean);
   const mind = xi.length ? avg(xi, mindOf) : 1;
   const intM = Math.sqrt(intensityDev);

@@ -1116,3 +1116,4 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
 @media (max-width:760px){ .hm-pst__bar{flex-wrap:wrap} .hm-pst__act{flex-wrap:wrap;width:100%} .hm-pst__act .k-btn{flex:1 1 auto} .tc-ti__h small{flex-basis:100%} }
 .tc-ti__h .tc-def{margin-right:auto;margin-left:0}
 @media (max-height:520px) and (orientation:landscape){ .tc-pitch .tc-disc{width:76px} .tc-pitch .tc-disc__n{max-width:72px;overflow:hidden;text-overflow:ellipsis} }
+.tc-disc.is-edge-l .tc-disc__tip{left:0;transform:none} .tc-disc.is-edge-r .tc-disc__tip{left:auto;right:0;transform:none}

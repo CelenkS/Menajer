@@ -58,7 +58,12 @@ export function setup(c) {
     return;
   }
   const B = BASIS[c.mode] || BASIS.tv; c.F = B.F; c.R = B.R;
-  if (c.mode === 'tv') {
+  if (c.cine) {
+    // cinematic shot (pre-match ceremony): free position and look-at on the mode's axis, field of view in metres
+    const q = c.cine; c.px = q.px; c.py = q.py; c.pz = q.pz; c.lx = q.lx; c.ly = q.ly; c.x = q.lx; c.y = q.ly;
+    const dh = c.mode === 'tv' ? Math.abs(c.py - q.ly) : Math.abs(c.px - q.lx); c.th = Math.atan2(c.pz - (q.lz || 0), dh); c.dist = Math.hypot(dh, c.pz - (q.lz || 0));
+    c.f = W / q.visW * c.dist; c.cx0 = W / 2; c.cy0 = H * (q.cy || 0.5);
+  } else if (c.mode === 'tv') {
     const lx = Math.min(98, Math.max(7, c.x)); // look-at follows the ball across the pitch more closely the tighter the shot, so a zoomed-in subject never slides off the frame
     const fy = Math.min(0.9, Math.max(0.55, 0.55 + (c.zf - 1.45) * 0.3)); const ly = 34 + (Math.min(64, Math.max(4, c.y)) - 34) * fy;
     c.px = lx; c.py = 68 + 24; c.pz = 26; c.lx = lx; c.ly = ly;
@@ -105,6 +110,18 @@ export function groundRow(c, sy) {
 /** Horizon screen y (rows above it never hit the ground). */
 export function horizon(c) { return c.mode === 'top' ? -1e9 : c.cy0 - c.f * Math.tan(c.th); }
 export function setMode(c, mode) { c.mode = mode; setup(c); }
+/**
+ * Cinematic camera for the ceremony: mode 'tv' (looking −y) or 'endR'/'endL' (looking along x), free position.
+ * Pass null to hand back to the match camera.
+ * @param {Cam} c @param {{mode:string, px:number, py:number, pz:number, lx:number, ly:number, lz?:number, visW:number, cy?:number}|null} q
+ */
+export function setCine(c, q) { c.cine = q || null; if (q) c.mode = q.mode; setup(c); }
+/** Interpolate two shots of the same mode (smoothstep). */
+export function lerpShot(a, b, u) {
+  const e = u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u); const o = Object.assign({}, a);
+  for (const k of ['px', 'py', 'pz', 'lx', 'ly', 'lz', 'visW', 'cy']) if (a[k] != null && b[k] != null) o[k] = a[k] + (b[k] - a[k]) * e;
+  return o;
+}
 export function setZoom(c, z) { c.zoom = Math.max(0, Math.min(2, z)); }
 
 /** Small vertical shake on big moments (net bulge). */
