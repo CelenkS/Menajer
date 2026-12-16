@@ -125,7 +125,7 @@ function penSetup(m, r, A, D, put) {
   const EDGE = L - BOX_D - 0.9, slots = [];
   for (let k = 0; k < 4; k++) for (const sgn of [-1, 1]) { slots.push([EDGE, CY + sgn * (8.6 + k * 2.6)]); slots.push([EDGE - 0.4, CY + sgn * (9.9 + k * 2.6)]); }
   const back = [[L - 21.2, CY - 3.2], [L - 21.4, CY + 3.4], [L - 23, CY]];
-  const side = []; for (let k = 0; k < 3; k++) for (const sgn of [-1, 1]) { side.push([L - 13 + k * 2.2, CY + sgn * (BOX_HW + 1)]); side.push([L - 12 + k * 2.2, CY + sgn * (BOX_HW + 1.9)]); }
+  const side = []; for (let k = 0; k < 3; k++) { for (const sgn of [-1, 1]) side.push([L - 13 + k * 2.2, CY + sgn * (BOX_HW + 1)]); for (const sgn of [-1, 1]) side.push([L - 12 + k * 2.2, CY + sgn * (BOX_HW + 1.9)]); }
   const order = [...slots.slice(0, 12), ...back.slice(0, 2), ...side, ...slots.slice(12), back[2]];
   mixed.forEach((p, i) => { const [ax, ay] = order[i % order.length]; put(p, ax, ay, A.side); });
 }

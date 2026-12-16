@@ -16,6 +16,7 @@ import { loadData } from './data.js';
 import { buildCountries, nationIndex } from './countries.js';
 import { makeName } from './names.js';
 import { caFromReal, marketValue } from './valuation.js';
+import { AT_SCALE } from './ability.js';
 import { DB_POS, genPlayer, ageAt, assignSquadRoles, assignNumbers, staffClub, genPerson, colorsFor, kitFor, crestFor, abbrFor, initFinances, shortName, clubRep, START_DATE, repFor } from './gen-common.js';
 import { setupWorldSeason } from '../season/setup.js';
 import { townNamer, realPlaceNames, normPlace } from './towns.js';
@@ -68,6 +69,7 @@ function* generateGen(opt) {
   genFreeStaff(ctx);
   yield { f: 0.9, label: 'Fikstür ve kupalar' };
   setupWorldSeason(W, { initial: true, leagueDefs: ctx.leagueDefs, data });
+  (W.ext ||= {}).atScale = AT_SCALE;
   return W;
 }
 

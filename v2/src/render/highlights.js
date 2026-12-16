@@ -177,7 +177,7 @@ export function createDirector(match, o = {}) {
       }
     }
     // dead ball: look ahead for the restart and cut the walk-into-shape (any mode, any speed)
-    if (false && !D.skipping && tape.frameAt(D.ph + adv)?.phase === 'restart') {
+    if (!D.skipping && tape.frameAt(D.ph + adv)?.phase === 'restart') {
       const budget = performance.now() + 6; let guard = 0;
       while (!stalled && tape.frames[tape.frames.length - 1].phase === 'restart' && tape.end < D.ph + 120 && performance.now() < budget && guard++ < 400) stepEngine(5);
       const cut = deadCut(tape, D.ph + adv);

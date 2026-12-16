@@ -68,7 +68,7 @@ const POS_HEIGHT = { GK: [189, 5], DC: [186, 5], DL: [177, 5], DR: [177, 5], WBL
  * @param {{pos:string, ca:number, age:number, height:number, arch?:Object, tilt?:Object<string,number>, setPiece?:boolean}} s
  */
 /** Spread of the position profile around the level (attribute points per unit of importance). */
-const SPREAD = 10;
+const SPREAD = 11;
 export function makeAttributes(rng, s) {
   const gk = s.pos === 'GK';
   const w = POS_WEIGHTS[s.pos];
@@ -81,7 +81,7 @@ export function makeAttributes(rng, s) {
     let imp = w[k];
     if (gk && !ATTR_GK.includes(k) && imp < 0.1) imp = 0.0;
     // concave profile: key attributes high, secondary ones a few points lower, unrelated ones clearly weak
-    shape[k] = L + (Math.sqrt(imp) - 0.62) * spread + rng.normal(0, 1.3);
+    shape[k] = L + (Math.pow(imp, 0.3) - 0.75) * spread + rng.normal(0, 1.3);
   }
   if (gk) { for (const k of ['fin', 'cro', 'dri', 'mar', 'tck', 'hea', 'otb', 'lon', 'fk', 'cor', 'lth']) shape[k] = Math.min(shape[k], rng.int(2, 8)); fixed.add('ecc'); shape.ecc = rng.int(1, 18); }
   if (s.arch) for (const k in s.arch) shape[k] += s.arch[k];
@@ -203,7 +203,11 @@ export function genPlayer(W, rng, s) {
   const weight = clamp(Math.round(height - 106 + rng.normal(0, 4) + (age > 30 ? 2 : 0)), 55, 100);
   const foot = s.foot || footFor(rng, pos);
   const archList = ARCH[pos];
-  const arch = rng.weighted(archList, a => a[1]);
+  // archetype follows the body: tall strikers lean target man, short ones pacey (real squads keep a believable profile)
+  const archW = a => a[1] * (a[0] === 'targetMan' ? (height >= 187 ? 2.5 : height >= 183 ? 0.8 : 0.05)
+    : a[0] === 'pacey' || a[0] === 'speedster' || a[0] === 'cover' ? (height <= 180 ? 1.8 : height >= 188 ? 0.4 : 1)
+    : a[0] === 'stopper' ? (height >= 188 ? 1.6 : height <= 181 ? 0.5 : 1) : 1);
+  const arch = rng.weighted(archList, archW);
   const at = makeAttributes(rng, { pos, ca: s.ca, age, height, arch: arch[2], tilt: s.tilt });
   const hid = makeHidden(rng, { age, caps: s.caps || 0, cards90: s.cards90 || 0, big: (s.value || 0) > 4e7, det: at.det });
   const id = nextId(W);

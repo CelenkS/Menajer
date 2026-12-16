@@ -21,3 +21,14 @@ const by = {}; for (const e of rs) {
   (by[e.kind] = by[e.kind] || []).push({ dead: +dead.toFixed(1), walk: +walk.toFixed(1) });
 }
 for (const [k, v] of Object.entries(by)) { const avg = (f) => (v.reduce((s, x) => s + x[f], 0) / v.length).toFixed(1); console.log(k.padEnd(9), 'n', String(v.length).padStart(3), 'dead avg', avg('dead'), 'max', Math.max(...v.map((x) => x.dead)), ' walking avg', avg('walk')); }
+// on screen, through the director: wall seconds each dead ball is shown, at 1x / 2x / 4x
+import { createDirector } from '../../src/render/highlights.js';
+for (const sp of [1, 2, 4]) {
+  const w2 = wrapEngine(createMatch({ home: HOME, away: AWAY, seed, pauseAtBreaks: true }), { home: HOME, away: AWAY });
+  const D = createDirector(w2, { mode: 'full', speed: sp }); const per = {}; let cur = null, wall = 0, n2 = 0;
+  while (D.state === 'live' && D.ph < mins * 60 && n2++ < 400000) {
+    D.update(1 / 60); wall += 1 / 60; const f = D.frame; const dead = f && f.phase === 'restart' ? (f.restart && f.restart.kind) : null;
+    if (dead && !cur) cur = { k: dead, w0: wall }; else if (!dead && cur) { (per[cur.k] = per[cur.k] || []).push(wall - cur.w0); cur = null; }
+  }
+  console.log(`${sp}x on screen:`, Object.entries(per).map(([k, v]) => `${k} avg ${(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1)}s max ${Math.max(...v).toFixed(1)}s`).join(' | '), ' cuts', D.deadCuts || 0);
+}

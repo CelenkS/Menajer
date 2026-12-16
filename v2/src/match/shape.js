@@ -50,7 +50,7 @@ export function staticShape(t, ref = REFS.mid) {
       const tk = u.adj ? (u.ip === 'i_ifb' ? { legacy: true } : null) : I.tuck;
       if (tk) { if (tk.legacy) { ipX = Math.max(ipX, back + 10); ipY = CY + si.l * 10; } else if (tk.when === 'all' || (tk.when === 'build' ? bax < 62 : bax >= 50)) { ipX = back + tk.d * (front - back); ipY = CY + Math.sign(si.l) * tk.l * halfW + shiftI * 0.5; } }
       const rest = clamp(I.rest + P.restBias + (u.adj?.rest || 0), 0, 1); // (rest is not in the loop above)
-      if (rest > 0.5) ipX = Math.min(ipX, bax - 8 - 8 * rest);
+      if (rest > 0.5) ipX = Math.min(ipX, Math.max(bax - 8 - 8 * rest, 12));
       ipX = clamp(ipX, 3, L - 3); ipY = clamp(ipY, 1.5, 66.5);
     }
     // OOP target (same frame)

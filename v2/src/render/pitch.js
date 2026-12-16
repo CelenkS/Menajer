@@ -705,7 +705,7 @@ export function createPitch(canvas, o) {
     drawGround(); drawLines(); drawBoards();
     // set-piece marks (wall foam line at 9.15 m)
     const rs = S.frame && S.frame.restart;
-    if (rs && rs.kind === 'freekick' && rs.at) { const [ax, ay] = rs.at; const gx = rs.side === (S.frame.dirs ? 0 : 0) ? (ax > 52.5 ? 105 : 0) : 0; const dx = (ax > 52.5 ? 105 : 0) - ax, dy = 34 - ay, dl = Math.hypot(dx, dy) || 1;
+    if (rs && (rs.kind === 'freekick' || rs.kind === 'fk') && rs.at && Math.hypot((rs.at[0] > 52.5 ? 105 : 0) - rs.at[0], 34 - rs.at[1]) < 36) { const [ax, ay] = rs.at; const gx = rs.side === (S.frame.dirs ? 0 : 0) ? (ax > 52.5 ? 105 : 0) : 0; const dx = (ax > 52.5 ? 105 : 0) - ax, dy = 34 - ay, dl = Math.hypot(dx, dy) || 1;
       const mx = ax + dx / dl * 9.15, my = ay + dy / dl * 9.15; const px = -dy / dl, py = dx / dl; g.strokeStyle = 'rgba(244,248,246,.55)'; g.lineWidth = 2; g.beginPath(); poly([[mx - px * 3, my - py * 3], [mx + px * 3, my + py * 3]]); g.stroke(); void gx; }
     drawAnalysis(view, S, poses);
     if (view.cere) drawCereBanner(view);

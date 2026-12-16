@@ -94,7 +94,7 @@ export function bestPositions(p, n = 3) {
  * @param {number} target CA 1..200
  * @param {Set<string>} [fixed]
  */
-const SOFT_TOP = 15.5, SOFT_K = 0.6;
+const SOFT_TOP = 16, SOFT_K = 0.8;
 export function fitAttributes(shape, pos, target, fixed) {
   const at = {};
   // soft ceiling: above SOFT_TOP each extra point counts SOFT_K, so 19–20 stay rare (world-class specialities only)
@@ -104,4 +104,37 @@ export function fitAttributes(shape, pos, target, fixed) {
   for (let i = 0; i < 16; i++) { const mid = (lo + hi) / 2; if (apply(mid) < target) lo = mid; else hi = mid; }
   apply(hi);
   return at;
+}
+
+/**
+ * Save migration to attribute scale v2: each player keeps his CA and his relative profile (strengths and weaknesses,
+ * widened by 15 %), but the attributes are refitted to the v2 scale, so a CA 170 player drops from key 20s to 15–17.
+ * GK attributes of outfielders keep their (low) values. Mutates W; sets W.ext.atScale. About 0.2 s for 33 k players.
+ * @returns {number} players migrated
+ */
+export function migrateAttributeScale(W) {
+  W.ext ||= {};
+  if (W.ext.atScale === AT_SCALE) return 0;
+  let n = 0;
+  for (const id in W.players) {
+    const p = W.players[id]; if (!p || !p.at || !p.pos) continue;
+    const gk = p.pos[0] === 'GK';
+    // the position computeCA uses
+    const cand = p.posR ? Object.keys(p.posR).filter(k => p.posR[k] >= 18) : p.pos;
+    let pos = p.pos[0], best = -1;
+    for (const q of cand.length ? cand : p.pos) { const a = attrLevel(p.at, q); if (a > best) { best = a; pos = q; } }
+    const oldM = best, newM = levelOfCA(p.ca ?? caOfLevel(oldM));
+    const shape = {}, fixed = new Set();
+    for (const k of ATTRS) {
+      const v = p.at[k]; if (v == null) continue;
+      if (!gk && ATTR_GK.includes(k)) { shape[k] = v; fixed.add(k); continue; }
+      shape[k] = newM + (v - oldM) * 1.15;
+    }
+    const target = p.ca ?? computeCA(p);
+    p.at = fitAttributes(shape, pos, target, fixed);
+    p.ca = computeCA(p);
+    n++;
+  }
+  W.ext.atScale = AT_SCALE;
+  return n;
 }

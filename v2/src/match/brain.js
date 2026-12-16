@@ -132,7 +132,7 @@ function attackShape(m, T, c) {
     }
     // rest-defence: holders stay behind the ball (mentality reduces it)
     const rest = clamp(rp.rest + P.restBias, 0, 1);
-    if (rest > 0.5) ax = Math.min(ax, bax - 8 - 8 * rest);
+    if (rest > 0.5) ax = Math.min(ax, Math.max(bax - 8 - 8 * rest, 12)); // rest defence stays goal-side, but never on its own goal line when the ball is deep
     // counter: everybody with forward roles sprints
     let urg = 0.45 + (counter ? 0.4 : 0);
     // box presence when crossing

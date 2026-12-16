@@ -257,7 +257,7 @@ export function mountMatch(root, o) {
       h('div', { class: 'mx-seg mx-hl', role: 'group', 'aria-label': 'Özet modu' }, Object.entries(MODES).map(([k, l]) => btn(l, () => setMode(k), { on: st.mode === k, title: 'H' }))),
       D.replay ? btn('Tekrarı geç', () => D.skipReplay(), { title: 'R', cls: 'mx-btn--ghost' }) : null,
       sep(),
-      h('div', { class: 'mx-subs' }, ib('sub', () => { setTab('players'); openSide(true); }, { title: 'S', disabled: st.ended, txt: 'Değişiklik' }), h('small', { title: 'Yapılan / hak' }, `${maxS - left} / ${maxS}`)),
+      h('div', { class: 'mx-subs' }, ib('sub', () => { if (o.openTactics) { openTactics('subs'); return; } setTab('players'); openSide(true); }, { title: 'S', disabled: st.ended, txt: 'Değişiklik' }), h('small', { title: 'Yapılan / hak' }, `${maxS - left} / ${maxS}`)),
       ib('tac', () => openTactics(), { title: 'T', disabled: st.ended, txt: 'Taktik' }),
       h('div', { class: 'mx-sh', role: 'group', 'aria-label': 'Bağırış' }, SHOUT_CHIPS.map((k) => btn(CHIP_TR[k], () => { match.shout(userSide, k); setTimeout(renderControls, 60); }, { on: T.shout === k, cls: 'mx-chip', disabled: st.ended }))),
       h('div', { class: 'mx-util' },
@@ -279,7 +279,9 @@ export function mountMatch(root, o) {
   function setNames(m) { st.names = m; LSset('match_names', m); renderControls(); }
   function setView(v) { st.view = v; pitch.setView(v); LSset('match_view', v); renderControls(); }
   function setZoom(z) { st.zoom = z; pitch.setZoom(z); LSset('match_zoom', z); renderControls(); }
-  function openTactics() {
+  function openTactics(tab) {
+    // T5 in-match panel (live-tactics.js): changes the running match; pauses while open
+    if (o.openTactics) { o.openTactics(ctl$, { userSide, tab: typeof tab === 'string' ? tab : undefined, onChange: () => { renderControls(); renderPane(); } }); return; }
     if (o.openSheet) { setPaused(true); o.openSheet('#/taktik'); return; }
     setTab('players'); openSide(true);
   }
@@ -504,12 +506,14 @@ async function routeRender(params, ctx, wrap) {
     const engine = await import('../../match/engine.js');
     let openTeamTalk = null; try { ({ openTeamTalk } = await import('./gameday.js')); } catch (e) { /* T5 scene not present */ }
     let openScreenSheet = null; try { ({ openScreenSheet } = await import('./sheet.js')); } catch (e) { /* optional */ }
+    let openLiveTactics = null; try { ({ openLiveTactics } = await import('./live-tactics.js')); } catch (e) { console.warn(e); }
     const root = h('div', { class: 'mx-host on-dark' }); wrap.append(root);
     const ctl = mountMatch(root, Object.assign({ engine }, setup, {
       // the dressing-room scene (T5) holds the second half until the talk is done
       onHalfTime: openTeamTalk ? (c) => new Promise((res) => { const sc = c && c.match ? c.match.state.score : null; const us = setup.userSide || 0;
         let r = null; try { r = openTeamTalk('ht', params.id, { score: sc ? [sc[us], sc[1 - us]] : undefined, onDone: () => res() }); } catch (e) { console.error(e); } if (!r) res(false); }) : undefined,   // false: no scene, the screen's own resume button
       openSheet: openScreenSheet || undefined,
+      openTactics: openLiveTactics || undefined,
       onFullTime: (result, report) => { try { if (act && act.finishMatch) act.finishMatch(+params.id, result, report); } catch (e) { console.error(e); } },
       onLeave: () => { leaveLive(); ctx.nav(`#/mac/${params.id}/sonuc`); },
     }));

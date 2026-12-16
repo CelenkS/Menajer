@@ -32,6 +32,8 @@ async function bridgeCareer() {
   let fam = null; try { fam = await import('../career/familiarity.js'); } catch (e) { /* older build */ }
   if (fam) sel.roleFam ??= (pid, roleId, slot) => { const g = G(); const p = g?.W?.players?.[pid]; return p ? Math.round(fam.roleFamOf(p, roleId, fam.slotPos(slot))) : null; };
   if (fam?.roleFamView) sel.roleFamView ??= (pid) => { const g = G(); return g?.W ? fam.roleFamView(g.W, pid) : null; };
+  // the body of a saved tactic (W.ui.tacticSlots, T1) so the in-match panel can load it into the running match
+  sel.savedTacticBody ??= (i) => { const g = G(); const cid = sel.me?.()?.club?.id; const x = g?.W?.ui?.tacticSlots?.[cid]?.[i]; return x ? JSON.parse(JSON.stringify(x.tactics)) : null; };
   sel.press ??= () => { const g = G(); return g ? api.sel.press(g.W) : null; };
   act.teamTalk ??= (stage, option, fixture = null, extra = {}) => run('teamTalk.give', { stage, option, fixture, extra });
   act.pressOpen ??= (phase, fixture = null, extra = {}) => run('press.open', { phase, fixture, extra });

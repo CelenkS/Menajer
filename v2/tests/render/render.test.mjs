@@ -988,3 +988,23 @@ test('deadCut leaves short dead balls, kick-offs and the first second of a stopp
   assert.equal(deadCut(thr, 11.2), null, 'a quick throw-in plays out');
   assert.equal(deadCut(ko, 15), null, 'kick-offs are never cut');
 });
+test('a player put in place for a set piece does not swing back toward where he was teleported from', () => {
+  // Arrange: walking slowly along x, then reset 20 m away (set-piece placement), then standing
+  const tp = createTape(100); const st = { t: 0, phase: 'live', ball: { x: 0, y: 0, z: 0, owner: null }, players: [{ id: 1, side: 0, x: 10, y: 30, on: true }] };
+  const xs = [10, 10.1, 10.2, 30, 30, 30, 30];
+  xs.forEach((x, i) => { st.t = i / 10; st.players[0].x = x; tp.push(st); });
+  // Act: between the first two frames after the reset (both at 30 m)
+  const got = [0.31, 0.35, 0.39].map((t) => tp.sample(t).players[0].x);
+  // Assert
+  for (const x of got) assert.ok(Math.abs(x - 30) < 0.05, `x=${x.toFixed(2)} (should stand on his mark)`);
+});
+import { penLine } from '../../src/render/adapter.js';
+test('shoot-out line-up is one line across the centre circle, each team on its own half, nobody overlapping', () => {
+  // Arrange: ten outfield players a side
+  const pl = []; for (let i = 0; i < 20; i++) pl.push({ id: 700 + i * 3, side: i % 2 });
+  // Act
+  const L = penLine(pl); const pts = pl.map((p) => ({ side: p.side, at: L.get(p.id) }));
+  // Assert
+  for (const q of pts) { assert.ok(Math.abs(q.at[0] - 52.5) < 0.4, 'on the halfway line'); assert.ok(Math.hypot(q.at[0] - 52.5, q.at[1] - 34) < 9.15, 'inside the circle'); assert.ok(q.side ? q.at[1] > 34 : q.at[1] < 34, 'own half of the line'); }
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) assert.ok(Math.hypot(pts[i].at[0] - pts[j].at[0], pts[i].at[1] - pts[j].at[1]) > 0.6, 'no overlap');
+});

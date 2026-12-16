@@ -15,6 +15,7 @@
  */
 import { generateWorld } from '../world/generate.js';
 import { shortName } from '../world/gen-common.js';
+import { migrateAttributeScale } from '../world/ability.js';
 import * as famM from '../career/familiarity.js';
 const safe = fn => { try { return fn(); } catch { return null; } };
 import { createPerson, validate } from '../world/schema.js';
@@ -460,6 +461,8 @@ export async function loadCareer(slot, o = {}) {
   const W = await store.load(slot, { onTick: () => prog(0.5, 'Kayıt açılıyor') });
   if (!W) return null;
   prog(0.9, 'Kariyer hazırlanıyor'); await yieldNow();
+  // attribute scale v2 (Dec 2026): older saves are refitted once, keeping every player's CA and profile
+  migrateAttributeScale(W);
   // older worlds cut club.short at 14 characters mid-word: rebuild those word-safe
   for (const c of Object.values(W.clubs)) {
     if (c.name && c.name.length > 14 && c.short === c.name.replace(/^(FC|AC|AS|SC|SV|SK|FK|NK|HNK|KV|CD|UD|RC)\s+/, '').slice(0, 14)) c.short = shortName(c.name);

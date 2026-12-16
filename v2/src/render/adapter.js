@@ -206,20 +206,20 @@ export function wrapEngine(api, o = {}) {
     }
     if (u < 5.2) { S.ball.x = c.gx + c.dir * 1.3; S.ball.y = c.ny; S.ball.z = Math.max(0, c.nz - u * 1.6); S.ball.owner = null; }
   }
-  // shoot-out staging: the engine does not move players during pens, so the presentation lines them up.
+  // shoot-out staging: the engine does not move players during pens, so the presentation lines them up
+  // (penLine below: one line across the centre circle, arm in arm, each team on its own half of the line).
   let penKick = null;
   function stagePens() {
     const P = m.pens; const side = P.n % 2 === 0 ? 0 : 1; const gx = 105 - 11, gl = 105;
     const takerSide = side; const keeper = S.players.find((p) => p.gk && p.side !== takerSide);
-    let k = 0;
+    const line = penLine(S.players.filter((q) => !q.gk && q.on !== false));
     for (const q of S.players) {
-      if (q.gk && q !== keeper) { q.x = 54 + (q.side ? 6 : -6); q.y = 34 + 10; continue; }
+      if (q.gk && q !== keeper) { q.x = gl - 4; q.y = 34 + 22; q.vx = 0; q.vy = 0; continue; }   // the waiting keeper by the corner of the box
       if (q === keeper) { q.x = gl - 0.4; q.y = 34; q.vx = 0; q.vy = 0; continue; }   // the dive itself (travel along the line) is drawn by the renderer
-      const order = (P.order && P.order[q.side]) ? P.order[q.side].findIndex((x) => x.id === q.id) : -1; void order;
-      q.x = 52.5 + ((k % 10) - 4.5) * 1.3; q.y = 34 + (q.side ? 0.9 : -0.9); q.vx = 0; q.vy = 0; k++;
+      const at = line.get(q.id); if (at) { q.x = at[0]; q.y = at[1]; q.vx = 0; q.vy = 0; }
     }
     const ord = P.order ? P.order[side] : null; const round = Math.floor(P.n / 2); const tk = ord ? ord[round % ord.length] : null; const tq = tk && byId.get(tk.id);
-    if (tq) { const prep = Math.min(1, Math.max(0, (4 - P.wait) / 2.5)); tq.x = 52.5 + (gx - 1.4 - 52.5) * prep; tq.y = 34 + (1 - prep) * -2; tq.vx = prep < 1 ? 6 : 0; tq.vy = 0; }
+    if (tq) { const from = line.get(tq.id) || [52.5, 34]; const prep = Math.min(1, Math.max(0, (4 - P.wait) / 2.5)); tq.x = from[0] + (gx - 1.4 - from[0]) * prep; tq.y = from[1] + (34 - from[1]) * prep; tq.vx = prep < 1 ? 6 : 0; tq.vy = 0; }
     if (penKick && S.t - penKick.t < 1.6) { const u = Math.min(1, (S.t - penKick.t) / 0.45); const ty = 34 + (penKick.scored ? (penKick.dive === 'N' ? 2.2 : -2.2) : penKick.how === 'off' ? 5.5 : (penKick.dive === 'N' ? -1.6 : 1.6));
       S.ball.x = gx + (gl + (penKick.scored ? 0.8 : -0.3) - gx) * u; S.ball.y = 34 + (ty - 34) * u; S.ball.z = penKick.scored ? 0.8 * u : 0.5 * u; S.ball.owner = null; }
     else { S.ball.x = gx; S.ball.y = 34; S.ball.z = 0; S.ball.owner = null; }
@@ -262,4 +262,18 @@ export function wrapEngine(api, o = {}) {
   };
   refresh();
   return W;
+}
+
+/**
+ * Shoot-out line-up: all outfield players in ONE line on the halfway line across the centre circle, arm in arm,
+ * home on the far half (y < 34) and away on the near half, a little irregular so it does not look drilled. Pure.
+ * @param {{id:number, side:number}[]} players @returns {Map<number, number[]>} id → [x, y]
+ */
+export function penLine(players) {
+  const out = new Map(); const gap = 0.78;
+  for (const side of [0, 1]) {
+    const mine = players.filter((p) => p.side === side).sort((a, b) => a.id - b.id);
+    mine.forEach((p, i) => { const j = ((p.id * 2654435761) >>> 0) % 100 / 100; out.set(p.id, [52.5 + (j - 0.5) * 0.5, 34 + (side ? 1 : -1) * (0.6 + i * gap)]); });
+  }
+  return out;
 }

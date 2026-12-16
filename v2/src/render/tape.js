@@ -42,7 +42,7 @@ export function createTape(cap = 6000) {
       /** @type {Frame} */
       const fr = { t: s.t, clock: s.clock != null ? s.clock : s.t, min: s.minute != null ? s.minute : Math.floor((s.clock || s.t) / 60) + 1, half: s.half || 1, ml: s.minLabel || null, phase: s.phase || 'live',
         score: s.score ? s.score.slice() : [0, 0], poss: s.poss || 0, ball: [b.x || 0, b.y || 0, b.z || 0], owner: b.owner != null ? b.owner : null, ids: lastIds, sides, P,
-        restart: s.restart ? { kind: s.restart.kind || s.restart.type, side: s.restart.side, at: s.restart.at, taker: s.restart.taker } : null, pens: s.pens ? { score: (s.pens.score || [0, 0]).slice(), n: (s.pens.kicks || []).length } : null };
+        restart: s.restart ? { kind: s.restart.kind || s.restart.type, side: s.restart.side, at: s.restart.at || (s.restart.x != null ? [s.restart.x, s.restart.y] : null), taker: s.restart.taker } : null, pens: s.pens ? { score: (s.pens.score || [0, 0]).slice(), n: (s.pens.kicks || []).length } : null };
       F.push(fr);
       if (F.length > cap) { F.splice(0, F.length - cap); base += 1; }
       return fr;
@@ -67,8 +67,11 @@ export function createTape(cap = 6000) {
         const id = a.ids[k]; const jb = sameB ? k : b.ids.indexOf(id), j0 = sameA0 ? k : a0.ids.indexOf(id), j1 = sameB1 ? k : b1.ids.indexOf(id);
         const p0x = a.P[k * 3], p0y = a.P[k * 3 + 1];
         const p1x = jb >= 0 ? b.P[jb * 3] : p0x, p1y = jb >= 0 ? b.P[jb * 3 + 1] : p0y;
-        const pmx = j0 >= 0 ? a0.P[j0 * 3] : p0x, pmy = j0 >= 0 ? a0.P[j0 * 3 + 1] : p0y;
-        const p2x = j1 >= 0 ? b1.P[j1 * 3] : p1x, p2y = j1 >= 0 ? b1.P[j1 * 3 + 1] : p1y;
+        let pmx = j0 >= 0 ? a0.P[j0 * 3] : p0x, pmy = j0 >= 0 ? a0.P[j0 * 3 + 1] : p0y;
+        let p2x = j1 >= 0 ? b1.P[j1 * 3] : p1x, p2y = j1 >= 0 ? b1.P[j1 * 3 + 1] : p1y;
+        // a teleport just before or after this span (set-piece placement) must not bend the curve: clamp that neighbour
+        if (Math.hypot(p0x - pmx, p0y - pmy) > 2.5) { pmx = p0x; pmy = p0y; }
+        if (Math.hypot(p2x - p1x, p2y - p1y) > 2.5) { p2x = p1x; p2y = p1y; }
         const jump = Math.hypot(p1x - p0x, p1y - p0y) > 2.5;          // teleport (sub, set piece reset): no curve
         const x = jump ? (u < 0.5 ? p0x : p1x) : cr(pmx, p0x, p1x, p2x, u), y = jump ? (u < 0.5 ? p0y : p1y) : cr(pmy, p0y, p1y, p2y, u);
         const o0 = a.P[k * 3 + 2], o1 = jb >= 0 ? b.P[jb * 3 + 2] : o0;
