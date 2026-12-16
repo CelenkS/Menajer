@@ -307,3 +307,10 @@
 .sh-tabs.is-sl.is-sr{-webkit-mask-image:linear-gradient(90deg,transparent,#000 32px,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(90deg,transparent,#000 32px,#000 calc(100% - 32px),transparent)}
 /* P2-4: on phone the crest and the title share a row even when the subtitle is long (Teknik ekip) */
 @media (max-width:760px){ .sh-mast__tx{flex:1 1 200px;min-width:0} }
+/* P2-3: tablet portrait — give the breadcrumb room (search collapses to icon, Devam narrower) */
+@media (min-width:600px) and (max-width:1023px){
+  .sh-search{width:38px!important;flex:none;padding:0;justify-content:center}
+  .sh-search span,.sh-search .k-kbd{display:none}
+  .sh-devam--t{max-width:180px}
+  .sh-crumb{min-width:0} .sh-crumb b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
