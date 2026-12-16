@@ -11,7 +11,9 @@ const ui = { line: 'all', view: 'gen', sort: { k: 'pos', dir: 1 }, pick: null, y
 
 const ROLE_WORD = { star: 'Yıldız', first: 'İlk 11', rotation: 'Rotasyon', backup: 'Yedek', youth: 'Genç' };
 const lineOf = (p) => LINE[p.pos[0]] || 'mid';
-const posIdx = (p) => POS_ORDER.indexOf(p.pos[0]);
+const LINE_ORD = ['gk', 'def', 'mid', 'att'];
+/** Line first (so groups stay contiguous: AMC is midfield, AMR/AML attack), then position, then strength. */
+const posIdx = (p) => LINE_ORD.indexOf(lineOf(p)) * 1000 + POS_ORDER.indexOf(p.pos[0]) * 10 + (99 - (p.ovr || 0)) / 10;
 
 const midv = (v) => (v == null ? null : Array.isArray(v) ? (v[0] + v[1]) / 2 : v);
 /** Average of the last five match ratings, or null. */
@@ -118,7 +120,7 @@ function preview(p) {
 /** Phone: a card list instead of a squeezed table (portrait, name, position, OVR, one status line). */
 function cardList(rows) {
   const groups = [];
-  for (const p of rows.slice().sort((a, b) => POS_ORDER.indexOf(a.pos[0]) - POS_ORDER.indexOf(b.pos[0]) || b.ovr - a.ovr)) {
+  for (const p of rows.slice().sort((a, b) => posIdx(a) - posIdx(b))) {
     const g = lineOf(p); let last = groups[groups.length - 1];
     if (!last || last.g !== g) groups.push(last = { g, list: [] });
     last.list.push(p);

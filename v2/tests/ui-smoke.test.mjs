@@ -92,7 +92,8 @@ test('every screen opens without errors and a match plays through to the result'
       for (const r of ROUTES) {
         await page.evaluate((x) => { location.hash = `#/${x}`; }, r);
         await page.waitForTimeout(250);
-        const bad = await page.evaluate(OVERFLOW_CHECK);
+        let bad = await page.evaluate(OVERFLOW_CHECK);
+        if (bad.length) { await page.waitForTimeout(800); bad = await page.evaluate(OVERFLOW_CHECK); } // let images and fonts settle
         if (bad.length) overflow.push(`${w}x${hgt} ${r}: ${bad.slice(0, 3).join('; ')}`);
       }
     }

@@ -9,7 +9,7 @@ import * as engine from '../../src/match/engine.js';
 import { HOME, AWAY } from '../fixtures/teams.js';
 import { findDemoSegs, findEventSeg } from './demo-segs.js';
 const Q = new URLSearchParams(location.search);
-let demo = null; const FIND = { gather: (e) => e.type === 'gk' && e.k === 'gather', goal: (e) => e.type === 'goal', smother: (e) => e.type === 'save' && e.kind === 'smother', skill: (e) => e.type === 'skill' && e.success };
+let demo = null; const FIND = { gather: (e) => e.type === 'gk' && e.k === 'gather', goal: (e) => e.type === 'goal', homegoal: (e) => e.type === 'goal' && e.side === 0, smother: (e) => e.type === 'save' && e.kind === 'smother', skill: (e) => e.type === 'skill' && e.success };
 if (Q.get('find') && FIND[Q.get('find')]) { demo = findEventSeg(engine.createMatch, HOME, AWAY, +(Q.get('seed') || 9), FIND[Q.get('find')]); window.__demo = demo; }
 else if (Q.get('demo')) { demo = findDemoSegs(engine.createMatch, HOME, AWAY, +(Q.get('seed') || 9)); window.__demo = demo; }
 const segsQ = demo ? demo.segs.map((x) => x.join('-')).join(',') : Q.get('segs');
@@ -18,8 +18,10 @@ const euro = !!Q.get('euro');
 const LONG = !!Q.get('long'); const H0 = LONG ? Object.assign({}, HOME, { name: 'Ormborough Argyle Athletic', short: 'Ormborough Argyle', abbr: 'ORM' }) : HOME; const A0 = LONG ? Object.assign({}, AWAY, { name: 'Holmford Albion Kulübü', short: 'Holmford Albion', abbr: 'HOL' }) : AWAY;
 const ctl = mountMatch(document.getElementById('app'), {
   engine, home: H0, away: A0, seed: +(Q.get('seed') || 3), userSide: 0,
-  comp: euro ? { name: 'Avrupa Kupası', round: 'Son 16 · Rövanş', euro: true, ko: true, pens: true } : { name: 'Süper Lig', round: '12. hafta', ko: !!Q.get('ko'), pens: !!Q.get('ko'), et: Q.get('et') ? true : false },
-  venue: { stadium: 'Liman Stadyumu', city: 'Mersin', seats: 25000, attendance: +(Q.get('att') || 21400), night: Q.get('day') == null, atmo: 0.8 },
+  comp: euro ? { name: 'Avrupa Kupası', round: 'Son 16 · Rövanş', euro: true, ko: true, pens: true } : { name: 'Süper Lig', round: Q.get('final') ? 'Final' : '12. hafta', ko: !!Q.get('ko'), pens: !!Q.get('ko'), et: Q.get('et') ? true : false, derby: !!Q.get('derby') },
+  venue: { stadium: 'Liman Stadyumu', city: 'Mersin', seats: +(Q.get('seats') || 25000), attendance: +(Q.get('att') || 21400), night: Q.get('day') == null, atmo: 0.8, awayFill: Q.get('derby') ? 0.95 : undefined },
+  // the ceremony runs only with ?cere=1 here, so the timing of the other checks is unchanged
+  ceremony: !!Q.get('cere'),
   assets: { sprites: '../../assets/sprites/', audio: '../../assets/audio/' },
   director: segsQ ? { fixedSegs: segsQ.split(',').map((x) => x.split('-').map(Number)), compactReplay: true } : undefined,
   mode: segsQ ? 'key' : (Q.get('mode') || 'full'), speed: +(Q.get('speed') || 1),

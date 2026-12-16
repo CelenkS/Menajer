@@ -22,6 +22,8 @@ import { lineFor, momentum } from '../../render/commentary.js';
 import { wrapEngine } from '../../render/adapter.js';
 import { buildReel, compactLog } from '../../render/replay.js';
 import { tapeFromFrames } from '../../render/tape.js';
+import { tifoLevel, planTifo } from '../../render/tifo.js';
+import { createCeremony } from '../../render/ceremony.js';
 import { ZOOMS } from '../../render/camera.js';
 import * as SFX from '../../audio/sfx.js';
 import * as MUS from '../../audio/music.js';
@@ -66,7 +68,7 @@ export function canQueueSub(queue, subsLeft, outId, inId) {
  * @param {{ match?:any, engine?:{createMatch:Function}, home:any, away:any, seed?:number, comp?:{name?:string, euro?:boolean, round?:string, ko?:boolean, pens?:boolean, et?:boolean, derby?:boolean},
  *   venue?:{stadium?:string, city?:string, seats?:number, attendance?:number, night?:boolean, atmo?:number, awayFill?:number}, userSide?:number, fav?:number,
  *   assets?:{sprites?:string, audio?:string}, director?:{fixedSegs?:number[][], compactReplay?:boolean}, mode?:string, speed?:number, autoplay?:boolean, lite?:boolean,
- *   onHalfTime?:(ctl:any)=>Promise<void|false>|void|false, onFullTime?:(result:any, report:any)=>void, onLeave?:()=>void, openSheet?:(hash:string)=>void }} o
+ *   ceremony?:boolean, onHalfTime?:(ctl:any)=>Promise<void|false>|void|false, onFullTime?:(result:any, report:any)=>void, onLeave?:()=>void, openSheet?:(hash:string)=>void }} o
  */
 export function mountMatch(root, o) {
   const userSide = o.userSide ?? 0; const venue = o.venue || {}; const comp = o.comp || {};
@@ -75,7 +77,8 @@ export function mountMatch(root, o) {
   const S = match.state; const teams = S.teams;
   const kits = resolveKits(teams[0], teams[1]);
   const phone = matchMedia('(max-width: 760px), (max-height: 520px)').matches; const coarse = matchMedia('(pointer: coarse)').matches;
-  const lite = o.lite ?? (phone && coarse);
+  const qual = LS('match_quality', 'auto');   // settings (T5): 'auto' | 'high' | 'low'
+  const lite = o.lite ?? (qual === 'low' ? true : qual === 'high' ? false : phone && coarse);
 
   // ---------- layout ----------
   root.classList.add('mx'); root.replaceChildren();
@@ -148,6 +151,45 @@ export function mountMatch(root, o) {
     crowd: { fill: Math.min(1, att / seats), awayFill: venue.awayFill ?? 0.6, hc: kits[0].main, hc2: kits[0].sec, ac: kits[1].main, ac2: kits[1].sec, atmo: venue.atmo ?? 0.7, name: teams[0].short },
   });
 
+  // ---------- pre-match: choreography (card mosaics) and the ceremony ----------
+  // settings (T5): menajer2_match_cere 'on'|'off', menajer2_match_flares 'on'|'off'
+  const cereOn = o.ceremony !== false && LS('match_cere', 'on') !== 'off' && !(o.match && o.match.state && o.match.state.t > 1);
+  const tLevel = tifoLevel({ fill: Math.min(1, att / seats), seats, atmo: venue.atmo ?? 0.7, derby: !!comp.derby, final: /final/i.test(comp.round || ''), decider: !!comp.decider, ko: !!comp.ko });
+  const clubWord = (T) => [T.short, T.name].filter(Boolean).sort((a, b) => a.length - b.length)[0] || '';
+  const tPlan = planTifo({ level: tLevel, seed: o.seed ?? 1, home: { name: clubWord(teams[0]), city: venue.city }, derby: !!comp.derby });
+  if (LS('match_flares', 'on') === 'off') tPlan.flares = false;
+  const light = (c) => lstar(c) > 70; const acc3 = (k) => [k.main, k.sec, light(k.main) && light(k.sec) ? '#14191B' : '#F2F4F3'];
+  let crestImg = null; const cer = cereOn ? createCeremony({ players: S.players.map((p) => ({ id: p.id, side: p.side, gk: !!p.gk, num: p.num })) }) : null;
+  st.cer = cer ? { c: cer, t: 0, stage: 0, first: true } : null;
+  (function loadCrest() {
+    const done = () => { pitch.setTifo(tPlan, { home: acc3(kits[0]), away: acc3(kits[1]), crest: crestImg, t0: cer ? -cer.dur + 0.5 : 0.5, mainDelay: cer ? 4.2 : 0.8 }); if (!cer) pitch.dropTifo(24); };
+    try {
+      const n = crest({ name: teams[0].name, colors: teams[0].colors, abbr: teams[0].abbr }, 128); const sv = n && (n.tagName === 'svg' ? n : n.querySelector && n.querySelector('svg'));
+      if (!sv) { done(); return; } if (!sv.getAttribute('xmlns')) sv.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); sv.setAttribute('width', '128'); sv.setAttribute('height', '128');
+      const im = new Image(); im.onload = () => { crestImg = im; done(); }; im.onerror = () => done(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(sv));
+    } catch (e) { done(); }
+  })();
+  const skipCere = h('button', { type: 'button', class: 'mx-btn mx-cereskip', onclick: () => endCere() }, 'Seremoniyi geç');
+  if (st.cer) { stage.appendChild(skipCere); root.classList.add('mx--cere'); }
+  function endCere() {
+    if (!st.cer) return; st.cer = null; skipCere.remove(); root.classList.remove('mx--cere'); SFX.ceremony('end'); introT = 0.9; pitch.dropTifo(22);
+    crowdReact('kickoff', 52.5); if (tPlan.confetti) pitch.burst('confetti', 52.5, [kits[0].main, kits[0].sec]);
+  }
+  /** the cutaway camera: high over the near side, looking at the stands behind the goal end, a slow drift */
+  function cutShot(c) { const side = c.x > 52.5 ? 1 : -1; const lx = 52.5 + side * 34, u = c.t / c.dur;
+    return { mode: 'tv', px: lx - side * (6 - u * 8), py: 104, pz: 30, lx, ly: -4, lz: 10, visW: 62 - u * 8, cy: 0.5 }; }
+  /** one ceremony frame: the scripted line-up and camera; the match clock waits */
+  function cereStep(dt) {
+    const C = st.cer; C.t += dt; const t = C.t, cr = C.c;
+    if (C.stage === 0) { C.stage = 1; SFX.ceremony('start'); }
+    if (C.stage === 1 && t > 3.1) { C.stage = 2; SFX.ceremony('walk'); }
+    if (C.stage === 2 && t > 7 && tPlan.flares) { C.stage = 3; pitch.burst('flare', null); }
+    hud.intro(t > 5.2 && t < 9.2);   // the presentation card while the camera pans the main stand, not over the line-up
+    pitch.render({ s: cr.sample(t), t: t - cr.dur, track: D.track, info, jumped: C.first, names: 'none', cine: cr.shot(t), cere: { lights: cr.lights(t), flag: (t - 5) / 2.5, crest: crestImg } }, dt);
+    C.first = false;
+    if (t >= cr.dur) endCere();
+  }
+
   // ---------- sound ----------
   SFX.init((o.assets && o.assets.audio) || 'assets/audio/');
   SFX.setVenue({ fill: Math.min(1, att / seats), awayFill: venue.awayFill ?? 0.5, atmo: venue.atmo ?? 0.7, derby: !!comp.derby }, { n: att, seats }, { fav: o.fav || 0 });
@@ -163,6 +205,8 @@ export function mountMatch(root, o) {
     // sound + crowd
     const k = SFX.onEvent(e, { score: hudScore(e), minute: e.min, quiet, derby: !!comp.derby, attMood: 0.5, sideOf: (pid) => { const i = info(pid); return i ? i.side : 0; } });
     if (k && !inf.skipped) crowdReact(k, e.x != null ? e.x : S.ball.x);
+    // crowd cutaway: a goal (2.6 s) or a big chance (1.4 s) cuts to the stand behind that goal, at normal speed only
+    if (!quiet && !D.replay && (e.type === 'goal' || ((k === 'save' || k === 'miss') && (e.xg || 0) > 0.3))) st.cut = { t: e.type === 'goal' ? -0.9 : -0.5, dur: e.type === 'goal' ? 2.6 : 1.4, x: e.x != null ? e.x : S.ball.x };
     // lower-third event cards, assistant whispers & camera
     if (inf.skipped) return;
     if (e.type === 'goal') { const how = e.how === 'pen' ? 'Penaltı' : e.how === 'header' ? 'Kafa vuruşu' : e.how === 'fk' ? 'Serbest vuruş' : e.how === 'long' ? 'Uzaktan şut' : '';
@@ -354,13 +398,15 @@ export function mountMatch(root, o) {
     hud.update(dt);
     // presentation card while sprites and the crowd stream in (never start play with placeholder players)
     if (!assetsOk) { const cr = pitch.crowd(); if (cr) cr.urgent = true; assetsOk = (spritesOk && (!cr || cr.done || now - t0Mount > 6000)) || now - t0Mount > 12000; if (cr && cr.done && !st.crowdMark) { st.crowdMark = 1; performance.mark('mx-crowd'); } if (assetsOk) { performance.mark('mx-play'); if (cr) cr.urgent = false; } if (!assetsOk) { hud.intro(true); if (baseOk && s0) pitch.render({ s: s0, t: D.viewTime(), track: D.track, info, jumped: true, emphasis: null, replay: false, names: st.names }, dt); return; } }
+    if (st.cer) { cereStep(dt); return; }
     if (introT > 0) { if (D.ph > 5) introT = 0; introT -= dt; hud.intro(introT > 0.4); }
     if (st.reel) { const r = reelStep(dt); if (r && r.s) { pitch.setView('tv'); pitch.setZoom(1); pitch.render({ s: r.s, t: r.t, track: D.track, info, jumped: r.jumped, replay: true, names: st.names, an: anOpts(), tape: st.reel && st.reel.tape }, dt); } return; }
     const s = D.update(introT > 0 ? 0 : dt);
     const ov = D.cameraOverride(); if (ov) { if (pitch.view !== ov.cam) pitch.setView(ov.cam); pitch.setZoom(ov.zoom); } else if (pitch.view !== st.view || pitch.zoom !== st.zoom) { pitch.setView(st.view); pitch.setZoom(st.zoom); }
     if (s && s.ball.owner != null) st.lastOwner = s.ball.owner;
+    let cine = null; if (st.cut) { st.cut.t += dt; if (st.cut.t > st.cut.dur || D.replay || D.skipping) st.cut = null; else if (st.cut.t > 0) cine = cutShot(st.cut); }
     if (st.an.on) { anT += dt; if (anT > 0.5) { anT = 0; st.anHeat = anHeat(); renderAn(); } }
-    if (s) pitch.render({ s, t: D.viewTime(), track: D.track, info, jumped: D.jumped, names: st.names, an: anOpts(), tape: D.tape, receiver: pendingReceiver(D.events, D.viewTime(), s.ball.owner), emphasis: D.emphasis, replay: !!D.replay, fade: D.fade, focus: celebFocus(s, D.viewTime()), zoomBoost: D.replay ? 0 : D.emphasis ? 0.8 : D.track.shotAt(D.viewTime()) ? 0.5 : 0 }, dt);
+    if (s) pitch.render({ s, t: D.viewTime(), track: D.track, info, jumped: D.jumped, names: st.names, an: anOpts(), tape: D.tape, cine, receiver: pendingReceiver(D.events, D.viewTime(), s.ball.owner), emphasis: D.emphasis, replay: !!D.replay, fade: D.fade, focus: celebFocus(s, D.viewTime()), zoomBoost: D.replay ? 0 : D.emphasis ? 0.8 : D.track.shotAt(D.viewTime()) ? 0.5 : 0 }, dt);
     const f = hudFrame(D, s);
     if (f) { hud.score(f.score || S.score); hud.clock(f.clock != null ? f.clock : S.clock, f.ml || String(f.min), S.added); }
     hud.skipping(D.skipping && !D.replay);
@@ -374,6 +420,7 @@ export function mountMatch(root, o) {
   // ---------- keyboard ----------
   function onKey(e) {
     if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+    if (st.cer) { if (e.key !== 'Shift' && e.key !== 'Control' && e.key !== 'Alt' && e.key !== 'Meta') endCere(); return; }
     const lk = e.key.length === 1 ? e.key.toLocaleLowerCase('en') : '';
     if (lk === 'a') { setAn(st.an.on ? Object.assign({}, AN_OFF) : anPreset()); return; }
     if (st.an.on && AN_KEYS[lk]) { setAn(toggleAn(st.an, AN_KEYS[lk])); return; }

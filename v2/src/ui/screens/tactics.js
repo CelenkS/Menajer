@@ -17,7 +17,7 @@ const ui = { slot: null, panel: 'ti', pick: null };
 const tac = () => sel.tactics();
 const slotDefs = () => sel.formation(tac().formation);
 /** Pitch coordinates (%) for a formation slot: attack upward. */
-const xy = (d) => ({ left: `${50 + d.l * 40}%`, top: `${d.d === -1 ? 91 : 79 - d.d * 63}%` });
+const xy = (d) => ({ left: `${50 + d.l * 40}%`, top: `${d.d === -1 ? 92 : 74 - d.d * 58}%` });
 const groupName = { GK: 'Kaleci', CB: 'Stoper', FB: 'Bek', WB: 'Kanat bek', DM: 'Ön libero', CM: 'Merkez orta saha', WM: 'Kenar orta saha', W: 'Kanat', AM: 'Ofansif orta saha', ST: 'Forvet' };
 export const lastName = (n) => { const p = n.split(' '); return p.length > 1 ? p.slice(1).join(' ') : n; };
 
@@ -367,7 +367,7 @@ function oppInstrPanel(opp, ps) {
   const list = ps.filter((p) => p.kn >= 25).slice(0, 11);
   return panel('Rakibe özel talimatlar', { cls: 'k-span2', sub: 'Maçta oyuncunun oynadığı mevkiye uygulanır (ör. tüm stoperler)' },
     list.length ? h('div', { class: 'tc-oi' }, list.map((p) => h('div', { class: ['tc-oi__r', oi[p.id] && 'is-set'] },
-      h('a', { href: `#/oyuncu/${p.id}`, class: 'tc-oi__p' }, face(p, opp, 34), h('span', { class: 'ell' }, h('b', null, p.name), h('small', null, `${p.pos[0]} · ${p.age} yaş`)), ovr(p, { size: 's' })),
+      h('a', { href: `#/oyuncu/${p.id}`, class: 'tc-oi__p' }, face(p, opp, 34), h('span', { class: 'ell' }, h('b', null, p.name), h('small', null, posChip(p.pos[0], { dim: true }), `${p.age} yaş`)), ovr(p, { size: 's' })),
       h('div', { class: 'tc-oi__c' }, meta.map((m) => h('label', { class: 'tc-oi__f' }, h('small', null, m.label), select(m.values.map((x) => ({ v: String(x.v), l: x.l })), String(oi[p.id]?.[m.id] ?? m.values.find((x) => !x.plus)?.v ?? m.values[0].v), (v) => oiSet(opp.id, p.id, m.id, isNaN(+v) ? v : +v), { label: `${p.name}: ${m.label}` })))))))
       : empty('eye', 'Rakip oyuncularını tanımıyoruz', 'Gözlemci raporu gelince oyuncu bazlı talimat verebilirsin.'));
 }

@@ -148,7 +148,7 @@ function computeEffects(W, clubId) {
   const train = {}; for (const a of AREAS) train[a] = 0.75 + aq[a] / 40;
   const fitQ = by('fitness').length ? avg(by('fitness').map((s) => (s.sat.fitness || 1) * 0.6 + (s.sat.sportsScience || 1) * 0.4)) : 5;
   const phyQ = best(by('physio'), 'physio') || 5;
-  const spQ = best(by('setpiece'), 'setpiece') || Math.max(5, best(by('coach'), 'setpiece') - 2);
+  const spQ = best(by('setpiece'), 'setpiece') || Math.max(5, best(by('coach').concat(by('assistant')), 'setpiece') - 2); // no set-piece coach: a coach or the assistant covers it
   const asstQ = best(by('assistant'), 'assistant') || 5;
   const scouts = by('scout');
   const scoutJA = scouts.length ? Math.max(...scouts.map((s) => s.sat.judgingAbility || 1)) : 4;

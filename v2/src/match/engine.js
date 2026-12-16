@@ -100,7 +100,9 @@ export class Match {
   setShapes(T) {
     const t = T.tac; const defs = IP_FORMATIONS[t.ipFormation || t.formation] || FORMATIONS[t.formation];
     T.ipDefs = defs; T.ipIdx = (t.slots || []).map((u, i) => { const j = defs.findIndex((d) => d.slot === u.ipSlot); return j >= 0 ? j : i; });
-    T.lanesStatic = laneStatic(t); T.lane = null; T.laneStats = T.laneStats || {};
+    // lane conflicts/synergies are part of the v2 role model: a fully migrated legacy tactic keeps the legacy behaviour (§1.5)
+    T.legacyOnly = (t.slots || []).every((u) => u.adj);
+    T.lanesStatic = T.legacyOnly ? null : laneStatic(t); T.lane = null; T.laneStats = T.laneStats || {};
   }
 
   mkPlayer(src, T, si, sd) {

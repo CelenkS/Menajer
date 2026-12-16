@@ -311,3 +311,14 @@
 :root[data-theme=light] .k-stars{--st-a:#D99A00;--st-p:#F3DC9B;--st-t:var(--s4)}
 .on-pitch .k-stars,.tc-disc__tip .k-stars{--st-t:rgba(255,255,255,.14)}
 .k-stars__q{font:700 10px/1 var(--f-head);color:var(--mu);margin-left:2px}
+/* uncertain ranges: readable solid fill with a dashed tier outline (stripes made the digits unreadable) */
+.k-ovr.k-ovr--r{background:var(--s2);color:var(--tx);outline:1.5px dashed var(--ovr-bg);outline-offset:-1.5px;box-shadow:none}
+.k-at.k-at--r{background:var(--s2)!important;color:var(--tx)!important;outline:1px dashed var(--rule2);outline-offset:-1px}
+
+/* P1-9: wide-table scroll cue (data-more set by table.js) */
+.k-tblw::before,.k-tblw::after{content:"";position:absolute;top:0;bottom:0;width:28px;pointer-events:none;z-index:4;opacity:0;transition:opacity .18s}
+.k-tblw::before{left:0;background:linear-gradient(90deg,var(--s1),color-mix(in srgb,var(--s1) 0%,transparent))}
+.k-tblw::after{right:0;background:no-repeat right 4px top 9px/12px 12px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M4 2l4 4-4 4' fill='none' stroke='%2338D3B7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),linear-gradient(270deg,var(--s1) 15%,color-mix(in srgb,var(--s1) 0%,transparent))}
+.k-tblw[data-more~=l]::before,.k-tblw[data-more~=r]::after{opacity:1}
+.k-tbl td.is-sticky,.k-tbl th.is-sticky{box-shadow:6px 0 6px -6px rgba(0,0,0,.45)}
+@media (prefers-reduced-motion:reduce){.k-tblw::before,.k-tblw::after{transition:none}}

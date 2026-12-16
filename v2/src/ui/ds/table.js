@@ -35,9 +35,27 @@ export function table(o) {
   const tb = h('table', { class: ['k-tbl', o.dense && 'k-tbl--dense'] }, o.caption && h('caption', { class: 'sr' }, o.caption), thead, tbody);
   const wrap = h('div', { class: 'k-tblw' });
   if (o.chooser) wrap.appendChild(chooserBtn(o, hidden));
-  wrap.appendChild(h('div', { class: 'k-tbls' }, tb));
+  const scroller = h('div', { class: 'k-tbls' }, tb);
+  wrap.appendChild(scroller);
+  scrollCue(wrap, scroller);
   if (!rows.length && o.empty) wrap.appendChild(o.empty);
   return wrap;
+}
+
+/**
+ * Wide tables on narrow screens: mark the wrapper with data-more="l"/"r" while columns are hidden to either side, so CSS
+ * can draw an edge fade and a chevron (P1-9: the scroll was invisible and columns were cut mid-word).
+ * @param {HTMLElement} wrap @param {HTMLElement} sc
+ */
+function scrollCue(wrap, sc) {
+  const upd = () => {
+    const max = sc.scrollWidth - sc.clientWidth;
+    const v = max > 4 ? [sc.scrollLeft > 4 && 'l', sc.scrollLeft < max - 4 && 'r'].filter(Boolean).join(' ') : '';
+    if (v) wrap.dataset.more = v; else delete wrap.dataset.more;
+  };
+  sc.addEventListener('scroll', upd, { passive: true });
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(upd).observe(sc);
+  else requestAnimationFrame(upd);
 }
 
 /** @param {string} id @param {Col[]} cols */

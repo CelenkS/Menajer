@@ -55,12 +55,21 @@ function leagueComps() {
   const myC = me().country || sel.comp(me().compId)?.country;
   return ls.sort((a, b) => (a.country === myC ? 0 : 1) - (b.country === myC ? 0 : 1) || String(a.country).localeCompare(String(b.country)) || a.tier - b.tier);
 }
+const CONT_WORD = { cl: 'Avrupa: 1. turnuva', el: 'Avrupa: 2. turnuva', cf: 'Avrupa: 3. turnuva' };
 /** Zone of a table position from the competition's places. */
 function zoneOf(comp, pos, n) {
   const pl = comp.places || {};
   const cont = pl.continental || [];
+  // places.continental is [{comp:'ASK'|'AK'|'AFK', from, to}] (season/setup.js continentalZones); older saves used {n|count}.
   let i = 0;
-  for (const c of cont) { const k = c.n ?? c.count ?? 1; if (pos > i && pos <= i + k) return { k: c.key === 'ASK' || i === 0 ? 'cl' : c.key === 'AFK' ? 'cf' : 'el', l: c.name || 'Avrupa' }; i += k; }
+  for (const c of cont) {
+    const from = c.from ?? i + 1, to = c.to ?? i + (c.n ?? c.count ?? 1); i = to;
+    if (pos < from || pos > to) continue;
+    const key = c.comp || c.key;
+    const k = key === 'ASK' ? 'cl' : key === 'AFK' ? 'cf' : key === 'AK' ? 'el' : from === 1 ? 'cl' : 'el';
+    const named = compsAll().find((x) => x.kind === 'continental' && (x.key === key || x.id === key));
+    return { k, l: named?.name || CONT_WORD[k] };
+  }
   if (pl.promote && pos <= pl.promote) return { k: 'up', l: 'Üst lige çıkış' };
   if (pl.promotePlayoff && pos <= (pl.promote || 0) + pl.promotePlayoff) return { k: 'po', l: 'Play-off' };
   if (pl.relegate && pos > n - pl.relegate) return { k: 'down', l: 'Küme düşme' };

@@ -343,11 +343,12 @@ test('ad boards: one panel in four in çini ink, home panels in club colours, no
   for (const p of P) assert.ok(['', 'MENAJER 26', 'MERSİN', 'MERSİN İY'].includes(p.text), p.text);
 });
 
-test('canvas labels use Archivo (Barlow is no longer shipped) and the palette event colours', () => {
+test('canvas labels use Sofia Sans Condensed (the UI face; Archivo and Barlow are no longer used) and the palette event colours', () => {
   // Arrange / Act
   const big = labelFont(false), small = labelFont(true);
   // Assert
-  assert.match(big, /^700 12px "Archivo"/); assert.match(small, /^600 11px "Archivo"/);
+  assert.match(big, /^700 12px "Sofia Sans Condensed"/); assert.match(small, /^600 11px "Sofia Sans Condensed"/);
+  assert.doesNotMatch(big + small, /Archivo/);
   assert.doesNotMatch(big + small, /Barlow/);
   assert.equal(PITCH.ok, '#38D3B7'); assert.equal(PITCH.bad, '#FF7D5E'); assert.equal(PITCH.warn, '#F4C744');
 });

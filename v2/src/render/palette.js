@@ -56,15 +56,14 @@ export function seatColors(club1, night) {
   return { home, away: rgb(P.seatAway), seg: rgb(P.seg) };
 }
 
-/** Canvas font stack (Archivo is shipped in assets/brand/fonts and declared in src/ui/ds/tokens.css). */
-export const FONT = '"Archivo",system-ui,sans-serif';
+/** Canvas font stack: the UI's Sofia Sans Condensed (declared in src/ui/ds/tokens.css, self-hosted in assets/fonts). */
+export const FONT = '"Sofia Sans Condensed","Sofia Sans",system-ui,sans-serif';
 /** Load the weights the canvas uses; resolves when they are ready (or at once outside a browser). */
 export function fontsReady() {
   if (typeof document === 'undefined' || !document.fonts || !document.fonts.load) return Promise.resolve();
-  return Promise.all(['600 12px', '700 12px', '800 12px'].map((w) => document.fonts.load(`${w} "Archivo"`, 'AÇĞİÖŞÜ'))
-    .concat(['600 13px', '700 13px'].map((w) => document.fonts.load(`${w} "Sofia Sans Condensed"`, 'AÇĞİÖŞÜ')))).then(() => undefined, () => undefined);
+  return Promise.all(['600 12px', '700 12px', '800 12px', '600 13px', '700 13px'].map((w) => document.fonts.load(`${w} "Sofia Sans Condensed"`, 'AÇĞİÖŞÜ'))).then(() => undefined, () => undefined);
 }
-/** Player name tags over the pitch: the UI's condensed Sofia Sans (round 3 type), Archivo as fallback. */
-export const TAG_FONT = '"Sofia Sans Condensed","Archivo",system-ui,sans-serif';
-/** Board / banner type: Archivo 800 expanded when the context supports fontStretch, else plain Archivo 800. */
-export function boardFont(ctx, px) { ctx.font = `800 ${px}px ${FONT}`; if ('fontStretch' in ctx) ctx.fontStretch = 'expanded'; }
+/** Player name tags over the pitch: the UI's condensed Sofia Sans (round 3 type). */
+export const TAG_FONT = FONT;
+/** Board / banner type: Sofia Sans Condensed 800 (the condensed cut is the brand's board face; no fontStretch needed). */
+export function boardFont(ctx, px) { ctx.font = `800 ${px}px ${FONT}`; if ('fontStretch' in ctx) ctx.fontStretch = 'normal'; }

@@ -1117,3 +1117,16 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
 .tc-ti__h .tc-def{margin-right:auto;margin-left:0}
 @media (max-height:520px) and (orientation:landscape){ .tc-pitch .tc-disc{width:76px} .tc-pitch .tc-disc__n{max-width:72px;overflow:hidden;text-overflow:ellipsis} }
 .tc-disc.is-edge-l .tc-disc__tip{left:0;transform:none} .tc-disc.is-edge-r .tc-disc__tip{left:auto;right:0;transform:none}
+/* QA round: tactics phone and bench fixes */
+@media (max-width:760px){ .tc-oi__r{grid-template-columns:minmax(0,1fr);gap:var(--sp-2)} .tc-oi__c{grid-template-columns:repeat(2,minmax(0,1fr))} }
+.tc-bench ul{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+@media (max-width:1600px){ .tc-side{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))} }
+.tc-disc.is-gk em{display:none}
+/* profile KPIs on phones: 2×2 grid, labels top-aligned, numbers shrink to fit */
+.pl-kpi{align-items:start}
+@media (max-width:760px){ .pl-kpi{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3) 0} .pl-kpi>div{padding:0 var(--sp-3);min-width:0} .pl-kpi>div:nth-child(odd){border-left:0;padding-left:0} .pl-kpi dd{font-size:clamp(22px,7vw,30px)} }
+/* hub week on phones: column heads name the slots, so cells drop the repeated label; the extra slot is narrower */
+@media (max-width:760px){ .hm-wk__key,.hm-wk__d{grid-template-columns:38px minmax(0,1fr) minmax(0,1fr) minmax(0,.6fr) 46px} .hm-wk__s small{display:none} .hm-wk__s span{white-space:normal;overflow-wrap:anywhere;line-height:1.1} }
+@media (max-width:760px){ .hm-wk__s.is-empty::after{content:"boş";font:600 11px/1 var(--f-head);color:var(--mu)} .hm-wk__s span.ell{text-overflow:clip} .hm-wk__s{padding:5px 6px 5px 14px} .hm-wk__s::before{left:5px} }
+.fam-pl__n{display:grid;min-width:0;flex:1 1 auto} .fam-pl__n>.ell{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fam-pl a>.k-ovr,.fam-pl a>.k-face{flex:none}

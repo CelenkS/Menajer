@@ -40,7 +40,7 @@ function settingsScreen() {
         row('Gözlem raporu gelince', null, toggle('Gözlem raporunda dur', stops.scout !== false, (v) => set({ continueStops: { ...stops, scout: v } }))),
         row('Transfer döneminin son günü', null, toggle('Son günde dur', stops.deadline !== false, (v) => set({ continueStops: { ...stops, deadline: v } }))),
         row('Maç anlatımı', 'Canlı maçta gösterilecek anlar', seg([{ v: 'all', l: 'Tümü' }, { v: 'key', l: 'Önemli anlar' }, { v: 'goals', l: 'Yalnız goller' }], s.matchHighlights || 'key', (v) => set({ matchHighlights: v }), { label: 'Maç anlatımı' }))),
-      panel('Klavye kısayolları', {},
+      panel('Klavye kısayolları', { cls: 'set-kbdp' },
         h('dl', { class: 'set-keys' }, [
           [[kbd('Boşluk')], 'Devam'], [[kbd('/')], 'Arama'], [[kbd('Ctrl'), '+', kbd('K')], 'Arama'], [[kbd('Alt'), '+', kbd('1–8')], 'Bölümler arasında geç'],
           [[kbd('Alt'), '+', kbd('←')], 'Geri'], [[kbd('Esc')], 'Pencereyi kapat'], [[kbd('?')], 'Kısayol listesi'],

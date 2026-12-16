@@ -172,9 +172,9 @@ function individual() {
       cols: [
         { k: 'pos', l: 'Mvk', w: '58px', sort: (p) => POS_ORDER.indexOf(p.pos[0]), cell: (p) => posChip(p.pos[0]) },
         { k: 'name', l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname' }, h('span', { class: 'k-cellname__n' }, p.name)) },
-        { k: 'age', l: 'Yaş', num: true, sort: (p) => p.age, cell: (p) => p.age },
-        { k: 'dev', l: 'Gelişim', w: '150px', sort: (p) => p.ovr, cell: (p) => devBar(p) },
-        { k: 'cond', l: 'Kond.', num: true, sort: (p) => p.cond, cell: (p) => h('span', { class: p.cond < 80 ? 'warn' : '' }, `%${p.cond ?? 100}`) },
+        { k: 'age', l: 'Yaş', num: true, phone: false, sort: (p) => p.age, cell: (p) => p.age },
+        { k: 'dev', l: 'Gelişim', w: '150px', phone: false, sort: (p) => p.ovr, cell: (p) => devBar(p) },
+        { k: 'cond', l: 'Kond.', num: true, phone: false, sort: (p) => p.cond, cell: (p) => h('span', { class: p.cond < 80 ? 'warn' : '' }, `%${p.cond ?? 100}`) },
         { k: 'focus', l: 'Odak alanı', w: '170px', cell: (p) => select(opts, ind[p.id]?.focus || '', (v) => { act.setIndividual(p.id, { focus: v || null }); }, { label: `${p.name} odak alanı` }) },
         { k: 'int', l: 'Yoğunluk', w: '230px', cell: (p) => seg(['low', 'normal', 'high'].map((v) => ({ v, l: INTENSITY[v].n })), ind[p.id]?.intensity || 'normal', (v) => act.setIndividual(p.id, { intensity: v }), { label: `${p.name} yoğunluk`, size: 's' }) },
       ] }) : h('div', { class: 'k-pn__b' }, empty('squad', 'Kadroda oyuncu yok', 'Oyuncu kaydettiğinde bireysel programları buradan yönetirsin.'))));

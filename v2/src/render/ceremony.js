@@ -13,7 +13,7 @@
 import { lerpShot } from './camera.js';
 
 export const CERE_DUR = 13.5;
-const TUNNEL = [52.5, 70.5], LINE_Y = 58.5, WALK = 3.0, GAP = 0.32, START = 3.0;
+const TUNNEL = [52.5, 70.5], LINE_Y = 58.5, WALK = 3.2, GAP = 0.26, START = 2.8;
 
 /** Camera script: [t0, t1, from, to]; shots of the same mode are blended, a new mode is a cut. */
 const SHOTS = [
@@ -22,7 +22,7 @@ const SHOTS = [
   // 2) high over the near touchline, a slow pan along the main stand (the big mosaic), teams coming out below
   [4.2, 9.4, { mode: 'tv', px: 22, py: 112, pz: 38, lx: 26, ly: 8, lz: 6, visW: 92, cy: 0.5 }, { mode: 'tv', px: 80, py: 110, pz: 34, lx: 74, ly: 10, lz: 6, visW: 88, cy: 0.5 }],
   // 3) lower, centred on the line-up and the centre-circle banner, pushing in
-  [9.4, CERE_DUR, { mode: 'tv', px: 52.5, py: 100, pz: 20, lx: 52.5, ly: 44, lz: 1, visW: 70, cy: 0.56 }, { mode: 'tv', px: 52.5, py: 92, pz: 14, lx: 52.5, ly: 48, lz: 1, visW: 46, cy: 0.6 }],
+  [9.4, CERE_DUR, { mode: 'tv', px: 52.5, py: 100, pz: 20, lx: 52.5, ly: 46, lz: 1, visW: 66, cy: 0.55 }, { mode: 'tv', px: 52.5, py: 94, pz: 13, lx: 52.5, ly: 51, lz: 1.2, visW: 40, cy: 0.56 }],
 ];
 
 /** Camera shot at time t. @param {number} t */

@@ -290,4 +290,18 @@
   .sh-mast .sh-tabs{background:transparent;height:auto;padding:0 14px;gap:18px;flex:1;min-width:0}.sh-mast .sh-tabs a{font-size:14px}.sh-mast .sh-save{display:none}
   .sh-mast__act .k-btn{height:32px}
   .sh-page{padding:10px 14px 16px}
+  /* P1-11: all eight sections + Ayarlar must fit in 390px; the nav scrolls if a shorter screen still can't hold them */
+  .sh-nav{padding:0;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;justify-items:center}
+  .sh-nav::-webkit-scrollbar{display:none}
+  .sh-nav__i{width:46px;height:34px;padding:0;justify-content:center}
+  .sh-nav__i.is-on::before{left:-6px}
+  .sh-rail__f{flex:none;padding:4px 0 0;border-top:1px solid #182226}
+}
+/* P2-7: phone bottom-bar Devam: label + chevron and the date line share one centre axis */
+.sh-bot>.sh-devam--bot{justify-items:center;text-align:center}
+.sh-bot>.sh-devam--bot .sh-devam__l{width:auto;justify-content:center;gap:4px}
+.sh-bot>.sh-devam--bot .sh-devam__l .ic{margin-left:0}
+/* P2-3: scrolling tab strips fade at the edge instead of cutting a label mid-word */
+@media (max-width:1240px){
+  .sh-tabs{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);padding-right:32px!important;scroll-padding-inline:16px}
 }

@@ -33,7 +33,7 @@ export const PITCH = {
  * @param {boolean} night @returns {string}
  */
 export function turfTint(night) { return night === false ? 'rgb(221,243,248)' : 'rgb(165,190,199)'; }
-/** Player and event label font: Archivo 600 at 11 px (small) / 700 at 12 px. */
+/** Player and event label font: Sofia Sans Condensed 600 at 11 px (small) / 700 at 12 px. */
 export function labelFont(small) { return `${small ? 600 : 700} ${small ? 11 : 12}px ${FONT}`; }
 /**
  * Ad-board panels along a 120 m strip of 8 m panels: ink panels with the game's name and the city, one in four in çini
@@ -582,7 +582,7 @@ export function createPitch(canvas, o) {
   /** Card mosaics in the stands (plan from render/tifo.js); waits for the crowd texture. */
   let tifoPending = null;
   function setTifo(plan, o2) { tifoPending = { plan, o2 }; applyTifo(); }
-  function applyTifo() { if (!tifoPending || !crowdFar) return; if (!crowdFar.w) { setTimeout(applyTifo, 250); return; } crowdFar.setTifo(tifoPending.plan, tifoPending.o2); tifoPending = null; }
+  function applyTifo() { if (!tifoPending || destroyed) return; if (!crowdFar || !crowdFar.w) { setTimeout(applyTifo, 250); return; } crowdFar.setTifo(tifoPending.plan, tifoPending.o2); tifoPending = null; }
 
   // ---------------- main render ----------------
   /**

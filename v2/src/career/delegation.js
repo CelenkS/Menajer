@@ -178,7 +178,8 @@ export function planWeek(W, rng, cid) {
   // a weekly priority list, used in turn: the biggest familiarity gap, the weakest area, tactics, the next gap, the
   // second weakest area, technique — so development and familiarity are balanced (≈ 4 familiarity sessions a week)
   const f0 = useFam && gaps[0] ? FAM_SESSION[gaps[0].id] : 'tactical', f1 = useFam && gaps[1] && gaps[1].v < 60 ? FAM_SESSION[gaps[1].id] : weak[2].a;
-  const needs = [f0, weak[0].a, 'tactical', weak[1].a, f1, 'technical'];
+  const spLow = ev && ev.areas.setpieces < 90; // keeps set-piece work going every week while it is not perfect
+  const needs = [f0, weak[0].a, 'tactical', weak[1].a, f1, spLow ? 'setpiece' : 'technical'];
   const pool = ['attack', 'defence', 'technical', 'tactical', 'physical', 'setpiece', 'mental', 'teamBond'];
   let ni = 0;
   const pickNeed = () => (rng() < eT ? pool[Math.floor(rng() * pool.length)] : needs[ni++ % needs.length]);
@@ -201,6 +202,7 @@ export function planWeek(W, rng, cid) {
     } else if (!doT) continue;
     else if (since === 1) ss = rng() < eT ? ['physical', pickNeed(), 'rest'] : ['recovery', 'rest', 'rest'];
     else if (toM === 2) { const a = pickNeed(); ss = rng() < eT ? ['physical', a, 'rest'] : [a === 'physical' ? 'tactical' : a, doP && rng() >= eP ? 'matchPrep' : 'rest', 'rest']; }
+    else if (!matchesIn.length && dow(d) === 0 && rng() >= eT) ss = ['recovery', 'rest', 'rest']; // a matchless week still gets a day off
     else {
       const a = pickNeed(), b = pickNeed();
       const wantPhys = !physicalDone && toM >= 4 && rng() >= eT;
@@ -266,10 +268,22 @@ export function setPieces(W, rng, cid, s, weekly = true) {
   const xi = t.slots.map((x) => x.pid).filter((id) => id != null && W.players[id]).map((id) => W.players[id]);
   const key = xi.map((p) => p.id).sort().join(',');
   if (!weekly && D.last.spXi === key && D.last.setpieces === spSig(t)) return null;
+  const plan = spPlan(xi, s, t);
+  const before = spSig(t);
+  t.takers = plan.takers; t.routines = plan.routines; t.setDef = plan.setDef;
+  D.last.setpieces = spSig(t); D.last.spXi = key;
+  if (before !== D.last.setpieces) note(W, 'setpieces', s, plan.text);
+  return plan;
+}
+/**
+ * Pure set-piece decision for an XI (players with at/pos/name/id) by a coach (staff person). His judgement errors are
+ * stable for a given XI (a poor coach is consistently wrong rather than reshuffling every week).
+ * @returns {{takers:Object, routines:Object, setDef:string, text:string}}
+ */
+export function spPlan(xi, s, t = {}) {
+  const key = xi.map((p) => p.id).sort().join(',');
   const dq = dqOf(s, 'setpieces'), e = errRate(dq), noise = (20 - dq) * 0.35;
-  // his judgement errors are stable for a given XI (re-judged only when the XI changes), so a poor coach is
-  // consistently wrong rather than reshuffling every week
-  let n = 0; rng = () => (hashStr(`${s.id}|${key}|${n++}`) % 100000) / 100000;
+  let n = 0; const rng = () => (hashStr(`${s.id}|${key}|${n++}`) % 100000) / 100000;
   const out = xi.filter((p) => p.pos[0] !== 'GK');
   const judge = (f) => out.map((p) => ({ p, v: f(p) + gauss(rng) * noise })).sort((a, b) => b.v - a.v)[0].p;
   const takers = { ...(t.takers || {}) };
@@ -288,15 +302,10 @@ export function setPieces(W, rng, cid, s, weekly = true) {
   if (rng() < e) thr = rnd(['short', 'long']);
   if (rng() < e) setDef = rnd(['zonal', 'man', 'mixed']);
   const routines = { ...(t.routines || {}), corner, fk, throw: thr };
-  const before = spSig(t);
-  t.takers = takers; t.routines = routines; t.setDef = setDef;
-  D.last.setpieces = spSig(t); D.last.spXi = key;
-  if (before !== D.last.setpieces) {
-    const nm = (id) => (W.players[id] ? W.players[id].name : '-');
-    const why = corner === 'far' || corner === 'near' ? `hava toplarında güçlüyüz (${bestHeader.name})` : corner === 'short' ? 'kafa vuruşunda zayıfız, kısa korner oynayacağız' : 'kornerlerde karışık oynayacağız';
-    note(W, 'setpieces', s, `Kornerleri ${nm(takers.corner)}, frikikleri ${nm(takers.fk)}, penaltıları ${nm(takers.pen)} kullanacak; ${why}.` + (fk === 'direct' ? ' İyi bir frikikçimiz var, direkt şut deneyeceğiz.' : '') + (thr === 'long' ? ` ${nm(takers.throw)} uzun taç atacak.` : '') + ` Duran top savunması: ${{ man: 'adam adama', zonal: 'alan', mixed: 'karışık' }[setDef]}.`);
-  }
-  return { takers, routines, setDef };
+  const nm = (id) => { const p = xi.find((x) => x.id === id); return p ? p.name : '-'; };
+  const why = corner === 'far' || corner === 'near' ? `hava toplarında güçlüyüz (${bestHeader.name})` : corner === 'short' ? 'kafa vuruşunda zayıfız, kısa korner oynayacağız' : 'kornerlerde karışık oynayacağız';
+  const text = `Kornerleri ${nm(takers.corner)}, frikikleri ${nm(takers.fk)}, penaltıları ${nm(takers.pen)} kullanacak; ${why}.` + (fk === 'direct' ? ' İyi bir frikikçimiz var, direkt şut deneyeceğiz.' : '') + (thr === 'long' ? ` ${nm(takers.throw)} uzun taç atacak.` : '') + ` Duran top savunması: ${{ man: 'adam adama', zonal: 'alan', mixed: 'karışık' }[setDef]}.`;
+  return { takers, routines, setDef, text };
 }
 function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function gauss(rng) { return (rng() + rng() + rng() + rng() - 2) * 1.22; }

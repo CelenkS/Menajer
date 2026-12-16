@@ -20,8 +20,17 @@
     'dress.focused': { fps: 8, mode: 'loop' }, 'dress.fired': { fps: 10, mode: 'loop' }, 'dress.dejected': { fps: 6, mode: 'loop' },
     'dress.celebrate': { fps: 10, mode: 'loop' }, 'office.talk': { fps: 8, mode: 'loop' }, 'office.sign': { fps: 8, mode: 'loop' },
     'office.deal': { fps: 8, mode: 'tail', from: 6 }, 'office.fail': { fps: 7, mode: 'once' }, 'reveal.shirt': { fps: 6, mode: 'pingpong' },
-    'reveal.scarf': { fps: 7, mode: 'pingpong' }
+    'reveal.scarf': { fps: 7, mode: 'pingpong' },
+    // round 3 dressing room (dress3): 10-frame loops
+    'dress3.focused': { fps: 5, mode: 'loop' }, 'dress3.dejected': { fps: 4, mode: 'loop' }, 'dress3.fired': { fps: 8, mode: 'loop' },
+    'dress3.celebrate': { fps: 7, mode: 'loop' }
   };
+  // per-state colour grade (multiply; optional warm screen) + vignette, eased when the state changes
+  const GRADE = {
+    'dress3.dejected': [[168, 176, 190], 0], 'dress3.focused': [[232, 232, 232], 0],
+    'dress3.fired': [[246, 243, 238], 0.04], 'dress3.celebrate': [[255, 252, 246], 0.08]
+  };
+  const PLATE_INK = '#C7CDCC';
   const FONT_D = '"Sofia Sans Extra Condensed","Sofia Sans Condensed",sans-serif';
   const INK = '#ECE8E1', AMBER = '#38D3B7';
 
@@ -67,6 +76,35 @@
     g.restore();
   }
 
+  // soft oval vignette (multiply), drawn once per canvas size
+  function vignette(w, h) {
+    const c = mk(w, h), x = c.getContext('2d');
+    const gr = x.createRadialGradient(w * 0.5, h * 0.46, h * 0.28, w * 0.5, h * 0.5, w * 0.68);
+    gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.55, '#ededed'); gr.addColorStop(1, '#8c9194');
+    x.fillStyle = gr; x.fillRect(0, 0, w, h); return c;
+  }
+  // club crest on the wall plaque: the game's crest SVG when given, else a shield in the club colours; lit from above
+  function shieldSvg(a, b) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="256" height="256"><path d="M50 4 90 16v34c0 24-18 38-40 46C28 88 10 74 10 50V16Z" fill="${a}" stroke="${b}" stroke-width="5"/>` +
+      `<path d="M10 46 50 70 90 46v14L50 84 10 60Z" fill="${b}" opacity=".9"/><circle cx="50" cy="34" r="12" fill="none" stroke="${b}" stroke-width="5"/></svg>`;
+  }
+  async function drawCrest(gc, q, k, svg, colA, colB) {
+    let img;
+    try { img = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg || shieldSvg(colA, colB))); }
+    catch (e) { img = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(shieldSvg(colA, colB))); }
+    const [p0, p1, p2] = q; const W = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) * k, H = Math.hypot(p2[0] - p0[0], p2[1] - p0[1]) * k;
+    const S2 = 2, c = mk(Math.ceil(W * S2), Math.ceil(H * S2)), x = c.getContext('2d');
+    x.drawImage(img, 0, 0, c.width, c.height);
+    x.globalCompositeOperation = 'source-atop';   // light falls from the spot above: bright top, darker base
+    const lg = x.createLinearGradient(0, 0, 0, c.height); lg.addColorStop(0, 'rgba(255,236,210,0.10)'); lg.addColorStop(0.45, 'rgba(0,0,0,0.06)'); lg.addColorStop(1, 'rgba(0,0,0,0.42)');
+    x.fillStyle = lg; x.fillRect(0, 0, c.width, c.height);
+    gc.save();
+    const ux = (p1[0] - p0[0]) / (W / k), uy = (p1[1] - p0[1]) / (W / k), vx = (p2[0] - p0[0]) / (H / k), vy = (p2[1] - p0[1]) / (H / k);
+    gc.setTransform(ux * k / S2, uy * k / S2, vx * k / S2, vy * k / S2, p0[0] * k, p0[1] * k);
+    gc.shadowColor = 'rgba(0,0,0,0.55)'; gc.shadowBlur = 6 * k; gc.shadowOffsetY = 5 * k;
+    gc.globalAlpha = 0.96; gc.drawImage(c, 0, 0); gc.restore();
+  }
+
   async function playScene(container, sceneName, opts) {
     opts = opts || {}; const M = await meta();
     const cc = opts.clubColors || ['#8E1B3A', '#FFFFFF']; const colA = cc[0], colB = cc[1] || '#FFFFFF';
@@ -79,8 +117,9 @@
     const SC = tag === 'hi' ? 1 : 0.5;                        // plate px per 1280-basis px
     canvas.width = Math.min(cw, 1280); canvas.height = Math.round(canvas.width * 9 / 16);
     const g = canvas.getContext('2d'); const K = canvas.width / 1280;  // basis -> canvas
-    const scene = sceneName === 'dressing' ? 'dress' : sceneName === 'signing' ? 'reveal' : 'office';
-    const bgKey = scene === 'dress' ? (opts.phase === 'pre' ? 'dress_pre' : 'dress_post') : scene;
+    const scene = sceneName === 'dressing' ? (M.bgs.dress3 ? 'dress3' : 'dress') : sceneName === 'signing' ? 'reveal' : 'office';
+    const bgKey = scene === 'dress3' ? 'dress3' : scene === 'dress' ? (opts.phase === 'pre' ? 'dress_pre' : 'dress_post') : scene;
+    const X = (M.extra && M.extra[scene]) || {};
     const f = s => S.base + s.replace('%s', tag);
 
     // names are drawn with the UI's condensed face: give webfonts a short chance to arrive first
@@ -92,6 +131,13 @@
       const bgc = bg.getContext('2d');
       M.plates.forEach((q, i) => { const n = names[i]; if (n) quadText(bgc, q, String(n).toLocaleUpperCase('tr-TR'), SC, FONT_D, '#1A1B1E'); });
     }
+    if (X.plates) {   // dark glass name plates (round 3): light lettering
+      const bgc = bg.getContext('2d');
+      X.plates.forEach((q, i) => { const n = names[i]; if (n) quadText(bgc, q, String(n).toLocaleUpperCase('tr-TR'), SC, FONT_D, PLATE_INK); });
+    }
+    if (X.crest) await drawCrest(bg.getContext('2d'), X.crest, SC, opts.crestSvg, colA, colB);
+    const vig = (scene === 'dress3' || X.vignette) ? vignette(canvas.width, canvas.height) : null;
+    let gradeFrom = null, gradeTo = null, grade0 = 0;
 
     const cache = new Map();
     async function getState(st) {
@@ -135,6 +181,20 @@
       return i;
     }
     let last = -1, raf = 0, running = true, visible = true;
+    function curGrade(now) {
+      if (!gradeTo) return null; if (!gradeFrom) return gradeTo;
+      const t = Math.min(1, (now - grade0) / 700), e = t * t * (3 - 2 * t);
+      return [gradeFrom[0].map((v, k) => v + (gradeTo[0][k] - v) * e), gradeFrom[1] + (gradeTo[1] - gradeFrom[1]) * e];
+    }
+    function applyGrade(now) {
+      const gr = curGrade(now); if (!gr && !vig) return;
+      if (gr) {
+        g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgb(${gr[0].map(Math.round).join(',')})`; g.fillRect(0, 0, canvas.width, canvas.height);
+        if (gr[1] > 0.001) { g.globalCompositeOperation = 'screen'; g.fillStyle = `rgba(255,190,130,${gr[1].toFixed(3)})`; g.fillRect(0, 0, canvas.width, canvas.height); }
+      }
+      if (vig) { g.globalCompositeOperation = 'multiply'; g.drawImage(vig, 0, 0); }
+      g.globalCompositeOperation = 'source-over';
+    }
     function caption() {
       if (scene !== 'reveal' || opts.caption === false) return;
       const nm = (names[0] || '').toLocaleUpperCase('tr-TR'); const x = 64 * K, y = 612 * K;   // below the plate's amber light strip
@@ -147,7 +207,7 @@
     function paint(now) {
       raf = 0; if (!running) return;
       if (visible && L.cur) {
-        const fading = L.prev && now - L.fade0 < 300; const sig = frameIndex(L.cur, now) + (L.prev ? ':' + frameIndex(L.prev, now) : '') + (fading ? now : '') + (L.out ? now : '');
+        const fading = (L.prev && now - L.fade0 < 300) || (gradeFrom && now - grade0 < 700); const sig = frameIndex(L.cur, now) + (L.prev ? ':' + frameIndex(L.prev, now) : '') + (fading ? now : '') + (L.out ? now : '');
         if (sig !== last) {
           last = sig; g.globalCompositeOperation = 'source-over'; g.drawImage(bg, 0, 0, canvas.width, canvas.height);
           const fa = fading ? (now - L.fade0) / 300 : 1;
@@ -155,6 +215,7 @@
           let ca = fa;
           if (L.out) ca *= Math.max(0, 1 - (now - L.out) / 700);
           const i = drawLayer(L.cur, now, ca);
+          applyGrade(now);
           caption();
           if (L.cur.T.mode === 'once' && i === L.cur.E.n - 1 && !L.out && L.fadeOutAtEnd) { L.out = now + 900; }
           if (L.onEnd && L.cur.T.mode !== 'once' && L.cur.T.mode !== 'tail' && (now - L.cur.t0) / 1000 * L.cur.T.fps >= L.cur.E.n * (L.loops || 1)) { const fn = L.onEnd; L.onEnd = null; fn(); }
@@ -165,6 +226,8 @@
     async function setState(st, o) {
       o = o || {}; const Lr = Object.assign({}, await getState(st)); Lr.t0 = performance.now();
       if (L.cur) { L.prev = L.cur; L.fade0 = performance.now(); }
+      const gk = GRADE[scene + '.' + st];
+      if (gk) { gradeFrom = gradeTo ? curGrade(performance.now()) : null; gradeTo = gk; grade0 = performance.now(); }
       L.cur = Lr; L.out = 0; L.fadeOutAtEnd = !!o.fadeOut; L.onEnd = o.then || null; L.loops = o.loops || 1; last = -1;
       // warm the next likely state in the background
       (o.prefetch || []).forEach(s => getState(s).catch(() => {}));
@@ -172,10 +235,10 @@
     const io = 'IntersectionObserver' in root ? new IntersectionObserver(es => { visible = es[0].isIntersecting; }) : null; if (io) io.observe(canvas);
     const onVis = () => { visible = !document.hidden; }; document.addEventListener('visibilitychange', onVis);
 
-    let first = opts.state || opts.mood || (scene === 'dress' ? 'focused' : scene === 'reveal' ? 'shirt' : 'talk');
-    if (scene === 'dress' && opts.phase && !opts.mood && opts.talk) first = moodFor(opts);
+    let first = opts.state || opts.mood || (scene === 'dress' || scene === 'dress3' ? 'focused' : scene === 'reveal' ? 'shirt' : 'talk');
+    if ((scene === 'dress' || scene === 'dress3') && opts.phase && !opts.mood && opts.talk) first = moodFor(opts);
     g.drawImage(bg, 0, 0, canvas.width, canvas.height);
-    await setState(first, { prefetch: scene === 'office' ? ['sign', 'deal', 'fail'] : scene === 'reveal' ? ['scarf'] : [] });
+    await setState(first, { prefetch: scene === 'office' ? ['sign', 'deal', 'fail'] : scene === 'reveal' ? ['scarf'] : scene === 'dress3' ? ['focused', 'fired', 'dejected', 'celebrate'].filter(s => s !== first) : [] });
     raf = requestAnimationFrame(paint);
     return {
       canvas, setState, setMood: m => setState(m),

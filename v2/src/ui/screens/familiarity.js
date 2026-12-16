@@ -8,6 +8,8 @@ import { sheet } from '../ds/overlay.js';
 import { sel } from '../port.js';
 import { go } from '../router.js';
 
+/** Per-player role familiarity: four steps (team areas keep the six-step scale). @param {number} v */
+export const roleFamWord = (v) => (v >= 85 ? 'Ustalaştı' : v >= 65 ? 'Alışık' : v >= 40 ? 'Öğreniyor' : 'Yeni');
 /** Same bands as the career model (T4, src/career/familiarity.js WORDS). */
 export const famWord = (v) => (v >= 92 ? 'Tam uyum' : v >= 80 ? 'Çok iyi' : v >= 65 ? 'İyi' : v >= 50 ? 'Yeterli' : v >= 35 ? 'Vasat' : 'Yetersiz');
 const tone = (v) => (v >= 65 ? 'acc' : v >= 50 ? '' : v >= 35 ? 'warn' : 'neg');
@@ -80,7 +82,7 @@ export function openFamiliarity() {
         h('div', null, h('h3', { class: 't-label' }, 'Son haftalar'), trendChart(f.trend || []))),
       h('section', null, h('h3', { class: 't-h' }, 'Alanlar'), h('ul', { class: 'fam-areas' }, f.areas.map((a) => h('li', null, h('span', null, a.l), bar(a.v), h('b', { class: 'num' }, `%${a.v}`), h('small', { class: tone(a.v) ? `${tone(a.v)}-tx` : '' }, famWord(a.v)))))),
       h('section', null, h('h3', { class: 't-h' }, 'Oyuncuların rol uyumu'), h('ul', { class: 'fam-pl' }, f.players.map((x) => { const p = sel.player(x.pid); if (!p) return null;
-        return h('li', null, h('a', { href: `#/oyuncu/${p.id}`, onclick: () => sh.close() }, face(p, p.club, 30), h('span', { class: 'ell' }, h('b', null, p.name), h('small', null, x.role)), ovr(p, { size: 's' })), bar(x.v), h('b', { class: 'num' }, `%${x.v}`)); }))),
+        return h('li', null, h('a', { href: `#/oyuncu/${p.id}`, onclick: () => sh.close() }, face(p, p.club, 30), h('span', { class: 'fam-pl__n' }, h('b', { class: 'ell' }, p.name), h('small', { class: 'ell' }, [x.role, roleFamWord(x.v)].filter(Boolean).join(' · '))), ovr(p, { size: 's' })), bar(x.v), h('b', { class: 'num' }, `%${x.v}`)); }))),
       h('section', null, h('h3', { class: 't-h' }, 'Hangi antrenman neyi geliştirir'),
         h('p', { class: 't-s mu' }, `En zayıf alanlar: ${low.map((a) => a.l.toLocaleLowerCase('tr')).join(', ')}.`),
         h('ul', { class: 'fam-ses' }, f.areas.map((a) => h('li', { class: low.includes(a) ? 'is-low' : '' }, h('b', null, a.l), h('span', null, a.ses.map((s) => (S?.[s]?.n) || sesName[s] || s).join(', '))))),
