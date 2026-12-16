@@ -76,16 +76,31 @@ export function createPitch(canvas, o) {
   const kits = o.kits; const night = o.night !== false; const PAL = stadiumPalette(night);
 
   // ---------------- assets ----------------
-  const ready = (async () => {
+  // Each part loads on its own: a failure in one (a network hiccup on the sprite atlas, a font) must never leave the
+  // match on the plain fallback for 90 minutes. The sprites are retried with back-off; problems are reported in the
+  // console and in pr.diag so a user's screenshot of the console tells us what broke.
+  const diag = { sprites: 'loading', tries: 0, errors: /** @type {string[]} */ ([]) };
+  const fail = (what, e) => { const m = `${what}: ${(e && e.message) || e}`; diag.errors.push(m); console.error('[maç görüntüsü]', m); };
+  const step = (what, fn) => { try { return fn(); } catch (e) { fail(what, e); return null; } };
+  step('zemin', () => { tex = bakeGround(); }); step('reklam panoları', () => { boardsTex = bakeBoards(); });
+  fontsReady().then(() => { if (!destroyed) step('reklam panoları', () => { boardsTex = bakeBoards(); }); }, () => {});
+  async function loadSprites() {
     const hi = !lite && (window.devicePixelRatio || 1) >= 1.25;
-    await SP.load(base, { hi, lite, budgetMB: lite ? 28 : 32 });
-    tex = bakeGround(); boardsTex = bakeBoards(); fontsReady().then(() => { if (!destroyed) boardsTex = bakeBoards(); });
-    try { const gm = await (await fetch(base + 'goal.json')).json(); const sfx = lite ? '1x' : '2x';
-      const [L, R] = await Promise.all(['L', 'R'].map(s => SP.loadImg(`${base}goal_${s}_${sfx}.png`))); goals = { L, R, meta: gm, scale: lite ? 0.5 : 1 }; } catch (e) { /* procedural goals still draw */ }
-    if (o.crowd) {
+    for (let i = 0; !destroyed; i++) {
+      diag.tries = i + 1;
+      try { await SP.load(base, { hi, lite, budgetMB: lite ? 28 : 32 }); if (!SP.hasCore()) throw new Error('oyuncu sayfası çözülemedi'); diag.sprites = 'ok'; return; }
+      catch (e) { fail(`oyuncu çizimleri (deneme ${i + 1})`, e); diag.sprites = 'retrying'; SP.reset(); await new Promise((r) => setTimeout(r, Math.min(5000, 1000 * 2 ** i))); }
+    }
+    throw new Error('kapatıldı');
+  }
+  const ready = (async () => {
+    (async () => { try { const gm = await (await fetch(base + 'goal.json')).json(); const sfx = lite ? '1x' : '2x';
+      const [L, R] = await Promise.all(['L', 'R'].map(s => SP.loadImg(`${base}goal_${s}_${sfx}.png`))); goals = { L, R, meta: gm, scale: lite ? 0.5 : 1 }; } catch (e) { fail('kaleler (çizimle sürüyor)', e); } })();
+    if (o.crowd) step('tribünler', () => {
       const c = o.crowd; crowdFar = createCrowd(Object.assign({ base, lite, seed: 3, night }, c));
       if (!lite) crowdNear = createCrowd(Object.assign({ base, lite: true, seed: 9, back: true, noAway: true, night }, c, { name: null }));
-    }
+    });
+    await loadSprites();
     // the first-seconds anims are tinted while the intro card shows (see warm()), so play starts without build hitches
   })();
   /** Build the tinted sheets for these players' real looks and both kits. Resolves when done. */
@@ -482,7 +497,10 @@ export function createPitch(canvas, o) {
     let ok = SP.drawPlayer(g, sx, sy, hpx, dx, dy, ps.anim, ps.phase, kit, look, info.gk);
     if (ps.v.fade > 0 && ps.v.prev) { g.globalAlpha = Math.max(0, ps.v.fade / 0.09) * 0.85; const p = ps.v.prev; SP.drawPlayer(g, sx, sy, hpx, p.dx, p.dy, p.anim, p.phase, kit, look, info.gk); g.globalAlpha = 1; }
     ps.v.last = { anim: ps.anim, phase: ps.phase, dx, dy };
-    if (!ok) { g.fillStyle = info.gk ? kit.gk : kit.main; g.beginPath(); g.arc(sx, sy - hpx * 0.5, Math.max(3, hpx * 0.18), 0, TAU); g.fill(); }
+    if (!ok) {   // sprites not (yet) loaded: a simple standing figure on its spot, shirt colour body and a head
+      const w = Math.max(3, hpx * 0.2), hh = Math.max(8, hpx * 0.62), hr = Math.max(2, hpx * 0.09);
+      g.fillStyle = info.gk ? kit.gk : kit.main; g.beginPath(); g.roundRect ? g.roundRect(sx - w / 2, sy - hh, w, hh, w / 2) : g.rect(sx - w / 2, sy - hh, w, hh); g.fill();
+      g.fillStyle = '#D9B79A'; g.beginPath(); g.arc(sx, sy - hh - hr * 0.9, hr, 0, TAU); g.fill(); }
     return { dx, dy, hpx };
   }
 
@@ -768,7 +786,7 @@ export function createPitch(canvas, o) {
   const side0x = (s) => (s ? 105 : 0);
 
   return {
-    ready, warm, cam, render, resize,
+    ready, warm, cam, render, resize, diag,
     setView(m) { CAM.setMode(cam, m); }, setZoom(z) { CAM.setZoom(cam, z); }, get view() { return cam.mode; }, get zoom() { return cam.zoom; },
     shake(a) { CAM.kick(cam, a); },
     crowd: () => crowdFar, crowdNear: () => crowdNear,

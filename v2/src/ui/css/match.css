@@ -270,3 +270,6 @@
 .mx--cere .mh-mom{opacity:0;transition:opacity .4s}
 /* during the ceremony the presentation card sits low, as a broadcast lower third, and comes before the centre-circle flag (ceremony INTRO); no blur, so nothing beneath it smears */
 .mx--cere .mh-intro{top:auto;bottom:calc(7.5% + 14px);transform:translate(-50%,0);padding:12px 24px;min-width:min(440px,80%);backdrop-filter:none;background:rgba(9,15,16,.9)}
+
+/* shown only while the player sprites are retrying after a failed load (pitch.diag) */
+.mx-gfxnote{position:absolute;left:50%;bottom:76px;transform:translateX(-50%);z-index:6;padding:8px 14px;border-radius:var(--mx-korner);background:rgba(9,15,16,.88);color:var(--mx-tx2);font-size:13px;pointer-events:none}

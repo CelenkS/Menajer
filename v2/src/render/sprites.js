@@ -28,7 +28,9 @@ export function rgb(h) {
   if (h[0] === '#') { if (h.length === 4) h = '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3]; const n = parseInt(h.slice(1, 7), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
   const m = h.match(/\d+(\.\d+)?/g); return m ? m.slice(0, 3).map(Number) : [128, 128, 128];
 }
-export const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.decoding = 'async'; i.onload = () => res(i); i.onerror = rej; i.src = src; });
+/** Load an image; rejects on error or after 25 s (a stalled request must not hang the renderer). */
+export const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.decoding = 'async'; const to = setTimeout(() => rej(new Error(`zaman aşımı: ${src}`)), 25000);
+  i.onload = () => { clearTimeout(to); res(i); }; i.onerror = () => { clearTimeout(to); rej(new Error(`yüklenemedi: ${src}`)); }; i.src = src; });
 export const mkCanvas = (w, h) => { if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -92,6 +94,10 @@ export async function load(base, opts = {}) {
   return S;
 }
 export const ready = () => S.ready;
+/** Is the 1x core page decoded (players can be drawn)? */
+export const hasCore = () => !!S.data['1:core'];
+/** Forget a failed load so the next load() starts again (atlas and pages). */
+export function reset() { S.ready = false; S.atlas = null; S.base = null; for (const k in S.loading) delete S.loading[k]; }
 export const anims = () => (S.atlas ? S.atlas.anims : {});
 
 function pageData(sc, pg) {

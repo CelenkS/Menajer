@@ -81,7 +81,9 @@ export function createCrowd(o) {
   // react state
   const R = { goalT: -1e9, goalX: 0, awayT: -1e9, booT: -1e9, booLv: 0, ohT: -1e9, tension: 0, ten: 0, lastT: 0, kickT: -1e9, waveT: -1e9 };
 
-  out.ready = loadCrowdAssets(o.base || 'assets/sprites/').then((S) => build(S));
+  // retried with back-off: a failed fetch must not leave the ground without stands for the whole match
+  out.ready = (async () => { for (let i = 0; i < 40; i++) { try { return build(await loadCrowdAssets(o.base || 'assets/sprites/')); }
+    catch (e) { console.error('[maç görüntüsü] tribün çizimleri (deneme ' + (i + 1) + '):', (e && e.message) || e); await new Promise((r) => setTimeout(r, Math.min(5000, 1000 * 2 ** i))); } } })();
 
   function build(S) {
     const t0 = performance.now(); const T = S.stand, F = S.fans, FA = F.A, Hn = T.H, TW = T.W;
