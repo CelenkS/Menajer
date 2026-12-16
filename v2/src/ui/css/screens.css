@@ -336,7 +336,7 @@ li.is-new .hm-mail__dot{background:var(--acc)}
 .tc-pp__h .k-face{border-radius:var(--korner-s)}
 .tc-pp__h h3{margin:2px 0 6px} .tc-pp__h h3 a{color:var(--tx);text-decoration:none}
 .tc-pp__empty{width:52px;height:52px;border-radius:var(--korner-s);background:var(--s3);display:grid;place-items:center;color:var(--mu)}
-.tc-pp__g{display:grid;grid-template-columns:1fr auto;gap:var(--sp-3);align-items:end}
+.tc-pp__g{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-3);align-items:end}
 .tc-pp__g .k-field{display:grid;gap:6px} .tc-pp__g .k-field>span{font-size:var(--fs-s);color:var(--mu)}
 .tc-role-d{margin:0;color:var(--tx2);font-size:var(--fs-d);max-width:70ch}
 .tc-pp h4{margin:var(--sp-3) 0 var(--sp-2)}
@@ -944,7 +944,7 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
 .pl-kpi__st dd{display:flex;align-items:center;min-height:34px}
 /* ---------- Tactics rebuild (round 7): three-column formation screen, phase tabs, analysis, saved tactics ---------- */
 .tc{grid-template-columns:minmax(320px,400px) minmax(0,1fr) minmax(260px,320px)}
-.tc-mid{min-width:0;display:grid;gap:var(--gutter)}
+.tc-mid{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gutter)}
 .tc-side{min-width:0;display:grid;gap:var(--gutter);align-content:start}
 .tc-right{position:static}
 .tc-tabs>*{font:650 15px/1 var(--f-head)}
