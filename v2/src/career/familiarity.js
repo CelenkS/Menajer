@@ -61,7 +61,7 @@ export const SESSION_UNITS = {
 };
 /** Units from a full match played with the setup. */
 export const MATCH_UNITS = Object.assign(Object.fromEntries(AREA_IDS.map((id) => [id, 1])), { setpieces: 0.6, roles: 1.2 });
-const B = 4.3; // points per unit at v = 0 for an average staff/squad (calibrated: new tactic → İyi in ≈ 5–7 weeks)
+const B = 3.4; // points per unit at v = 0 for an average staff/squad (calibrated: new tactic → İyi in ≈ 5–7 weeks)
 const FLOOR = 20;
 const MEM_MAX = 5; // remembered signatures per area
 
@@ -216,6 +216,8 @@ function newPlayerFam(W, p, first) {
 }
 
 // ------------------------------------------------------------------ growth
+/** Coaching multiplier: assistant manager for tactical areas and roles, set-piece coach for set pieces (10 → 1.0, 5 → .78, 20 → 1.45). */
+export const staffMul = (fx, area) => 0.55 + (area === 'setpieces' ? fx.q.setpiece : fx.q.assistant) / 22;
 const mindOf = (p) => { const at = (p && p.at) || {}; return 0.8 + ((at.dec || 10) + (at.tea || 10)) / 100 + (((p && p.hid && p.hid.adapt) || 10) - 10) / 100; };
 function xiIds(W, cid) {
   const c = W.clubs[cid];
@@ -251,7 +253,7 @@ export function trainDay(W, cid, sessions, k = 1, intensityDev = 1) {
   for (const id of AREA_IDS) {
     const u = units[id] || 0;
     fm.use[id] = r2((fm.use[id] || 0) * dec + u * k);
-    if (u > 0) grow(fm, id, u * k, (id === 'setpieces' ? fx.spFamiliarity : fx.tacFamiliarity) * mind * intM);
+    if (u > 0) grow(fm, id, u * k, staffMul(fx, id) * mind * intM);
     // slow decay when the area is hardly trained (< 1 unit over the last week); never below the floor
     if (fm.use[id] < 1) { const fl = fm.mem ? floorOf(fm, id, fm.cur[id]) : FLOOR; fm.a[id] = Math.max(fl, fm.a[id] - k * 0.004 * Math.max(0, fm.a[id] - FLOOR)); if (fm.mem) fm.mem[id][fm.cur[id]] = r1(fm.a[id]); }
   }
@@ -262,7 +264,7 @@ export function trainDay(W, cid, sessions, k = 1, intensityDev = 1) {
     const roleOf = slotsByPid(tac);
     for (const pid in fm.p) {
       const p = W.players[pid]; if (!p || isInjured(W, p)) continue;
-      const P = fm.p[pid]; const pm = mindOf(p) * fx.tacFamiliarity * intM;
+      const P = fm.p[pid]; const pm = mindOf(p) * staffMul(fx, 'roles') * intM;
       const cap = 1 + ((p.at && p.at.dec) || 10) / 200; // smart players can read the plan a bit better than the team
       for (let i = 0; i < AREA_IDS.length; i++) {
         const u = units[AREA_IDS[i]] || 0; if (!u) continue;
@@ -373,7 +375,7 @@ export function afterMatch(W, cid, rows = {}) {
   const fm = sync(W, cid); const fx = effects(W, cid);
   const xi = xiIds(W, cid).map((id) => W.players[id]).filter(Boolean);
   const mind = xi.length ? avg(xi, mindOf) : 1;
-  for (const id of AREA_IDS) { grow(fm, id, MATCH_UNITS[id], (id === 'setpieces' ? fx.spFamiliarity : fx.tacFamiliarity) * mind); fm.use[id] = r2((fm.use[id] || 0) + MATCH_UNITS[id]); }
+  for (const id of AREA_IDS) { grow(fm, id, MATCH_UNITS[id], staffMul(fx, id) * mind); fm.use[id] = r2((fm.use[id] || 0) + MATCH_UNITS[id]); }
   if (fm.p && isDetail(W, cid)) {
     const tac = activeTactics(W, cid);
     const slotOfPid = slotsByPid(tac);
@@ -505,7 +507,7 @@ export function view(W, cid = W.me && W.me.clubId, tactics = null) {
     players,
     trend: H.map((h) => ({ date: h[0], v: h[1] })),
     history: H.map((h) => ({ date: h[0], overall: h[1], areas: Object.fromEntries(AREA_IDS.map((id, i) => [id, h[2 + i]])), roles: h[2 + AREA_IDS.length] })),
-    staff: { assistant: Math.round(fx.q.assistant), setpiece: Math.round(fx.q.setpiece), tactical: r2(fx.tacFamiliarity), setpieceMul: r2(fx.spFamiliarity) },
+    staff: { assistant: Math.round(fx.q.assistant), setpiece: Math.round(fx.q.setpiece), tactical: r2(staffMul(fx, 'tactical')), setpieceMul: r2(staffMul(fx, 'setpieces')) },
     words: WORDS.map(([t, w]) => ({ min: t, word: w })).reverse(),
   };
 }
