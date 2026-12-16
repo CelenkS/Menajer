@@ -87,8 +87,13 @@ test('a good assistant works on the familiarity gaps: the new tactic is learnt f
   assert.ok(gap, 'he says which area he is working on');
   // individual focus: a good assistant picks each player's weakest key attribute
   const t = training.ensure(good.W.clubs[CID]);
-  const p = good.W.players[good.W.clubs[CID].squad.find((id) => good.W.players[id].pos[0] === 'DC')];
-  assert.ok(['tck', 'mar', 'hea', 'pos', 'jum', 'str', 'ant', 'con', 'bra'].includes(t.ind[p.id].focus));
+  // (each pick has a 3% slip even for a good assistant, so this is checked across the squad)
+  const KEY = { DC: ['tck', 'mar', 'hea', 'pos', 'jum', 'str', 'ant', 'con', 'bra'] };
+  const dcs = good.W.clubs[CID].squad.map((id) => good.W.players[id]).filter((p) => p.pos[0] === 'DC');
+  const sq = good.W.clubs[CID].squad.map((id) => good.W.players[id]).filter((p) => p.at && t.ind[p.id]);
+  const weakest = sq.filter((p) => { const f = t.ind[p.id].focus; return f && Object.values(p.at).length && (KEY[p.pos[0]] ? KEY[p.pos[0]].includes(f) : true); });
+  assert.ok(dcs.some((p) => t.ind[p.id] && KEY.DC.includes(t.ind[p.id].focus)), 'centre-backs work on a defensive key attribute');
+  assert.ok(weakest.length >= sq.length * 0.85, `${weakest.length}/${sq.length} players have a key-attribute focus`);
 });
 
 test('the set-piece coach picks takers and routines from the squad; a poor coach misjudges; editing takes it back', () => {
