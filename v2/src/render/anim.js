@@ -64,9 +64,77 @@ export function diveAnim(kind, dv, z, has) {
   return 'dive' + s;
 }
 
+// ---------------- keeper saves (round 5) ----------------
+// Keeper save sprites are baked in the keeper's OWN body frame for all five view directions: `gkdM` + 'L'|'R' is a
+// mid-height dive to HIS left|right. The renderer gives the keeper his real facing (towards the play, perpendicular to
+// the goal line) and the dive always runs along the goal line, in any camera. World axes are left-handed (x right,
+// y towards the near touchline, z up), so the left of a facing (fx, fy) is (fy, −fx).
+
+/** Base sprite names by save style; sided ones get 'L'|'R' appended. */
+const GK_BASE = { mid: 'gkdM', low: 'gkdL', high: 'gkdH', tip: 'gktip', block: 'gkblk' };
+/** Hand reach from the pelvis at the contact, per style (metres): the body travels the rest of the way. */
+const GK_REACH = { mid: 1.2, low: 0.95, high: 1.3, tip: 1.4, block: 0.7 };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+/** Smoothstep easing (0..1). */
+export const ease = (u) => { const x = clamp(u, 0, 1); return x * x * (3 - 2 * x); };
+
+/** 'L' if the world direction (lx, ly) is to the keeper's left for his facing (fx, fy), else 'R'. Pure. */
+export function gkSide(fx, fy, lx, ly) { return fy * lx - fx * ly > 0 ? 'L' : 'R'; }
+
+/**
+ * How the keeper deals with the shot (pure):
+ *   'smother' forward onto the ball · 'spread' one-on-one star block · 'block' near-post step and block ·
+ *   'chest' standing catch · 'parry' standing parry · 'claim' high catch · 'punch' · 'low'|'mid'|'high'|'tip' dives.
+ * @param {{kind?:string, catch?:boolean, gd?:string|null, lat:number, z:number, nearPost?:boolean}} o lat = |ball − keeper| along the goal line (m)
+ */
+export function saveStyle(o) {
+  const kind = o.kind || (o.catch ? 'catch' : 'parry'); const z = o.z ?? 1; const lat = Math.abs(o.lat || 0);
+  if (o.gd === 'smother' || kind === 'smother') return o.catch ? 'smother' : 'spread';
+  if (o.nearPost && lat < 2.4 && z < 1.6) return 'block';
+  if (lat < 0.9 || o.gd === 'stand') {
+    if (z >= 1.75) return o.catch ? 'claim' : 'punch';
+    return o.catch ? 'chest' : 'parry';
+  }
+  if (z < 0.55) return 'low';
+  if (z > 1.5) return kind === 'tip' ? 'tip' : 'high';
+  return kind === 'tip' && z > 1.2 ? 'tip' : 'mid';
+}
+
+/**
+ * Timeline of a keeper save (pure, seconds). ts = the strike, tc = the contact.
+ *   hop: small set hop that lands as the shooter strikes · push: push-off · land: on the turf · up: back on his feet
+ * Reaction is ~0.12 s after the strike (reflex 0.04 s on a point-blank shot); the push-off is at most 0.45 s before the contact.
+ */
+export function gkTimeline(ts, tc, style) {
+  const fl = Math.max(0.05, tc - ts); const react = fl < 0.3 ? 0.04 : 0.12;
+  const push = Math.max(ts + react, tc - (style === 'block' ? 0.3 : style === 'low' ? 0.34 : 0.45));
+  const post = style === 'block' ? 0.25 : 0.36; const lie = style === 'block' ? 0.35 : 0.55; const up = style === 'block' ? 0.4 : 0.75;
+  return { hop0: ts - 0.26, hop1: ts, push, tc, land: tc + post, rise: tc + post + lie, end: tc + post + lie + up };
+}
+
+/** Atlas animation for a clip query result (sided keeper sprites, legacy dives, aliases). Pure; `has` checks the atlas. */
+export function spriteAnim(q, has) {
+  if (!q) return 'idle';
+  if (q.side) { const a = q.anim + q.side; if (has(a)) return a; const legacy = q.anim === 'gkdL' ? 0.3 : q.anim === 'gkdH' || q.anim === 'gktip' ? 1.9 : 1; return /^gkd|^gktip/.test(q.anim) ? diveAnim('dive', q.dv || 1, legacy, has) : 'gk_ready'; }
+  if (q.anim === 'dive' || q.anim === 'tip') return diveAnim(q.anim, q.dv || 1, q.z != null ? q.z : 1, has);
+  return q.anim;
+}
+
 const id = (e) => (e.by != null ? e.by : e.pid);
 /** Stable small hash for cosmetic choices (celebration style). */
 const hsh = (n) => { let h = (n * 2654435761) >>> 0; h ^= h >>> 15; return h % 997; };
+
+/**
+ * Keeper position during a dive: travels along the goal line from the push-off to the landing (smooth), stays there
+ * while he lies, then hands back to the engine position while he gets up (w: 1 → 0). Pure.
+ * @param {{x0:number,y0:number,ly:number,amt:number,t0:number,t1:number,t2:number}} m
+ * @returns {{at:number[], w:number}}
+ */
+export function keeperAt(m, t) {
+  const u = ease((t - m.t0) / Math.max(0.05, m.t1 - m.t0));
+  const w = t <= m.t1 + 0.55 ? 1 : 1 - ease((t - m.t1 - 0.55) / Math.max(0.1, m.t2 - m.t1 - 0.55));
+  return { at: [m.x0, m.y0 + m.ly * m.amt * u], w };
+}
 
 /**
  * @param {{ isGK:(pid:number)=>boolean, pos:(pid:number,t:number)=>number[]|null, goalX:(side:number,t:number)=>number, teamOf:(pid:number)=>number|null, mates:(side:number,t:number)=>number[] }} ctx
@@ -75,7 +143,9 @@ export function createAnimTrack(ctx) {
   /** @type {Map<number, any[]>} */ const byP = new Map();
   /** @type {Map<number, {t0:number, t1:number}[]>} */ const holds = new Map();   // GK holding the ball
   const emph = [];
-  const shotW = [];  // shot windows {t0,t1} for camera emphasis on the keeper   // skill emphasis windows {t0,t1,pid,label,k,success,x,y}
+  const shotW = [];
+  /** @type {{t:number, x:number, side:number}[]} */ const flags = [];   // assistant referee flags (offside)
+  /** @type {Map<number, {t:number, ty:number|null, tz:number|null, by:number}>} */ const lastShot = new Map();   // per attacking side  // shot windows {t0,t1} for camera emphasis on the keeper   // skill emphasis windows {t0,t1,pid,label,k,success,x,y}
   const add = (c) => { const L = byP.get(c.pid) || []; L.push(c); byP.set(c.pid, L); if (L.length > 60) L.splice(0, L.length - 60); return c; };
   const clip = (pid, name, t, face, extra) => {
     const C = CLIP[name] || { dur: 0.5, contact: 0.5 }; const anim = C.anim || name;
@@ -84,6 +154,42 @@ export function createAnimTrack(ctx) {
   const faceTo = (pid, t, x, y) => { const p = ctx.pos(pid, t); return p ? [x - p[0], y - p[1]] : null; };
   const closeHold = (pid, t) => { const H = holds.get(pid); if (H && H.length) { const h = H[H.length - 1]; if (h.t1 > t) h.t1 = t; } };
 
+
+  /**
+   * Keeper save sequence: set hop as the shooter strikes, push off the near leg, fly along the goal line to the ball,
+   * land on the side, get up. Returns nothing; adds clips.
+   * @param {number} p keeper id @param {{tc:number, ts?:number|null, ty?:number|null, z:number, kind?:string, catch?:boolean, gd?:string|null, vs?:number|null, beaten?:boolean, pen?:boolean}} o
+   */
+  const keeperSave = (p, o) => {
+    // goalX(side) is the goal a side ATTACKS: the keeper's own net is at the other end, and he faces away from it
+    const t = o.tc; const att = ctx.goalX(ctx.teamOf(p) ?? 0, t); const pp = ctx.pos(p, t) || [att > 52 ? 1 : 104, 34];
+    const out = att > 52 ? 1 : -1;
+    const sp = o.vs != null ? ctx.pos(o.vs, t) : null;
+    // facing: towards the play, square to the goal line (turned a little towards the shooter)
+    let fx = out, fy = 0; if (sp) { const dx = sp[0] - pp[0], dy = sp[1] - pp[1], d = Math.hypot(dx, dy) || 1; fy = clamp(dy / d, -0.45, 0.45); fx = out * Math.sqrt(1 - fy * fy); }
+    const ty = o.ty != null ? o.ty : pp[1]; const lat = ty - pp[1]; const ly = Math.sign(lat) || 1;
+    const nearPost = !!(sp && !o.pen && Math.abs(sp[1] - 34) > 9 && Math.hypot(sp[0] - pp[0], sp[1] - pp[1]) < 17 && Math.sign(sp[1] - 34) === Math.sign(ty - 34));
+    const style = o.beaten && Math.abs(lat) < 0.9 ? 'flinch' : saveStyle({ kind: o.kind, catch: o.catch, gd: o.gd, lat, z: o.z, nearPost });
+    const ts = o.ts != null && o.ts < t ? Math.max(o.ts, t - 2) : t - 0.5;
+    const T = gkTimeline(ts, t, style); const face = [fx, fy];
+    // set: small hop timed with the strike (weight on the balls of the feet), held until the push-off
+    clip(p, 'gk_ready', T.hop1, face, { t0: T.hop0, dur: T.push - T.hop0, contact: 0, pri: 1, phaseLock: 0.25, hop: [T.hop0, T.hop1] });
+    const side = gkSide(fx, fy, 0, ly);
+    if (style === 'flinch') { clip(p, 'gk_ready', t, face, { t0: T.push, dur: 0.6, pri: 2, phaseLock: 0.75 }); return; }
+    if (GK_BASE[style]) {
+      const amt = clamp(Math.abs(lat) - GK_REACH[style], style === 'block' ? 0.1 : 0.15, 2.1) * (o.beaten ? 0.8 : 1);
+      const C = { pid: p, anim: GK_BASE[style], side, t0: T.push, dur: T.land - T.push, pre: t - T.push, contact: (t - T.push) / (T.land - T.push), face, hold: T.rise - T.land, after: 'gkup', afterDur: T.end - T.rise,
+        afterSided: style !== 'block', loop: false, soft: false, pri: 2, catchLand: !!o.catch && style !== 'block', dv: ly, z: o.z,
+        move: { x0: pp[0], y0: pp[1], ly, amt, t0: T.push, t1: style === 'block' ? t : T.land, t2: T.end } };
+      if (style === 'block') { C.after = null; C.afterDur = 0; C.hold = T.end - T.land; }
+      add(C);
+      if (o.catch) { const H = holds.get(p) || []; H.push({ t0: t, t1: t + 8 }); holds.set(p, H); clip(p, 'gkcatch', T.end, null, { t0: T.end, dur: 6, hold: 0, holdPose: true, pri: 0 }); }
+      return;
+    }
+    const name = { smother: 'gk_smother', spread: 'gkspread', chest: 'gkcatch', parry: 'gkpar', claim: 'gk_claim', punch: 'gk_punch' }[style];
+    clip(p, name, t, face, { pri: 2 });
+    if (o.catch || style === 'smother') { const H = holds.get(p) || []; H.push({ t0: t, t1: t + 6 }); holds.set(p, H); if (style !== 'smother') clip(p, 'gkcatch', t + 0.25, null, { t0: t + 0.2, dur: 6, hold: 0, holdPose: true, pri: 0 }); }
+  };
   const track = {
     emphasis: emph,
     /** Convert one engine event into clips. Unknown events are ignored. */
@@ -100,7 +206,7 @@ export function createAnimTrack(ctx) {
         case 'throwin': if (p != null) clip(p, 'throwin', t, null); break;
         case 'shot': {
           if (p == null) break; const gx = ctx.goalX(ctx.teamOf(p), t); const f = faceTo(p, t, gx, e.to ? e.to[0] : 34);
-          clip(p, e.header ? 'header' : 'shot', t, f); shotW.push({ t0: t - 0.6, t1: t + 2.4 }); if (shotW.length > 40) shotW.shift(); break;
+          clip(p, e.header ? 'header' : 'shot', t, f); lastShot.set(ctx.teamOf(p), { t, ty: e.to ? e.to[0] : null, tz: e.to ? e.to[1] : null, by: p }); shotW.push({ t0: t - 0.6, t1: t + 2.4 }); if (shotW.length > 40) shotW.shift(); break;
         }
         case 'header': if (p != null) clip(p, 'header', t, null); break;
         case 'gk': {   // keeper comes for a cross: claim (catch high, then hold) or punch clear
@@ -115,14 +221,9 @@ export function createAnimTrack(ctx) {
           break;
         }
         case 'save': {
-          if (p == null) break; const pp = ctx.pos(p, t); const out = ctx.goalX(ctx.teamOf(p), t) > 52 ? -1 : 1; const z = e.z != null ? e.z : 1;
-          // ready stance + side-step with the shooter just before the strike (weight on the toes)
-          clip(p, 'gk_ready', t - 0.55, e.vs != null && ctx.pos(e.vs, t) && pp ? [ctx.pos(e.vs, t)[0] - pp[0], ctx.pos(e.vs, t)[1] - pp[1]] : [out, 0], { t0: t - 0.95, dur: 0.75, pri: 0 });
-          const kind = gkSaveKind(e);
-          if (kind === 'smother') clip(p, 'gk_smother', t, e.vs != null && ctx.pos(e.vs, t) && pp ? [ctx.pos(e.vs, t)[0] - pp[0], ctx.pos(e.vs, t)[1] - pp[1]] : [out, 0], { pri: 2 });
-          else if (e.dive) { const vy = e.dive === 'N' ? -1 : 1; clip(p, kind === 'tip' ? 'tip' : 'dive', t, [out, vy], { dv: vy, z, pri: 2 }); }
-          else clip(p, kind === 'parry' ? 'parry' : 'gkcatch', t, pp ? [52.5 - pp[0], 0] : null, { z, pri: 2 });
-          if (e.catch || kind === 'smother') { const H = holds.get(p) || []; H.push({ t0: t, t1: t + 6 }); holds.set(p, H); if (!e.dive && kind !== 'smother') clip(p, 'gkcatch', t + 0.25, null, { t0: t + 0.2, dur: 6, hold: 0, holdPose: true, pri: 0 }); }
+          if (p == null) break; const sh = lastShot.get(1 - (ctx.teamOf(p) ?? 0));
+          const pp = ctx.pos(p, t); const ty = e.ty != null ? e.ty : sh && sh.ty != null && sh.t > t - 3 ? sh.ty : (e.dive && pp ? pp[1] + (e.dive === 'N' ? -1.8 : 1.8) : null);
+          keeperSave(p, { tc: t, ts: sh && sh.t > t - 3 ? sh.t : null, ty, z: e.z != null ? e.z : 1, kind: gkSaveKind(e), catch: !!e.catch, gd: e.gd, vs: e.vs });
           break;
         }
         case 'tackle': {
@@ -148,9 +249,9 @@ export function createAnimTrack(ctx) {
           if (p == null) break; const side = ctx.teamOf(p);
           // the beaten keeper still goes for it (late dive toward the ball), unless it was a tap-in at his feet
           const gkId = (ctx.mates(1 - side, t) || []).find((m) => ctx.isGK(m));
-          if (gkId != null && e.net && !e.og) { const gp = ctx.pos(gkId, t); const dy = gp ? e.net.y - gp[1] : 0;
-            if (Math.abs(dy) > 0.9) clip(gkId, 'dive', t - 0.35, [ctx.goalX(1 - side, t) > 52 ? -1 : 1, Math.sign(dy)], { dv: Math.sign(dy), z: e.net.z || 0.5, pri: 2 });
-            else clip(gkId, 'gkcatch', t - 0.1, null, { pri: 1 }); }
+          if (gkId != null && e.net && !e.og) { const sh = lastShot.get(side);
+            if (e.gkd && e.gkd.dive === 'none') clip(gkId, 'gk_ready', t - 0.3, null, { t0: t - 0.45, dur: 0.6, pri: 2, phaseLock: 0.75 });   // rooted: never moved
+            else keeperSave(gkId, { tc: t - 0.12, ts: sh && sh.t > t - 3 ? sh.t : null, ty: e.net.y, z: e.net.z ?? 0.5, kind: 'parry', catch: false, vs: p, beaten: true }); }
           const style = hsh(p) % 3;   // 0: knee slide, 1: run + jump, 2: arms out
           if (style === 0) clip(p, 'kneeslide', t + 1.9, null, { t0: t + 1.9, pri: 3, soft: false, dur: 1.2, hold: 0.4 });
           clip(p, 'celeb', t + 3.2, null, { t0: t + (style === 0 ? 3.4 : 1.2), dur: 6, loop: true, soft: true, pri: 2 });
@@ -159,13 +260,13 @@ export function createAnimTrack(ctx) {
         }
         case 'penkick': {
           if (p != null) clip(p, 'shot', t - 0.05, null, { face: [1, 0] });
-          if (e.gk != null) { const vy = e.dive === 'N' ? -1 : 1;
-            // early weight shift onto the chosen side, then the dive (high/low by where the kick went)
-            clip(e.gk, 'gk_ready', t - 0.3, [-1, vy], { t0: t - 0.6, dur: 0.6, pri: 1, phaseLock: 0.75 });
-            clip(e.gk, 'dive', t + 0.05, null, { dv: vy, z: e.z != null ? e.z : 0.9, face: [-1, vy], pri: 2 }); }
+          if (e.gk != null) {   // the keeper commits as the taker strikes; 'stand' stays big in the middle
+            const st = e.stand || e.dive == null; const pg = ctx.pos(e.gk, t) || [104.6, 34];
+            keeperSave(e.gk, { tc: t + 0.34, ts: t, ty: st ? pg[1] : pg[1] + (e.dive === 'N' ? -1 : 1) * (e.scored ? 2.6 : 1.6), z: e.z != null ? e.z : 0.9, kind: 'parry', catch: false, vs: p, pen: true, beaten: !!e.scored }); }
           break;
         }
         case 'restart': if (e.taker != null) closeHold(e.taker, t); break;
+        case 'offside': { const pp = p != null ? ctx.pos(p, t) : null; const x = e.x != null ? e.x : pp ? pp[0] : 52.5; flags.push({ t, x, side: e.side }); if (flags.length > 20) flags.shift(); break; }
       }
     },
     _skillAt(pid, t) { const L = byP.get(pid); return !!(L && L.some(c => c.anim === 'def_beaten' && Math.abs(c.t0 - t) < 1)); },
@@ -180,21 +281,29 @@ export function createAnimTrack(ctx) {
         const score = c.pri * 100 + c.t0; if (score > bs) { bs = score; best = c; }
       }
       if (!best) return null; const c = best, lt = t - c.t0;
-      if (c.phaseLock != null) return { anim: c.anim, phase: c.phaseLock, face: c.face, soft: true, key: c.anim + c.t0 };
+      const lift = c.hop && t >= c.hop[0] && t <= c.hop[1] ? 0.13 * Math.sin(Math.PI * (t - c.hop[0]) / (c.hop[1] - c.hop[0])) : 0;
+      if (c.phaseLock != null) return { anim: c.anim, phase: c.phaseLock, face: c.face, soft: !c.hop, lift, key: c.anim + c.t0 };
       if (c.holdPose) return { anim: 'gkcatch', phase: 0.99, face: c.face, soft: false, key: 'hold' + c.t0 };
+      const mv = c.move ? keeperAt(c.move, t) : null;
       if (lt <= c.dur + c.hold) {
-        const ph = c.loop ? lt * 6.5 : Math.min(0.999, lt / c.dur);
-        return { anim: c.anim, phase: ph, face: c.face, soft: c.soft, dv: c.dv, z: c.z, key: c.anim + c.t0 };
+        let ph = c.loop ? lt * 6.5 : Math.min(0.999, lt / c.dur);
+        // keeper dives: the full-extension frame (4th of 6) is on screen at the contact
+        if (c.pre != null) ph = Math.min(0.999, lt <= c.pre ? 0.55 * lt / c.pre : 0.55 + 0.45 * (lt - c.pre) / Math.max(0.05, c.dur - c.pre));
+        let anim = c.anim;
+        if (c.catchLand && ph >= 4 / 6) { anim = 'gkdC'; ph = Math.min(0.999, (ph - 4 / 6) * 3); }   // ball pulled into the chest, curled up on landing
+        return { anim, side: c.side, phase: ph, face: c.face, soft: c.soft, dv: c.dv, z: c.z, at: mv && mv.at, w: mv ? mv.w : 0, lying: lt > c.pre + 0.08 && !!c.side && c.anim !== 'gkblk', lat: c.move ? [0, c.move.ly] : null, key: anim + (c.side || '') + c.t0 };
       }
-      return { anim: c.after, phase: Math.min(0.999, (lt - c.dur - c.hold) / c.afterDur), face: c.face, soft: false, key: c.after + c.t0 };
+      return { anim: c.after, side: c.afterSided ? c.side : undefined, phase: Math.min(0.999, (lt - c.dur - c.hold) / c.afterDur), face: c.face, soft: false, at: mv && mv.at, w: mv ? mv.w : 0, lying: false, key: c.after + c.t0 };
     },
+    /** Assistant referee's raised flag at t (offside): { t0, x, side, u } with u = seconds since the call, or null. */
+    flagAt(t) { for (let i = flags.length - 1; i >= 0; i--) { const f = flags[i]; if (t >= f.t - 0.2 && t <= f.t + 3.2) return { t0: f.t, x: f.x, side: f.side, u: t - f.t }; if (f.t < t - 10) break; } return null; },
     /** True while a goalkeeper holds the ball (ball drawn in the hands). */
     holding(pid, t) { const H = holds.get(pid); return !!(H && H.some(h => t >= h.t0 && t < h.t1)); },
     /** True around a shot (camera tightens on the goalmouth so the save reads). */
     shotAt(t) { for (let i = shotW.length - 1; i >= 0; i--) { const w = shotW[i]; if (t >= w.t0 && t <= w.t1) return true; if (w.t1 < t - 10) break; } return false; },
     /** Skill emphasis active at t (label + optional slow motion). */
     emphasisAt(t) { for (const e of emph) if (t >= e.t0 && t <= e.t1) return e; return null; },
-    clear() { byP.clear(); holds.clear(); emph.length = 0; shotW.length = 0; },
+    clear() { byP.clear(); holds.clear(); emph.length = 0; shotW.length = 0; flags.length = 0; lastShot.clear(); },
   };
   return track;
 }

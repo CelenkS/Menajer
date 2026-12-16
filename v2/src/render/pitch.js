@@ -15,7 +15,7 @@
 import * as SP from './sprites.js';
 import * as CAM from './camera.js';
 import { createCrowd } from './crowd.js';
-import { diveAnim } from './anim.js';
+import { spriteAnim } from './anim.js';
 import { stadiumPalette, INK, FONT, fontsReady, boardFont } from './palette.js';
 
 /** Canvas colour set ("Çini Gece" stadium palette, render/palette.js; night turf by default). */
@@ -374,9 +374,8 @@ export function createPitch(canvas, o) {
     const owner = view.owner === q.id;
     let anim, phase, face = null, oneShot = false;
     if (clip && (!clip.soft || sp < 2.4)) {
-      anim = clip.anim; phase = clip.phase; face = clip.face; oneShot = true;
-      if (anim === 'dive' || anim === 'tip') anim = diveAnim(anim, clip.dv || 1, clip.z != null ? clip.z : 1, hasAnim);
-      else if (!hasAnim(anim)) anim = /^gk_/.test(anim) ? 'gkcatch' : 'idle';
+      anim = spriteAnim(clip, hasAnim); phase = clip.phase; face = clip.face; oneShot = true;
+      if (!hasAnim(anim)) anim = /^gk/.test(anim) ? 'gkcatch' : 'idle';
     } else if (v.run) { anim = owner ? 'dribble' : 'run'; phase = v.ph; }
     else if (info.gk && (view.gkAlert === q.side || Math.hypot(view.ball.x - q.x, view.ball.y - q.y) < 26)) { anim = SP.anims().gk_ready ? 'gk_ready' : 'idle'; phase = sp > 0.25 ? 0.75 : 0.1; }
     else { anim = 'idle'; phase = t * 1.4 + v.idleOff; }
@@ -392,14 +391,18 @@ export function createPitch(canvas, o) {
     const key = anim + (oneShot ? (clip && clip.key) : '');
     if (key !== v.key) { if (v.key && v.last) { v.prev = v.last; v.fade = 0.09; } v.key = key; }
     if (v.fade > 0) v.fade -= dt;
-    return { v, anim, phase, owner, sp };
+    // keeper dives: drawn position travels along the goal line (blends back to the engine position as he gets up); set hop
+    let px = q.x, py = q.y; const w = clip && clip.at ? clip.w : 0; if (w > 0) { px += (clip.at[0] - q.x) * w; py += (clip.at[1] - q.y) * w; }
+    return { v, anim, phase, owner, sp, px, py, lift: (clip && clip.lift) || 0, lying: !!(clip && clip.lying), lat: clip && clip.lat };
   }
-  function drawPlayer(q, info, ps, sx, sy, s) {
+  function drawPlayer(q, info, ps, sx, sy, s, ground) {
     const hpx = s * hm(); const kit = kits[q.side]; const look = info.look;
     const [dx, dy] = CAM.screenDir(cam, q.x, q.y, Math.cos(ps.v.ang), Math.sin(ps.v.ang));
     // shadow on the turf (light from top-left)
-    const u = hpx / 100, lying = /dive|fall|slide|smother|kneeslide|tip/.test(ps.anim);
-    g.fillStyle = PITCH.shadow; g.beginPath(); g.ellipse(sx + 6 * u, sy + 2 * u, (lying ? 44 : 24) * u, (lying ? 11 : 7.5) * u, 0, 0, TAU); g.fill();
+    const u = hpx / 100, lying = ps.lying || /dive|fall|slide|smother|kneeslide|tip|gkd|gkup/.test(ps.anim);
+    const gx0 = ground ? ground[0] : sx, gy0 = ground ? ground[1] : sy;
+    let shA = 0; if (ps.lying && ps.lat) { const [lx, ly] = CAM.screenDir(cam, q.x, q.y, ps.lat[0], ps.lat[1]); shA = Math.atan2(ly * 0.45, lx); }   // body lies along the goal line
+    g.fillStyle = PITCH.shadow; g.beginPath(); g.ellipse(gx0 + 6 * u, gy0 + 2 * u, (lying ? 44 : 24) * u, (lying ? 11 : 7.5) * u, shA, 0, TAU); g.fill();
     if (ps.owner) { g.strokeStyle = INK.owner; g.fillStyle = INK.ownerFill; g.lineWidth = Math.max(1.5, 2 * u); g.beginPath(); g.ellipse(sx, sy, 22 * u, 7 * u, 0, 0, TAU); g.fill(); g.stroke(); }
     else if (ps.recv) { g.strokeStyle = kit.main; g.lineWidth = Math.max(1.2, 1.6 * u); g.globalAlpha = 0.8; g.beginPath(); g.ellipse(sx, sy, 20 * u, 6.2 * u, 0, 0, TAU); g.stroke(); g.globalAlpha = 1; }
     let ok = SP.drawPlayer(g, sx, sy, hpx, dx, dy, ps.anim, ps.phase, kit, look, info.gk);
@@ -413,7 +416,9 @@ export function createPitch(canvas, o) {
   function ballTarget(view, poses, dt) {
     const B = view.ball; const t = view.t;
     // goalkeeper holding: in the hands
-    if (view.holder != null) { const q = view.byId.get(view.holder); const ps = poses.get(view.holder); if (q && ps) { const a = ps.v.ang; return [q.x + Math.cos(a) * 0.35, q.y + Math.sin(a) * 0.35, 1.05]; } }
+    if (view.holder != null) { const q = view.byId.get(view.holder); const ps = poses.get(view.holder); if (q && ps) { const a = ps.v.ang;
+      if (ps.lying && ps.lat) return [ps.px + Math.cos(a) * 0.3 + ps.lat[0] * 0.25, ps.py + Math.sin(a) * 0.3 + ps.lat[1] * 0.25, 0.32];   // clutched to the chest on the turf
+      return [ps.px + Math.cos(a) * 0.35, ps.py + Math.sin(a) * 0.35, 1.05 + ps.lift]; } }
     if (B.owner != null && B.z < 0.4) {
       const q = view.byId.get(B.owner), ps = poses.get(B.owner);
       if (q && ps && Math.hypot(q.x - B.x, q.y - B.y) < 2.2 && !(ps.anim && /^(shot|pass|header|throwin|gkthrow)$/.test(ps.anim) && ps.phase > 0.5)) {
@@ -485,7 +490,7 @@ export function createPitch(canvas, o) {
     // draw list (depth sorted)
     const list = [];
     const depth = (x, y) => cam.mode === 'top' ? y : cam.mode === 'tv' ? y : cam.mode === 'endR' ? x : -x;
-    for (const q of S.players) { let x = Math.max(-2.8, Math.min(107.8, q.x)), y = Math.max(-2.8, Math.min(70.8, q.y)); list.push({ d: depth(x, y), k: 0, q, x, y }); }
+    for (const q of S.players) { const ps = poses.get(q.id); let x = Math.max(-2.8, Math.min(107.8, ps.px)), y = Math.max(-2.8, Math.min(70.8, ps.py)); list.push({ d: depth(x, y), k: 0, q, x, y }); }
     const nets = view.nets || [];
     const netFor = (side) => nets.filter(n => n.side === side).slice(-1)[0];
     list.push({ d: cam.mode === 'top' ? -1e3 : depth(side0x(0), 34) + (cam.mode === 'endL' ? -1 : 0), k: 2, side: 0 });
@@ -498,7 +503,8 @@ export function createPitch(canvas, o) {
       if (it.k === 1) { drawBall(ball.x, ball.y, ball.z, bsp); continue; }
       const q = it.q, ps = poses.get(q.id); const p = P(it.x, it.y, 0); if (!p) continue;
       if (p[0] < -60 || p[0] > W + 60 || p[1] < -40 || p[1] > H + 140) continue;
-      const r = drawPlayer(Object.assign({}, q, { x: it.x, y: it.y }), ps.info, ps, p[0], p[1], p[2]);
+      const pl = ps.lift > 0 ? P(it.x, it.y, ps.lift) || p : p;
+      const r = drawPlayer(Object.assign({}, q, { x: it.x, y: it.y }), ps.info, ps, pl[0], pl[1], p[2], p);
       heads.push({ q, ps, x: p[0], y: p[1] - r.hpx * 1.02 });
     }
     // labels: ball carrier (+ active event players)

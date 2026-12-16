@@ -3,7 +3,7 @@
 html{zoom:var(--ui-zoom,1)}
 html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--tx);overflow:hidden}
-button,input,select,textarea{font:inherit;color:inherit;font-stretch:inherit}
+button,input,select,textarea{font:inherit;color:inherit;}
 button{cursor:pointer;background:none;border:0;padding:0}
 button:disabled{cursor:not-allowed}
 a{color:inherit;text-decoration:none}
@@ -14,19 +14,20 @@ table{border-collapse:collapse}
 [hidden]{display:none!important}
 .sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
-/* type roles */
-.t-hero{font-size:var(--fs-hero);font-stretch:var(--w-wide);font-weight:var(--fw-black);line-height:var(--lh-tight);letter-spacing:var(--ls-wide)}
-.t-d1{font-size:var(--fs-d1);font-stretch:var(--w-wide);font-weight:var(--fw-black);line-height:var(--lh-head);letter-spacing:var(--ls-wide)}
-.t-d2{font-size:var(--fs-d2);font-stretch:var(--w-wide);font-weight:var(--fw-bold);line-height:var(--lh-head);letter-spacing:var(--ls-wide)}
-.t-d3{font-size:var(--fs-d3);font-stretch:var(--w-semiwide);font-weight:var(--fw-bold);line-height:var(--lh-head)}
-.t-h{font-size:var(--fs-h);font-stretch:var(--w-semiwide);font-weight:var(--fw-bold);line-height:var(--lh-head)}
-.t-s{font-size:var(--fs-s);color:var(--mu)}
+/* type roles (round 3: Sofia Sans superfamily + Newsreader, via the --ty-* shorthands) */
+body{font:var(--ty-ui)}
+.t-hero{font:var(--ty-hero)}
+.t-d1{font:var(--ty-d1)}
+.t-d2{font:var(--ty-d2)}
+.t-d3{font:800 24px/1 var(--f-display)}
+.t-h{font:var(--ty-h2)}
+.t-s{font-size:var(--fs-s);color:var(--mu)} .t-voice{font:var(--ty-voice)} .t-label{font:var(--ty-label);color:var(--mu)}
 .t-xs{font-size:var(--fs-xs);color:var(--mu)}
-.t-prose{font-family:var(--f-serif);font-size:var(--fs-prose);line-height:var(--lh-prose);font-weight:400;color:var(--tx);max-width:66ch}
+.t-prose{font:var(--ty-prose);color:var(--tx);max-width:66ch}
 .t-prose p+p{margin-top:.8em}
 .num{font-variant-numeric:tabular-nums lining-nums}
-.wide{font-stretch:var(--w-wide)}
-.narrow{font-stretch:var(--w-narrow)}
+.wide{font-family:var(--f-display)}
+.narrow{}
 .mu{color:var(--mu)} .tx2{color:var(--tx2)} .dim{color:var(--dim)}
 .acc{color:var(--acc-tx)} .neg{color:var(--neg-tx)} .warn{color:var(--warn-tx)}
 .b{font-weight:var(--fw-semi)}
@@ -43,3 +44,7 @@ table{border-collapse:collapse}
 *{scrollbar-width:thin;scrollbar-color:var(--rule2) transparent}
 ::-webkit-scrollbar{width:10px;height:10px}
 ::-webkit-scrollbar-thumb{background:var(--rule2);border-radius:10px;border:3px solid transparent;background-clip:padding-box}
+
+/* round 3 materials: film grain over a surface (sheets, rail, mastheads) */
+.grain{position:relative;isolation:isolate}
+.grain::after{content:"";position:absolute;inset:0;background:var(--grain);opacity:var(--grain-o);mix-blend-mode:overlay;pointer-events:none;border-radius:inherit;z-index:0}

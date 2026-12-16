@@ -1,7 +1,7 @@
 // App shell: rail or top navigation, context tabs, always-visible Devam, global search, notifications, shortcuts, theming.
 import { h, mount, debounce } from './ds/dom.js';
 import { icon, loadSprite } from './ds/icons.js';
-import { crest, face, kbd, lum } from './ds/ui.js';
+import { crest, crestDiv, face, kbd, lum, contrast as hexContrast, shade, mixHex, kitPattern } from './ds/ui.js';
 import { sheet, toast, installTooltips, topSheet, closeAllSheets } from './ds/overlay.js';
 import { fmt, clubShort } from './ds/football.js';
 import { initPort, sel, act, on } from './port.js';
@@ -64,6 +64,20 @@ function applyClub() {
   const disc = clash(c1) ? c2 : c1;
   r.style.setProperty('--club-disc', disc); r.style.setProperty('--club-disc-ring', disc === c1 ? 'transparent' : c1);
   r.style.setProperty('--club-disc-tx', lum(disc) > 0.35 ? '#0C191B' : '#F4F8F7');
+  // Round 3 "Tribün": club deep field for the masthead and club card, ink on it, and the kit pattern from the crest division.
+  const deep = mixHex(c1, '#0E1416', lum(c1) > 0.35 ? 0.62 : 0.42);
+  r.style.setProperty('--club-deep', deep);
+  r.style.setProperty('--club-ink', hexContrast(deep, '#F2F5F3') >= 4.5 ? '#F2F5F3' : '#0E1416');
+  let cu = c1; for (let i = 0; i < 8 && hexContrast(cu, dark ? '#151D20' : '#FFFFFF') < 3; i++) cu = shade(cu, dark ? 0.14 : -0.12);
+  if (!clash(cu)) r.style.setProperty('--club-ui', cu);
+  r.style.setProperty('--kit', kitPattern(c2, crestDiv(club)));
+}
+/** Masthead pitch-line motif (centre circle and box corner in chalk). */
+const MAST_LINES = '<svg class="sh-mast__lines" viewBox="0 0 1200 140" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><g fill="none" stroke="var(--chalk-line)" stroke-width="2"><circle cx="880" cy="70" r="118"/><path d="M880 -60V200"/><circle cx="880" cy="70" r="4" fill="var(--chalk-line)"/><path d="M1220 -10H1090V150H1220"/></g></svg>';
+/** League position line for the club card ("Süper Lig, 4. sırada"). */
+function leagueLine(me) {
+  try { const t = sel.table(me.comp.id); const i = t.findIndex((x) => x.clubId === me.club.id); if (i >= 0 && t.some((x) => x.p > 0 || x.pld > 0 || x.played > 0)) return `${me.comp.name}, ${t[i].pos || i + 1}. sırada`; } catch { /* no table yet */ }
+  return me.comp.name;
 }
 
 // ------------------------------------------------------------------ shell
@@ -75,12 +89,12 @@ function renderShell(sc, hash) {
   const sec = sectionOf(sc);
   const unread = sel.unread();
   const navItem = (s) => h('a', { class: ['sh-nav__i', sec && sec.k === s.k && 'is-on'], href: s.href, 'aria-current': sec && sec.k === s.k ? 'page' : null, 'data-tip': s.l }, icon(s.i), h('span', null, s.l), s.k === 'home' && unread ? h('span', { class: 'sh-nav__n' }, unread) : null);
-  const rail = h('aside', { class: 'sh-rail', 'aria-label': 'Ana menü' },
+  const rail = h('aside', { class: 'sh-rail grain', 'aria-label': 'Ana menü' },
     h('a', { class: 'sh-brand', href: '#/merkez', 'aria-label': 'Futbol Menajer 26: Merkez' }, h('img', { src: 'assets/brand/mark.svg', alt: '', width: 30, height: 30 }), h('span', null, h('b', null, 'Menajer'), h('i', null, '26'))),
-    club && h('a', { class: 'sh-club', href: '#/kulup', 'data-tip': club.name }, crest(club, 34), h('span', { class: 'ell' }, h('b', { class: 'ell' }, clubShort(club, 16)), h('small', { class: 'ell' }, me.comp.name))),
+    club && h('a', { class: 'sh-club', href: '#/kulup', 'data-tip': club.name }, h('span', { class: 'sh-club__in' }, crest(club, 48), h('span', { class: 'ell' }, h('b', { class: 'ell' }, clubShort(club, 16)), h('small', { class: 'ell' }, leagueLine(me)))), h('span', { class: 'sh-club__st', 'aria-hidden': 'true' }, h('i'), h('i'))),
     h('nav', { class: 'sh-nav' }, SECTIONS.map(navItem)),
     h('div', { class: 'sh-rail__f' },
-      h('a', { class: 'sh-me', href: '#/kariyer' }, face(me.person.id, club, 30, me.person.ext?.look || me.person.look || {}), h('span', { class: 'ell' }, h('b', { class: 'ell' }, me.person.name), h('small', null, 'Teknik direktör'))),
+      h('a', { class: 'sh-me', href: '#/kariyer' }, face(me.person.id, club, 34, me.person.ext?.look || me.person.look || {}), h('span', { class: 'ell' }, h('b', { class: 'ell' }, me.person.name), h('small', null, `Teknik direktör${me.season > 1 ? `, ${me.season}. sezon` : ''}`))),
       h('a', { class: 'k-ibtn', href: '#/ayarlar', 'aria-label': 'Ayarlar', 'data-tip': 'Ayarlar' }, icon('gear'))));
 
   const topSections = h('nav', { class: 'sh-topnav', 'aria-label': 'Bölümler' }, SECTIONS.map((s) => h('a', { href: s.href, class: sec && sec.k === s.k ? 'is-on' : '', 'aria-current': sec && sec.k === s.k ? 'page' : null }, s.l)));
@@ -89,7 +103,7 @@ function renderShell(sc, hash) {
     h('button', { type: 'button', class: 'k-ibtn sh-back', 'aria-label': 'Geri', 'data-tip': 'Geri (Alt+←)', onclick: back }, icon('back')),
     h('a', { class: 'sh-topbrand', href: '#/merkez', 'aria-label': 'Merkez' }, h('img', { src: 'assets/brand/mark.svg', alt: '', width: 28, height: 28 }), club && crest(club, 26)),
     topSections,
-    h('div', { class: 'sh-crumb ell' }, h('span', { class: 'mu' }, sec ? sec.l : ''), h('b', { class: 'ell' }, title)),
+    h('div', { class: 'sh-crumb ell' }, sec && sec.l !== title ? h('span', null, sec.l) : null, h('b', { class: 'ell' }, title)),
     h('button', { type: 'button', class: 'sh-search', onclick: openSearch, 'aria-label': 'Ara: oyuncu, kulüp, kişi' }, icon('search', { size: 18 }), h('span', null, 'Oyuncu, kulüp, kişi ara'), kbd('/')),
     h('button', { type: 'button', class: 'k-ibtn sh-search-i', onclick: openSearch, 'aria-label': 'Ara', 'data-tip': 'Ara (/)' }, icon('search')),
     h('button', { type: 'button', class: 'k-ibtn', onclick: openNotifications, 'aria-label': `Bildirimler${unread ? `: ${unread} okunmamış` : ''}`, 'data-tip': 'Bildirimler' }, icon('bell'), unread ? h('span', { class: 'k-badge k-badge--live' }, unread) : null),
@@ -243,6 +257,30 @@ function installKeys() {
   });
 }
 
+// ------------------------------------------------------------------ masthead
+/**
+ * The club band at the top of every shell screen: the screen's own page head (title, sub, KPIs, actions) moves into it,
+ * with the club crest, the kit pattern, a chalk pitch-line motif and the context tabs. Screens without a page head get the tab strip only.
+ * @param {any} sc @param {Node} body @param {HTMLElement} tabs
+ */
+function masthead(sc, body, tabs) {
+  const club = sel.me()?.club;
+  const ph = body instanceof Element ? body.querySelector('.k-ph') : null;
+  const own = ph && !ph.closest('.k-pn,.k-sh,[data-sheet-screen]') ? ph : null;
+  tabs.classList.add('sh-mast__tabs');
+  if (!own) return h('header', { class: ['sh-mast', 'sh-mast--c', 'grain'] }, h('div', { class: 'sh-mast__kit' }), tabs);
+  own.remove();
+  const t = own.querySelector('.k-ph__tx'); const kp = own.querySelector('.k-kpis'); const ac = own.querySelector('.k-ph__act');
+  t?.querySelector('h1')?.classList.replace('t-d2', 'sh-mast__h');
+  const wm = h('div', { class: 'sh-mast__wm', 'aria-hidden': 'true' }, crest(club, 300));
+  const lines = h('div', { class: 'sh-mast__l', 'aria-hidden': 'true' }); lines.innerHTML = MAST_LINES;
+  const act = ac ? h('div', { class: 'sh-mast__act' }, ...ac.childNodes) : null;
+  return h('header', { class: ['sh-mast', 'grain'], 'data-screen': sc.id },
+    h('div', { class: 'sh-mast__kit' }), lines, wm,
+    h('div', { class: 'sh-mast__row' }, h('span', { class: 'sh-mast__crest' }, crest(club, 66)), h('div', { class: 'sh-mast__tx' }, ...(t ? t.childNodes : [])), kp, act),
+    tabs);
+}
+
 // ------------------------------------------------------------------ render loop
 export function rerender() { render(false); }
 function render(isNav) {
@@ -265,7 +303,7 @@ function render(isNav) {
   else {
     const { rail, top, tabs, bot } = renderShell(m.sc, hash);
     app.className = 'sh';
-    mount(app, rail, top, tabs, h('main', { id: 'main', class: 'sh-main', tabindex: -1 }, h('div', { class: 'sh-page', 'data-screen': m.sc.id }, body)), bot);
+    mount(app, rail, top, h('main', { id: 'main', class: 'sh-main', tabindex: -1 }, masthead(m.sc, body, tabs), h('div', { class: 'sh-page', 'data-screen': m.sc.id }, body)), bot);
   }
   const t = typeof m.sc.title === 'function' ? m.sc.title(m.params) : m.sc.title;
   document.title = `${t} | Futbol Menajer 26`;

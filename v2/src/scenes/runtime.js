@@ -22,7 +22,7 @@
     'office.deal': { fps: 8, mode: 'tail', from: 6 }, 'office.fail': { fps: 7, mode: 'once' }, 'reveal.shirt': { fps: 6, mode: 'pingpong' },
     'reveal.scarf': { fps: 7, mode: 'pingpong' }
   };
-  const FONT_D = '"Archivo","Arial Narrow",sans-serif';
+  const FONT_D = '"Sofia Sans Extra Condensed","Sofia Sans Condensed",sans-serif';
   const INK = '#ECE8E1', AMBER = '#38D3B7';
 
   const loadImg = src => { if (S.imgs.has(src)) return S.imgs.get(src);
@@ -84,7 +84,7 @@
     const f = s => S.base + s.replace('%s', tag);
 
     // names are drawn with the UI's condensed face: give webfonts a short chance to arrive first
-    if (document.fonts && document.fonts.load) await Promise.race([Promise.all(['700 40px "Barlow Condensed"', '800 40px "Barlow Condensed"'].map(x => document.fonts.load(x))).catch(() => {}), new Promise(r => setTimeout(r, 1500))]);
+    if (document.fonts && document.fonts.load) await Promise.race([Promise.all(['700 40px "Sofia Sans Extra Condensed"', '800 40px "Sofia Sans Extra Condensed"'].map(x => document.fonts.load(x))).catch(() => {}), new Promise(r => setTimeout(r, 1500))]);
     // background (tinted once)
     const B = M.bgs[bgKey]; const [bi, bm] = await Promise.all([loadImg(f(B.img)), loadImg(f(B.mask))]);
     const bg = compose(bi, bm, colA, colB);

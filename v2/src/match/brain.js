@@ -108,13 +108,16 @@ function attackShape(m, T, c) {
       const run = p.run;
       if (!run && carrierFree && bax > 35 && m.ax(p) > bax - 15 && r() < rp.run * 0.03 * (counter ? 2 : 1) * (T.shout === 'attack' ? 1.3 : 1)) {
         const timing = 0.45 * p.e.otb + 0.35 * p.e.ant + 0.2 * p.e.dec;
-        p.run = { t0: m.clock, hold: 0.25 + 0.9 * r() * (1.2 - timing), early: r() > 0.72 + 0.22 * timing, ay: clamp(m.ay(p) + (CY - m.ay(p)) * 0.4 + (r() - 0.5) * 8, 8, W - 8) };
+        p.run = { bend: r() < 0.1 + 0.85 * timing, t0: m.clock, hold: 0.25 + 0.9 * r() * (1.2 - timing), early: r() < 0.5 * Math.pow(Math.max(0, 1.05 - timing), 1.5), ay: clamp(m.ay(p) + (CY - m.ay(p)) * 0.4 + (r() - 0.5) * 8, 8, W - 8) };
       }
       if (p.run) {
         const age = m.clock - p.run.t0;
         if (age > 4.5 || bax < 30) p.run = null;
         else if (age < p.run.hold && !p.run.early) { ax = c.offL - onsideMargin(m, p); ay = p.run.ay; urg = 0.7; p.run.go = false; }
-        else { ax = Math.min(L - 6, c.offL + 14); ay = p.run.ay; urg = 1; if (!p.run.go) { p.run.go = true; p.run.goT = m.clock; } }
+        else if (p.run.bend && !p.run.early && owner && m.ball.owner === owner) {
+          // a well-timed runner bends his run along the line until the pass is played, then goes (poor timers run straight through)
+          ax = c.offL - 0.3; ay = p.run.ay; urg = 0.95; if (!p.run.go) { p.run.go = true; p.run.goT = m.clock; }
+        } else { ax = Math.min(L - 6, c.offL + 14); ay = p.run.ay; urg = 1; if (!p.run.go) { p.run.go = true; p.run.goT = m.clock; } }
       }
     }
     // stay onside (non-runners)
@@ -368,7 +371,7 @@ export function decide(m, p, o = {}) {
     if (q.isGK && (ax > 45 || press > 4 || throwIn)) continue;
     if (o.gkHands && open(q.x, q.y, p.side) < 7 && hyp(q.x - p.x, q.y - p.y) < 40) continue; // keeper won't throw to a marked man
     // players see (most) offside positions; poor vision/decisions sometimes miss it
-    if (!throwIn && !gkRestart && restartType !== 'corner' && m.isOffside(q, p) && r() < 0.5 + 0.35 * Math.max(p.e.dec, p.e.vis)) continue;
+    if (!throwIn && !gkRestart && restartType !== 'corner' && m.isOffside(q, p) && r() < (q.run && q.run.go ? 0.25 : 0.55) + 0.35 * Math.max(p.e.dec, p.e.vis)) continue; // a runner on the move is hard to judge
     const variants = [];
     const lead = 0.55;
     variants.push([q.x + q.vx * lead, q.y + q.vy * lead, false]);

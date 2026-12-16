@@ -61,7 +61,7 @@ export function normalizeEvent(e, c) {
       const to = f && f.to ? [+f.to.y.toFixed(2), +((f.zEnd || 0) * 2).toFixed(2)] : [34, 0.8];
       const oc = { saved: 'save', blocked: 'block', off: 'miss', post: 'post', bar: 'post', goal: 'goal' }[e.outcome] || e.outcome;
       const power = f && f.speed ? Math.min(1, Math.max(0.2, (f.speed - 12) / 22)) : 0.6;
-      c.lastShot = { by: e.by, side: e.side, dist: e.dist, header, xg: e.xg, t: c.t, z: to[1] };
+      c.lastShot = { by: e.by, side: e.side, dist: e.dist, header, xg: e.xg, t: c.t, z: to[1], ty: e.to && e.to.y != null ? +e.to.y.toFixed(2) : f && f.to ? to[0] : null };
       add({ type: 'shot', by: e.by, side: e.side, xg: e.xg, power, header, pen: e.kind === 'pen', fk: e.kind === 'fk', to, outcome: oc, dist: e.dist, big: e.big });
       break;
     }
@@ -71,7 +71,8 @@ export function normalizeEvent(e, c) {
       const dy = g ? b.y - g.y : 0; const close = (ls.dist || 99) < 9 && !ls.header && (ls.z == null || ls.z < 1.0);
       const kind = close && (e.held || e.k === 'parry') ? 'smother' : e.k === 'catch' ? 'catch' : e.k === 'tip' ? 'tip' : 'parry';
       if (e.held || kind === 'smother') c.held.add(e.by);
-      add({ type: 'save', by: e.by, vs: e.shooter, side: e.side, catch: !!e.held, kind, z: +Math.max(0, ls.z != null ? ls.z : b.z || 0).toFixed(2), dive: kind !== 'smother' && Math.abs(dy) > 1 ? (dy < 0 ? 'N' : 'S') : null, xg: e.xg, hard: (e.xg || 0) > 0.12 });
+      const z = e.gz != null ? e.gz : ls.z != null ? ls.z : b.z || 0;   // engine: height of the ball at the goal mouth
+      add({ type: 'save', by: e.by, vs: e.shooter, side: e.side, catch: !!e.held, kind: e.k === 'punch' ? 'punch' : kind, gd: e.dive || null, ty: ls.ty != null ? ls.ty : undefined, z: +Math.max(0, z).toFixed(2), dive: kind !== 'smother' && Math.abs(dy) > 1 ? (dy < 0 ? 'N' : 'S') : null, xg: e.xg, hard: (e.xg || 0) > 0.12 });
       break;
     }
     case 'block': add({ type: 'block', by: e.by, vs: e.shooter, side: e.side }); break;
@@ -87,7 +88,7 @@ export function normalizeEvent(e, c) {
     case 'clearance': if (e.head) add({ type: 'header', by: e.by, side: e.side, clear: true }); else add({ type: 'pass', by: e.by, side: e.side, kind: 'long', x0: e.x, y0: e.y, x1: c.ball.x, y1: c.ball.y, clear: true }); break;
     case 'goal': {
       const how = e.og ? 'og' : e.pen ? 'pen' : e.kind === 'fk' ? 'fk' : e.body === 'head' ? 'header' : e.out ? 'long' : 'open';
-      add({ type: 'goal', side: e.side, by: e.by, ast: e.assist || null, how, og: !!e.og, score: e.score, chainStart: c.chainStart[e.og ? 1 - e.side : e.side], xg: e.xg, net: e.net });
+      add({ type: 'goal', side: e.side, by: e.by, ast: e.assist || null, how, og: !!e.og, score: e.score, chainStart: c.chainStart[e.og ? 1 - e.side : e.side], xg: e.xg, net: e.net, gkd: e.gk || null });
       break;
     }
     case 'kickoff': add({ type: 'restart', kind: 'kickoff', side: e.side, taker: null }); if (e.period === 1 && c.t < 1) add({ type: 'whistle', k: 'start' }); break;
@@ -103,12 +104,15 @@ export function normalizeEvent(e, c) {
       break;
     }
     case 'end': add({ type: 'half', k: 'ft', score: e.score, pens: e.pens }); if (e.pens) add({ type: 'pens', k: 'end', winner: e.pens[0] > e.pens[1] ? 0 : 1, score: e.pens }); break;
-    case 'shootout': add({ type: 'penkick', side: e.side, by: e.by, gk: e.gk, scored: !!e.scored, how: e.how, score: e.score, n: e.n, dive: hashI(e.id || e.n) % 2 ? 'N' : 'S', z: (hashI((e.id || e.n) + 7) % 100) / 60 }); break;
+    case 'shootout': {   // engine: keeper dive {dir, dive} in the taker's frame (the shoot-out end is staged at x = 105, so frame y = world y)
+      const dv = e.dive && typeof e.dive === 'object' ? e.dive : null; const dir = dv ? dv.dir : (hashI(e.id || e.n) % 2 ? -1 : 1);
+      add({ type: 'penkick', side: e.side, by: e.by, gk: e.gk, scored: !!e.scored, how: e.how, score: e.score, n: e.n, dive: dir < 0 ? 'N' : 'S', stand: dir === 0, shotDir: e.shotDir, z: dv ? (dv.dive === 'high' || e.high ? 1.6 : 0.45) : (hashI((e.id || e.n) + 7) % 100) / 60 }); break;
+    }
     case 'sub': add({ type: 'sub', side: e.side, out: e.out, in: e.in, reason: e.reason }); break;
     case 'shout': add({ type: 'shout', side: e.side, k: e.k }); break;
     case 'advice': add({ type: 'advice', side: e.side, k: e.k, pid: e.pid, reason: e.reason, cond: e.cond }); break;
     case 'tactic': add({ type: 'tactics', side: e.side, change: e.change }); break;
-    case 'offside': add({ type: 'offside', by: e.by, side: e.side }); add({ type: 'whistle', k: 'foul' }); break;
+    case 'offside': add({ type: 'offside', by: e.by, side: e.side, x: e.x, y: e.y, line: e.line }); add({ type: 'whistle', k: 'foul' }); break;
     case 'added': add({ type: 'added', add: e.add }); break;
     case 'advantage': add({ type: 'advantage', side: e.side }); break;
     case 'error': add({ type: 'error', by: e.by, side: e.side }); break;
@@ -210,7 +214,7 @@ export function wrapEngine(api, o = {}) {
     let k = 0;
     for (const q of S.players) {
       if (q.gk && q !== keeper) { q.x = 54 + (q.side ? 6 : -6); q.y = 34 + 10; continue; }
-      if (q === keeper) { const lean = penKick && S.t - penKick.t < 1.4 ? (penKick.dive === 'N' ? -1 : 1) * Math.min(1, (S.t - penKick.t) * 3) * 2.6 : 0; q.x = gl - 0.4; q.y = 34 + lean; q.vx = 0; q.vy = 0; continue; }
+      if (q === keeper) { q.x = gl - 0.4; q.y = 34; q.vx = 0; q.vy = 0; continue; }   // the dive itself (travel along the line) is drawn by the renderer
       const order = (P.order && P.order[q.side]) ? P.order[q.side].findIndex((x) => x.id === q.id) : -1; void order;
       q.x = 52.5 + ((k % 10) - 4.5) * 1.3; q.y = 34 + (q.side ? 0.9 : -0.9); q.vx = 0; q.vy = 0; k++;
     }

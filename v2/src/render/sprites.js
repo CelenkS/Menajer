@@ -16,6 +16,7 @@ const BOOT = [27, 28, 32];
 const HAIRMAP = { short: 'short', side: 'short', afro: 'afro', long: 'long', locks: 'long', bun: 'long', buzz: 'buzz', bald: null };
 const HAIR_IDX = { short: 0, afro: 1, long: 2, buzz: 3 };
 const LOOP = { run: 1, dribble: 1, celeb: 1 };
+const SIDED = /^(gkd[MLHC]|gktip|gkup|gkblk)[LR]$/;
 const ALIAS = { kick: 'shot', feint: 'skill_feint', fallen: 'fall', celebrate: 'celeb' };
 const NEAR = { r: ['r', 'dr', 'ur', 'd', 'u'], dr: ['dr', 'r', 'd', 'ur', 'u'], ur: ['ur', 'r', 'u', 'dr', 'd'], d: ['d', 'dr', 'r', 'ur', 'u'], u: ['u', 'ur', 'r', 'dr', 'd'] };
 const TAU = Math.PI * 2;
@@ -63,6 +64,8 @@ export function frameKey(anims, anim, phase, vx, vy) {
   if (!anims[a]) a = 'idle';
   const AN = anims[a];
   let [d, m] = pickDir(vx, vy); if (a === 'diveN' || a === 'diveS') d = 'r';
+  // keeper sprites baked to HIS left/right: a mirrored drawing swaps his sides, so draw the other one mirrored
+  if (m && SIDED.test(a)) { const o = a.slice(0, -1) + (a.endsWith('L') ? 'R' : 'L'); if (anims[o]) a = o; }
   d = NEAR[d].find(x => AN.dirs.includes(x)) || AN.dirs[0];
   const n = AN.n; let i;
   if (a === 'idle') i = Math.floor(phase) & 1;

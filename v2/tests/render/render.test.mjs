@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { frameKey, pickDir, resolveKits } from '../../src/render/sprites.js';
 import { createTape } from '../../src/render/tape.js';
-import { CLIP, createAnimTrack, gkSaveKind, diveAnim } from '../../src/render/anim.js';
+import { CLIP, createAnimTrack, gkSaveKind, diveAnim, gkSide, saveStyle, gkTimeline, keeperAt, spriteAnim } from '../../src/render/anim.js';
 import { highlightTail, buildUpStart } from '../../src/render/highlights.js';
 import { planGoalReplay } from '../../src/render/replay.js';
 import { normalizeEvent, wrapEngine } from '../../src/render/adapter.js';
@@ -199,7 +199,8 @@ test('the beaten keeper dives toward the corner the goal went in', () => {
   tr.add({ type: 'goal', side: 0, by: 4, t: 80, net: { y: 31, z: 0.4 } });
   // Assert
   const q = tr.query(12, 79.9);
-  assert.match(q.anim, /dive/);
+  assert.match(q.anim, /^gkd/, 'a keeper dive');
+  assert.equal(q.side, gkSide(-1, 0, 0, -1), 'towards the corner at y 31');
 });
 
 test('the first frame of a goal replay shows the replay start, not the live kick-off', async () => {
@@ -499,4 +500,105 @@ test('viz block keeps only players with enough time on the pitch in the average 
   assert.deepEqual(v.shots[0], [1, 12, 85, 38, 0.123, 's', 9]);
   assert.deepEqual(v.links, [[[1, 2, 3]], []]);
   assert.equal(v.heat[0][1 * 12 + 9], 11, "both players counted in the heat grid");
+});
+
+// ---------------- keeper dives (round 5) ----------------
+const A5 = ['r', 'dr', 'd', 'ur', 'u'];
+const GK_ANIMS = Object.assign({}, ...['gkdM', 'gkdL', 'gkdH', 'gktip', 'gkup', 'gkblk'].flatMap((k) => ['L', 'R'].map((s) => ({ [k + s]: { n: 6, dirs: A5 } }))),
+  { gkdCL: { n: 2, dirs: A5 }, gkdCR: { n: 2, dirs: A5 }, gk_ready: { n: 2, dirs: A5 }, gkcatch: { n: 2, dirs: A5 }, diveN: { n: 2, dirs: ['r'] }, diveS: { n: 2, dirs: ['r'] }, idle: { n: 2, dirs: A5 } });
+/** Screen-x direction a baked sided keeper frame travels in (+1 right, −1 left, 0 = into depth), from its key and mirror flag. */
+function bakedScreenX(key, mirror) {
+  const [an, d] = key.split('_'); const side = an.slice(-1); if (!/^gk/.test(an) || (side !== 'L' && side !== 'R')) return 0;
+  // facing 'u' (away from camera): his left is screen-left; facing 'd': screen-right; side-on views dive into depth
+  const s = d === 'u' || d === 'ur' ? (side === 'L' ? -1 : 1) : d === 'd' || d === 'dr' ? (side === 'L' ? 1 : -1) : 0;
+  return mirror ? -s : s;
+}
+const gkCtx = (shooter = [92, 30]) => ({ isGK: (p) => p === 12, pos: (p) => (p === 12 ? [104, 34] : shooter), goalX: (s) => (s === 0 ? 105 : 0), teamOf: (p) => (p === 12 ? 1 : 0), mates: (s) => (s === 1 ? [12, 13] : [4, 5]) });
+/** What pitch.js draws for a keeper at time t in a camera: [frame key, mirror]. */
+async function keeperFrameIn(mode, tr, t) {
+  const CAM = await import('../../src/render/camera.js'); const AN = await import('../../src/render/anim.js');
+  const cam = CAM.createCamera(mode, 1); CAM.resize(cam, 1280, 720); cam.x = 95; cam.y = 34; CAM.setup(cam);
+  const q = tr.query(12, t);
+  const has = (a) => !!GK_ANIMS[a];
+  const anim = AN.spriteAnim ? AN.spriteAnim(q, has) : (q.anim === 'dive' || q.anim === 'tip' ? diveAnim(q.anim, q.dv || 1, q.z ?? 1, has) : q.anim);
+  const face = q.face || [-1, 0]; const [dx, dy] = CAM.screenDir(cam, 104, 34, face[0], face[1]);
+  return frameKey(GK_ANIMS, anim, q.phase, dx, dy);
+}
+
+test('behind the goal, a keeper diving to the ball goes sideways across the screen, never backwards into depth', async () => {
+  // Arrange: right-hand keeper at (104, 34); shot from (92, 30) saved at y 31 (towards the far touchline, world −y).
+  // From the replay camera behind that goal (endR, screen-right = world −y) the dive must travel to screen-right.
+  const tr = createAnimTrack(gkCtx());
+  tr.add({ type: 'shot', by: 4, side: 0, t: 40, to: [31, 1.0] });
+  tr.add({ type: 'save', by: 12, vs: 4, side: 1, t: 40.5, kind: 'parry', dive: 'N', z: 1.0, ty: 31 });
+  // Act: full extension, just after the contact
+  const [key, mirror] = await keeperFrameIn('endR', tr, 40.55);
+  // Assert
+  assert.match(key, /_u_/, `seen from behind, not side-on (${key})`);
+  assert.equal(bakedScreenX(key, mirror), 1, `dive travels to screen-right (${key}, mirror ${mirror})`);
+});
+
+test('during a save the keeper faces the pitch and the shooter, not his own net', () => {
+  // Arrange: keeper 12 guards the right-hand goal (his team attacks x = 0), shooter in front of him at x 92
+  const tr = createAnimTrack(gkCtx());
+  tr.add({ type: 'shot', by: 4, side: 0, t: 40, to: [31, 1.0] });
+  tr.add({ type: 'save', by: 12, vs: 4, side: 1, t: 40.5, kind: 'parry', dive: 'N', z: 1.0, ty: 31 });
+  // Act: set position before the strike, and the dive itself
+  const set = tr.query(12, 39.9), dive = tr.query(12, 40.5);
+  // Assert: facing points towards −x (the pitch), for the set and the dive
+  assert.ok(set.face[0] < 0, `set faces the pitch (${set.face})`);
+  assert.ok(dive.face[0] < 0, `dive faces the pitch (${dive.face})`);
+});
+
+test('save style follows the ball: low collapse, high stretch, near-post block, central catch or parry, one-on-one', () => {
+  assert.equal(saveStyle({ kind: 'parry', lat: 2.5, z: 0.2 }), 'low');
+  assert.equal(saveStyle({ kind: 'parry', lat: 2.8, z: 2.1 }), 'high');
+  assert.equal(saveStyle({ kind: 'tip', lat: 2.8, z: 2.2 }), 'tip');
+  assert.equal(saveStyle({ kind: 'parry', lat: 2.0, z: 1.0 }), 'mid');
+  assert.equal(saveStyle({ kind: 'parry', lat: 1.4, z: 0.6, nearPost: true }), 'block');
+  assert.equal(saveStyle({ kind: 'catch', catch: true, lat: 0.4, z: 1.1 }), 'chest');
+  assert.equal(saveStyle({ kind: 'parry', lat: 0.3, z: 1.1 }), 'parry');
+  assert.equal(saveStyle({ kind: 'catch', catch: true, lat: 0.2, z: 2.0 }), 'claim');
+  assert.equal(saveStyle({ kind: 'smother', catch: true, lat: 0, z: 0 }), 'smother');
+  assert.equal(saveStyle({ kind: 'parry', gd: 'smother', lat: 1, z: 0.3 }), 'spread');
+});
+
+test('save timing: the set hop lands as the shooter strikes, the push-off follows the strike, landing and getting up follow the contact', () => {
+  const T = gkTimeline(10, 10.7, 'mid');
+  assert.equal(T.hop1, 10); assert.ok(T.hop0 < T.hop1);
+  assert.ok(T.push >= 10.1 && T.push < 10.7, `push-off after the strike (${T.push})`);
+  assert.ok(T.land > 10.7 && T.rise > T.land && T.end > T.rise);
+  const pb = gkTimeline(10, 10.18, 'mid'); assert.ok(pb.push - 10 < 0.06, 'point blank: reflex dive');
+});
+
+test('keeper travel along the goal line is smooth: no jump at the push-off, the landing or the hand-back', () => {
+  const m = { x0: 104, y0: 34, ly: -1, amt: 1.5, t0: 10, t1: 10.8, t2: 12 };
+  let prev = keeperAt(m, 9.9); let maxStep = 0;
+  for (let t = 9.9; t <= 12.2; t += 1 / 60) { const k = keeperAt(m, t); const pos = k.at[1] * k.w + 34 * (1 - k.w); const pp = prev.at[1] * prev.w + 34 * (1 - prev.w); maxStep = Math.max(maxStep, Math.abs(pos - pp)); prev = k; }
+  assert.ok(maxStep < 0.06, `largest per-frame step ${maxStep.toFixed(3)} m at 60 fps`);
+  assert.equal(keeperAt(m, 10.8).at[1], 32.5); assert.equal(keeperAt(m, 12.2).w, 0);
+});
+
+test('a mirrored keeper sprite swaps his left and right, so the dive still goes to the ball', () => {
+  // facing left on screen (mirrored 'r'): a dive to his left is drawn with the right-dive frames, flipped
+  const [k1, m1] = frameKey(GK_ANIMS, 'gkdML', 0.6, -1, 0); assert.equal(m1, true); assert.match(k1, /^gkdMR_r_/);
+  const [k2, m2] = frameKey(GK_ANIMS, 'gkdML', 0.6, 1, 0); assert.equal(m2, false); assert.match(k2, /^gkdML_r_/);
+});
+
+test('each save type shows a different keeper action', () => {
+  const kinds = [['catch', true, 2.5, 1.0], ['parry', false, 2.5, 1.0], ['tip', false, 2.8, 2.2], ['punch', false, 0.2, 2.1], ['catch', true, 0.2, 1.0]];
+  const seen = kinds.map(([kind, c, lat, z]) => {
+    const tr = createAnimTrack(gkCtx()); tr.add({ type: 'shot', by: 4, side: 0, t: 40, to: [34 - lat, z] });
+    tr.add({ type: 'save', by: 12, vs: 4, side: 1, t: 40.6, kind, catch: c, z, ty: 34 - lat });
+    const late = tr.query(12, 40.95) || { anim: 'loco' }, at = tr.query(12, 40.6); return (at.anim + (at.side || '')) + '/' + (late.anim + (late.side || ''));
+  });
+  assert.equal(new Set(seen).size, kinds.length, seen.join(' '));
+});
+
+test('a diving catch keeps the ball in his hands on the turf and through getting up', () => {
+  const tr = createAnimTrack(gkCtx()); tr.add({ type: 'shot', by: 4, side: 0, t: 40, to: [31.5, 0.9] });
+  tr.add({ type: 'save', by: 12, vs: 4, side: 1, t: 40.6, kind: 'catch', catch: true, z: 0.9, ty: 31.5 });
+  assert.equal(tr.holding(12, 41.2), true);
+  const q = tr.query(12, 41.2); assert.equal(q.anim, 'gkdC'); assert.equal(q.lying, true);
+  assert.equal(spriteAnim(tr.query(12, 41.8), (a) => !!GK_ANIMS[a]).slice(0, 4), 'gkup');
 });

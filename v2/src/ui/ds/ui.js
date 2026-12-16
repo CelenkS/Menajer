@@ -109,7 +109,7 @@ export function ovr(pv, o = {}) {
   return h('span', { class: ['k-ovr', `k-ovr--t${tierOf(v)}`, o.size && `k-ovr--${o.size}`], 'aria-label': `Genel ${v}` }, v);
 }
 /** Overall tier 1..5: <50, 50–59, 60–69, 70–79, 80+. */
-export const tierOf = (v) => (v >= 80 ? 5 : v >= 70 ? 4 : v >= 60 ? 3 : v >= 50 ? 2 : 1);
+export const tierOf = (v) => (v >= 80 ? 5 : v >= 75 ? 4 : v >= 65 ? 3 : v >= 55 ? 2 : 1);
 /** Potential, known or range or unknown. */
 export function pot(pv) {
   if (pv.pot != null) return h('span', { class: 'k-pot num' }, pv.pot);
@@ -138,6 +138,31 @@ const SIL = {
   rozet: 'M50 2 92 16v36c0 24-18 38-42 48C26 90 8 76 8 52V16Z', kesik: 'M22 4h56l16 16v52L50 98 6 72V20Z', oval: 'M50 2c26 0 44 20 44 48S76 98 50 98 6 78 6 50 24 2 50 2Z',
 };
 /** Procedural club crest: 6 silhouettes x 9 divisions x 6 charges, deterministic from the club name. Original shapes only. */
+/** Linear mix of two hex colours. @param {string} a @param {string} b @param {number} t */
+export const mixHex = (a, b, t) => { const A = a.replace('#', '').match(/../g).map((x) => parseInt(x, 16)), B = b.replace('#', '').match(/../g).map((x) => parseInt(x, 16)); return `#${A.map((v, i) => Math.round(v * (1 - t) + B[i] * t).toString(16).padStart(2, '0')).join('')}`; };
+/** A club's deep field colour (club-1 mixed into the night ink), as the masthead and posters use it. @param {any} club */
+export const clubDeep = (club) => { const c1 = club?.colors?.[0] || '#566664'; return mixHex(c1, '#0E1416', lum(c1) > 0.35 ? 0.62 : 0.42); };
+/** Kit pattern (stripes, hoops, sash or pinstripe) in the second colour at low alpha, as a CSS background-image. @param {string} c @param {string} div */
+export function kitPattern(c, div, alpha = 0.09) {
+  let svg;
+  if (div === 'dikey' || div === 'cizgi') svg = `<svg xmlns='http://www.w3.org/2000/svg' width='120' height='10' preserveAspectRatio='none'><rect width='60' height='10' fill='${c}' fill-opacity='${alpha}'/></svg>`;
+  else if (div === 'kusak') svg = `<svg xmlns='http://www.w3.org/2000/svg' width='10' height='44'><rect width='10' height='22' fill='${c}' fill-opacity='${alpha}'/></svg>`;
+  else if (div === 'capraz' || div === 'bant') svg = `<svg xmlns='http://www.w3.org/2000/svg' width='1400' height='300' preserveAspectRatio='none'><path d='M760 0h210L760 300H550Z' fill='${c}' fill-opacity='${alpha * 1.4}'/></svg>`;
+  else svg = `<svg xmlns='http://www.w3.org/2000/svg' width='22' height='10'><rect width='2' height='10' fill='${c}' fill-opacity='${alpha}'/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+/** Inline style object giving an element a club's deep field, ink and kit (posters, opponent bands). @param {any} club */
+export function clubVars(club) {
+  const deep = clubDeep(club);
+  return { '--cd': deep, '--ci': contrast(deep, '#F2F5F3') >= 4.5 ? '#F2F5F3' : '#0E1416', '--ck': kitPattern(club?.colors?.[1] || '#E9F0EE', crestDiv(club)) };
+}
+/** The crest's division pattern (same draw as crest(), so the kit pattern matches the badge). @param {any} club */
+export function crestDiv(club) {
+  if (!club) return 'duz';
+  const r = rng(`${club.name || '?'}crest`);
+  if (!club.sil) pick(r, Object.keys(SIL));
+  return club.div || pick(r, ['duz', 'dikey', 'capraz', 'cizgi', 'kusak', 'sevron', 'dortlu', 'bant', 'cerceve']);
+}
 export function crest(club, size = 28) {
   if (!club) return h('span', { class: 'k-crest', style: { width: `${size}px`, height: `${size}px` } });
   const name = club.name || '?';
@@ -160,7 +185,7 @@ export function crest(club, size = 28) {
   const plate = contrast(c1, '#ffffff') > contrast(c1, '#0E1416') ? '#ffffff' : '#0E1416';
   const fs = ab.length > 2 ? 24 : 30;
   // fit: keep the monogram 2 px inside the 46 px roundel (textLength squeezes wide three-letter marks)
-  const T = (x, y, sz, fill, w = 850, fit = 0) => `<text x="${x}" y="${y}" text-anchor="middle" font-family="Archivo" font-weight="${w}" font-stretch="118%" font-size="${sz}" fill="${fill}"${fit ? ` textLength="${fit}" lengthAdjust="spacingAndGlyphs"` : ''}>`;
+  const T = (x, y, sz, fill, w = 850, fit = 0) => `<text x="${x}" y="${y}" text-anchor="middle" font-family="Sofia Sans Extra Condensed,Sofia Sans Condensed,sans-serif" font-weight="${Math.max(w, 800) === w ? 900 : w}" font-size="${sz}" fill="${fill}"${fit ? ` textLength="${fit}" lengthAdjust="spacingAndGlyphs"` : ''}>`;
   const mono = (y = 58, bg = true) => (bg ? `<circle cx="50" cy="${y - 9}" r="23" fill="${c3}" stroke="${c1}" stroke-width="3"/>` : '') + `${T(50, y, fs, bg ? (contrast(c3, c1) > 2.4 ? c1 : plate) : plate, 850, ab.length > 2 ? (bg ? 40 : 52) : ab.length === 2 ? 36 : 0)}${ab}</text>`;
   let c = '';
   if (ch === 'mono') c = mono();
