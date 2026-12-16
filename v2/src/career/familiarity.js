@@ -181,6 +181,15 @@ export function activeTactics(W, cid) {
   Object.defineProperty(c, '__famT', { value: { key, t }, enumerable: false, configurable: true, writable: true });
   return t;
 }
+/**
+ * The setup a manager inherits on taking a job: the last manager's system (kept through a vacancy) with the best fit XI.
+ * Keeping it starts at the "unchanged predecessor" familiarity (≈ 50); changing it costs as usual.
+ */
+export function inheritedTactics(W, cid) {
+  const c = W.clubs[cid]; const fm = c.training && c.training.fm;
+  const prev = fm && fm.mgr != null && fm.mgr !== (W.me && W.me.personId) ? fm.mgr : null;
+  return withXI(W, c, managerTactics(W, cid, prev));
+}
 function withXI(W, c, t) {
   const xi = pickXI((c.squad || []).map((id) => W.players[id]).filter((p) => p && !isInjured(W, p)), t);
   t.slots.forEach((s, i) => { s.pid = xi[i] ? xi[i].id : null; });
@@ -201,13 +210,13 @@ export function lookup(fm, area, sig) {
 export function sync(W, cid) {
   const club = W.clubs[cid]; const fm = ensureFam(club);
   const prevMgr = fm.mgr ?? null;
-  // a new manager brings new ideas
-  if ((club.managerId ?? null) !== prevMgr) {
+  // a new manager brings new ideas (a vacancy does not count: the caretaker keeps the last manager's system)
+  if (club.managerId != null && club.managerId !== prevMgr) {
     if (prevMgr != null && club.managerId != null) {
       for (const id of AREA_IDS) fm.a[id] = seeded(fm.a[id], 0.29);
       if (fm.mem) for (const id in fm.mem) for (const s in fm.mem[id]) fm.mem[id][s] = r1(seeded(fm.mem[id][s], 0.29));
     }
-    fm.mgr = club.managerId ?? null;
+    fm.mgr = club.managerId;
   }
   if (!isDetail(W, cid)) {
     if (fm.taken) { delete fm.mem; delete fm.cur; delete fm.pk; delete fm.p; fm.taken = false; } // the user left: back to the light model

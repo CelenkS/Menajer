@@ -531,3 +531,30 @@ Files: `src/career/familiarity.js` (new), `src/career/progress.js` (new), and ch
 
 - **Not converted (centred on 10 = average, which v2 now matches):** development det/nat personality, training nat recovery, dynamics ldr. Their CA-drift tests pass.
 - **Order dependence:** `development.js` hashRng uses a module-level counter (HC), so results within one process depend on what ran before. It is deterministic per process order. Tests should not rely on single-seed knife edges.
+
+## Round 6: career without a club ("Boşta başla")
+- **Reused:** jobs.js vacancies, AI sackings (board.sack), applications, approaches (day 2 of a vacancy, score > 0.4, 55%), decisions, the offer mail, respondOffer and seasonReputation (−2 per season while out of work).
+- **New in jobs.js:**
+  - `startRep(lic, past)` = 22 + licence {0, 3, 6, 9, 12} + past {0, 2, 4, 7, 11}, so 22–45.
+  - `startUnemployed(W, ctx, {lic, past})` sets the reputation, sends a mail and opens 3 vacancies within reach. It also runs lazily on the first day of a fresh human manager without a club.
+  - `ensureMarket(W, ctx, want, maxNew)`: lower-league turnover while the user is unemployed. Mondays, after 14 days, with 50% chance, it opens 1 if fewer than 2 are within reach. It uses the home country 75% of the time and the shakiest board first; the board sacks if it is under 50 confidence after 3 or more matches, otherwise the manager resigns.
+  - A never-employed user gets −0.3 at top-flight clubs with rep ≥ 50.
+  - `withdraw`; `unemployedView`; `jobMarket`.
+  - User `appoint` → `setupUserClub`: inherited tactics with the best XI, knowledge, delegation back to the user, `familiarity.sync` (the takeover reset), a welcome mail, and emit 'hired'.
+- **familiarity.js:** a vacancy no longer clears `fm.mgr` (the caretaker keeps the system); `inheritedTactics(W, cid)`.
+- **API:** `sel.unemployed`, `sel.jobMarket`, `sel.startReputation`; `job.accept`, `job.reject`, `job.withdraw`, `job.startUnemployed`.
+- **Measured.**
+  - Sandbox, 3 seeds over 180 days, rep 32, licence B, every offer declined:
+    - a job is within reach on 94, 114 and 104 days of 180;
+    - 7, 7 and 12 offers;
+    - all offers are within reach, and none from a club of rep 55 or more.
+  - T1 `newCareer` with clubId null (seed 5):
+
+    | World | First offer | From |
+    |---|---|---|
+    | Real | 3 July | Bandırmaspor, rep 41, tier 2 |
+    | Virtual | 3 July | rep 42, tier 2, TR |
+
+  - Hire (seed 9 test): familiarity 40–60 on day one with the inherited system, then more than 5 points higher after 14 days. The seed-7 probe: 47.5, then 62.8.
+  - Day time: the median day is about 15 ms. Full-world matchdays take 110–200 ms under load (≈10), the same with or without a club.
+- **Tests:** `tests/career-unemployed.test.mjs` (6).

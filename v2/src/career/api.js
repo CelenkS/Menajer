@@ -96,6 +96,11 @@ export const ACTIONS = {
   // ---- jobs ----
   'job.apply': { label: 'İşe başvur', run: (g, p) => R(jobs.apply(g.W, ctx(g), p.clubId)) },
   'job.respond': { label: 'İş teklifine yanıt', run: (g, p) => R(jobs.respondOffer(g.W, ctx(g), p.offerId, !!p.accept)) },
+  'job.accept': { label: 'İş teklifini kabul et', run: (g, p) => R(jobs.respondOffer(g.W, ctx(g), p.offerId, true)) },
+  'job.reject': { label: 'İş teklifini reddet', run: (g, p) => R(jobs.respondOffer(g.W, ctx(g), p.offerId, false)) },
+  'job.withdraw': { label: 'Başvuruyu geri çek', run: (g, p) => R(jobs.withdraw(g.W, p.clubId)) },
+  // new career without a club ("Boşta başla"): p = {lic, past} from the wizard
+  'job.startUnemployed': { label: 'Boşta başla', run: (g, p) => R(jobs.startUnemployed(g.W, ctx(g), p || {})) },
   // ---- press ----
   'press.open': { label: 'Basın toplantısı', run: (g, p) => R(press.conference(g.W, ctx(g), p.phase || 'pre', p.fixture || null, p.extra || {})) },
   'press.answer': { label: 'Basına yanıt', run: (g, p) => R(press.answer(g.W, ctx(g), p.q, p.a)) },
@@ -178,4 +183,7 @@ export const sel = {
   teamTalkOptions: (W, stage = 'pre', fixture = null, extra = {}) => { const o = teamtalk.options(W, stage, fixture, extra); if (o) delete o.ctx; return o; },
   press: (W) => W.career.press || null,
   jobLinks: (W) => (W.career.userLinks || []).slice(-20),
+  unemployed: (W) => jobs.unemployedView(W),
+  jobMarket: (W, o = {}) => jobs.jobMarket(W, o),
+  startReputation: (lic, past) => jobs.startRep(lic, past),
 };

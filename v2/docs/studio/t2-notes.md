@@ -565,6 +565,32 @@ Everything was measured with paired runs on the same seeds and both venues, agai
   - virtual: goals 2.80, shots 24.6, H/D/A 46/30/25, r 0.51, cards 3.85 / 0.13;
   - real: goals 2.76, H/D/A 46/24/30, r 0.39 (0.47 last round; noise at n=200 is about ±0.05, so this may be a real drop: watch it), cards 4.47 / 0.14.
 
+## 4i. Open engine items (round after the balance round)
+
+**Live familiarity.** `setTactics(side, patch, opts)` and the new `swapSlots(side, pidA, pidB)` now call `refamiliarize(T)`. Sources, in order:
+1. `opts.familiarity`;
+2. the team's `familiarityFor(tactics)` provider (T1 asked to pass T4 `engineFamiliarity` for the human club);
+3. else the kick-off values, with each area whose tactic signature changed cut to `FAM_CHANGE` (0.7) × its kick-off value. Areas changed back recover. Players whose role@slot changed get 0.7 × their ip/oop.
+
+Player deficits are refreshed for the XI. Both calls emit a `tactic` event with `fam`.
+
+`swapSlots` swaps the slot, the roles, `tac.slots[].pid` and the XI order. It refuses a keeper↔outfield swap, and it is also on the API object. Tested in match-familiarity.test.mjs.
+
+**Legacy low block counter** (4-4-2, ment 2, direct 3, counter, engage 1, line 1, press 1, tempo 3). After the balance round it measures −0.36 (n=60) and −0.50 (n=80), not −0.65. Decomposition at n=60:
+- press 2: −0.34
+- mentality 3: −0.42
+- tempo 2: −0.48
+- direct 2: −0.51
+- **line 2: −0.16 / −0.23** (n=60 / n=80)
+
+The deep line on top of a passive front is the cost (+4.5 shots against). `line 1` alone is −0.16. A blocking boost for a settled deep block (pb ×1.3 outside the box) measured nothing and was reverted.
+
+Fix taken: the AI counter style now plays line 2, the blok-kontra recipe. A user's manual line 1 + engage 1 combination stays a real, costly choice: about −0.4.
+
+**Real-world r.** 500 matches: r 0.47, H/D/A 43/26/31, goals 2.77. The 0.39 was noise at n=200, so no change.
+
+**S3 fix text.** "Bir kanadı Açık kanada, on numarayı Gölge forvete çevir…". It keeps S3 and adds no new conflict (tested). The winger change alone breaks S3 and adds K4 (T5's find). This setup (S3 E) measured −0.29 vs base against −0.37 for S3 A (n=100).
+
 ## 5. Report (`m.report()`)
 
 `{ score, pens, teams[{name, formation, stats, shapes{ip,oop}, debt, transitionTime, lanes{conflicts,synergies,static}}], shots[], xgFlow[2][min], momentum[min] (−1..1), setPieceXg, passNet, players[{rating, st, cond}], goals, cards, subs, injuries, factors[2], verdict[2] }`.

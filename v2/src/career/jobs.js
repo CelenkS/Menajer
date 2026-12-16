@@ -10,6 +10,9 @@ import { mail, news } from './events.js';
 import { newsText } from './text.js';
 import { setExpectation, setBudgets, ensure as ensureBoard } from './board.js';
 import { nameFor } from './playergen.js';
+import { sack } from './board.js';
+import * as fam from './familiarity.js';
+import { dow } from './util.js';
 
 export const STYLES = ['possession', 'pressing', 'counter', 'direct', 'balanced', 'wing'];
 export const STYLE_TR = { possession: 'Topa sahip olma', pressing: 'Önde baskı', counter: 'Kontra atak', direct: 'Direkt oyun', balanced: 'Dengeli', wing: 'Kanat oyunu' };
@@ -54,6 +57,7 @@ export function appoint(W, ctx, clubId, personId, terms = {}) {
   if (user) {
     W.me.clubId = clubId; W.me.unemployedSince = null;
     setBudgets(W, ctx, clubId, { newManager: true });
+    setupUserClub(W, ctx, clubId, m);
   }
   news(W, ctx, Object.assign({ kind: 'job', clubIds: [clubId], importance: user ? 3 : club.rep >= 70 ? 2 : 1 }, newsText('news.manager.hired', { kulup: club.name, hoca: m.name, baskan: W.people[club.chairmanId]?.name || 'Kulüp başkanı', hedef: (b.expectation?.text || 'başarı').toLowerCase() }, `${club.name} ${m.name} ile anlaştı`)));
   (W.career.appointments = W.career.appointments || []).push({ date: W.date, clubId, personId, user, rep: m.rep, need: needRep(W, club) });
@@ -88,6 +92,8 @@ export function candidateScore(W, club, m, rng = null, isUser = false) {
   let s = clamp((m.rep - need) / 8, -0.8, 2) + (a.recentScore || 0) * 0.25 + (m.nat === club.country ? 0.3 : 0);
   if (club.styleWanted && club.styleWanted === m.style) s += 0.35;
   if (m.clubId != null) { const cur = W.clubs[m.clubId]; if (!cur || cur.rep >= club.rep - 3) return -Infinity; s -= 0.25; }
+  // a manager who has never worked (new career, unemployed start): top-flight boards hesitate
+  if (isUser && isFresh(W, m) && tierOf(W, club) === 1 && (club.rep || 50) >= 50) s -= 0.3;
   if (rng) s += gauss(rng) * 0.35;
   return s;
 }
@@ -117,6 +123,13 @@ export function apply(W, ctx, clubId) {
 export function daily(W, ctx) {
   const rng = ctx.rng;
   W.career.vacancies = W.career.vacancies || {};
+  const meP = W.me && W.me.personId != null ? W.people[W.me.personId] : null;
+  if (meP && W.me.clubId == null) {
+    // a career started without a club (T1's newCareer with clubId null) gets its start on the first day
+    if (!W.me.jobStart && isFresh(W, meP)) startUnemployed(W, ctx, {});
+    // while the user is out of work, lower-league turnover keeps a couple of jobs within reach (weekly, after two weeks)
+    else if (dow(W.date) === 1 && W.me.unemployedSince && daysBetween(W.me.unemployedSince, W.date) >= 14 && rng() < 0.5) ensureMarket(W, ctx, 2, 1);
+  }
   // any club without manager gets a vacancy record
   for (const cid in W.clubs) if (W.clubs[cid].managerId == null && !W.career.vacancies[cid] && !(W.me && W.me.clubId != null && W.me.clubId === +cid)) openVacancy(W, ctx, +cid);
   const me = W.me && W.me.personId != null ? W.people[W.me.personId] : null;
@@ -331,5 +344,163 @@ export function seasonRollover(W, ctx) {
 export function profile(W) {
   const m = W.people[W.me.personId];
   return { name: m.name, rep: Math.round(m.rep), repText: repText(m.rep), licence: licenceOf(W, m), achievements: m.achievements || {}, history: m.history || [], style: m.style, clubId: W.me.clubId, unemployedSince: W.me.unemployedSince };
+}
+
+// ------------------------------------------------------------------------------------------------ unemployed start
+/** Starting reputation of a manager with no managerial record: licence + playing past (the wizard's Geçmiş step). */
+export const START_LIC = { none: 0, c: 3, b: 6, a: 9, pro: 12 };
+export const START_PAST = { none: 0, amat: 2, semi: 4, pro: 7, intl: 11 };
+export const startRep = (lic, past) => 22 + (START_LIC[lic] ?? START_LIC.a) + (START_PAST[past] ?? 0);
+/** Never managed: no seasons, no clubs, never sacked. */
+export const isFresh = (W, m) => !(m.history && m.history.length) && !(m.achievements && m.achievements.seasons) && !((W.me && W.me.sackedFrom) || []).length;
+const PAST_TR = { none: 'oyunculuk geçmişi olmayan', amat: 'amatör futbol geçmişi olan', semi: 'alt liglerde oynamış', pro: 'profesyonel futbol oynamış', intl: 'milli formalı eski futbolcu' };
+
+/**
+ * Start (or restart) a career out of work: reputation from licence and playing past, a note on how the market
+ * works, and a few vacancies within reach (summer turnover at small clubs, preferring the manager's country).
+ * @param {{lic?:string, past?:string}} o  wizard values; default: what newCareer stored on the person
+ */
+export function startUnemployed(W, ctx, o = {}) {
+  const me = W.me && W.me.personId != null ? W.people[W.me.personId] : null;
+  if (!me) return { ok: false, msg: 'Teknik direktör bulunamadı.' };
+  if (W.me.clubId != null) return { ok: false, msg: 'Zaten bir kulübünüz var.' };
+  if (o.lic && o.lic in START_LIC) me.licence = o.lic;
+  const past = o.past ?? (me.bg && me.bg.playedAt) ?? 'none';
+  // the wizard's person (T1: human, bg) gets the start reputation; test sandboxes keep their explicit rep
+  if (me.human || me.bg || o.lic || o.past) me.rep = startRep(me.licence || 'none', past);
+  me.achievements = me.achievements || { titles: 0, promotions: 0, cups: 0, seasons: 0 };
+  W.me.unemployedSince = W.me.unemployedSince || W.date;
+  W.me.jobStart = { date: W.date, rep: me.rep, past };
+  const lic = licenceOf(W, me);
+  mail(W, ctx, { from: 'Kariyer danışmanı', kind: 'career', subject: 'İş arıyorsunuz',
+    body: `${PAST_TR[past] || 'Yeni'} bir teknik direktör olarak işe ${repText(me.rep).toLowerCase()} bir itibarla başlıyorsunuz. ${lic.n} ile itibarı en fazla ${Math.min(100, lic.maxClubRep)} olan kulüpleri çalıştırabilirsiniz. Boş kulüplere İş piyasası ekranından başvurabilirsiniz; profilinize uyan kulüpler size kendileri de ulaşır. İlk iş genelde alt liglerden ya da küçük kulüplerden gelir.` });
+  const opened = ensureMarket(W, ctx, 3, 3);
+  return { ok: true, rep: Math.round(me.rep), opened };
+}
+
+/** A manager leaves without a sacking (resigns or agrees to part); opens the vacancy with news. */
+function managerLeaves(W, ctx, clubId) {
+  const club = W.clubs[clubId]; const m = W.people[club.managerId];
+  if (m) { (m.history = m.history || []).push({ clubId, from: m.since || null, to: W.date, left: 'resigned' }); m.clubId = null; m.contract = null; }
+  club.managerId = null; club.vacantSince = W.date;
+  news(W, ctx, Object.assign({ kind: 'job', clubIds: [clubId], importance: 1 }, newsText('news.manager.resigned', { kulup: club.name, hoca: m ? m.name : 'Teknik direktör' }, `${m ? m.name : 'Teknik direktör'} istifa etti`)));
+  openVacancy(W, ctx, clubId, 'resigned');
+}
+/**
+ * Keep `want` vacancies within the user's reach while he is unemployed, opening at most `maxNew`: at clubs he could
+ * get (candidate score > 0), his own country first (75%), the shakiest board first. A board that has lost
+ * confidence after a few matches sacks; otherwise the manager resigns. Returns the number opened.
+ */
+export function ensureMarket(W, ctx, want = 2, maxNew = 1) {
+  const me = W.me && W.me.personId != null ? W.people[W.me.personId] : null;
+  if (!me || W.me.clubId != null) return 0;
+  const vac = W.career.vacancies = W.career.vacancies || {};
+  const open = Object.keys(vac).filter((cid) => W.clubs[cid] && candidateScore(W, W.clubs[cid], me, null, true) > -Infinity).length;
+  let n = Math.min(maxNew, want - open); if (n <= 0) return 0;
+  const sacked = W.me.sackedFrom || [];
+  const pool = Object.values(W.clubs).filter((c) => c.managerId != null && c.managerId !== me.id && !vac[c.id] && !sacked.includes(c.id) && candidateScore(W, c, me, null, true) > 0);
+  const rng = ctx.rng; let opened = 0;
+  while (n-- > 0 && pool.length) {
+    const home = pool.filter((c) => c.country === me.nat);
+    const from = home.length && rng() < 0.75 ? home : pool;
+    from.sort((a, b) => (a.board?.confidence ?? 60) - (b.board?.confidence ?? 60));
+    const c = from[Math.floor(rng() * Math.min(5, from.length))];
+    pool.splice(pool.indexOf(c), 1);
+    if (c.board && (c.board.played || 0) >= 3 && (c.board.confidence ?? 60) < 50) { sack(W, ctx, c.id, 'match'); openVacancy(W, ctx, c.id, 'sacked'); }
+    else managerLeaves(W, ctx, c.id);
+    opened++;
+  }
+  return opened;
+}
+
+/** Withdraw an application. */
+export function withdraw(W, clubId) {
+  const v = (W.career.vacancies || {})[clubId];
+  if (!v || !v.applicants.includes('me')) return { ok: false, msg: 'Bu kulübe başvurunuz yok.' };
+  v.applicants = v.applicants.filter((x) => x !== 'me');
+  return { ok: true, msg: `${W.clubs[clubId].name} başvurunuzu geri çektiniz.` };
+}
+
+/** The user takes a job (offer accepted): the predecessor's system, the squad known, staff areas back to him, new-job familiarity. */
+function setupUserClub(W, ctx, clubId, person) {
+  const club = W.clubs[clubId];
+  if (!club.tactics || !club.tactics.slots) club.tactics = fam.inheritedTactics(W, clubId);
+  W.knowledge = W.knowledge || {};
+  for (const id of club.squad || []) W.knowledge[id] = 1;
+  for (const id of club.youthSquad || []) W.knowledge[id] = 1;
+  const D = W.career.deleg; if (D) { for (const a in D.who) D.who[a] = 'user'; D.last = {}; }
+  fam.sync(W, clubId); // new manager → takeover reset (inherited system ≈ 50)
+  const chair = W.people[club.chairmanId]; const exp = club.board && club.board.expectation;
+  mail(W, ctx, { from: chair ? chair.name : 'Yönetim kurulu', kind: 'board', subject: `${club.short || club.name} ailesine hoş geldiniz`, refs: { clubId },
+    body: `Sayın ${person.name}, ${club.name} teknik direktörü olarak göreve başladınız.${exp && exp.text ? ` Yönetimin beklentisi: ${exp.text.toLocaleLowerCase('tr')}.` : ''} Takım şimdilik önceki hocanın sistemini oynuyor; değişiklikleri antrenmanda yavaş yavaş oturtabilirsiniz.` });
+  ctx.emit && ctx.emit({ type: 'hired', clubId, date: W.date });
+}
+
+// ------------------------------------------------------------------------------------------------ selectors
+const REASON_TR = { sacked: 'Hocasını görevden aldı', resigned: 'Hocası istifa etti', poached: 'Hocası başka kulübe geçti', contract: 'Hocasının sözleşmesi bitti', retired: 'Hocası emekli oldu' };
+const VIA_TR = { approach: 'Kulüp size ulaştı', application: 'Başvurunuz kabul edildi' };
+const clubRow = (W, c) => ({ clubId: c.id, name: c.name, short: c.short || c.name, country: c.country, comp: (W.comps[c.compId] && W.comps[c.compId].name) || null, tier: tierOf(W, c), rep: Math.round(c.rep || 0), repText: repText(c.rep || 0) });
+/** Highest club reputation the user can manage now (reputation and licence). */
+function reachOf(W, me) {
+  const lic = licenceOf(W, me);
+  // needRep = 0.9·rep − 8 (−4 below the top flight); the user is considered up to 3 below the need
+  const top = Math.floor((me.rep + 3 + 8) / 0.9), lower = Math.floor((me.rep + 3 + 12) / 0.9);
+  const cap = Math.min(100, lic.maxClubRep);
+  return { maxRep: Math.min(cap, lower), maxRepTop: Math.min(cap, top), byLicence: lic.maxClubRep <= lower, licence: { k: lic.k, n: lic.n, maxClubRep: cap } };
+}
+const offerRow = (W, o) => { const c = W.clubs[o.clubId]; return { offerId: o.id, ...clubRow(W, c), via: o.via, viaText: VIA_TR[o.via] || '', wage: o.wage, wageText: eurWk(o.wage), years: o.years, expectation: o.expectation ? o.expectation.text : null, until: o.until, daysLeft: Math.max(0, daysBetween(W.date, o.until)) }; };
+
+/**
+ * Job market list for the user: every open vacancy with the user's chance and what he can do.
+ * @param {{reachable?:boolean, country?:string}} [o]
+ * @returns {{rows:Array, total:number, reachable:number}} rows: {clubId, name, short, country, comp, tier, rep, repText,
+ *   since, reason, reasonText, decideOn, daysLeft, need, needText, chance:{k,text}, canApply, applied, status:'open'|'applied'|'offer',
+ *   offerId, shortlisted, home}
+ */
+export function jobMarket(W, o = {}) {
+  const me = W.me && W.me.personId != null ? W.people[W.me.personId] : null;
+  const offers = (W.career.jobOffers || []).filter((x) => x.status === 'open');
+  let rows = Object.values(W.career.vacancies || {}).filter((v) => W.clubs[v.clubId] && W.me.clubId !== v.clubId).map((v) => {
+    const c = W.clubs[v.clubId]; const ch = me ? userChance(W, c.id) : { k: 'none', text: '' };
+    const offer = offers.find((x) => x.clubId === c.id); const applied = v.applicants.includes('me');
+    return { ...clubRow(W, c), since: v.since, reason: v.reason, reasonText: REASON_TR[v.reason] || 'Teknik direktör arıyor', decideOn: v.decideOn, daysLeft: Math.max(0, daysBetween(W.date, v.decideOn)),
+      need: v.need, needText: repText(v.need), chance: ch, canApply: ch.k !== 'none' && !applied && !offer, applied, status: offer ? 'offer' : applied ? 'applied' : 'open',
+      offerId: offer ? offer.id : null, shortlisted: !!(me && (v.shortlist || []).includes(me.id)), home: !!(me && c.country === me.nat) };
+  });
+  const total = rows.length, reachable = rows.filter((r) => r.chance.k !== 'none').length;
+  if (o.reachable) rows = rows.filter((r) => r.chance.k !== 'none');
+  if (o.country) rows = rows.filter((r) => r.country === o.country);
+  const rank = (r) => (r.status === 'offer' ? 0 : r.status === 'applied' ? 1 : r.chance.k !== 'none' ? 2 : 3);
+  rows.sort((a, b) => rank(a) - rank(b) || (b.home - a.home) || b.rep - a.rep);
+  return { rows, total, reachable };
+}
+
+/**
+ * The unemployed hub (null when there is no manager; {unemployed:false} when he has a club).
+ * state: 'offers' (an offer is waiting) | 'waiting' (applications pending) | 'open' (jobs within reach) | 'none' (İş bulunamadı, see `empty`).
+ */
+export function unemployedView(W) {
+  const me = W.me && W.me.personId != null ? W.people[W.me.personId] : null;
+  if (!me) return null;
+  if (W.me.clubId != null) return { unemployed: false, clubId: W.me.clubId };
+  const days = W.me.unemployedSince ? daysBetween(W.me.unemployedSince, W.date) : 0;
+  const market = jobMarket(W);
+  const offers = (W.career.jobOffers || []).filter((x) => x.status === 'open' && W.clubs[x.clubId]).map((x) => offerRow(W, x));
+  const applications = market.rows.filter((r) => r.applied);
+  const reach = reachOf(W, me);
+  const state = offers.length ? 'offers' : applications.length ? 'waiting' : market.reachable ? 'open' : 'none';
+  const tips = ['Kulüpler kötü sonuçlardan sonra hocalarını değiştirir; yeni ilanlar haber akışına düşer.', 'Alt liglerdeki ve küçük kulüplerdeki işler sizin için daha gerçekçi.'];
+  if (reach.byLicence) tips.push(`${reach.licence.n} ile itibarı en fazla ${reach.licence.maxClubRep} olan kulüpleri çalıştırabilirsiniz; lisansınız bir kulüpte çalışırken ilerler.`);
+  if (days >= 120) tips.push('Uzun süre boşta kalmak itibarınızı sezon sonunda biraz düşürür.');
+  const links = (W.career.userLinks || []).slice(-5).reverse().filter((l) => W.clubs[l.clubId]).map((l) => ({ date: l.date, kind: l.kind, ...clubRow(W, W.clubs[l.clubId]) }));
+  return {
+    unemployed: true, since: W.me.unemployedSince || null, days, fresh: isFresh(W, me),
+    sackedFrom: (W.me.sackedFrom || []).map((id) => W.clubs[id] && W.clubs[id].name).filter(Boolean),
+    rep: Math.round(me.rep), repText: repText(me.rep), licence: reach.licence, reach: { maxRep: reach.maxRep, maxRepTop: reach.maxRepTop, text: reach.maxRepTop === reach.maxRep ? `İtibarı en fazla ${reach.maxRep} olan kulüplerin işlerine adaysınız.` : `Üst ligde itibarı en fazla ${reach.maxRepTop}, alt liglerde ${reach.maxRep} olan kulüplerin işlerine adaysınız.` },
+    offers, applications, links, market: { total: market.total, reachable: market.reachable }, state,
+    headline: state === 'offers' ? `${offers[0].name} size teklif yaptı.` : state === 'waiting' ? `${applications.length} başvurunuz değerlendiriliyor.` : state === 'open' ? `Size uygun ${market.reachable} iş ilanı var.` : 'İş bulunamadı',
+    empty: state === 'none' ? { title: 'İş bulunamadı', text: 'Şu an itibarınıza ve lisansınıza uygun boş bir kulüp yok. Günleri ilerletin; ilanlar ve teklifler gelen kutunuza düşer.', tips } : null,
+    history: (me.history || []).map((h) => ({ ...h, club: W.clubs[h.clubId] ? W.clubs[h.clubId].name : null })),
+  };
 }
 export { teamLevel };
