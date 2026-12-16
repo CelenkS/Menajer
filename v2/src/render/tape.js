@@ -42,7 +42,7 @@ export function createTape(cap = 6000) {
       /** @type {Frame} */
       const fr = { t: s.t, clock: s.clock != null ? s.clock : s.t, min: s.minute != null ? s.minute : Math.floor((s.clock || s.t) / 60) + 1, half: s.half || 1, ml: s.minLabel || null, phase: s.phase || 'live',
         score: s.score ? s.score.slice() : [0, 0], poss: s.poss || 0, ball: [b.x || 0, b.y || 0, b.z || 0], owner: b.owner != null ? b.owner : null, ids: lastIds, sides, P,
-        restart: s.restart ? { kind: s.restart.kind || s.restart.type, side: s.restart.side, at: s.restart.at || (s.restart.x != null ? [s.restart.x, s.restart.y] : null), taker: s.restart.taker } : null, pens: s.pens ? { score: (s.pens.score || [0, 0]).slice(), n: (s.pens.kicks || []).length } : null };
+        restart: s.restart ? { kind: s.restart.kind || s.restart.type, side: s.restart.side, at: s.restart.at || (s.restart.x != null ? [s.restart.x, s.restart.y] : null), taker: s.restart.taker, stop: s.restart.stop || 0 } : null, pens: s.pens ? { score: (s.pens.score || [0, 0]).slice(), n: (s.pens.kicks || []).length } : null };
       F.push(fr);
       if (F.length > cap) { F.splice(0, F.length - cap); base += 1; }
       return fr;

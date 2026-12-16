@@ -45,3 +45,28 @@ test('30% vs 90% familiarity on the same teams and seeds: slightly out of sync, 
   for (const r of acc[0.3]) { assert.ok(r.pass > 0.7, `pass ${r.pass}`); }
   assert.ok(mean(acc[0.3], 'shots') >= 6, 'shots at 30%');
 });
+
+test('mid-match tactic change re-reads familiarity: changed areas drop, changing back restores, a provider wins; swapSlots swaps and re-reads', async () => {
+  const { createMatch, FAM_CHANGE } = await import('../src/match/engine.js');
+  const mk = (extra = {}) => { const a = makeTeam(12, 'mc1', { id: 1 }), b = makeTeam(12, 'mc2', { id: 2 }); Object.assign(a, { familiarity: 0.8 }, extra); return createMatch({ home: a, away: b, tactics: { home: defaultTactics(), away: defaultTactics() }, seed: 'mc' }); };
+  // no provider: only the changed area is cut, to FAM_CHANGE × its kick-off value
+  let M = mk(); const T = M.match.teams[0]; for (let i = 0; i < 300; i++) M.step(0.1);
+  const d0 = { ...T.famD };
+  M.setTactics(0, { press: 3 });
+  assert.ok(Math.abs(T.famN.areas.press - 0.8 * FAM_CHANGE) < 1e-9 && T.famN.areas.passing === 0.8, 'press area cut, passing untouched');
+  assert.ok(T.famD.press > d0.press && T.famD.pass === d0.pass);
+  assert.ok(T.xi.filter((p) => !p.off && !p.isGK).every((p) => p.famD.press > 0), 'player deficits refreshed');
+  M.setTactics(0, { press: 2 });
+  assert.equal(T.famD.press, d0.press, 'changing back restores');
+  // a provider (T4 engineFamiliarity for the new tactic) is used when given
+  const seen = []; M = mk({ familiarityFor: (t) => { seen.push(t.press); return { overall: 0.5, areas: { press: 0.4 } }; } });
+  M.setTactics(0, { press: 3 });
+  assert.deepEqual(seen, [3]); assert.equal(M.match.teams[0].famN.areas.press, 0.4);
+  // swapSlots: the two players exchange slots and roles; their role familiarity is re-read; a keeper cannot be swapped out
+  M = mk({ familiarity: { overall: 0.8, areas: {}, players: {} } }); const U = M.match.teams[0];
+  const a = U.xi[1], b = U.xi[4]; const sa = a.sd.slot, sb = b.sd.slot;
+  assert.deepEqual(M.swapSlots(0, a.id, b.id), { ok: true });
+  assert.equal(a.sd.slot, sb); assert.equal(b.sd.slot, sa); assert.equal(U.xi[1], b);
+  assert.equal(M.swapSlots(0, U.xi[0].id, a.id).ok, false);
+  assert.equal(typeof M.match.swapSlots, 'function', 'live-tactics calls the Match instance directly');
+});

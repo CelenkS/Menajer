@@ -74,6 +74,12 @@ export const VARIANTS = {
   'bk c3 line2+mz2': { _preset: 'blok-kontra', line: 2, _roles: { MCL: [null, 'o_mz'], MCR: [null, 'o_mz'] } },
   'lane S3 C f9+if2+ofb2': { _v2: true, _roles: { ST: ['i_f9'], AML: ['i_if'], AMR: ['i_if'], DL: ['i_ofb'], DR: ['i_ofb'] } }, 'lane S3 D f9+if2+ofbL': { _v2: true, _roles: { ST: ['i_f9'], AML: ['i_if'], AMR: ['i_if'], DL: ['i_ofb'] } },
   'lane S3 E f9+ss+if+w': { _v2: true, _roles: { ST: ['i_f9'], AMC: ['i_ss'], AML: ['i_if'], AMR: ['i_w'] } },
+  // legacy low block counter decomposition (engine round 2)
+  'lbc press2': { formation: '4-4-2', mentality: 2, direct: 3, counter: true, engage: 1, line: 1, press: 2, tempo: 3 },
+  'lbc line2': { formation: '4-4-2', mentality: 2, direct: 3, counter: true, engage: 1, line: 2, press: 1, tempo: 3 },
+  'lbc ment3': { formation: '4-4-2', mentality: 3, direct: 3, counter: true, engage: 1, line: 1, press: 1, tempo: 3 },
+  'lbc tempo2': { formation: '4-4-2', mentality: 2, direct: 3, counter: true, engage: 1, line: 1, press: 1, tempo: 2 },
+  'lbc direct2': { formation: '4-4-2', mentality: 2, direct: 2, counter: true, engage: 1, line: 1, press: 1, tempo: 3 },
   'fam 0.3': { _fam: 0.3 }, 'fam 0.6': { _fam: 0.6 }, 'fam 0.9': { _fam: 0.9 },
   'formation 3-5-2': { formation: '3-5-2' }, 'formation 4-4-2': { formation: '4-4-2' }, 'formation 4-3-3': { formation: '4-3-3' }, 'formation 5-3-2': { formation: '5-3-2' },
 };

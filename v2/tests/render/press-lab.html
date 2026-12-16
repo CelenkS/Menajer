@@ -1,0 +1,10 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Basın odası sahnesi (T3 kontrol)</title>
+<link rel="stylesheet" href="../../src/ui/ds/tokens.css"><style>body{margin:0;background:#0E1416}#s{width:1280px;aspect-ratio:16/9}</style></head>
+<body><div id="s"></div><script type="module">
+// Checks that the press-room scene changes on setState('talk'|'tense'|'calm'). Used by the T3 screenshot script.
+import { mountScene, hasScene } from '../../src/scenes/scenes.js';
+const el = document.getElementById('s');
+window.__has = await hasScene('press');
+try { window.__p = await mountScene(el, 'press', { club: { name: 'Mersin Demirspor', colors: ['#C8102E', '#FFFFFF'], abbr: 'MER' }, colors: ['#C8102E', '#FFFFFF'], state: 'talk' }); window.__ok = true; }
+catch (e) { window.__err = String(e && e.message || e); }
+</script></body></html>

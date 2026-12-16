@@ -89,11 +89,14 @@ export class Match {
     const T = { side, info: a, tac: a.tactics, P: teamParams(a.tactics), xi: [], bench: [], subsLeft: 5, windows: 3, inWindow: false, used: [],
       stats: newStats(), shout: null, shoutUntil: 0, cpressUntil: 0, counterUntil: 0, progT: 0, staff: a.staff, fam: a.familiarity, morale: a.morale, ai: a.ai };
     T.famN = normFam(a.familiarity); T.famD = famDeficits(T.famN);
+    // mid-match tactic changes re-read familiarity: from the caller's provider (T4 engineFamiliarity for the new tactic) when given,
+    // else from the kick-off values with every changed area cut (see refamiliarize)
+    T.famFor = typeof input.familiarityFor === 'function' ? input.familiarityFor : null; T.famN0 = T.famN; T.sig0 = famSignatures(T.tac);
     this.setShapes(T);
     const slots = FORMATIONS[T.tac.formation];
     T.xi = a.xi.map((src, i) => this.mkPlayer(src, T, i, slots[i]));
     T.bench = a.bench.map((src) => this.mkPlayer(src, T, -1, null));
-    T.gk = T.xi[0];
+    T.gk = T.xi[0]; T.role0 = rolesNow(T);
     return T;
   }
 
@@ -1385,7 +1388,7 @@ export class Match {
   }
 
   // ───────────── control API ─────────────
-  setTactics(side, t) {
+  setTactics(side, t, opts = {}) {
     const T = this.teams[side]; T.hasMarkPos = false; T.markT = -1;
     if (t && t.playOut !== undefined && t.gkDist === undefined) t = { ...t, gkDist: t.playOut ? 'short' : 'mixed' }; // legacy boolean
     const nt = normTactics({ ...T.tac, ...t, slots: t.slots || (t.formation && t.formation !== T.tac.formation ? undefined : T.tac.slots) });
@@ -1405,8 +1408,50 @@ export class Match {
       for (const p of act) if (!used.has(p)) { this.assignSlot(p, T.xi.length % slots.length, slots[T.xi.length % slots.length]); T.xi.push(p); }
       for (const p of offs) T.xi.push(p);
     } else T.xi.forEach((p) => { if (!p.off && p.si >= 0) this.assignSlot(p, p.si, p.sd); });
-    this.emit({ type: 'tactic', side, change: t });
+    this.refamiliarize(T, opts.familiarity);
+    this.emit({ type: 'tactic', side, change: t, fam: +T.famN.overall.toFixed(2) });
     return true;
+  }
+
+  /**
+   * Recompute a team's familiarity after a tactic or slot change. Source, in order: an explicit object (setTactics opts),
+   * the team's provider (input.familiarityFor(tactics), e.g. T4 engineFamiliarity, so a trained tactic keeps its value),
+   * else the kick-off values with each area whose tactic signature changed cut to FAM_CHANGE × its kick-off value
+   * (areas changed back recover at once). Player deficits are refreshed for everyone on the pitch.
+   */
+  refamiliarize(T, explicit = null) {
+    let f = explicit || null;
+    if (!f && T.famFor) { try { f = T.famFor(T.tac); } catch { f = null; } }
+    if (f) T.famN = normFam(f);
+    else {
+      const sig = famSignatures(T.tac), F0 = T.famN0; const areas = {};
+      for (const k in F0.areas) areas[k] = sig[k] !== undefined && sig[k] !== T.sig0[k] ? F0.areas[k] * FAM_CHANGE : F0.areas[k];
+      const players = {};
+      const roles1 = rolesNow(T);
+      for (const pid in F0.players) { const pp = F0.players[pid]; const same = !T.role0 || !roles1[pid] || T.role0[pid] === roles1[pid]; players[pid] = same ? pp : { ...pp, ip: pp.ip != null ? pp.ip * FAM_CHANGE : pp.ip, oop: pp.oop != null ? pp.oop * FAM_CHANGE : pp.oop }; }
+      const vals = Object.values(areas);
+      T.famN = { overall: vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length) * (F0.overall / Math.max(0.01, Object.values(F0.areas).reduce((a, b) => a + b, 0) / Math.max(1, vals.length))), areas, players };
+    }
+    T.famD = famDeficits(T.famN);
+    for (const p of T.xi) if (!p.off) p.famD = playerFamD(T, p);
+  }
+
+  /** Swap two on-pitch players' slots (positions and roles stay with the slot). Returns {ok, reason}. */
+  swapSlots(side, idA, idB) {
+    const T = this.teams[side];
+    const pa = T.xi.find((p) => p.id == idA && !p.off), pb = T.xi.find((p) => p.id == idB && !p.off);
+    if (!pa || !pb) return { ok: false, reason: 'not-on-pitch' };
+    if (pa === pb) return { ok: true };
+    if (pa.isGK !== pb.isGK) return { ok: false, reason: 'goalkeeper' };
+    const sa = pa.si, sda = pa.sd, sb = pb.si, sdb = pb.sd;
+    const slots = T.tac.slots || [];
+    if (slots[sa] && slots[sb]) { const t = slots[sa].pid; slots[sa] = { ...slots[sa], pid: slots[sb].pid ?? pb.src.id }; slots[sb] = { ...slots[sb], pid: t ?? pa.src.id }; }
+    this.assignSlot(pa, sb, sdb); this.assignSlot(pb, sa, sda);
+    const ia = T.xi.indexOf(pa), ib = T.xi.indexOf(pb); T.xi[ia] = pb; T.xi[ib] = pa;
+    this.refreshEff(pa); this.refreshEff(pb);
+    this.refamiliarize(T);
+    this.emit({ type: 'tactic', side, change: { swap: [pa.id, pb.id] }, fam: +T.famN.overall.toFixed(2) });
+    return { ok: true };
   }
 
   /** Substitution. Returns {ok, reason}. */
@@ -1471,7 +1516,7 @@ export class Match {
     const m = this;
     return {
       step: (dt) => m.step(dt), get state() { return m.state; }, events: m.events, on: (fn) => { m.listeners.push(fn); return () => { m.listeners = m.listeners.filter((f) => f !== fn); }; },
-      result: () => m.result(), report: () => m.report(), setTactics: (side, t) => m.setTactics(sideIdx(side), t), sub: (side, o, i) => m.sub(sideIdx(side), o, i, 'manual'),
+      result: () => m.result(), report: () => m.report(), setTactics: (side, t, opts) => m.setTactics(sideIdx(side), t, opts), swapSlots: (side, a, b) => m.swapSlots(sideIdx(side), a, b), sub: (side, o, i) => m.sub(sideIdx(side), o, i, 'manual'),
       shout: (side, k) => m.shout(sideIdx(side), k), resume: () => m.resume(), runToEnd: () => m.runToEnd(), teams: m.teams, match: m,
     };
   }
@@ -1499,6 +1544,21 @@ export function normFam(f) {
   return { overall: ov, areas, players: f.players || {} };
 }
 const famDef = (v) => clamp((0.9 - v) / 0.6, 0, 1);
+/** A changed area keeps this share of its kick-off familiarity when no provider is given (a new idea is half-learned in-match). */
+export const FAM_CHANGE = 0.7;
+const FAM_SIG = { mentality: ['mentality'], passing: ['direct', 'passStyle', 'creative'], tempo: ['tempo'], shapeIn: ['ipFormation', 'width', 'overlapL', 'overlapR', 'focus'],
+  shapeOut: ['formation', 'dwidth', 'marking', 'force'], press: ['press', 'trigger', 'tackle', 'preventShort'], engage: ['engage'], line: ['line', 'trap', 'stepUp'],
+  buildup: ['gkDist', 'distTo', 'gkSpeed'], chances: ['cross', 'crossType', 'shoot', 'dribble', 'workBox', 'earlyCross'], transition: ['counter', 'cpress'], setpieces: ['setDef', 'routines'] };
+/** Per-area tactic signatures (which instructions an area depends on); roles count for shapeIn/shapeOut. */
+function famSignatures(t) {
+  const sig = {};
+  for (const k in FAM_SIG) sig[k] = JSON.stringify(FAM_SIG[k].map((x) => t[x] ?? null));
+  const sl = t.slots || [];
+  sig.shapeIn += '|' + sl.map((u) => u.ip || u.role || '').join(','); sig.shapeOut += '|' + sl.map((u) => u.oop || u.role || '').join(',');
+  return sig;
+}
+/** Role key per on-pitch player (IP role / OOP role @ slot): a player whose key changes loses part of his role familiarity. */
+function rolesNow(T) { const o = {}; for (const p of T.xi) if (!p.off && p.sd) o[p.id] = p.ipRole + '/' + p.oopRole + '@' + p.sd.slot; return o; }
 function famDeficits(F) {
   const a = F.areas;
   return { pass: famDef((a.passing + a.buildup + a.chances) / 3), press: famDef((a.press + a.engage) / 2), line: famDef((a.line + a.shapeOut) / 2), tr: famDef(a.transition),

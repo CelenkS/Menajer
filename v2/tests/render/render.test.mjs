@@ -1030,3 +1030,14 @@ test('the in-match goal replay is one camera angle lasting 6 to 8 seconds of wal
   assert.ok(wall >= 6 && wall <= 8, `replay ${wall.toFixed(1)} s`);
   assert.ok(p[p.length - 1].t1 > 200, 'shows the ball in the net');
 });
+test('a stoppage before a free kick (treatment or booking, restart.stop) is not shown at 2x and 4x', () => {
+  for (const sp of [2, 4]) {
+    // Arrange: 45 s dead, 30 s of it the stoppage
+    const m = scriptedMatch('fk', 45); const step = m.step; m.step = (dt) => { step(dt); if (m.state.restart) m.state.restart.stop = 30; };
+    const D = createDirector(m, { mode: 'full', speed: sp });
+    // Act
+    const { w } = wallTime(D, 10, 55.2);
+    // Assert
+    assert.ok(w < (DEAD.HOLD_IN + DEAD.LEAD_OUT.fk) / sp + 0.4, `${sp}x: stoppage + free kick took ${w.toFixed(1)} s on screen`);
+  }
+});
