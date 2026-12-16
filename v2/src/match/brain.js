@@ -251,8 +251,7 @@ function defendShape(m, T, c) {
     T.markT = m.lastPossChange; const taken = new Set();
     for (const p of xi) { p.mark = null; const mp = p.rp.markPos; if (!mp) continue; const q = O.xi.find((o) => !o.off && (o.sd?.slot === mp || o.sd?.g === mp) && !taken.has(o)); if (q) { p.mark = q; taken.add(q); } }
     if (P.man) for (const p of xi) {
-      if (p.mark || p.isGK || p.sd.g === 'ST' || p.sd.g === 'CB' && taken.size === 0 && false) continue;
-      if (p.sd.g === 'ST' || p.sd.g === 'W' || p.sd.g === 'AM') continue;
+      if (p.mark || p.isGK || p.sd.g === 'ST' || p.sd.g === 'W' || p.sd.g === 'AM') continue; // forwards stay zonal for the counter
       const za = line + Math.max(0, p.sd.d) * (front - line), zy = CY + p.sd.l * halfW;
       let best = null, bdd = 26; for (const q of O.xi) { if (q.off || q.isGK || taken.has(q)) continue; const dd = hyp(L - q.fx - za, W - q.fy - zy); if (dd < bdd) { bdd = dd; best = q; } }
       if (best) { p.mark = best; taken.add(best); }
@@ -394,6 +393,10 @@ export function decide(m, p, o = {}) {
   const restartType = rs ? rs.type : null;
   const throwIn = restartType === 'throw';
   const gkRestart = restartType === 'gk' || o.gkHands;
+  const O = m.teams[1 - p.side], OP = O.P;
+  // opposition instruction 'show onto weaker foot': a close presser from that team degrades this player's passes, crosses and shots
+  p.weakPen = 0;
+  if (OP.opp && press < 3.5) { const oi = OP.opp[p.sd?.slot] || OP.opp[p.sd?.g]; if (oi && oi.foot) { const f = p.src.feet || { l: 10, r: 18 }; const wk = Math.min(f.l, f.r), st = Math.max(f.l, f.r, 1); p.weakPen = 0.35 * (1 - wk / st); } }
   // ─ shooting
   if (!rs || restartType === 'fk') {
     const d = goalDist(ax, ay);
@@ -403,11 +406,11 @@ export function decide(m, p, o = {}) {
       let nb = 0; for (const dd of m.teams[1 - p.side].xi) { if (dd.off || dd.isGK) continue; const [bx, by] = m.tf(p.side, dd.x, dd.y); if (bx <= ax) continue; const [s] = segDist(bx, by, ax, ay, L, CY); if (s < 1.2 + 3.66 * (bx - ax) / (L - ax)) nb++; }
       const xgEff = xg * Math.pow(0.85, nb);
       let mul = m.kShot * p.rp.shoot * P.shoot * (T.shout === 'attack' ? 1.1 : 1);
-      if (d > 20) mul *= 0.75 * p.rp.long * (0.55 + 0.9 * p.e.lon) * (press < 3 ? 0.8 : 1.15);
+      if (d > 20) mul *= 0.75 * p.rp.long * (0.55 + 0.9 * p.e.lon) * (press < 3 ? 0.8 : 1.15) * (P.longShot ?? 1) * (p.rp.flair ? 1.3 : 1);
       else mul *= 0.75 + 0.5 * p.e.fin;
       // long-range shooting: a real option when the box is crowded (players do shoot from 20-28 m)
-      const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? 0.017 * p.rp.long * (0.4 + 1.2 * p.e.lon) * P.shoot * (nb <= 1 ? 1.3 : 1) : 0;
-      const v = xgEff * mul * 1.0 + longBonus - (1 - xgEff) * (d > 17 ? 0.007 : m.kShotPen * (nb >= 2 ? 1.3 : 1)); // low-value blocked-lane shots inside the box are worked rather than snatched
+      const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? 0.017 * p.rp.long * (0.4 + 1.2 * p.e.lon) * P.shoot * (nb <= 1 ? 1.3 : 1) * (P.longShot ?? 1) * (p.rp.flair ? 1.25 : 1) : 0;
+      const v = xgEff * mul * 1.0 + longBonus - (1 - xgEff) * (d > 17 ? 0.007 : m.kShotPen * (P.boxPatience ?? 1) * (nb >= 2 ? 1.3 : 1)); // low-value blocked-lane shots inside the box are worked rather than snatched
       opts.push({ k: 'shoot', v: v + (d < 9 ? 0.05 : 0) });
     }
   }
@@ -421,7 +424,7 @@ export function decide(m, p, o = {}) {
     // players see (most) offside positions; poor vision/decisions sometimes miss it
     if (!throwIn && !gkRestart && restartType !== 'corner' && m.isOffside(q, p) && r() < (q.run && q.run.go ? 0.3 : 0.65) + 0.3 * Math.max(p.e.dec, p.e.vis)) continue; // a runner on the move is hard to judge
     const variants = [];
-    const lead = 0.55;
+    const lead = P.lead ?? 0.55; // to feet vs into space
     variants.push([q.x + q.vx * lead, q.y + q.vy * lead, false]);
     if (q.run && q.run.go) { const [qa, qy] = m.tf(p.side, q.x, q.y); const [tx, ty] = m.tf(p.side, Math.min(L - 4, Math.max(qa + 7, m.offLine(p.side) + 6)), qy); variants.push([tx, ty, true]); }
     for (const [tx0, ty0, thr] of variants) {
@@ -437,7 +440,7 @@ export function decide(m, p, o = {}) {
       if (ps < 0.08) continue;
       const qOpen = open(tx, ty, p.side);
       let vrec = xT(ta, tyy) * (0.55 + 0.45 * clamp(qOpen / 7, 0, 1));
-      if (thr) vrec *= 1.25;
+      if (thr) vrec *= 1.25 * (P.thrMul ?? 1);
       if (q.isGK) vrec *= 0.5;
       // the loss point is about where defenders sit along the lane
       const la = (ax + ta) / 2, ly = (ay + tyy) / 2;
@@ -450,7 +453,16 @@ export function decide(m, p, o = {}) {
       if (P.lineX < 30 && ax < 55 && fwd > 18) v += 0.002 + clamp(stall - 3, 0, 10) * 0.0006;
       if (fwd < -5 && press > 4) v -= 0.0015;
       if (gkRestart && P.playOut) v += d < 30 ? 0.006 : -0.004;
-      if (gkRestart && !P.playOut && d > 35) v += 0.003;
+      if (gkRestart && !P.playOut && d > 35) v += P.gkLong ? 0.008 : 0.003;
+      // distribution target from the keeper / back line
+      if ((gkRestart || (ax < 40 && (p.sd.g === 'CB' || p.isGK))) && P.distTo && P.distTo !== 'mixed') {
+        const g = q.sd.g; const hit = P.distTo === 'cbs' ? g === 'CB' : P.distTo === 'fbs' ? g === 'FB' || g === 'WB' : P.distTo === 'playmaker' ? q.rp.playmaker >= 0.5 : (q.rp.hold > 0 || q.rp.aerial > 0 || g === 'ST');
+        if (hit) v += 0.005;
+      }
+      // team-mates look for the playmaker; attacking focus pulls the ball to one side or the centre
+      if (q.rp.playmaker > 0 && !gkRestart) v += 0.0012 * q.rp.playmaker;
+      if (P.focus === 'left' || P.focus === 'right') { if (Math.sign(tyy - CY) === (P.focus === 'left' ? -1 : 1) && Math.abs(tyy - CY) > 12) v += 0.0012; }
+      else if (P.focus === 'centre' && Math.abs(tyy - CY) < 12 && fwd > 0) v += 0.0012;
       const kind = throwIn ? 'throw' : thr ? 'through' : lofted ? (Math.abs(tyy - ay) > 30 ? 'switch' : 'long') : fwd < -3 ? 'back' : 'short';
       opts.push({ k: 'pass', v, to: q, x: tx, y: ty, lofted, kind, ps, gk: gkRestart, noOff: throwIn || gkRestart || restartType === 'corner' });
     }
@@ -464,7 +476,7 @@ export function decide(m, p, o = {}) {
     // carries / take-ons
     const dirs = [[1, 0], [0.8, ay < CY ? 0.6 : -0.6], [0.75, ay < CY ? -0.65 : 0.65]];
     if (p.rp.inside && ax > 55) dirs.push([0.6, (CY - ay) > 0 ? 0.8 : -0.8]);
-    const dribMul = p.rp.dribble * P.dribble;
+    const dribMul = p.rp.dribble * P.dribble * (P.flairMul ?? 1);
     // traffic around the carrier: each close defender makes any carry riskier
     let traffic = 1; for (const d of m.teams[1 - p.side].xi) { if (d.off || d.beaten > 0 || d.isGK) continue; const dz = hyp(d.x - p.x, d.y - p.y); if (dz < 3.2) traffic *= 0.8 + 0.05 * dz; }
     for (const [dx, dy] of dirs) {
@@ -480,6 +492,8 @@ export function decide(m, p, o = {}) {
       // defenders converging on the end point
       for (const d of m.teams[1 - p.side].xi) { if (d.off || d === def || d.beaten > 0) continue; const dz = hyp(d.x - nx, d.y - nyA); if (dz < 3.5) pk *= 0.72 + 0.08 * dz; }
       pk *= traffic;
+      // the defence shows us outside / inside: carries the other way run into the presser's body
+      if (OP.force !== 'mixed' && OP.force && press < 4) { const inward = Math.abs(ny - CY) < Math.abs(ay - CY) - 0.5, outward = Math.abs(ny - CY) > Math.abs(ay - CY) + 0.5; if ((OP.force === 'outside' && inward) || (OP.force === 'inside' && outward)) pk *= 0.85; else if ((OP.force === 'outside' && outward) || (OP.force === 'inside' && inward)) pk = Math.min(0.97, pk * 1.06); }
       const nOpen = open(nx, nyA, p.side);
       const vrec = xT(na, ny) * (0.55 + 0.45 * clamp(nOpen / 7, 0, 1));
       let v = pk * vrec - (1 - pk) * lc(ax, ay);
@@ -488,15 +502,16 @@ export function decide(m, p, o = {}) {
       opts.push({ k: 'carry', v, x: nx, y: nyA, def, len, fast: !def && press > 5 });
     }
     // crossing
-    if (ax > 68 && Math.abs(ay - CY) > 12) {
+    if (ax > (P.crossX ?? 68) && Math.abs(ay - CY) > 12) {
       const inBox = countBox(m, p.side);
       if (inBox.att > 0) {
         const share = inBox.att / (inBox.att + inBox.def * 0.9 + 0.8);
-        const crossMul = p.rp.cross * P.cross * (0.6 + 0.6 * p.e.cro);
-        const types = P.crossType === 'low' ? ['low', 'cutback'] : P.crossType === 'high' ? ['high'] : ['high', 'low', 'cutback'];
+        const focusMul = P.focus === 'centre' ? 0.8 : (P.focus === 'left' && ay < CY) || (P.focus === 'right' && ay > CY) ? 1.15 : 1;
+        const crossMul = p.rp.cross * P.cross * (0.6 + 0.6 * p.e.cro) * focusMul * (ax < 68 ? 0.85 : 1);
+        const types = P.crossType === 'low' ? ['low', 'cutback'] : P.crossType === 'high' ? ['high'] : P.crossType === 'whipped' ? ['whip', 'cutback'] : ['high', 'low', 'cutback'];
         for (const k of types) {
           if (k === 'cutback' && ax < L - 14) continue;
-          const v = share * (k === 'high' ? 0.16 : k === 'low' ? 0.105 : 0.095) * crossMul - 0.55 * lc(ax, ay) * 0.4;
+          const v = share * (k === 'high' ? 0.16 : k === 'whip' ? 0.15 : k === 'low' ? 0.105 : 0.095) * crossMul - 0.55 * lc(ax, ay) * 0.4;
           opts.push({ k: 'cross', v, kind: k });
         }
       }
@@ -513,8 +528,8 @@ export function decide(m, p, o = {}) {
     opts.push({ k: 'pass', v: 0, to: null, x: tx, y: ty, lofted: true, kind: 'long', ps: 0.5, gk: true, noOff: true });
   }
   // choose: softmax; better decision-makers pick the best more often
-  const tau = TAU * (1.5 - p.e.dec) * (1 + 0.25 * clamp((3.6 - press) / 2.4, 0, 1)) * P.rush; // fast tempo: hurried, noisier choices
-  let mx = -1e9; for (const op of opts) { op.v += r.gauss() * 0.0025 * (1.3 - p.e.dec); if (op.v > mx) mx = op.v; }
+  const tau = TAU * (1.5 - p.e.dec) * (1 + 0.25 * clamp((3.6 - press) / 2.4, 0, 1)) * P.rush * (P.tauMul ?? 1); // fast tempo: hurried, noisier choices; expressive: freer
+  let mx = -1e9; for (const op of opts) { op.v += r.gauss() * 0.0025 * (1.3 - p.e.dec) * (P.noiseMul ?? 1); if (op.v > mx) mx = op.v; }
   const w = opts.map((op) => Math.exp((op.v - mx) / tau));
   const ch = opts[r.wpick(w)];
   if (globalThis.__decLog) globalThis.__decLog(m, p, ch, opts, ax, ay, press);
@@ -571,7 +586,7 @@ const SKILLS = {
 function pickSkill(m, p) {
   const e = p.e; const tr = p.src.traits;
   const flair = 0.5 * e.fla + 0.3 * e.tec + 0.2 * e.dri;
-  let pr = Math.pow(flair, 2.2) * 0.4 * (p.rp.dribble > 1.1 ? 1.25 : 1);
+  let pr = Math.pow(flair, 2.2) * 0.4 * (p.rp.dribble > 1.1 ? 1.25 : 1) * (p.T.P.flairMul ?? 1) * (p.rp.flair ? 1.3 : 1);
   let hasTrait = false; for (const k in SKILLS) if (tr.has(k)) hasTrait = true;
   if (hasTrait) pr *= 1.25;
   if (m.rng() > pr) return null;
@@ -590,14 +605,18 @@ function execute(m, p, ch, o) {
       if (ch.kind === 'cutback') { tx = L - 11 - r() * 4; ty = CY + near * (r() * 4); }
       else if (ch.kind === 'low') { tx = L - 5 - r() * 3; ty = CY + near * (r() * 4 - 1); }
       else { const zone = r(); tx = zone < 0.4 ? L - 6 : zone < 0.75 ? L - 7 : L - 11; ty = zone < 0.4 ? CY + near * 3 : zone < 0.75 ? CY - near * 4 : CY; }
+      if (ch.kind === 'whip') { tx = L - 5.5 - r() * 3; ty = CY + near * (r() * 5 - 2); } // whipped into the corridor between keeper and defenders
       void ax;
+      // player instruction: cross target zone
+      const ct = p.rp.crossTgt;
+      if (ct === 'near') { tx = L - 5.5; ty = CY + near * 3; } else if (ct === 'far') { tx = L - 7; ty = CY - near * 5; } else if (ct === 'centre') { tx = L - 11; ty = CY; }
       // aim at a team-mate attacking the box (better crossers pick the right man more often)
       const tg = []; for (const q of p.T.xi) { if (q === p || q.off || q.isGK) continue; const qa = m.ax(q), qy = m.ay(q); if (qa > L - 19 && Math.abs(qy - CY) < 17) tg.push(q); }
       let aim = null;
-      if (tg.length && r() < 0.45 + 0.5 * p.e.cro) { aim = tg[r.wpick(tg.map((q) => (ch.kind === 'low' ? 0.5 + q.e.otb : m.aerialScore(q)) + 0.3))]; const qa = m.ax(aim) + (m.dirOf(p.side) * aim.vx) * 0.7, qy = m.ay(aim) + m.dirOf(p.side) * aim.vy * 0.7; tx = clamp(qa + 0.5, L - 16, L - 2.5); ty = clamp(qy, CY - 12, CY + 12); }
+      if (tg.length && (ct === 'tm' || (!ct && r() < 0.45 + 0.5 * p.e.cro))) { aim = tg[r.wpick(tg.map((q) => (ch.kind === 'low' ? 0.5 + q.e.otb : m.aerialScore(q) * (ct === 'tm' ? 3 + 4 * (q.rp.aerial || 0) : 1)) + 0.3))]; const qa = m.ax(aim) + (m.dirOf(p.side) * aim.vx) * 0.7, qy = m.ay(aim) + m.dirOf(p.side) * aim.vy * 0.7; tx = clamp(qa + 0.5, L - 16, L - 2.5); ty = clamp(qy, CY - 12, CY + 12); }
       const [x, y] = m.tf(p.side, tx, ty);
       if (ch.kind === 'cutback') { const q = nearestMate(m, p, x, y); return m.doPass(p, { to: q, x, y, lofted: false, kind: 'cutback' }); }
-      return m.doCross(p, { x, y, kind: ch.kind === 'low' ? 'low' : 'high', to: aim });
+      return m.doCross(p, { x, y, kind: ch.kind === 'low' ? 'low' : ch.kind === 'whip' ? 'whip' : 'high', to: aim });
     }
     case 'clear': {
       // clear long and wide: safety first (often into touch)

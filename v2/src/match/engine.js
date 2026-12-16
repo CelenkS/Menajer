@@ -125,7 +125,7 @@ export class Match {
     if (pi.holdUp) { rp.hold = Math.max(rp.hold, 0.8); rp.run *= 0.6; }
     rp.crossTgt = pi.crossTgt || '';
     rp.flair = pi.flair ? 1 : 0; if (pi.flair) { rp.risk *= 1.15; rp.dribble *= 1.15; }
-    rp.markPos = pi.markPos || '';
+    rp.markPos = pi.markPos || ''; if (rp.markPos) T.hasMarkPos = true;
     // flank overlap / underlap (team instruction) for full-backs and wing-backs
     const fl = sd.l < -0.5 ? T.P.ovl?.[0] : sd.l > 0.5 ? T.P.ovl?.[1] : 0;
     if (fl && (sd.g === 'FB' || sd.g === 'WB')) { rp.overlap = Math.max(rp.overlap, 0.85); rp.under = fl < 0 ? 1 : 0; rp.rest = clamp(rp.rest - 0.2, 0, 1); }
@@ -1030,7 +1030,7 @@ export class Match {
         }
         // parry: wide for a corner, or a rebound (good keepers push it wide)
         const corner = r() < (ev.gz > 1.9 ? 0.6 : 0.38) + 0.2 * gk.e.han;
-        const pk = ev.kind === 'pen' ? 'penalty' : smother ? 'smother' : corner ? (ev.gz > 1.9 ? 'tip' : 'parry') : (f.header || r() < 0.1) && ev.gz > 1.6 ? 'punch' : 'parry';
+        const pk = ev.kind === 'pen' ? 'penalty' : smother ? 'parry' : corner ? (ev.gz > 1.9 ? 'tip' : 'parry') : (f.header || r() < 0.1) && ev.gz > 1.6 ? 'punch' : 'parry';
         this.emit({ type: 'save', side: gk.side, by: gk.id, shooter: p.id, held: false, k: pk, to: corner ? 'corner' : 'rebound', xg: ev.xg, ...save });
         if (corner) { this.setRestart({ type: 'corner', side: p.side, x: this.dirOf(p.side) > 0 ? L : 0, y: b.y < CY ? 0 : W }); return; }
         const [rx, ry] = this.tf(p.side, -1, 0); void rx; void ry;
@@ -1321,7 +1321,7 @@ export class Match {
 
   // ───────────── control API ─────────────
   setTactics(side, t) {
-    const T = this.teams[side];
+    const T = this.teams[side]; T.hasMarkPos = false; T.markT = -1;
     if (t && t.playOut !== undefined && t.gkDist === undefined) t = { ...t, gkDist: t.playOut ? 'short' : 'mixed' }; // legacy boolean
     const nt = normTactics({ ...T.tac, ...t, slots: t.slots || (t.formation && t.formation !== T.tac.formation ? undefined : T.tac.slots) });
     const formChanged = nt.formation !== T.tac.formation;

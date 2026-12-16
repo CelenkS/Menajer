@@ -1062,7 +1062,7 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
 .pg-d{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 6px;border-radius:3px;font:700 12px/1 var(--f-head)} .pg-d small{font:600 10.5px/1 var(--f-head);opacity:.8}
 .pg-d.is-up{background:var(--acc-soft);color:var(--acc-tx)} .pg-d.is-down{background:var(--neg-soft);color:var(--neg-tx)}
 .pg-sum{font:900 italic 20px/1 var(--f-display);text-align:right}
-.pg-pl{display:grid;gap:6px} .pg-pl li{display:grid;grid-template-columns:110px minmax(0,1fr) 30px 54px;gap:8px;align-items:center} .pg-pl span{font:600 13px/1.2 var(--f-head);color:var(--tx2)} .pg-pl .pg-line{max-height:36px}
+.pg-pl{display:grid;gap:6px} .pg-pl li{display:grid;grid-template-columns:110px minmax(0,1fr) 30px 54px;gap:8px;align-items:center} .pg-pl li>span:first-child{font:600 13px/1.2 var(--f-head);color:var(--tx2)} .pg-pl .pg-line{max-height:36px}
 @media (max-width:1100px),(max-height:520px){ .pg-areas{grid-template-columns:repeat(2,minmax(0,1fr))} .pg-list li{grid-template-columns:minmax(0,1fr) 44px} .pg-ch{grid-column:1/-1;grid-row:2} }
 /* hub: "Bu hafta" (three session slots per day, load, match days) */
 .hm-wk-pn .k-pn__b{padding-top:0}
