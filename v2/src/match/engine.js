@@ -116,7 +116,19 @@ export class Match {
     if (pi.forward) { rp.push += pi.forward * 6; rp.rest = clamp(rp.rest - pi.forward * 0.3, 0, 1); }
     if (pi.wide) rp.width = clamp(rp.width + pi.wide * 0.5, -1, 1);
     if (pi.runs) rp.run = clamp(rp.run + pi.runs * 0.35, 0, 1.2);
-    rp.tackle = pi.tackle || 0; rp.tight = !!pi.tight;
+    rp.tackle = pi.tackle || 0; rp.tight = !!pi.tight || !!T.P.tightMark;
+    // round-3 player instructions
+    if (pi.roam) rp.roam = clamp(rp.roam + pi.roam * 0.5, 0, 1.2);
+    rp.roam = clamp(rp.roam + (T.P.roamAdd || 0) * (rp.roam > 0 || ['AM', 'W', 'ST', 'CM'].includes(sd.g) ? 1 : 0), 0, 1.2);
+    if (pi.cutIn > 0) { rp.inside = Math.max(rp.inside, 0.85); rp.width = Math.min(rp.width, 0.5); } else if (pi.cutIn < 0) { rp.inside = 0; rp.width = Math.max(rp.width, 0.85); rp.cross *= 1.15; }
+    rp.channels = pi.channels ? 1 : 0; if (pi.channels) rp.run = Math.max(rp.run, 0.5);
+    if (pi.holdUp) { rp.hold = Math.max(rp.hold, 0.8); rp.run *= 0.6; }
+    rp.crossTgt = pi.crossTgt || '';
+    rp.flair = pi.flair ? 1 : 0; if (pi.flair) { rp.risk *= 1.15; rp.dribble *= 1.15; }
+    rp.markPos = pi.markPos || '';
+    // flank overlap / underlap (team instruction) for full-backs and wing-backs
+    const fl = sd.l < -0.5 ? T.P.ovl?.[0] : sd.l > 0.5 ? T.P.ovl?.[1] : 0;
+    if (fl && (sd.g === 'FB' || sd.g === 'WB')) { rp.overlap = Math.max(rp.overlap, 0.85); rp.under = fl < 0 ? 1 : 0; rp.rest = clamp(rp.rest - 0.2, 0, 1); }
     const tr = pl.src.traits;
     if (tr.has('runsbehind')) rp.run += 0.25; if (tr.has('longshots')) rp.long = 1.6; else rp.long = 1;
     if (tr.has('cutsinside')) rp.inside = Math.max(rp.inside, 0.7); if (tr.has('killerballs')) rp.risk *= 1.2;
@@ -1296,6 +1308,7 @@ export class Match {
   // ───────────── control API ─────────────
   setTactics(side, t) {
     const T = this.teams[side];
+    if (t && t.playOut !== undefined && t.gkDist === undefined) t = { ...t, gkDist: t.playOut ? 'short' : 'mixed' }; // legacy boolean
     const nt = normTactics({ ...T.tac, ...t, slots: t.slots || (t.formation && t.formation !== T.tac.formation ? undefined : T.tac.slots) });
     const formChanged = nt.formation !== T.tac.formation;
     T.tac = nt; T.P = teamParams(nt);

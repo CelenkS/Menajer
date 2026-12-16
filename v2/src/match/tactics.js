@@ -179,10 +179,11 @@ const piAllowed = (M, g, roleId) => (!M.groups || M.groups.includes(g)) && (!M.n
 /** Player instructions valid for a slot group and role. */
 export function piFor(g, roleId) { return PI_META.filter((M) => piAllowed(M, g, roleId)); }
 
-/** Player-instruction keys and their scale (-1/0/+1). */
+/** Player-instruction keys and short labels (legacy map; the full table is PI_META). */
 export const PLAYER_INSTR = {
   shoot: 'Daha çok/az şut', dribble: 'Daha çok/az çalım', cross: 'Daha çok/az orta', risk: 'Riskli pas', press: 'Daha çok/az pres',
   tackle: 'Sert/temkinli müdahale', forward: 'İleri çık / pozisyonunu koru', wide: 'Kenarda kal / içe kat et', runs: 'Arkaya koşu', tight: 'Yakın markaj',
+  markPos: 'Adam adama markaj (rakip mevki)', crossTgt: 'Orta hedefi', roam: 'Serbest dolaş / yerinde kal', cutIn: 'İçe kat et / çizgiye in', channels: 'Kanallara koş', holdUp: 'Topu sakla', flair: 'Daha çok risk al',
 };
 
 /** Shouts: temporary (5–10 min) modifiers with a cost. */
@@ -254,3 +255,126 @@ export function aiTactics(o) {
   }
   return normTactics(t);
 }
+
+// ───────────────────────── metadata for the UI ─────────────────────────
+// Every option: id (tactics key), Turkish label, group ('poss' | 'trans' | 'def'), values [{v, l, benefit, cost}] and the roles it applies to
+// (null = whole team). Benefits/costs are what the simulation actually does (see teamParams / brain.js / engine.js).
+const V = (v, l, benefit = null, cost = null) => ({ v, l, benefit, cost });
+const OFF_ON = (benefit, cost) => [V(false, 'Kapalı'), V(true, 'Açık', benefit, cost)];
+
+/** Team instructions. */
+export const TACTIC_META = [
+  // ── in possession
+  { id: 'mentality', group: 'poss', label: 'Mentalite', hint: 'Risk alma ve hücuma katılan oyuncu sayısı', values: [
+    V(1, 'Çok savunma', 'Top kaybında arkada hep kalabalık', 'Hücumda az oyuncu, az pozisyon'), V(2, 'Temkinli', 'Dengeli geçiş savunması', 'Hücum daha yavaş gelişir'), V(3, 'Dengeli'),
+    V(4, 'Hücum', 'Ceza sahasına daha çok oyuncu', 'Kontrada arkada daha az oyuncu'), V(5, 'Tam hücum', 'Rakibi kendi alanına hapsedersin', 'Kontra atakta savunma çok açık')] },
+  { id: 'direct', group: 'poss', label: 'Pas mesafesi', hint: 'Kısa paslar mı uzun toplar mı', values: [
+    V(1, 'Kısa', 'Top kontrolü ve pas isabeti artar', 'Hücum yavaşlar, presle kendi alanında hata'), V(2, 'Karışık'), V(3, 'Direkt', 'Pres atlanır, top hızla ileri gider', 'Pas isabeti düşer')] },
+  { id: 'passStyle', group: 'poss', label: 'Pas hedefi', hint: 'Ayağa mı boşluğa mı', values: [
+    V('mixed', 'Karışık'), V('feet', 'Ayağa', 'Pas isabeti artar, top kaybı azalır', 'Ara pas ve arkaya koşu azalır'),
+    V('space', 'Boşluğa', 'Daha çok ara pas ve savunma arkasına koşu', 'Pas isabeti düşer, ofsayt artar')] },
+  { id: 'tempo', group: 'poss', label: 'Tempo', values: [
+    V(1, 'Sakin', 'Daha az top kaybı', 'Rakip yerleşir, oyuncular daha az yorulur ama atak yavaş'), V(2, 'Normal'), V(3, 'Hızlı', 'Rakip yerleşmeden bitirilir', 'Aceleci kararlar, daha çok yorgunluk')] },
+  { id: 'width', group: 'poss', label: 'Hücum genişliği', values: [
+    V(1, 'Dar', 'Merkezde kısa pas üçgenleri', 'Kanatlar boş, ortalar az'), V(2, 'Normal'), V(3, 'Geniş', 'Savunma açılır, kanatta bire bir', 'Hatlar arası uzar, merkezden kontra')] },
+  { id: 'focus', group: 'poss', label: 'Hücum yönü', values: [
+    V('mixed', 'Karışık'), V('left', 'Sol kanat', 'Sol kanatta sayı üstünlüğü, daha çok orta', 'Tek taraflı, rakip kolay kapatır'),
+    V('centre', 'Merkez', 'Kısa yoldan kaleye, daha az orta', 'Kalabalık merkezde top kaybı'), V('right', 'Sağ kanat', 'Sağ kanatta sayı üstünlüğü, daha çok orta', 'Tek taraflı, rakip kolay kapatır')] },
+  { id: 'overlapL', group: 'poss', label: 'Sol bek bindirmesi', roles: ['FB', 'WB'], values: [
+    V(-1, 'İçeriden (underlap)', 'Ceza sahası köşesinde fazladan adam', 'Bek merkeze girer, kanat arkası boş'), V(0, 'Role göre'),
+    V(1, 'Dışarıdan (overlap)', 'Kanatta 2’ye 1, ortalar artar', 'Bek ileride kalır, arkası boş')] },
+  { id: 'overlapR', group: 'poss', label: 'Sağ bek bindirmesi', roles: ['FB', 'WB'], values: [
+    V(-1, 'İçeriden (underlap)', 'Ceza sahası köşesinde fazladan adam', 'Bek merkeze girer, kanat arkası boş'), V(0, 'Role göre'),
+    V(1, 'Dışarıdan (overlap)', 'Kanatta 2’ye 1, ortalar artar', 'Bek ileride kalır, arkası boş')] },
+  { id: 'cross', group: 'poss', label: 'Orta sıklığı', values: [
+    V(0, 'Az', 'Atak sabırla içeriden gelişir', 'Kafa topu silahı kullanılmaz'), V(1, 'Normal'), V(2, 'Sık', 'Ceza sahasına daha çok top', 'Ortaların çoğu rakipte kalır')] },
+  { id: 'crossType', group: 'poss', label: 'Orta tipi', values: [
+    V('mixed', 'Karışık'), V('low', 'Yerden', 'Kısa ve hızlı forvetler için isabetli', 'Kalabalık ceza sahasında kesilir'),
+    V('high', 'Havadan', 'Uzun boylu forvetlere hava topu', 'Kaleci ve stoperler daha çok keser'),
+    V('whipped', 'Sert (kavisli)', 'Kaleci zor çıkar, savunma geri koşarken yakalar', 'İsabet düşer')] },
+  { id: 'earlyCross', group: 'poss', label: 'Erken orta', values: OFF_ON('Savunma yerleşmeden top ceza sahasına', 'Uzaktan ortaların isabeti düşük') },
+  { id: 'workBox', group: 'poss', label: 'Topu ceza sahasına taşı', values: OFF_ON('Daha net pozisyon, uzaktan şut azalır', 'Daha az şut, kalabalıkta top kaybı') },
+  { id: 'shoot', group: 'poss', label: 'Şut', values: [
+    V(0, 'Az', 'Daha iyi pozisyon aranır', 'Şut sayısı düşer'), V(1, 'Normal'), V(2, 'Gördüğün yerden', 'Daha çok şut, uzaktan gol şansı', 'Düşük kaliteli şutlar, top kaybı')] },
+  { id: 'dribble', group: 'poss', label: 'Savunmanın üzerine git', values: [
+    V(0, 'Az', 'Top kaybı azalır', 'Bire bir üstünlük kullanılmaz'), V(1, 'Normal'), V(2, 'Çok', 'Savunma bozulur, faul kazanılır', 'Top kaybı ve kontra riski')] },
+  { id: 'creative', group: 'poss', label: 'Yaratıcılık', values: [
+    V(1, 'Disiplinli', 'Plan uygulanır, yer tutma düzgün', 'Öngörülebilir, rakip kolay okur'), V(2, 'Normal'),
+    V(3, 'Serbest', 'Daha çok çalım, beceri ve sürpriz', 'Şekil bozulur, kararlar dalgalı')] },
+  { id: 'distTo', group: 'poss', label: 'Oyun kurma hedefi', hint: 'Kaleci ve stoperlerin topu kime verdiği', values: [
+    V('mixed', 'Karışık'), V('cbs', 'Stoperlere', 'Güvenli kısa başlangıç', 'Pres altında stoperler zorlanır'),
+    V('fbs', 'Beklere', 'Kanattan pres kırılır', 'Kenar çizgisinde sıkıştırılma riski'),
+    V('playmaker', 'Oyun kurucuya', 'Top en iyi pasörden çıkar', 'Rakip onu kapatırsa oyun tıkanır'),
+    V('targetman', 'Hedef forvete', 'Uzun topla pres atlanır, ikinci toplar', 'Topu kaybetme oranı yüksek')] },
+  { id: 'gkDist', group: 'poss', label: 'Kaleci dağıtımı', values: [
+    V('mixed', 'Karışık'), V('short', 'Kısa', 'Top kontrolü korunur', 'Önde pres yapan rakibe karşı riskli'), V('long', 'Uzun', 'Pres atlanır, top rakip yarı sahaya', 'Topa sahip olma düşer')] },
+  { id: 'waste', group: 'poss', label: 'Zaman geçir', hint: 'Öndeyken', values: [
+    V(0, 'Hayır'), V(1, 'Biraz', 'Maç yavaşlar, skor korunur', 'Hakem sarı kart gösterebilir, uzatma artar'), V(2, 'Çok', 'Rakip ritim bulamaz', 'Kart ve uzatma riski')] },
+  // ── transition
+  { id: 'counter', group: 'trans', label: 'Top kazanınca', values: [
+    V(false, 'Şekli koru', 'Top kaybı az, dengeli', 'Kontra fırsatları kaçar'), V(true, 'Kontra atak', 'Rakip dağınıkken hızlı atak', 'Aceleci paslar, top kaybı')] },
+  { id: 'cpress', group: 'trans', label: 'Top kaybedince', values: [
+    V(false, 'Geri çekil', 'Savunma yerleşir, kondisyon korunur', 'Rakip rahat çıkar'), V(true, 'Karşı pres', 'Topu hemen geri kazanma', 'Kondisyon düşer, pres kırılırsa arka boş')] },
+  { id: 'gkSpeed', group: 'trans', label: 'Kalecinin topu çıkarması', values: [
+    V('normal', 'Normal'), V('quick', 'Hızlı', 'Rakip yerleşmeden kontra', 'Aceleci, isabetsiz dağıtım'), V('slow', 'Yavaş', 'Takım yerleşir, oyun sakinler', 'Kontra fırsatı kalmaz')] },
+  // ── out of possession
+  { id: 'engage', group: 'def', label: 'Pres hattı', values: [
+    V(1, 'Alçak', 'Arkada boşluk yok', 'Rakip rahat top tutar'), V(2, 'Orta'), V(3, 'Yüksek', 'Top rakip yarı sahada kazanılır', 'Pres kırılırsa geniş alan')] },
+  { id: 'line', group: 'def', label: 'Savunma çizgisi', values: [
+    V(1, 'Derin', 'Arkaya top atılamaz', 'Rakip ceza sahası önünde rahat'), V(2, 'Normal'), V(3, 'Yüksek', 'Takım kompakt, ofsayt artar', 'Savunma arkasına top')] },
+  { id: 'stepUp', group: 'def', label: 'Çizgiyi çıkarma', hint: 'Baskısız pasöre ve geri pasa tepki', values: [
+    V(1, 'Geri çekil', 'Arkaya top atmak zorlaşır', 'Rakip ceza sahası önüne yerleşir'), V(2, 'Normal'), V(3, 'Öne çık', 'Rakip sıkışır, ofsayt artar', 'Arkaya atılan topa açık')] },
+  { id: 'trap', group: 'def', label: 'Ofsayt taktiği', values: OFF_ON('Forvetler daha sık ofsayta düşer', 'İyi zamanlanmış koşuda kaleyle karşı karşıya') },
+  { id: 'press', group: 'def', label: 'Pres şiddeti', values: [
+    V(1, 'Az', 'Kondisyon ve şekil korunur', 'Rakip rahat oyun kurar'), V(2, 'Normal'), V(3, 'Çok', 'Top kazanma artar', 'Yorgunluk, faul, pres kırılırsa boşluk')] },
+  { id: 'trigger', group: 'def', label: 'Pres tetiği', hint: 'Takılan veya geriye dönen rakibe ne kadar çabuk basılır', values: [
+    V(1, 'Seyrek', 'Kondisyon korunur, şekil bozulmaz', 'Rakip topu rahat dolaştırır'), V(2, 'Normal'), V(3, 'Sık', 'Rakip hiç rahat bırakılmaz', 'Daha çok koşu, arkada boşluk')] },
+  { id: 'preventShort', group: 'def', label: 'Kısa kale vuruşunu engelle', values: OFF_ON('Rakip uzun oynamaya zorlanır', 'Forvetler yorulur, aşılırsa arkada az adam') },
+  { id: 'force', group: 'def', label: 'Rakibi yönlendir', values: [
+    V('mixed', 'Karışık'), V('outside', 'Kenara', 'Merkez kapanır, şut ihtimali azalır', 'Daha çok orta yenir'),
+    V('inside', 'İçeriye', 'Kanattan orta azalır', 'Merkezde kalabalık, şut ihtimali artar')] },
+  { id: 'dwidth', group: 'def', label: 'Savunma genişliği', values: [
+    V(1, 'Dar', 'Merkez kapalı', 'Kanatlar ve ortalar açık'), V(2, 'Normal'), V(3, 'Geniş', 'Kanatlar kapalı', 'Hatlar arası açılır')] },
+  { id: 'marking', group: 'def', label: 'Markaj', values: [
+    V('zonal', 'Alan', 'Şekil korunur', 'Bölgeler arasında boş adam kalabilir'), V('man', 'Adam adama', 'Her rakip birine emanet', 'Markajcı sürüklenir, alan açılır, yorgunluk')] },
+  { id: 'tightMark', group: 'def', label: 'Yakın markaj', values: OFF_ON('Rakip topu rahat alamaz', 'Faul artar, dönüşte arkada kalınır') },
+  { id: 'tackle', group: 'def', label: 'Müdahale', values: [
+    V(1, 'Ayakta kal', 'Faul ve kart az', 'Top kazanma düşük'), V(2, 'Normal'), V(3, 'Sert', 'Daha çok top kazanır', 'Faul, kart, penaltı riski')] },
+];
+
+const OUT = ['CB', 'FB', 'WB', 'DM', 'CM', 'WM', 'W', 'AM', 'ST'];
+const LR = (k, label, lo, hi, groups, lb, lc, hb, hc, extra = {}) => ({ id: k, label, groups, values: [V(-1, lo, lb, lc), V(0, 'Role göre'), V(1, hi, hb, hc)], ...extra });
+/** Player instructions (the `pi` map of a slot). `groups` = slot groups it applies to; `notRoles` = roles where it makes no sense. */
+export const PI_META = [
+  LR('press', 'Baskı', 'Daha az bas', 'Daha çok bas', OUT, 'Kondisyon ve yer korunur', 'Rakip rahat oynar', 'Rakip topla rahat edemez', 'Yorulur, arkasında boşluk'),
+  LR('tackle', 'Müdahale', 'Ayakta kal', 'Sert gir', OUT, 'Kart riski düşer', 'Top kazanma azalır', 'Daha çok top kazanır', 'Faul ve kart riski'),
+  { id: 'tight', label: 'Yakın markaj', groups: OUT, values: [V(0, 'Role göre'), V(1, 'Yakın marke et', 'Rakibi rahat bırakmaz', 'Alanı boşalır, faul artar')] },
+  { id: 'markPos', label: 'Adam adama markaj', hint: 'Rakip mevki kodu (ör. ST, AMC, AML)', groups: ['CB', 'FB', 'WB', 'DM', 'CM', 'WM'], values: [V('', 'Yok'),
+    ...['ST', 'STL', 'STR', 'AMC', 'AML', 'AMR', 'ML', 'MR', 'MC', 'MCL', 'MCR', 'DM'].map((c) => V(c, c, 'O oyuncu hep gölgesinde', 'Kendi bölgesini bırakır'))] },
+  LR('shoot', 'Şut', 'Daha az şut', 'Daha çok şut', ['FB', 'WB', 'DM', 'CM', 'WM', 'W', 'AM', 'ST'], 'Daha iyi pozisyon arar', 'Şut sayısı düşer', 'Uzaktan da dener', 'Düşük kaliteli şutlar'),
+  LR('dribble', 'Çalım', 'Daha az çalım', 'Daha çok çalım', ['FB', 'WB', 'DM', 'CM', 'WM', 'W', 'AM', 'ST'], 'Top kaybı azalır', 'Bire bir kullanılmaz', 'Savunmayı bozar, faul kazanır', 'Top kaybı artar'),
+  LR('risk', 'Pas riski', 'Kısa ve güvenli', 'Kilit paslar dene', ['GK', ...OUT], 'Top kaybı azalır', 'Atak yavaşlar', 'Daha çok kilit pas', 'Top kaybı artar'),
+  LR('cross', 'Orta', 'Daha az orta', 'Daha çok orta', ['FB', 'WB', 'WM', 'W', 'CM', 'AM'], 'Atak içeriden gelişir', 'Kafa topu silahı kullanılmaz', 'Ceza sahasına daha çok top', 'Ortaların çoğu rakipte kalır', { notRoles: ['ifb', 'nfb'] }),
+  { id: 'crossTgt', label: 'Orta hedefi', groups: ['FB', 'WB', 'WM', 'W', 'CM', 'AM'], notRoles: ['ifb'], values: [V('', 'Karışık'),
+    V('near', 'Ön direk', 'Kaleciye uzak, hızlı forvet için', 'Tek adama bağlı'), V('far', 'Arka direk', 'Savunmanın arkasında boş adam', 'Uzun yol, kaleci yetişebilir'),
+    V('centre', 'Penaltı noktası', 'Koşarak gelen oyunculara', 'Stoperlerin bölgesi'), V('tm', 'Hedef forvet', 'Hava hakimiyeti olana', 'Rakip onu çift marke eder')] },
+  LR('forward', 'Hücuma katılma', 'Pozisyonunu koru', 'İleri çık', ['FB', 'WB', 'DM', 'CM', 'WM', 'AM'], 'Arkada denge korunur', 'Hücumda bir kişi eksik', 'Hücuma bir oyuncu daha', 'Arkasında boşluk kalır'),
+  LR('roam', 'Serbestlik', 'Yerinde kal', 'Serbest dolaş', ['DM', 'CM', 'WM', 'W', 'AM', 'ST'], 'Şekil korunur', 'Rakip kolay okur', 'Boş alanı bulur, markajdan kaçar', 'Takım şekli bozulur', { notRoles: ['anc', 'trq'] }),
+  LR('wide', 'Genişlik', 'İçe kat et / dar dur', 'Kenarda kal', ['FB', 'WB', 'WM', 'W', 'CM', 'AM', 'ST'], 'Merkezde sayı üstünlüğü', 'Kanat boş kalır', 'Saha genişler', 'Merkezde bir kişi eksik'),
+  LR('cutIn', 'Topla hareket', 'Çizgiye in', 'İçe kat et', ['FB', 'WB', 'WM', 'W', 'AM'], 'Ortaya çıkar, kanatta 1’e 1', 'Şut açısı kapanır', 'Güçlü ayağına şut açısı', 'Kalabalık merkezde top kaybı'),
+  { id: 'channels', label: 'Kanallara koş', groups: ['ST', 'AM', 'W'], values: [V(0, 'Role göre'), V(1, 'Stoper-bek arasına koş', 'Savunmayı açar, kanaldan top alır', 'Ceza sahasında daha az bulunur')] },
+  { id: 'holdUp', label: 'Topu sakla', groups: ['ST', 'AM'], notRoles: ['tm'], values: [V(0, 'Role göre'), V(1, 'Sırtı dönük topu sakla', 'Takım öne çıkmaya zaman bulur', 'Atak yavaşlar, top kaybı riski')] },
+  LR('runs', 'Arkaya koşu', 'Koşu yapma', 'Daha çok koşu', ['FB', 'WB', 'CM', 'WM', 'W', 'AM', 'ST'], 'Oyun kurulumuna yardım', 'Savunma arkası tehdit edilmez', 'Savunma arkası tehdit edilir', 'Ofsayt ve yorgunluk'),
+  { id: 'flair', label: 'Daha çok risk al', groups: ['FB', 'WB', 'DM', 'CM', 'WM', 'W', 'AM', 'ST'], values: [V(0, 'Role göre'), V(1, 'Risk al', 'Beceri, uzaktan şut, kilit pas', 'Top kaybı artar')] },
+];
+const PI_BY_ID = Object.fromEntries(PI_META.map((M) => [M.id, M]));
+/** Alias used by the UI. */
+export const PLAYER_INSTR_META = PI_META;
+
+/** Opposition instructions per opponent slot (tactics.opp[slotCode]). The foot option needs player foot data (always present in T1 worlds). */
+export const OI_META = [
+  { id: 'tight', label: 'Markaj', values: [V(0, 'Normal'), V(1, 'Yakın markaj', 'Topu rahat alamaz', 'Markajcısı yerinden çıkar, alan açılır')] },
+  { id: 'press', label: 'Baskı', values: [V(-1, 'Hiç basma', 'Şekil korunur', 'Topla rahat oynar'), V(0, 'Normal'), V(1, 'Her zaman bas', 'Top ayağında oyalanamaz', 'Baskı kırılırsa arkası boş, yorgunluk')] },
+  { id: 'tackle', label: 'Müdahale', values: [V(-1, 'Ayakta kal', 'Faul ve kart riski düşük', 'Rahat çalım atar'), V(0, 'Normal'), V(1, 'Sert gir', 'Top kazanma artar', 'Kart ve penaltı riski')] },
+  { id: 'foot', label: 'Ayak', values: [V(0, 'Serbest'), V(1, 'Zayıf ayağına zorla', 'Pas, orta ve şut kalitesi düşer', 'Baskı yapan oyuncu güçlü tarafı açık bırakır')] },
+];
