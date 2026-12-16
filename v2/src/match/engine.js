@@ -781,9 +781,13 @@ export class Match {
   }
   /** Offside line (attacker frame x) for attacking side: second-last opponent incl. GK. */
   offLine(side) {
-    const xs = []; for (const d of this.teams[1 - side].xi) { if (d.off) continue; xs.push(L - this.ax(d)); }
-    xs.sort((a, b) => b - a);
-    return Math.max(L / 2, xs[1] ?? L / 2, this.ball ? this.tf(side, this.ball.x, this.ball.y)[0] : 0);
+    // cached per tick and side (positions only move once per tick)
+    const ck = this._olc || (this._olc = [[-1, 0, 0, 0], [-1, 0, 0, 0]]); const c = ck[side];
+    if (c[0] === this.tickN && c[1] === this.ball.x && c[2] === this.ball.y) return c[3];
+    let a1 = -1e9, a2 = -1e9; // the two opponents nearest their own goal line, in our attacking frame
+    for (const d of this.teams[1 - side].xi) { if (d.off) continue; const v = L - this.ax(d); if (v > a1) { a2 = a1; a1 = v; } else if (v > a2) a2 = v; }
+    const v = Math.max(L / 2, a2 > -1e9 ? a2 : L / 2, this.tf(side, this.ball.x, this.ball.y)[0]);
+    c[0] = this.tickN; c[1] = this.ball.x; c[2] = this.ball.y; c[3] = v; return v;
   }
 
   arrivePass(f) {

@@ -17,7 +17,7 @@ import { teamLevel, caOf, paOf } from './valuation.js';
 import { knowledge, caRange, POT_KN, getReport } from './scouting.js';
 import { staffOf } from './staff.js';
 
-export const STAR_UP = 18, STAR_DOWN = 42, STAR_SHIFT = 4;
+export const STAR_UP = 15, STAR_DOWN = 42, STAR_SHIFT = 4;
 /** Raw (unrounded) stars for a CA against a reference level. */
 export const rawStars = (ca, R, f = 1) => { const x = (ca - R) * f; return x >= 0 ? 3 + 2 * Math.tanh(x / STAR_UP) : 3 + 2.5 * Math.tanh(x / STAR_DOWN); };
 const half = (x) => clamp(Math.round(x * 2) / 2, 0.5, 5);
