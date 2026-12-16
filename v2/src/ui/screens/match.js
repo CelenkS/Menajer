@@ -97,8 +97,8 @@ export function mountMatch(root, o) {
   function setAn(next) {
     const was = st.an.on; st.an = next;
     // the 2D camera reads best for analysis; the saved camera choice is not changed
-    if (next.on && !was) { st.anView = st.view; st.view = 'top'; pitch.setView('top'); }
-    else if (!next.on && was) { if (st.anView) { st.view = st.anView; pitch.setView(st.anView); } st.anView = null; }
+    if (next.on && !was) { st.anView = [st.view, st.zoom]; st.view = 'top'; st.zoom = 0; pitch.setView('top'); pitch.setZoom(0); }
+    else if (!next.on && was) { if (st.anView) { [st.view, st.zoom] = st.anView; pitch.setView(st.view); pitch.setZoom(st.zoom); } st.anView = null; }
     anPanel.hidden = !next.on; anT = 1; renderAn(); renderControls();
   }
   /** heat grid for the overlay, refreshed once a second: home, away or the last player on the ball */
@@ -107,6 +107,8 @@ export function mountMatch(root, o) {
     if (k < 3) return { side: k - 1, g: match.heatOf(k - 1) };
     const id = st.lastOwner; if (id == null) return null; const inf = info(id); return inf ? { side: inf.side, g: match.heatOf({ id }) } : null;
   }
+  /** one tap: control, lines, shape and speeds; on a phone-sized pitch the speed labels start off (too crowded) */
+  function anPreset() { return Object.assign({}, AN_PRESET, stage.clientWidth < 900 ? { speed: false } : null); }
   function anOpts() { return st.an.on ? Object.assign({ heatGrid: st.anHeat }, st.an) : null; }
   function renderAn() {
     if (!st.an.on) return;
@@ -118,7 +120,7 @@ export function mountMatch(root, o) {
     const ctrl = R && R.control ? R.control.share.map((v) => `%${Math.round(v * 100)}`) : ['–', '–'];
     const chip = (k, label) => btn(label, () => setAn(toggleAn(st.an, k)), { on: k === 'heat' ? st.an.heat > 0 : st.an[k], cls: 'mx-chip', title: `${AN_TR[k]} (${Object.keys(AN_KEYS).find((c) => AN_KEYS[c] === k).toUpperCase()})` });
     anPanel.replaceChildren(
-      h('div', { class: 'mx-an__h' }, h('span', null, 'Analiz'), h('span', { class: 'mx-an__t' }, h('i', { style: { background: kits[0].main } }), teams[0].short, ' – ', teams[1].short, h('i', { style: { background: kits[1].main } }))),
+      h('div', { class: 'mx-an__h' }, h('span', null, 'Analiz'), h('span', { class: 'mx-an__t' }, h('i', { style: { background: kits[0].main } }), abbrOf(teams[0]), ' – ', abbrOf(teams[1]), h('i', { style: { background: kits[1].main } }))),
       row('Topa sahip olma', poss.fa, poss.fb), row('Pas', String(ps[0]), String(ps[1])), row('Alan kontrolü', ctrl[0], ctrl[1]),
       row('Şekil (en × boy)', sh(0), sh(1)), row('Savunma çizgisi', ln(0), ln(1)),
       h('div', { class: 'mx-an__c', role: 'group', 'aria-label': 'Katmanlar' }, chip('control', 'Alan'), chip('lines', 'Çizgi'), chip('shape', 'Şekil'), chip('trails', 'İz'), chip('speed', 'Hız'), chip('heat', st.an.heat ? `Isı: ${HEAT_TR[st.an.heat]}` : 'Isı')));
@@ -212,7 +214,7 @@ export function mountMatch(root, o) {
       h('div', { class: 'mx-sh', role: 'group', 'aria-label': 'Bağırış' }, SHOUT_CHIPS.map((k) => btn(CHIP_TR[k], () => { match.shout(userSide, k); setTimeout(renderControls, 60); }, { on: T.shout === k, cls: 'mx-chip', disabled: st.ended }))),
       h('div', { class: 'mx-util' },
         ib('cam', () => setView(pitch.view === 'top' ? 'tv' : 'top'), { title: `Kamera: ${pitch.view === 'top' ? '2D' : 'TV'} (V)`, aria: 'Kamera' }),
-        ib('an', () => setAn(st.an.on ? Object.assign({}, AN_OFF) : Object.assign({}, AN_PRESET)), { on: st.an.on, title: 'Analiz görünümü (A)', aria: 'Analiz görünümü', txt: 'Analiz', cls: 'mx-anbtn' }),
+        ib('an', () => setAn(st.an.on ? Object.assign({}, AN_OFF) : anPreset()), { on: st.an.on, title: 'Analiz görünümü (A)', aria: 'Analiz görünümü', txt: 'Analiz', cls: 'mx-anbtn' }),
         ib('tag', () => setNames(nextNames(st.names)), { on: st.names !== 'none', title: `Oyuncu isimleri: ${NAMES_TR[st.names]} (N)`, aria: `Oyuncu isimleri: ${NAMES_TR[st.names]}`, cls: 'mx-opt' }),
         ib('zoom', () => setZoom((st.zoom + 1) % 3), { title: `Yakınlık: ${ZOOMS[st.zoom]} (Z)`, aria: 'Yakınlık', cls: 'mx-opt' }),
         ib('mus', () => { MUS.toggle(); renderControls(); }, { on: MUS.isOn(), title: 'Müzik', aria: 'Müzik aç/kapat', cls: 'mx-opt' }),
@@ -264,8 +266,8 @@ export function mountMatch(root, o) {
     const rows = statPairs(teams).filter((r) => ['poss', 'xg', 'shots', 'sot', 'passPct', 'corners', 'fouls', 'saves'].includes(r.k));
     // distance covered and top speed (from the tape, the same for replays)
     const dist = [0, 1].map((sd) => D.run.team(sd)); const top = [0, 1].map((sd) => Math.max(0, ...S.players.filter((p) => p.side === sd).map((p) => D.run.get(p.id).top)));
-    if (dist[0] + dist[1] > 50) rows.push({ k: 'run', label: 'Koşu mesafesi', a: dist[0], b: dist[1], fa: kmText(dist[0]), fb: kmText(dist[1]) },
-      { k: 'top', label: 'En yüksek hız', a: top[0], b: top[1], fa: `${top[0].toFixed(1).replace('.', ',')} km/sa`, fb: `${top[1].toFixed(1).replace('.', ',')} km/sa` });
+    if (dist[0] + dist[1] > 50) rows.push({ k: 'run', label: 'Koşu mesafesi (km)', a: dist[0], b: dist[1], fa: kmText(dist[0]).replace(' km', ''), fb: kmText(dist[1]).replace(' km', '') },
+      { k: 'top', label: 'En yüksek hız (km/sa)', a: top[0], b: top[1], fa: top[0].toFixed(1).replace('.', ','), fb: top[1].toFixed(1).replace('.', ',') });
     const me = userSide; const cu = getComputedStyle(hud.root).getPropertyValue('--club-ui').trim();
     const vt = D.viewTime();
     // shot map from the event log (the same log the result stores for replays)
@@ -373,7 +375,7 @@ export function mountMatch(root, o) {
   function onKey(e) {
     if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
     const lk = e.key.length === 1 ? e.key.toLocaleLowerCase('en') : '';
-    if (lk === 'a') { setAn(st.an.on ? Object.assign({}, AN_OFF) : Object.assign({}, AN_PRESET)); return; }
+    if (lk === 'a') { setAn(st.an.on ? Object.assign({}, AN_OFF) : anPreset()); return; }
     if (st.an.on && AN_KEYS[lk]) { setAn(toggleAn(st.an, AN_KEYS[lk])); return; }
     if (e.key === ' ') { e.preventDefault(); setPaused(!D.paused); }
     else if (e.key >= '1' && e.key <= '4') setSpeed(SPEEDS[+e.key - 1]);

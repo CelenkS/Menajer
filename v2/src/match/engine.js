@@ -87,6 +87,7 @@ export class Match {
     const a = adaptTeam(input, tac);
     const T = { side, info: a, tac: a.tactics, P: teamParams(a.tactics), xi: [], bench: [], subsLeft: 5, windows: 3, inWindow: false, used: [],
       stats: newStats(), shout: null, shoutUntil: 0, cpressUntil: 0, counterUntil: 0, progT: 0, staff: a.staff, fam: a.familiarity, morale: a.morale, ai: a.ai };
+    T.famN = normFam(a.familiarity); T.famD = famDeficits(T.famN);
     const slots = FORMATIONS[T.tac.formation];
     T.xi = a.xi.map((src, i) => this.mkPlayer(src, T, i, slots[i]));
     T.bench = a.bench.map((src) => this.mkPlayer(src, T, -1, null));
@@ -138,6 +139,7 @@ export class Match {
     if (tr.has('markstight')) rp.tight = true; if (tr.has('divesin') && !rp.tackle) rp.tackle = 1; if (tr.has('staysonfeet') && !rp.tackle) rp.tackle = -1;
     if (tr.has('poacher')) { rp.push += 2; rp.long *= 0.8; } if (tr.has('playslong')) rp.risk *= 1.1; if (tr.has('playsshort')) rp.risk *= 0.92;
     pl.rp = rp; pl.isGK = sd.g === 'GK';
+    pl.famD = playerFamD(T, pl);
   }
 
   /**
@@ -400,7 +402,7 @@ export class Match {
     if (pl.isGK && prevSide !== pl.side && (how === 'loose' || how === 'inter') && this.ax(pl) > 9) this.emit({ type: 'keeper', side: pl.side, by: pl.id, k: this.inOwnBoxP(pl) ? 'smother' : 'sweep', x: pl.x, y: pl.y, out: !this.inOwnBoxP(pl) });
     this.poss = pl.side;
     if (this.chain[this.chain.length - 1] !== pl.id) { this.chain.push(pl.id); if (this.chain.length > 12) this.chain.shift(); }
-    pl.st.touches++;
+    pl.st.touches++; pl.gotAt = this.clock;
     const pressure = this.pressureOn(pl);
     // pressure, tempo and counter speed-ups never stack below 0.55 × the base decision time (old-engine lesson)
     const speed = Math.max(0.55, (1 - 0.38 * clamp((3.6 - pressure) / 2.4, 0, 1)) * pl.T.P.hold * (pl.T.counterUntil > this.clock ? 0.85 : 1));
@@ -416,6 +418,16 @@ export class Match {
       if (T.P.counter) T.counterUntil = this.clock + 7;
     }
     for (const pl of this.ps) { pl.run = null; }
+    // tactical familiarity: an unfamiliar team switches between its with-ball and without-ball shapes a little later
+    // (a few tenths of a second at most; players near the ball always react at once)
+    if (how !== 'restart') {
+      if (this.ball.x > 0) { const ax = this.tf(side, this.ball.x, this.ball.y)[0]; if (ax > L * 0.45) T.stats.regHigh++; }
+      for (const pl of this.ps) {
+        const d = pl.famD ? pl.famD.tr : 0; if (!(d > 0) || pl.off || pl.isGK) { pl.lagUntil = 0; continue; }
+        if (hyp(pl.x - this.ball.x, pl.y - this.ball.y) < 6) { pl.lagUntil = 0; continue; }
+        pl.lagUntil = this.clock + FAM.lag * d * (0.6 + 0.8 * this.rng());
+      }
+    }
   }
 
   pressureOn(pl) {
@@ -451,6 +463,7 @@ export class Match {
       if (o.isGK && this.inOwnBoxP(o)) { if (this.rng() > 0.04) continue; }
       const P = O.P;
       let eager = d.press ? 1 : this.ax(o) > L - 30 ? 0.8 : 0.3; // near our goal everybody goes for the ball
+      if (d.press && d.famD) eager *= 1 - FAM.pressEager * d.famD.press; // an out-of-sync press arrives a fraction late
       // inside our final third a deep block engages the carrier whatever its pressing setting (it sits deep so it can step in here)
       const zone = this.ax(o) > L - 32;
       const oi = O.P.opp && (O.P.opp[o.sd?.slot] || O.P.opp[o.sd?.g]);
@@ -729,7 +742,14 @@ export class Match {
     // accuracy error
     const skill = lofted ? 0.5 * p.e.pas + 0.25 * p.e.tec + 0.25 * (opt.kind === 'through' || opt.kind === 'switch' ? p.e.vis : p.e.pas) : 0.62 * p.e.pas + 0.25 * p.e.tec + 0.13 * p.e.cmp;
     const pmul = press < 1.5 ? 1.55 : press < 3 ? 1.25 : 1;
-    const sd = PASS_SD * (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * pmul * T.P.passErr * (T.counterUntil > this.clock ? 1.15 : 1) * (p.isGK ? (1.3 - 0.4 * p.e.kic) * (this.gkHands && T.P.gkSpeed === 'quick' ? 1.2 : 1) : 1) * (this.restart ? 0.85 : 1) * (1 + (p.weakPen || 0));
+    let sd = PASS_SD * (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * pmul * T.P.passErr * (T.counterUntil > this.clock ? 1.15 : 1) * (p.isGK ? (1.3 - 0.4 * p.e.kic) * (this.gkHands && T.P.gkSpeed === 'quick' ? 1.2 : 1) : 1) * (this.restart ? 0.85 : 1) * (1 + (p.weakPen || 0));
+    // tactical familiarity: unfamiliar teams misjudge risky, progressive and quick combination passes (not simple short ones)
+    const fd = p.famD ? p.famD.pass : 0;
+    if (fd > 0) {
+      const gain = this.tf(p.side, opt.x, opt.y)[0] - this.ax(p);
+      const risk = opt.kind === 'through' || opt.kind === 'switch' ? 1 : lofted ? 0.8 : gain > 10 ? 0.75 : this.clock - (p.gotAt || -9) < 1.2 ? 0.6 : 0.12;
+      sd *= 1 + FAM.passErr * fd * risk;
+    }
     let ex = r.gauss() * sd, ey = r.gauss() * sd;
     // occasional badly hit pass (over/under-hit, slice): heavier tails, more balls out of play
     const pBad = (0.02 + 0.09 * (1 - skill)) * (press < 2 ? 1.6 : 1) * (lofted ? 1.6 : 1) * T.P.passErr;
@@ -1417,8 +1437,36 @@ const sideIdx = (s) => (s === 'home' ? 0 : s === 'away' ? 1 : s ? 1 : 0);
 
 function fitScore(p, sd) { const pos = p.src.pos; const map = { GK: ['GK'], CB: ['DC'], FB: ['DL', 'DR', 'WBL', 'WBR'], WB: ['WBL', 'WBR', 'DL', 'DR'], DM: ['DM', 'MC'], CM: ['MC', 'DM'], WM: ['ML', 'MR', 'AML', 'AMR'], W: ['AML', 'AMR', 'ML', 'MR'], AM: ['AMC', 'MC'], ST: ['ST', 'AMC'] }; return (map[sd.g] || []).some((x) => pos.includes(x)) ? 2 : 0; }
 
+/**
+ * Tactical familiarity (T4's engineFamiliarity object, or a legacy number). Every effect scales with a deficit
+ * d = clamp((0.9 − f) / 0.6, 0, 1): 0 at 90%+, 1 at 30%. Effects are coordination only (timing, spacing, risky-pass
+ * accuracy, press synchrony); finishing, dribbling and tackling quality are never touched. Sizes in FAM.
+ */
+export const FAM = { passErr: 0.3, tau: 0.08, run: 0.12, jitter: 2.2, lineSpread: 2.2, trap: 0.25, pressDist: 0.22, pressUrg: 0.12, pressEager: 0.1, lag: 0.38 };
+const AREAS = ['mentality', 'passing', 'tempo', 'shapeIn', 'shapeOut', 'press', 'engage', 'line', 'buildup', 'chances', 'transition', 'setpieces'];
+export function normFam(f) {
+  if (f == null) f = 0.9;
+  if (typeof f === 'number') { const v = clamp(f > 1 ? f / 100 : f, 0, 1); return { overall: v, areas: Object.fromEntries(AREAS.map((k) => [k, v])), players: {} }; }
+  const ov = clamp(Number(f.overall ?? 0.8), 0, 1); const areas = {};
+  for (const k of AREAS) areas[k] = clamp(Number(f.areas?.[k] ?? f[k] ?? ov), 0, 1);
+  return { overall: ov, areas, players: f.players || {} };
+}
+const famDef = (v) => clamp((0.9 - v) / 0.6, 0, 1);
+function famDeficits(F) {
+  const a = F.areas;
+  return { pass: famDef((a.passing + a.buildup + a.chances) / 3), press: famDef((a.press + a.engage) / 2), line: famDef((a.line + a.shapeOut) / 2), tr: famDef(a.transition),
+    shapeIn: famDef(a.shapeIn), shapeOut: famDef(a.shapeOut), tempo: famDef((a.tempo + a.mentality) / 2) };
+}
+/** Per-player deficits: the team's areas blended with the player's own role familiarity (T4 players[pid].ip/oop). */
+function playerFamD(T, pl) {
+  const D = T.famD || { pass: 0, press: 0, line: 0, tr: 0, shapeIn: 0, shapeOut: 0, tempo: 0 };
+  const pp = T.famN?.players?.[pl.id];
+  const ip = pp && pp.ip != null ? famDef(pp.ip) : D.shapeIn, oop = pp && pp.oop != null ? famDef(pp.oop) : D.shapeOut;
+  return { pass: 0.7 * D.pass + 0.3 * ip, ip: 0.5 * D.shapeIn + 0.5 * ip, oop: 0.5 * D.shapeOut + 0.5 * oop, press: 0.6 * D.press + 0.4 * oop, line: D.line, tr: D.tr, tempo: D.tempo };
+}
+
 function newStats() {
-  return { passes: 0, passOk: 0, keyPasses: 0, long: 0, through: 0, prog: 0, shots: 0, sot: 0, off: 0, blocked: 0, wood: 0, big: 0, outBox: 0, headers: 0, fkShots: 0, pens: 0, pensWon: 0, xg: 0,
+  return { regHigh: 0, passes: 0, passOk: 0, keyPasses: 0, long: 0, through: 0, prog: 0, shots: 0, sot: 0, off: 0, blocked: 0, wood: 0, big: 0, outBox: 0, headers: 0, fkShots: 0, pens: 0, pensWon: 0, xg: 0,
     goalsOut: 0, goalsHead: 0, goalsFk: 0, goalsPen: 0, goalsSp: 0, errGoals: 0, errors: 0, saves: 0, crosses: 0, crossOk: 0, tackles: 0, tackleOk: 0, inter: 0, clear: 0, fouls: 0, yel: 0, red: 0,
     corners: 0, offsides: 0, fks: 0, throws: 0, aerials: 0, aerialWon: 0, dribbles: 0, dribOk: 0, skills: 0, injuries: 0, subs: 0 };
 }

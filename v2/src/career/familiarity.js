@@ -214,11 +214,18 @@ export function sync(W, cid) {
     fm.taken = true;
   }
   const sig = signatures(activeTactics(W, cid));
-  for (const id of AREA_IDS) {
-    if (fm.cur[id] === sig[id]) continue;
+  // churn: areas changed over the last ~2 weeks. Many changes at once (a new system), or changing often, confuse the
+  // squad beyond each area's own loss: newly seeded setups lose another 3.5% per recent change (max 50%).
+  const changed = AREA_IDS.filter((id) => fm.cur[id] !== sig[id]);
+  if (changed.length) {
+    const ch = fm.chg || { d: W.date, n: 0 };
+    ch.n = r2(ch.n * Math.pow(0.93, Math.max(0, daysBetween(ch.d, W.date))) + changed.length); ch.d = W.date; fm.chg = ch;
+  }
+  const churn = clamp(1 - 0.035 * ((fm.chg && fm.chg.n) || 0), 0.5, 1);
+  for (const id of changed) {
     const m = fm.mem[id];
     if (m[sig[id]] == null) {
-      m[sig[id]] = r1(lookup(fm, id, sig[id]));
+      m[sig[id]] = r1(FLOOR + (lookup(fm, id, sig[id]) - FLOOR) * churn);
       const ks = Object.keys(m);
       if (ks.length > MEM_MAX) { ks.sort((x, y) => m[x] - m[y]); for (const k of ks) { if (Object.keys(m).length <= MEM_MAX) break; if (k !== sig[id]) { delete m[k]; if (fm.pk && fm.pk[id]) delete fm.pk[id][k]; } } }
     }
@@ -233,15 +240,15 @@ export function sync(W, cid) {
 }
 /**
  * The user takes over (new career or job change): the squad knows the PREVIOUS manager's setup, moderately
- * (53–60 per area: they have not worked with the new coach yet), and each player knows the roles he played in it.
- * The user's own tactic is then seeded from that setup by distance: kept options stay ≈ 53–60, changed ones ≈ 15–40.
+ * (48–55 per area: they have not worked with the new coach yet), and each player knows the roles he played in it.
+ * The user's own tactic is then seeded from that setup by distance: kept options stay ≈ 48–55, changed ones ≈ 15–40.
  */
 function takeover(W, cid, fm, prevMgr) {
   const club = W.clubs[cid];
   const prevT = withXI(W, club, managerTactics(W, cid, prevMgr != null && prevMgr !== (W.me && W.me.personId) ? prevMgr : null));
   const ps = signatures(prevT);
   fm.mem = {}; fm.cur = {}; fm.pk = {}; delete fm.p;
-  for (const id of AREA_IDS) { const v = r1(clamp(0.9 * fm.a[id], 53, 60)); fm.a[id] = v; fm.mem[id] = { [ps[id]]: v }; fm.cur[id] = ps[id]; notePeak(fm, id, ps[id], v); }
+  for (const id of AREA_IDS) { const v = r1(clamp(0.8 * fm.a[id], 48, 55)); fm.a[id] = v; fm.mem[id] = { [ps[id]]: v }; fm.cur[id] = ps[id]; notePeak(fm, id, ps[id], v); }
   fm.prevSetup = { formation: prevT.formation, mgr: prevMgr };
   // roles each player actually played for the previous manager: 50 + 4 per year at the club, max 62
   const by = slotsByPid(prevT);

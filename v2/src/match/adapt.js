@@ -65,7 +65,7 @@ export function adaptTeam(team, tactics) {
     id: team.id, name: team.name || 'Takım', short: team.short || team.name || 'TKM', abbr: team.abbr || (team.short || team.name || 'TKM').slice(0, 3).toUpperCase(),
     colors: team.colors || ['#c00', '#fff', '#000'], rep: team.rep ?? 50, tactics: t, xi, bench: bench.slice(0, 9),
     staff: { setpiece: team.staff?.setpiece ?? 10, coach: team.staff?.coach ?? 10, fitness: team.staff?.fitness ?? 10, physio: team.staff?.physio ?? 10 },
-    familiarity: team.familiarity ?? 0.8, morale: team.morale ?? 0.6, ai: team.ai !== false, style: team.style,
+    familiarity: team.familiarity ?? 0.9, // not passed = settled tactic (no familiarity effect; T4 passes the real object) morale: team.morale ?? 0.6, ai: team.ai !== false, style: team.style,
   };
 }
 

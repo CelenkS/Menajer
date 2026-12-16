@@ -21,15 +21,43 @@ const setTactics = (W, o) => {
 };
 const NEW = { formation: '3-5-2', mentality: 4, press: 3, line: 3, engage: 3, direct: 1, tempo: 3, counter: true, cpress: true, gkDist: 'short', focus: 'centre', setDef: 'zonal',
   marking: 'man', passStyle: 'feet', routines: { corner: 'far', fk: 'direct', throw: 'long' }, width: 1, dwidth: 1, trigger: 3, stepUp: 3, cross: 0, shoot: 2 };
-/** Days until a brand-new tactic reaches "İyi" (65) with the given assistant / set-piece coach quality. */
+/** Days until a brand-new tactic (mid-career) reaches "İyi" (65) with the given assistant / set-piece coach quality. */
 function daysToGood(seed, q) {
   const { W, ctx } = world(seed, q);
-  setTactics(W, { formation: '4-2-3-1' }); runDays(W, ctx, 14);
+  setTactics(W, { formation: '4-2-3-1' }); runDays(W, ctx, 70);
   setTactics(W, NEW); fam.sync(W, CID);
   const start = fam.evaluate(W, CID).overall;
   for (let d = 1; d <= 120; d++) { runDays(W, ctx, 1); if (fam.evaluate(W, CID).overall >= 65) return { d, start }; }
   return { d: 999, start };
 }
+/** A new career at `cid` with the default 4-2-3-1 (or the previous manager's own setup): overall by day. */
+function newCareer(cid, { keepPrevious = false, days = 42, seed = 7 } = {}) {
+  const { W, ctx } = createWorld({ seed, userClubId: cid });
+  for (const st of staffOf(W, cid)) if (st.role === 'assistant' || st.role === 'setpiece') for (const k in st.sat) st.sat[k] = 10;
+  const c = W.clubs[cid];
+  const t = keepPrevious ? fam.managerTactics(W, cid, null) : normTactics(defaultTactics('4-2-3-1'));
+  const xi = pickXI(c.squad.map((id) => W.players[id]), t); t.slots.forEach((s, i) => { s.pid = xi[i] && xi[i].id; }); c.tactics = t;
+  fam.sync(W, cid);
+  const curve = [fam.evaluate(W, cid).overall];
+  for (let d = 1; d <= days; d++) { runDays(W, ctx, 1); curve.push(fam.evaluate(W, cid).overall); }
+  return { W, curve, prev: c.training.fm.prevSetup };
+}
+
+test('a new career starts below 40% and reaches 70–80% after six weeks of normal training and matches (average staff)', () => {
+  // Arrange: clubs whose previous manager used another formation than the user's default 4-2-3-1
+  const clubs = [1000, 1004, 1010, 1012, 1018];
+  // Act
+  const runs = clubs.map((cid) => newCareer(cid));
+  const kept = newCareer(1005, { keepPrevious: true, days: 0 });
+  // Assert
+  for (const r of runs) {
+    assert.notEqual(r.prev.formation, '4-2-3-1');
+    assert.ok(r.curve[0] < 40, `day one ${r.curve[0].toFixed(1)}`);
+    assert.ok(r.curve[42] >= 69 && r.curve[42] <= 80, `six weeks ${r.curve[42].toFixed(1)}`);
+    for (let d = 7; d <= 42; d += 7) assert.ok(r.curve[d] > r.curve[d - 7], 'climbs every week');
+  }
+  assert.ok(kept.curve[0] >= 45 && kept.curve[0] < 65, `keeping the previous setup starts moderate, never İyi (${kept.curve[0].toFixed(1)})`);
+});
 
 test('a day holds at most 3 sessions: manual schedule is rejected above 3, the auto plan never exceeds 3', () => {
   // Arrange
@@ -48,12 +76,12 @@ test('a day holds at most 3 sessions: manual schedule is rejected above 3, the a
   assert.ok(max <= 3, `auto plan used ${max} sessions in a day`);
 });
 
-test('a brand-new tactic takes 4–8 weeks to reach "İyi" with average staff; better coaches are faster', () => {
+test('a full tactic change mid-career drops familiarity hard; it recovers to İyi in 2–8 weeks, faster with better coaches', () => {
   // Arrange / Act
   const avg = [7, 11].map((s) => daysToGood(s, 10));
   const weak = daysToGood(7, 5), good = daysToGood(7, 18);
   // Assert
-  for (const r of avg) { assert.ok(r.start < 50, `new tactic starts low (${r.start.toFixed(0)})`); assert.ok(r.d >= 28 && r.d <= 56, `average staff: ${r.d} days`); }
+  for (const r of avg) { assert.ok(r.start < 40, `new tactic starts low (${r.start.toFixed(0)})`); assert.ok(r.d >= 14 && r.d <= 56, `average staff: ${r.d} days`); }
   assert.ok(weak.d > avg[0].d && good.d < avg[0].d, `weak ${weak.d} > avg ${avg[0].d} > good ${good.d}`);
 });
 
@@ -105,14 +133,17 @@ test('player level: new signings understand less; IP and OOP role familiarity st
   fam.sync(W, CID);
   const p = W.players[pid];
   // Act: role start values
+  delete p.roleFam;
   const natural = fam.roleStart(p, 'i_cm', 'MC'), wrong = fam.roleStart(p, 'i_cb', 'DC');
-  p.roleFam = { i_cm: 80 }; const similar = fam.roleStart(p, 'i_ap', 'MC'), sameArea = fam.roleStart(p, 'i_box', 'MC'); delete p.roleFam;
+  p.roleFam = { i_cm: 45 }; const similar = fam.roleStart(p, 'i_ap', 'DC'), sameArea = fam.roleStart(p, 'i_box', 'DC');
+  p.roleFam = { i_cm: 90 }; const capped = fam.roleStart(p, 'i_ap', 'MC'); delete p.roleFam;
   // Assert
   assert.ok(Math.min(...est) >= 0.7, 'established players start near full understanding');
   assert.ok(avgOf(fm.p[pid].k) < 0.8 && avgOf(fm.p[pid].k) < avgOf(est) - 0.15, 'a new signing understands less');
-  assert.ok(natural >= 50 && natural <= 55, `natural position start ${natural}`);
-  assert.ok(wrong < 35, `wrong position start ${wrong}`);
-  assert.ok(similar >= 0.8 * 80 - 0.01, `a role of the same family transfers 80% (${similar})`);
+  assert.ok(natural >= 30 && natural < 40 && fam.roleWord(natural) === 'Yeni', `natural position start ${natural}: a new role is always Yeni`);
+  assert.ok(wrong < 20, `wrong position start ${wrong}`);
+  assert.ok(Math.abs(similar - 0.8 * 45) < 0.06, `a role of the same family transfers 80% (${similar})`);
+  assert.ok(capped < 40, 'but never above Yeni');
   assert.ok(sameArea < similar, 'another family in the same area transfers less');
   assert.deepEqual(fam.slotRoles({ role: 'fb', duty: 'at' }, 'FB'), ['i_ofb', 'o_fbd'], 'legacy role/duty map');
   // learning: put the signing in the XI for 4 weeks
@@ -121,7 +152,7 @@ test('player level: new signings understand less; IP and OOP role familiarity st
   const k0 = avgOf(fm.p[pid].k);
   runDays(W, ctx, 28);
   assert.ok(avgOf(fm.p[pid].k) > k0 + 0.08, 'understanding grows');
-  assert.ok(p.roleFam[ipR] > 55 && p.roleFam[oopR] > 55, `roles learnt ${JSON.stringify(p.roleFam)}`);
+  assert.ok(p.roleFam[ipR] > 50 && p.roleFam[oopR] > 50, `roles learnt ${JSON.stringify(p.roleFam)}`);
   // decay: out of the XI for 8 weeks — −0.5 a week, floor at half the peak
   t.slots[slot].pid = null; const v = p.roleFam[ipR];
   runDays(W, ctx, 56);
@@ -135,6 +166,7 @@ test('selectors: familiarity view, engine params, training progress and player h
   setTactics(W, {});
   // Act
   runDays(W, ctx, 120);
+  while (new Date(W.date + 'T12:00:00Z').getUTCDay() !== 2) runDays(W, ctx, 1); // the last processed day is a Monday (snapshot day)
   const v = sel.familiarity(W), eng = sel.engineFamiliarity(W, CID), aiEng = sel.engineFamiliarity(W, 1040);
   const tp = sel.trainingProgress(W, '12w'), all = sel.trainingProgress(W, 'all');
   const pid = all.players[0].pid; const pp = sel.playerProgress(W, pid);

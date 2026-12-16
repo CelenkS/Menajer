@@ -32,12 +32,24 @@ export function offBallTargets(m, only = -1) {
   for (const side of [0, 1]) {
     if (only >= 0 && side !== only) continue;
     const T = m.teams[side]; const c = m.ctx[side];
+    // players still reacting to the change of possession keep their old target (familiarity lag, a few tenths of a second)
+    let saved = null;
+    for (const p of T.xi) if (p.lagUntil > m.clock && !p.off) (saved ||= []).push([p, p.tx, p.ty, p.urg]);
     if (c.inPoss) attackShape(m, T, c); else defendShape(m, T, c);
+    if (saved) for (const [p, tx, ty, u] of saved) if (m.ball.owner !== p) { p.tx = tx; p.ty = ty; p.urg = u; }
   }
 }
 
 /** Run timing from off-the-ball, anticipation and decisions (0..1). */
-function offTiming(p) { return 0.45 * p.e.otb + 0.35 * p.e.ant + 0.2 * p.e.dec; }
+function offTiming(p) { return (0.45 * p.e.otb + 0.35 * p.e.ant + 0.2 * p.e.dec) * (1 - FAM_RUN * (p.famD ? p.famD.ip : 0)); }
+/** Familiarity sizes (mirrors engine.js FAM; kept local to avoid an import cycle). */
+const FAM_RUN = 0.12, FAM_JIT = 2.2, FAM_LINE = 2.2, FAM_TRAP = 0.25, FAM_PDIST = 0.22, FAM_PURG = 0.12, FAM_TAU = 0.08;
+/** Small positional error of a player unfamiliar with the shape/role, redrawn every 3 s (metres, team frame). */
+function famJitter(m, p, d, amp) {
+  if (!(d > 0)) return null;
+  if (!p.famJ || p.famJ.until < m.clock) { const r = m.rng; p.famJ = { until: m.clock + 3 + r(), dx: clamp(r.gauss() * amp * d, -4, 4), dy: clamp(r.gauss() * amp * d, -4, 4) }; }
+  return p.famJ;
+}
 /**
  * How far behind the offside line an attacker waits. Sharp movers sit on the shoulder (≈0.3 m) and rarely stray;
  * poor ones either hang too deep or drift past the last defender (a fresh drift is drawn every few seconds).
@@ -143,7 +155,10 @@ function attackShape(m, T, c) {
       const best = supportSpot(m, p, owner, ax, ay);
       if (best) { ax = best[0]; ay = best[1]; urg = Math.max(urg, 0.65); }
     }
-    if (!(p.run && p.run.go)) { ax = Math.min(ax, c.offL - onsideMargin(m, p)); if (m.ax(p) > c.offL - 0.3 && r() < 0.35 + 0.6 * offTiming(p)) urg = Math.max(urg, 0.95); }
+    if (!(p.run && p.run.go)) {
+      const j = famJitter(m, p, p.famD?.ip, FAM_JIT); if (j && !p.ovl) { ax += j.dx; ay += j.dy; }
+      ax = Math.min(ax, c.offL - onsideMargin(m, p)); if (m.ax(p) > c.offL - 0.3 && r() < 0.35 + 0.6 * offTiming(p)) urg = Math.max(urg, 0.95);
+    }
     setT(m, p, clamp(ax, 3, L - 3), clamp(ay, 1.5, W - 1.5), urg);
   }
 }
@@ -197,7 +212,7 @@ function defendShape(m, T, c) {
   // offside trap: the back line steps up together as the passer looks up; how well depends on the defenders' positioning/teamwork
   if (P.trap && carrier && bd > 28) {
     let cs = 0, cn = 0; for (const q of T.xi) if (!q.off && (q.sd.g === 'CB' || q.sd.g === 'FB' || q.sd.g === 'WB')) { cs += 0.4 * q.e.pos + 0.3 * q.e.tea + 0.3 * q.e.dec; cn++; }
-    line += 3 + 5 * (cn ? cs / cn : 0.5);
+    line += (3 + 5 * (cn ? cs / cn : 0.5)) * (1 - FAM_TRAP * (T.famD?.line || 0));
   }
   line = Math.max(line, P.lineMin);
   // never stand upfield of the ball when it is near our goal (wide balls: hold the six-yard line)
@@ -276,6 +291,9 @@ function defendShape(m, T, c) {
     let ax = line + Math.max(0, dD) * (front - line);
     let ay = CY + sd.l * halfW + shift;
     let urg = 0.55;
+    // an unfamiliar back line does not step as one: each defender's line offset wanders a little (redrawn every 3 s)
+    if (dD <= 0.15 && (T.famD?.line || p.famD?.oop)) { const j = famJitter(m, p, 0.5 * (T.famD?.line || 0) + 0.5 * (p.famD?.oop || 0), FAM_LINE); if (j) { ax += j.dx; ay += 0.4 * j.dy; } }
+    else if (p.famD?.oop) { const j = famJitter(m, p, p.famD.oop, FAM_LINE * 0.8); if (j) { ax += j.dx; ay += j.dy; } }
     if (banned.has(p)) {
       const q = banned.get(p); const qa = L - q.fx, qy = W - q.fy;
       setT(m, p, clamp(qa + 1.5, 1, L - 1), clamp(qy, 1.2, W - 1.2), 0.95); continue;
@@ -288,12 +306,11 @@ function defendShape(m, T, c) {
       const ca = L - carrier.fx, cy = W - carrier.fy;
       // close down from the goal side
       const gx = 0, gy = CY; let dx = gx - ca, dy = gy - cy; let dn = hyp(dx, dy) || 1;
-      const dist = bd < 30 ? 1.8 : engage ? P.pressDist * (rp.press >= 1.3 ? 0.8 : 1) * (squeeze > 8 ? 0.6 : 1) : 4.5;
-      // show the carrier outside (presser takes the inside line) or inside (presser takes the touchline side):
-      // the approach angle is rotated, the closing distance is unchanged (so the presser can still challenge)
-      if (P.force === 'outside' || P.force === 'inside') { dx /= dn; dy /= dn; dy += (P.force === 'outside' ? 1 : -1) * Math.sign(CY - cy || 1) * 0.55; dn = hyp(dx, dy) || 1; }
+      const dist = (bd < 30 ? 1.8 : engage ? P.pressDist * (rp.press >= 1.3 ? 0.8 : 1) * (squeeze > 8 ? 0.6 : 1) : 4.5) * (1 + FAM_PDIST * (p.famD?.press || 0));
+      // show outside / inside: the presser stays goal-side (an earlier version rotated his approach and opened the
+      // straight route to goal: +1.2 xGA); the steer is in the carrier's options (decide: carries the blocked way are riskier)
       ax = ca + dx / dn * dist; ay = cy + dy / dn * dist;
-      urg = engage ? 0.95 : 0.7;
+      urg = (engage ? 0.95 : 0.7) * (1 - FAM_PURG * (p.famD?.press || 0));
       p.press = engage;
     } else if (pressers.has(p) && !carrier && m.phase === 'play') { // ball loose / in flight: go for it
       ax = bd; ay = by; urg = 1;
@@ -494,7 +511,7 @@ export function decide(m, p, o = {}) {
       for (const d of m.teams[1 - p.side].xi) { if (d.off || d === def || d.beaten > 0) continue; const dz = hyp(d.x - nx, d.y - nyA); if (dz < 3.5) pk *= 0.72 + 0.08 * dz; }
       pk *= traffic;
       // the defence shows us outside / inside: carries the other way run into the presser's body
-      if (OP.force !== 'mixed' && OP.force && press < 4) { const inward = Math.abs(ny - CY) < Math.abs(ay - CY) - 0.5, outward = Math.abs(ny - CY) > Math.abs(ay - CY) + 0.5; if ((OP.force === 'outside' && inward) || (OP.force === 'inside' && outward)) pk *= 0.85; else if ((OP.force === 'outside' && outward) || (OP.force === 'inside' && inward)) pk = Math.min(0.97, pk * 1.06); }
+      if (OP.force !== 'mixed' && OP.force && press < 4) { const inward = Math.abs(ny - CY) < Math.abs(ay - CY) - 0.5, outward = Math.abs(ny - CY) > Math.abs(ay - CY) + 0.5; if ((OP.force === 'outside' && inward) || (OP.force === 'inside' && outward)) pk *= 0.85; else if ((OP.force === 'outside' && outward) || (OP.force === 'inside' && inward)) pk = Math.min(0.97, pk * 1.03); }
       const nOpen = open(nx, nyA, p.side);
       const vrec = xT(na, ny) * (0.55 + 0.45 * clamp(nOpen / 7, 0, 1));
       let v = pk * vrec - (1 - pk) * lc(ax, ay);
@@ -529,7 +546,7 @@ export function decide(m, p, o = {}) {
     opts.push({ k: 'pass', v: 0, to: null, x: tx, y: ty, lofted: true, kind: 'long', ps: 0.5, gk: true, noOff: true });
   }
   // choose: softmax; better decision-makers pick the best more often
-  const tau = TAU * (1.5 - p.e.dec) * (1 + 0.25 * clamp((3.6 - press) / 2.4, 0, 1)) * P.rush * (P.tauMul ?? 1); // fast tempo: hurried, noisier choices; expressive: freer
+  const tau = TAU * (1.5 - p.e.dec) * (1 + 0.25 * clamp((3.6 - press) / 2.4, 0, 1)) * P.rush * (P.tauMul ?? 1) * (1 + FAM_TAU * (p.famD?.tempo || 0)); // fast tempo: hurried, noisier choices; expressive: freer
   let mx = -1e9; for (const op of opts) { op.v += r.gauss() * 0.0025 * (1.3 - p.e.dec) * (P.noiseMul ?? 1); if (op.v > mx) mx = op.v; }
   const w = opts.map((op) => Math.exp((op.v - mx) / tau));
   const ch = opts[r.wpick(w)];

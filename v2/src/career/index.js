@@ -26,6 +26,7 @@ import * as news from './news.js';
 import * as fans from './fans.js';
 import * as familiarity from './familiarity.js';
 import * as progress from './progress.js';
+import * as delegation from './delegation.js';
 import { refreshValues, refreshValuesSlice, marketWage, playerValue, teamLevel, caOf } from './valuation.js';
 import { seedText } from './text.js';
 import { stream } from '../core/rng.js';
@@ -35,6 +36,7 @@ export const dayShard = (W) => Math.floor(Date.parse(W.date + 'T12:00:00Z') / 86
 /** Daily processors in ARCHITECTURE order (lower runs first). */
 export const DAILY = [
   ['career.injuries', injuries.daily, 20],
+  ['career.delegation', delegation.daily, 29],
   ['career.training', training.daily, 30],
   ['career.development', development.daily, 32],
   ['career.progress', (W) => progress.weekly(W), 33],
@@ -313,4 +315,4 @@ export function onMatch(W, ctx, result) {
   const ta = W.clubs[fx.away].training; if (ta && ta.prep) ta.prep = null;
 }
 
-export { familiarity, progress, injuries, training, development, youth, transfers, aiSquad, contracts, scouting, finance, board, jobs, staff, agents, morale, dynamics, promises, news, teamLevel, caOf, playerValue, slotOf, ageOf };
+export { familiarity, progress, delegation, injuries, training, development, youth, transfers, aiSquad, contracts, scouting, finance, board, jobs, staff, agents, morale, dynamics, promises, news, teamLevel, caOf, playerValue, slotOf, ageOf };

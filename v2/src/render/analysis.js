@@ -73,7 +73,7 @@ export function defLine(pts, ownGoalX) {
  * @param {number} [cell] cell size in metres
  * @returns {{nx:number, ny:number, cell:number, g:Int8Array, share:number[]}|null}
  */
-export function controlGrid(players, cell = 1.5) {
+export function controlGrid(players, cell = 1) {
   if (players.filter((p) => p.side === 0).length < 3 || players.filter((p) => p.side === 1).length < 3) return null;
   const nx = Math.round(L / cell), ny = Math.round(W / cell), cx = L / nx, cy = W / ny;
   const g = new Int8Array(nx * ny); const n = [0, 0];

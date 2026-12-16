@@ -23,6 +23,27 @@ const ROUTES = ['merkez', 'gelen', 'haberler', 'takvim', 'kadro', 'kadro/dinamik
   'antrenman', 'antrenman/bireysel', 'antrenman/gelisim', 'maclar', 'maclar/lig', 'maclar/kupa', 'maclar/avrupa', 'maclar/katsayi',
   'transfer', 'transfer/arama', 'transfer/gozlem', 'transfer/takip', 'transfer/teklifler', 'transfer/son-gun', 'karsilastir', 'kulup', 'finans', 'ekip', 'kulup/tarih', 'kariyer', 'kariyer/isler', 'ayarlar', 'lisanslar'];
 
+
+/** Runs in the page: offenders that cross the viewport or are clipped inside a box. */
+const OVERFLOW_CHECK = () => {
+  const W = innerWidth; const out = []; const name = (e) => `${e.tagName.toLowerCase()}.${String(e.className?.baseVal ?? e.className).split(' ').slice(0, 2).join('.')}`;
+  if (document.documentElement.scrollWidth > W + 1) out.push(`page ${document.documentElement.scrollWidth}>${W}`);
+  const cut = (r) => r.right > W + 1 || r.left < -1;
+  const clipped = (e) => { for (let a = e.parentElement; a && a !== document.documentElement; a = a.parentElement) if (getComputedStyle(a).overflowX !== 'visible') return true; return false; };
+  for (const e of document.querySelectorAll('body *')) {
+    const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1 || !cut(r)) continue;
+    const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || +cs.opacity === 0 || e.closest('.sr, [hidden], .tc-disc__tip') || clipped(e)) continue;
+    out.push(`${name(e)} crosses the edge`); if (out.length > 4) return out;
+  }
+  const SCROLLERS = '.sr, .sr *, [data-hscroll], .sh-tabs, .k-tbls, .cp-scroll, .k-tabs, .k-seg, .tn-scroll, .cp-bar, .sh-mast';
+  for (const e of document.querySelectorAll('body *')) {
+    const cs = getComputedStyle(e); if (cs.overflowX === 'visible' || cs.display === 'none' || e.clientWidth < 3) continue;
+    if (e.scrollWidth <= e.clientWidth + 2 || cs.textOverflow === 'ellipsis' || e.matches(SCROLLERS) || e.closest('.sr')) continue;
+    out.push(`${name(e)} clips ${e.scrollWidth}>${e.clientWidth}`); if (out.length > 4) return out;
+  }
+  return out;
+};
+
 const pw = loadPlaywright();
 
 test('every screen opens without errors and a match plays through to the result', { skip: !pw && 'Playwright not installed', timeout: 600000 }, async () => {
@@ -62,6 +83,21 @@ test('every screen opens without errors and a match plays through to the result'
       if (tiny.length) failed.push(`${r} (collapsed: ${tiny.join(' ')})`);
     }
 
+    // Act 1b: no horizontal overflow at phone, landscape and tablet sizes. A page must not be wider than the screen,
+    // no element may cross the viewport edge, and no clipping box may hide content (except intended horizontal
+    // scrollers such as tab strips, tables and the week grid, and ellipsis text).
+    const overflow = [];
+    for (const [w, hgt] of [[390, 844], [430, 932], [844, 390], [932, 430], [768, 1024]]) {
+      await page.setViewportSize({ width: w, height: hgt });
+      for (const r of ROUTES) {
+        await page.evaluate((x) => { location.hash = `#/${x}`; }, r);
+        await page.waitForTimeout(250);
+        const bad = await page.evaluate(OVERFLOW_CHECK);
+        if (bad.length) overflow.push(`${w}x${hgt} ${r}: ${bad.slice(0, 3).join('; ')}`);
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+
     // Act 2: play the next match and open its result.
     const hash = await page.evaluate(async () => {
       const m = await import('/src/ui/port.js');
@@ -76,6 +112,7 @@ test('every screen opens without errors and a match plays through to the result'
 
     // Assert
     assert.deepEqual(failed, [], `screens with problems: ${failed.join(', ')}`);
+    assert.deepEqual(overflow, [], `horizontal overflow: ${overflow.join(' | ')}`);
     assert.match(hash, /\/sonuc$/);
     assert.match(resultText, /Galibiyet|Beraberlik|Mağlubiyet|Maç sonu/);
     assert.deepEqual(errors, []);

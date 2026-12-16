@@ -262,7 +262,7 @@
 :root[data-theme=light] .sh-top{background:var(--s1)}
 /* mid desktop */
 @media (max-width:1240px){
-  .sh{grid-template-columns:var(--rail-w-compact) minmax(0,1fr)}
+  :root:not([data-nav=top]) .sh{grid-template-columns:var(--rail-w-compact) minmax(0,1fr)}
   .sh-club{margin:0 8px 8px;background:none}.sh-club>.sh-club__in{display:grid;padding:6px;background:none;grid-template-columns:48px}.sh-club__in>span{display:none}.sh-club__st{display:none}
   .sh-brand{padding:14px 0;justify-content:center}
   .sh-nav__i.is-on::before{left:-8px}
@@ -271,7 +271,7 @@
 @media (max-width:1000px){ .sh-mast .k-kpis{display:none} }
 /* phone portrait */
 @media (max-width:760px){
-  .sh,:root[data-nav=top] .sh{grid-template-rows:52px minmax(0,1fr) calc(var(--botnav-h) + env(safe-area-inset-bottom));grid-template-areas:"top" "main" "bot"}
+  .sh,:root[data-nav] .sh,:root:not([data-nav=x]) .sh{grid-template-columns:minmax(0,1fr);grid-template-rows:52px minmax(0,1fr) calc(var(--botnav-h) + env(safe-area-inset-bottom));grid-template-areas:"top" "main" "bot"}
   .sh-top{height:52px;padding:0 var(--sp-2) 0 var(--sp-3)}
   .sh-mast__row{min-height:0;padding:12px var(--pad-page-m) 10px;gap:12px}.sh-mast__crest .k-crest{width:36px!important;height:36px!important}.sh-mast__h{font-size:32px}.sh-mast .k-ph__sub{font-size:13px}.sh-mast__wm{display:none}
   .sh-mast .sh-tabs{height:40px;gap:18px;padding:0 var(--pad-page-m)}.sh-mast .sh-tabs a{font-size:14px}
@@ -280,7 +280,7 @@
 }
 /* phone landscape: one compact band (crest + title + tabs in a row) */
 @media (max-height:520px) and (orientation:landscape){
-  .sh,:root[data-nav=top] .sh{grid-template-columns:64px minmax(0,1fr);grid-template-rows:48px minmax(0,1fr);grid-template-areas:"rail top" "rail main"}
+  .sh,:root[data-nav] .sh,:root:not([data-nav=x]) .sh{grid-template-columns:64px minmax(0,1fr);grid-template-rows:48px minmax(0,1fr);grid-template-areas:"rail top" "rail main"}
   .sh-top{height:48px;padding:0 calc(var(--sp-2) + env(safe-area-inset-right)) 0 14px}
   .sh-devam--top{height:38px;min-width:150px}.sh-devam__l{font-size:19px}
   .sh-mast{flex-direction:row;align-items:stretch}

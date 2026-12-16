@@ -33,6 +33,7 @@ export const VARIANTS = {
   'opp: press+tight ST': { opp: { ST: { press: 1, tight: 1, tackle: 1, foot: 1 } } },
   'x all-in direct': { passStyle: 'space', direct: 3, tempo: 3, mentality: 5, earlyCross: true, creative: 3, trigger: 3, stepUp: 3, gkSpeed: 'quick' },
   'x all-in control': { passStyle: 'feet', direct: 1, tempo: 1, workBox: true, creative: 1, distTo: 'cbs', gkSpeed: 'slow', stepUp: 1, trigger: 1 },
+  'fam 0.3': { _fam: 0.3 }, 'fam 0.6': { _fam: 0.6 }, 'fam 0.9': { _fam: 0.9 },
   'formation 3-5-2': { formation: '3-5-2' }, 'formation 4-4-2': { formation: '4-4-2' }, 'formation 4-3-3': { formation: '4-3-3' }, 'formation 5-3-2': { formation: '5-3-2' },
 };
 
@@ -44,13 +45,15 @@ async function play(job) {
   const r = makeRng('fx' + job.i);
   const lv = 10 + r() * 4, lo = lv + (r() - 0.5) * 1.5;
   const me = makeTeam(lv, 'me' + job.i, { id: 1 }), op = makeTeam(lo, 'op' + job.i, { id: 2 });
-  const tv = normTactics({ ...defaultTactics(), ...VARIANTS[job.v] });
+  const { _fam, ...tvar } = VARIANTS[job.v];
+  if (_fam != null) me.familiarity = _fam; // tactical familiarity of our side only (opponent: engine default)
+  const tv = normTactics({ ...defaultTactics(), ...tvar });
   const home = job.i % 2 === 0;
   const { result, match } = simulateMatch({ home: home ? me : op, away: home ? op : me, tactics: home ? { home: tv, away: defaultTactics() } : { home: defaultTactics(), away: tv }, seed: 'fx' + job.i, lite: true });
   const s = home ? 0 : 1; const S = result.stats;
   const cond = match.teams[s].xi.filter((p) => !p.off).reduce((a, p) => a + p.cond, 0) / 11;
   return { v: job.v, gf: s ? result.ag : result.hg, ga: s ? result.hg : result.ag, xf: S[s].xg, xa: S[1 - s].xg, sf: S[s].shots, sa: S[1 - s].shots, poss: S[s].poss, fouls: S[s].fouls, yel: S[s].yel + 3 * S[s].red,
-    pass: S[s].passes, pacc: S[s].passOk / Math.max(1, S[s].passes), cross: S[s].crosses, off: S[1 - s].offsides, cond, pts: (s ? result.ag > result.hg : result.hg > result.ag) ? 3 : result.hg === result.ag ? 1 : 0 };
+    pass: S[s].passes, pacc: S[s].passOk / Math.max(1, S[s].passes), cross: S[s].crosses, off: S[1 - s].offsides, regHigh: S[s].regHigh || 0, cond, pts: (s ? result.ag > result.hg : result.hg > result.ag) ? 3 : result.hg === result.ag ? 1 : 0 };
 }
 
 if (isMainThread && process.argv[1] === SELF) {
@@ -70,12 +73,12 @@ if (isMainThread && process.argv[1] === SELF) {
   const B = agg.base; const m = (a, k) => a[k] / a.n;
   const keys = ['xf', 'xa', 'gf', 'ga', 'sf', 'sa', 'poss', 'pacc', 'fouls', 'yel', 'cond', 'pts'];
   console.log(`\nInstruction effects (n=${N} per variant, vs default; Δ = variant − base)\n`);
-  console.log('| Variant | xG for | xG agst | xGD Δ | Goals F–A | Shots F–A | Poss | Pass% | Fouls | Cards | End cond | Pts/g |\n|---|---|---|---|---|---|---|---|---|---|---|---|');
+  console.log('| Variant | xG for | xG agst | xGD Δ | Goals F–A | Shots F–A | Poss | Pass% | High regains | Fouls | Cards | End cond | Pts/g |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const v of names) {
     const a = agg[v]; if (!a) continue;
     const d = (k, f = 2) => { const x = m(a, k), b = m(B, k); return v === 'base' ? x.toFixed(f) : `${x.toFixed(f)} (${x - b >= 0 ? '+' : ''}${(x - b).toFixed(f)})`; };
     const xgd = m(a, 'xf') - m(a, 'xa') - (m(B, 'xf') - m(B, 'xa'));
-    console.log(`| ${v} | ${d('xf')} | ${d('xa')} | ${v === 'base' ? (m(a, 'xf') - m(a, 'xa')).toFixed(2) : (xgd >= 0 ? '+' : '') + xgd.toFixed(2)} | ${m(a, 'gf').toFixed(2)}–${m(a, 'ga').toFixed(2)} | ${m(a, 'sf').toFixed(1)}–${m(a, 'sa').toFixed(1)} | ${d('poss', 1)} | ${(100 * m(a, 'pacc')).toFixed(1)} | ${d('fouls', 1)} | ${m(a, 'yel').toFixed(2)} | ${m(a, 'cond').toFixed(0)} | ${m(a, 'pts').toFixed(2)} |`);
+    console.log(`| ${v} | ${d('xf')} | ${d('xa')} | ${v === 'base' ? (m(a, 'xf') - m(a, 'xa')).toFixed(2) : (xgd >= 0 ? '+' : '') + xgd.toFixed(2)} | ${m(a, 'gf').toFixed(2)}–${m(a, 'ga').toFixed(2)} | ${m(a, 'sf').toFixed(1)}–${m(a, 'sa').toFixed(1)} | ${d('poss', 1)} | ${(100 * m(a, 'pacc')).toFixed(1)} | ${d('regHigh', 1)} | ${d('fouls', 1)} | ${m(a, 'yel').toFixed(2)} | ${m(a, 'cond').toFixed(0)} | ${m(a, 'pts').toFixed(2)} |`);
   }
   void keys;
   if (process.argv.includes('--json')) { const fs = await import('node:fs'); fs.writeFileSync(process.argv[process.argv.indexOf('--json') + 1], JSON.stringify(agg)); }

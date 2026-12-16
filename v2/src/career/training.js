@@ -68,6 +68,8 @@ export function sessionsToday(W, clubId, date = W.date) {
   const toMatch = daysToNextMatch(W, clubId, date);
   if (toMatch === 0) return ['match'];
   const idx = (dow(date) + 6) % 7; // Monday = 0
+  // delegated: the assistant's dated plan (delegation.planWeek) for the days he runs
+  if (t.plan && t.plan.days && t.plan.days[date]) return t.plan.days[date].slice(0, MAX_SESSIONS);
   if (!t.auto) return (t.schedule[idx] || []).slice(0, MAX_SESSIONS);
   const since = daysSinceMatch(W, clubId);
   if (since === 1) return ['recovery', 'rest', 'rest'];
@@ -169,7 +171,7 @@ export function weekForecast(W, clubId) {
   return {
     days, chance, meter: clamp(Math.round(chance / 6), 0, 10),
     reasons: heavy.map((d) => `${d.date}: günlük yük ${d.load} (4'ün üstü). O güne toparlanma koymayı düşünün.`),
-    fam: { ...t.fam }, familiarity: famSummary(W, clubId), intensity: t.intensity,
+    fam: { ...t.fam }, familiarity: famSummary(W, clubId), intensity: t.intensity, plannedBy: t.plan && t.plan.to >= W.date ? t.plan.by : null,
   };
 }
 

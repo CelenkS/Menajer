@@ -15,6 +15,7 @@ import * as fans from './fans.js';
 import * as starsM from './stars.js';
 import * as famM from './familiarity.js';
 import * as progressM from './progress.js';
+import * as deleg from './delegation.js';
 import * as jobs from './jobs.js';
 import * as press from './press.js';
 import * as teamtalk from './teamtalk.js';
@@ -71,11 +72,14 @@ export const ACTIONS = {
   'scout.saveSearch': { label: 'Aramayı kaydet', run: (g, p) => R(scouting.saveSearch(g.W, p.name, p.filters)) },
   'scout.deleteSearch': { label: 'Aramayı sil', run: (g, p) => R(scouting.deleteSearch(g.W, p.name)) },
   // ---- training ----
-  'training.setSchedule': { label: 'Antrenman programı', validate: needClub, run: (g, p) => R(training.setSchedule(g.W.clubs[me(g)], p.schedule)) },
+  'training.setSchedule': { label: 'Antrenman programı', validate: needClub, run: (g, p) => { const r = R(training.setSchedule(g.W.clubs[me(g)], p.schedule)); if (!r.error) deleg.takeBack(g.W, 'training', 'programı değiştirdiniz'); return r; } },
   'training.setIntensity': { label: 'Antrenman yoğunluğu', validate: (g, p) => needClub(g) || (['low', 'normal', 'high'].includes(p.intensity) ? null : 'Geçersiz yoğunluk.'),
-    run: (g, p) => { const t = training.ensure(g.W.clubs[me(g)]); t.intensity = p.intensity; return t; } },
-  'training.setAuto': { label: 'Otomatik antrenman', validate: needClub, run: (g, p) => { const t = training.ensure(g.W.clubs[me(g)]); t.auto = !!p.auto; return t; } },
-  'training.setIndividual': { label: 'Bireysel antrenman', validate: needClub, run: (g, p) => R(training.setIndividual(g.W.clubs[me(g)], p.pid, p)) },
+    run: (g, p) => { const t = training.ensure(g.W.clubs[me(g)]); t.intensity = p.intensity; deleg.takeBack(g.W, 'training', 'yoğunluğu değiştirdiniz'); return t; } },
+  'training.setAuto': { label: 'Otomatik antrenman', validate: needClub, run: (g, p) => { const t = training.ensure(g.W.clubs[me(g)]); t.auto = !!p.auto; deleg.takeBack(g.W, 'training', 'programı değiştirdiniz'); return t; } },
+  'training.setIndividual': { label: 'Bireysel antrenman', validate: needClub, run: (g, p) => { const r = R(training.setIndividual(g.W.clubs[me(g)], p.pid, p)); if (!r.error) deleg.takeBack(g.W, 'individual', 'bireysel programı değiştirdiniz'); return r; } },
+  // delegation: area ∈ training | matchPrep | individual | setpieces | opposition, who ∈ 'user' | 'staff'
+  'delegation.set': { label: 'Görev devri', validate: (g, p) => needClub(g) || (deleg.DELEG_AREAS.some((a) => a.id === p.area) ? null : 'Bilinmeyen alan.'),
+    run: (g, p) => R(deleg.setDelegation(g.W, ctxFor(g), p.area, p.who)) },
   // ---- staff ----
   // staff market: the person answers by club/manager reputation, role limit, board wage room and wage (staff.offer)
   'staff.hire': { label: 'Personel işe al', validate: needClub, run: (g, p) => R(staff.hireForUser(g.W, ctx(g), p.personId, p.terms || {})) },
@@ -132,6 +136,7 @@ export const sel = {
   trainingWeek: (W) => training.weekForecast(W, W.me.clubId),
   trainingExplain: (key) => training.explain(key),
   devExplain: (W, pid) => explainDev(W, W.players[pid]),
+  delegation: (W) => deleg.view(W),
   // tactical familiarity (per area, per player role) and training progress
   familiarity: (W, tactics = null) => famM.view(W, W.me.clubId, tactics),
   familiarityPreview: (W, patch) => famM.preview(W, W.me.clubId, patch),
