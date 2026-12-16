@@ -73,7 +73,7 @@ export function init(base) {
   const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext); if (!AC) return null;
   try { S.ac = new AC(); } catch (e) { return null; }
   const ac = S.ac;
-  const cmp = ac.createDynamicsCompressor(); cmp.threshold.value = -20; cmp.knee.value = 18; cmp.ratio.value = 4; cmp.attack.value = 0.02; cmp.release.value = 0.4; cmp.connect(ac.destination);
+  const cmp = ac.createDynamicsCompressor(); cmp.threshold.value = -20; cmp.knee.value = 18; cmp.ratio.value = 4; cmp.attack.value = 0.02; cmp.release.value = 0.4; cmp.connect(ac.destination); S.cmp = cmp;
   S.master = ac.createGain(); S.master.gain.value = S.MV; S.master.connect(cmp);
   S.bus = ac.createGain(); S.bus.gain.value = S.vol; S.bus.connect(S.master);
   S.rv = ac.createConvolver(); S.rvG = ac.createGain(); S.rvG.gain.value = 0.12; S.bus.connect(S.rv); S.rv.connect(S.rvG); S.rvG.connect(S.master);
@@ -197,6 +197,19 @@ export function whistle(n = 1, long = false) {
   if (!R()) { let t = S.ac.currentTime + 0.05; for (let i = 0; i < n; i++) { const d = long && i === n - 1 ? 1.1 : 0.32; const o = S.ac.createOscillator(); o.frequency.value = 2950; const g = S.ac.createGain(); env(g, t, 0.02, 0.09, d, 0.06); o.connect(g); g.connect(S.bus); o.start(t); o.stop(t + d + 0.12); t += d + 0.16; } return; }
   let d = 0.05; for (let i = 0; i < n; i++) { const L = long && i === n - 1; play(L ? 'wh2' : 'wh1', { g: 0.5, delay: d, dur: L ? 1.6 : 0.5, fo: 0.08 }); d += L ? 1.7 : 0.62; }
 }
+/**
+ * Pre-match ceremony sound: 'start' (lights up: a rising murmur, then the home end starts a chant), 'walk' (the teams
+ * come out: a roar and applause), 'end' (back to the match bed). No anthems: crowd recordings only.
+ * @param {'start'|'walk'|'end'} stage
+ */
+export function ceremony(stage) {
+  if (!S.ac) return;
+  if (stage === 'start') { S.amb = 0.08; bedLevel(); rise(0.85); setTimeout(() => chant(0, 1), 1600); }
+  else if (stage === 'walk') { if (S.chantH) { fadeOut(S.chantH, 2); S.chantH = null; } roar(false); setTimeout(() => clap(6, 0.5), 900); }
+  else { riseStop(); S.amb = 0.14; bedLevel(); }
+}
+/** Recording aid: a MediaStream of the mixed output (null before the audio context exists). */
+export function captureStream() { if (!S.ac || !S.cmp || !S.ac.createMediaStreamDestination) return null; const d = S.ac.createMediaStreamDestination(); S.cmp.connect(d); return d.stream; }
 /** chant: side 0 home (left-centre), 1 away (right, filtered) */
 export function chant(side = 0, lvl = 1) {
   if (!R() || S.chantH || S.quiet) return; const V = S.V; const k = pick(CHANTS); const b = S.B[k]; if (!b) return; const d = Math.min(b.duration - 0.5, 9 + Math.random() * 8);
