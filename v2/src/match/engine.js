@@ -515,7 +515,7 @@ export class Match {
     const fromBehind = this.isBehind(d, o);
     let pWin = sig(5.2 * (def - att) + 0.05 + P.tackleWin + (takeOn ? -0.35 + takeOn.bonus : 0) - (fromBehind ? 0.5 : 0));
     // foul: careless lunges more likely with aggression, poor technique, fatigue, hard tackling, from behind
-    let pFoul = 0.1 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
+    let pFoul = 0.072 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
     if (o.side === 0 && !this.neutral) pFoul *= 1 + 0.06 * this.crowd; else if (!this.neutral) pFoul *= 1 - 0.05 * this.crowd;
     if (d.yel) pFoul *= 0.6; // booked players are careful
     const oi = P.opp && (P.opp[o.sd?.slot] || P.opp[o.sd?.g]); if (oi && oi.tackle) { pFoul *= oi.tackle > 0 ? 1.4 : 0.6; pWin += oi.tackle > 0 ? 0.03 : -0.04; }

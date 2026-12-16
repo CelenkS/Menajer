@@ -5,7 +5,7 @@ import { laneOf, zoneOf } from './roles2.js';
 import { xgBase, xT, goalDist } from './model.js';
 
 /** Shot appetite calibration (shots per match). */
-export const K_SHOT = 0.27;
+export const K_SHOT = 0.195; // was 0.27 before restarts became snappy (≈ +40% ball-in-play time)
 /** Global pass-error scale (calibrated: completion 80–84%). */
 export const PASS_SD = 0.88;
 /** Decision temperature base. */
@@ -526,7 +526,7 @@ export function decide(m, p, o = {}) {
     if (q.isGK && (ax > 45 || press > 4 || throwIn)) continue;
     if (o.gkHands && open(q.x, q.y, p.side) < 7 && hyp(q.x - p.x, q.y - p.y) < 40) continue; // keeper won't throw to a marked man
     // players see (most) offside positions; poor vision/decisions sometimes miss it
-    if (!throwIn && !gkRestart && restartType !== 'corner' && m.isOffside(q, p) && r() < (q.run && q.run.go ? 0.3 : 0.65) + 0.3 * Math.max(p.e.dec, p.e.vis)) continue; // a runner on the move is hard to judge
+    if (!throwIn && !gkRestart && restartType !== 'corner' && m.isOffside(q, p) && r() < (q.run && q.run.go ? 0.42 : 0.65) + 0.3 * Math.max(p.e.dec, p.e.vis)) continue; // a runner on the move is hard to judge
     const variants = [];
     const lead = P.lead ?? 0.55; // to feet vs into space
     variants.push([q.x + q.vx * lead, q.y + q.vy * lead, false]);

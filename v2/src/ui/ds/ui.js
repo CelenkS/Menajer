@@ -141,7 +141,7 @@ const SIL = {
 /** Linear mix of two hex colours. @param {string} a @param {string} b @param {number} t */
 export const mixHex = (a, b, t) => { const A = a.replace('#', '').match(/../g).map((x) => parseInt(x, 16)), B = b.replace('#', '').match(/../g).map((x) => parseInt(x, 16)); return `#${A.map((v, i) => Math.round(v * (1 - t) + B[i] * t).toString(16).padStart(2, '0')).join('')}`; };
 /** A club's deep field colour (club-1 mixed into the night ink), as the masthead and posters use it. @param {any} club */
-export const clubDeep = (club) => { const c1 = club?.colors?.[0] || '#566664'; return mixHex(c1, '#0E1416', lum(c1) > 0.35 ? 0.62 : 0.42); };
+export const clubDeep = (club) => { const c1 = club?.colors?.[0] || '#566664'; let d = mixHex(c1, '#0E1416', lum(c1) > 0.35 ? 0.62 : 0.42); for (let i = 0; i < 10 && contrast(d, '#F2F5F3') < 6; i++) d = mixHex(d, '#0E1416', 0.15); return d; };
 /** Kit pattern (stripes, hoops, sash or pinstripe) in the second colour at low alpha, as a CSS background-image. @param {string} c @param {string} div */
 export function kitPattern(c, div, alpha = 0.09) {
   let svg;

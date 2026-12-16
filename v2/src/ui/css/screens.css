@@ -1563,3 +1563,10 @@ li > button > .grow.ell > small{color:var(--tx2)}
 .tt-scene,.ng-scene{height:auto;flex:none}
 @media (max-width:760px){ .tt-scene,.ng-scene{aspect-ratio:auto;height:calc((min(100vw,560px) - 32px) * 9 / 16)} }
 @media (max-width:760px) and (orientation:portrait){ .lt-d__r{display:none} }
+/* masthead tabs: never squeezed (the strip scrolls), inactive ink by near-full colour instead of a .68 fade (contrast on bright club fields) */
+.sh-tabs a{flex:none}
+.sh-mast .sh-tabs a{opacity:.92}
+@media (max-width:760px),(max-height:520px){ .sh-mast__tabs a,.sh-tabs a{min-width:0;padding-inline:6px;min-height:40px} }
+@media (min-width:761px){ .ipp .tc-disc{width:76px} .ipp .tc-disc em{max-width:76px} }
+@media (max-width:760px){ .pm-disc span{font-size:11px} .tc-shape__d{font-size:11px} }
+.tc-shape__d{font-size:11px}

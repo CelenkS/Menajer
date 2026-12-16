@@ -1,4 +1,4 @@
-STATUS: round 10 done — roleFam/roleFamView/roleFamXI/savedTacticBody in ui-port; T5 told to drop stopgaps; live-tactics path checked (clean).
+STATUS: round 11 done — delegM.tacticsEdited wired in setTaker/setRoutine/setTactics; full suite 127/128 (only T2 match-roles2 #81 fails).
 
 # T1 Core & World — notes
 
@@ -169,3 +169,8 @@ Tests: `node --test tests/core.test.mjs tests/world-gen.test.mjs tests/season-ru
 - ui-port sel: roleFam(pid, roleId, slot), roleFamView(pid), roleFamXI(), savedTacticBody(i) (deep copy). Test in game-port (5/5 pass).
 - requests/t5.md: remove port.js stopgaps. live-tactics: engine setTactics → normTactics, match-only, no W write-back; swap() fallback uses engine internals (harmless).
 - Still open: T4 5d — call delegM.tacticsEdited in setTaker/setRoutine/setTactics.
+
+## Round 11 (T4 5d)
+- ui-port: setTaker, setRoutine, setTactics call delegM.tacticsEdited (wrapped in safe). Takers/routines/setDef/setPieces take back 'setpieces', opp takes back 'opposition'; other edits leave delegation alone.
+- Test added to game-port (delegation block). T4 told in requests/t4.md that ui-port is mine.
+- Full suite (node --test tests/*.test.mjs): 127/128. Failure: match-roles2.test.mjs:161, flip has no 'debt' warning (T2).

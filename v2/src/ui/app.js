@@ -63,9 +63,11 @@ function applyClub() {
   // Pitch discs: club-1 fill unless it clashes with a status colour; then club-2 fill with a club-1 ring.
   const disc = clash(c1) ? c2 : c1;
   r.style.setProperty('--club-disc', disc); r.style.setProperty('--club-disc-ring', disc === c1 ? 'transparent' : c1);
-  r.style.setProperty('--club-disc-tx', lum(disc) > 0.35 ? '#0C191B' : '#F4F8F7');
+  r.style.setProperty('--club-disc-tx', hexContrast(disc, '#0C191B') > hexContrast(disc, '#F4F8F7') ? '#0C191B' : '#F4F8F7'); // by contrast, not a luminance cut (lime kits)
   // Round 3 "Tribün": club deep field for the masthead and club card, ink on it, and the kit pattern from the crest division.
-  const deep = mixHex(c1, '#0E1416', lum(c1) > 0.35 ? 0.62 : 0.42);
+  // deep enough that chalk ink keeps ≥ 5.5:1 even where the masthead grain/pattern lightens it (bright greens, yellows)
+  let deep = mixHex(c1, '#0E1416', lum(c1) > 0.35 ? 0.62 : 0.42);
+  for (let i = 0; i < 10 && hexContrast(deep, '#F2F5F3') < 6; i++) deep = mixHex(deep, '#0E1416', 0.15);
   r.style.setProperty('--club-deep', deep);
   r.style.setProperty('--club-ink', hexContrast(deep, '#F2F5F3') >= 4.5 ? '#F2F5F3' : '#0E1416');
   let cu = c1; for (let i = 0; i < 8 && hexContrast(cu, dark ? '#151D20' : '#FFFFFF') < 3; i++) cu = shade(cu, dark ? 0.14 : -0.12);
