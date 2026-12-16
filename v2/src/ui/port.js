@@ -28,12 +28,6 @@ async function bridgeCareer() {
   const G = () => sel.game?.();
   const run = (type, p) => { const g = G(); if (!g) return { ok: false, msg: 'Oyun yok' }; const r = ax.dispatch(g, type, p); if (r && r.ok !== false) g.dirty = true; return r && r.ok ? (r.result ?? r) : { ok: false, msg: r?.error || r?.msg || 'İşlem yapılamadı' }; };
   sel.teamTalkOptions ??= (stage = 'pre', fixture = null, extra = {}) => { const g = G(); return g ? api.sel.teamTalkOptions(g.W, stage, fixture, extra) : null; };
-  // T4 round 5: per-player IP/OOP role familiarity lives on the player (p.roleFam); read it through T4's own function.
-  let fam = null; try { fam = await import('../career/familiarity.js'); } catch (e) { /* older build */ }
-  if (fam) sel.roleFam ??= (pid, roleId, slot) => { const g = G(); const p = g?.W?.players?.[pid]; return p ? Math.round(fam.roleFamOf(p, roleId, fam.slotPos(slot))) : null; };
-  if (fam?.roleFamView) sel.roleFamView ??= (pid) => { const g = G(); return g?.W ? fam.roleFamView(g.W, pid) : null; };
-  // the body of a saved tactic (W.ui.tacticSlots, T1) so the in-match panel can load it into the running match
-  sel.savedTacticBody ??= (i) => { const g = G(); const cid = sel.me?.()?.club?.id; const x = g?.W?.ui?.tacticSlots?.[cid]?.[i]; return x ? JSON.parse(JSON.stringify(x.tactics)) : null; };
   sel.press ??= () => { const g = G(); return g ? api.sel.press(g.W) : null; };
   act.teamTalk ??= (stage, option, fixture = null, extra = {}) => run('teamTalk.give', { stage, option, fixture, extra });
   act.pressOpen ??= (phase, fixture = null, extra = {}) => run('press.open', { phase, fixture, extra });

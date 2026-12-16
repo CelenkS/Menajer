@@ -54,7 +54,7 @@ export function devBar(p) {
 function playerCols(view, line = null) {
   const name = { k: 'name', l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => h('span', { class: 'k-cellname' }, face(p, p.club, 28), h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname__n' }, p.name), h('small', { class: 'k-nophone' }, p.nat)) };
   const base = [
-    { k: 'no', l: 'No', num: true, w: '44px', phone: false, sort: (p) => p.squadNo, cell: (p) => h('span', { class: 'mu' }, p.squadNo || '') },
+    { k: 'no', l: '#', tip: 'Forma numarası', num: true, w: '44px', phone: false, sort: (p) => p.squadNo, cell: (p) => h('span', { class: 'mu' }, p.squadNo || '') },
     { k: 'pos', l: 'Mvk', w: '58px', sort: posIdx, cell: (p) => posChip(p.pos[0]) },
     name,
   ];

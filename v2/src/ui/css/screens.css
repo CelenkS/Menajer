@@ -1528,3 +1528,38 @@ body.lt-open #toasts{bottom:auto;top:calc(8px + env(safe-area-inset-top));max-wi
   .lt-shape__l>.lt-hint{display:none}
   .lt-shape.has-pick{grid-template-columns:auto minmax(0,1fr)} .lt-shape.has-pick .lt-shape__l{grid-template-columns:auto} .lt-shape.has-pick .lt-shape__l>.ipp{grid-column:1;grid-row:auto}
 }
+
+/* ---------- round 10: visual-check soft findings ---------- */
+.k-kbd{font-family:var(--f-data)}
+/* week planner: past days are dimmed by colour, not opacity, so text keeps its contrast */
+.hm-wk__d.is-past{opacity:1} .hm-wk__d.is-past .hm-wk__n b,.hm-wk__d.is-past .hm-wk__s span,.hm-wk__d.is-past .hm-wk__m b{color:var(--tx2)}
+.hm-wk__d.is-past .hm-wk__s{background:color-mix(in srgb,var(--s2) 55%,transparent)} .hm-wk__d.is-past .hm-wk__s::before{opacity:.5}
+.hm-wk__s small{font-size:11px;color:var(--tx2)} .hm-wk__n small{color:var(--tx2)} .hm-wk__l small{color:var(--tx)}
+/* calendar day numbers, unknown potential "?" and empty score dash */
+.cal-n{color:var(--tx2)} .k-pot--x{color:var(--tx2)} .rs-s i{color:var(--tx2)}
+.lheat__c{color:#06231F;font-weight:700} .lheat__c.k1,.lheat__c.k2{color:#fff}
+li > button > .grow.ell > small{color:var(--tx2)}
+/* desktop IP pitch: discs never overlap their labels (keeper and back line) */
+@media (min-width:761px){ .ipp .tc-disc{width:84px} .ipp .tc-disc em{max-width:84px} .ipp .tc-disc.is-gk{z-index:0} }
+/* phones: text ≥ 11px, tap targets ≥ 32px */
+@media (max-width:760px),(max-height:520px){
+  .sh-bot a span{font-size:11px}
+  .sh-topbrand{min-width:40px;min-height:40px;display:inline-grid;place-items:center}
+  .sh-mast__tabs a,.sh-tabs a{min-width:44px;padding-inline:8px}
+  .tc-shape__d,.ipp .tc-disc em,.rk-at__i small,.k-stars__q,.cp-col__h small,.rs-week small,.lstrip small,.ipp-lanes__t,.ipp-lanes__b{font-size:11px!important}
+  .hm-wk__s small{font-size:11px}
+  .k-btn,.k-sel,.k-chip{min-height:34px}
+  .k-seg button,.k-seg--s button,.k-seg--wide button{min-height:34px}
+  .k-ibtn{min-width:32px;min-height:32px}
+  .k-link,.k-pn__a a{min-height:32px;display:inline-flex;align-items:center}
+  .tc-rest>summary,.lt-xi-d>summary{min-height:36px;display:flex;align-items:center}
+  .pm-bench a,.rs-rt a,.hm-heads a,.op-ln,.k-cellname__n,.k-cellname,.cp-club,.cmp2-n,.hm-pst__n,.dy-lead a,.rk-h__t h3 a,.fam-pl a{min-height:32px;display:inline-flex;align-items:center}
+  .dy-lead a{min-width:32px}
+  .k-tbl--dense tbody tr{height:34px}
+  .fam-badge{min-height:34px}
+}
+/* dressing room / negotiation: grid rows under-sized the 16:9 scene on phones (text slid over it); size rows from content */
+.tt .k-sh__b,.ng .k-sh__b{grid-template-rows:auto;grid-auto-rows:max-content;align-content:start}
+.tt-scene,.ng-scene{height:auto;flex:none}
+@media (max-width:760px){ .tt-scene,.ng-scene{aspect-ratio:auto;height:calc((min(100vw,560px) - 32px) * 9 / 16)} }
+@media (max-width:760px) and (orientation:portrait){ .lt-d__r{display:none} }

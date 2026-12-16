@@ -570,14 +570,15 @@ export const act = {
     // normTactics rebuilds takers/routines from the patch object as given: keep extra keys T2 does not know yet
     for (const k of ['takers', 'routines']) if (patch[k]) t[k] = { ...patch[k], ...(n[k] || {}) };
     safe(() => famM.sync(W, myId())); // familiarity drop shows at once
+    safe(() => delegM.tacticsEdited(W, patch)); // set-piece / opposition edits take that area back from staff at once
     touch();
     return t;
   },
   /** Delegation of training, match prep, individual training, set pieces and opposition to staff (T4 career/delegation.js). */
   setDelegation(area, who) { const r = delegM.setDelegation(W, ctxFor(G), area, who); touch(); return r; },
   setPI(slot, k, v) { const s = tac().slots.find(x => x.slot === slot); if (!s) return; s.pi = { ...(s.pi || {}), [k]: v }; if (!v) delete s.pi[k]; touch(); },
-  setTaker(k, pid) { tac().takers = { ...(tac().takers || {}), [k]: pid }; touch(); },
-  setRoutine(k, v) { tac().routines = { ...(tac().routines || {}), [k]: v }; touch(); },
+  setTaker(k, pid) { tac().takers = { ...(tac().takers || {}), [k]: pid }; safe(() => delegM.tacticsEdited(W, { takers: { [k]: pid } })); touch(); },
+  setRoutine(k, v) { tac().routines = { ...(tac().routines || {}), [k]: v }; safe(() => delegM.tacticsEdited(W, { routines: { [k]: v } })); touch(); },
   applyBestXI() { const t = tac(); const nt = autoTactics(W, myId(), t.formation, { ...t, slots: t.slots.map(s => ({ ...s, pid: undefined })) }); t.slots.forEach((s, i) => { s.pid = nt.slots[i].pid; }); t.bench = nt.bench; touch(); },
   promote(pid) {
     const c = C(myId()), p = P(pid); if (!p || p.clubId !== c.id) return;

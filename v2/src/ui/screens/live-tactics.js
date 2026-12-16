@@ -24,7 +24,7 @@ const SHOUT_TXT = {
 };
 const SUB_FAIL = { 'no-subs': 'Değişiklik hakkın kalmadı.', 'no-windows': 'Değişiklik arası hakkın kalmadı (devre arası hariç).', 'out-not-found': 'Bu oyuncu artık sahada değil.', 'in-not-found': 'Bu yedek artık oyuna giremez.', window: 'Değişiklik oyun durduğunda yapılacak.' };
 /** Pitch position (%) of a slot def, attack upward (same geometry as the tactics screen). */
-const P = (d) => ({ x: 50 + d.l * 40, y: d.d === -1 ? 89 : 74 - d.d * 58 });
+const P = (d) => ({ x: 50 + d.l * 40, y: d.d === -1 ? 89 : 71.5 - d.d * 55.5 });
 /** Neutral value of an instruction: 0 / off / 'mixed' when the list has it, else the one without a trade-off. */
 const neutral = (m) => (m.values.find((x) => x.v === 0 || x.v === false || x.v === 'mixed' || x.v === 'normal') || m.values.find((x) => !x.benefit && !x.cost && !x.plus && !x.minus) || m.values[0]).v;
 const plain = (p) => ({ pos: p.pos, at: Object.fromEntries(Object.entries(p.at || {}).map(([k, v]) => [k, Array.isArray(v) ? (v[0] + v[1]) / 2 : v])) });

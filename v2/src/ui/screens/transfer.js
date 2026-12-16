@@ -112,7 +112,7 @@ function openContract(p, offer) {
     }
   };
   const sh = sheet({ title: offer ? `${p.name}: sözleşme görüşmesi` : `${p.name}: sözleşme yenileme`, size: 'l', cls: 'ng', onClose: () => scene?.stop() }, host, said, form);
-  mountScene(host, 'office', { colors: sel.me().club.colors }).then((c) => { scene = c; }).catch(() => host.classList.add('is-static'));
+  mountScene(host, 'office', { club: sel.me().club, colors: sel.me().club.colors }).then((c) => { scene = c; }).catch(() => host.classList.add('is-static'));
   drawForm();
 }
 
@@ -124,7 +124,7 @@ export function reveal(pid) {
   let scene = null;
   sheet({ title: 'Yeni transfer', size: 'l', onClose: () => scene?.stop() }, host, quote ? h('blockquote', { class: 'ng-quote t-prose' }, `“${quote}”`) : null,
     h('div', { class: 'k-sh__f' }, btn('Profili aç', { kind: 'sec', href: `#/oyuncu/${p.id}` }), btn('Taktikte yerleştir', { kind: 'pri', href: '#/taktik' })));
-  mountScene(host, 'signing', { colors: club.colors, names: [p.name.split(' ').slice(-1)[0]], number: p.squadNo || 99, subline: `${p.age} yaş, ${POS[p.pos[0]]?.[1] || ''}` }).then((c) => { scene = c; }).catch(() => host.classList.add('is-static'));
+  mountScene(host, 'signing', { club, colors: club.colors, names: [p.name.split(' ').slice(-1)[0]], number: p.squadNo || 99, subline: `${p.age} yaş, ${POS[p.pos[0]]?.[1] || ''}` }).then((c) => { scene = c; }).catch(() => host.classList.add('is-static'));
 }
 
 // ------------------------------------------------------------------ shared

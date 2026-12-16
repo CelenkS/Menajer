@@ -71,7 +71,7 @@ export function openTeamTalk(stage, fixtureId, o = {}) {
     host, h('div', { class: 'tt-body' }, tip ? h('p', { class: 'tt-asst' }, icon('info', { size: 16 }), h('span', null, h('b', null, 'Yardımcın: '), tip)) : null, said, list), foot);
   const us = o.score || (f.result ? [f.result[usSide(f)], f.result[1 - usSide(f)]] : [0, 0]);
   const mood0 = stage === 'pre' ? 'focused' : us[0] > us[1] ? (stage === 'ft' ? 'celebrate' : 'fired') : us[0] < us[1] ? 'dejected' : 'focused';
-  mountScene(host, 'dressing', { colors: club.colors, phase: stage, mood: mood0, names: players.slice(0, 6).map((p) => lastName(p.name).toLocaleUpperCase('tr')) }).then((x) => { scene = x; }).catch(() => {});
+  mountScene(host, 'dressing', { club, colors: club.colors, phase: stage, mood: mood0, names: plateNames(players) }).then((x) => { scene = x; }).catch(() => host.classList.add('is-static'));
   function choose(x) {
     let res;
     if (game) { res = act.teamTalk(stage, x.k, f.id, extra); if (!res || res.ok === false) { toast(res?.msg || 'Konuşma yapılamadı', { tone: 'warn' }); return; } }
@@ -436,4 +436,14 @@ function watchMode() {
   const wrap = h('div', { class: 'pm-watch' }, h('span', { class: 'pm-watch__l' }, 'Maçı izleme'),
     seg(WATCH.map(([v, l]) => ({ v, l })), cur, (v) => { try { localStorage.setItem('menajer2_match_hl', v); } catch { /* private */ } wrap.replaceWith(watchMode()); }, { label: 'Maçı izleme biçimi', size: 'wide' }), desc);
   return wrap;
+}
+
+/** Eight locker name plates, left to right (3 on the side wall, 5 on the back); the captain stands at plate 6 (index 5). */
+function plateNames(players) {
+  const xi = (sel.tactics()?.slots || []).map((u) => u.pid).filter(Boolean);
+  const cap = sel.tactics()?.takers?.captain;
+  const pool = [...xi, ...players.map((p) => p.id)].filter((id, i, a) => a.indexOf(id) === i).map((id) => sel.player(id)).filter(Boolean);
+  const list = pool.filter((p) => p.id !== cap).slice(0, 8);
+  const c = cap ? sel.player(cap) : null; if (c) list.splice(5, 0, c);
+  return list.slice(0, 8).map((p) => lastName(p.name).toLocaleUpperCase('tr'));
 }

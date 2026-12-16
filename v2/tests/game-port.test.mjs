@@ -193,6 +193,19 @@ test('port: setTactics keeps extra keys, merges takers/routines/opp, passes IP/O
   assert.ok('ok' in r);
   if (r.ok) { act.setIntensity(2); assert.equal(sel.delegation().areas.find(a => a.id === 'training').who, 'user', 'editing training takes it back'); }
   assert.equal(act.setDelegation('nope', 'staff').ok, false);
+  // direct set-piece / opposition edits take the area back from staff at once (T4 round 5d)
+  const who = id => sel.delegation().areas.find(a => a.id === id).who;
+  const sp = sel.tactics().slots.find(s => s.pid != null && s.slot !== 'GK').pid;
+  const edits = [['setpieces', () => act.setTaker('pen', sp)], ['setpieces', () => act.setRoutine('corner', 'near')],
+    ['setpieces', () => act.setTactics({ setDef: 'zonal' })], ['opposition', () => act.setTactics({ opp: {} })]];
+  let tried = 0;
+  for (const [area, edit] of edits) {
+    if (!act.setDelegation(area, 'staff').ok) continue;
+    tried++; assert.equal(who(area), 'staff');
+    edit(); assert.equal(who(area), 'user', area + ' taken back');
+  }
+  if (act.setDelegation('setpieces', 'staff').ok) { act.setTactics({ mentality: sel.tactics().mentality }); assert.equal(who('setpieces'), 'staff', 'non-set-piece edit keeps it delegated'); act.setDelegation('setpieces', 'user'); }
+  assert.ok(tried > 0, 'club has staff for set pieces or opposition');
   // viz extras from T3
   const v = normViz({ shots: [], ph: { 7: '0'.repeat(96) }, run: [[7, 10450, 33.1]] });
   assert.ok(v.ph && v.run);
