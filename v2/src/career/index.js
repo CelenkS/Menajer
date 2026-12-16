@@ -24,6 +24,8 @@ import * as dynamics from './dynamics.js';
 import * as promises from './promises.js';
 import * as news from './news.js';
 import * as fans from './fans.js';
+import * as familiarity from './familiarity.js';
+import * as progress from './progress.js';
 import { refreshValues, refreshValuesSlice, marketWage, playerValue, teamLevel, caOf } from './valuation.js';
 import { seedText } from './text.js';
 import { stream } from '../core/rng.js';
@@ -35,6 +37,7 @@ export const DAILY = [
   ['career.injuries', injuries.daily, 20],
   ['career.training', training.daily, 30],
   ['career.development', development.daily, 32],
+  ['career.progress', (W) => progress.weekly(W), 33],
   ['career.morale.weekly', (W, ctx) => morale.weekly(W, ctx, dayShard(W)), 94],
   ['career.dynamics.weekly', (W, ctx) => dynamics.weekly(W, ctx, dayShard(W)), 98],
   ['career.freeAgents', (W, ctx) => aiSquad.weeklyFreeAgents(W, ctx, dayShard(W)), 42],
@@ -294,6 +297,7 @@ export function onMatch(W, ctx, result) {
       if (r && r.inj) injuries.inflict(W, ctx, p, 'match', r.inj.type || null);
     }
     morale.afterMatch(W, cid, { gf, ga, derby }, rows);
+    familiarity.afterMatch(W, cid, rows);
     const res = { gf, ga, home, oppId: opp, derby, cup: !!fx.cup, knockedOut: result.knockedOut === cid };
     board.afterMatch(W, ctx, cid, res);
     jobs.afterMatch(W, cid, gf, ga, opp);
@@ -309,4 +313,4 @@ export function onMatch(W, ctx, result) {
   const ta = W.clubs[fx.away].training; if (ta && ta.prep) ta.prep = null;
 }
 
-export { injuries, training, development, youth, transfers, aiSquad, contracts, scouting, finance, board, jobs, staff, agents, morale, dynamics, promises, news, teamLevel, caOf, playerValue, slotOf, ageOf };
+export { familiarity, progress, injuries, training, development, youth, transfers, aiSquad, contracts, scouting, finance, board, jobs, staff, agents, morale, dynamics, promises, news, teamLevel, caOf, playerValue, slotOf, ageOf };

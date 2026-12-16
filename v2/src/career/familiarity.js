@@ -196,6 +196,9 @@ export function sync(W, cid) {
   const ids = new Set((club.squad || []).concat(club.youthSquad || []));
   for (const pid in fm.p) if (!ids.has(+pid) && !ids.has(pid)) delete fm.p[pid];
   for (const pid of ids) if (!fm.p[pid]) fm.p[pid] = newPlayerFam(W, W.players[pid], first);
+  if (first) { // established players know the roles they already play in the club's system
+    for (const s of activeTactics(W, cid).slots || []) { const P = fm.p[s.pid], p = W.players[s.pid]; if (P && p) P.r[roleKey(s)] = r1(Math.min(92, roleStart(p, s) + 28)); }
+  }
   return fm;
 }
 /** Understanding ratio for a player who has just appeared in the squad. */
@@ -276,7 +279,7 @@ function roleGain(W, P, p, s, u) {
 /** Starting role familiarity: position rating at the slot's position plus his adaptability. */
 function roleStart(p, s) {
   const pr = posRating(p, slotPos(s.slot));
-  return r1(clamp(18 + pr * 2.6 + (((p.hid && p.hid.adapt) || 10) - 10) * 0.8, 10, 75));
+  return r1(clamp(8 + pr * 2.1 + (((p.hid && p.hid.adapt) || 10) - 10) * 0.8, 5, 60));
 }
 export function posRating(p, pos) { if (!p) return 0; if (p.posR && p.posR[pos] != null) return p.posR[pos]; return (p.pos || [])[0] === pos ? 20 : (p.pos || []).includes(pos) ? 17 : 0; }
 /** Engine slot name ('DCL', 'MCR', 'STL') → schema position. */
@@ -316,11 +319,11 @@ function overallOf(areas, roles) {
   if (roles != null) { s += roles * ROLES_W; w += ROLES_W; }
   return s / w;
 }
-/** Role fit of a player in a slot 0..100: position rating (×5) and role familiarity, half each. */
+/** Role fit of a player in a slot 0..100: position rating (×5) 40% and familiarity with the role there 60%. */
 function roleFit(P, p, s) {
   const pos = posRating(p, slotPos(s.slot)) * 5;
   const rv = P && P.r[roleKey(s)] != null ? P.r[roleKey(s)] : roleStart(p, s);
-  return { fit: Math.round(0.5 * pos + 0.5 * rv), pos: Math.round(pos), role: Math.round(rv) };
+  return { fit: Math.round(0.4 * pos + 0.6 * rv), pos: Math.round(pos), role: Math.round(rv) };
 }
 /**
  * Effective familiarity of a club for a tactic (default: its active one). Pure read.

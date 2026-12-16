@@ -4,16 +4,20 @@
 import { clamp, addDays, dow, slotOf, AREAS, daysBetween } from './util.js';
 import { effects } from './staff.js';
 import { inflict, isInjured, riskMult } from './injuries.js';
+import { trainDay, evaluate, famWord, SESSION_UNITS, AREA_DEF } from './familiarity.js';
+
+/** Most sessions a day (3 slots). */
+export const MAX_SESSIONS = 3;
 
 /** Session catalogue. load: 0..3 per slot. areas: training points per area. */
 export const SESSIONS = {
   attack: { n: 'Hücum', load: 2, areas: { attack: 1 }, fx: 'Bitiricilik, topsuz oyun, soğukkanlılık', cost: 'Orta yük' },
   defence: { n: 'Savunma', load: 2, areas: { defence: 1 }, fx: 'Top kapma, markaj, pozisyon alma', cost: 'Orta yük' },
   technical: { n: 'Teknik', load: 2, areas: { technical: 1 }, fx: 'Pas, ilk kontrol, teknik, orta', cost: 'Orta yük' },
-  tactical: { n: 'Taktik', load: 1, areas: { tactical: 1 }, fam: { tactical: 0.012 }, fx: 'Karar verme, takım oyunu; taktik uyum artar', cost: 'Hafif yük' },
+  tactical: { n: 'Taktik', load: 1, areas: { tactical: 1 }, fx: 'Karar verme, takım oyunu; taktiğin bütün alanlarında ve oyuncu rollerinde uyum artar', cost: 'Hafif yük' },
   physical: { n: 'Fiziksel', load: 3, areas: { physical: 1 }, fx: 'Hız, dayanıklılık, güç', cost: 'Ağır yük: kondisyon belirgin düşer' },
-  setpiece: { n: 'Duran top', load: 1, areas: { setpiece: 1 }, fam: { setpiece: 0.02 }, fx: 'Frikik, korner, kafa; duran top uyumu artar', cost: 'Hafif yük' },
-  matchPrep: { n: 'Maç hazırlığı', load: 1, areas: { tactical: 0.4 }, prep: true, fx: 'Rakibe özel hazırlık (maça 3 gün kala geçerli)', cost: 'Hafif yük, gelişime katkısı az' },
+  setpiece: { n: 'Duran top', load: 1, areas: { setpiece: 1 }, fx: 'Frikik, korner, kafa; duran top uyumu (hücum ve savunma) artar', cost: 'Hafif yük' },
+  matchPrep: { n: 'Maç hazırlığı', load: 1, areas: { tactical: 0.4 }, prep: true, fx: 'Rakibe özel hazırlık (maça 3 gün kala geçerli); savunma şekli, pres ve geçiş uyumu artar', cost: 'Hafif yük, gelişime katkısı az' },
   mental: { n: 'Zihinsel', load: 1, areas: { mental: 1 }, fx: 'Kararlılık, konsantrasyon, liderlik', cost: 'Hafif yük' },
   teamBond: { n: 'Takım kaynaşması', load: 1, areas: { mental: 0.3 }, cohesion: 0.6, fx: 'Takım uyumu ve moral', cost: 'Hafif yük, gelişime katkısı az' },
   recovery: { n: 'Toparlanma', load: 0, areas: {}, recover: 7, fx: 'Kondisyon toparlanır, sakatlık riski düşer', cost: 'Gelişime katkısı yok' },
@@ -64,12 +68,12 @@ export function sessionsToday(W, clubId, date = W.date) {
   const toMatch = daysToNextMatch(W, clubId, date);
   if (toMatch === 0) return ['match'];
   const idx = (dow(date) + 6) % 7; // Monday = 0
-  if (!t.auto) return t.schedule[idx];
+  if (!t.auto) return (t.schedule[idx] || []).slice(0, MAX_SESSIONS);
   const since = daysSinceMatch(W, clubId);
   if (since === 1) return ['recovery', 'rest', 'rest'];
   if (toMatch === 1) return ['matchPrep', 'setpiece', 'rest'];
   if (since === 2 && toMatch <= 3) return ['tactical', 'rest', 'rest'];
-  return t.schedule[idx];
+  return (t.schedule[idx] || []).slice(0, MAX_SESSIONS);
 }
 export function dayLoad(sessions, intensity = 'normal') {
   let l = 0; for (const s of sessions) l += SESSIONS[s] ? SESSIONS[s].load : 0;
@@ -95,17 +99,15 @@ export function daily(W, ctx) {
     t.lastTrain = dn;
     const fx = effects(W, +cid);
     const load = dayLoad(ss, t.intensity);
-    let recover = 0, fam = { tactical: 0, setpiece: 0 }, cohesion = 0, morale = 0, prep = false;
+    let recover = 0, cohesion = 0, morale = 0, prep = false;
     const areaPts = {};
     for (const s of ss) {
       const S = SESSIONS[s]; if (!S) continue;
       recover += S.recover || 0; morale += S.morale || 0; cohesion += S.cohesion || 0; if (S.prep) prep = true;
       for (const a in S.areas) areaPts[a] = (areaPts[a] || 0) + S.areas[a] * S.load;
-      if (S.fam) for (const k in S.fam) fam[k] += S.fam[k];
     }
-    // familiarity (team level)
-    t.fam.tactical = clamp(t.fam.tactical + k * (fam.tactical * fx.tacFamiliarity - 0.0015), 0.3, 1);
-    t.fam.setpiece = clamp(t.fam.setpiece + k * (fam.setpiece * fx.spFamiliarity - 0.0015), 0.3, 1);
+    // tactical familiarity per area (team and, for the user's club, per player) — familiarity.js
+    trainDay(W, +cid, ss, k, INTENSITY[t.intensity].dev);
     t.cohesionPts = (t.cohesionPts || 0) + cohesion * k;
     if (prep && daysToNextMatch(W, +cid) <= 3) t.prep = { until: addDays(W.date, daysToNextMatch(W, +cid)), bonus: 0.015 + fx.prepBonus };
     stats.sessions++;
@@ -167,23 +169,34 @@ export function weekForecast(W, clubId) {
   return {
     days, chance, meter: clamp(Math.round(chance / 6), 0, 10),
     reasons: heavy.map((d) => `${d.date}: günlük yük ${d.load} (4'ün üstü). O güne toparlanma koymayı düşünün.`),
-    fam: { ...t.fam }, intensity: t.intensity,
+    fam: { ...t.fam }, familiarity: famSummary(W, clubId), intensity: t.intensity,
   };
 }
 
 /** Explain a session in plain Turkish (ETKİSİ / BEDELİ). */
 export function explain(key) {
   const S = SESSIONS[key]; if (!S) return null;
-  return { name: S.n, effect: S.fx, cost: S.cost, load: S.load, loadWord: S.load >= 3 ? 'Ağır' : S.load === 2 ? 'Orta' : S.load === 1 ? 'Hafif' : 'Yüksüz' };
+  const u = SESSION_UNITS[key] || {};
+  const fam = AREA_DEF.filter((a) => u[a.id]).map((a) => ({ id: a.id, name: a.n, units: u[a.id] })).concat(u.roles ? [{ id: 'roles', name: 'Oyuncu rolleri', units: u.roles }] : []);
+  return { name: S.n, effect: S.fx, cost: S.cost, fam, load: S.load, loadWord: S.load >= 3 ? 'Ağır' : S.load === 2 ? 'Orta' : S.load === 1 ? 'Hafif' : 'Yüksüz' };
 }
 
 /** Set the user's schedule/intensity/individual focus. Validates keys. */
 export function setSchedule(club, schedule) {
   const t = ensure(club);
   if (!Array.isArray(schedule) || schedule.length !== 7) return { ok: false, msg: 'Program 7 gün olmalı.' };
-  for (const d of schedule) for (const s of d) if (!SESSIONS[s]) return { ok: false, msg: `Bilinmeyen seans: ${s}` };
-  t.schedule = schedule.map((d) => d.slice(0, 3)); t.auto = false;
+  for (const d of schedule) {
+    if (!Array.isArray(d)) return { ok: false, msg: 'Her gün bir seans listesi olmalı.' };
+    if (d.length > MAX_SESSIONS) return { ok: false, msg: `Bir güne en fazla ${MAX_SESSIONS} seans konabilir.` };
+    for (const s of d) if (!SESSIONS[s]) return { ok: false, msg: `Bilinmeyen seans: ${s}` };
+  }
+  t.schedule = schedule.map((d) => d.slice()); t.auto = false;
   return { ok: true };
+}
+/** Overall familiarity for the forecast card. */
+function famSummary(W, clubId) {
+  const e = evaluate(W, clubId); if (!e) return null;
+  return { overall: Math.round(e.overall), word: famWord(e.overall) };
 }
 export function setIndividual(club, pid, opts) {
   const t = ensure(club);

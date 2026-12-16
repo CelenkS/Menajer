@@ -25,7 +25,7 @@ function nextMatchStage() {
   const formOf = (id) => sel.form(id, 5).map((x) => x.r);
   const mgr = sel.person(opp.managerId);
   const days = fmt.diff(today, f.date);
-  const side = (c, right) => h('div', { class: ['hm-pst__t', right && 'is-r', c.id === me.club.id && 'is-me'] }, crest(c, 78),
+  const side = (c, right) => h('div', { class: ['hm-pst__t', right && 'is-r', c.id === me.club.id && 'is-me'], style: { '--ci': clubVars(c)['--ci'] } }, crest(c, 78),
     h('a', { href: `#/kulupler/${c.id}`, class: 'hm-pst__n' }, c.name),
     h('span', { class: 'hm-pst__m' }, posOf(c.id) ? `${posOf(c.id)}. sırada, ${c.id === home.id ? 'iç sahada' : 'deplasmanda'}` : c.city), formOf(c.id).length ? formRow(formOf(c.id)) : null);
   const insight = `${compName(f)}, ${roundName(f)}. ${clubShort(opp)}: ${styleOf(mgr) || 'dengeli oyun'}, genelde ${opp.tactics?.formation || '4-4-2'}.`;
