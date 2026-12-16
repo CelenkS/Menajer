@@ -112,10 +112,10 @@ function renderShell(sc, hash) {
     h('div', { class: 'sh-date' }, h('b', null, fmt.long(sel.date())), h('small', null, fmt.dayName(sel.date()))),
     devamButton(sc, 'top'));
 
-  const tabs = sec ? h('nav', { class: 'sh-tabs', 'aria-label': `${sec.l} alt sayfaları` }, sec.tabs.map(([href, l, badge]) => {
+  const tabs = sec ? h('nav', { class: 'sh-tabs', 'aria-label': `${sec.l} alt sayfaları` }, h('div', { class: 'sh-tabs__in' }, sec.tabs.map(([href, l, badge]) => {
     const on = hash.split('?')[0] === href || (href !== sec.href && hash.startsWith(href + '/'));
     return h('a', { href, class: on ? 'is-on' : '', 'aria-current': on ? 'page' : null }, l, badge === 'unread' && unread ? h('span', { class: 'sh-tabs__n' }, unread) : null);
-  }), h('span', { class: 'grow' }), h('button', { type: 'button', class: 'sh-save', onclick: () => { act.save(); toast('Kariyer kaydedildi'); } }, icon('save', { size: 16 }), h('span', null, 'Kaydet'))) : h('nav', { class: 'sh-tabs sh-tabs--empty' });
+  })), h('button', { type: 'button', class: 'sh-save', onclick: () => { act.save(); toast('Kariyer kaydedildi'); } }, icon('save', { size: 16 }), h('span', null, 'Kaydet'))) : h('nav', { class: 'sh-tabs sh-tabs--empty' });
 
   const more = SECTIONS.filter((s) => !MOBILE_TABS.includes(s.k));
   const tab = (k) => { const s = SECTIONS.find((x) => x.k === k); return h('a', { href: s.href, class: sec && sec.k === k ? 'is-on' : '', 'aria-current': sec && sec.k === k ? 'page' : null }, icon(s.i), h('span', null, s.l)); };

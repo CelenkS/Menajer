@@ -515,7 +515,7 @@ export class Match {
     const fromBehind = this.isBehind(d, o);
     let pWin = sig(5.2 * (def - att) + 0.05 + P.tackleWin + (takeOn ? -0.35 + takeOn.bonus : 0) - (fromBehind ? 0.5 : 0));
     // foul: careless lunges more likely with aggression, poor technique, fatigue, hard tackling, from behind
-    let pFoul = 0.072 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
+    let pFoul = 0.08 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
     if (o.side === 0 && !this.neutral) pFoul *= 1 + 0.06 * this.crowd; else if (!this.neutral) pFoul *= 1 - 0.05 * this.crowd;
     if (d.yel) pFoul *= 0.6; // booked players are careful
     const oi = P.opp && (P.opp[o.sd?.slot] || P.opp[o.sd?.g]); if (oi && oi.tackle) { pFoul *= oi.tackle > 0 ? 1.4 : 0.6; pWin += oi.tackle > 0 ? 0.03 : -0.04; }
@@ -579,6 +579,8 @@ export class Match {
     else if (sev < 0.0012 * this.refStrict * (0.5 + d.e.agg)) card = 'R';
     else if (sev < yP) card = 'Y';
     if (card) this.card(d, card, lastMan ? 'dogso' : f.counter ? 'tactical' : 'foul');
+    // natural stoppages: the referee books the player, or the fouled player stays down for a moment
+    if (!adv) this.stopT = (this.stopT || 0) + (card ? 12 + 10 * this.rng() : 0) + (this.rng() < 0.25 ? 10 + 15 * this.rng() : 0);
     // contact injury
     if (r() < 0.011 * (f.fromBehind ? 1.8 : 1) * (0.5 + o.src.injProne) * (d.T.P.foulMul > 1 ? 1.3 : 1)) this.injure(o, true);
     ev.card = card;
@@ -621,6 +623,7 @@ export class Match {
     pl.knock = 1; this.refreshEff(pl);
     this.emit({ type: 'injury', side: pl.side, pid: pl.id, by: pl.id, severity: off ? 'off' : 'knock', inj: ty[0], days, contact });
     if (off) { pl.mustGo = true; this.addAcc += 60; }
+    this.stopT = (this.stopT || 0) + (off ? 40 : 20) + 25 * r(); // treatment on the pitch: added to the next restart
   }
 
   // ───────────── errors (defensive mistakes) ─────────────
@@ -1290,7 +1293,7 @@ export class Match {
     const [rax] = this.tf(r.side, r.x, r.y);
     const { tm, base } = restartTime(r.type, rax, this.rng(), r.afterGoal, this.wasteMul(T), this.chaseMul(T, rax), !!r.direct);
     // pending forced substitutions are made during the stoppage
-    r.timer = tm; r.t0 = this.clock;
+    r.timer = tm + (this.stopT || 0); r.t0 = this.clock; this.stopT = 0;
     this.addAcc += Math.max(0, tm - base) * 0.6 + (r.type === 'gk' || r.type === 'throw' ? 0 : 3);
     this.restart = r;
     if (r.type === 'corner') this.emit({ type: 'corner', side: r.side, x: r.x, y: r.y, taker: r.taker?.id });
@@ -1419,6 +1422,8 @@ export class Match {
     if (out.isGK) T.gk = inn;
     this.refreshEff(inn);
     this.addAcc += 22;
+    // the change itself takes about half a minute: it holds the pending restart (subs outside a break happen at stoppages)
+    if (this.restart && this.phase === 'dead' && !atBreak) this.restart.timer += 22 + 12 * this.rng();
     this.emit({ type: 'sub', side, out: out.id, in: inn.id, reason });
     return { ok: true };
   }
@@ -1507,11 +1512,12 @@ function newPStats() { return { touches: 0, passes: 0, passOk: 0, keyP: 0, shots
 
 /** Create a match. */
 /**
- * Dead-ball time (game seconds) before a restart is taken: throw-in 3–6, goal kick 6–10, corner 11–19, free kick 8–20 (longer near goal,
- * longest for a direct shot with a wall), penalty about 25, kick-off after a goal about 45 (celebration). Time-wasting when leading
+ * Dead-ball time (game seconds) before a restart is taken: throw-in 4.5–6, goal kick 8–10, corner 14–19, free kick 10–20 (longer near
+ * goal, longest for a direct shot with a wall), penalty about 25, kick-off after a goal about 60 (celebration). Natural stoppages
+ * (treatment of an injured player, substitutions) add to the next restart. Time-wasting when leading
  * stretches it (wasteMul ≥ 1); chasing in the opponent half shortens it (chaseMul 0.8).
  */
-export const RESTART_T = { throw: [3.4, 5.6], gk: [6, 10], corner: [11, 19], fkOwn: [8, 12], fkFinal: [12, 18], fkDirect: [15, 20], pen: [23, 27], ko: [1.5, 2.5], koGoal: [40, 50], drop: [5, 8] };
+export const RESTART_T = { throw: [4.5, 6], gk: [8, 10], corner: [14, 19], fkOwn: [10, 14], fkFinal: [14, 19], fkDirect: [17, 20], pen: [24, 27], ko: [1.5, 2.5], koGoal: [55, 70], drop: [5, 8] };
 export function restartTime(type, ax, u, afterGoal = false, waste = 1, chase = 1, direct = false) {
   const k = type === 'fk' ? (direct ? 'fkDirect' : ax > 75 ? 'fkFinal' : 'fkOwn') : type === 'ko' ? (afterGoal ? 'koGoal' : 'ko') : RESTART_T[type] ? type : 'drop';
   const [a, b] = RESTART_T[k];

@@ -318,12 +318,14 @@
 .sh-club small{opacity:.92} .sh-mast .k-kpi dt{opacity:.9} .sh-mast .k-kpi dd small{opacity:.88}
 .sh-mast .sh-tabs a{flex:none;min-width:36px;justify-content:center}
 @media (max-width:760px),(max-height:520px){ .sh-mast .sh-tabs a{min-height:40px} }
-/* round 11: mast tabs scroll sideways instead of pushing "Kaydet" off the edge (tablet) */
-.sh-mast .sh-tabs{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
-.sh-mast .sh-tabs::-webkit-scrollbar{display:none}
-.sh-mast .sh-save{flex:none;position:sticky;right:0;align-self:stretch;margin-left:auto}
+/* round 11: tab links scroll inside .sh-tabs__in; "Kaydet" sits outside the scroller so it is never pushed off or covered */
+.sh-tabs__in{display:flex;align-items:stretch;gap:inherit;flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
+.sh-tabs__in::-webkit-scrollbar{display:none}
+.sh-tabs .sh-save{flex:none;margin-left:auto}
 @media (max-width:1023px){
   .sh-mast .sh-tabs{gap:18px}
-  .sh-mast .sh-save{min-width:40px;justify-content:center;padding:0 8px;background:var(--club-deep,#0C191B);opacity:1}
+  .sh-mast .sh-save{min-width:40px;justify-content:center;padding:0 8px}
   .sh-mast .sh-save span{display:none}
 }
+.sh-tabs__in a.is-on::after{bottom:0}
+@media (max-width:1023px){ .sh-mast .sh-tabs__in{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);padding-right:24px} }

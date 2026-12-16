@@ -309,6 +309,42 @@ Effects at n=40 against the default (Δ is variant − base; noise about ±0.25)
 
 Final world numbers are in §6.
 
+
+**Round 4b, natural stoppages and the penalty line-up (after commit da49f3a).**
+
+- **Penalty line-up:** players stand along the 18-yard line, 1.9 m apart, starting at the edge of the D. Every other player is staggered 0.4–0.9 m back. Two pairs curve round the outside of the D arc, and the rest stand wider and beside the box. Re-shot: `scratchpad/phone_pen.png`.
+- **Ball in play:** measured over 6 makeTeam matches.
+
+| Build | Ball in play (min) |
+|---|---|
+| Before the round-4 restart change | 60.4 |
+| After the first snappy times | 81.6 (not 72 as estimated) |
+| Now | about 71–72 |
+
+- **Longer restart times, still within the user's ranges:** throw-in 4.5–6 s, goal kick 8–10, free kick 10–20, corner 14–19, kick-off after a goal 55–70.
+- **Natural stoppages, added to the next restart:**
+  - treatment of an injured player: 20–65 s;
+  - a substitution: 22–34 s, outside breaks;
+  - a booking: 12–22 s;
+  - a fouled player staying down: 10–25 s, in 25% of fouls.
+- **Getting closer to the real 55–60 minutes** would need restart times longer than the user's ranges. Real averages are about 10–15 s for a throw-in and 25–35 s for a free kick.
+- **Retune:** KSHOT 0.195 → 0.23 and base foul probability 0.072 → 0.08.
+- **Calibration, 150 world matches each:**
+
+| Measure | Virtual | Real | Target |
+|---|---|---|---|
+| Goals per match | 2.80 | 2.82 | 2.6–2.9 |
+| Shots per match | 25.4 | 25.8 | ~25 |
+| H / D / A % | 49 / 27 / 24 | 42 / 31 / 27 | 45 / 26 / 29 |
+| r(strength, GD) | 0.59 | 0.52 | ~0.5 |
+| Passes per match | 1165 | 1172 | 850–950 (was 1300) |
+| Throw-ins | 45.6 | 46.5 | ~40 (was 52) |
+| Fouls | 24.9 | 26.2 | 22–26 |
+| Offsides | 3.8 | 3.7 | 3.5–4 |
+| Penalties | 0.27 | 0.28 | 0.25–0.30 |
+| Reds | 0.20 | 0.27 | 0.12–0.15 (high: not tuned yet) |
+| Full match (load about 2–4) | 2.4 s | 2.4 s | < 1.5 s |
+
 ## 4e. Set-piece coach (with T4)
 
 The engine's own coach effect (`staff.setpiece`):

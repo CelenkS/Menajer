@@ -126,11 +126,12 @@ function penSetup(m, r, A, D, put) {
   // slots in the attackers' frame: edge of the box outside the D, alternating sides pair by pair; then two behind the D; then beside the box
   // a line along the 18-yard line, 1.9 m apart from the edge of the D outwards (most inside the six-yard-box width plus a
   // few metres, some wider), every other player half a metre further back; pairs alternate sides so both sides fill evenly
-  const EDGE = L - BOX_D - 0.9, slots = [];
-  for (let j = 0; j < 4; j++) for (const sgn of [-1, 1]) for (const k of [2 * j, 2 * j + 1]) slots.push([EDGE - (k % 2 ? 0.6 : 0) - (k >= 6 ? 0.4 : 0), CY + sgn * (7.8 + k * 1.9)]);
-  const back = [[L - 21.2, CY - 3.2], [L - 21.4, CY + 3.4], [L - 23, CY]];
+  const EDGE = L - BOX_D - 0.9, slots = [], STAG = [0, -0.9, -0.4];
+  for (let j = 0; j < 4; j++) for (const sgn of [-1, 1]) for (const k of [2 * j, 2 * j + 1]) slots.push([EDGE + STAG[k % 3] - (k >= 6 ? 0.5 : 0), CY + sgn * (7.8 + k * 1.9)]);
+  // a few just outside the D arc (9.15 m from the spot), so the line-up curves round the D instead of two straight files
+  const arc = [[42, -1], [31, -1], [42, 1], [31, 1]].map(([deg, sg]) => { const a = deg * Math.PI / 180; return [L - 11 - 9.9 * Math.cos(a), CY + sg * 9.9 * Math.sin(a)]; });
   const side = []; for (let k = 0; k < 3; k++) { for (const sgn of [-1, 1]) side.push([L - 13 + k * 2.2, CY + sgn * (BOX_HW + 1)]); for (const sgn of [-1, 1]) side.push([L - 12 + k * 2.2, CY + sgn * (BOX_HW + 1.9)]); }
-  const order = [...slots.slice(0, 10), ...back.slice(0, 2), ...slots.slice(10), ...side, back[2]];
+  const order = [...slots.slice(0, 8), arc[0], arc[1], ...slots.slice(8, 12), arc[2], arc[3], ...slots.slice(12), ...side];
   mixed.forEach((p, i) => { const [ax, ay] = order[i % order.length]; put(p, ax, ay, A.side); });
 }
 
