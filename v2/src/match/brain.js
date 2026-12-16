@@ -5,7 +5,7 @@ import { laneOf, zoneOf } from './roles2.js';
 import { xgBase, xT, goalDist } from './model.js';
 
 /** Shot appetite calibration (shots per match). */
-export const K_SHOT = 0.23; // was 0.27 before restarts became snappy (ball in play about 72 min instead of about 60)
+export const K_SHOT = 0.225; // was 0.27 before restarts became snappy (ball in play about 72 min instead of about 60)
 /** Global pass-error scale (calibrated: completion 80–84%). */
 export const PASS_SD = 0.88;
 /** Decision temperature base. */

@@ -571,10 +571,10 @@ export class Match {
     const adv = !inBox && oa > 55 && r() < 0.35 && this.teams[o.side].xi.some((q) => q !== o && !q.off && hyp(q.x - o.x, q.y - o.y) < 9);
     const ev = this.emit({ type: 'foul', side: d.side, by: d.id, vs: o.id, x: o.x, y: o.y, pen: inBox, adv });
     // cards
-    const lastMan = !inBox && oa > 72 && Math.abs(oy - CY) < 18 && this.countBehind(o) <= 1 && goalDist(oa, oy) < 28 && r() < 0.4;
+    const lastMan = !inBox && oa > 72 && Math.abs(oy - CY) < 18 && this.countBehind(o) <= 1 && goalDist(oa, oy) < 28 && r() < 0.22;
     let card = null;
     const sev = r();
-    const yP = (f.counter ? 0.5 : 0.15) * this.refStrict * (d.yel ? 0.4 : 1) * (0.7 + 0.6 * d.e.agg) * (f.fromBehind ? 1.5 : 1) * (d.T.P.foulMul > 1 ? 1.15 : 1);
+    const yP = (f.counter ? 0.5 : 0.15) * this.refStrict * (d.yel ? 0.3 : 1) * (0.7 + 0.6 * d.e.agg) * (f.fromBehind ? 1.5 : 1) * (d.T.P.foulMul > 1 ? 1.15 : 1);
     if (lastMan && !adv) card = 'R';
     else if (sev < 0.0012 * this.refStrict * (0.5 + d.e.agg)) card = 'R';
     else if (sev < yP) card = 'Y';
