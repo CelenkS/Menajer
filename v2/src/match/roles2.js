@@ -579,7 +579,7 @@ export function laneStatic(t) {
 export const LANE_META = {
   K1: { name: 'Kanat sıkışması', msg: '{yan} kanatta iki oyuncu aynı koridora koşuyor: birbirlerinin yolunu kapatırlar.', fix: 'Beki İçeriden bindiren beke ya da kanadı Ters kanada çevir.' },
   K2: { name: 'Boş kanat', msg: '{yan} kanat boş: hücum daralır, orta gelmez.', fix: 'Kanadı Açık kanada ya da beki Bindiren beke çevir.',
-    msgS3: 'Sahte 9 ve iki içe kat eden kanatla {yan} kanatta genişlik yok: orta gelmez, ceza sahası boş kalır.', fixS3: 'Bir kanadı Açık kanada çevir; bekleri bindirmek tek başına yetmez.' },
+    msgS3: 'Sahte 9 ve iki içe kat eden kanatla {yan} kanatta genişlik yok: orta gelmez, ceza sahası boş kalır.', fixS3: 'Bir kanadı Açık kanada, on numarayı Gölge forvete çevir: sahte 9 koşucularını korur, ceza sahası boş kalmaz.' },
   K3: { name: 'Aynı bölgede iki oyun kurucu', msg: 'İki oyun kurucu aynı yere geliyor.', fix: 'Birini koşu yapan bir role çevir.' },
   K4: { name: 'Boş ceza sahası', msg: 'Ceza sahasına giren yok.', fix: 'Forveti Fırsatçı golcüye ya da on numarayı Gölge forvete çevir.' },
   K5: { name: 'Arkaya koşan yok', msg: 'Savunma arkasına koşan yok; rakip çizgisini rahatça yükseltir.', fix: 'Forveti Derin koşu forvetine çevir.' },

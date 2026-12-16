@@ -286,7 +286,9 @@ function chooseRoles(t, players) {
 export function aiTactics(o) {
   const r = o.rng || makeRng('ai:' + (o.style || '') + ':' + (o.rel || 0)); const rel = o.rel || 0;
   const styles = { possession: { formation: r() < 0.6 ? '4-3-3' : '4-1-4-1', tempo: 2, direct: 1, press: 3, engage: 3, line: 3, cpress: true, playOut: true, cross: 0, width: 3 },
-    counter: { formation: ['4-4-2', '4-2-3-1', '4-4-1-1'][Math.floor(r() * 3)], direct: 3, counter: true, engage: 1, line: 1, press: 1, cross: 1, tempo: 3 },
+    // counter: the blok-kontra recipe (low engagement, mid line). Line 1 on top of engage 1 measured −0.36…−0.50 xGD vs the default
+    // (n=60–80: the deep line plus a passive front concedes about +4.5 shots); line 2 measures −0.16…−0.23
+    counter: { formation: ['4-4-2', '4-2-3-1', '4-4-1-1'][Math.floor(r() * 3)], direct: 3, counter: true, engage: 1, line: 2, press: 1, cross: 1, tempo: 3 },
     pressing: { formation: r() < 0.5 ? '4-2-3-1' : '4-3-3', press: 3, engage: 3, line: 3, cpress: true, tempo: 3 },
     wing: { formation: ['4-3-3', '4-1-4-1', '4-4-2'][Math.floor(r() * 3)], width: 3, cross: 2, crossType: 'high' },
     balanced: { formation: ['4-2-3-1', '4-3-3', '4-4-2', '3-5-2'][Math.floor(r() * 4)] },

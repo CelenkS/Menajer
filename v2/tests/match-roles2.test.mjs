@@ -132,6 +132,13 @@ test('laneStatic: conflicts and synergies for hand-built tactics (incl. the thre
   const s3 = laneStatic(mk('4-2-3-1', { ST: ['i_f9'], AML: ['i_if'], AMR: ['i_if'] })).conflicts;
   assert.ok(s3.every((c) => c.warnOnly && c.why === 'S3' && c.k === 0.6), 'S3 K2 is a warning only, k 0.6 with balanced backs');
   assert.ok(laneStatic(mk('4-2-3-1', { DL: ['i_ifb'], AML: ['i_if'] })).conflicts.every((c) => !c.warnOnly), 'ordinary K2 stays a real conflict');
+  // the S3 fix text's advice (one winger to Açık kanat + the AM to Gölge forvet) keeps S3 and adds no new conflict;
+  // the winger alone would break S3 and empty the box (K4)
+  const before = ids(mk('4-2-3-1', { ST: ['i_f9'], AML: ['i_if'], AMR: ['i_if'] }));
+  const fixed = ids(mk('4-2-3-1', { ST: ['i_f9'], AML: ['i_if'], AMR: ['i_w'], AMC: ['i_ss'] }));
+  assert.ok(fixed.c.every((c) => before.c.includes(c)) && fixed.c.length < before.c.length && fixed.s.includes('S3'), 'S3 fix: ' + JSON.stringify(fixed));
+  assert.ok(ids(mk('4-2-3-1', { ST: ['i_f9'], AML: ['i_if'], AMR: ['i_w'] })).c.includes('K4'), 'winger alone empties the box');
+  assert.match(LANE_META.K2.fixS3, /Gölge forvet/);
   // K3 and K4 (both droppers): playmakers in one cell and nobody in the box
   const k = ids(mk('4-4-2', { STL: ['i_f9'], STR: ['i_dlf'] })).c; assert.ok(k.includes('K3') && k.includes('K4'));
   assert.ok(ids(mk('4-2-3-1', { ST: ['i_f9'], AMC: ['i_ap'] })).c.includes('K3'));
