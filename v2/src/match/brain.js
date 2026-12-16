@@ -46,7 +46,7 @@ function onsideMargin(m, p) {
   const t = offTiming(p);
   if (!p.offD || p.offD.until < m.clock) {
     const u = m.rng();
-    p.offD = { until: m.clock + 3 + 4 * u, v: u < 0.42 * (1.15 - t) ? -(0.4 + 1.6 * (1 - t)) : 0.25 + 0.9 * t };
+    p.offD = { until: m.clock + 3 + 4 * u, v: u < 0.6 * (1.1 - t) * (1.1 - t) ? -(0.4 + 1.6 * (1 - t)) : 0.25 + 0.9 * t };
   }
   return p.offD.v;
 }
@@ -175,7 +175,7 @@ function defendShape(m, T, c) {
   // offside trap: the back line steps up together as the passer looks up; how well depends on the defenders' positioning/teamwork
   if (P.trap && carrier && bd > 28) {
     let cs = 0, cn = 0; for (const q of T.xi) if (!q.off && (q.sd.g === 'CB' || q.sd.g === 'FB' || q.sd.g === 'WB')) { cs += 0.4 * q.e.pos + 0.3 * q.e.tea + 0.3 * q.e.dec; cn++; }
-    line += 1.5 + 2.5 * (cn ? cs / cn : 0.5);
+    line += 2 + 4 * (cn ? cs / cn : 0.5);
   }
   line = Math.max(line, P.lineMin);
   // never stand upfield of the ball when it is near our goal (wide balls: hold the six-yard line)
@@ -368,7 +368,7 @@ export function decide(m, p, o = {}) {
     if (q.isGK && (ax > 45 || press > 4 || throwIn)) continue;
     if (o.gkHands && open(q.x, q.y, p.side) < 7 && hyp(q.x - p.x, q.y - p.y) < 40) continue; // keeper won't throw to a marked man
     // players see (most) offside positions; poor vision/decisions sometimes miss it
-    if (!throwIn && !gkRestart && restartType !== 'corner' && m.isOffside(q, p) && r() < 0.7 + 0.22 * p.e.dec) continue;
+    if (!throwIn && !gkRestart && restartType !== 'corner' && m.isOffside(q, p) && r() < 0.5 + 0.35 * Math.max(p.e.dec, p.e.vis)) continue;
     const variants = [];
     const lead = 0.55;
     variants.push([q.x + q.vx * lead, q.y + q.vy * lead, false]);
