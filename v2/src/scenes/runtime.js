@@ -7,7 +7,7 @@
 //   o.outcome('deal')  /  o.outcome('fail')  // sign -> handshake loop   /   head shake + walk-out, then fade
 //   await MScenes.playScene(el, 'signing', { clubColors, state: 'shirt', playerNames: ['EMRE KAYA'], number: 10 });
 //   MScenes.moodFor({ phase: 'half', talk: 'good'|'ok'|'bad', gf: 1, ga: 0 })  -> mood name
-//   const p = await MScenes.playScene(el, 'press', { clubColors, crestSvg, state: 'talk' });  p.setState('tense' | 'calm' | 'talk')
+//   const p = await MScenes.playScene(el, 'press', { clubColors, crestSvg, crestBitmap, state: 'talk' });   // crestBitmap: render/crestbmp.js  p.setState('tense' | 'calm' | 'talk')
 //   ctl.stop()
 // Assets (assets/): scenes.json + webp plates (hi 1280x720, lo 640x360) + character atlases (hi = 0.75, lo = 0.5 of the
 // 1280 basis; base frame + changed 32px tiles per frame, rebuilt on the fly into two small canvases per layer). Character grids are rendered with kits in
@@ -93,10 +93,15 @@
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="256" height="256"><path d="M50 4 90 16v34c0 24-18 38-40 46C28 88 10 74 10 50V16Z" fill="${a}" stroke="${b}" stroke-width="5"/>` +
       `<path d="M10 46 50 70 90 46v14L50 84 10 60Z" fill="${b}" opacity=".9"/><circle cx="50" cy="34" r="12" fill="none" stroke="${b}" stroke-width="5"/></svg>`;
   }
-  async function drawCrest(gc, q, k, svg, colA, colB) {
-    let img;
-    try { img = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg || shieldSvg(colA, colB))); }
-    catch (e) { img = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(shieldSvg(colA, colB))); }
+  async function drawCrest(gc, q, k, svg, colA, colB, bmp) {
+    // the club crest's monogram is SVG <text>: through an <img> it cannot use the page fonts, so let
+    // render/crestbmp.js draw the lettering on a canvas (page fonts + outline); plain <img> only as a fallback
+    let img = null;
+    if (svg && bmp) { try { img = await bmp(svg, 256); } catch (e) { img = null; } }
+    if (!img) {
+      try { img = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg || shieldSvg(colA, colB))); }
+      catch (e) { img = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(shieldSvg(colA, colB))); }
+    }
     const [p0, p1, p2] = q; const W = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) * k, H = Math.hypot(p2[0] - p0[0], p2[1] - p0[1]) * k;
     const S2 = 2, c = mk(Math.ceil(W * S2), Math.ceil(H * S2)), x = c.getContext('2d');
     x.drawImage(img, 0, 0, c.width, c.height);
@@ -146,7 +151,7 @@
       const bgc = bg.getContext('2d');
       X.plates.forEach((q, i) => { const n = names[i]; if (n) quadText(bgc, q, String(n).toLocaleUpperCase('tr-TR'), SC, FONT_D, PLATE_INK); });
     }
-    if (X.crest) await drawCrest(bg.getContext('2d'), X.crest, SC, opts.crestSvg, colA, colB);
+    if (X.crest) await drawCrest(bg.getContext('2d'), X.crest, SC, opts.crestSvg, colA, colB, opts.crestBitmap);
     const vig = (scene === 'dress3' || X.vignette) ? vignette(canvas.width, canvas.height) : null;
     let flash = 0, nextFlash = performance.now() + 1500;   // press: camera flashes (screen-add pulse, now and then)
     let gradeFrom = null, gradeTo = null, grade0 = 0;

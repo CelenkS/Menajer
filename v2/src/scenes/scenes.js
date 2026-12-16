@@ -11,6 +11,7 @@
 //   ctl.stop();  // always, when the view closes
 import './runtime.js';
 import { crest } from '../ui/ds/ui.js';
+import { crestBitmap } from '../render/crestbmp.js';
 
 const M = () => /** @type {any} */ (globalThis).MScenes;
 const PHASE = { pre: 'pre', half: 'half', ht: 'half', full: 'full', ft: 'full', post: 'full' };
@@ -27,7 +28,7 @@ export function mountScene(el, name, o = {}) {
   let crestSvg;
   if (o.club) { try { crestSvg = new XMLSerializer().serializeToString(crest(o.club, 256)); } catch { crestSvg = undefined; } }
   return M().playScene(el, name, {
-    crestSvg, clubColors: o.colors || o.club?.colors || ['#34474C', '#D5DFDC'], phase: PHASE[o.phase] || 'pre', mood: o.mood, state: o.state,
+    crestSvg, crestBitmap, clubColors: o.colors || o.club?.colors || ['#34474C', '#D5DFDC'], phase: PHASE[o.phase] || 'pre', mood: o.mood, state: o.state,
     playerNames: o.names, number: o.number, subline: o.subline, kicker: o.kicker, res: o.res,
   });
 }
