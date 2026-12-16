@@ -245,15 +245,21 @@ export const ADJ_FIELDS = ['push', 'width', 'run', 'shoot', 'dribble', 'cross', 
  */
 export function ipBase(roleId) {
   const R = IP_ROLES[roleId] || IP_ROLES.i_cm;
-  const run = R.run || { type: 'none', rate: 0 }; const ovl = run.type === 'overlap' || run.type === 'underlap';
+  const run0 = R.run || { type: 'none', rate: 0 }; const ovl = run0.type === 'overlap' || run0.type === 'underlap';
+  // front-line roles (W/WM/AM/ST only) start from the legacy attack-duty baseline (+6 m, +0.25 runs) that the engine's goal calibration used;
+  // without it the default v2 front four played like support duties: −0.3 xG per match and no defensive gain (measured, 100 matches)
+  const att = R.g.every((g) => ATT_G.has(g));
+  const run = att && !ovl && run0.type !== 'none' ? { type: run0.type, rate: Math.min(1, run0.rate + ATT_BASE.run) } : run0;
   return {
-    id: R.id, ipId: R.id, push: R.push || 0, drop: R.drop || 0, width: R.width ?? 0, inside: R.inside || 0, tuck: R.tuck || null, rest: R.rest || 0,
+    id: R.id, ipId: R.id, push: (R.push || 0) + (att ? ATT_BASE.push : 0), drop: R.drop || 0, width: R.width ?? 0, inside: R.inside || 0, tuck: R.tuck || null, rest: R.rest || 0,
     run: ovl ? 0 : run.rate, runType: ovl || run.type === 'none' ? 'behind' : run.type, overlap: ovl ? run.rate : 0, under: run.type === 'underlap' ? 1 : 0,
     lane: R.lane ?? (R.width > 0.7 ? 'flank' : ''), laneFinal: R.laneFinal || R.lane || '', roam: R.roam || 0,
     shoot: R.shoot ?? 1, dribble: R.dribble ?? 1, cross: R.cross ?? 1, risk: R.risk ?? 1, hold: R.hold || 0, playmaker: R.playmaker || 0, aerial: R.aerial || 0,
     long: R.long ?? 1, carry: R.carry || 0, wideCB: !!R.wideCB, cutback: R.cutback ?? 1, gkHigh: R.gkHigh || 0, ipReact: R.react || 0,
   };
 }
+const ATT_G = new Set(['W', 'WM', 'AM', 'ST']);
+export const ATT_BASE = { push: 6, run: 0.25 };
 /** Base out-of-possession parameters of an OOP role. */
 export function oopBase(roleId) {
   const R = OOP_ROLES[roleId] || OOP_ROLES.o_mz;

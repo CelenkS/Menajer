@@ -483,3 +483,7 @@ Files: `src/career/familiarity.js` (new), `src/career/progress.js` (new), and ch
 - The GD difference has a standard error of about ±0.15 at this sample size.
 - My script counted set-piece goals as 0 in both arms: it read the wrong field on `report.shots`. I reported xG and total goals instead.
 - The goal difference may be on the large side for "clear but not huge". It includes T2's own `staff.setpiece` effect on delivery and marking, not just T4's picks. I'm flagging it to T2 rather than tuning it from here.
+
+**Tests (rounds 5 to 5c)**
+- Full suite: 118 of 119 passed. The one failure was `career-e2e` "user transfer": my own test used `Math.random` while waiting for the seller's answer, so another club outbid us in about 1 run of 3. It now uses a seeded rng, and the file passed 3 of 3 runs. The full suite has not been re-run after that fix.
+- New tests: career-familiarity (8) and career-delegation (7).

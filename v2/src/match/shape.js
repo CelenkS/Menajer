@@ -9,11 +9,11 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Reference ball spots (team frame): own third, middle, final third. */
 export const REFS = { own: [30, 34], mid: [52, 34], final: [80, 50] };
 /**
- * Transition debt threshold: 75th percentile of the team debt over the 11 legacy formations with default roles (measured
- * 105–108 m with these base formulas; the note expected 130–160). The warning fires above DEBT0 × 1.25 (the note's +60 m
- * was relative to its larger estimate).
+ * Transition debt threshold: 75th percentile of the team debt over the 11 legacy formations with default roles, migrated slots
+ * moving as their legacy roles (measured 112–134 m, 75th percentile about 125 m; the note expected 130–160). The warning fires
+ * above DEBT0 × 1.25 (the note's +60 m was relative to its larger estimate).
  */
-export const DEBT0 = 106;
+export const DEBT0 = 125;
 
 /**
  * Base IP and OOP targets of every slot of a (normalised) tactic for a ball spot (team frame, metres).
@@ -36,6 +36,7 @@ export function staticShape(t, ref = REFS.mid) {
   return t.slots.map((u, i) => {
     const so = oopDefs[i]; const si = ipDefs.find((d) => d.slot === u.ipSlot) || so;
     const I = ipBase(u.ip), O = oopBase(u.oop);
+    if (u.adj) for (const k of ['push', 'drop', 'width', 'inside']) if (typeof u.adj[k] === 'number') I[k] += u.adj[k]; // a migrated slot moves as its legacy role
     let ipX, ipY;
     if (so.g === 'GK') { ipX = I.gkHigh ? clamp(back - 14, 6, 30) : clamp(back - 28, 3, 12); ipY = CY; }
     else {
@@ -48,7 +49,7 @@ export function staticShape(t, ref = REFS.mid) {
       ipY = CY + l * halfW + shiftI;
       const tk = u.adj ? (u.ip === 'i_ifb' ? { legacy: true } : null) : I.tuck;
       if (tk) { if (tk.legacy) { ipX = Math.max(ipX, back + 10); ipY = CY + si.l * 10; } else if (tk.when === 'all' || (tk.when === 'build' ? bax < 62 : bax >= 50)) { ipX = back + tk.d * (front - back); ipY = CY + Math.sign(si.l) * tk.l * halfW + shiftI * 0.5; } }
-      const rest = clamp(I.rest + P.restBias + (u.adj?.rest || 0), 0, 1);
+      const rest = clamp(I.rest + P.restBias + (u.adj?.rest || 0), 0, 1); // (rest is not in the loop above)
       if (rest > 0.5) ipX = Math.min(ipX, bax - 8 - 8 * rest);
       ipX = clamp(ipX, 3, L - 3); ipY = clamp(ipY, 1.5, 66.5);
     }
