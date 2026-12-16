@@ -128,7 +128,10 @@ export function migrateAttributeScale(W) {
     for (const k of ATTRS) {
       const v = p.at[k]; if (v == null) continue;
       if (!gk && ATTR_GK.includes(k)) { shape[k] = v; fixed.add(k); continue; }
-      shape[k] = newM + (v - oldM) * 1.15;
+      // integer attributes share fractions, so they would all round at the same offset (CA jumps of 5+):
+      // a small deterministic jitter per player and attribute spreads the rounding points
+      const j = ((Math.imul(+id + 1, 2654435761) ^ Math.imul(ATTRS.indexOf(k) + 7, 40503)) >>> 0) / 4294967296 - 0.5;
+      shape[k] = newM + (v - oldM) * 1.15 + j * 0.8;
     }
     const target = p.ca ?? computeCA(p);
     p.at = fitAttributes(shape, pos, target, fixed);
