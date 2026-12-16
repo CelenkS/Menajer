@@ -140,6 +140,8 @@ function wizard() {
       h('button', { type: 'button', disabled: i > W8.step, onclick: () => { W8.step = i; draw(); } }, h('span', { class: 'num' }, i < W8.step ? '✓' : i + 1), h('b', null, t)))))),
   h('div', { class: 'wz-body' }, h('section', { class: 'wz-form' }, stepBody(draw)), contractPreview()));
   draw();
+  // sticky children (the look preview) sit below the sticky top bar, whatever its height
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { const t = root.querySelector('.wz-top'); if (t) root.style.setProperty('--wz-top-h', `${t.offsetHeight}px`); }).observe(root);
   return root;
 }
 function stepNav(draw, canNext = true, nextLabel = 'Sonraki adım', reason = '') {

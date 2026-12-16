@@ -1590,3 +1590,6 @@ li > button > .grow.ell > small{color:var(--tx2)}
 .lheat__c{color:var(--tx);background:color-mix(in srgb,var(--acc) calc(var(--a,0) * 45%),var(--s2))} .lheat__c.is-hot{box-shadow:inset 0 0 0 2px var(--acc)} .lheat__c.is-k1,.lheat__c.is-k2{color:var(--tx)}
 .st-cap__yr::before{content:attr(data-yr)} /* decorative outline numeral: drawn as generated content, not text */
 .pr-opt small{color:var(--tx2)}
+/* look preview stays clear of the sticky wizard top bar (--wz-top-h is set by start.js) */
+.wz-look__pv{top:calc(var(--wz-top-h,65px) + var(--sp-4))}
+@media (max-width:760px){ .wz-look__pv{top:var(--wz-top-h,56px)} }
