@@ -24,6 +24,15 @@ export const VARIANTS = {
   'style: park the bus': { formation: '5-4-1', mentality: 1, engage: 1, line: 1, press: 1, counter: true, waste: 2, dwidth: 1 },
   'style: wing play': { formation: '4-4-2', width: 3, cross: 2, crossType: 'high' },
   'style: all-out attack': { formation: '4-3-3', mentality: 5, tempo: 3, line: 3, engage: 3, press: 3 },
+  // round 3: detailed instructions
+  'passStyle feet': { passStyle: 'feet' }, 'passStyle space': { passStyle: 'space' }, workBox: { workBox: true }, 'overlap both': { overlapL: 1, overlapR: 1 }, 'underlap both': { overlapL: -1, overlapR: -1 },
+  'crossType whipped': { crossType: 'whipped' }, 'focus centre': { focus: 'centre' }, 'focus right': { focus: 'right' }, 'creative 1': { creative: 1 }, 'creative 3': { creative: 3 }, earlyCross: { earlyCross: true },
+  'distTo cbs': { distTo: 'cbs' }, 'distTo targetman': { distTo: 'targetman' }, 'gkDist long': { gkDist: 'long' }, 'gkSpeed quick': { gkSpeed: 'quick' }, 'gkSpeed slow': { gkSpeed: 'slow' },
+  'trigger 1': { trigger: 1 }, 'trigger 3': { trigger: 3 }, preventShort: { preventShort: true }, 'force outside': { force: 'outside' }, 'force inside': { force: 'inside' },
+  'stepUp 1': { stepUp: 1 }, 'stepUp 3': { stepUp: 3 }, tightMark: { tightMark: true }, 'man + tight': { marking: 'man', tightMark: true },
+  'opp: press+tight ST': { opp: { ST: { press: 1, tight: 1, tackle: 1, foot: 1 } } },
+  'x all-in direct': { passStyle: 'space', direct: 3, tempo: 3, mentality: 5, earlyCross: true, creative: 3, trigger: 3, stepUp: 3, gkSpeed: 'quick' },
+  'x all-in control': { passStyle: 'feet', direct: 1, tempo: 1, workBox: true, creative: 1, distTo: 'cbs', gkSpeed: 'slow', stepUp: 1, trigger: 1 },
   'formation 3-5-2': { formation: '3-5-2' }, 'formation 4-4-2': { formation: '4-4-2' }, 'formation 4-3-3': { formation: '4-3-3' }, 'formation 5-3-2': { formation: '5-3-2' },
 };
 

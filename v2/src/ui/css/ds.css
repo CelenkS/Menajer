@@ -206,7 +206,7 @@
 .k-shotmap{width:100%;height:auto;border-radius:var(--korner-s)}
 
 /* ---------- overlays ---------- */
-.k-shw{position:fixed;inset:0;z-index:var(--z-sheet);background:var(--scrim);display:grid;place-items:center;padding:var(--sp-5);animation:k-fade var(--t-2) var(--ease-out)}
+.k-shw{position:fixed;inset:0;z-index:var(--z-sheet);background:var(--scrim);display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;padding:var(--sp-5);animation:k-fade var(--t-2) var(--ease-out)}
 .k-shw.is-out{opacity:0;transition:opacity var(--t-2)}
 .k-sh{background:var(--s1);border-radius:var(--r-l);box-shadow:var(--e-sheet);width:min(560px,100%);max-height:min(88vh,100%);display:flex;flex-direction:column;outline:none;animation:k-rise var(--t-3) var(--ease-out)}
 .k-sh--s{width:min(440px,100%)} .k-sh--l{width:min(980px,100%)} .k-sh--full{width:min(1320px,100%);height:min(92vh,100%)}
