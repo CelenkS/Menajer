@@ -13,6 +13,7 @@ import { teamLevel, caOf, paOf, playerValue, marketWage, interestIn, INTEREST_TR
 import { askingPrice } from './transfers.js';
 import { mail } from './events.js';
 import { STYLE_TR } from './jobs.js';
+import { rawStars, refLevel } from './stars.js';
 
 export const MIN_KN_ATTR = 0.25, POT_KN = 0.7;
 
@@ -155,7 +156,7 @@ export function daily(W, ctx) {
     if (a.until <= W.date) {
       a.done = true;
       const lvl = teamLevel(W, uc.id);
-      const recs = a.seen.map((id) => W.players[id]).filter(Boolean).map((p) => report(W, s.id, p.id)).filter((r) => r.stars.cur >= 2.5 || r.stars.pot >= 3.5).sort((x, y) => y.score - x.score).slice(0, 8);
+      const recs = a.seen.map((id) => W.players[id]).filter(Boolean).map((p) => report(W, s.id, p.id)).filter((r) => r.stars.cur >= 3 || r.stars.pot >= 4).sort((x, y) => y.score - x.score).slice(0, 8);
       a.recs = recs.map((r) => r.pid);
       mail(W, ctx, { from: `Gözlemci ${s.name}`, subject: `Gözlem görevi tamamlandı: ${recs.length} öneri`, body: recs.length ? recs.map((r) => `• ${r.name} (${r.age}, ${r.pos}) — ${r.grade}: ${r.recText}`).join('\n') : `Takım seviyenize (${Math.round(lvl)}) uygun oyuncu bulunamadı.`, kind: 'scout', stop: false, refs: { assignmentId: a.id } });
     }
@@ -216,7 +217,7 @@ export function report(W, scoutId, pid) {
   const r = {
     pid, name: p.name, age, pos: p.pos[0], date: W.date, scoutId, scout: s ? s.name : 'Ekip', kn: +kn.toFixed(2),
     caEst: [Math.round(caE - wCa / 2), Math.round(caE + wCa / 2)], paEst: [Math.round(paE - wPa / 2), Math.round(paE + wPa / 2)],
-    stars: { cur: Math.round(cur * 2) / 2, pot: Math.round(pot * 2) / 2 }, grade, recText: REC[grade], score: +score.toFixed(2),
+    stars: (() => { const R = uc ? refLevel(W, uc.id) : lvl; const h = (x) => Math.max(0.5, Math.min(5, Math.round(x * 2) / 2)); const c = h(rawStars(caE, R)); return { cur: c, pot: Math.max(c, h(rawStars(paE, R))) }; })(), grade, recText: REC[grade], score: +score.toFixed(2),
     confidence: kn >= 0.8 ? 'Yüksek' : kn >= 0.5 ? 'Orta' : 'Düşük', pros, cons,
     valueEst: money(playerValue(W, p) * (1 + snoise(scoutId, pid, 'v') * (1 - kn) * 0.3)), askEst: money(ask.price * (1 + snoise(scoutId, pid, 'a') * (1 - kn) * 0.2)),
     wageEst: marketWage(W, p), interest: INTEREST_TR(it.v),

@@ -12,6 +12,7 @@ import * as scouting from './scouting.js';
 import * as training from './training.js';
 import * as staff from './staff.js';
 import * as fans from './fans.js';
+import * as starsM from './stars.js';
 import * as jobs from './jobs.js';
 import * as press from './press.js';
 import * as teamtalk from './teamtalk.js';
@@ -137,6 +138,9 @@ export const sel = {
   staffMarket: (W, role = null, limit = 150) => staff.marketRows(W, W.me.clubId, { role, limit }),
   staffOffer: (W, personId, terms = {}) => staff.offer(W, W.me.clubId, personId, terms),
   staffRoom: (W) => staff.staffRoom(W, W.clubs[W.me.clubId]),
+  // ability / potential stars relative to the viewer club (default: the user's club); lists: starsMany
+  stars: (W, pid, viewerClubId = W.me.clubId) => starsM.starsFor(W, pid, viewerClubId),
+  starsMany: (W, ids, viewerClubId = W.me.clubId) => starsM.starsMany(W, ids, viewerClubId),
   // supporters
   fanFeed: (W, n = 20) => fans.feed(W, n),
   // squad & people

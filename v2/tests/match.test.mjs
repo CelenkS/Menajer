@@ -123,3 +123,30 @@ test('knockout: extra time and shootout produce a winner', () => {
   const { result } = simulateMatch({ home: home(), away: makeTeam(12, 'th', { id: 2 }), seed: 1, comp: { ko: true, et: true, pens: true } });
   assert.ok(result.winner === 0 || result.winner === 1);
 });
+
+test('offside: judged at the pass, indirect free kick to the defenders, documented event shape', () => {
+  // positional rule on a frozen kickoff position
+  const api = createMatch({ home: home(), away: away(), seed: 'offs' });
+  const m = api.match;
+  for (let i = 0; i < 40 && m.phase !== 'play'; i++) m.step(0.1);
+  const att = m.teams[0].xi.find((p) => p.sd.g === 'ST'), passer = m.teams[0].xi.find((p) => p.sd.g === 'CB');
+  for (const d of m.teams[1].xi) { const [x, y] = m.tf(0, d.isGK ? 104 : 80, d.y); d.x = x; void y; }
+  m.ball.owner = passer; [m.ball.x, m.ball.y] = m.tf(0, 60, 34); [passer.x, passer.y] = [m.ball.x, m.ball.y];
+  [att.x] = m.tf(0, 84, 30); assert.equal(m.isOffside(att, passer), true, 'beyond the second-last defender');
+  [att.x] = m.tf(0, 79, 30); assert.equal(m.isOffside(att, passer), false, 'behind the line');
+  [att.x] = m.tf(0, 50, 30); assert.equal(m.isOffside(att, passer), false, 'own half');
+  // full matches: every offside is followed by an indirect free kick to the other side
+  let n = 0;
+  for (const s of ['o1', 'o2', 'o3']) {
+    const { match } = simulateMatch({ home: home(), away: away(), seed: s });
+    const ev = match.events;
+    ev.forEach((e, i) => {
+      if (e.type !== 'offside') return; n++;
+      for (const k of ['side', 'by', 'from', 'x', 'y', 'line', 'margin']) assert.ok(k in e, 'offside.' + k);
+      assert.ok(e.margin > 0);
+      const fk = ev.slice(i + 1).find((q) => q.type === 'freekick');
+      assert.ok(fk && fk.side === 1 - e.side && fk.kind === 'indirect');
+    });
+  }
+  assert.ok(n >= 3, 'offsides happen (' + n + ' in 3 matches)');
+});

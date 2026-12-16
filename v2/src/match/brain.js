@@ -371,7 +371,7 @@ export function decide(m, p, o = {}) {
     if (q.isGK && (ax > 45 || press > 4 || throwIn)) continue;
     if (o.gkHands && open(q.x, q.y, p.side) < 7 && hyp(q.x - p.x, q.y - p.y) < 40) continue; // keeper won't throw to a marked man
     // players see (most) offside positions; poor vision/decisions sometimes miss it
-    if (!throwIn && !gkRestart && restartType !== 'corner' && m.isOffside(q, p) && r() < (q.run && q.run.go ? 0.25 : 0.55) + 0.35 * Math.max(p.e.dec, p.e.vis)) continue; // a runner on the move is hard to judge
+    if (!throwIn && !gkRestart && restartType !== 'corner' && m.isOffside(q, p) && r() < (q.run && q.run.go ? 0.3 : 0.65) + 0.3 * Math.max(p.e.dec, p.e.vis)) continue; // a runner on the move is hard to judge
     const variants = [];
     const lead = 0.55;
     variants.push([q.x + q.vx * lead, q.y + q.vy * lead, false]);
