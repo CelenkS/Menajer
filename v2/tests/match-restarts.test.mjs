@@ -89,7 +89,7 @@ test('dead-ball times are snappy: throw-in 3–6 s, goal kick 6–10, free kick 
   // in a played match (the taker may need a moment to reach the ball)
   const api = createMatch({ home: makeTeam(12, 'da', { id: 1 }), away: makeTeam(12, 'db', { id: 2 }), tactics: { home: defaultTactics(), away: defaultTactics() }, seed: 'dur1' });
   const m = api.match; const dur = {}; const ex = m.executeRestart.bind(m);
-  m.executeRestart = (r) => { (dur[r.type] ||= []).push(m.clock - r.t0); return ex(r); };
+  m.executeRestart = (r) => { (dur[r.type] ||= []).push(m.clock - r.t0 - (r.stop || 0)); return ex(r); }; // the restart itself, without natural stoppages (treatment, booking, subs)
   m.runToEnd();
   const med = (a) => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)];
   const lim = { throw: [3, 6.5], gk: [6, 11], fk: [8, 21], corner: [11, 20] };

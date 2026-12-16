@@ -1293,7 +1293,7 @@ export class Match {
     const [rax] = this.tf(r.side, r.x, r.y);
     const { tm, base } = restartTime(r.type, rax, this.rng(), r.afterGoal, this.wasteMul(T), this.chaseMul(T, rax), !!r.direct);
     // pending forced substitutions are made during the stoppage
-    r.timer = tm + (this.stopT || 0); r.t0 = this.clock; this.stopT = 0;
+    r.stop = this.stopT || 0; r.timer = tm + r.stop; r.t0 = this.clock; this.stopT = 0; // r.stop: natural stoppage (treatment, booking, player down) before the restart itself
     this.addAcc += Math.max(0, tm - base) * 0.6 + (r.type === 'gk' || r.type === 'throw' ? 0 : 3);
     this.restart = r;
     if (r.type === 'corner') this.emit({ type: 'corner', side: r.side, x: r.x, y: r.y, taker: r.taker?.id });
@@ -1423,7 +1423,7 @@ export class Match {
     this.refreshEff(inn);
     this.addAcc += 22;
     // the change itself takes about half a minute: it holds the pending restart (subs outside a break happen at stoppages)
-    if (this.restart && this.phase === 'dead' && !atBreak) this.restart.timer += 22 + 12 * this.rng();
+    if (this.restart && this.phase === 'dead' && !atBreak) { const s = 22 + 12 * this.rng(); this.restart.timer += s; this.restart.stop = (this.restart.stop || 0) + s; }
     this.emit({ type: 'sub', side, out: out.id, in: inn.id, reason });
     return { ok: true };
   }
