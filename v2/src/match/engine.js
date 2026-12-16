@@ -20,8 +20,8 @@ const EFF_KEYS = ATTR_KEYS.slice();
 const EFF_PHYS = EFF_KEYS.map((k) => PHYS.has(k));
 const PERIOD_START = [0, 0, 2700, 5400, 6300];
 const PERIOD_LEN = [0, 2700, 2700, 900, 900];
-/** Home advantage on non-physical attributes (scaled by crowd). 0.045: about 45% home wins (balance round; was 0.015 → 38–39%). */
-const HOME_ADV = 0.045;
+/** Home advantage on non-physical attributes (scaled by crowd). 0.05 ≈ 45% home wins (0.045 → 42–46%, 0.055 → 48%; was 0.015 → 38–39%). */
+const HOME_ADV = 0.05;
 
 /** Condition points lost per unit of drain per second (≈25–40 over 90 min for an outfield player). */
 const FATIGUE_K = 2.1;
