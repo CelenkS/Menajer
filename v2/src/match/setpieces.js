@@ -249,8 +249,8 @@ function deliveryTarget(m, r, A, sp, zone, tk) {
   // the best header attacks the delivery: aim at him if the coach is good
   const coach = (A.staff.setpiece ?? 10) / 20;
   const box = (r.box || []).map((id) => m.findP(id)).filter(Boolean);
-  if (box.length && m.rng() < 0.3 + 0.5 * coach) { const b = box[0]; const pp = r.pos?.get(b); if (pp) { const [ba, by] = m.tf(r.side, pp[0], pp[1]); ax = ax * 0.4 + ba * 0.6; ay = ay * 0.4 + by * 0.6; } }
+  if (box.length && m.rng() < 0.4 + 0.25 * coach) { const b = box[0]; const pp = r.pos?.get(b); if (pp) { const [ba, by] = m.tf(r.side, pp[0], pp[1]); ax = ax * 0.4 + ba * 0.6; ay = ay * 0.4 + by * 0.6; } }
   const [x, y] = m.tf(r.side, ax, ay);
   void tk; void GOAL_HW;
-  return { x, y, kind: z === 'edge' ? 'low' : 'high', sp, bonus: 0.15 * (coach - 0.5) };
+  return { x, y, kind: z === 'edge' ? 'low' : 'high', sp, bonus: 0.07 * (coach - 0.5) };
 }
