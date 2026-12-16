@@ -13,6 +13,14 @@
 import { lerpShot } from './camera.js';
 
 export const CERE_DUR = 13.5;
+/** When the centre-circle flag starts to unfurl and how long it takes (s). */
+export const FLAG_T0 = 5, FLAG_DUR = 2.5;
+/** The presentation card's window (s); must close before the flag shows so the card never covers it. */
+export const INTRO = [5.2, 9.2];
+/** Flag unfurl 0..1 at ceremony time t (≤0 = not out yet). @param {number} t */
+export const flagAt = (t) => (t - FLAG_T0) / FLAG_DUR;
+/** Is the presentation card up at ceremony time t? @param {number} t */
+export const introOn = (t) => t > INTRO[0] && t < INTRO[1];
 const TUNNEL = [52.5, 70.5], LINE_Y = 58.5, WALK = 3.2, GAP = 0.22, START = 2.6;
 
 /** Camera script: [t0, t1, from, to]; shots of the same mode are blended, a new mode is a cut. */

@@ -824,7 +824,7 @@ test('the viz block carries per-player heat as 96 base-36 digits and the run row
 
 // ---------- choreography and ceremony (T3 round 6) ----------
 import { tifoLevel, planTifo, patternSlot, flipAt, lineText, PATTERNS, LINES } from '../../src/render/tifo.js';
-import { walkAt, ceremonyShot, lightsAt, createCeremony, CERE_DUR } from '../../src/render/ceremony.js';
+import { walkAt, ceremonyShot, lightsAt, createCeremony, CERE_DUR, introOn, flagAt } from '../../src/render/ceremony.js';
 
 test('the choreography scales with the crowd: a half-empty small ground gets flags only, a full derby the full show', () => {
   // Arrange
@@ -911,4 +911,17 @@ test('the stands react to a home goal even with the stadium sound off', () => {
   assert.equal(crowdKindOf({ type: 'goal', side: 1 }), 'awayGoal');
   assert.equal(crowdKindOf({ type: 'save', side: 1, xg: 0.4 }), 'miss');
   assert.equal(crowdKindOf({ type: 'pass', side: 0 }), null);
+});
+
+// ---------- round 7: the presentation card and the centre-circle flag ----------
+test('the ceremony presentation card is never up while the centre-circle flag is out, and is shown for at least 2 s with the lights on', () => {
+  // Arrange: sample the whole ceremony at 20 Hz
+  const ts = []; for (let t = 0; t <= CERE_DUR; t += 0.05) ts.push(+t.toFixed(2));
+  // Act
+  const overlap = ts.filter((t) => introOn(t) && flagAt(t) > 0);
+  const shown = ts.filter((t) => introOn(t));
+  // Assert
+  assert.deepEqual(overlap, [], `card over the flag at t=${overlap.slice(0, 3).join(', ')}`);
+  assert.ok(shown.length * 0.05 >= 2, 'card shown long enough to read');
+  assert.ok(shown.every((t) => lightsAt(t) === 1), 'card only once the floodlights are fully up');
 });

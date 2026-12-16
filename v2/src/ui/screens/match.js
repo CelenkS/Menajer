@@ -23,7 +23,7 @@ import { wrapEngine } from '../../render/adapter.js';
 import { buildReel, compactLog } from '../../render/replay.js';
 import { tapeFromFrames } from '../../render/tape.js';
 import { tifoLevel, planTifo } from '../../render/tifo.js';
-import { createCeremony } from '../../render/ceremony.js';
+import { createCeremony, introOn, flagAt } from '../../render/ceremony.js';
 import { crowdKindOf } from '../../render/crowd.js';
 import { ZOOMS } from '../../render/camera.js';
 import * as SFX from '../../audio/sfx.js';
@@ -185,8 +185,8 @@ export function mountMatch(root, o) {
     if (C.stage === 0) { C.stage = 1; SFX.ceremony('start'); }
     if (C.stage === 1 && t > 3.1) { C.stage = 2; SFX.ceremony('walk'); }
     if (C.stage === 2 && t > 7 && tPlan.flares) { C.stage = 3; pitch.burst('flare', null); }
-    hud.intro(t > 5.2 && t < 9.2);   // the presentation card while the camera pans the main stand, not over the line-up
-    pitch.render({ s: cr.sample(t), t: t - cr.dur, track: D.track, info, jumped: C.first, names: 'none', cine: cr.shot(t), cere: { lights: cr.lights(t), flag: (t - 5) / 2.5, crest: crestImg } }, dt);
+    hud.intro(introOn(t));   // the presentation card, timed so it never sits over the centre-circle flag
+    pitch.render({ s: cr.sample(t), t: t - cr.dur, track: D.track, info, jumped: C.first, names: 'none', cine: cr.shot(t), cere: { lights: cr.lights(t), flag: flagAt(t), crest: crestImg } }, dt);
     C.first = false;
     if (t >= cr.dur) endCere();
   }
