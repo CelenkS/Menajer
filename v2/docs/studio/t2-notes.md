@@ -435,12 +435,68 @@ Coach 5 vs 17 with T4's `spPlan`, same teams and seeds (makeTeam, opponent coach
   - Legacy formations measure 112–134 m, so `DEBT0` is 125.
   - Presets: dengeli 137, pozisyon 160 (warns), bekler-iceride 153, onde-pres 115, kanat 111, blok-kontra 134, uclu 133. The 5-4-1 → 2-3-5 flip is 156.
 
-**Not measured yet (honest).**
-- The 40-match role, preset and stack effects run and the 60-match lane A/B run were stopped. They had started before the attack baseline, restart-time and attribute-scale changes, so their numbers would be stale.
-- Re-run with:
-  - `node tests/match-effects.mjs 40 3 "v2 base,ip ,oop ,shape IP,preset ,stack " --ref "v2 base"`;
-  - `node tests/match-effects.mjs 120 3 "v2 base,lane " --ref "v2 base"`.
-- The v2-base-vs-legacy check after the baseline fix is also still to be measured.
+**Phase E measurements** (after all round-4 changes). Full tables: `scratchpad/eff_roles2.txt` (40 matches per variant) and `scratchpad/eff_lanes2.txt` (60). The reference is "v2 base": 4-2-3-1 with the v2 default role table.
+
+*v2 defaults against legacy.*
+- The v2 default table (ST i_st, W o_wtr, AM o_amd, …) is the cautious choice: −0.27 to −0.29 xGD against the legacy default (120 paired matches).
+- The same squads with the legacy roles in v2 form (migrated, no `adj`) give +0.05. So the v2 mechanics themselves are neutral, and the gap is the default role choice.
+- The AI's no-preset path therefore now uses the migrated roles (ST i_af/o_sth, W i_w/o_whi, AM i_am/o_amp).
+
+*Single roles.*
+- All single IP and OOP role changes are within −0.18…+0.20 xGD of the v2 base.
+- Most visible effects:
+  - i_if / i_iw / i_hw: crosses −5…−7;
+  - i_f9: through balls −3.4;
+  - i_ifb: +0.19;
+  - o_amh: +0.20;
+  - o_bwm: +0.18;
+  - o_cbc: xGA +0.13, counters +0.8.
+
+*Shapes and presets (vs v2 base; subtract about 0.28 to compare with the legacy default).*
+
+| Variant | ΔxGD |
+|---|---|
+| IP 3-2-5 | +0.06 |
+| IP 3-2-4-1 | +0.21 |
+| IP 4-2-2-2 | +0.01 |
+| pozisyon | −0.03 |
+| bekler-iceride | +0.08 |
+| onde-pres | +0.63 |
+| kanat | +0.27 |
+| blok-kontra | −0.32 |
+| uclu | −0.09 |
+
+- IP shapes cost about 5% possession, 2.5 pp passing and +1.0 s transition.
+- Outliers: onde-pres (+0.36 even against legacy) and blok-kontra (−0.6 against legacy). Not tuned yet.
+
+*Stacks.*
+
+| Stack | ΔxGD |
+|---|---|
+| 7 forward | 0.00 (crosses −10, through balls +6) |
+| 3 stay-up | +0.14 (transition +1.0 s) |
+| forvetsiz | +0.06 |
+| pres yigini | +0.59 (too strong: the press stack needs a cost) |
+| flip 5-4-1/2-3-5 | +0.01 (counters +1.2, transition +0.9 s) |
+
+*Lanes, conflict A − control B (60 per arm, pair SE about 0.35).*
+
+| Lane | A − B |
+|---|---|
+| K1 | −0.36 |
+| K2 | −0.15 |
+| K2b | +0.11 (noise) |
+| K3 | −0.18 |
+| K4 | −0.02 |
+| K5 | −0.23 |
+| K6 | −0.06 |
+| S1 | +0.09 |
+| S2 | 0.00 |
+| S3 | −0.38 (wrong sign) |
+
+- 6 of 7 conflicts have the right sign.
+- S3 (false 9 + two inside forwards) is a net loss in practice: it also empties both wings (crosses −12, xGA +0.26). It should not be called a synergy until it is reworked.
+
 - Not implemented from the spec:
   - the strikerless handover (§4 #4);
   - pressing-role stamina ×1.15 and fouls ×1.1;
