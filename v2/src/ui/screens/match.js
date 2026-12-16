@@ -255,6 +255,8 @@ export function mountMatch(root, o) {
       play,
       h('div', { class: 'mx-seg mx-speed', role: 'group', 'aria-label': 'Hız' }, SPEEDS.map((sp, i) => btn(`${sp}×`, () => setSpeed(sp), { on: st.speed === sp, title: `Hız ${sp}x (${i + 1})` }))),
       h('div', { class: 'mx-seg mx-hl', role: 'group', 'aria-label': 'Özet modu' }, Object.entries(MODES).map(([k, l]) => btn(l, () => setMode(k), { on: st.mode === k, title: 'H' }))),
+      // compact form for phones and tablets, where the three-way segment does not fit (T5)
+      btn(h('span', { class: 'mx-hlchip__t' }, h('small', null, 'İzleme'), MODES[st.mode]), (e) => openModeMenu(/** @type {HTMLElement} */ (e.currentTarget)), { cls: 'mx-hlchip', title: 'İzleme biçimi (H)', aria: `İzleme biçimi: ${MODES[st.mode]}` }),
       D.replay ? btn('Tekrarı geç', () => D.skipReplay(), { title: 'R', cls: 'mx-btn--ghost' }) : null,
       sep(),
       h('div', { class: 'mx-subs' }, ib('sub', () => { if (o.openTactics) { openTactics('subs'); return; } setTab('players'); openSide(true); }, { title: 'S', disabled: st.ended, txt: 'Değişiklik' }), h('small', { title: 'Yapılan / hak' }, `${maxS - left} / ${maxS}`)),
@@ -275,6 +277,18 @@ export function mountMatch(root, o) {
   function openSide(on) { st.side = !!on; root.classList.toggle('mx--side', st.side); renderControls(); }
   function setPaused(p) { D.paused = p; st.paused = p; renderControls(); }
   function setSpeed(s) { st.speed = s; D.setSpeed(s); LSset('match_speed', s); SFX.setQuiet(s >= 4); renderControls(); }
+  function openModeMenu(anchor) {
+    root.querySelector('.mx-hlpop')?.remove();
+    const close = () => { pop.remove(); removeEventListener('pointerdown', away, true); };
+    const away = (e) => { if (!pop.contains(/** @type {Node} */ (e.target)) && e.target !== anchor && !anchor.contains(/** @type {Node} */ (e.target))) close(); };
+    const DESC = { full: 'Maçın tamamı', ext: 'Pozisyonlar ve önemli anlar', key: 'Yalnızca goller ve büyük fırsatlar' };
+    const pop = h('div', { class: 'mx-hlpop', role: 'menu', 'aria-label': 'İzleme biçimi', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); anchor.focus(); } } },
+      Object.entries(MODES).map(([k, l]) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(st.mode === k), class: 'mx-hlpop__i' + (st.mode === k ? ' is-on' : ''), onclick: () => { close(); setMode(k); } }, h('b', null, l), h('small', null, DESC[k] || ''))));
+    root.appendChild(pop);
+    const r = anchor.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, r.left))}px`; pop.style.bottom = `${innerHeight - r.top + 6}px`;
+    addEventListener('pointerdown', away, true); /** @type {HTMLElement|null} */ (pop.querySelector('.is-on'))?.focus();
+  }
   function setMode(m) { st.mode = m; D.setMode(m); LSset('match_hl', m); renderControls(); }
   function setNames(m) { st.names = m; LSset('match_names', m); renderControls(); }
   function setView(v) { st.view = v; pitch.setView(v); LSset('match_view', v); renderControls(); }

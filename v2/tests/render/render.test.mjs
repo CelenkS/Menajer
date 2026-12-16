@@ -977,7 +977,7 @@ test('dead-ball cuts keep restarts snappy at 2x and 4x as well', () => {
     assert.ok(w < (DEAD.HOLD_IN + DEAD.LEAD_OUT.throw) / sp + 0.4, `${sp}x: throw-in took ${w.toFixed(1)} s on screen`);
   }
 });
-test('deadCut leaves short dead balls, kick-offs and the first second of a stoppage alone', () => {
+test('deadCut leaves short dead balls, the goal celebration and the first second of a stoppage alone', () => {
   // Arrange
   const mk = (kind, dead) => { const m = scriptedMatch(kind, dead); const tp = createTape(2000); for (let i = 0; i < 600; i++) { m.step(0.1); tp.push(m.state); } return tp; };
   const fk = mk('fk', 30), thr = mk('throw', 2.4), ko = mk('ko', 30);
@@ -986,7 +986,8 @@ test('deadCut leaves short dead balls, kick-offs and the first second of a stopp
   const c = deadCut(fk, 11.2); assert.ok(c && Math.abs(c.to - (c.tk - DEAD.LEAD_OUT.fk)) < 1e-6 && c.tk > 39.9 && c.tk < 40.2, JSON.stringify(c));
   assert.equal(deadCut(fk, c.to + 0.1), null, 'no second cut after landing');
   assert.equal(deadCut(thr, 11.2), null, 'a quick throw-in plays out');
-  assert.equal(deadCut(ko, 15), null, 'kick-offs are never cut');
+  assert.equal(deadCut(ko, 15), null, 'after a goal the celebration and replay keep their time');
+  const k2 = deadCut(ko, 10 + DEAD.HOLD_KO + 0.2); assert.ok(k2 && k2.kind === 'ko', 'then the walk back for the kick-off is cut');
 });
 test('a player put in place for a set piece does not swing back toward where he was teleported from', () => {
   // Arrange: walking slowly along x, then reset 20 m away (set-piece placement), then standing

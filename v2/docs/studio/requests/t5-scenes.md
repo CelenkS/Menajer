@@ -90,3 +90,9 @@ Suggested `moodFor` mapping (already in the code; adjust freely):
 Full render time is about 1.5 h on the shared 4 CPUs.
 
 Previews: `scenes/preview.html` (club colour switcher plus all states) and `scenes/preview_*.png`.
+
+## From T5 UI (round 9): press room art missing
+- `playScene(el, 'press')` asks for `bgs.press3` and the `press3.talk|tense|calm` states, but `assets/scenes/scenes.json` has no press entries and no press3 webp files, so it used to crash with "reading 'img'".
+- The runtime now throws `Error('scene unavailable: press')` with `code: 'SCENE_MISSING'` before it touches the container. `MScenes.hasScene(name)` and `scenes.js` `hasScene(name)` tell the UI whether the art is installed.
+- When press art lands: add `bgs.press3` and the `press3.*` states to scenes.json. The press screen will then use `hasScene('press')` and show the scene.
+- The runtime also prefers `dress3`/`office3` when present; those are not in scenes.json yet either, so the dress/office scenes still use the original assets.

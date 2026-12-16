@@ -135,6 +135,15 @@ export function migrateAttributeScale(W) {
     }
     const target = p.ca ?? computeCA(p);
     p.at = fitAttributes(shape, pos, target, fixed);
+    // rounding steps can overshoot by a few CA: nudge single attributes (most important first) to land within ±1
+    const order = PW[pos].keys.map((k, i) => [k, PW[pos].ws[i]]).filter(([k]) => !fixed.has(k)).sort((a, b) => b[1] - a[1]);
+    for (let step = 0, i = 0; step < 60; step++) {
+      const d = computeCA(p) - target; if (Math.abs(d) <= 1) break;
+      for (let tries = 0; tries < order.length; tries++, i++) {
+        const k = order[i % order.length][0], v = p.at[k];
+        if (d > 0 ? v > 1 : v < 20) { p.at[k] = v - Math.sign(d); i++; break; }
+      }
+    }
     p.ca = computeCA(p);
     n++;
   }

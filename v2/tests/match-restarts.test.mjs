@@ -7,8 +7,8 @@ import { makeTeam } from './match-fixtures.mjs';
 import { L, CY, BOX_D, BOX_HW } from '../src/match/geom.js';
 
 /** Play 5 minutes, force a restart for side 0 at (ax, ay) in its attacking frame, return the positions when it is taken. */
-function forced(type, ax, ay, seed) {
-  const api = createMatch({ home: makeTeam(12, 'ra' + seed, { id: 1 }), away: makeTeam(12, 'rb' + seed, { id: 2 }), tactics: { home: defaultTactics(), away: defaultTactics() }, seed: 'r' + seed });
+function forced(type, ax, ay, seed, tac = {}) {
+  const api = createMatch({ home: makeTeam(12, 'ra' + seed, { id: 1 }), away: makeTeam(12, 'rb' + seed, { id: 2 }), tactics: { home: { ...defaultTactics(), ...tac }, away: defaultTactics() }, seed: 'r' + seed });
   const m = api.match;
   for (let i = 0; i < 3000; i++) m.tick();
   while (m.phase !== 'play') m.tick();
@@ -48,9 +48,28 @@ test('penalty: nobody but the taker and the keeper is inside the box or the D, a
   }
 });
 
-test('goal kick: the centre-backs drop to the edge of the six-yard box or beyond, never onto their own goal line', () => {
-  const { rows } = forced('gk', 5, 30, 4);
-  for (const q of rows.filter((r) => r.att && !r.gk)) assert.ok(q.x >= 8, `outfielder at x ${q.x.toFixed(1)} during our goal kick`);
+test('goal kick: short build-up splits the centre-backs to the box corners, long pushes the team up; never a crowd around the keeper', () => {
+  const inBox = (q) => q.x < BOX_D && Math.abs(q.y - CY) < BOX_HW;
+  for (const [tac, plan] of [[{ playOut: true }, 'short'], [{ gkDist: 'long' }, 'long'], [{}, 'mixed']]) for (const seed of [4, 5]) {
+    // Arrange / Act
+    const { rows } = forced('gk', 5, 30, seed, tac);
+    const mates = rows.filter((q) => q.att && !q.gk);
+    // Assert: at most 3 team-mates in our box, none within 6 m of the keeper, nobody on the goal line
+    assert.ok(mates.filter(inBox).length <= 3, `${plan}: ${mates.filter(inBox).length} team-mates in the box`);
+    const gk = rows.find((q) => q.att && q.gk);
+    for (const q of mates) { assert.ok(Math.hypot(q.x - gk.x, q.y - gk.y) >= 6, `${plan}: team-mate bunched by the keeper`); assert.ok(q.x >= 6, `${plan}: outfielder on the goal line`); }
+    // opponents wait outside our box
+    for (const q of rows.filter((r) => !r.att && !r.gk)) assert.ok(!inBox(q), `${plan}: opponent in our box at a goal kick`);
+    if (plan === 'short') {
+      assert.ok(mates.filter(inBox).length >= 2, 'short: the centre-backs split inside the box');
+      assert.ok(mates.some((q) => q.x > 15 && q.x < 26 && Math.abs(q.y - CY) < 10), 'short: a pivot drops in front of the box');
+      assert.ok(mates.filter((q) => Math.abs(q.y - CY) > 24 && q.x > 24).length >= 2, 'short: full-backs high and wide');
+    }
+    if (plan === 'long') {
+      assert.equal(mates.filter(inBox).length, 0, 'long: nobody stays in the box');
+      assert.ok(mates.filter((q) => q.x > 45).length >= 5, 'long: the team pushes up towards the landing zone');
+    }
+  }
 });
 
 test('dead-ball times are snappy: throw-in 3–6 s, goal kick 6–10, free kick 8–20, corner 11–19, penalty about 25', () => {

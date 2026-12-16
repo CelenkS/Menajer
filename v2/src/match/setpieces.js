@@ -85,6 +85,8 @@ export function planRestart(m, r) {
     const defo = D.xi.filter((p) => !p.off && !p.isGK && !wallers.includes(p));
     defo.slice(0, 4).forEach((p, i) => put(p, 11 + (i % 2), CY - 9 + i * 6, D.side));
     const gk = m.gk(D.side); if (gk) put(gk, 0.6, CY + (ray < CY ? 1 : -1) * 0.8, D.side);
+  } else if (r.type === 'gk') {
+    gkSetup(m, r, A, put);
   } else if (r.type === 'ko') {
     // kick-off: everybody in own half, opponents outside the centre circle (handled via shape clamp)
     for (const T of [A, D]) for (const p of T.xi) {
@@ -128,6 +130,47 @@ function penSetup(m, r, A, D, put) {
   const side = []; for (let k = 0; k < 3; k++) { for (const sgn of [-1, 1]) side.push([L - 13 + k * 2.2, CY + sgn * (BOX_HW + 1)]); for (const sgn of [-1, 1]) side.push([L - 12 + k * 2.2, CY + sgn * (BOX_HW + 1.9)]); }
   const order = [...slots.slice(0, 12), ...back.slice(0, 2), ...side, ...slots.slice(12), back[2]];
   mixed.forEach((p, i) => { const [ax, ay] = order[i % order.length]; put(p, ax, ay, A.side); });
+}
+
+/**
+ * Goal kick (attacking frame of the kicking side, own goal at x 0). Short build-up: the centre-backs split to the corners of the
+ * box, one pivot drops in front of it, full-backs go high and wide. Long: everyone pushes up, a target man and a crowd around the
+ * landing zone. Chosen from the build-up settings (play out / short distribution / to centre-backs or full-backs = short; long
+ * distribution / to the target man / direct passing = long; otherwise mixed per kick). At most two team-mates in the box.
+ * Opponents stay outside the box until the ball is played (r.noBox, applied in applyRestartTargets).
+ */
+function gkSetup(m, r, A, put) {
+  const t = A.tac;
+  const short = t.playOut || t.gkDist === 'short' || t.distTo === 'cbs' || t.distTo === 'fbs';
+  const long = !short && (t.gkDist === 'long' || t.distTo === 'targetman' || t.direct >= 3);
+  r.gkPlan = short ? 'short' : long ? 'long' : m.rng() < 0.55 ? 'short' : 'long';
+  r.noBox = true;
+  const out = A.xi.filter((p) => !p.off && !p.isGK);
+  const by = (g) => out.filter((p) => p.sd.g === g).sort((a, b) => a.sd.l - b.sd.l);
+  const cbs = by('CB'), fbs = [...by('FB'), ...by('WB')], dms = by('DM'), cms = by('CM'), wms = [...by('WM'), ...by('W')], ams = by('AM'), sts = by('ST');
+  const lr = (p) => (p.sd.l < -0.05 ? -1 : p.sd.l > 0.05 ? 1 : 0);
+  if (r.gkPlan === 'short') {
+    // two outer centre-backs at the box corners; a middle one (back three) steps out as the first pivot
+    const outer = cbs.length >= 2 ? [cbs[0], cbs[cbs.length - 1]] : cbs; const midCB = cbs.filter((p) => !outer.includes(p));
+    outer.forEach((p, i) => put(p, 8, CY + (outer.length === 1 ? 0 : i ? 15.5 : -15.5)));
+    const pivots = [...midCB, ...dms]; if (!pivots.length && cms.length) pivots.push(cms[Math.floor(cms.length / 2)]);
+    pivots.forEach((p, i) => put(p, 19 + i * 4, CY + (pivots.length === 1 ? 0 : (i % 2 ? 7 : -7))));
+    fbs.forEach((p) => put(p, 30, CY + lr(p) * 29));
+    cms.filter((p) => !pivots.includes(p)).forEach((p, i) => put(p, 34, CY + (lr(p) || (i % 2 ? 1 : -1)) * 12));
+    wms.forEach((p) => put(p, 48, CY + lr(p) * 28));
+    ams.forEach((p) => put(p, 44, CY + lr(p) * 9));
+    sts.forEach((p, i) => put(p, 60, CY + (sts.length === 1 ? 0 : i ? 6 : -6)));
+  } else {
+    const land = 64; // landing zone around the target man in the opponent half
+    cbs.forEach((p, i) => put(p, 32, CY + (cbs.length === 1 ? 0 : -12 + 24 * i / (cbs.length - 1))));
+    fbs.forEach((p) => put(p, 44, CY + lr(p) * 26));
+    dms.forEach((p, i) => put(p, 46, CY + (dms.length === 1 ? 0 : i ? 6 : -6)));
+    cms.forEach((p, i) => put(p, land - 8, CY + (cms.length === 1 ? 0 : (i - (cms.length - 1) / 2) * 9)));
+    wms.forEach((p) => put(p, land - 2, CY + lr(p) * 20));
+    ams.forEach((p) => put(p, land - 5, CY + lr(p) * 6));
+    sts.forEach((p, i) => put(p, land + 2, CY + (sts.length === 1 ? 0 : i ? 4 : -4)));
+  }
+  const gk = m.gk(A.side); if (gk) put(gk, 5.5, CY);
 }
 
 /** Attacking & defending box setups for corners, wide free kicks and long throws. */
@@ -175,8 +218,13 @@ export function applyRestartTargets(m, r, first) {
   for (const p of m.ps) {
     if (p.off) continue;
     const s = pos.get(p);
-    if (s) { p.tx = s[0]; p.ty = s[1]; p.urg = first ? 0.5 : 0.6; }
+    if (s) { p.tx = s[0]; p.ty = s[1]; p.urg = r.type === 'gk' && p.side === r.side ? 0.85 : first ? 0.5 : 0.6; } // a goal kick is quick: team-mates move into the shape briskly
     if (p === r.taker && r.tpos) { p.tx = r.tpos[0]; p.ty = r.tpos[1]; p.urg = 0.8; }
+    if (r.noBox && p.side !== r.side) {
+      // goal kick: opponents wait outside the kicking side's box
+      const [ax, ay] = m.tf(r.side, p.tx, p.ty);
+      if (ax < BOX_D + 0.8 && Math.abs(ay - CY) < BOX_HW + 0.8) { const [nx, ny] = m.tf(r.side, BOX_D + 1.2, ay); p.tx = nx; p.ty = ny; }
+    }
     if (p.side !== r.side && r.keepOff > 0) {
       const d = hyp(p.tx - r.x, p.ty - r.y);
       if (d < r.keepOff) { const k = r.keepOff / Math.max(0.3, d); let nx = r.x + (p.tx - r.x) * k, ny = r.y + (p.ty - r.y) * k; if (d < 0.3) { const [gx] = m.tf(p.side, 0, CY); nx = r.x + Math.sign(gx - r.x || 1) * r.keepOff; ny = r.y; } p.tx = clamp(nx, 0.5, L - 0.5); p.ty = clamp(ny, 0.5, W - 0.5); }

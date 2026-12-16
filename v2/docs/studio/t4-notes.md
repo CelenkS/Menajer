@@ -487,3 +487,27 @@ Files: `src/career/familiarity.js` (new), `src/career/progress.js` (new), and ch
 **Tests (rounds 5 to 5c)**
 - Full suite: 118 of 119 passed. The one failure was `career-e2e` "user transfer": my own test used `Math.random` while waiting for the seller's answer, so another club outbid us in about 1 run of 3. It now uses a seeded rng, and the file passed 3 of 3 runs. The full suite has not been re-run after that fix.
 - New tests: career-familiarity (8) and career-delegation (7).
+
+## Round 5d
+- **Take-back:** `delegation.tacticsEdited(W, patch)` takes back set pieces (takers / routines / setDef / setPieces) and opposition (opp) immediately. Requested in T1's setTaker / setRoutine / setTactics; the daily detection remains as a fallback.
+- **Role words:** Yeni < 40 ≤ Öğreniyor < 60 ≤ Alışık < 80 ≤ Ustalaştı. `familiarity.roleFamView(W, pid)` / `roleFamXI(W)`; `sel.roleFam` / `sel.roleFamXI`. Role names come from roles2 IP_ROLES / OOP_ROLES. `formationDist` now also knows IP_FORMATIONS.
+- **Day-one cap (capTakeover, TAKEOVER_MAX 39):** after the takeover seeding, unless the user keeps the predecessor's setup (fewer than 2 areas differ), area values are scaled toward FLOOR until the overall is under 39. The target is 35.5–37.5, hashed per club.
+- Measured (seed 7, average staff), day one / day 42:
+
+| Club | Previous formation | Day one | Day 42 |
+|---|---|---|---|
+| 1000 | 4-3-3 | 36 | 77 |
+| 1002 | 4-2-3-1 | 37 | 77 |
+| 1004 | 4-3-3 | 34 | 75 |
+| 1006 | 4-3-3 | 29 | 73 |
+| 1008 | 4-4-2 | 35 | 75 |
+| 1010 | 4-1-4-1 | 26 | 71 |
+| 1012 | 4-4-1-1 | 27 | 72 |
+| 1014 | 4-4-1-1 | 31 | 72 |
+| 1016 | 4-1-4-1 | 27 | 71 |
+| 1018 | 4-4-2 | 29 | 70 |
+| 1020 | 4-4-2 | 35 | 72 |
+| 1024 | 4-3-3 | 28 | 69 |
+| 1030 | 4-1-4-1 | 28 | 69 |
+
+  Before the cap, 1008 was 42–43 and 1020/1024 were up to 43. Keeping the exact previous setup is about 50 (unchanged rule).

@@ -556,8 +556,9 @@ export function decide(m, p, o = {}) {
       // a deep block has few bodies ahead of the ball: once the first counter window is gone it looks for the outlet ball rather than recycling
       if (P.lineX < 30 && ax < 55 && fwd > 18) v += 0.002 + clamp(stall - 3, 0, 10) * 0.0006;
       if (fwd < -5 && press > 4) v -= 0.0015;
-      if (gkRestart && P.playOut) v += d < 30 ? 0.006 : -0.004;
-      if (gkRestart && !P.playOut && d > 35) v += P.gkLong ? 0.008 : 0.003;
+      const plan = restartType === 'gk' ? rs.gkPlan : null; // the goal-kick shape the team set up for
+      if (gkRestart && (P.playOut || plan === 'short')) v += d < 30 ? 0.006 : -0.004;
+      if (gkRestart && !P.playOut && plan !== 'short' && d > 35) v += P.gkLong || plan === 'long' ? 0.008 : 0.003;
       // distribution target from the keeper / back line
       if ((gkRestart || (ax < 40 && (p.sd.g === 'CB' || p.isGK))) && P.distTo && P.distTo !== 'mixed') {
         const g = q.sd.g; const hit = P.distTo === 'cbs' ? g === 'CB' : P.distTo === 'fbs' ? g === 'FB' || g === 'WB' : P.distTo === 'playmaker' ? q.rp.playmaker >= 0.5 : (q.rp.hold > 0 || q.rp.aerial > 0 || g === 'ST');

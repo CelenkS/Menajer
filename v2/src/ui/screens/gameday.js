@@ -148,6 +148,7 @@ function prematch(params) {
         h('section', { class: 'k-pn pm-go' }, h('h2', { class: 't-h' }, 'Hazır mısın?'),
           h('p', { class: 'mu' }, hard.length ? `Başlamadan önce ${hard.length} sorunu çözmelisin: ${hard.map((x) => x.text).join(', ')}.` : `İlk 11 tamam. Taktik uyumu %${famData().overall ?? 0}, ${famWord(famData().overall ?? 0).toLocaleLowerCase('tr')}.${ui.pressed[f.id] ? ' Basın toplantısı bitti.' : ''}`),
           !isToday ? h('p', { class: 'warn t-s' }, `Maç ${fmt.rel(sel.date(), f.date)}. Devam ile maç gününe gelebilirsin.`) : null,
+          watchMode(),
           isToday && !talked ? btn('Soyunma odasına geç', { kind: 'pri', size: 'l', icon: 'door', disabled: hard.length > 0, onClick: () => openTeamTalk('pre', f.id, { onDone: () => refresh() }) }) : null,
           isToday ? btn(talked ? 'Maça çık' : 'Konuşmadan maça çık', { kind: talked ? 'pri' : 'sec', size: talked ? 'l' : null, icon: 'whistle', disabled: hard.length > 0, onClick: () => kickoff(f.id), attrs: { 'data-test': 'kickoff' } }) : null,
           !ui.pressed[f.id] ? btn('Basın toplantısı', { kind: 'ghost', icon: 'mic', href: `#/basin/${f.id}` }) : null,
@@ -426,3 +427,13 @@ register({ id: 'watch', path: 'mac/:id/izle', section: 'comps', title: 'Maç', r
   devam: (p) => ({ label: 'Maç sonu', sub: 'Rapor', run: () => go(`#/mac/${p.id}/sonuc`) }) });
 register({ id: 'result', path: 'mac/:id/sonuc', section: 'comps', title: 'Maç sonu', render: result });
 register({ id: 'press', path: 'basin/:id', section: 'comps', title: 'Basın toplantısı', render: press });
+
+/** How the live match is shown: every minute, an extended summary or key moments only (also changeable in the match). */
+const WATCH = [['full', 'Tümü', 'Maçın tamamı'], ['ext', 'Genel özet', 'Pozisyonlar ve önemli anlar'], ['key', 'Önemli anlar', 'Yalnızca goller ve büyük fırsatlar']];
+function watchMode() {
+  let cur = 'full'; try { cur = localStorage.getItem('menajer2_match_hl') || 'full'; } catch { /* private */ }
+  const desc = h('small', { class: 'mu pm-watch__d' }, (WATCH.find((x) => x[0] === cur) || WATCH[0])[2]);
+  const wrap = h('div', { class: 'pm-watch' }, h('span', { class: 'pm-watch__l' }, 'Maçı izleme'),
+    seg(WATCH.map(([v, l]) => ({ v, l })), cur, (v) => { try { localStorage.setItem('menajer2_match_hl', v); } catch { /* private */ } wrap.replaceWith(watchMode()); }, { label: 'Maçı izleme biçimi', size: 'wide' }), desc);
+  return wrap;
+}
