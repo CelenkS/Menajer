@@ -41,7 +41,7 @@ export function picker(opts, value, onChange, o = {}) {
   const paint = () => {
     const it = find(cur); trig.dataset.value = cur;
     const ic = it ? node(it.icon) || (it.head && o.headIcon !== false ? node(it.head.icon) : null) : null;
-    lab.replaceChildren(...[ic && h('span', { class: 'k-pick__i' }, ic), h('span', { class: 'k-pick__t' }, it ? it.l : (o.placeholder || 'Seç')), it && o.showSub && (it.sub || it.head?.l) ? h('small', { class: 'k-pick__s' }, it.sub || it.head.l) : null].filter(Boolean));
+    lab.replaceChildren(...[ic && h('span', { class: 'k-pick__i' }, ic), h('span', { class: 'k-pick__t' }, it ? it.l : (o.placeholder || 'Seç')), it && o.showSub && (it.tsub || it.sub || it.head?.l) ? h('small', { class: 'k-pick__s' }, it.tsub || it.sub || it.head.l) : null].filter(Boolean));
     trig.title = it ? `${o.label ? `${o.label}: ` : ''}${it.l}` : '';
   };
   paint();
@@ -50,7 +50,7 @@ export function picker(opts, value, onChange, o = {}) {
   const commit = (v) => { const ch = v !== cur; cur = v; paint(); close(true); if (ch) onChange(v); };
 
   // ---- the open list ----
-  let pop = null, list = null, q = null, active = -1, shown = [], ta = '', taT = 0;
+  let pop = null, isSheet = false, list = null, q = null, active = -1, shown = [], ta = '', taT = 0;
   const useSearch = o.search ?? all.length > 10;
   function build(filter = '') {
     const f = fold(filter.trim()); shown = [];
@@ -105,9 +105,9 @@ export function picker(opts, value, onChange, o = {}) {
   }
   const outside = (e) => { if (pop && !pop.contains(e.target) && !trig.contains(e.target)) close(false); };
   const place = () => {
-    if (!pop || pop.classList.contains('is-sheet')) return;
+    if (!pop || isSheet) return;
     const r = trig.getBoundingClientRect(), vw = innerWidth, vh = innerHeight, gap = 6;
-    const w = Math.min(Math.max(r.width, o.width || 260), vw - 16);
+    const w = Math.min(Math.max(Math.min(r.width, 480), o.width || 260), vw - 16);
     const below = vh - r.bottom - gap - 10, above = r.top - gap - 10;
     const up = below < 260 && above > below;
     const mh = Math.max(160, Math.min(440, up ? above : below));
@@ -118,15 +118,14 @@ export function picker(opts, value, onChange, o = {}) {
     if (pop || trig.disabled) return;
     if (openOne && openOne !== close) openOne(false);
     openOne = close;
-    const sheet = sheetMode();
-    list = h('div', { class: 'k-pick__l', id: `${id}-lb`, role: 'listbox', tabindex: '-1', 'aria-label': o.label || 'Seçenekler', onkeydown: q ? null : onKey });
+    const sheet = sheetMode(); isSheet = sheet;
+    list = h('div', { class: 'k-pick__l', id: `${id}-lb`, role: 'listbox', tabindex: '-1', 'aria-label': o.label || 'Seçenekler' });
     q = useSearch ? h('input', { class: 'k-in k-pick__q', type: 'search', placeholder: 'Ara…', autocomplete: 'off', spellcheck: 'false', 'aria-label': `${o.label || 'Seçenek'} ara`, role: 'combobox', 'aria-controls': `${id}-lb`, 'aria-expanded': 'true', oninput: () => build(q.value), onkeydown: onKey }) : null;
-    if (!q) list.addEventListener('keydown', onKey);
+    list.addEventListener('keydown', onKey);
     const head = sheet ? h('div', { class: 'k-pick__h' }, h('b', null, o.title || o.label || 'Seç'), h('button', { type: 'button', class: 'k-ibtn', 'aria-label': 'Kapat', onclick: () => close(true) }, icon('x'))) : null;
     const box = h('div', { class: ['k-pick__pop', sheet && 'is-sheet'], 'data-for': id, onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(true); } } },
       sheet && h('i', { class: 'k-pick__grab', 'aria-hidden': 'true' }), head, q ? h('div', { class: 'k-pick__qw' }, icon('search', { size: 15 }), q) : null, list);
     pop = sheet ? h('div', { class: 'k-pick__scrim', onmousedown: (e) => { if (e.target === pop) close(true); } }, box) : box;
-    if (!sheet) pop.classList.add('k-pick__pop'); // the box is the root
     const host = trig.closest('.k-shw') || document.getElementById('overlays') || document.body;
     host.appendChild(pop);
     build('');

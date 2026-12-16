@@ -11,6 +11,8 @@ import { sel, act } from '../port.js';
 import { register, go, refresh } from '../router.js';
 import { mountScene } from '../../scenes/scenes.js';
 import { natName } from './player.js';
+import { leagueChoices } from '../ds/leagues.js';
+import { flag, hasFlag } from '../ds/flags.js';
 import { cmpBtn, cmpTray } from './compare.js';
 
 /** Text library, loaded by the game port after this module: read lazily. */
@@ -237,9 +239,9 @@ function filterPanel() {
       field('Haftalık maaş en çok (B€)', num('wageMax', 'Maaş en çok', { div: 1e3 })),
       field('Sözleşme', seg([{ v: '', l: 'Hepsi' }, { v: 'season', l: 'Bu sezon bitiyor' }, { v: 'year', l: '1 yıl içinde' }], f.contract || '', (v) => set('contract', v), { size: 's', label: 'Sözleşme' })),
       field('Durum', seg([{ v: '', l: 'Hepsi' }, { v: 'sale', l: 'Satışta' }, { v: 'free', l: 'Serbest' }], f.status || '', (v) => set('status', v), { size: 's', label: 'Durum' })),
-      field('Lig', select([{ v: '', l: 'Tüm ligler' }, ...leagues.map((c) => ({ v: c.id, l: c.name }))], f.league || '', (v) => { delete f.club; set('league', v ? +v : null); }, { label: 'Lig' })),
+      field('Lig', select(leagueChoices(leagues, { countries: sel.world?.()?.countries, first: [{ v: '', l: 'Tüm ligler' }] }), f.league || '', (v) => { delete f.club; set('league', v ? +v : null); }, { label: 'Lig' })),
       f.league ? field('Kulüp', select([{ v: '', l: 'Tüm kulüpler' }, ...sel.comp(f.league).teams.map((id) => ({ v: id, l: sel.club(id).name }))], f.club || '', (v) => set('club', v ? +v : null), { label: 'Kulüp' })) : null,
-      field('Uyruk', select([{ v: '', l: 'Hepsi' }, ...sel.nations().map((c) => ({ v: c, l: natName(c) }))], f.nat || '', (v) => set('nat', v), { label: 'Uyruk' })),
+      field('Uyruk', select([{ v: '', l: 'Hepsi' }, ...sel.nations().map((c) => ({ v: c, l: natName(c), icon: hasFlag(c) ? () => flag(c, 20) : null })).sort((a, b) => a.l.localeCompare(b.l, 'tr'))], f.nat || '', (v) => set('nat', v), { label: 'Uyruk' })),
       h('div', { class: 'sr-two' }, field('Boy en az (cm)', num('heightMin', 'Boy en az', { min: 150, max: 210 })), field('Ayak', select([{ v: '', l: 'Hepsi' }, { v: 'L', l: 'Sol' }, { v: 'R', l: 'Sağ' }, { v: 'B', l: 'İki ayak' }], f.foot || '', (v) => set('foot', v), { label: 'Ayak' }))),
       toggle('Yalnızca bütçeme uyanlar', !!f.budget, (v) => set('budget', v || null)),
       n ? btn(`Filtreleri temizle (${n})`, { kind: 'ghost', size: 's', icon: 'x', onClick: () => { ui.f = { attrs: [], strict: false }; ui.sort = null; refresh(); } }) : null));
@@ -316,7 +318,7 @@ function scouting() {
       panel('Gözlemciler', { flush: true }, scouts.length ? h('ul', { class: 'tr-offers' }, scouts.map((x) => h('li', null, face(x.id, sel.me().club, 36), h('div', { class: 'grow' }, h('b', null, x.name), h('small', null, `Yetenek okuma ${x.sat?.judgingAbility ?? x.attrs?.judgingAbility ?? '–'}/20, potansiyel okuma ${x.sat?.judgingPotential ?? x.attrs?.judgingPotential ?? '–'}/20`)))))
         : h('div', { class: 'k-pn__b' }, empty('scout', 'Gözlemcin yok', 'Ekip ekranından gözlemci işe alabilirsin.', btn('Ekip', { kind: 'sec', href: '#/ekip' })))),
       panel('Yeni görev', {}, h('p', { class: 't-s mu' }, 'Bir ülkeye ya da lige gözlemci göndermek oradaki oyuncular hakkındaki bilgini artırır. Oyuncu bazlı rapor için profilden "Gözlemci gönder"i kullan.'),
-        h('div', { class: 'row' }, select(sel.leagues().map((c) => ({ v: c.id, l: c.name })), '', () => {}, { label: 'Lig', cls: 'grow' }), btn('Gönder', { kind: 'sec', icon: 'scout', onClick: (e) => { const v = e.target.closest('.row').querySelector('select').value; const r = act.scout({ kind: 'comp', target: +v, compId: +v }); toast(r?.msg || 'Gözlemci yola çıktı', { tone: r?.ok === false ? 'neg' : '' }); refresh(); } }))),
+        h('div', { class: 'row' }, select(leagueChoices(sel.leagues(), { countries: sel.world?.()?.countries }), String(sel.leagues()[0]?.id ?? ''), () => {}, { label: 'Lig', cls: 'grow', showSub: true }), btn('Gönder', { kind: 'sec', icon: 'scout', onClick: (e) => { const v = e.target.closest('.row').querySelector('.k-pick').value; const r = act.scout({ kind: 'comp', target: +v, compId: +v }); toast(r?.msg || 'Gözlemci yola çıktı', { tone: r?.ok === false ? 'neg' : '' }); refresh(); } }))),
       panel('Raporlar', { flush: true, cls: 'k-span2' }, s.reports.length ? table({ id: 'reports', rows: s.reports, onRow: (r) => go(`#/oyuncu/${r.pid}`), cols: [
         { k: 'd', l: 'Tarih', cell: (r) => fmt.dm(r.date) }, { k: 'p', l: 'Oyuncu', cell: (r) => { const p = sel.player(r.pid); return p ? playerCell(p) : '–'; } }, { k: 'by', l: 'Gözlemci', cell: (r) => r.by },
         { k: 'g', l: 'Not', cell: (r) => tag({ A: 'A: Hemen al', B: 'B: İyi oyuncu', C: 'C: Takipte kal' }[r.grade] || r.grade, r.grade === 'A' ? 'acc' : r.grade === 'B' ? '' : 'mu') }, { k: 'o', l: 'Güç', num: true, cell: (r) => ovr(sel.player(r.pid)) }, { k: 'st', l: 'Yıldız', cell: (r) => { const p = sel.player(r.pid); return p ? starsEl(p, { size: 's' }) : '–'; } }] })

@@ -1,6 +1,7 @@
 // Maçlar: own fixtures, league tables (with zones and top scorers), domestic cup bracket, continental competitions
 // (qualifying ties, league phase table, knockout bracket) and the country / club coefficient tables.
 import { h, icon, btn, panel, pageHead, crest, seg, select, empty, formRow, tag } from '../ds/ui.js';
+import { leagueChoices } from '../ds/leagues.js';
 import { table } from '../ds/table.js';
 import { fmt, clubShort } from '../ds/football.js';
 import { sel } from '../port.js';
@@ -109,7 +110,7 @@ function league() {
     h('div', { class: 'cp' },
       h('section', { class: 'k-pn cp-main' },
         h('header', { class: 'k-pn__h cp-main__h' }, h('h2', { class: 't-h' }, 'Puan tablosu'), h('span', { class: 'grow' }),
-          ls.length > 1 ? select(ls.map((c) => ({ v: String(c.id), l: c.country === (me().country || comp.country) ? c.name : `${c.name} (${c.country})` })), ui.league, (v) => { ui.league = v; refresh(); }, { label: 'Lig' }) : null,
+          ls.length > 1 ? select(leagueChoices(ls, { countries: sel.world?.()?.countries, value: (c) => String(c.id) }), ui.league, (v) => { ui.league = v; refresh(); }, { label: 'Lig', showSub: true }) : null,
           seg([{ v: 'all', l: 'Genel' }, { v: 'form', l: 'Son 5 maç' }], ui.view, (v) => { ui.view = v; refresh(); }, { label: 'Görünüm', size: 's' })),
         tbl,
         h('ul', { class: 'cp-legend' }, [...zones].map(([k, l]) => h('li', null, h('i', { class: `cp-z--${k}` }), l)), nextOpp ? h('li', null, h('i', { class: 'cp-z--next' }), 'Sıradaki rakip') : null)),

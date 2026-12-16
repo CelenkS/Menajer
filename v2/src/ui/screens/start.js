@@ -8,6 +8,8 @@ import { register, go, refresh } from '../router.js';
 
 const VERSION = '0.1';
 import { CLUBS, LEAGUE_META, COUNTRY } from '../mock/names.js';
+import { leagueChoices } from '../ds/leagues.js';
+import { flag } from '../ds/flags.js';
 
 /** Night corner-flag scene (pure SVG, original art; mirrors the director's start mockup). */
 function cornerScene(light) {
@@ -94,13 +96,14 @@ const expText = (rep) => (rep > 80 ? 'Şampiyonluk' : rep > 74 ? 'İlk 3' : rep 
 /** Leagues and clubs to choose from: the built world (game port) or the bundled name pools (mock). */
 function clubSource() {
   if (meta.kind !== 'game') {
-    return { leagues: Object.keys(CLUBS).map((k) => ({ k, label: LEAGUE_META[k].name.replace('Türkiye ', '').replace(' Birinci Lig', ' 1').replace(' İkinci Lig', ' 2'),
+    return { leagues: Object.keys(CLUBS).map((k) => ({ k, label: LEAGUE_META[k].name.replace('Türkiye ', '').replace(' Birinci Lig', ' 1').replace(' İkinci Lig', ' 2'), comp: { id: k, name: LEAGUE_META[k].name, country: LEAGUE_META[k].country, tier: LEAGUE_META[k].tier, teams: CLUBS[k] },
       clubs: CLUBS[k].map((c) => ({ key: c[2], abbr: c[2], name: c[0], short: c[1], city: c[3], colors: [c[4], c[5]], rep: c[6], seats: c[7], exp: expText(c[6]) })) })) };
   }
   if (!sel.active()) return { leagues: [] };
   const comps = sel.comps().filter((c) => c.kind === 'league' && c.teams?.length);
   comps.sort((a, b) => (a.country === 'TR' ? 0 : 1) - (b.country === 'TR' ? 0 : 1) || String(a.country).localeCompare(String(b.country)) || a.tier - b.tier);
-  return { leagues: comps.map((cp) => ({ k: String(cp.id), label: cp.country === 'TR' || !COUNTRY[cp.country] ? cp.name : `${COUNTRY[cp.country]}, ${cp.name}`,
+  const W = sel.world?.(); let rank = null; try { rank = Object.fromEntries((sel.coefficients?.() || []).filter((c) => c.pts > 0).map((c) => [c.code, c.rank])); } catch { rank = null; }
+  return { countries: W?.countries, rank, leagues: comps.map((cp) => ({ k: String(cp.id), label: cp.name, comp: cp,
     clubs: cp.teams.map((id) => sel.club(id)).filter(Boolean).map((c) => { const e = c.board?.expectation;
       return { key: c.id, id: c.id, abbr: c.abbr, name: c.name, short: c.short, city: c.city, colors: c.colors, rep: c.rep, seats: c.stadium?.seats, exp: e?.text || (e?.league ? `${e.league}. sıra ve üstü` : expText(c.rep)) }; }) })) };
 }
@@ -172,7 +175,7 @@ function stepBody(draw) {
     return [h('h1', { class: 't-d2' }, 'Teknik direktörü tanıyalım'), h('p', { class: 'wz-lede' }, 'Adın sözleşmede, basında ve tribünde böyle geçecek.'),
       h('div', { class: 'wz-grid' }, field('Ad soyad', name, 'En az üç harf.'),
         field('Doğum yılı', select(Array.from({ length: 36 }, (_, i) => ({ v: String(1996 - i), l: String(1996 - i) })), W8.born, (v) => { W8.born = v; re(); }, { label: 'Doğum yılı' })),
-        field('Uyruk', select(Object.entries(COUNTRY).map(([v, l]) => ({ v, l })), W8.nat, (v) => { W8.nat = v; re(); }, { label: 'Uyruk' }))),
+        field('Uyruk', select(Object.entries(COUNTRY).map(([v, l]) => ({ v, l, icon: () => flag(v, 20) })), W8.nat, (v) => { W8.nat = v; re(); }, { label: 'Uyruk' }))),
       h('h2', { class: 't-h wz-sub' }, 'Görünüm'),
       h('div', { class: 'wz-look' }, h('div', { class: 'wz-look__pv' }, face(1, null, 176, W8.look)),
         h('div', { class: 'wz-look__opts' },
@@ -201,7 +204,7 @@ function stepBody(draw) {
     const pickLeague = (v) => { W8.league = v; W8.club = null; re(); };
     return [h('h1', { class: 't-d2' }, 'Kulübünü seç'), h('p', { class: 'wz-lede' }, `İtibarın ${rep}. Kilitli kulüpler daha yüksek itibar istiyor; bir sezon başarıyla ilerleyince kapılar açılır.`),
       h('div', { class: 'wz-leagues' }, src.leagues.length > 6
-        ? field('Lig', select(src.leagues.map((l) => ({ v: l.k, l: l.label })), W8.league, pickLeague, { label: 'Lig' }))
+        ? field('Lig', select(leagueChoices(src.leagues.map((l) => l.comp), { countries: src.countries, rank: src.rank, names: COUNTRY, value: (c) => String(c.id) }), W8.league, pickLeague, { label: 'Lig', showSub: true, cls: 'wz-lgsel', width: 360 }))
         : seg(src.leagues.map((l) => ({ v: l.k, l: l.label })), W8.league, pickLeague, { label: 'Lig' })),
       h('div', { class: 'wz-clubs' }, clubs.map((c) => { const need = needRep(c.rep); const ok = rep >= need; const on = W8.club?.key === c.key;
         return h('button', { type: 'button', class: ['wz-club', on && 'is-on', !ok && 'is-lock'], disabled: !ok, 'aria-pressed': String(on), onclick: () => { W8.club = c; re(); } },

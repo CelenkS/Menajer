@@ -2,6 +2,9 @@
 import { h, s, append, mount } from './dom.js';
 import { icon } from './icons.js';
 import { faceSvg, lookOf as lookOfF } from './face.js';
+import { picker } from './picker.js';
+import { flag } from './flags.js';
+export { picker, flag };
 import { POS, fmt, ATTR, ATTR3 } from './football.js';
 
 /**
@@ -243,12 +246,8 @@ export const kbd = (k) => h('kbd', { class: 'k-kbd' }, k);
 export function field(label, control, hint) {
   return h('label', { class: 'k-field' }, h('span', { class: 'k-field__l' }, label), control, hint && h('span', { class: 'k-field__h' }, hint));
 }
-/** Native select (kept native for accessibility and automation). */
-export function select(opts, value, onChange, o = {}) {
-  const el = h('select', { class: ['k-sel', o.cls], onchange: (e) => onChange(/** @type {HTMLSelectElement} */ (e.target).value), 'aria-label': o.label || null },
-    opts.map((x) => (x.group ? h('optgroup', { label: x.group }, x.items.map((y) => h('option', { value: y.v, selected: String(y.v) === String(value) }, y.l))) : h('option', { value: x.v, selected: String(x.v) === String(value) }, x.l))));
-  return el;
-}
+/** Choice control (design-system picker; replaces the native select). Same call shape; onChange gets a string. */
+export function select(opts, value, onChange, o = {}) { return picker(opts, value, onChange, o); }
 /** Number stepper with sensible step. */
 export function stepper(value, { min = 0, max = 99, step = 1, onChange, label, fmtv = (v) => v }) {
   const set = (v) => onChange(Math.max(min, Math.min(max, v)));
