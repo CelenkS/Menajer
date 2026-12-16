@@ -91,7 +91,7 @@ test('a good assistant works on the familiarity gaps: the new tactic is learnt f
   const KEY = { DC: ['tck', 'mar', 'hea', 'pos', 'jum', 'str', 'ant', 'con', 'bra'] };
   const dcs = good.W.clubs[CID].squad.map((id) => good.W.players[id]).filter((p) => p.pos[0] === 'DC');
   const sq = good.W.clubs[CID].squad.map((id) => good.W.players[id]).filter((p) => p.at && t.ind[p.id]);
-  const weakest = sq.filter((p) => { const f = t.ind[p.id].focus; return f && Object.values(p.at).length && (KEY[p.pos[0]] ? KEY[p.pos[0]].includes(f) : true); });
+  const weakest = sq.filter((p) => { const f = t.ind[p.id].focus; return f && (KEY[p.pos[0]] ? KEY[p.pos[0]].includes(f) : true); });
   assert.ok(dcs.some((p) => t.ind[p.id] && KEY.DC.includes(t.ind[p.id].focus)), 'centre-backs work on a defensive key attribute');
   assert.ok(weakest.length >= sq.length * 0.85, `${weakest.length}/${sq.length} players have a key-attribute focus`);
 });

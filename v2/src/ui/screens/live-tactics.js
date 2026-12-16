@@ -96,11 +96,12 @@ export function openLiveTactics(ctl, o = {}) {
     squad: () => [...onPitch(), ...bench()].map((p) => sel.player(p.id)).filter(Boolean),
   };
   useSource(SRC);
+  document.body.classList.add('lt-open'); // toasts move to the top so they never cover the bench
 
   const host = h('div', { class: 'lt' });
   const sh = sheet({ title: 'Maç içi taktik', side: !phone, size: 'l', cls: ['lt-sheet', phone && 'lt-sheet--b'].filter(Boolean).join(' '), label: 'Maç içi taktik',
     actions: btn('Maça dön', { kind: 'pri', size: 's', onClick: () => sh.close() }),
-    onClose: () => { useSource(null); ui.pick = null; ui.slot = null; if (!wasPaused) ctl.setPaused?.(false); changed(); } }, host);
+    onClose: () => { document.body.classList.remove('lt-open'); useSource(null); ui.pick = null; ui.slot = null; if (!wasPaused) ctl.setPaused?.(false); changed(); } }, host);
 
   function draw() {
     if (!host.isConnected && host.parentNode == null) { /* first draw */ }

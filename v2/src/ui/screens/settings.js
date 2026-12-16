@@ -39,7 +39,8 @@ function settingsScreen() {
         row('Devam şu durumlarda dursun: e-posta', 'Önemli: yalnız karar isteyen e-postalar', seg([{ v: 'important', l: 'Önemli' }, { v: 'all', l: 'Hepsi' }, { v: 'none', l: 'Hiçbiri' }], stops.mail || 'important', (v) => set({ continueStops: { ...stops, mail: v } }), { label: 'E-postada dur' })),
         row('Gözlem raporu gelince', null, toggle('Gözlem raporunda dur', stops.scout !== false, (v) => set({ continueStops: { ...stops, scout: v } }))),
         row('Transfer döneminin son günü', null, toggle('Son günde dur', stops.deadline !== false, (v) => set({ continueStops: { ...stops, deadline: v } }))),
-        row('Maç anlatımı', 'Canlı maçta gösterilecek anlar', seg([{ v: 'all', l: 'Tümü' }, { v: 'key', l: 'Önemli anlar' }, { v: 'goals', l: 'Yalnız goller' }], s.matchHighlights || 'key', (v) => set({ matchHighlights: v }), { label: 'Maç anlatımı' }))),
+        row('Maç anlatımı', 'Kariyer haberleri ve özetlerde gösterilecek anlar', seg([{ v: 'all', l: 'Tümü' }, { v: 'key', l: 'Önemli anlar' }, { v: 'goals', l: 'Yalnız goller' }], s.matchHighlights || 'key', (v) => set({ matchHighlights: v }), { label: 'Maç anlatımı' }))),
+      matchPanel(),
       panel('Klavye kısayolları', { cls: 'set-kbdp' },
         h('dl', { class: 'set-keys' }, [
           [[kbd('Boşluk')], 'Devam'], [[kbd('/')], 'Arama'], [[kbd('Ctrl'), '+', kbd('K')], 'Arama'], [[kbd('Alt'), '+', kbd('1–8')], 'Bölümler arasında geç'],
@@ -49,6 +50,24 @@ function settingsScreen() {
         h('p', { class: 'set-about' }, 'Futbol Menajer 26, sürüm 0.1. Oyun çevrimdışı çalışır; kariyerler yalnızca bu cihazda saklanır.'),
         h('div', { class: 'set-act' }, btn('Yapımcılar ve lisanslar', { kind: 'sec', icon: 'info', href: '#/lisanslar' }),
           btn('Varsayılan ayarlara dön', { kind: 'ghost', onClick: () => { act.setSettings({ theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', cb: false, music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly', continueStops: { mail: 'important', scout: true, deadline: true }, matchHighlights: 'key' }); toast('Ayarlar varsayılana döndü'); } })))));
+}
+
+/** Live match settings (T3 match screen keys in localStorage, read when a match starts; the match screen can change most of them too). */
+const MS = (k, d) => { try { return localStorage.getItem(`menajer2_match_${k}`) ?? d; } catch { return d; } };
+function matchPanel() {
+  const wrap = h('div', { style: { display: 'contents' } });
+  const draw = () => {
+    const put = (k) => (v) => { try { localStorage.setItem(`menajer2_match_${k}`, String(v)); } catch { /* private mode */ } draw(); toast('Maç ayarı kaydedildi'); };
+    wrap.replaceChildren(panel('Canlı maç', { sub: 'Bir sonraki maçtan itibaren geçerli' },
+      row('İzleme biçimi', 'Maç sırasında da değiştirebilirsin', seg([{ v: 'full', l: 'Tümü' }, { v: 'ext', l: 'Genel özet' }, { v: 'key', l: 'Önemli anlar' }], MS('hl', 'full'), put('hl'), { label: 'İzleme biçimi' })),
+      row('Başlangıç hızı', null, seg([{ v: '1', l: '1×' }, { v: '2', l: '2×' }, { v: '4', l: '4×' }], String(MS('speed', '1')), put('speed'), { label: 'Başlangıç hızı' })),
+      row('Oyuncu isimleri', 'Sahadaki oyuncuların üstünde', seg([{ v: 'none', l: 'Kapalı' }, { v: 'carrier', l: 'Topu taşıyan' }, { v: 'all', l: 'Hepsi' }], MS('names', 'carrier'), put('names'), { label: 'Oyuncu isimleri' })),
+      row('Maç öncesi seremoni', 'Takımların sahaya çıkışı ve tribün gösterisi; her an geçilebilir', toggle('Maç öncesi seremoni', MS('cere', 'on') !== 'off', (v) => put('cere')(v ? 'on' : 'off'))),
+      row('Meşale ve duman', 'Derbilerde tribün şovu', toggle('Meşale ve duman', MS('flares', 'on') !== 'off', (v) => put('flares')(v ? 'on' : 'off'))),
+      row('Görüntü kalitesi', 'Düşük: telefonda daha akıcı, daha az seyirci ve efekt', seg([{ v: 'auto', l: 'Otomatik' }, { v: 'high', l: 'Yüksek' }, { v: 'low', l: 'Düşük' }], MS('quality', 'auto'), put('quality'), { label: 'Görüntü kalitesi' }))));
+  };
+  draw();
+  return wrap;
 }
 
 register({ id: 'settings', path: 'ayarlar', section: '', title: 'Ayarlar', render: settingsScreen, needsWorld: false, noShell: () => !sel.active() });

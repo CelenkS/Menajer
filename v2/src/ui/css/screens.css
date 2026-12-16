@@ -1507,3 +1507,24 @@ body.lt-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
   .lt-shape__l{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:start}
   .lt-shape__l>.lt-tools,.lt-shape__l>.phs,.lt-shape__l>.lt-hint{grid-column:1} .lt-shape__l>.ipp{grid-column:2;grid-row:1 / span 4}
 }
+/* live tactics open: toasts at the top of the sheet, clear of the bench strip */
+body.lt-open #toasts{bottom:auto;top:calc(8px + env(safe-area-inset-top));max-width:min(92vw,520px)}
+@media (min-width:761px) and (min-height:521px){ body.lt-open #toasts{left:auto;right:min(410px,31vw);transform:translateX(50%)} }
+/* round 10: live tactics fit the landscape phone without scrolling */
+@media (max-height:520px) and (orientation:landscape){
+  .lt-pitch{height:calc(100dvh - 156px)!important;width:auto!important}
+  .lt-d{width:52px;padding:1px} .lt-d__f,.lt-d__f .k-face,.lt-d__f img,.lt-d__f svg{width:24px!important;height:24px!important} .lt-d__no{min-width:14px;height:14px;font-size:9px;line-height:14px;left:-6px;top:-5px} .lt-d__n{font-size:9.5px;margin-top:3px} .lt-d__c{bottom:-4px;height:3px}
+  .lt-subs{grid-template-columns:auto minmax(0,1fr)}
+  .lt-bench{max-height:calc(100dvh - 186px);overflow-y:auto}
+  .lt-b__btn{min-height:0;padding:5px 8px;grid-template-columns:32px minmax(0,1fr) auto} .lt-b__btn>.k-face,.lt-b__btn>img,.lt-b__btn>svg:first-child{width:32px;height:32px}
+  .lt-subs .lt-hint,.lt-xi-d{display:none}
+  .lt-shape .ipp{width:calc((100dvh - 156px) * .648)!important;height:calc(100dvh - 156px)!important}
+  .lt-shape .tc-disc{width:54px;gap:0}
+  .lt-shape .tc-disc__f,.lt-shape .tc-disc__img{width:24px!important;height:24px!important;margin-bottom:1px}
+  .lt-shape .tc-disc__f .k-ovr,.lt-shape .ipp-st,.lt-shape .tc-disc em{display:none!important}
+  .lt-shape .tc-disc__no{min-width:13px;height:13px;font-size:8.5px;left:-5px;top:-4px}
+  .lt-shape .tc-disc__n{font-size:9.5px}
+  .lt-shape .ipp-lanes__t{font-size:8px}
+  .lt-shape__l>.lt-hint{display:none}
+  .lt-shape.has-pick{grid-template-columns:auto minmax(0,1fr)} .lt-shape.has-pick .lt-shape__l{grid-template-columns:auto} .lt-shape.has-pick .lt-shape__l>.ipp{grid-column:1;grid-row:auto}
+}

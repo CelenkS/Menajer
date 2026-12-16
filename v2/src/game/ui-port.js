@@ -385,6 +385,14 @@ export const sel = {
   familiarity: (clubId = myId()) => (W && clubId != null ? famM.view(W, clubId) : null),
   /** What a tactic change would do before applying it: {before, after, word, areas[{id,name,before,after,d}]}. */
   familiarityPreview: patch => (W && myId() != null ? famM.preview(W, myId(), patch || {}) : null),
+  /** One player's familiarity (0–100, rounded) with a role id at a slot code (e.g. 'DCL'); null when the player is unknown. */
+  roleFam: (pid, roleId, slot) => { const p = W && W.players[pid]; return p && roleId ? Math.round(famM.roleFamOf(p, roleId, famM.slotPos(slot))) : null; },
+  /** A player's role familiarity list (T4 familiarity.roleFamView); null when unknown. */
+  roleFamView: pid => (W && W.players[pid] ? famM.roleFamView(W, +pid) : null),
+  /** Role familiarity of the user's current XI (T4 familiarity.roleFamXI). */
+  roleFamXI: () => (W && myId() != null ? famM.roleFamXI(W, myId()) : null),
+  /** Deep copy of saved tactic slot i (0..2) of the user's club, for loading into a running match; null when empty. */
+  savedTacticBody: i => { if (!W || myId() == null) return null; const x = tacSlots(myId())[+i]; return x && x.tactics ? JSON.parse(JSON.stringify(x.tactics)) : null; },
   /** Training progress of the user's squad over '4w' | '8w' | 'season' (T4 career/progress.js). */
   trainingProgress: (range = '4w') => (W ? progM.trainingProgress(W, range) : null),
   /** One player's progress history (T4 career/progress.js). */

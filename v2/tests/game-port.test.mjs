@@ -137,6 +137,17 @@ test('port: familiarity, training progress, opponent setup, saved tactic slots',
   assert.equal(sel.tactics().slots.filter(s => s.pid != null).length, 11);
   const W2 = decodeWorld(encodeWorld(W));
   assert.deepEqual(W2.ui.tacticSlots[W.me.clubId].map(x => x && x.name), ['Ana plan', 'Kanat oyunu', null]);
+  // in-match panel reads a deep copy of a slot body; role familiarity selectors
+  const body = sel.savedTacticBody(0);
+  assert.equal(body.formation, f0); assert.equal(body.slots.length, 11);
+  body.formation = 'x'; assert.equal(sel.savedTacticBody(0).formation, f0, 'copy, not a reference');
+  assert.equal(sel.savedTacticBody(2), null);
+  const s0 = sel.tactics().slots.find(s => s.pid != null && s.slot !== 'GK');
+  const rf = sel.roleFam(s0.pid, s0.ip || s0.role, s0.slot);
+  assert.ok(Number.isInteger(rf) && rf >= 0 && rf <= 100, 'roleFam ' + rf);
+  assert.equal(sel.roleFam(-1, s0.role, s0.slot), null);
+  assert.ok(sel.roleFamView(s0.pid) != null); assert.equal(sel.roleFamView(-1), null);
+  assert.ok(sel.roleFamXI() != null);
   assert.ok(act.deleteTactic(1).ok);
   assert.equal(sel.savedTactics()[1], null);
 });
