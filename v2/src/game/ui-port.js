@@ -72,10 +72,24 @@ const P = id => W.players[id];
 const ctx = () => G.ctx;
 const touch = () => { G.dirty = true; emit('world'); };
 
+const newOnboarding = () => ({ active: true, squad: false, tactics: false, training: false, done: false });
+/** Wizard values onto the user's person: name, nat, born, look, style, lic, past (shared by takeJob and startUnemployed). */
+function applyManager(person, m = {}) {
+  if (m.name) { const parts = String(m.name).trim().split(/\s+/); person.first = parts.length > 1 ? parts.slice(0, -1).join(' ') : ''; person.last = parts[parts.length - 1]; person.name = parts.join(' '); W.me.name = person.name; }
+  if (m.nat) person.nat = m.nat;
+  if (m.born) person.born = m.born;
+  if (m.look) (person.ext ||= {}).look = m.look;
+  if (m.style) person.style = { ...(person.style || {}), philosophy: m.style };
+  if (m.lic || m.past) person.bg = { ...(person.bg || {}), badge: m.lic || person.bg?.badge || 'A', playedAt: m.past || person.bg?.playedAt || null };
+  if (m.lic || !person.licence) person.licence = licenceKey(m.lic ?? person.bg?.badge);
+  person.achievements ||= { titles: 0, promotions: 0, cups: 0, seasons: 0 };
+}
 function bind(game) {
   G = game; W = game.W;
   game.bus.on('saved', () => { emit('saved'); refreshCareers(); });
   game.bus.on('match', f => emit('match', f));
+  // any hire of the user (job offer accepted, approach, respondJob) starts onboarding at the new club, as takeJob does
+  game.bus.on('event', e => { if (e && e.type === 'hired' && game.W.me.clubId === e.clubId) { game.W.ui.onboarding = newOnboarding(); game.dirty = true; } });
   let lastSave = W.date;
   // autosave is only marked due while days run; act.cont() saves once after the whole jump (no packing mid-jump)
   game.bus.on('day', () => {
@@ -353,6 +367,12 @@ export const sel = {
   lastMatch: () => fx(W.fixtures[W.ext.game?.lastMatchId]),
   weekSummary: () => W.ext.game?.week || null,
   onboarding: () => W.ui.onboarding,
+  /** Out-of-work view (T4 jobs.unemployedView): reputation, applications, offers, days unemployed; null-ish when employed. */
+  unemployed: () => (W ? jobs.unemployedView(W) : null),
+  /** Vacancies (T4 jobs.jobMarket). o: {reachable?, country?} */
+  jobMarket: (o = {}) => (W ? jobs.jobMarket(W, o) : null),
+  /** Start reputation for a club-less career from wizard values (pure; works before a world exists). lic: wizard licence, past: playing past key. */
+  startReputation: (lic, past) => jobs.startRep(licenceKey(lic), past),
   knowledge: pid => Math.round((P(pid)?.clubId === myId() ? 1 : scouting.knowledge(W, pid)) * 100),
   coefficients() {
     return Object.entries(W.coeff.countries).map(([code, c]) => ({ code, name: W.countries[code].name, pts: Math.round(c.total * 10) / 10, y: c.pts.map(x => Math.round(x * 10) / 10), rank: c.rank }))
@@ -463,21 +483,33 @@ export const act = {
   /** New-career wizard: the world is already built (club-less manager); sign the chosen club in the same world. */
   async takeJob(clubId, m = {}) {
     const person = W.people[W.me.personId]; if (!person || !C(clubId)) return false;
-    if (m.name) { const parts = String(m.name).trim().split(/\s+/); person.first = parts.length > 1 ? parts.slice(0, -1).join(' ') : ''; person.last = parts[parts.length - 1]; person.name = parts.join(' '); W.me.name = person.name; }
-    if (m.nat) person.nat = m.nat;
-    if (m.born) person.born = m.born;
-    if (m.look) (person.ext ||= {}).look = m.look;
-    if (m.style) person.style = { ...(person.style || {}), philosophy: m.style };
-    if (m.lic || m.past) person.bg = { ...(person.bg || {}), badge: m.lic || person.bg?.badge || 'A', playedAt: m.past || person.bg?.playedAt || null };
-    if (m.lic || !person.licence) person.licence = licenceKey(m.lic ?? person.bg?.badge);
-    person.achievements ||= { titles: 0, promotions: 0, cups: 0, seasons: 0 };
+    applyManager(person, m);
     gameTakeJob(W, G.ctx, person, +clubId);
-    W.ui.onboarding = { active: true, squad: false, tactics: false, training: false, done: false };
+    W.ui.onboarding = newOnboarding();
     G.dirty = true;
     await G.save();
     await refreshCareers();
     emit('world');
     return true;
+  },
+  /**
+   * Wizard "Boşta başla": start the career without a club (T4 jobs.startUnemployed: start reputation from licence and
+   * playing past, the "İş arıyorsunuz" mail, 2–3 vacancies within reach). Saves, since newCareer keeps club-less worlds unsaved.
+   * @param {{name?,nat?,born?,look?,style?,lic?,past?}} m wizard values → {ok, rep, opened} | {ok:false, msg}
+   */
+  async startUnemployed(m = {}) {
+    if (!W || !G) return { ok: false, msg: 'Oyun yok' };
+    if (W.me.clubId != null) return { ok: false, msg: 'Zaten bir kulübünüz var.' };
+    const person = W.people[W.me.personId]; if (!person) return { ok: false, msg: 'Teknik direktör bulunamadı.' };
+    applyManager(person, m);
+    const r = jobs.startUnemployed(W, ctx(), { lic: person.licence, past: m.past ?? person.bg?.playedAt ?? undefined });
+    if (!r || r.ok === false) return r || { ok: false, msg: 'Başlatılamadı.' };
+    W.ui.onboarding = { active: false, squad: false, tactics: false, training: false, done: false };
+    G.dirty = true;
+    await G.save();
+    await refreshCareers();
+    emit('world');
+    return r;
   },
   async load(id) { const game = await loadCareer(id, { store: await getStore(), onProgress: (f, label) => emit('progress', { kind: 'load', f, label }) }); if (!game) return false; bind(game); emit('world'); return true; },
   async del(id) { await (await getStore()).remove(id); await refreshCareers(); },
@@ -637,6 +669,12 @@ export const act = {
   // jobs, press, talks
   applyJob(clubId) { const r = jobs.apply(W, ctx(), clubId); touch(); return r; },
   respondJob(offerId, accept) { const r = jobs.respondOffer(W, ctx(), offerId, accept); touch(); return r; },
+  /** Accept a job offer (mail / approach). The 'hired' event starts onboarding at the new club; the world is saved. */
+  acceptOffer(offerId) { const r = jobs.respondOffer(W, ctx(), offerId, true); touch(); if (r && r.ok) G.save().catch(e => console.warn('Kayıt başarısız', e)); return r; },
+  /** Turn a job offer down. */
+  rejectOffer(offerId) { const r = jobs.respondOffer(W, ctx(), offerId, false); touch(); return r; },
+  /** Withdraw an application to a vacancy. */
+  withdrawJob(clubId) { const r = jobs.withdraw(W, +clubId); touch(); return r; },
   pressDone(effects = {}) { const c = C(myId()); if (c.board) c.board.confidence = clamp((c.board.confidence ?? 60) + (effects.board || 0), 0, 100); if (c.fans) c.fans.mood = clamp((c.fans.mood ?? 60) + (effects.fans || 0), 0, 100); for (const id of c.squad) { const p = P(id); p.morale = clamp((p.morale ?? 60) + (effects.team || 0), 0, 100); } touch(); },
   talkDone(res = {}) { const c = C(myId()); const d = Math.round((res.avg || 0) * 4); for (const id of c.squad) { const p = P(id); p.morale = clamp((p.morale ?? 60) + d, 0, 100); } G.dirty = true; emit('talk', { d }); }, // no 'world': the live match screen stays mounted at half-time
   /** Holiday / test helper: advance n days, auto-playing the human's matches. */

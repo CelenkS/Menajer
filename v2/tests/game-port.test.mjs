@@ -210,3 +210,40 @@ test('port: setTactics keeps extra keys, merges takers/routines/opp, passes IP/O
   const v = normViz({ shots: [], ph: { 7: '0'.repeat(96) }, run: [[7, 10450, 33.1]] });
   assert.ok(v.ph && v.run);
 });
+
+test('port: "Boşta başla" — start unemployed (saved), job market, apply/withdraw, reject/accept offers, onboarding after hire', { timeout: 300000 }, async () => {
+  const jobs = await import('../src/career/jobs.js');
+  assert.equal(sel.startReputation('B', 'semi'), 22 + 6 + 4);
+  assert.equal(sel.startReputation('pro', 'intl'), 45);
+  const before = (await sel.careers()).length;
+  await act.newCareer({ mode: 'virtual', seed: 5, manager: { name: 'Ege Aksoy', nat: 'TR', lic: 'b' } });
+  assert.equal((await sel.careers()).length, before, 'club-less wizard world is not saved yet');
+  const W = sel.world();
+  const r = await act.startUnemployed({ name: 'Ege Aksoy', nat: 'TR', lic: 'B', past: 'semi', style: 'counter' });
+  assert.ok(r.ok, r.msg); assert.equal(r.rep, 32);
+  assert.equal((await sel.careers()).length, before + 1, 'startUnemployed saves');
+  assert.equal(W.ui.onboarding.active, false);
+  assert.equal(W.people[W.me.personId].licence, 'b');
+  const u = sel.unemployed();
+  assert.equal(u.unemployed, true); assert.equal(u.rep, 32);
+  const mk = sel.jobMarket({ reachable: true });
+  assert.ok(mk.rows.length >= 2, 'vacancies within reach: ' + mk.reachable);
+  const row = mk.rows.find(x => x.canApply);
+  const ap = act.applyJob(row.clubId); assert.ok(ap.ok !== false, ap.msg);
+  assert.equal(sel.jobMarket().rows.find(x => x.clubId === row.clubId).status, 'applied');
+  assert.ok(act.withdrawJob(row.clubId).ok);
+  assert.equal(act.withdrawJob(row.clubId).ok, false);
+  // offers: one turned down, one accepted
+  const g = sel.game();
+  const [a, b] = mk.rows;
+  const o1 = jobs.offerToUser(W, g.ctx, a.clubId, 'approach'), o2 = jobs.offerToUser(W, g.ctx, b.clubId, 'approach');
+  assert.equal(sel.unemployed().state, 'offers');
+  assert.ok(act.rejectOffer(o1.id).ok);
+  assert.equal(act.rejectOffer(o1.id).ok, false);
+  const acc = act.acceptOffer(o2.id);
+  assert.ok(acc.ok, acc.msg);
+  assert.equal(W.me.clubId, b.clubId);
+  assert.equal(sel.unemployed().unemployed, false);
+  assert.deepEqual(W.ui.onboarding, { active: true, squad: false, tactics: false, training: false, done: false }, 'onboarding starts after a hire');
+  assert.equal((await act.startUnemployed({})).ok, false, 'not while employed');
+});
