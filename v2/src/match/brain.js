@@ -178,7 +178,7 @@ function defendShape(m, T, c) {
   // offside trap: the back line steps up together as the passer looks up; how well depends on the defenders' positioning/teamwork
   if (P.trap && carrier && bd > 28) {
     let cs = 0, cn = 0; for (const q of T.xi) if (!q.off && (q.sd.g === 'CB' || q.sd.g === 'FB' || q.sd.g === 'WB')) { cs += 0.4 * q.e.pos + 0.3 * q.e.tea + 0.3 * q.e.dec; cn++; }
-    line += 2 + 4 * (cn ? cs / cn : 0.5);
+    line += 3 + 5 * (cn ? cs / cn : 0.5);
   }
   line = Math.max(line, P.lineMin);
   // never stand upfield of the ball when it is near our goal (wide balls: hold the six-yard line)

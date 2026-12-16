@@ -572,11 +572,12 @@ test('save timing: the set hop lands as the shooter strikes, the push-off follow
 });
 
 test('keeper travel along the goal line is smooth: no jump at the push-off, the landing or the hand-back', () => {
-  const m = { x0: 104, y0: 34, ly: -1, amt: 1.5, t0: 10, t1: 10.8, t2: 12 };
+  const m = { x0: 104, y0: 34, ly: -1, amt: 1.5, extra: 0.3, t0: 10, t1: 10.45, tl: 10.8, t2: 12 };
   let prev = keeperAt(m, 9.9); let maxStep = 0;
   for (let t = 9.9; t <= 12.2; t += 1 / 60) { const k = keeperAt(m, t); const pos = k.at[1] * k.w + 34 * (1 - k.w); const pp = prev.at[1] * prev.w + 34 * (1 - prev.w); maxStep = Math.max(maxStep, Math.abs(pos - pp)); prev = k; }
-  assert.ok(maxStep < 0.06, `largest per-frame step ${maxStep.toFixed(3)} m at 60 fps`);
-  assert.equal(keeperAt(m, 10.8).at[1], 32.5); assert.equal(keeperAt(m, 12.2).w, 0);
+  assert.ok(maxStep < 0.1, `largest per-frame step ${maxStep.toFixed(3)} m at 60 fps (6 m/s is a keeper's top lateral speed)`);
+  assert.equal(keeperAt(m, 10.45).at[1], 32.5, 'the body has covered its travel at the contact');
+  assert.equal(keeperAt(m, 10.8).at[1], 32.2, 'and slid a little further by the landing'); assert.equal(keeperAt(m, 12.2).w, 0);
 });
 
 test('a mirrored keeper sprite swaps his left and right, so the dive still goes to the ball', () => {
@@ -601,4 +602,27 @@ test('a diving catch keeps the ball in his hands on the turf and through getting
   assert.equal(tr.holding(12, 41.2), true);
   const q = tr.query(12, 41.2); assert.equal(q.anim, 'gkdC'); assert.equal(q.lying, true);
   assert.equal(spriteAnim(tr.query(12, 41.8), (a) => !!GK_ANIMS[a]).slice(0, 4), 'gkup');
+});
+
+test('the assistant referee keeps level with the second-last defender, or the ball when it is nearer the goal line', async () => {
+  const { offsideLine } = await import('../../src/render/officials.js');
+  const pl = [{ x: 103, side: 1, gk: true }, { x: 84, side: 1 }, { x: 80, side: 1 }, { x: 86, side: 0 }, { x: 2, side: 0, gk: true }];
+  assert.equal(offsideLine(pl, 'R', 60), 84);
+  assert.equal(offsideLine(pl, 'R', 95), 95);
+  assert.equal(offsideLine(pl, 'L', 60), 52.5, 'side 0 pushed up: the line in their half is the halfway line');
+  assert.equal(offsideLine([{ x: 50, side: 0 }], 'R', 60), 78, 'no keeper in the half: stands mid-half');
+});
+
+test('an offside call raises the right assistant referee flag, then he points at the pitch, then lowers it', async () => {
+  const { flagPose, arFor } = await import('../../src/render/officials.js');
+  const tr = createAnimTrack(gkCtx()); tr.add({ type: 'offside', by: 4, side: 0, t: 30, x: 88 });
+  const f = tr.flagAt(30.5); assert.ok(f); assert.equal(arFor(f.x), 0, 'far-side AR covers the right half');
+  assert.equal(flagPose(0.5).a, 0); assert.ok(flagPose(2).a > 0.5); assert.equal(flagPose(4), null); assert.equal(tr.flagAt(34), null);
+});
+
+test('engine offside events reach the presentation with the position, a whistle and a commentary line', () => {
+  const c = { t: 12, ball: { x: 80, y: 30, z: 0 }, flight: null, lastShot: null, held: new Set(), chainStart: [0, 0], minute: 20, gkOf: () => null, posOf: () => null };
+  const out = normalizeEvent({ type: 'offside', side: 0, by: 7, from: 5, x: 88.4, y: 22, line: 87.9, margin: 0.5 }, c);
+  assert.deepEqual(out.map((e) => e.type), ['offside', 'whistle']); assert.equal(out[0].x, 88.4);
+  assert.match(lineFor(out[0], { name: () => 'Kurt', team: () => 'Mersin', score: [0, 0] }).txt, /ofsayt/);
 });

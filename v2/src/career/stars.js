@@ -1,0 +1,100 @@
+// Menajer 26 — ability / potential stars relative to the viewer's club (FM-style, 0.5 … 5 in half steps) (T4).
+//
+// Reference level R (CA units) = 0.75 · club best-XI level (valuation.teamLevel: best GK + top 10 outfield)
+//                               + 0.25 · average best-XI level of the club's league (cached per week).
+// Mapping (smooth, saturating at both ends; x = ca − R; continuous at 0, a little gentler below so a squad spreads):
+//   x ≥ 0: stars = 3 + 2.0 · tanh(x / 18)      x < 0: stars = 3 + 2.5 · tanh(x / 42)
+//   x =   0 → 3★ (a regular starter at the viewer's club)   x = +7 → 3.5★, +11 → 4★, +16 → 4.5★, ≥ +25 → 5★ (far above)
+//   x = −10 → 2.5★, −15 → 2★, −25 → 1.5★, −40 → 1★, ≤ −70 → 0.5★ (far below)
+// The same player therefore shows more stars to a weaker club.
+//
+// Fog (the USER's knowledge, scouting.knowledge): ability comes from scouting.caRange; potential from the scout report
+// (if any), else from a stable range around the true PA whose width shrinks with knowledge and the best scout's
+// judging potential. Ranges always contain the true value (except a scout report, which is the scout's own opinion).
+// Potential is never shown below ability. Own players (and kn ≥ 0.999) are exact.
+import { clamp, noise } from './util.js';
+import { teamLevel, caOf, paOf } from './valuation.js';
+import { knowledge, caRange, POT_KN, getReport } from './scouting.js';
+import { staffOf } from './staff.js';
+
+export const STAR_UP = 18, STAR_DOWN = 42;
+/** Raw (unrounded) stars for a CA against a reference level. */
+export const rawStars = (ca, R) => { const x = ca - R; return x >= 0 ? 3 + 2 * Math.tanh(x / STAR_UP) : 3 + 2.5 * Math.tanh(x / STAR_DOWN); };
+const half = (x) => clamp(Math.round(x * 2) / 2, 0.5, 5);
+
+const LG = new WeakMap();
+/** Average best-XI level of a league (cached per week per world). */
+function leagueLevel(W, compId) {
+  const wk = Math.floor(Date.parse(W.date + 'T12:00:00Z') / 6048e5);
+  let c = LG.get(W); if (!c || c.wk !== wk) { c = { wk, m: new Map() }; LG.set(W, c); }
+  if (c.m.has(compId)) return c.m.get(compId);
+  const comp = W.comps && W.comps[compId];
+  const ids = comp && comp.teams && comp.teams.length ? comp.teams : Object.values(W.clubs).filter((x) => x.compId === compId).map((x) => x.id);
+  let s = 0, n = 0; for (const id of ids) if (W.clubs[id]) { s += teamLevel(W, id); n++; }
+  const v = n ? s / n : null; c.m.set(compId, v); return v;
+}
+/** Reference level (CA) of a viewer club. Without a club: the user's country's top league average (or 120). */
+export function refLevel(W, viewerClubId) {
+  const club = viewerClubId != null ? W.clubs[viewerClubId] : null;
+  if (!club) {
+    const code = (W.me && W.people && W.people[W.me.personId] && W.people[W.me.personId].nat) || 'TR';
+    const top = Object.values(W.comps || {}).filter((c) => c.kind === 'league' && c.country === code).sort((a, b) => a.tier - b.tier)[0];
+    return (top && leagueLevel(W, top.id)) || 120;
+  }
+  const xi = teamLevel(W, club.id);
+  const lg = club.compId != null ? leagueLevel(W, club.compId) : null;
+  return lg == null ? xi : xi * 0.75 + lg * 0.25;
+}
+
+/** Best judging-potential of the user's scouts (1..20; 6 with none). */
+function scoutJP(W) {
+  if (!W.me || W.me.clubId == null) return 6;
+  let jp = 6; for (const s of staffOf(W, W.me.clubId, 'scout')) jp = Math.max(jp, (s.sat && s.sat.judgingPotential) || 1);
+  return jp;
+}
+
+function oneStar(W, p, R, jp) {
+  const own = W.me && W.me.clubId != null && p.clubId === W.me.clubId;
+  const kn = own ? 1 : knowledge(W, p.id);
+  const ca = caOf(p), pa = paOf(p);
+  // ability
+  let aLo, aHi;
+  if (kn >= 0.999) { aLo = aHi = ca; } else { const r = caRange(W, p.id, kn); aLo = r[0]; aHi = r[1]; }
+  // potential (CA units)
+  let pLo, pHi, src = 'fog';
+  const rep = own ? null : getReport(W, p.id);
+  if (kn >= 0.999) { pLo = pHi = pa; src = 'known'; }
+  else if (rep && rep.paEst) { pLo = rep.paEst[0]; pHi = rep.paEst[1]; src = 'report'; }
+  else {
+    // wider than ability: potential is the hardest thing to judge (narrows with knowledge and the scouts' eye)
+    const w = Math.max(4, Math.round((1 - kn) * 70 * (1.3 - jp / 33) + (kn >= POT_KN ? 0 : 6)));
+    const off = Math.floor(noise(p.id, 'paStar') * (w + 1));
+    pLo = pa - off; pHi = pa - off + w;
+  }
+  const A = [half(rawStars(aLo, R)), half(rawStars(aHi, R))];
+  const P = [half(rawStars(Math.max(pLo, aLo), R)), half(rawStars(Math.max(pHi, aHi), R))];
+  const mid = (lo, hi) => half((lo + hi) / 2);
+  const ability = A[0] === A[1] ? A[0] : mid(A[0], A[1]);
+  let potential = P[0] === P[1] ? P[0] : mid(P[0], P[1]);
+  if (potential < ability) potential = ability;
+  return {
+    ability, abilityRange: A[0] === A[1] ? null : A,
+    potential, potentialRange: P[0] === P[1] ? null : [Math.max(P[0], A[0]), Math.max(P[1], A[1])],
+    kn: Math.round(kn * 100) / 100, src,
+  };
+}
+
+/**
+ * Stars for one player as seen by a viewer club (default: the user's club).
+ * @returns {{ability:number, abilityRange:[number,number]|null, potential:number, potentialRange:[number,number]|null, kn:number, src:'known'|'report'|'fog'}|null}
+ */
+export function starsFor(W, playerId, viewerClubId = W.me ? W.me.clubId : null) {
+  const p = W.players[playerId]; if (!p) return null;
+  return oneStar(W, p, refLevel(W, viewerClubId), scoutJP(W));
+}
+/** Batch version for lists: one reference level and scout lookup for all rows. → {id: stars} */
+export function starsMany(W, ids, viewerClubId = W.me ? W.me.clubId : null) {
+  const R = refLevel(W, viewerClubId), jp = scoutJP(W); const out = {};
+  for (const id of ids) { const p = W.players[id]; if (p) out[id] = oneStar(W, p, R, jp); }
+  return out;
+}

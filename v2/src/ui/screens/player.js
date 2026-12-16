@@ -4,6 +4,7 @@ import { h, icon, btn, panel, face, ovr, pot, posChip, tag, empty, attr, crest, 
 import { positionMap } from '../ds/charts.js';
 import { fmt, GROUPS, ATTR, KEY_ATTR, POS, clubShort } from '../ds/football.js';
 import { sheet, toast } from '../ds/overlay.js';
+import { starsEl, starsOf, starsKey } from '../ds/stars.js';
 import { sel, act } from '../port.js';
 import { register, refresh } from '../router.js';
 import { devBar, statusTags, moraleWord, slotOf } from './squad.js';
@@ -23,6 +24,7 @@ function scoutPanel(p) {
   if (!r) return panel('Gözlem raporu', { sub: 'Henüz rapor yok' }, h('p', { class: 't-prose pl-sc__p' }, kn < 25 ? 'Bu oyuncuyu tanımıyoruz. Özellikleri gizli; bir gözlemci gönderirsen her gün biraz daha netleşir.' : `Bilgimiz %${kn}. Özellikler tahmini aralık olarak görünüyor; bir gözlemci aralıkları daraltır.`), again);
   return panel('Gözlem raporu', { sub: r.stale ? null : (r.date ? fmt.dm(r.date) : 'Rapor yok, mevcut bilgiyle tahmin'), action: r.stale ? tag('Rapor eski', 'warn') : null },
     h('div', { class: 'pl-sc' },
+      h('div', { class: 'pl-sc__kn' }, h('span', null, 'Yıldız'), starsEl(p)),
       h('div', { class: 'pl-sc__kn' }, h('span', null, 'Bilgi'), h('b', { class: 'num' }, from != null && from < kn ? `%${from} → %${kn}` : `%${kn}`)),
       fog ? h('div', { class: 'pl-sc__bar', role: 'img', 'aria-label': `${fog.exact} kesin, ${fog.ranged} aralık, ${fog.hidden} gizli özellik` },
         h('i', { class: 'is-ex', style: { width: `${fog.exact / tot * 100}%` } }), h('i', { class: 'is-rg', style: { width: `${fog.ranged / tot * 100}%` } }), h('i', { class: 'is-hd', style: { width: `${fog.hidden / tot * 100}%` } })) : null,
@@ -94,6 +96,7 @@ function profile(params, ctx) {
       h('dl', { class: 'pl-kpi' },
         h('div', null, h('dt', null, 'Güç'), h('dd', { class: 'num' }, p.ovrR ? `${p.ovrR[0]}–${p.ovrR[1]}` : p.ovr), fog ? h('small', null, `Bilgi %${p.kn}`) : null),
         h('div', null, h('dt', null, 'Potansiyel'), h('dd', { class: 'num' }, p.pot ?? (p.potR ? `${p.potR[0]}–${p.potR[1]}` : '?')), h('small', null, p.pot != null ? (p.own ? 'Antrenör değerlendirmesi' : 'Gözlemci raporu') : 'Gözlemci gerekli')),
+        h('div', { class: 'pl-kpi__st' }, h('dt', null, 'Yıldız'), h('dd', null, starsEl(p, { size: 'l' })), h('small', null, starsOf(p).sure ? 'Kulübüne göre' : 'Potansiyel tahmini')),
         h('div', null, h('dt', null, 'Değer'), h('dd', { class: 'num' }, fmt.money(p.value)), h('small', null, `Maaş ${fmt.wage(p.wage)}`)))),
     h('nav', { class: 'pl-tabs', 'aria-label': 'Profil bölümleri' }, [['gen', 'Genel'], ['car', 'Kariyer ve istatistik'], ['con', 'Sözleşme']].map(([k, l]) => h('button', { type: 'button', class: tab === k ? 'is-on' : '', 'aria-pressed': String(tab === k), onclick: () => { ui.tab = k; refresh(); } }, l))),
     tab === 'gen' ? h('div', { class: 'pl-grid' },

@@ -937,3 +937,8 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
 .tc-ti .k-seg button.is-on{background:var(--s3);box-shadow:inset 0 -2px 0 var(--acc)}
 .tc-fx{font:450 14px/1.35 var(--f-sans)}
 .tc-note,.as-note,.k-voice{font:var(--ty-prose)}
+.sq-card__o{display:grid;justify-items:end;gap:3px}
+.tc-pp__r{flex-wrap:wrap;gap:var(--sp-2) var(--sp-3)} .tc-pp__fit{display:inline-flex;align-items:center;gap:6px}
+.tc-cands__fit{display:inline-flex}
+.tc-disc__tiph .k-stars{margin-left:auto}
+.pl-kpi__st dd{display:flex;align-items:center;min-height:34px}

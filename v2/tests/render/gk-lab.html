@@ -1,0 +1,46 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>T3 keeper lab</title>
+<style>html,body{margin:0;background:#0E0F11;height:100%}canvas{display:block;width:100vw;height:100vh}#cap{position:fixed;left:12px;top:10px;color:#E9F0EE;font:600 15px system-ui;background:rgba(9,15,16,.8);padding:4px 10px;border-radius:4px}</style></head>
+<body><canvas id="cv"></canvas><div id="cap"></div>
+<script type="module">
+// Keeper lab: scripted shots on the real renderer + anim track, frame-exact (window.__at(t)), for review strips.
+// ?sc=lowL|highR|near|catch|tip|chest|spread|pen  &view=tv|endR  &zoom=2
+import { createPitch } from '../../src/render/pitch.js';
+import { createAnimTrack } from '../../src/render/anim.js';
+import { resolveKits, lookFor } from '../../src/render/sprites.js';
+import { HOME, AWAY } from '../fixtures/teams.js';
+const Q = new URLSearchParams(location.search);
+const SC = {   // shooter [x,y], target [y,z] at the goal line, save kind, held, caption
+  lowL: { sh: [90, 40], to: [31.2, 0.2], kind: 'parry', held: false, cap: 'Alçak top, sola yatış (parry)' },
+  highR: { sh: [89, 30], to: [37.2, 2.05], kind: 'parry', held: false, cap: 'Yüksek top, sağa tam uzanma' },
+  tip: { sh: [84, 33], to: [36.6, 2.35], kind: 'tip', held: false, cap: 'Üst köşe, parmak ucuyla üstten' },
+  near: { sh: [97, 49], to: [36.2, 0.7], kind: 'parry', held: false, cap: 'Yakın direk: kısa adım ve blok' },
+  catch: { sh: [88, 37], to: [31.6, 1.0], kind: 'catch', held: true, cap: 'Yan yatışla tutuş' },
+  chest: { sh: [86, 34], to: [34.2, 1.1], kind: 'catch', held: true, cap: 'Ortaya: göğüste tutuş' },
+  spread: { sh: [98, 36], to: [34.6, 0.3], kind: 'parry', held: false, gd: 'smother', cap: 'Bire bir: açılarak blok' },
+};
+const sc = SC[Q.get('sc') || 'lowL']; document.getElementById('cap').textContent = sc.cap;
+const GK = 1, SH = 2, D1 = 3, D2 = 4;
+const kits = resolveKits(HOME, AWAY);
+const pr = createPitch(document.getElementById('cv'), { base: '../../assets/sprites/', kits, view: Q.get('view') || 'tv', zoom: +(Q.get('zoom') || 2), crowd: { fill: 0.85, awayFill: 0.7, hc: kits[0].main, hc2: '#FFFFFF', ac: '#14181F', ac2: '#F5F5F5', atmo: 0.8, name: 'Mersin' }, night: true, city: 'MERSİN' });
+const gkPos = [104.3, 34]; const ts = 1.0; const dist = Math.hypot(104.6 - sc.sh[0], sc.to[0] - sc.sh[1]); const tc = ts + dist / 24;
+const pos = (id, t) => id === GK ? gkPos : id === SH ? sc.sh : id === D1 ? [92, 28] : [70, 40];
+const track = createAnimTrack({ isGK: (p) => p === GK, pos, goalX: (s) => (s === 0 ? 105 : 0), teamOf: (p) => (p === GK || p === D1 ? 1 : 0), mates: (s) => (s === 1 ? [GK, D1] : [SH, D2]) });
+track.add({ type: 'shot', by: SH, side: 0, t: ts, to: sc.to });
+track.add({ type: 'save', by: GK, vs: SH, side: 1, t: tc, kind: sc.kind, catch: sc.held, z: sc.to[1], ty: sc.to[0], gd: sc.gd || null });
+const info = (id) => ({ side: id === GK || id === D1 ? 1 : 0, gk: id === GK, num: id === GK ? 1 : 9, short: id === GK ? 'Kaleci' : 'Forvet', look: lookFor({ id: id * 31 }) });
+function sample(t) {
+  let bx, by, bz, owner = null; const sx = sc.sh[0] + 0.6, sy = sc.sh[1];
+  if (t < ts) { bx = sx; by = sy; bz = 0; owner = SH; }
+  else if (t <= tc) { const u = (t - ts) / (tc - ts); bx = sx + (104.2 - sx) * u; by = sy + (sc.to[0] - sy) * u; bz = sc.to[1] * u + Math.sin(Math.PI * u) * 0.25 * sc.to[1]; }
+  else if (sc.held) { bx = 104; by = sc.to[0]; bz = 0.5; owner = GK; }
+  else { const u = Math.min(1.2, t - tc); bx = 104.2 - u * 9; by = sc.to[0] + Math.sign(sc.to[0] - 34 || 1) * u * 5; bz = Math.max(0, sc.to[1] + u * 2 - u * u * 6); }
+  const P = (id, x, y) => ({ id, side: info(id).side, x, y, vx: 0, vy: 0, odo: 0, on: true, gk: id === GK });
+  return { players: [P(GK, ...gkPos), P(SH, ...sc.sh), P(D1, 92, 28), P(D2, 70, 40)], ball: { x: bx, y: by, z: bz, vx: 0, vy: 0, owner }, frame: { min: 63 } };
+}
+await pr.ready;
+let first = true;
+window.__at = (t) => { const s = sample(t); pr.render({ s, t, track, info, jumped: first, focus: { x: 101, y: 34 }, names: 'none' }, 1 / 30); first = false; return { tc, ts }; };
+window.__T = { ts, tc };
+for (let t = 0; t < 0.5; t += 1 / 30) window.__at(t);   // settle the camera
+window.__ready = true;
+</script></body></html>

@@ -125,15 +125,18 @@ const id = (e) => (e.by != null ? e.by : e.pid);
 const hsh = (n) => { let h = (n * 2654435761) >>> 0; h ^= h >>> 15; return h % 997; };
 
 /**
- * Keeper position during a dive: travels along the goal line from the push-off to the landing (smooth), stays there
- * while he lies, then hands back to the engine position while he gets up (w: 1 → 0). Pure.
- * @param {{x0:number,y0:number,ly:number,amt:number,t0:number,t1:number,t2:number}} m
+ * Keeper position during a dive (pure). The body flies along the goal line from the push-off and reaches the ball at
+ * the contact (smooth ease-in-out), slides a little further as he falls (`extra`, until the landing), stays while he
+ * lies, then hands back to the engine position while he gets up (w: 1 → 0).
+ * @param {{x0:number,y0:number,ly:number,amt:number,extra?:number,t0:number,t1:number,tl?:number,t2:number}} m
+ *   t0 push-off · t1 contact · tl landing · t2 back on his feet
  * @returns {{at:number[], w:number}}
  */
 export function keeperAt(m, t) {
-  const u = ease((t - m.t0) / Math.max(0.05, m.t1 - m.t0));
-  const w = t <= m.t1 + 0.55 ? 1 : 1 - ease((t - m.t1 - 0.55) / Math.max(0.1, m.t2 - m.t1 - 0.55));
-  return { at: [m.x0, m.y0 + m.ly * m.amt * u], w };
+  const tl = m.tl ?? m.t1; const u = ease((t - m.t0) / Math.max(0.05, m.t1 - m.t0));
+  const v = tl > m.t1 ? ease((t - m.t1) / (tl - m.t1)) : 0;
+  const w = t <= tl + 0.45 ? 1 : 1 - ease((t - tl - 0.45) / Math.max(0.1, m.t2 - tl - 0.45));
+  return { at: [m.x0, m.y0 + m.ly * (m.amt * u + (m.extra || 0) * v)], w };
 }
 
 /**
@@ -180,7 +183,7 @@ export function createAnimTrack(ctx) {
       const amt = clamp(Math.abs(lat) - GK_REACH[style], style === 'block' ? 0.1 : 0.15, 2.1) * (o.beaten ? 0.8 : 1);
       const C = { pid: p, anim: GK_BASE[style], side, t0: T.push, dur: T.land - T.push, pre: t - T.push, contact: (t - T.push) / (T.land - T.push), face, hold: T.rise - T.land, after: 'gkup', afterDur: T.end - T.rise,
         afterSided: style !== 'block', loop: false, soft: false, pri: 2, catchLand: !!o.catch && style !== 'block', dv: ly, z: o.z,
-        move: { x0: pp[0], y0: pp[1], ly, amt, t0: T.push, t1: style === 'block' ? t : T.land, t2: T.end } };
+        move: { x0: pp[0], y0: pp[1], ly, amt, extra: style === 'block' ? 0 : style === 'low' ? 0.15 : 0.3, t0: T.push, t1: t, tl: style === 'block' ? t : T.land, t2: T.end } };
       if (style === 'block') { C.after = null; C.afterDur = 0; C.hold = T.end - T.land; }
       add(C);
       if (o.catch) { const H = holds.get(p) || []; H.push({ t0: t, t1: t + 8 }); holds.set(p, H); clip(p, 'gkcatch', T.end, null, { t0: T.end, dur: 6, hold: 0, holdPose: true, pri: 0 }); }

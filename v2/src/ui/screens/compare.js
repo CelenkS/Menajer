@@ -3,6 +3,7 @@
 import { h, icon, btn, panel, pageHead, face, ovr, pot, posChip, attr, crest, empty, select } from '../ds/ui.js';
 import { fmt, GROUPS, ATTR, POS, clubShort } from '../ds/football.js';
 import { toast } from '../ds/overlay.js';
+import { starsEl, starsOf, starsKey } from '../ds/stars.js';
 import { sel } from '../port.js';
 import { register, go, refresh } from '../router.js';
 import { POS_G } from './player.js';
@@ -91,6 +92,7 @@ function compare(params, ctx) {
     ps.length < 2 ? panel(null, {}, empty('columns', 'Bir oyuncu daha seç', 'Yukarıdaki kutuya bir isim yaz ya da arama ve takip listesinde karşılaştır simgesine bas.', btn('Oyuncu ara', { kind: 'sec', href: '#/transfer/arama' }))) : [
       panel('Özet', { flush: true }, h('div', { class: 'cmp2-t', style: grid },
         row('Güç', ps.map((p) => ovr(p)), ps.map((p) => mid(p.ovrR || p.ovr))),
+        row('Yıldız', ps.map((p) => starsEl(p)), ps.map((p) => starsKey(p))),
         row('Potansiyel', ps.map((p) => pot(p)), ps.map((p) => mid(p.pot ?? p.potR))),
         row('Değer', ps.map((p) => h('span', { class: 'num' }, fmt.money(p.value))), ps.map(() => null)),
         row('Maaş', ps.map((p) => h('span', { class: 'num' }, fmt.wage(p.wage || 0))), ps.map(() => null)),

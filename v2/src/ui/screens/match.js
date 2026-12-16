@@ -130,6 +130,7 @@ export function mountMatch(root, o) {
       pitch.shake(0.8); if (!e.og) celebE = e; }
     else if (e.type === 'card') hud.event(e.card === 'r' ? { k: 'Kırmızı kart', title: `${nameOf(e.pid)}, ${e.min}'`, sub: e.second ? 'İkinci sarıdan' : teams[e.side] ? teams[e.side].short : '', side: e.side, tone: 'red' } : { k: 'Sarı kart', title: `${nameOf(e.pid)}, ${e.min}'`, sub: teams[e.side] ? teams[e.side].short : '', side: e.side, tone: 'yellow', ms: 3000 });
     else if (e.type === 'penalty') hud.event({ k: 'Penaltı', title: teams[e.side].short, sub: 'Beyaz nokta', side: e.side, tone: 'pen', ms: 3200 });
+    else if (e.type === 'offside') hud.event({ k: 'Ofsayt', title: nameOf(e.by), sub: teams[e.side] ? `${teams[e.side].short} · yardımcı hakem bayrak kaldırdı` : 'Yardımcı hakem bayrak kaldırdı', side: e.side, tone: 'n', ms: 2200 });
     else if (e.type === 'sub') hud.event({ k: 'Değişiklik', title: `${nameOf(e.in)} girdi`, sub: `${nameOf(e.out)} çıktı`, side: e.side, tone: 'sub', ms: 3200 });
     else if (e.type === 'advice' && e.side === userSide && !st.ended && ADVICE[e.reason]) { const nm = nameOf(e.pid);
       hud.whisper({ title: 'Yardımcı antrenör', text: ADVICE[e.reason](nm, e.cond), actions: [{ label: 'Değiştir', pri: true, onClick: () => { st.pickOut = e.pid; setTab('players'); openSide(true); } }, { label: 'Sonra', onClick: () => {} }] }); }

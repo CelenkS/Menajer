@@ -6,6 +6,7 @@ import { table } from '../ds/table.js';
 import { fmt, GROUPS, ATTR, POS, clubShort } from '../ds/football.js';
 import { sheet, toast, confirmBox } from '../ds/overlay.js';
 import { debounce } from '../ds/dom.js';
+import { starsEl, starsOf, starsKey } from '../ds/stars.js';
 import { sel, act } from '../port.js';
 import { register, go, refresh } from '../router.js';
 import { mountScene } from '../../scenes/scenes.js';
@@ -209,11 +210,12 @@ function deadlineDay() {
 }
 
 // ------------------------------------------------------------------ search
-const activeCount = (f) => ['q', 'pos', 'ageMin', 'ageMax', 'potMin', 'valueMin', 'valueMax', 'wageMax', 'contract', 'status', 'league', 'club', 'nat', 'heightMin', 'foot', 'budget'].filter((k) => (Array.isArray(f[k]) ? f[k].length : f[k] != null && f[k] !== '' && f[k] !== false)).length + (f.attrs?.length || 0);
+const activeCount = (f) => ['q', 'pos', 'ageMin', 'ageMax', 'potMin', 'valueMin', 'valueMax', 'wageMax', 'contract', 'status', 'league', 'club', 'nat', 'heightMin', 'foot', 'budget', 'starsAb', 'starsPot'].filter((k) => (Array.isArray(f[k]) ? f[k].length : f[k] != null && f[k] !== '' && f[k] !== false)).length + (f.attrs?.length || 0);
 function filterPanel() {
   const f = ui.f; const set = (k, v) => { if (v === '' || v == null || (Array.isArray(v) && !v.length)) delete f[k]; else f[k] = v; refresh(); };
   const num = (k, label, o = {}) => h('input', { class: 'k-in k-in--num', type: 'number', inputmode: 'numeric', min: o.min, max: o.max, value: f[k] != null ? (o.div ? f[k] / o.div : f[k]) : '', placeholder: o.ph || '', 'aria-label': label, onchange: (e) => set(k, e.target.value === '' ? null : +e.target.value * (o.div || 1)) });
   const leagues = sel.leagues();
+  const starSel = (k, label) => select([{ v: '', l: 'Hepsi' }, ...[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((v) => ({ v: String(v), l: `${String(v).replace('.', ',')} yıldız ve üstü` }))], f[k] != null ? String(f[k]) : '', (v) => set(k, v ? +v : null), { label });
   const nameIn = h('input', { class: 'k-in', value: f.q || '', placeholder: 'Oyuncu adı', 'aria-label': 'Oyuncu adı', id: 'srch-q', oninput: debounce((e) => { set('q', e.target.value.trim() || null); requestAnimationFrame(() => { const el = /** @type {HTMLInputElement} */ (document.getElementById('srch-q')); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }); }, 380) });
   const n = activeCount(f);
   return h('details', { class: 'sr-f', open: (ui.filtOpen ?? !matchMedia('(max-width: 1100px)').matches) || null, ontoggle: (e) => { ui.filtOpen = e.target.open; } },
@@ -229,6 +231,7 @@ function filterPanel() {
         select([{ v: '', l: '+ Özellik ekle…' }, ...GROUPS.map((g) => ({ group: g.n, items: g.a.filter((k) => !(f.attrs || []).some((a) => a.k === k)).map((k) => ({ v: k, l: ATTR[k] })) }))], '', (v) => { if (!v) return; f.attrs = [...(f.attrs || []), { k: v, min: 15, max: 20 }]; if (f.attrs.length === 1) ui.sort = { k: `a:${v}`, dir: -1 }; refresh(); }, { label: 'Özellik ekle' }),
         toggle('Tahmini aralığı tutanları da göster', f.strict !== true, (v) => { f.strict = !v; refresh(); }, 'Tam bilinmeyen oyuncular ~ ile işaretlenir')),
       h('div', { class: 'sr-two' }, field('Yaş en az', num('ageMin', 'Yaş en az', { min: 15, max: 45 })), field('Yaş en çok', num('ageMax', 'Yaş en çok', { min: 15, max: 45 }))),
+      h('div', { class: 'sr-two' }, field('Yetenek yıldızı en az', starSel('starsAb', 'Yetenek yıldızı en az')), field('Potansiyel yıldızı en az', starSel('starsPot', 'Potansiyel yıldızı en az'))),
       field('Potansiyel en az', num('potMin', 'Potansiyel en az', { min: 1, max: 100 }), 'Sadece gözlemcinin potansiyelini bildiği oyuncular'),
       h('div', { class: 'sr-two' }, field('Değer en az (M€)', num('valueMin', 'Değer en az', { div: 1e6 })), field('Değer en çok (M€)', num('valueMax', 'Değer en çok', { div: 1e6 }))),
       field('Haftalık maaş en çok (B€)', num('wageMax', 'Maaş en çok', { div: 1e3 })),
@@ -250,7 +253,8 @@ function saveSearchSheet(f) {
 }
 function search() {
   const f = ui.f;
-  const all = sel.search({ ...f, sort: ui.sort?.k, dir: ui.sort?.dir });
+  const { starsAb, starsPot, ...portF } = f;
+  const all = sel.search({ ...portF, sort: ui.sort?.k, dir: ui.sort?.dir }).filter((p) => { if (starsAb == null && starsPot == null) return true; const st = starsOf(p); return (starsAb == null || st.ab >= starsAb) && (starsPot == null || (st.hi ?? 0) >= starsPot); });
   const rows = all.slice(0, 200);
   const saved = sel.searches();
   const attrCols = (f.attrs || []).map((a) => ({ k: `a:${a.k}`, l: ATTR[a.k].slice(0, 9), tip: ATTR[a.k], num: true, sort: (p) => (Array.isArray(p.at[a.k]) ? p.at[a.k][1] : p.at[a.k] || 0), cell: (p) => attr(p.at[a.k]) }));
@@ -259,6 +263,7 @@ function search() {
     { k: 'name', l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => h('span', { class: 'row' }, playerCell(p), p.approx ? h('span', { class: 'sr-approx', 'data-tip': 'Tahmini aralık filtreyle kısmen örtüşüyor' }, '~') : null) },
     { k: 'age', l: 'Yaş', num: true, sort: (p) => p.age, cell: (p) => p.age },
     { k: 'ovr', l: 'Güç', num: true, sort: (p) => p.ovr, cell: (p) => ovr(p) },
+    { k: 'stars', l: 'Yıldız', w: '78px', tip: 'Yetenek ve potansiyel (5 yıldız, kulübüne göre). Açık renk: potansiyel; taralı: gözlemci emin değil', sort: starsKey, cell: (p) => starsEl(p, { size: 's' }) },
     { k: 'pot', l: 'Pot.', num: true, sort: (p) => p.pot || 0, cell: (p) => pot(p) },
     ...attrCols,
     { k: 'kn', l: 'Bilgi', num: true, tip: 'Oyuncu hakkında ne kadar bilgimiz var', sort: (p) => p.kn ?? 100, cell: knCell },
@@ -298,7 +303,7 @@ function shortlist() {
   return h('div', null, transferHead('Takip listesi'), cmpTray(),
     panel(null, { flush: true }, table({ id: 'shortlist', rows, onRow: (p) => go(`#/oyuncu/${p.id}`), sort: { k: 'ovr', dir: -1 },
       cols: [{ k: 'pos', l: 'Mvk', w: '58px', cell: (p) => posChip(p.pos[0]) }, { k: 'name', l: 'Oyuncu', sticky: true, cell: playerCell },
-        { k: 'age', l: 'Yaş', num: true, sort: (p) => p.age, cell: (p) => p.age }, { k: 'ovr', l: 'Güç', num: true, sort: (p) => p.ovr, cell: (p) => ovr(p) }, { k: 'pot', l: 'Pot.', num: true, cell: (p) => pot(p) },
+        { k: 'age', l: 'Yaş', num: true, sort: (p) => p.age, cell: (p) => p.age }, { k: 'ovr', l: 'Güç', num: true, sort: (p) => p.ovr, cell: (p) => ovr(p) }, { k: 'stars', l: 'Yıldız', w: '78px', tip: 'Yetenek ve potansiyel (5 yıldız, kulübüne göre). Açık renk: potansiyel; taralı: gözlemci emin değil', sort: starsKey, cell: (p) => starsEl(p, { size: 's' }) }, { k: 'pot', l: 'Pot.', num: true, cell: (p) => pot(p) },
         { k: 'kn', l: 'Bilgi', num: true, tip: 'Oyuncu hakkında ne kadar bilgimiz var', sort: (p) => p.kn, cell: knCell },
         { k: 'value', l: 'Değer', num: true, sort: (p) => p.value, cell: (p) => fmt.money(p.value) }, { k: 'until', l: 'Sözl.', num: true, cell: (p) => h('span', { class: untilTone(p.until) }, fmt.until(p.until)) },
         { k: 'act', l: '', cell: (p) => h('span', { class: 'row' }, btn('Teklif', { kind: 'sec', size: 's', onClick: () => openBid(p.id) }), cmpBtn(p), eyeBtn(p)) }],
@@ -314,7 +319,7 @@ function scouting() {
         h('div', { class: 'row' }, select(sel.leagues().map((c) => ({ v: c.id, l: c.name })), '', () => {}, { label: 'Lig', cls: 'grow' }), btn('Gönder', { kind: 'sec', icon: 'scout', onClick: (e) => { const v = e.target.closest('.row').querySelector('select').value; const r = act.scout({ kind: 'comp', target: +v, compId: +v }); toast(r?.msg || 'Gözlemci yola çıktı', { tone: r?.ok === false ? 'neg' : '' }); refresh(); } }))),
       panel('Raporlar', { flush: true, cls: 'k-span2' }, s.reports.length ? table({ id: 'reports', rows: s.reports, onRow: (r) => go(`#/oyuncu/${r.pid}`), cols: [
         { k: 'd', l: 'Tarih', cell: (r) => fmt.dm(r.date) }, { k: 'p', l: 'Oyuncu', cell: (r) => { const p = sel.player(r.pid); return p ? playerCell(p) : '–'; } }, { k: 'by', l: 'Gözlemci', cell: (r) => r.by },
-        { k: 'g', l: 'Not', cell: (r) => tag({ A: 'A: Hemen al', B: 'B: İyi oyuncu', C: 'C: Takipte kal' }[r.grade] || r.grade, r.grade === 'A' ? 'acc' : r.grade === 'B' ? '' : 'mu') }, { k: 'o', l: 'Güç', num: true, cell: (r) => ovr(sel.player(r.pid)) }] })
+        { k: 'g', l: 'Not', cell: (r) => tag({ A: 'A: Hemen al', B: 'B: İyi oyuncu', C: 'C: Takipte kal' }[r.grade] || r.grade, r.grade === 'A' ? 'acc' : r.grade === 'B' ? '' : 'mu') }, { k: 'o', l: 'Güç', num: true, cell: (r) => ovr(sel.player(r.pid)) }, { k: 'st', l: 'Yıldız', cell: (r) => { const p = sel.player(r.pid); return p ? starsEl(p, { size: 's' }) : '–'; } }] })
         : h('div', { class: 'k-pn__b' }, empty('doc', 'Henüz rapor yok', 'Gözlemci gönderdiğin oyuncuların raporları burada toplanır.')))));
 }
 function offers() {

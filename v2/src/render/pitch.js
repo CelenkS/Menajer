@@ -16,6 +16,7 @@ import * as SP from './sprites.js';
 import * as CAM from './camera.js';
 import { createCrowd } from './crowd.js';
 import { spriteAnim } from './anim.js';
+import { AR, offsideLine, flagPose, arFor } from './officials.js';
 import { stadiumPalette, INK, FONT, fontsReady, boardFont } from './palette.js';
 
 /** Canvas colour set ("Çini Gece" stadium palette, render/palette.js; night turf by default). */
@@ -62,6 +63,9 @@ export function createPitch(canvas, o) {
   const g = canvas.getContext('2d', { alpha: false });
   const cam = CAM.createCamera(o.view || 'tv', o.zoom != null ? o.zoom : 1);
   const vis = new Map();
+  // assistant referees: x along their touchline, smoothed; charcoal kit with lime trim (neutral, not a club colour)
+  const ars = AR.map((a, i) => ({ x: a.half === 'R' ? 78 : 27, vx: 0, y: a.y, half: a.half, ph: 0, look: SP.lookFor({ id: 9001 + i * 7 }) }));
+  const REFKIT = { main: '#1E2328', sec: '#C9E34A', shorts: '#15181B', socks: '#1E2328', stripes: false, gk: '#1E2328', gkSec: '#C9E34A' };
   const ball = { x: 52.5, y: 34, z: 0, rot: 0, init: false, trail: [] };
   const stats = { ms: 0, n: 0, avg: 0, p95: [], frames: 0 };
   let dpr = 1, W = 800, H = 500, tex = null, texRot = null, ppm = lite ? 9 : 18, goals = { L: null, R: null, meta: null };
@@ -412,6 +416,32 @@ export function createPitch(canvas, o) {
     return { dx, dy, hpx };
   }
 
+
+  // ---------------- assistant referees ----------------
+  function updateARs(view, poses, dt) {
+    const pl = []; for (const [id, ps] of poses) pl.push({ x: ps.px, side: ps.info.side, gk: !!ps.info.gk }); void pl.length;
+    for (const a of ars) {
+      const tx = offsideLine(pl, a.half, ball.x);
+      if (view.jumped) { a.x = tx; a.vx = 0; continue; }
+      const k = Math.min(1, dt * 3.2); const nvx = (tx - a.x) * 2.2; a.vx += (Math.max(-7.5, Math.min(7.5, nvx)) - a.vx) * k; a.x += a.vx * Math.min(0.1, dt);
+      a.ph += Math.abs(a.vx) * Math.min(0.1, dt) / 2.2 * TAU;
+    }
+  }
+  function drawAR(i, view) {
+    const a = ars[i]; const p = P(a.x, a.y, 0); if (!p) return; const hpx = p[2] * hm(); const u = hpx / 100;
+    const f = view.track && view.track.flagAt ? view.track.flagAt(view.t) : null; const fl = f && arFor(f.x) === i ? flagPose(f.u) : null;
+    const toPitch = a.y < 34 ? 1 : -1; const moving = Math.abs(a.vx) > 1.6 && !fl;
+    const [dx, dy] = moving ? CAM.screenDir(cam, a.x, a.y, Math.sign(a.vx), 0) : CAM.screenDir(cam, a.x, a.y, 0, toPitch);
+    g.fillStyle = PITCH.shadow; g.beginPath(); g.ellipse(p[0] + 6 * u, p[1] + 2 * u, 22 * u, 7 * u, 0, 0, TAU); g.fill();
+    SP.drawPlayer(g, p[0], p[1], hpx, dx, dy, moving ? 'run' : 'idle', moving ? a.ph : view.t * 1.4 + i, REFKIT, a.look, false);
+    // flag: down by his side, or raised (straight up, then pointing at the pitch)
+    const [px, py] = CAM.screenDir(cam, a.x, a.y, 0, toPitch); const pn = Math.hypot(px, py) || 1;
+    const hx = p[0] + (px / pn) * hpx * 0.1, hy = p[1] - hpx * (fl ? 0.82 : 0.48);
+    let ex, ey; if (fl) { const L = hpx * 0.5; ex = hx + Math.sin(fl.a) * (px / pn) * L; ey = hy - Math.cos(fl.a) * L + Math.sin(fl.a) * (py / pn) * L * 0.4; } else { ex = hx + hpx * 0.04; ey = hy + hpx * 0.3; }
+    g.strokeStyle = '#D9DEDC'; g.lineWidth = Math.max(1, 1.6 * u); g.beginPath(); g.moveTo(hx, hy); g.lineTo(ex, ey); g.stroke();
+    const fw = hpx * (fl ? 0.17 : 0.1), fh = hpx * (fl ? 0.13 : 0.08); const fx0 = fl ? ex : ex - fw * 0.1, fy0 = fl ? ey : ey - fh;
+    g.fillStyle = '#F4C744'; g.fillRect(fx0, fy0, fw, fh); g.fillStyle = '#FF7D5E'; g.fillRect(fx0, fy0, fw / 2, fh / 2); g.fillRect(fx0 + fw / 2, fy0 + fh / 2, fw / 2, fh / 2);
+  }
   // ---------------- ball ----------------
   function ballTarget(view, poses, dt) {
     const B = view.ball; const t = view.t;
@@ -496,11 +526,13 @@ export function createPitch(canvas, o) {
     list.push({ d: cam.mode === 'top' ? -1e3 : depth(side0x(0), 34) + (cam.mode === 'endL' ? -1 : 0), k: 2, side: 0 });
     list.push({ d: cam.mode === 'top' ? -1e3 : depth(side0x(1), 34) + (cam.mode === 'endR' ? 1 : 0), k: 2, side: 1 });
     list.push({ d: depth(ball.x, ball.y) + (ball.z > 1.2 ? 500 : 0.01), k: 1 });
+    if (cam.mode !== 'top' || view.officials) { updateARs(view, poses, dt); ars.forEach((a, i) => list.push({ d: depth(a.x, a.y), k: 3, i })); }
     list.sort((a, b) => a.d - b.d);
     const heads = [];
     for (const it of list) {
       if (it.k === 2) { if (cam.mode === 'top') drawGoalTop(it.side, netFor(it.side), view.t); else drawGoal3d(it.side, netFor(it.side), view.t); continue; }
       if (it.k === 1) { drawBall(ball.x, ball.y, ball.z, bsp); continue; }
+      if (it.k === 3) { drawAR(it.i, view); continue; }
       const q = it.q, ps = poses.get(q.id); const p = P(it.x, it.y, 0); if (!p) continue;
       if (p[0] < -60 || p[0] > W + 60 || p[1] < -40 || p[1] > H + 140) continue;
       const pl = ps.lift > 0 ? P(it.x, it.y, ps.lift) || p : p;

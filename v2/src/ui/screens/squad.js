@@ -2,6 +2,7 @@
 import { h, icon, btn, panel, pageHead, face, ovr, pot, posChip, tag, seg, empty, meter10, attr, formRow, facts, attrStrip } from '../ds/ui.js';
 import { table } from '../ds/table.js';
 import { fmt, LINE, LINE_NAME, POS_ORDER, KEY_ATTR, ATTR, ATTR3, LINE_KEYS, keysFor, teamMood } from '../ds/football.js';
+import { starsEl, starsOf, starsKey } from '../ds/stars.js';
 import { sel, act } from '../port.js';
 import { register, go, refresh } from '../router.js';
 
@@ -78,6 +79,7 @@ function playerCols(view, line = null) {
     { k: 'val', l: 'Değer', num: true, sort: (p) => p.value, cell: (p) => fmt.money(p.value) }];
   if (view === 'gen') return [...base,
     { ...ovrC, l: 'Gen', tip: 'Genel güç: mevkisine göre ağırlıklı ortalama (1–100)' },
+    { k: 'stars', l: 'Yıldız', w: '78px', tip: 'Yetenek ve potansiyel (5 yıldız, kulübüne göre). Açık renk: potansiyel; taralı: gözlemci emin değil', sort: starsKey, cell: (p) => starsEl(p, { size: 's' }) },
     ...keyCols(line),
     { k: 'cond', l: 'Kond.', num: true, w: '60px', sort: (p) => p.cond, cell: (p) => h('span', { class: p.cond < 75 ? 'warn' : '' }, `%${p.cond}`) },
     { k: 'mor', l: 'Moral', w: '84px', sort: (p) => p.morale, cell: moraleCell },
@@ -126,7 +128,7 @@ function cardList(rows) {
   return h('div', { class: 'sq-cards' }, groups.map(({ g, list }) => h('section', null, h('h2', { class: 'sq-cards__g' }, LINE_NAME[g], h('small', null, String(list.length))),
     h('ul', null, list.map((p) => { const [tone, txt] = status(p);
       return h('li', null, h('a', { href: `#/oyuncu/${p.id}`, class: ['sq-card', (p.inj || p.ban) && 'is-dim'] }, face(p, p.club, 40),
-        h('span', { class: 'sq-card__t' }, h('b', null, p.name), h('small', { class: `is-${tone}` }, txt), attrStrip(p, keysFor(p, 4), { cls: 'sq-card__a' })), posChip(p.pos[0]), ovr(p))); })))));
+        h('span', { class: 'sq-card__t' }, h('b', null, p.name), h('small', { class: `is-${tone}` }, txt), attrStrip(p, keysFor(p, 4), { cls: 'sq-card__a' })), posChip(p.pos[0]), h('span', { class: 'sq-card__o' }, ovr(p), starsEl(p, { size: 's' })))); })))));
 }
 
 /** Genel view with "Tümü": one table per line so each line gets its own key-attribute columns; otherwise one table. */

@@ -249,6 +249,7 @@ export function onEvent(e, ctx) {
     }
     case 'card': whistle(1); if (e.side === 1) setTimeout(() => clap(1.2, 0.2), 300); else if (Math.random() < 0.6) { setTimeout(() => boo(), 400); return 'boo'; } return null;
     case 'foul': whistle(1); return null;
+    case 'offside': whistle(1); return null;   // the flag goes up, the referee blows
     case 'penalty': whistle(1, true); if (e.side === 1) { setTimeout(() => boo(), 600); return 'boo'; } setTimeout(() => ooh(0.3), 500); return 'chance';
     case 'penkick': if (e.scored) { net(); if (e.side === 0) roar(false); else { groan(); awayRoar(); } } else if (e.side === 1) roar(false); else groan(); return e.scored === (e.side === 0) ? 'goal' : 'miss';
     case 'injury': whistle(1); return null;
