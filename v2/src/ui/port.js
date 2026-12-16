@@ -33,4 +33,20 @@ async function bridgeCareer() {
   act.pressOpen ??= (phase, fixture = null, extra = {}) => run('press.open', { phase, fixture, extra });
   act.pressAnswer ??= (q, a) => run('press.answer', { q, a });
   act.pressSkip ??= () => run('press.skip', {});
+  // T4 round 6, "Boşta başla" (career without a club). T1 is adding these to the port; until then they go through here.
+  sel.unemployed ??= () => { const g = G(); return g ? api.sel.unemployed(g.W) : null; };
+  sel.jobMarket ??= (o = {}) => { const g = G(); return g ? api.sel.jobMarket(g.W, o) : { rows: [], total: 0, reachable: 0 }; };
+  sel.startReputation ??= (lic, past) => api.sel.startReputation(String(lic || 'a').toLowerCase(), past);
+  act.acceptOffer ??= (offerId) => run('job.accept', { offerId });
+  act.rejectOffer ??= (offerId) => run('job.reject', { offerId });
+  act.withdrawJob ??= (clubId) => run('job.withdraw', { clubId });
+  act.startUnemployed ??= async (m = {}) => {
+    const g = G(); if (!g) return { ok: false, msg: 'Oyun yok' };
+    const W = g.W; const p = W.people[W.me.personId];
+    if (p && m.name) { p.name = m.name; if (m.nat) p.nat = m.nat; if (m.born) p.born = m.born; if (m.look) (p.ext ||= {}).look = m.look; if (m.style) p.style = m.style; }
+    const r = run('job.startUnemployed', { lic: String(m.lic || 'a').toLowerCase(), past: m.past });
+    W.ui ||= {}; W.ui.onboarding = { ...(W.ui.onboarding || {}), active: false };
+    try { await g.save?.(); } catch (e) { console.warn('Kayıt yapılamadı', e); }
+    return r;
+  };
 }

@@ -4,6 +4,7 @@ import { toast } from '../ds/overlay.js';
 import { fmt, ageOf, styleOf } from '../ds/football.js';
 import { sel, act } from '../port.js';
 import { register, refresh } from '../router.js';
+import { jobMarketScreen } from './jobs.js';
 
 const LIC_TR = { none: 'Lisans yok', c: 'C lisansı', b: 'B lisansı', a: 'A lisansı', A: 'A lisansı', pro: 'Pro lisans', PRO: 'Pro lisans' };
 const PAST_TR = { none: 'Oyunculuk geçmişi yok', amat: 'Amatör', semi: 'Yarı profesyonel', pro: 'Profesyonel', intl: 'Milli oyuncu' };
@@ -24,7 +25,7 @@ function profile() {
       panel('Ün', { sub: repWord(rep) }, h('div', { class: 'cr-rep' }, h('b', { class: 'num' }, rep), bar(rep, { label: `Ün ${rep}` })),
         h('p', { class: 't-s mu' }, 'Ün kupalar, beklentiyi aşan sezonlar ve Avrupa başarısıyla artar; kulüplerin seninle görüşüp görüşmeyeceğini belirler.')),
       panel('Sözleşme', {}, club && p.contract ? facts([['Kulüp', club.name], ['Maaş', fmt.wage(p.contract.wage)], ['Bitiş', fmt.until(p.contract.until)], ['Yönetim güveni', `%${club.board?.confidence ?? '–'}`]])
-        : empty('briefcase', 'Sözleşmen yok', 'İş ilanlarına başvurabilir ya da kulüplerin teklifini bekleyebilirsin.', btn('İş ilanları', { kind: 'sec', href: '#/kariyer/isler' }))),
+        : empty('briefcase', 'Sözleşmen yok', 'İş ilanlarına başvurabilir ya da kulüplerin teklifini bekleyebilirsin.', btn('İş piyasası', { kind: 'sec', href: '#/kariyer/isler' }))),
       panel('Teknik direktör', {}, facts([['Oyun anlayışı', styleOf(p) || '–'], ['Oyunculuk geçmişi', PAST_TR[past] || past || '–'], ['Uyruk', p.nat || '–']])),
       panel('Kariyer yolu', { flush: true }, hist.length || club ? h('ol', { class: 'cr-path' },
         club ? h('li', { class: 'is-now' }, crest(club, 28), h('div', null, h('b', null, club.name), h('small', null, `${sel.seasonLabel ? sel.seasonLabel() : sel.season()} sezonundan bu yana`))) : null,
@@ -54,4 +55,4 @@ function jobs() {
 }
 
 register({ id: 'career', path: 'kariyer', section: 'career', title: 'Kariyer', render: profile });
-register({ id: 'jobs', path: 'kariyer/isler', section: 'career', title: 'İş ilanları', render: jobs });
+register({ id: 'jobs', path: 'kariyer/isler', section: 'career', title: 'İş piyasası', render: () => (sel.jobMarket ? jobMarketScreen() : jobs()) });

@@ -8,7 +8,8 @@ import { sel } from '../port.js';
 import { register, go, refresh } from '../router.js';
 
 const ui = { fx: 'all', league: null, view: 'all', cont: null };
-const me = () => sel.me().club;
+/** The user's club; while out of work a stand-in that matches no fixture (tables and cups stay browsable). */
+const me = () => sel.me().club || { id: -1, country: sel.me().person?.nat || 'TR', compId: null };
 const isMine = (f) => f.home === me().id || f.away === me().id;
 const oppOf = (f) => sel.club(f.home === me().id ? f.away : f.home);
 const compsAll = () => (sel.comps ? sel.comps() : []);
@@ -25,6 +26,7 @@ const fxHref = (f) => (f.result ? `#/mac/${f.id}/sonuc` : `#/mac/${f.id}`);
 
 // ------------------------------------------------------------------ fixtures
 function fixtures() {
+  if (!sel.me().club) return h('div', null, pageHead({ title: 'Fikstür', sub: 'Kulübün yok' }), panel(null, {}, h('div', { class: 'k-pn__b' }, empty('calendar', 'Fikstür bir kulüple gelir', 'İşe başladığında takımının maçları burada sıralanır. Puan durumları ve kupalar şimdiden açık.', btn('Puan durumu', { kind: 'sec', href: '#/maclar/lig' })))));
   const all = sel.fixtures({ clubId: me().id });
   const kindOf = (f) => sel.comp(f.compId)?.kind || 'league';
   const rows = all.filter((f) => ui.fx === 'all' || (ui.fx === 'league' ? kindOf(f) === 'league' : ui.fx === 'cup' ? ['cup', 'supercup'].includes(kindOf(f)) : kindOf(f) === 'continental'));

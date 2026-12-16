@@ -7,6 +7,7 @@ import { fmt, clubShort } from './ds/football.js';
 import { initPort, sel, act, on } from './port.js';
 import { match, go, back, allScreens } from './router.js';
 import './screens/index.js';
+import { wizardPending } from './screens/start.js';
 
 /** Sections: rail/top order, icon, landing hash, context tabs. */
 export const SECTIONS = [
@@ -17,9 +18,23 @@ export const SECTIONS = [
   { k: 'comps', l: 'Maçlar', i: 'comps', href: '#/maclar', tabs: [['#/maclar', 'Fikstür'], ['#/maclar/lig', 'Puan durumu'], ['#/maclar/kupa', 'Kupa'], ['#/maclar/avrupa', 'Avrupa'], ['#/maclar/katsayi', 'Katsayılar']] },
   { k: 'transfer', l: 'Transfer', i: 'transfer', href: '#/transfer', tabs: [['#/transfer', 'Transfer merkezi'], ['#/transfer/arama', 'Oyuncu arama'], ['#/transfer/takip', 'Takip listesi'], ['#/transfer/gozlem', 'Gözlem'], ['#/transfer/teklifler', 'Teklifler'], ['#/transfer/son-gun', 'Son gün'], ['#/karsilastir', 'Karşılaştır']] },
   { k: 'club', l: 'Kulüp', i: 'club', href: '#/kulup', tabs: [['#/kulup', 'Genel'], ['#/finans', 'Finans'], ['#/ekip', 'Teknik ekip'], ['#/kulup/tarih', 'Tarih kitabı']] },
-  { k: 'career', l: 'Kariyer', i: 'briefcase', href: '#/kariyer', tabs: [['#/kariyer', 'Menajer profili'], ['#/kariyer/isler', 'İş ilanları']] },
+  { k: 'career', l: 'Kariyer', i: 'briefcase', href: '#/kariyer', tabs: [['#/kariyer', 'Menajer profili'], ['#/kariyer/isler', 'İş piyasası']] },
 ];
 const MOBILE_TABS = ['home', 'squad', 'tactics', 'transfer'];
+/** Sections that need a club: hidden while the manager is out of work ("Boşta başla" or after a sacking). */
+const CLUB_SECTIONS = new Set(['squad', 'tactics', 'training', 'transfer', 'club']);
+const JOBLESS_TABS = ['home', 'career', 'comps', 'jobs'];
+/** Club-only routes outside those sections. */
+const CLUB_ROUTES = new Set(['prematch', 'watch', 'result', 'press', 'live']);
+/** Routes inside club sections that still make sense (any player's profile). */
+const FREE_ROUTES = new Set(['player']);
+/** The manager has no club and is not in the middle of the new-career wizard. */
+export function jobless() {
+  if (!sel || !sel.active?.() || sel.me()?.club) return false;
+  const u = sel.unemployed?.();
+  return !!(u && u.unemployed) && !wizardPending();
+}
+const navSections = () => (jobless() ? SECTIONS.filter((s) => !CLUB_SECTIONS.has(s.k)) : SECTIONS);
 
 const state = { current: null, scrollKey: '', devamBusy: false };
 
@@ -94,12 +109,12 @@ function renderShell(sc, hash) {
   const rail = h('aside', { class: 'sh-rail grain', 'aria-label': 'Ana menü' },
     h('a', { class: 'sh-brand', href: '#/merkez', 'aria-label': 'Futbol Menajer 26: Merkez' }, h('img', { src: 'assets/brand/mark.svg', alt: '', width: 30, height: 30 }), h('span', null, h('b', null, 'Menajer'), h('i', null, '26'))),
     club && h('a', { class: 'sh-club', href: '#/kulup', 'data-tip': club.name }, h('span', { class: 'sh-club__in' }, crest(club, 48), h('span', { class: 'ell' }, h('b', { class: 'ell' }, clubShort(club, 16)), h('small', { class: 'ell' }, leagueLine(me)))), h('span', { class: 'sh-club__st', 'aria-hidden': 'true' }, h('i'), h('i'))),
-    h('nav', { class: 'sh-nav' }, SECTIONS.map(navItem)),
+    h('nav', { class: 'sh-nav' }, navSections().map(navItem)),
     h('div', { class: 'sh-rail__f' },
       h('a', { class: 'sh-me', href: '#/kariyer' }, face(me.person.id, club, 34, me.person.ext?.look || me.person.look || {}), h('span', { class: 'ell' }, h('b', { class: 'ell' }, me.person.name), h('small', null, `Teknik direktör${me.season > 1 ? `, ${me.season}. sezon` : ''}`))),
       h('a', { class: 'k-ibtn', href: '#/ayarlar', 'aria-label': 'Ayarlar', 'data-tip': 'Ayarlar' }, icon('gear'))));
 
-  const topSections = h('nav', { class: 'sh-topnav', 'aria-label': 'Bölümler' }, SECTIONS.map((s) => h('a', { href: s.href, class: sec && sec.k === s.k ? 'is-on' : '', 'aria-current': sec && sec.k === s.k ? 'page' : null }, s.l)));
+  const topSections = h('nav', { class: 'sh-topnav', 'aria-label': 'Bölümler' }, navSections().map((s) => h('a', { href: s.href, class: sec && sec.k === s.k ? 'is-on' : '', 'aria-current': sec && sec.k === s.k ? 'page' : null }, s.l)));
   const title = typeof sc.title === 'function' ? sc.title(state.current?.params || {}) : sc.title;
   const top = h('header', { class: 'sh-top' },
     h('button', { type: 'button', class: 'k-ibtn sh-back', 'aria-label': 'Geri', 'data-tip': 'Geri (Alt+←)', onclick: back }, icon('back')),
@@ -117,10 +132,12 @@ function renderShell(sc, hash) {
     return h('a', { href, class: on ? 'is-on' : '', 'aria-current': on ? 'page' : null }, l, badge === 'unread' && unread ? h('span', { class: 'sh-tabs__n' }, unread) : null);
   })), h('button', { type: 'button', class: 'sh-save', onclick: () => { act.save(); toast('Kariyer kaydedildi'); } }, icon('save', { size: 16 }), h('span', null, 'Kaydet'))) : h('nav', { class: 'sh-tabs sh-tabs--empty' });
 
-  const more = SECTIONS.filter((s) => !MOBILE_TABS.includes(s.k));
-  const tab = (k) => { const s = SECTIONS.find((x) => x.k === k); return h('a', { href: s.href, class: sec && sec.k === k ? 'is-on' : '', 'aria-current': sec && sec.k === k ? 'page' : null }, icon(s.i), h('span', null, s.l)); };
+  const MT = jobless() ? JOBLESS_TABS : MOBILE_TABS;
+  const more = navSections().filter((s) => !MT.includes(s.k));
+  const tab = (k) => { if (k === 'jobs') { const on = hash.startsWith('#/kariyer/isler'); return h('a', { href: '#/kariyer/isler', class: on ? 'is-on' : '', 'aria-current': on ? 'page' : null }, icon('scout'), h('span', null, 'İş piyasası')); }
+    const s = SECTIONS.find((x) => x.k === k); return h('a', { href: s.href, class: sec && sec.k === k ? 'is-on' : '', 'aria-current': sec && sec.k === k ? 'page' : null }, icon(s.i), h('span', null, s.l)); };
   // Phone: Merkez, Kadro, [Devam], Taktik, Transfer. The other sections open from the menu button in the top bar.
-  const bot = h('nav', { class: 'sh-bot', 'aria-label': 'Ana menü' }, tab(MOBILE_TABS[0]), tab(MOBILE_TABS[1]), devamButton(sc, 'bot'), tab(MOBILE_TABS[2]), tab(MOBILE_TABS[3]));
+  const bot = h('nav', { class: 'sh-bot', 'aria-label': 'Ana menü' }, tab(MT[0]), tab(MT[1]), devamButton(sc, 'bot'), tab(MT[2]), tab(MT[3]));
   top.insertBefore(h('button', { type: 'button', class: ['k-ibtn', 'sh-more', more.some((s) => sec && s.k === sec.k) && 'is-on'], 'aria-label': 'Diğer bölümler', 'data-tip': 'Diğer bölümler', onclick: () => openMore(more) }, icon('menu')), top.firstChild);
   return { rail, top, tabs, bot };
 }
@@ -274,12 +291,12 @@ function masthead(sc, body, tabs) {
   own.remove();
   const t = own.querySelector('.k-ph__tx'); const kp = own.querySelector('.k-kpis'); const ac = own.querySelector('.k-ph__act');
   t?.querySelector('h1')?.classList.replace('t-d2', 'sh-mast__h');
-  const wm = h('div', { class: 'sh-mast__wm', 'aria-hidden': 'true' }, crest(club, 300));
+  const me = sel.me(); const wm = club ? h('div', { class: 'sh-mast__wm', 'aria-hidden': 'true' }, crest(club, 300)) : null;
   const lines = h('div', { class: 'sh-mast__l', 'aria-hidden': 'true' }); lines.innerHTML = MAST_LINES;
   const act = ac ? h('div', { class: 'sh-mast__act' }, ...ac.childNodes) : null;
   return h('header', { class: ['sh-mast', 'grain'], 'data-screen': sc.id },
     h('div', { class: 'sh-mast__kit' }), lines, wm,
-    h('div', { class: 'sh-mast__row' }, h('span', { class: 'sh-mast__crest' }, crest(club, 66)), h('div', { class: 'sh-mast__tx' }, ...(t ? t.childNodes : [])), kp, act),
+    h('div', { class: 'sh-mast__row' }, h('span', { class: ['sh-mast__crest', !club && 'is-face'] }, club ? crest(club, 66) : face(me.person.id, null, 66, me.person.ext?.look || me.person.look || {})), h('div', { class: 'sh-mast__tx' }, ...(t ? t.childNodes : [])), kp, act),
     tabs);
 }
 
@@ -292,7 +309,11 @@ function render(isNav) {
   if (!m) { go(sel.active() ? '#/merkez' : '#/baslangic'); return; }
   if (m.sc.needsWorld !== false && !sel.active()) { go('#/baslangic'); return; }
   // A world built in the wizard but not yet signed has no club: only the wizard and the start screen make sense then.
-  if (m.sc.needsWorld !== false && !sel.me()?.club) { go('#/yeni'); return; }
+  if (m.sc.needsWorld !== false && !sel.me()?.club) {
+    if (!jobless()) { go('#/yeni'); return; }
+    // out of work: the club screens have nothing to show; send them home (the hub explains the job hunt)
+    if ((CLUB_SECTIONS.has(m.sc.section) && !FREE_ROUTES.has(m.sc.id)) || CLUB_ROUTES.has(m.sc.id)) { go('#/merkez'); return; }
+  }
   state.current = m;
   const ctx = { inSheet: false, nav: go };
   let body;

@@ -5,6 +5,7 @@ import { fmt, addDays, styleOf, expText, teamMood, clubShort } from '../ds/footb
 import { sel, act } from '../port.js';
 import { register, go } from '../router.js';
 import { catalogue } from './training-data.js';
+import { jobHub, isJobless } from './jobs.js';
 
 const ui = { newsTab: 'all', calMonth: null };
 export const oppOf = (f) => { const me = sel.me().club.id; return sel.club(f.home === me ? f.away : f.home); };
@@ -138,6 +139,7 @@ function topPerformers() {
 }
 
 function home() {
+  if (!sel.me().club && isJobless()) return jobHub();
   const me = sel.me(); const fin = sel.finance();
   return h('div', { class: 'hm' },
     pageHead({ title: me.club.name, sub: `${me.comp.name}, beklenti: ${expText(me.club.board.expectation).toLocaleLowerCase('tr')}`, kpis: [{ l: 'Transfer bütçesi', v: fmt.money(fin.transferBudget) }, { l: 'Maaşlar', v: fmt.money(fin.wages), sub: `/ ${fmt.money(fin.wageBudget)} hf` }, { l: 'Kasa', v: fmt.money(fin.balance), tone: fin.balance < 0 ? 'neg' : '' }] }),
@@ -192,7 +194,7 @@ function calendar() {
   const first = ui.calMonth || today.slice(0, 8) + '01';
   const start = addDays(first, -((new Date(first + 'T12:00:00Z').getUTCDay() + 6) % 7));
   const cal = sel.calendar(start, 42);
-  const tr = sel.training?.(); const cat = catalogue(tr);
+  const tr = sel.me().club ? sel.training?.() : null; const cat = catalogue(tr);
   const month = first.slice(5, 7);
   const shift = (n) => { const d = new Date(first + 'T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); ui.calMonth = d.toISOString().slice(0, 10); go('#/takvim'); dispatchEvent(new HashChangeEvent('hashchange')); };
   return h('div', null, pageHead({ title: 'Takvim', sub: `${fmt.monthName(first)} ${first.slice(0, 4)}`, actions: [btn(null, { kind: 'ghost', icon: 'left', title: 'Önceki ay', onClick: () => shift(-1) }), btn('Bugün', { kind: 'ghost', size: 's', onClick: () => { ui.calMonth = null; dispatchEvent(new HashChangeEvent('hashchange')); } }), btn(null, { kind: 'ghost', icon: 'right', title: 'Sonraki ay', onClick: () => shift(1) })] }),
