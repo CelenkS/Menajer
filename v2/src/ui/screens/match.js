@@ -231,8 +231,8 @@ export function mountMatch(root, o) {
 
   async function onPhase(k) {
     if (st.destroyed) return;
-    if (k === 'replay') { hud.replay(true); return; }
-    if (k === 'replayEnd') { hud.replay(false); return; }
+    if (k === 'replay') { hud.replay(true); renderControls(); return; }
+    if (k === 'replayEnd') { hud.replay(false); renderControls(); return; }
     if (k === 'ht') {
       st.ht = true; SFX.setAmb(0.05); renderControls();
       flushSubs(true);
@@ -257,6 +257,7 @@ export function mountMatch(root, o) {
       h('div', { class: 'mx-seg mx-hl', role: 'group', 'aria-label': 'Özet modu' }, Object.entries(MODES).map(([k, l]) => btn(l, () => setMode(k), { on: st.mode === k, title: 'H' }))),
       // compact form for phones and tablets, where the three-way segment does not fit (T5)
       btn(h('span', { class: 'mx-hlchip__t' }, h('small', null, 'İzleme'), MODES[st.mode]), (e) => openModeMenu(/** @type {HTMLElement} */ (e.currentTarget)), { cls: 'mx-hlchip', title: 'İzleme biçimi (H)', aria: `İzleme biçimi: ${MODES[st.mode]}` }),
+      D.replay && !D.replay.full ? btn('Tekrarı uzat', () => { D.extendReplay(); renderControls(); }, { title: 'E', cls: 'mx-btn--ghost' }) : null,
       D.replay ? btn('Tekrarı geç', () => D.skipReplay(), { title: 'R', cls: 'mx-btn--ghost' }) : null,
       sep(),
       h('div', { class: 'mx-subs' }, ib('sub', () => { if (o.openTactics) { openTactics('subs'); return; } setTab('players'); openSide(true); }, { title: 'S', disabled: st.ended, txt: 'Değişiklik' }), h('small', { title: 'Yapılan / hak' }, `${maxS - left} / ${maxS}`)),
@@ -454,6 +455,7 @@ export function mountMatch(root, o) {
     else if (e.key === 'v' || e.key === 'V') setView(pitch.view === 'top' ? 'tv' : 'top');
     else if (e.key === 'n' || e.key === 'N') setNames(nextNames(st.names));
     else if (e.key === 'z' || e.key === 'Z') setZoom((st.zoom + 1) % 3);
+    else if ((e.key === 'e' || e.key === 'E') && D.replay) { D.extendReplay(); renderControls(); }
     else if (e.key === 'r' || e.key === 'R' || e.key === 'Escape') { const d = stage.querySelector('.mx-dlg'); if (d) d.remove(); else D.skipReplay(); }
   }
   addEventListener('keydown', onKey);

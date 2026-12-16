@@ -12,6 +12,15 @@
  * @returns {{t0:number,t1:number,cam:string,zoom:number,rate:number,label:string}[]}
  */
 export function planGoalReplay(e, o) {
+  // default in-match replay: ONE broadcast angle, about 7.5 s, the last moments slowed (no cut between the two parts).
+  // The full two-angle replay stays for "Tekrarı uzat" and post-match highlights (o.full).
+  if (!o.full) {
+    const t0 = e.t - (o.compact ? 3.2 : 4.5), ts = e.t - 1.2;
+    return [
+      { t0, t1: ts, cam: 'tv', zoom: 2, rate: 1, label: 'Tekrar' },
+      { t0: ts, t1: e.t + (o.compact ? 0.6 : 1.0), cam: 'tv', zoom: 2, rate: 0.6, label: 'Tekrar · ağır çekim', cont: true },
+    ];
+  }
   // set-piece goals (penalty, direct free kick) have no open-play build-up worth showing: start at the run-up
   const setPiece = e.how === 'pen' || e.how === 'fk';
   const t0 = o.compact || setPiece ? e.t - 3 : Math.min(e.t - 3, Math.max(e.t - 9, o.buildUp));

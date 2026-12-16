@@ -23,6 +23,14 @@ Tests: `node --test tests/core.test.mjs tests/world-gen.test.mjs tests/season-ru
 - game: `game.js` (Game, newCareer, loadCareer, takeJob), `results.js` (fast model, engine conversion, applyResult), `tactics.js` (T2-format tactics for the human club, AI match tactics), `selectors.js`, `actions.js`, `ui-port.js`.
 
 
+## Round 9 (USER BUG: inflated attributes): attribute scale v2
+- ability.js: CA = 15 × M − 30 (was 10 × M). CA, values, stars and quickSim strength keep their meaning; attributes drop. Exports CA_PER_POINT, CA_OFFSET, AT_SCALE, caOfLevel, levelOfCA, attrLevel. fitAttributes has a soft ceiling above 16 (×0.8), so 19–20 stay rare.
+- gen-common makeAttributes: level = levelOfCA(ca); concave position profile (imp^0.3, spread 11), so key skills are high, secondary a few points lower and unrelated ones clearly weak. Archetype follows height (tall strikers → target man, short → pacey).
+- Real seed 7: 20s 4,921 → 40, 18+ share 1.84 % → 0.07 %. Best key attributes: Fenerbahçe 20,20,… → 14–18; Real Madrid ST 20,20,20,20 → 20,17,16,17; mid-table Kasımpaşa → 12–16; lower league about 9–12. CB passing median 8, finishing 4; keeper outfield mean 1.9. Virtual seed 21: 20s 4,905 → 8.
+- Save migration: migrateAttributeScale(W) in loadCareer (W.ext.atScale = 2). Each player keeps his CA and profile, refitted and widened 15 %; about 0.2–0.5 s.
+- Tests: world-gen "attribute scale is realistic" (real and virtual) plus "save migration".
+- Engine quick calibration (80 real): goals 2.54, shots 24.5, r(strength, GD) 0.35. Asked T2 to re-tune. T4: keyLevel and the familiarity mind centre are still on the old scale.
+
 ## Round 8 (setTactics, IP/OOP, delegation, familiarity wiring)
 - act.setTactics merges takers/routines/opp, keeps unknown keys, passes ipFormation and per-slot ip/oop/ipSlot/pi through T2's normTactics (v2), formation via setFormation; famM.sync after change.
 - sel.delegation / act.setDelegation; training edits take the area back (delegation.takeBack).

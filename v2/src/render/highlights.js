@@ -58,7 +58,9 @@ export function buildUpStart(tape, e, side) {
  * (LEAD_OUT by kind), like a broadcast. After a goal the kick-off waits HOLD_KO s first: the celebration and the replay
  * own that time.
  */
-export const DEAD = { HOLD_IN: 1.0, HOLD_KO: 9.5, MIN_SAVE: 1.0, LEAD_OUT: { throw: 1.4, gk: 1.8, corner: 2.4, fk: 2.4, pen: 3.2, ko: 1.6 } };
+/** Seconds of live celebration after a goal before the in-match replay. */
+export const REPLAY_AFTER = 3.8;
+export const DEAD = { HOLD_IN: 1.0, HOLD_KO: 9.5, MIN_SAVE: 1.0, LEAD_OUT: { throw: 1.4, gk: 1.8, corner: 2.4, fk: 2.4, pen: 3.2, ko: 1.2 } };
 const deadKind = (r) => { const k = String((r && (r.kind || r.type)) || ''); return /^thr/.test(k) ? 'throw' : /^(gk|goal)/.test(k) ? 'gk' : /^cor/.test(k) ? 'corner' : /^(fk|free)/.test(k) ? 'fk' : /^pen/.test(k) ? 'pen' : /^(ko|kick)/.test(k) ? 'ko' : k ? 'other' : null; };
 /**
  * Where to cut to within a dead ball, or null to keep playing. Pure; exported for tests.
@@ -144,7 +146,7 @@ export function createDirector(match, o = {}) {
       const e = events[evIdx++];
       const skipped = D.mode !== 'full' && !inSeg(e.t) && info.skipping;
       if (o.onDisplay) o.onDisplay(e, { skipped, replay: false });
-      if (e.type === 'goal' && !skipped && D.replays) D.pendingReplay = { at: e.t + 5.6, e };
+      if (e.type === 'goal' && !skipped && D.replays) D.pendingReplay = { at: e.t + REPLAY_AFTER, e };
       if (e.type === 'goal') D.goals.push({ e, frames: null, t0: buildUpStart(tape, e, e.side), t1: e.t + 1.6 });
     }
   }
@@ -206,15 +208,17 @@ export function createDirector(match, o = {}) {
     dispatch(1e9, { skipping: true }); D.ph = tape.end; D.state = 'ft'; o.onPhase && o.onPhase('ft'); };
 
   // ---------------- replays ----------------
-  function startReplay(e) {
-    const plan = planGoalReplay(e, { buildUp: buildUpStart(tape, e, e.side), goalX: ctx.goalX(e.side, e.t), compact: !!o.compactReplay || D.speed >= 4 });
-    D.replay = { plan, i: 0, t: plan[0].t0, e, wait: 0.25 }; D.jumped = true; o.onPhase && o.onPhase('replay', D.replay);
+  function startReplay(e, full = false) {
+    const plan = planGoalReplay(e, { buildUp: buildUpStart(tape, e, e.side), goalX: ctx.goalX(e.side, e.t), compact: !!o.compactReplay || D.speed >= 4, full });
+    D.replay = { plan, i: 0, t: plan[0].t0, e, wait: 0.25, full }; D.jumped = true; o.onPhase && o.onPhase('replay', D.replay);
   }
+  /** "Tekrarı uzat": restart the running replay as the full two-angle version. */
+  D.extendReplay = () => { if (D.replay && !D.replay.full) startReplay(D.replay.e, true); };
   function updateReplay(dt) {
     const R = D.replay, c = R.plan[R.i];
     if (R.wait > 0) { R.wait -= dt; D.sample = tape.sample(R.t, D.sample || undefined); return D.sample; }
     R.t += dt * c.rate * (D.speed >= 4 ? 2 : D.speed >= 2 ? 1.5 : 1);
-    if (R.t >= c.t1) { R.i++; if (R.i >= R.plan.length) { D.replay = null; D.jumped = true; D.koFree = true; o.onPhase && o.onPhase('replayEnd'); D.sample = tape.sample(D.ph, D.sample || undefined); return D.sample; } R.t = R.plan[R.i].t0; R.wait = 0.2; D.jumped = true; }
+    if (R.t >= c.t1) { R.i++; if (R.i >= R.plan.length) { D.replay = null; D.jumped = true; D.koFree = true; o.onPhase && o.onPhase('replayEnd'); D.sample = tape.sample(D.ph, D.sample || undefined); return D.sample; } R.t = R.plan[R.i].t0; if (!R.plan[R.i].cont) { R.wait = 0.2; D.jumped = true; } }
     D.sample = tape.sample(R.t, D.sample || undefined); return D.sample;
   }
   D.skipReplay = () => { if (D.replay) { D.replay = null; D.jumped = true; o.onPhase && o.onPhase('replayEnd'); } };

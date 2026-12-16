@@ -25,6 +25,9 @@ import { effects } from './staff.js';
 import { isInjured } from './injuries.js';
 import { FORMATIONS, ROLES } from '../match/roles.js';
 import { IP_FORMATIONS, IP_ROLES, OOP_ROLES } from '../match/roles2.js';
+import { caOfLevel } from '../world/ability.js';
+/** Attribute in the units the learning rates were tuned on (old scale, CA = 10 × M): same CA → same value. T1 scale v2. */
+const atT = (at, k) => (at && at[k] != null ? caOfLevel(at[k]) / 10 : 10);
 import { normTactics, defaultTactics, pickXI, aiTactics } from '../match/tactics.js';
 
 /** k: [key, type, weight]. type n:a:b numeric range, b boolean, c categorical ('mixed' is half-way), F formation, R roles, O object. */
@@ -295,7 +298,7 @@ function newPlayerFam(W, p, first) {
   const at = p.at || {}, adapt = (p.hid && p.hid.adapt) || 10;
   const tenure = p.con && p.con.since ? daysBetween(p.con.since, W.date) : 999;
   const youth = p.clubId != null && W.clubs[p.clubId] && (W.clubs[p.clubId].youthSquad || []).includes(p.id);
-  const mind = ((at.dec || 10) + (at.tea || 10)) / 2;
+  const mind = (atT(at, 'dec') + atT(at, 'tea')) / 2;
   let k;
   if (first || tenure > 60) k = clamp(0.8 + Math.min(tenure, 900) / 4500 + (mind - 10) / 100, 0.75, 1.02); // established
   else k = clamp(0.3 + adapt * 0.018 + (mind - 10) * 0.01 + (youth ? 0.15 : 0), 0.3, 0.8); // new signing
@@ -305,7 +308,7 @@ function newPlayerFam(W, p, first) {
 // ------------------------------------------------------------------ growth
 /** Coaching multiplier: assistant manager for tactical areas and roles, set-piece coach for set pieces (10 → 1.0, 5 → .78, 20 → 1.45). */
 export const staffMul = (fx, area) => 0.55 + (area === 'setpieces' ? fx.q.setpiece : fx.q.assistant) / 22;
-const mindOf = (p) => { const at = (p && p.at) || {}; return 0.8 + ((at.dec || 10) + (at.tea || 10)) / 100 + (((p && p.hid && p.hid.adapt) || 10) - 10) / 100; };
+const mindOf = (p) => { const at = p && p.at; return 0.8 + (atT(at, 'dec') + atT(at, 'tea')) / 100 + (((p && p.hid && p.hid.adapt) || 10) - 10) / 100; };
 function xiIds(W, cid) {
   const c = W.clubs[cid];
   const ids = c.tactics && c.tactics.slots ? c.tactics.slots.map((s) => s.pid).filter((id) => id != null && W.players[id]) : [];
@@ -363,7 +366,7 @@ export function trainDay(W, cid, sessions, k = 1, intensityDev = 1) {
         if (p.roleFam) for (const r in p.roleFam) p.roleFam[r] = r1(p.roleFam[r] * (f + 0.03));
       }
       if (P.out) delete P.out; const pm = mindOf(p) * staffMul(fx, 'roles') * intM;
-      const cap = 1 + ((p.at && p.at.dec) || 10) / 200; // smart players can read the plan a bit better than the team
+      const cap = 1 + atT(p.at, 'dec') / 200; // smart players can read the plan a bit better than the team
       for (let i = 0; i < AREA_IDS.length; i++) {
         const u = units[AREA_IDS[i]] || 0; if (!u) continue;
         P.k[i] = r2(Math.min(cap, P.k[i] + 0.04 * u * k * pm * Math.max(0, cap - P.k[i])));
@@ -484,7 +487,7 @@ export function afterMatch(W, cid, rows = {}) {
       const P = fm.p[pid]; const p = W.players[pid]; const mins = (rows[pid] && rows[pid].mins) || 0;
       if (!P || !p || mins <= 0) continue;
       const f = mins / 90, pm = mindOf(p);
-      const cap = 1 + ((p.at && p.at.dec) || 10) / 200;
+      const cap = 1 + atT(p.at, 'dec') / 200;
       for (let i = 0; i < AREA_IDS.length; i++) P.k[i] = r2(Math.min(cap, P.k[i] + 0.03 * f * pm * Math.max(0, cap - P.k[i])));
       const s = slotOfPid[pid]; if (s && mins >= 30) for (const r of s.roles) roleGain(p, r, s.pos, MATCH_UNITS.roles * f * pm * 0.9);
     }

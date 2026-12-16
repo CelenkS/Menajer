@@ -112,8 +112,8 @@ test('highlight build-up starts 5 to 14 seconds before the event', () => {
   assert.equal(buildUpStart(tape, { t: 100, chainStart: 90 }, 0), 88.5);
 });
 
-test('goal replay shows two angles, the second behind the goal in slow motion', () => {
-  const p = planGoalReplay({ t: 200 }, { buildUp: 190, goalX: 105 });
+test('the extended goal replay shows two angles, the second behind the goal in slow motion', () => {
+  const p = planGoalReplay({ t: 200 }, { buildUp: 190, goalX: 105, full: true });
   assert.equal(p.length, 2); assert.equal(p[0].cam, 'tv'); assert.equal(p[1].cam, 'endR'); assert.equal(p[1].rate, 0.5);
   assert.ok(p[0].t0 <= 197);
 });
@@ -1017,4 +1017,16 @@ test('after the goal replay the walk back to the kick-off is cut at once', () =>
   // Assert
   assert.equal(before, null, 'celebration time is kept while no replay has run');
   assert.ok(after && after.kind === 'ko' && Math.abs(after.to - (after.tk - DEAD.LEAD_OUT.ko)) < 1e-6, JSON.stringify(after));
+});
+
+test('the in-match goal replay is one camera angle lasting 6 to 8 seconds of wall time', () => {
+  // Arrange
+  const p = planGoalReplay({ t: 200 }, { buildUp: 190, goalX: 105 });
+  // Act
+  const wall = p.reduce((s, c) => s + (c.t1 - c.t0) / c.rate + (c.cont ? 0 : 0.2), 0);
+  // Assert
+  assert.equal(new Set(p.map((c) => `${c.cam}/${c.zoom}`)).size, 1, 'one angle');
+  assert.ok(p.slice(1).every((c) => c.cont), 'no cut inside the replay');
+  assert.ok(wall >= 6 && wall <= 8, `replay ${wall.toFixed(1)} s`);
+  assert.ok(p[p.length - 1].t1 > 200, 'shows the ball in the net');
 });
