@@ -200,7 +200,10 @@ export function createPitch(canvas, o) {
   // stands: far side plane (tv), end plane (replay cams), flat strips (top)
   let roofY = null;   // screen y of the highest roof edge drawn this frame (masts are clipped above it)
   function drawStands(t) {
-    g.fillStyle = PAL.bg; g.fillRect(0, 0, W, H); roofY = null;
+    roofY = null;
+    // sky behind everything (broadcast views): the end stands and masts rise into it beside the main roof
+    if (cam.mode === 'top') { g.fillStyle = PAL.bg; g.fillRect(0, 0, W, H); }
+    else { if (!skyG || skyH !== H) { skyH = H; skyG = g.createLinearGradient(0, 0, 0, H * 0.5); skyG.addColorStop(0, PAL.sky[0]); skyG.addColorStop(1, PAL.sky[1]); } g.fillStyle = skyG; g.fillRect(0, 0, W, H); }
     const cv = crowdFar && crowdFar.frame(t, -14);
     if (cam.mode === 'top') {
       const fy = STAND.far.y; const a = P(-14, fy - 13), b = P(119, fy);
@@ -292,6 +295,11 @@ export function createPitch(canvas, o) {
       tri(cv, a, b, c, tx0, ty0, tx1, ty0, tx1, ty1); tri(cv, a, c, d, tx0, ty0, tx1, ty1, tx0, ty1);
     }
     if (geo && geo.fascia) { tierFascia('x', x0 + s * D, z0 + Hs, y1, y0); return; }
+    // its own roof: a slab rising over the back of the stand, fascia edge toward the pitch
+    { const r0 = P(x0 + s * (D + 1), y1, z0 + Hs + 4.5), r1 = P(x0 + s * (D + 1), y0, z0 + Hs + 4.5), t0 = pt(0, 1), t1 = pt(1, 1);
+      if (r0 && r1 && t0 && t1) { g.fillStyle = PAL.soffit; g.beginPath(); g.moveTo(t0[0], t0[1]); g.lineTo(t1[0], t1[1]); g.lineTo(r1[0], r1[1]); g.lineTo(r0[0], r0[1]); g.closePath(); g.fill();
+        g.strokeStyle = PAL.girder; g.lineWidth = 1; g.beginPath(); for (let i = 1; i < 8; i++) { const a = P(x0 + s * D, y1 + (y0 - y1) * i / 8, z0 + Hs), b = P(x0 + s * (D + 1), y1 + (y0 - y1) * i / 8, z0 + Hs + 4.5); if (a && b) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } } g.stroke();
+        roofY = roofY == null ? Math.min(r0[1], r1[1]) : Math.min(roofY, r0[1], r1[1]); } }
     const top0 = pt(0, 1), top1 = pt(1, 1); if (top0 && top1) { g.strokeStyle = PAL.fascia; g.lineWidth = Math.max(2, top0[2] * 0.6); g.beginPath(); g.moveTo(top0[0], top0[1]); g.lineTo(top1[0], top1[1]); g.stroke(); }
   }
   /** Draw a textured triangle (affine). Screen points a,b,c ↔ texture (u,v) pairs. */
@@ -347,13 +355,16 @@ export function createPitch(canvas, o) {
   let skyG = null, skyH = -1;
   function drawRoof(yTop, k, at, c0, c1) {
     const rh = Math.max(14, k * 5), fh = Math.max(4, k * 0.9), yR = yTop - rh; roofY = roofY == null ? yR : Math.min(roofY, yR);
-    if (yR > 0) { if (!skyG || skyH !== Math.round(yR)) { skyH = Math.round(yR); skyG = g.createLinearGradient(0, 0, 0, Math.max(1, yR)); skyG.addColorStop(0, PAL.sky[0]); skyG.addColorStop(1, PAL.sky[1]); } g.fillStyle = skyG; g.fillRect(0, 0, W, yR); }
-    g.fillStyle = PAL.soffit; g.fillRect(0, Math.max(0, yR), W, yTop - Math.max(0, yR));
+    // the roof spans the stand's own length: past its ends the sky (and an end stand) shows
+    const e0 = at(c0), e1 = at(c1); let xl = 0, xr = W;
+    if (e0 && e1) { xl = Math.max(0, Math.min(e0[0], e1[0]) - k * 2); xr = Math.min(W, Math.max(e0[0], e1[0]) + k * 2); }
+    if (yR > 0) { g.fillStyle = skyG || PAL.sky[0]; g.fillRect(xl, 0, xr - xl, yR); }
+    g.fillStyle = PAL.soffit; g.fillRect(xl, Math.max(0, yR), xr - xl, yTop - Math.max(0, yR));
     // girders: trusses across the soffit, converging slightly with the perspective
     g.strokeStyle = PAL.girder; g.lineWidth = Math.max(1, k * 0.18); g.beginPath();
     for (let i = 0; i <= 24; i++) { const q = at(c0 + (c1 - c0) * i / 24); if (!q) continue; g.moveTo(q[0], yTop - fh); g.lineTo(q[0] + (q[0] - W / 2) * 0.08, yR); }
-    g.moveTo(0, yR + (rh - fh) * 0.5); g.lineTo(W, yR + (rh - fh) * 0.5); g.stroke();
-    g.fillStyle = PAL.fascia; g.fillRect(0, yTop - fh, W, fh); g.fillStyle = PAL.fasciaEdge; g.fillRect(0, yTop - fh, W, 2);
+    g.moveTo(xl, yR + (rh - fh) * 0.5); g.lineTo(xr, yR + (rh - fh) * 0.5); g.stroke();
+    g.fillStyle = PAL.fascia; g.fillRect(xl, yTop - fh, xr - xl, fh); g.fillStyle = PAL.fasciaEdge; g.fillRect(xl, yTop - fh, xr - xl, 2);
     const n = lite ? 4 : 6; const pw = Math.max(10, k * 2.6), ph = Math.max(3, k * 0.55);
     for (let i = 0; i < n; i++) { const q = at(c0 + (c1 - c0) * (i + 0.5) / n); if (!q) continue; const cx = q[0], cy = yTop - fh - ph * 0.6;
       if (night) { const gr = g.createRadialGradient(cx, cy, 0, cx, cy, 190); gr.addColorStop(0, PAL.glow); gr.addColorStop(0.3, 'rgba(207,231,224,.12)'); gr.addColorStop(1, 'rgba(207,231,224,0)'); g.fillStyle = gr; g.fillRect(cx - 190, cy - 190, 380, 380); }

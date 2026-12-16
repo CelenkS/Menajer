@@ -11,6 +11,7 @@ import { register, refresh } from '../router.js';
 import { devBar, statusTags, moraleWord, slotOf } from './squad.js';
 import { openBid, scoutPlayer } from './transfer.js';
 import { cmpAdd } from './compare.js';
+import { roleFamWord } from './familiarity.js';
 
 const ui = { tab: 'gen', cmp: null };
 
@@ -108,6 +109,7 @@ function profile(params, ctx) {
         p.own ? null : scoutPanel(p),
         panel('Mevki', { sub: 'Doğal ve oynayabildiği; yıldızlar o mevkideki en iyi rol uyumu' }, positionMap(p.pos, { stars: posStars(p) })),
         panel('Rol uyumu', {}, h('ul', { class: 'pl-roles' }, roleFit(p).map(({ r, v }) => { const pct = Math.round(Math.max(0, Math.min(100, (v - 6) / 12 * 100))); return h('li', null, h('span', null, r.name), meter10(pct, { tone: 'acc', label: r.name }), h('b', { class: 'num' }, pct)); }))),
+        roleFamPanel(p),
         panel('Kişilik', {}, fog && p.kn < 50 ? h('p', { class: 'mu t-s' }, 'Kişiliği öğrenmek için oyuncuyu bir süre izlemek gerekiyor.') : h('p', { class: 't-prose pl-pers' }, h('b', null, `${pers}. `), PERS_TXT[pers] || '')),
         p.own ? panel('Durum', {}, h('div', { class: 'pl-cond' }, h('span', null, 'Kondisyon'), meter10(p.cond, { tone: p.cond < 75 ? 'warn' : '' }), h('b', { class: 'num' }, `%${p.cond}`), h('span', null, 'Maç formu'), meter10(p.sharp), h('b', { class: 'num' }, `%${p.sharp}`), h('span', null, 'Moral'), meter10(p.morale, { tone: p.morale < 40 ? 'neg' : 'acc' }), h('b', null, moraleWord(p.morale))), devBar(p)) : null))
       : tab === 'car' ? h('div', { class: 'k-grid2' },
@@ -143,3 +145,14 @@ function openTalk(p) {
 export function openCompare(aId, bId = null) { if (bId != null) cmpAdd(bId); cmpAdd(aId, { open: true }); }
 
 register({ id: 'player', path: 'oyuncu/:id', section: 'squad', title: (p) => sel.player(+p.id)?.name || 'Oyuncu', render: profile });
+
+/** Own players: how well he knows his current IP/OOP roles and the roles he has learnt (T4 p.roleFam). */
+function roleFamPanel(p) {
+  if (!p.own || !sel.roleFamView) return null;
+  const v = sel.roleFamView(p.id); if (!v || !v.roles?.length) return null;
+  const rows = v.roles.slice(0, 6);
+  return panel('Rol alışkanlığı', { sub: v.slot ? 'Şu anki rolleri ve daha önce öğrendikleri' : 'Daha önce öğrendiği roller' },
+    h('ul', { class: 'pl-rf' }, rows.map((r) => h('li', { class: r.current ? 'is-cur' : '' },
+      h('span', { class: 'pl-rf__n' }, h('b', { class: 'ell' }, r.name), h('small', null, `${r.phase === 'oop' ? 'Top rakipte' : 'Top bizde'}${r.current ? ' · şu an' : ''} · ${roleFamWord(r.v)}`)),
+      meter10(r.v, { tone: r.v >= 65 ? 'acc' : r.v >= 40 ? '' : 'warn', label: r.name }), h('b', { class: 'num' }, `%${r.v}`)))));
+}

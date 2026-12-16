@@ -9,6 +9,8 @@ const BY = [
   ['Football-crowd-near-miss-from-freekick', 'paulw2k'],
   ['Football-match_Cheering_Large-crowd_Ambience', 'Dan_AudioFile'],
 ];
+// Required MIT notice for the match analysis view (T3: overlay ideas follow the pitch-replay project; our code is an independent JavaScript implementation).
+const MIT = 'MIT License. Copyright (c) 2026 Sujar Henry. Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.';
 const CC0 = ['itmightgetloud (Millerntor stat ambiyansı)', 'Vogyik', 'huubjeroen', 'D.jones', 'FoolBoyMedia', 'kyles', 'felix.blume', 'Urkki69', 'HowardV', 'NeoSpica',
   'AxelTheCocker02', 'elise_admina', 'zedkah', 'ShangusBurger', 'mrrap4food', 'Rosa-Orenes256', 'SpliceSound', 'musita182', 'bittermelonheart'];
 
@@ -35,6 +37,9 @@ function credits() {
           h('li', null, h('span', null, 'Newsreader'), h('small', null, 'Production Type (The Newsreader Project Authors), SIL Open Font License 1.1')),
         ),
         h('p', { class: 't-s mu' }, 'Lisans metinleri: assets/fonts/OFL-SofiaSans.txt ve assets/fonts/OFL-Newsreader.txt.')),
+      panel('Yazılım', {},
+        h('p', { class: 't-prose' }, 'Maç analiz görünümü fikirleri: ', h('b', null, 'pitch-replay'), ' (MIT lisansı), Sujar Henry. Oyundaki kod bağımsız bir JavaScript uygulamasıdır; katman seti o projeyi yakından izlediği için lisans metni aşağıdadır.'),
+        h('details', { class: 'cr-lic' }, h('summary', null, 'MIT lisans metni'), h('p', { class: 't-s mu' }, MIT))),
       panel('Görseller', {},
         h('p', { class: 't-prose' }, 'Logo, simgeler, arma ve portre üreticileri, maç sahası çizimleri ve sinematik sahneler (soyunma odası, görüşme odası, yeni transfer tanıtımı) bu oyun için stüdyo içinde hazırlanmıştır. Sahneler Blender ile işlenmiş, kulüp renkleri oyun sırasında uygulanır.'))));
 }

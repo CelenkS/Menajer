@@ -95,6 +95,19 @@ export function takeBack(W, area, why = 'değişiklik yaptınız') {
 }
 
 /** sel.delegation(): areas with who / staff / quality, and the latest notes. */
+const SP_KEYS = ['takers', 'routines', 'setDef', 'setPieces'];
+/**
+ * Call after a direct tactics edit by the user (port's setTaker / setRoutine / setTactics): takes the set-piece area back
+ * when the patch touches takers, routines or set-piece marking, and the opposition area when it touches opp.
+ * @param {object} patch the tactics patch (for setTaker pass {takers:…}, for setRoutine {routines:…})
+ * @returns {string[]} areas taken back
+ */
+export function tacticsEdited(W, patch) {
+  const out = []; if (!patch || typeof patch !== 'object') return out;
+  if (SP_KEYS.some((k) => k in patch) && takeBack(W, 'setpieces', 'duran top ayarlarını değiştirdiniz')) out.push('setpieces');
+  if ('opp' in patch && takeBack(W, 'opposition', 'rakip talimatlarını değiştirdiniz')) out.push('opposition');
+  return out;
+}
 export function view(W) {
   const cid = W.me && W.me.clubId; const D = state(W);
   return {

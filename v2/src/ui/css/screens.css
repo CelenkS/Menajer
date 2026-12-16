@@ -1332,3 +1332,10 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
 .ipp-lanes__t,.ipp-lanes__b{font-size:11px;color:rgba(240,246,244,.86);text-shadow:0 1px 2px rgba(0,0,0,.7)}
 .lstrip small{font-size:11px;color:var(--tx2)}
 @media (max-height:520px) and (orientation:landscape){ .fam-badge{min-height:44px} }
+/* player: role familiarity (T4 p.roleFam) */
+.pl-rf{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.pl-rf li{display:grid;grid-template-columns:minmax(0,1fr) minmax(70px,120px) 42px;gap:var(--sp-3);align-items:center}
+.pl-rf__n{display:grid;min-width:0;line-height:1.2} .pl-rf__n b{font:600 var(--fs-d)/1.2 var(--f-head)} .pl-rf__n small{font-size:var(--fs-xs);color:var(--mu)}
+.pl-rf li.is-cur .pl-rf__n b{color:var(--acc)} .pl-rf li>b{text-align:right}
+.cr-lic summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font:600 var(--fs-s)/1.2 var(--f-head);color:var(--tx2)}
+.cr-lic p{margin:0;overflow-wrap:anywhere}

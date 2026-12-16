@@ -11,6 +11,7 @@ import { register } from '../router.js';
 import { catalogue, CATS, INTENSITY, loadWord, AREAS_TR } from './training-data.js';
 import { devBar } from './squad.js';
 import { progressScreen } from './progress.js';
+import { famData } from './familiarity.js';
 
 const ui = { pick: { d: 0, i: 0 } };
 const DAY3 = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
@@ -106,10 +107,11 @@ function focusPanel(mo) {
   const pts = {};
   for (const d of mo.days) if (!d.m) d.ss.forEach((k, j) => { if (!isEmpty(k, j) && mo.S[k]) { const c = mo.S[k].cat; pts[c] = (pts[c] || 0) + Math.max(0.5, mo.S[k].load); } });
   const tot = Object.values(pts).reduce((a, b) => a + b, 0) || 1;
-  const fam = mo.t.fam || null; const tac = sel.tactics();
+  const fam = mo.t.fam || null; const fd = famData();
   const rows = [
-    ['Taktik uyumu', fam ? Math.round(fam.tactical * 100) : tac?.familiarity ?? null],
-    ['Duran top uyumu', fam ? Math.round(fam.setpiece * 100) : null],
+    // same numbers as the tactics badge and the pre-match card (T4 sel.familiarity via famData)
+    ['Taktik uyumu', fd.overall ?? null],
+    ['Duran top uyumu', fd.areas.find((a) => a.id === 'setpieces')?.v ?? (fam ? Math.round(fam.setpiece * 100) : null)],
   ].filter((r) => r[1] != null);
   return panel('Haftanın odağı', { sub: 'Seans yüküne göre pay' },
     h('ul', { class: 'tn-share' }, Object.entries(pts).sort((a, b) => b[1] - a[1]).map(([c, v]) => h('li', null, h('span', null, h('i', { class: ['tn-sw', catClass(c)] }), CATS[c]), h('span', { class: 'tn-bar' }, h('i', { class: catClass(c), style: { width: `${Math.round(v / tot * 100)}%` } })), h('b', { class: 'num' }, `%${Math.round(v / tot * 100)}`)))),

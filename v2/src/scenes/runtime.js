@@ -115,6 +115,9 @@
     const cc = opts.clubColors || ['#8E1B3A', '#FFFFFF']; const colA = cc[0], colB = cc[1] || '#FFFFFF';
     const names = opts.playerNames || [];
     const reduce = (root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches) || document.documentElement.dataset.motion === 'off';
+    { // a scene whose art has not shipped yet (e.g. press) fails cleanly, before the container is touched
+      const sc = sceneName === 'dressing' ? (M.bgs.dress3 ? 'dress3' : 'dress_pre') : sceneName === 'signing' ? 'reveal' : sceneName === 'press' ? 'press3' : (M.bgs.office3 ? 'office3' : 'office');
+      if (!M.bgs[sc]) { const e = new Error(`scene unavailable: ${sceneName}`); e.code = 'SCENE_MISSING'; throw e; } }
     const canvas = document.createElement('canvas'); canvas.style.cssText = 'width:100%;aspect-ratio:16/9;display:block;background:#0E0F11';
     container.innerHTML = ''; container.appendChild(canvas);
     const dpr = Math.min(2.5, root.devicePixelRatio || 1);
@@ -264,5 +267,10 @@
       stop() { running = false; if (raf) cancelAnimationFrame(raf); if (io) io.disconnect(); document.removeEventListener('visibilitychange', onVis); cache.clear(); }
     };
   }
-  root.MScenes = { playScene, moodFor, _S: S };
+  /** True when the art for a scene is in scenes.json (press ships later). */
+  async function hasScene(sceneName) {
+    const M = await meta(); const k = sceneName === 'dressing' ? 'dress_pre' : sceneName === 'signing' ? 'reveal' : sceneName === 'press' ? 'press3' : 'office';
+    return !!(M.bgs[k] || (sceneName === 'dressing' && M.bgs.dress3) || (sceneName === 'office' && M.bgs.office3));
+  }
+  root.MScenes = { playScene, moodFor, hasScene, _S: S };
 })(typeof window !== 'undefined' ? window : globalThis);

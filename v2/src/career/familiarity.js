@@ -24,6 +24,7 @@ import { clamp, avg, dow, daysBetween, hash } from './util.js';
 import { effects } from './staff.js';
 import { isInjured } from './injuries.js';
 import { FORMATIONS, ROLES } from '../match/roles.js';
+import { IP_FORMATIONS, IP_ROLES, OOP_ROLES } from '../match/roles2.js';
 import { normTactics, defaultTactics, pickXI, aiTactics } from '../match/tactics.js';
 
 /** k: [key, type, weight]. type n:a:b numeric range, b boolean, c categorical ('mixed' is half-way), F formation, R roles, O object. */
@@ -87,7 +88,7 @@ export function formationDist(f1, f2) {
   if (f1 === f2) return 0;
   const key = f1 < f2 ? f1 + '/' + f2 : f2 + '/' + f1;
   if (FD.has(key)) return FD.get(key);
-  const A = FORMATIONS[f1], Bf = FORMATIONS[f2];
+  const A = IP_FORMATIONS[f1] || FORMATIONS[f1], Bf = IP_FORMATIONS[f2] || FORMATIONS[f2];
   let d = 1;
   if (A && Bf) {
     const used = new Set(); let s = 0;
@@ -209,8 +210,9 @@ export function sync(W, cid) {
     if (fm.taken) { delete fm.mem; delete fm.cur; delete fm.pk; delete fm.p; fm.taken = false; } // the user left: back to the light model
     return fm;
   }
+  let took = false;
   if (!fm.taken) {
-    if (fm.legacy) legacyStart(W, cid, fm); else takeover(W, cid, fm, prevMgr);
+    if (fm.legacy) legacyStart(W, cid, fm); else { takeover(W, cid, fm, prevMgr); took = true; }
     fm.taken = true;
   }
   const sig = signatures(activeTactics(W, cid));
@@ -236,7 +238,25 @@ export function sync(W, cid) {
   const ids = new Set((club.squad || []).concat(club.youthSquad || []));
   for (const pid in fm.p) if (!ids.has(+pid) && !ids.has(pid)) delete fm.p[pid];
   for (const pid of ids) if (!fm.p[pid]) fm.p[pid] = newPlayerFam(W, W.players[pid], first);
+  if (took) capTakeover(W, cid, fm);
   return fm;
+}
+/**
+ * Day one under a new manager stays under 40 unless he keeps the predecessor's setup unchanged: whatever carries over
+ * from a similar system (same formation, similar instructions) is the squad's habit, not the new manager's plan.
+ * A same-system takeover therefore sits at 36–39, a different system lower (25–35).
+ */
+export const TAKEOVER_MAX = 39;
+function capTakeover(W, cid, fm) {
+  const ps = fm.prevSetup && fm.prevSetup.sig; if (!ps) return;
+  const diff = AREA_IDS.filter((id) => fm.cur[id] !== ps[id]).length;
+  if (diff < 2) return; // the predecessor's setup kept as it was (≈ 49–54, design rule)
+  const target = TAKEOVER_MAX - 1.5 - (hash('cap', cid) % 20) / 10; // 35.5–37.5 before rounding effects
+  for (let it = 0; it < 8; it++) {
+    const o = evaluate(W, cid).overall; if (o < TAKEOVER_MAX) break;
+    const k = clamp((target - FLOOR) / Math.max(1, o - FLOOR), 0.5, 0.98);
+    for (const id of AREA_IDS) { const v = r1(FLOOR + (fm.a[id] - FLOOR) * k); fm.a[id] = v; fm.mem[id][fm.cur[id]] = v; }
+  }
 }
 /**
  * The user takes over (new career or job change): the squad knows the PREVIOUS manager's setup, moderately
@@ -249,7 +269,7 @@ function takeover(W, cid, fm, prevMgr) {
   const ps = signatures(prevT);
   fm.mem = {}; fm.cur = {}; fm.pk = {}; delete fm.p;
   for (const id of AREA_IDS) { const v = r1(clamp(0.8 * fm.a[id], 48, 55)); fm.a[id] = v; fm.mem[id] = { [ps[id]]: v }; fm.cur[id] = ps[id]; notePeak(fm, id, ps[id], v); }
-  fm.prevSetup = { formation: prevT.formation, mgr: prevMgr };
+  fm.prevSetup = { formation: prevT.formation, mgr: prevMgr, sig: ps };
   // roles each player actually played for the previous manager: 50 + 4 per year at the club, max 62
   const by = slotsByPid(prevT);
   for (const pid of club.squad || []) {
@@ -400,9 +420,9 @@ export function roleSim(a, b) {
   if (AREA_OF[a] && AREA_OF[a] === AREA_OF[b]) return a[0] === b[0] ? 0.55 : 0.35;
   return 0.15;
 }
-/** Role familiarity words (player cards): Yeni < 40 ≤ Öğreniyor < 60 ≤ Alışık < 80 ≤ Doğal. */
+/** Role familiarity words (player cards): Yeni < 40 ≤ Öğreniyor < 60 ≤ Alışık < 80 ≤ Ustalaştı. */
 export const ROLE_NEW_MAX = 38;
-export const roleWord = (v) => (v < 40 ? 'Yeni' : v < 60 ? 'Öğreniyor' : v < 80 ? 'Alışık' : 'Doğal');
+export const roleWord = (v) => (v < 40 ? 'Yeni' : v < 60 ? 'Öğreniyor' : v < 80 ? 'Alışık' : 'Ustalaştı');
 /** Start value for a role a player has never played: position fit at the slot, or transfer from a similar known role. */
 export function roleStart(p, roleId, pos) {
   const base = 15 + 20 * clamp(posRating(p, pos) / 20, 0, 1);
@@ -615,4 +635,28 @@ export function preview(W, cid, patch = {}) {
     if (!x || x.ip !== y.ip || x.oop !== y.oop || x.fit !== y.fit) players.push({ pid: +pid, name: W.players[pid] && W.players[pid].name, before: x ? x.fit : null, after: y.fit, ipRole: y.ipRole, oopRole: y.oopRole, ip: y.ip, oop: y.oop });
   }
   return { before: Math.round(a.overall), after: Math.round(b.overall), word: famWord(b.overall), areas, players };
+}
+
+/** Turkish name of an IP / OOP role id (T2's role tables). */
+export const roleName = (id) => (IP_ROLES[id] && IP_ROLES[id].name) || (OOP_ROLES[id] && OOP_ROLES[id].name) || id;
+const roleRow = (p, id, pos, cur) => { const v = roleFamOf(p, id, pos); return { id, name: roleName(id), phase: id.startsWith('o_') ? 'oop' : 'ip', v: Math.round(v), word: roleWord(v), peak: p.roleFamPk && p.roleFamPk[id] != null ? Math.round(p.roleFamPk[id]) : null, learnt: !!(p.roleFam && p.roleFam[id] != null), current: !!cur }; };
+/**
+ * Role familiarity of one player (default club: the user's): his current slot's IP and OOP role, and every role he
+ * has learnt, newest knowledge first. Pure read.
+ * @returns {{pid, name, slot, pos, ip:{id,name,phase,v,word,peak,learnt,current}|null, oop:{…}|null, fit:number|null, roles:Array}}
+ */
+export function roleFamView(W, pid, cid = W.me && W.me.clubId) {
+  const p = W.players[pid]; if (!p) return null;
+  const tac = cid != null && W.clubs[cid] ? activeTactics(W, cid) : null;
+  const s = tac ? slotsByPid(tac)[pid] : null;
+  const ip = s ? roleRow(p, s.roles[0], s.pos, true) : null, oop = s ? roleRow(p, s.roles[1], s.pos, true) : null;
+  const pos = s ? s.pos : (p.pos || [])[0];
+  const roles = Object.keys(p.roleFam || {}).filter((id) => !s || !s.roles.includes(id)).map((id) => roleRow(p, id, pos, false)).sort((a, b) => b.v - a.v);
+  return { pid: +pid, name: p.name, slot: s ? s.slot : null, pos, ip, oop, fit: s ? roleFit(p, s).fit : null, roles: [ip, oop].filter(Boolean).concat(roles) };
+}
+/** The XI in slot order with each player's IP / OOP role familiarity (for the tactics pitch). */
+export function roleFamXI(W, cid = W.me && W.me.clubId) {
+  if (cid == null || !W.clubs[cid]) return [];
+  const tac = activeTactics(W, cid);
+  return (tac.slots || []).filter((x) => x.pid != null && W.players[x.pid]).map((x) => { const v = roleFamView(W, x.pid, cid); return { pid: v.pid, name: v.name, slot: v.slot, pos: v.pos, ip: v.ip, oop: v.oop, fit: v.fit }; });
 }

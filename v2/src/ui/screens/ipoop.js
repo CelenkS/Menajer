@@ -56,11 +56,11 @@ const plain = (p) => ({ pos: p.pos, at: Object.fromEntries(Object.entries(p.at |
 export const rate = (p, g, roleId, phase) => (p ? R2.roleRatingPhase(plain(p), g, roleId, phase) : 0);
 const roleOf = (phase, id) => (phase === 'oop' ? R2.OOP_ROLES : R2.IP_ROLES)[id];
 /**
- * Player familiarity with a role, 0..100. Uses the port when it has it (T4 sel.roleFam); otherwise an estimate:
- * the role he plays now 75, same role family 55, anything else 30.
+ * Player familiarity with a role, 0..100, from T4's p.roleFam (sel.roleFam). Only the offline demo data has no
+ * such selector; there a rough estimate stands in (current role 75, same family 55, other 30).
  */
-export function roleFam(p, roleId, phase, cur) {
-  if (sel.roleFam) { const v = sel.roleFam(p.id, roleId); if (v != null) return v; }
+export function roleFam(p, roleId, phase, cur, slot) {
+  if (sel.roleFam) { const v = sel.roleFam(p.id, roleId, slot); if (v != null) return v; }
   if (roleId === cur) return 75;
   const a = roleOf(phase, roleId)?.fam, b = roleOf(phase, cur)?.fam;
   return a && a === b ? 55 : 30;
@@ -402,7 +402,7 @@ export function rolePicker(n, slot, o) {
       h('button', { role: 'tab', 'aria-selected': String(tab === 'ip'), class: tab === 'ip' ? 'is-on' : '', onclick: () => setTab('ip') }, 'Top bizde', h('small', null, `${nIp} rol`)),
       h('button', { role: 'tab', 'aria-selected': String(tab === 'oop'), class: tab === 'oop' ? 'is-on' : '', onclick: () => setTab('oop') }, 'Top rakipte', h('small', null, `${nOop} rol`))),
     h('ul', { class: 'rk-list', role: 'listbox', 'aria-label': `${PHASE_NAME[tab]} rolleri`, onmouseleave: () => preview(null) }, ids.map(({ id, R, r }) => {
-      const fam = p ? roleFam(p, id, tab, cur) : 0; const open = ipui.open === id;
+      const fam = p ? roleFam(p, id, tab, cur, u.slot) : 0; const open = ipui.open === id;
       return h('li', { class: ['rk-row', id === cur && 'is-cur', open && 'is-open'], role: 'option', 'aria-selected': String(id === cur), onmouseenter: () => preview(id), onfocusin: () => preview(id) },
         h('button', { type: 'button', class: 'rk-row__m', onclick: () => pick(id), 'aria-expanded': String(open) },
           h('span', { class: 'rk-row__n' }, h('b', null, R.name), h('small', { class: 'ell' }, R.desc)),

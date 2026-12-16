@@ -31,3 +31,6 @@ export function mountScene(el, name, o = {}) {
     playerNames: o.names, number: o.number, subline: o.subline, kicker: o.kicker, res: o.res,
   });
 }
+
+/** Whether a scene's art is installed (the press room has not shipped yet). @param {string} name */
+export const hasScene = async (name) => { try { return !!(await M().hasScene?.(name)); } catch { return false; } };
