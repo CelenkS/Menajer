@@ -124,11 +124,13 @@ function penSetup(m, r, A, D, put) {
   // mixed order: defender, attacker, defender, attacker … (the defender takes the inside spot of each pair)
   const mixed = []; for (let i = 0; i < Math.max(att.length, def.length); i++) { if (def[i]) mixed.push(def[i]); if (att[i]) mixed.push(att[i]); }
   // slots in the attackers' frame: edge of the box outside the D, alternating sides pair by pair; then two behind the D; then beside the box
+  // a line along the 18-yard line, 1.9 m apart from the edge of the D outwards (most inside the six-yard-box width plus a
+  // few metres, some wider), every other player half a metre further back; pairs alternate sides so both sides fill evenly
   const EDGE = L - BOX_D - 0.9, slots = [];
-  for (let k = 0; k < 4; k++) for (const sgn of [-1, 1]) { slots.push([EDGE, CY + sgn * (8.6 + k * 2.6)]); slots.push([EDGE - 0.4, CY + sgn * (9.9 + k * 2.6)]); }
+  for (let j = 0; j < 4; j++) for (const sgn of [-1, 1]) for (const k of [2 * j, 2 * j + 1]) slots.push([EDGE - (k % 2 ? 0.6 : 0) - (k >= 6 ? 0.4 : 0), CY + sgn * (7.8 + k * 1.9)]);
   const back = [[L - 21.2, CY - 3.2], [L - 21.4, CY + 3.4], [L - 23, CY]];
   const side = []; for (let k = 0; k < 3; k++) { for (const sgn of [-1, 1]) side.push([L - 13 + k * 2.2, CY + sgn * (BOX_HW + 1)]); for (const sgn of [-1, 1]) side.push([L - 12 + k * 2.2, CY + sgn * (BOX_HW + 1.9)]); }
-  const order = [...slots.slice(0, 12), ...back.slice(0, 2), ...side, ...slots.slice(12), back[2]];
+  const order = [...slots.slice(0, 10), ...back.slice(0, 2), ...slots.slice(10), ...side, back[2]];
   mixed.forEach((p, i) => { const [ax, ay] = order[i % order.length]; put(p, ax, ay, A.side); });
 }
 
