@@ -19,19 +19,33 @@ import { staffOf } from './staff.js';
 
 export const STAR_UP = 18, STAR_DOWN = 42, STAR_SHIFT = 4;
 /** Raw (unrounded) stars for a CA against a reference level. */
-export const rawStars = (ca, R) => { const x = ca - R; return x >= 0 ? 3 + 2 * Math.tanh(x / STAR_UP) : 3 + 2.5 * Math.tanh(x / STAR_DOWN); };
+export const rawStars = (ca, R, f = 1) => { const x = (ca - R) * f; return x >= 0 ? 3 + 2 * Math.tanh(x / STAR_UP) : 3 + 2.5 * Math.tanh(x / STAR_DOWN); };
 const half = (x) => clamp(Math.round(x * 2) / 2, 0.5, 5);
 
 const LG = new WeakMap();
-/** Average best-XI level of a league (cached per week per world). */
-function leagueLevel(W, compId) {
+/** Best-XI level statistics of a league {mean, sd} (cached per week per world). */
+function leagueStats(W, compId) {
   const wk = Math.floor(Date.parse(W.date + 'T12:00:00Z') / 6048e5);
   let c = LG.get(W); if (!c || c.wk !== wk) { c = { wk, m: new Map() }; LG.set(W, c); }
   if (c.m.has(compId)) return c.m.get(compId);
   const comp = W.comps && W.comps[compId];
   const ids = comp && comp.teams && comp.teams.length ? comp.teams : Object.values(W.clubs).filter((x) => x.compId === compId).map((x) => x.id);
-  let s = 0, n = 0; for (const id of ids) if (W.clubs[id]) { s += teamLevel(W, id); n++; }
-  const v = n ? s / n : null; c.m.set(compId, v); return v;
+  const L = []; for (const id of ids) if (W.clubs[id]) L.push(teamLevel(W, id));
+  let v = null;
+  if (L.length) { const m = L.reduce((a, b) => a + b, 0) / L.length; v = { mean: m, sd: Math.sqrt(L.reduce((a, b) => a + (b - m) ** 2, 0) / L.length) }; }
+  c.m.set(compId, v); return v;
+}
+function leagueLevel(W, compId) { const st = leagueStats(W, compId); return st ? st.mean : null; }
+/**
+ * Scale factor for a viewer: flatter leagues (small spread of best-XI levels) get a tighter scale, so a lower league's
+ * good players still read as clearly good. f = clamp(SD_REF / league sd, 0.85, 1.5); SD_REF = 10 (the median league).
+ */
+export const SD_REF = 10;
+export function scaleFor(W, viewerClubId) {
+  const club = viewerClubId != null ? W.clubs[viewerClubId] : null;
+  const st = club && club.compId != null ? leagueStats(W, club.compId) : null;
+  if (!st || !(st.sd > 0)) return 1;
+  return clamp(SD_REF / st.sd, 0.85, 1.5);
 }
 /** Reference level (CA) of a viewer club. Without a club: the user's country's top league average (or 120). */
 export function refLevel(W, viewerClubId) {
@@ -54,7 +68,7 @@ function scoutJP(W) {
   return jp;
 }
 
-function oneStar(W, p, R, jp) {
+function oneStar(W, p, R, jp, f = 1) {
   const own = W.me && W.me.clubId != null && p.clubId === W.me.clubId;
   const kn = own ? 1 : knowledge(W, p.id);
   const ca = caOf(p), pa = paOf(p);
@@ -72,8 +86,8 @@ function oneStar(W, p, R, jp) {
     const off = Math.floor(noise(p.id, 'paStar') * (w + 1));
     pLo = pa - off; pHi = pa - off + w;
   }
-  const A = [half(rawStars(aLo, R)), half(rawStars(aHi, R))];
-  const P = [half(rawStars(Math.max(pLo, aLo), R)), half(rawStars(Math.max(pHi, aHi), R))];
+  const A = [half(rawStars(aLo, R, f)), half(rawStars(aHi, R, f))];
+  const P = [half(rawStars(Math.max(pLo, aLo), R, f)), half(rawStars(Math.max(pHi, aHi), R, f))];
   const mid = (lo, hi) => half((lo + hi) / 2);
   const ability = A[0] === A[1] ? A[0] : mid(A[0], A[1]);
   let potential = P[0] === P[1] ? P[0] : mid(P[0], P[1]);
@@ -91,11 +105,11 @@ function oneStar(W, p, R, jp) {
  */
 export function starsFor(W, playerId, viewerClubId = W.me ? W.me.clubId : null) {
   const p = W.players[playerId]; if (!p) return null;
-  return oneStar(W, p, refLevel(W, viewerClubId), scoutJP(W));
+  return oneStar(W, p, refLevel(W, viewerClubId), scoutJP(W), scaleFor(W, viewerClubId));
 }
 /** Batch version for lists: one reference level and scout lookup for all rows. → {id: stars} */
 export function starsMany(W, ids, viewerClubId = W.me ? W.me.clubId : null) {
-  const R = refLevel(W, viewerClubId), jp = scoutJP(W); const out = {};
-  for (const id of ids) { const p = W.players[id]; if (p) out[id] = oneStar(W, p, R, jp); }
+  const R = refLevel(W, viewerClubId), jp = scoutJP(W), f = scaleFor(W, viewerClubId); const out = {};
+  for (const id of ids) { const p = W.players[id]; if (p) out[id] = oneStar(W, p, R, jp, f); }
   return out;
 }

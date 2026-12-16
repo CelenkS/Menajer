@@ -12,7 +12,7 @@ import './screens/index.js';
 export const SECTIONS = [
   { k: 'home', l: 'Merkez', i: 'home', href: '#/merkez', tabs: [['#/merkez', 'Genel bakış'], ['#/gelen', 'Gelen kutusu', 'unread'], ['#/haberler', 'Haberler'], ['#/takvim', 'Takvim']] },
   { k: 'squad', l: 'Kadro', i: 'squad', href: '#/kadro', tabs: [['#/kadro', 'Oyuncular'], ['#/kadro/dinamik', 'Takım dinamikleri'], ['#/altyapi', 'Altyapı']] },
-  { k: 'tactics', l: 'Taktik', i: 'tactic', href: '#/taktik', tabs: [['#/taktik', 'Diziliş ve roller'], ['#/taktik/talimat', 'Takım talimatları'], ['#/taktik/duran', 'Duran toplar'], ['#/taktik/rakip', 'Rakip raporu']] },
+  { k: 'tactics', l: 'Taktik', i: 'tactic', href: '#/taktik', tabs: [['#/taktik', 'Diziliş ve roller'], ['#/taktik/hucum', 'Top bizdeyken'], ['#/taktik/gecis', 'Geçişler'], ['#/taktik/savunma', 'Top rakipteyken'], ['#/taktik/oyuncu', 'Oyuncu talimatları'], ['#/taktik/duran', 'Duran toplar'], ['#/taktik/rakip', 'Rakip'], ['#/taktik/analiz', 'Analiz'], ['#/taktik/kayitli', 'Kayıtlı']] },
   { k: 'training', l: 'Antrenman', i: 'train', href: '#/antrenman', tabs: [['#/antrenman', 'Haftalık plan'], ['#/antrenman/bireysel', 'Bireysel'], ['#/altyapi', 'Altyapı']] },
   { k: 'comps', l: 'Maçlar', i: 'comps', href: '#/maclar', tabs: [['#/maclar', 'Fikstür'], ['#/maclar/lig', 'Puan durumu'], ['#/maclar/kupa', 'Kupa'], ['#/maclar/avrupa', 'Avrupa'], ['#/maclar/katsayi', 'Katsayılar']] },
   { k: 'transfer', l: 'Transfer', i: 'transfer', href: '#/transfer', tabs: [['#/transfer', 'Transfer merkezi'], ['#/transfer/arama', 'Oyuncu arama'], ['#/transfer/takip', 'Takip listesi'], ['#/transfer/gozlem', 'Gözlem'], ['#/transfer/teklifler', 'Teklifler'], ['#/transfer/son-gun', 'Son gün'], ['#/karsilastir', 'Karşılaştır']] },

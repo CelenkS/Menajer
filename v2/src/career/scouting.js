@@ -13,7 +13,7 @@ import { teamLevel, caOf, paOf, playerValue, marketWage, interestIn, INTEREST_TR
 import { askingPrice } from './transfers.js';
 import { mail } from './events.js';
 import { STYLE_TR } from './jobs.js';
-import { rawStars, refLevel } from './stars.js';
+import { rawStars, refLevel, scaleFor } from './stars.js';
 
 export const MIN_KN_ATTR = 0.25, POT_KN = 0.7;
 
@@ -217,7 +217,7 @@ export function report(W, scoutId, pid) {
   const r = {
     pid, name: p.name, age, pos: p.pos[0], date: W.date, scoutId, scout: s ? s.name : 'Ekip', kn: +kn.toFixed(2),
     caEst: [Math.round(caE - wCa / 2), Math.round(caE + wCa / 2)], paEst: [Math.round(paE - wPa / 2), Math.round(paE + wPa / 2)],
-    stars: (() => { const R = uc ? refLevel(W, uc.id) : lvl; const h = (x) => Math.max(0.5, Math.min(5, Math.round(x * 2) / 2)); const c = h(rawStars(caE, R)); return { cur: c, pot: Math.max(c, h(rawStars(paE, R))) }; })(), grade, recText: REC[grade], score: +score.toFixed(2),
+    stars: (() => { const R = uc ? refLevel(W, uc.id) : lvl; const sf = uc ? scaleFor(W, uc.id) : 1; const h = (x) => Math.max(0.5, Math.min(5, Math.round(x * 2) / 2)); const c = h(rawStars(caE, R, sf)); return { cur: c, pot: Math.max(c, h(rawStars(paE, R, sf))) }; })(), grade, recText: REC[grade], score: +score.toFixed(2),
     confidence: kn >= 0.8 ? 'Yüksek' : kn >= 0.5 ? 'Orta' : 'Düşük', pros, cons,
     valueEst: money(playerValue(W, p) * (1 + snoise(scoutId, pid, 'v') * (1 - kn) * 0.3)), askEst: money(ask.price * (1 + snoise(scoutId, pid, 'a') * (1 - kn) * 0.2)),
     wageEst: marketWage(W, p), interest: INTEREST_TR(it.v),
