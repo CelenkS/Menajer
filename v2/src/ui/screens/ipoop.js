@@ -106,7 +106,13 @@ export function transitions(n) {
 /** Accusative with Script.ek (Chambers'ı, Queiroz'u); plain fallback when the script is not loaded. */
 const ekI = (w) => (globalThis.Script?.ek ? globalThis.Script.ek(w, 'I') : w);
 const yan = (side) => (side < 0 ? 'Sol' : side > 0 ? 'Sağ' : '');
-const msgOf = (c) => R2.LANE_META[c.id].msg.replace('{yan}', yan(c.side)).replace(/^\s+/, '');
+const isS3 = (c) => c.why === 'S3' && R2.LANE_META[c.id]?.msgS3;
+const msgOf = (c) => (isS3(c) ? R2.LANE_META[c.id].msgS3 : R2.LANE_META[c.id].msg).replace('{yan}', yan(c.side)).replace(/^\s+/, '');
+/** Fix text of a lane warning (S3-specific K2 text when the warning comes from the false-9 shape). */
+const fixOf = (c) => (isS3(c) && R2.LANE_META[c.id].fixS3) || R2.LANE_META[c.id].fix;
+/** Conflicts that count when scoring a tactic (warnOnly ones are shown, never scored). */
+const S3_FIX = new Set(['i_w', 'i_wm', 'i_wp']);
+const real = (cs) => cs.filter((c) => !c.warnOnly).length;
 const sevWord = (k) => (k >= 0.66 ? 'ciddi' : k >= 0.33 ? 'orta' : 'hafif');
 const fixCache = new Map();
 /**
@@ -117,7 +123,7 @@ export function fixFor(n, c) {
   if (c.id === 'K7') return { focus: 'mixed' };
   const key = `${c.id}|${c.side}|${n.formation}|${n.ipFormation}|${n.focus}|${n.slots.map((u) => `${u.ipSlot}:${u.ip}:${u.oop}:${u.pid || ''}`).join(',')}`;
   if (fixCache.has(key)) return fixCache.get(key);
-  const D = defsOf(n); const base = R2.laneStatic(n); const nBase = base.conflicts.length;
+  const D = defsOf(n); const base = R2.laneStatic(n); const nBase = real(base.conflicts);
   let best = null;
   n.slots.forEach((u, i) => {
     const sd = D.ipOf[i]; if (sd.g === 'GK') return;
@@ -126,10 +132,12 @@ export function fixFor(n, c) {
     const p = u.pid ? sel.player(u.pid) : null;
     for (const id of R2.IP_ROLE_IDS) {
       if (id === u.ip || !R2.ipRoleOk(id, sd, D.ip)) continue;
+      if (c.why === 'S3' && !S3_FIX.has(id)) continue; // T2: the S3 width gap is fixed by a real wide forward, not by the full-back
       const t = { ...n, slots: n.slots.map((x, j) => (j === i ? { ...x, ip: id } : x)) };
       const r = R2.laneStatic(t);
-      if (r.conflicts.some((x) => x.id === c.id && x.side === c.side) || r.conflicts.length >= nBase) continue;
-      const score = (p ? rate(p, sd.g, id, 'ip') : 10) - (r.conflicts.length * 2);
+      // the target must go; real conflicts must drop (or, for a warnOnly target, not grow)
+      if (r.conflicts.some((x) => x.id === c.id && x.side === c.side) || (c.warnOnly ? real(r.conflicts) > nBase : real(r.conflicts) >= nBase)) continue;
+      const score = (p ? rate(p, sd.g, id, 'ip') : 10) - (real(r.conflicts) * 2);
       if (!best || score > best.score) best = { i, role: id, score };
     }
   });
@@ -171,7 +179,7 @@ export function validator(n, ls, o = {}) {
     const f = fixFor(n, c); const who = c.id === 'K1' ? involved(n, c) : [];
     return h('li', { class: `val--${c.id.toLowerCase()}` }, h('span', { class: 'val__id' }, c.id),
       h('div', null, h('p', null, msgOf(c)), h('small', { class: 'mu' }, [who.length ? who.join(' + ') : null, `etkisi ${sevWord(c.k)}`].filter(Boolean).join(' · ')),
-        f ? btn(fixLabel(n, f), { kind: 'sec', size: 's', onClick: () => applyFix(n, f) }) : h('small', { class: 'mu' }, R2.LANE_META[c.id].fix)));
+        f ? btn(fixLabel(n, f), { kind: 'sec', size: 's', onClick: () => applyFix(n, f) }) : h('small', { class: 'mu' }, fixOf(c))));
   }));
 }
 
@@ -204,7 +212,7 @@ export function laneAdvice(n, ls) {
   const c = ls.conflicts[0];
   if (!c) return ls.synergies.length ? `${R2.LANE_META[ls.synergies[0].id].msg.replace('{yan}', yan(ls.synergies[0].side))} Koridorlar dengeli, böyle devam.` : 'Koridorlar dengeli: her kanatta bir oyuncu var, ceza sahasına giren ve arkaya koşan da var.';
   const f = fixFor(n, c);
-  const fix = f && !f.focus ? (() => { const u = n.slots[f.i]; const p = u.pid ? sel.player(u.pid) : null; const who = p ? ekI(p.name.split(' ').slice(-1)[0]) : 'Oyuncuyu'; return ` ${who} ${R2.IP_ROLES[f.role].name.toLocaleLowerCase('tr')} rolüne çekersek bu düzelir.`; })() : f ? ' Hücum yönünü karışık yaparsak bu düzelir.' : ` ${R2.LANE_META[c.id].fix}`;
+  const fix = f && !f.focus ? (() => { const u = n.slots[f.i]; const p = u.pid ? sel.player(u.pid) : null; const who = p ? ekI(p.name.split(' ').slice(-1)[0]) : 'Oyuncuyu'; return ` ${who} ${R2.IP_ROLES[f.role].name.toLocaleLowerCase('tr')} rolüne çekersek bu düzelir.`; })() : f ? ' Hücum yönünü karışık yaparsak bu düzelir.' : ` ${fixOf(c)}`;
   return `${msgOf(c)}${fix}`;
 }
 

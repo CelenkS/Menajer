@@ -1559,7 +1559,7 @@ li > button > .grow.ell > small{color:var(--tx2)}
 /* phones: text ≥ 11px, tap targets ≥ 32px */
 @media (max-width:760px),(max-height:520px){
   .sh-bot a span{font-size:11px}
-  .sh-topbrand{min-width:40px;min-height:40px;display:inline-grid;place-items:center}
+  .sh-topbrand{min-width:40px;min-height:40px;justify-content:center}
   .sh-mast__tabs a,.sh-tabs a{min-width:44px;padding-inline:8px}
   .tc-shape__d,.ipp .tc-disc em,.rk-at__i small,.k-stars__q,.cp-col__h small,.rs-week small,.lstrip small,.ipp-lanes__t,.ipp-lanes__b{font-size:11px!important}
   .hm-wk__s small{font-size:11px}
@@ -1593,3 +1593,18 @@ li > button > .grow.ell > small{color:var(--tx2)}
 /* look preview stays clear of the sticky wizard top bar (--wz-top-h is set by start.js) */
 .wz-look__pv{top:calc(var(--wz-top-h,65px) + var(--sp-4))}
 @media (max-width:760px){ .wz-look__pv{top:var(--wz-top-h,56px)} }
+/* press room scene (press3): 16:9, never taller than ~42% of the screen */
+.pr-scene{aspect-ratio:16/9;width:min(100%,calc(42vh * 16 / 9));border-radius:var(--korner);overflow:hidden;background:#0E0F11;box-shadow:0 0 0 1px var(--rule)}
+.pr-scene canvas{display:block;width:100%;height:100%}
+.pr-scene.is-static{background:linear-gradient(160deg,var(--s3),var(--s1))}
+@media (max-height:520px) and (orientation:landscape){ .pr-scene{width:min(100%,calc(50vh * 16 / 9))} }
+@media (min-width:1200px) and (min-height:600px){
+  .pr-room:has(> .pr-scene){max-width:1280px;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start;grid-auto-flow:row dense}
+  .pr-room > .pr-scene{grid-column:1;grid-row:1 / span 3;width:100%;position:sticky;top:var(--sp-4)}
+  .pr-room > .pr-log,.pr-room > .pr-ask,.pr-room > .pr-end{grid-column:2}
+}
+@media (max-height:520px) and (orientation:landscape) and (min-width:700px){
+  .pr-room:has(> .pr-scene){max-width:none;grid-template-columns:minmax(0,.9fr) minmax(0,1fr);align-items:start}
+  .pr-room > .pr-scene{grid-column:1;grid-row:1 / span 3;width:100%;position:sticky;top:var(--sp-2)}
+  .pr-room > .pr-log,.pr-room > .pr-ask,.pr-room > .pr-end{grid-column:2}
+}

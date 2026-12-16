@@ -401,12 +401,22 @@ function press(params, ctx) {
     const a = q.a[ai];
     if (st.game) { const r = act.pressAnswer(st.i, ai); if (r && r.ok === false) { toast(r.msg || 'Cevap verilemedi', { tone: 'warn' }); return; } sumFx(r?.fx); }
     else sumFx(a.e);
-    st.answers.push({ q: q.q, who: q.who, outlet: q.outlet, t: a.t }); st.i++; refresh();
+    st.answers.push({ q: q.q, who: q.who, outlet: q.outlet, t: a.t }); st.i++;
+    st.mood = pressMood(a.tone); st.scene?.setState(st.mood);
+    refresh();
   };
+  // the press-room scene lives across re-renders (one canvas per conference); it stops when the route changes
+  if (!st.host) {
+    const club = sel.me().club;
+    st.host = h('div', { class: 'pr-scene', 'aria-hidden': 'true' });
+    mountScene(st.host, 'press', { club, colors: club.colors, state: st.mood || 'talk' }).then((x) => { st.scene = x; if (!st.host?.isConnected && !location.hash.startsWith('#/basin/')) x.stop(); }).catch(() => st.host?.classList.add('is-static'));
+    const leave = () => { if (location.hash.startsWith(`#/basin/${f.id}`)) return; window.removeEventListener('hashchange', leave); st.scene?.stop(); st.scene = null; st.host = null; };
+    window.addEventListener('hashchange', leave);
+  }
   const endAll = () => { if (st.game) act.pressSkip(); else st.fx.media = (st.fx.media || 0) - 1; st.i = total; refresh(); };
   return h('div', { class: 'pr' },
     pageHead({ title: 'Basın toplantısı', sub: `${phase === 'pre' ? 'Maç öncesi' : 'Maç sonrası'}: ${oppClub(f).name}` }),
-    h('div', { class: 'pr-room' },
+    h('div', { class: 'pr-room' }, st.host,
       h('ol', { class: 'pr-log' }, st.answers.map((a) => h('li', null, h('p', { class: 'pr-q' }, h('small', null, [a.who, a.outlet].filter(Boolean).join(', ')), a.q), h('p', { class: 'pr-a' }, a.t)))),
       done ? h('section', { class: 'k-pn pr-end' }, h('h2', { class: 't-h' }, total ? 'Toplantı bitti' : 'Bugün soru yok'),
         total ? h('ul', { class: 'pr-fx' }, Object.keys(fxWord).map((k) => h('li', null, h('span', null, fxWord[k]), h('b', { class: (st.fx[k] || 0) > 0 ? 'acc' : (st.fx[k] || 0) < 0 ? 'neg' : 'mu' }, (st.fx[k] || 0) > 0 ? 'Olumlu' : (st.fx[k] || 0) < 0 ? 'Olumsuz' : 'Etkisiz'))))
@@ -420,6 +430,11 @@ function press(params, ctx) {
           h('div', { class: 'pr-skip' }, st.game ? null : btn('Soruyu geç', { kind: 'ghost', size: 's', onClick: () => { st.fx.media = (st.fx.media || 0) - 1; st.i++; refresh(); } }),
             btn(st.game ? 'Yardımcım devam etsin' : 'Toplantıyı bitir', { kind: 'ghost', size: 's', onClick: endAll })))));
 }
+
+/** Press-room crowd state from the answer's tone word: provocative answers make the room tense, light or measured ones calm it. */
+const PR_TENSE = new Set(['Kışkırtıcı', 'Sert', 'Suçlayıcı', 'Savunmacı', 'Kaçamak', 'Talepkâr', 'Eleştirel', 'İddialı', 'Açık sözlü', 'Tutkulu', 'Hırslı', 'Cesur']);
+const PR_CALM = new Set(['Esprili', 'Sakin', 'Dengeli', 'Sportmen', 'Diplomatik', 'Saygılı', 'Anlayışlı', 'Rahat', 'Mütevazı', 'Pozitif', 'Takımcı', 'Kurumsal', 'Profesyonel', 'Adil', 'Güvenli']);
+function pressMood(tone) { return PR_TENSE.has(tone) ? 'tense' : PR_CALM.has(tone) ? 'calm' : 'talk'; }
 
 register({ id: 'prematch', path: 'mac/:id', section: 'comps', title: 'Maç önü', render: prematch,
   devam: (p) => { const f = sel.fixture(+p.id); if (!f || f.result || f.date !== sel.date()) return null; return { label: 'Maça çık', sub: `${clubShort(oppClub(f))}, ${f.home === meId() ? 'iç saha' : 'deplasman'}`, run: () => kickoff(f.id) }; } });

@@ -553,6 +553,10 @@ Everything was measured with paired runs on the same seeds and both venues, agai
 - blok-kontra (n=40): against the default −0.24 (an earlier n=40 run; the larger effects harness says +0.04), against pozisyon +0.12, against onde-pres +0.19. It is better against possession and pressing sides, as wanted.
 
 
+**Pace up front** (matchup, n=60, the same seeds with and without my front three at +4 pac/acc): blok-kontra minus the default is −0.19 xGD without pace and +0.02 with it, so pace is worth about +0.2 xGD to the counter plan. On goals the sign goes the other way (−0.5 GD), which is noise at n=60. Across both harnesses, blok-kontra vs the old default lies between −0.19 (matchup, n=60) and +0.04 (effects, n=120), about −0.05 overall.
+
+**fast.js** (fit run, 300 synthetic fixtures, not applied): engine H/D/A 48/16/36 against fast 46/18/37. The fitted home term is 0.40 against the 0.30 in use. I left FAST unchanged because world H% already matches within noise. Refit with `--apply` if T1 or T4 see a home gap in season tables.
+
 **Home advantage and goals.**
 - `HOME_ADV` 0.015 → **0.045** (mental attributes × crowd; now also `TUNE.HOME` for sweeps).
 - Sweep on the virtual world, 300 matches on the same seeds: 0.015 gives 39/24/37, 0.045 gives 46/23/30, 0.07 gives 53/24/22.
