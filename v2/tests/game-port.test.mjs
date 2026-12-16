@@ -120,6 +120,15 @@ test('port: familiarity, training progress, opponent setup, saved tactic slots',
   const eng = Game.prototype.engineOptions.call({ W }, o.fixtureId);
   const side = eng.home.id === o.clubId ? eng.home : eng.away;
   assert.equal(side.tactics.formation, o.formation);
+  // human side gets a live familiarity provider for mid-match changes (T2); pure, AI side has none
+  const mine = eng.home.id === W.me.clubId ? eng.home : eng.away;
+  assert.equal(typeof mine.familiarityFor, 'function'); assert.equal(side.familiarityFor, undefined);
+  const snap = JSON.stringify(W);
+  const live = mine.familiarityFor(JSON.parse(JSON.stringify(mine.tactics)));
+  assert.deepEqual(live, mine.familiarity, 'same tactic → same familiarity as kick-off');
+  const alt = mine.familiarityFor({ ...JSON.parse(JSON.stringify(mine.tactics)), mentality: (mine.tactics.mentality % 5) + 1, formation: mine.tactics.formation === '4-4-2' ? '3-5-2' : '4-4-2' });
+  assert.ok(alt && alt.overall <= live.overall, 'a changed tactic is not more familiar');
+  assert.equal(JSON.stringify(W), snap, 'provider does not write into W');
 
   // saved tactic slots live in the career save, each keeps its own familiarity
   assert.deepEqual(sel.savedTactics(), [null, null, null]);
