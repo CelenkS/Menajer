@@ -237,3 +237,44 @@ ${B.svg}${B.lip ? `<path d="M45.6 58.6C47.4 60.6 52.6 60.6 54.4 58.6C53 60.6 47 
 <path d="M50 46v6.5l-2.2 1" stroke="${shade(skin, -0.32)}" stroke-width="1.5" fill="none" stroke-linecap="round" opacity=".7"/>
 <path d="M45.5 58.2c2.8 1.3 6.2 1.3 9 0" stroke="${shade(skin, -0.4)}" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".75"/>${H.front}${glassesArt(glasses, ex1, ex2, g)}</g></svg>`;
 }
+
+/**
+ * Painted player portraits (fictional anime-style busts, assets/faces/pNN.webp). A shared set: each player gets
+ * the closest one to his world face params (skin, hair colour, beard, baldness, age, keeper), ties broken by seed.
+ * Managers, staff and custom looks keep the procedural face.
+ */
+const PORTRAITS = [
+  { f: 'p00', skin: [2, 3], beard: 1, bald: 1 },
+  { f: 'p01', skin: [5, 5] },
+  { f: 'p03', skin: [1, 1] },
+  { f: 'p04', skin: [3, 3], beard: 1 },
+  { f: 'p05', skin: [0, 0], blond: 1 },
+  { f: 'p06', skin: [0, 1] },
+  { f: 'p07', skin: [2, 3], beard: 1 },
+  { f: 'p08', skin: [2, 2], old: 1 },
+  { f: 'p09', skin: [0, 1], young: 1 },
+  { f: 'p10', skin: [0, 0], red: 1 },
+  { f: 'p11', skin: [4, 4], gk: 1 },
+  { f: 'p12', skin: [2, 2] }
+];
+/** @param {any} pv @returns {string|null} portrait file name, or null when the procedural face should be used */
+export function portraitOf(pv) {
+  if (!pv || pv.ext?.look || !(pv.face || pv.p?.face) || !Array.isArray(pv.pos)) return null;
+  const f = pv.face || pv.p?.face; const sk = f.skin ?? 2; const age = pv.age || (pv.born ? 2026 - +String(pv.born).slice(0, 4) : 25); const hc = f.hairColor ?? 0;
+  const gk = pv.pos[0] === 'GK'; const beard = (f.beard ?? 0) > 0;
+  let best = -1e9; let pick = PORTRAITS[0]; const hv = hash(`P${f.seed ?? pv.id}`);
+  PORTRAITS.forEach((p, i) => {
+    const d = sk < p.skin[0] ? p.skin[0] - sk : sk > p.skin[1] ? sk - p.skin[1] : 0;
+    let s = -d * 4;
+    if (p.bald) s += f.bald ? 3 : f.beard === 2 ? 0.8 : -1.5;
+    if (p.beard) s += beard ? 1.5 : -1.5;
+    if (p.old) s += age >= 31 ? 3 : -3;
+    if (p.young) s += age <= 19 ? 2 : -1.2;
+    if (p.gk) s += gk ? 1.5 : -0.5;
+    if (p.blond) s += hc === 2 ? 2 : -1;
+    if (p.red) s += hc === 3 ? 4 : -2.5;
+    s += ((hv >>> (i * 2 % 24)) & 7) / 7 * 2.4; // spread look-alikes across the near matches
+    if (s > best) { best = s; pick = p; }
+  });
+  return (hv >>> 29) & 1 ? `${pick.f}|m` : pick.f;
+}

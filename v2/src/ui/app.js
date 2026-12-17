@@ -235,7 +235,7 @@ function openSearch() {
     if (q.length >= 2) {
       const W = sel.world();
       for (const c of sel.clubs()) if (c.name.toLocaleLowerCase('tr').includes(q)) items.push({ k: 'club', href: `#/kulupler/${c.id}`, n: c.name, d: `${sel.comp(c.compId).name}, ${c.city}`, node: crest(c, 26) });
-      for (const id in W.players) { const p = W.players[id]; if (p.name.toLocaleLowerCase('tr').includes(q)) { const c = p.clubId ? sel.club(p.clubId) : null; items.push({ k: 'player', href: `#/oyuncu/${p.id}`, n: p.name, d: `${c ? c.name : 'Serbest'}, ${p.pos[0]}`, node: face(p.id, c, 26) }); } if (items.length > 40) break; }
+      for (const id in W.players) { const p = W.players[id]; if (p.name.toLocaleLowerCase('tr').includes(q)) { const c = p.clubId ? sel.club(p.clubId) : null; items.push({ k: 'player', href: `#/oyuncu/${p.id}`, n: p.name, d: `${c ? c.name : 'Serbest'}, ${p.pos[0]}`, node: face(p, c, 26) }); } if (items.length > 40) break; }
       for (const id in W.people) { const p = W.people[id]; if (p.name.toLocaleLowerCase('tr').includes(q)) { const c = p.clubId ? sel.club(p.clubId) : null; items.push({ k: 'person', href: p.role === 'manager' && c ? `#/kulupler/${c.id}` : '#/ekip', n: p.name, d: `${ROLE_TR[p.role] || p.role}${c ? `, ${clubShort(c)}` : ''}`, node: face(p.id, null, 26) }); } }
     }
     items = items.slice(0, 30); sel_i = 0;
