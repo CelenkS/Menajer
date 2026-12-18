@@ -1,13 +1,14 @@
 // Kadro: player list (views, line filter, grouped by line, side preview), team dynamics, youth academy.
 import { h, icon, btn, panel, pageHead, face, ovr, pot, posChip, tag, seg, empty, meter10, attr, formRow, facts, attrStrip } from '../ds/ui.js';
 import { table } from '../ds/table.js';
-import { fmt, LINE, LINE_NAME, POS_ORDER, KEY_ATTR, ATTR, ATTR3, LINE_KEYS, keysFor, teamMood } from '../ds/football.js';
+import { fmt, POS, LINE, LINE_NAME, POS_ORDER, KEY_ATTR, ATTR, ATTR3, LINE_KEYS, keysFor, teamMood } from '../ds/football.js';
 import { starsEl, starsOf, starsKey } from '../ds/stars.js';
 import { sel, act } from '../port.js';
 import { register, go, refresh } from '../router.js';
+import { toast } from '../ds/overlay.js';
 
 /** Local view state (kept across re-renders). */
-const ui = { line: 'all', view: 'gen', sort: { k: 'pos', dir: 1 }, pick: null, yview: 'list' };
+const ui = { line: 'all', view: 'gen', sort: { k: 'pos', dir: 1 }, pick: null, yview: 'list', slot: null };
 
 const ROLE_WORD = { star: 'Yıldız', first: 'İlk 11', rotation: 'Rotasyon', backup: 'Yedek', youth: 'Genç' };
 const lineOf = (p) => LINE[p.pos[0]] || 'mid';
@@ -130,7 +131,7 @@ function cardList(rows) {
     : p.cond < 80 ? ['warn', `Kondisyon %${p.cond}`] : [p.morale >= 70 ? 'acc' : 'mu', `${slotOf(p.id)?.name || ROLE_WORD[p.role] || 'Kadroda'}, moral ${moraleWord(p.morale).toLocaleLowerCase('tr')}`];
   return h('div', { class: 'sq-cards' }, groups.map(({ g, list }) => h('section', null, h('h2', { class: 'sq-cards__g' }, LINE_NAME[g], h('small', null, String(list.length))),
     h('ul', null, list.map((p) => { const [tone, txt] = status(p);
-      return h('li', null, h('a', { href: `#/oyuncu/${p.id}`, class: ['sq-card', (p.inj || p.ban) && 'is-dim'] }, face(p, p.club, 40),
+      return h('li', null, h('a', { href: `#/oyuncu/${p.id}`, onclick: (e) => { if (placeInSlot(p)) e.preventDefault(); }, class: ['sq-card', (p.inj || p.ban) && 'is-dim'] }, face(p, p.club, 40),
         h('span', { class: 'sq-card__t' }, h('b', null, p.name), h('small', { class: `is-${tone}` }, txt), attrStrip(p, keysFor(p, 4), { cls: 'sq-card__a' })), posChip(p.pos[0]), h('span', { class: 'sq-card__o' }, ovr(p), starsEl(p, { size: 's' })))); })))));
 }
 
@@ -139,7 +140,7 @@ function squadTables(rows) {
   const opts = (id, list, line) => ({ id, chooser: true, rows: list, cols: playerCols(ui.view, line), sort: ui.sort, onSort: (s) => { ui.sort = s; refresh(); },
     group: ui.view === 'gen' ? null : (p) => lineOf(p), groupName: (g) => LINE_NAME[g], rowKey: (p) => p.id,
     rowClass: (p) => [p.id === ui.pick && 'is-own', (p.inj || p.ban) && 'is-dim', slotOf(p.id)?.name && 'is-xi'].filter(Boolean).join(' '),
-    onRow: (p) => { if (matchMedia('(max-width: 1100px)').matches) go(`#/oyuncu/${p.id}`); else { ui.pick = p.id; refresh(); } },
+    onRow: (p) => { if (placeInSlot(p)) return; if (matchMedia('(max-width: 1100px)').matches) go(`#/oyuncu/${p.id}`); else { ui.pick = p.id; refresh(); } },
     empty: empty('squad', 'Bu hatta oyuncu yok', 'Filtreyi değiştir ya da transfer merkezinde oyuncu ara.', btn('Oyuncu ara', { kind: 'sec', href: '#/transfer/arama' })) });
   if (ui.view === 'gen') {
     const lines = ui.line === 'all' ? ['gk', 'def', 'mid', 'att'] : [ui.line];
@@ -147,6 +148,39 @@ function squadTables(rows) {
       return panel(LINE_NAME[l], { flush: true, cls: 'sq-tbl sq-tbl--line', sub: `${list.length} oyuncu; sütun başlığına tıkla, sırala` }, table(opts(`squad-gen-${l}`, list, l))); });
   }
   return [panel(null, { flush: true, cls: 'sq-tbl' }, table(opts(`squad-${ui.view}`, rows, null)))];
+}
+
+// ------------------------------------------------------------------ XI strip
+/** Slot code (DCL, DML, STR…) → Turkish short label (STP, DOS, SNT…). */
+const slotAbbr = (slot) => (POS[slot] || POS[slot.replace(/[LRC]$/, '')] || POS[slot.replace(/[LRC]+$/, '')] || [slot])[0];
+const slotLong = (slot) => (POS[slot] || POS[slot.replace(/[LRC]$/, '')] || POS[slot.replace(/[LRC]+$/, '')] || [0, slot])[1];
+/** Starting XI as a left-to-right strip: keeper first, then each line back to front, right side before left. */
+function xiStrip() {
+  const t = sel.tactics(); if (!t || !t.slots?.length) return null;
+  let defs = []; try { defs = sel.formation(t.formation) || []; } catch { defs = []; }
+  const order = t.slots.map((s, i) => ({ s, i, d: defs[i]?.d ?? i, l: defs[i]?.l ?? 0 }))
+    .sort((a, b) => (a.s.slot === 'GK' ? -9 : Math.round(a.d * 5)) - (b.s.slot === 'GK' ? -9 : Math.round(b.d * 5)) || b.l - a.l);
+  const filled = t.slots.filter((s) => s.pid != null).length;
+  const pickSlot = (slot) => { ui.slot = ui.slot === slot ? null : slot; refresh(); };
+  return h('section', { class: 'sq-xi', 'aria-label': 'İlk 11 dizilişi' },
+    h('header', { class: 'sq-xi__h' },
+      h('b', null, `İlk 11 · ${t.formation}`), h('small', { class: 'mu' }, ui.slot ? `${slotLong(ui.slot)} için aşağıdaki listeden bir oyuncu seç` : `${filled}/11 dolu. Bir mevkiye tıkla, sonra listeden oyuncuyu seç.`),
+      h('span', { class: 'grow' }),
+      h('select', { class: 'sq-xi__f', 'aria-label': 'Diziliş', onchange: (e) => { act.setFormation(e.target.value); refresh(); } }, (sel.formations ? sel.formations() : [t.formation]).map((f) => h('option', { value: f, selected: f === t.formation }, f))),
+      btn('Taktik', { kind: 'ghost', size: 's', href: '#/taktik' })),
+    h('ol', { class: 'sq-xi__row' }, order.map(({ s }) => { const p = s.pid != null ? sel.player(s.pid) : null;
+      return h('li', null, h('button', { type: 'button', class: ['sq-xi__s', !p && 'is-empty', ui.slot === s.slot && 'is-on'], onclick: () => pickSlot(s.slot), 'data-tip': slotLong(s.slot), 'aria-pressed': ui.slot === s.slot ? 'true' : 'false' },
+        h('span', { class: 'sq-xi__a' }, slotAbbr(s.slot)),
+        p ? face(p, p.club, 40) : h('span', { class: 'sq-xi__plus' }, '+'),
+        h('span', { class: 'sq-xi__n' }, p ? p.name.split(' ').slice(-1)[0] : 'Boş'),
+        p ? h('span', { class: 'sq-xi__x', role: 'button', 'aria-label': 'Mevkiden çıkar', onclick: (e) => { e.stopPropagation(); act.clearSlot(s.slot); refresh(); } }, '×') : null)); })));
+}
+/** With a slot selected, a click on a player puts him there and moves on to the next empty slot. */
+function placeInSlot(p) {
+  const slot = ui.slot; if (!slot) return false;
+  act.setSlot(slot, p.id); toast(`${p.name}: ${slotLong(slot)}`);
+  const t = sel.tactics(); const next = t.slots.find((x) => x.pid == null);
+  ui.slot = next ? next.slot : null; refresh(); return true;
 }
 
 function squad() {
@@ -162,6 +196,7 @@ function squad() {
     pageHead({ title: 'Kadro', sub: `${all.length} oyuncu, ${foreign} yabancı${out ? `, ${out} oyuncu forma giyemiyor` : ''}`, kpis: [{ l: 'Kadro değeri', v: fmt.money(totalVal) }, { l: 'Haftalık maaş', v: fmt.money(wages) }, { l: 'Ortalama yaş', v: avgAge.toFixed(1).replace('.', ',') }] }),
     h('div', { class: 'sq' },
       h('div', { class: 'sq-main' },
+        xiStrip(),
         h('div', { class: 'sq-bar' },
           seg([{ v: 'all', l: 'Tümü' }, { v: 'gk', l: 'Kaleci' }, { v: 'def', l: 'Savunma' }, { v: 'mid', l: 'Orta saha' }, { v: 'att', l: 'Hücum' }], ui.line, (v) => { ui.line = v; refresh(); }, { label: 'Hat' }),
           seg([{ v: 'gen', l: 'Genel' }, { v: 'phys', l: 'Fizik ve moral' }, { v: 'stats', l: 'İstatistik' }, { v: 'dev', l: 'Gelişim' }, { v: 'con', l: 'Sözleşme' }], ui.view, (v) => { ui.view = v; refresh(); }, { label: 'Görünüm' })),

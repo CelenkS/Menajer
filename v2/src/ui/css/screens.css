@@ -1679,3 +1679,23 @@ li > button > .grow.ell > small{color:var(--tx2)}
 .tt-scene.is-off,.pr-scene.is-off{display:none}
 a.k-link-strong{color:inherit;text-decoration:none}a.k-link-strong:hover{text-decoration:underline;text-underline-offset:3px;color:var(--acc-tx)}a.jm-crest{display:inline-flex;border-radius:6px}a.jm-crest:hover{filter:brightness(1.12)}
 svg.k-crest[data-club]{cursor:pointer}a svg.k-crest,button svg.k-crest{cursor:inherit}
+/* Kadro: ilk 11 mevki şeridi (soldan sağa KL, SĞB, STP…) */
+.sq-xi{background:var(--s1);border:1px solid var(--rule);border-radius:12px;padding:12px 14px;display:grid;gap:10px}
+.sq-xi__h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sq-xi__h b{font-family:var(--f-display);font-size:1.05rem}
+.sq-xi__f{background:var(--s2);color:var(--tx);border:1px solid var(--rule);border-radius:8px;padding:6px 10px;font:inherit;font-weight:600}
+.sq-xi__row{list-style:none;margin:0;padding:0 0 4px;display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:6px}
+.sq-xi__s{position:relative;width:100%;display:grid;justify-items:center;gap:4px;padding:8px 4px 8px;border-radius:10px;border:1px solid var(--rule);background:var(--s2);color:var(--tx);cursor:pointer;font:inherit}
+.sq-xi__s:hover{border-color:var(--acc)}
+.sq-xi__s.is-on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset;background:color-mix(in srgb,var(--acc) 12%,var(--s2))}
+.sq-xi__s:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.sq-xi__a{font-family:var(--f-display);font-weight:800;font-size:.82rem;letter-spacing:.02em;color:var(--acc)}
+.sq-xi__plus{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:2px dashed var(--rule);color:var(--mu);font-size:1.3rem;font-weight:700}
+.sq-xi__s.is-empty .sq-xi__n{color:var(--mu)}
+.sq-xi__n{font-size:.8rem;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px}
+.sq-xi__x{position:absolute;top:2px;right:4px;width:20px;height:20px;line-height:18px;border-radius:50%;font-size:.95rem;color:var(--mu);opacity:0;transition:opacity .15s}
+.sq-xi__s:hover .sq-xi__x,.sq-xi__s:focus-within .sq-xi__x{opacity:1}
+.sq-xi__x:hover{background:var(--neg,#e5484d);color:#fff}
+@media (hover:none){.sq-xi__x{opacity:.8}}
+@media (max-width:900px){.sq-xi__row{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:68px;overflow-x:auto}}
+@media (max-width:700px){.sq-xi__h small{flex-basis:100%;order:3}}
