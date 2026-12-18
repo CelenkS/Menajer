@@ -5,7 +5,7 @@ import { laneOf, zoneOf } from './roles2.js';
 import { xgBase, xT, goalDist } from './model.js';
 
 /** Shot appetite calibration (shots per match). */
-export const K_SHOT = 0.2; // 0.215 before the balance round (presets with team instructions, press-broken counters, home 0.045 lifted goals to 2.95); 0.27 before snappy restarts
+export const K_SHOT = 0.165; // 0.14 before body facing/turn rate; 0.2 before close-range finishing (shots in front of goal taken early); 0.215 before the balance round (presets with team instructions, press-broken counters, home 0.045 lifted goals to 2.95); 0.27 before snappy restarts
 /** Global pass-error scale (calibrated: completion 80–84%). */
 export const PASS_SD = 0.88;
 /** Decision temperature base. */
@@ -536,8 +536,8 @@ export function decide(m, p, o = {}) {
       else mul *= 0.75 + 0.5 * p.e.fin;
       // long-range shooting: a real option when the box is crowded (players do shoot from 20-28 m)
       const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? 0.017 * p.rp.long * (0.4 + 1.2 * p.e.lon) * P.shoot * (nb <= 1 ? 1.3 : 1) * (P.longShot ?? 1) * (p.rp.flair ? 1.25 : 1) : 0;
-      const v = xgEff * mul * 1.0 + longBonus - (1 - xgEff) * (d > 17 ? 0.007 : m.kShotPen * (P.boxPatience ?? 1) * (nb >= 2 ? 1.3 : 1)); // low-value blocked-lane shots inside the box are worked rather than snatched
-      opts.push({ k: 'shoot', v: v + (d < 9 ? 0.05 : 0) });
+      const v = xgEff * mul * 1.0 + longBonus - (1 - xgEff) * (d > 17 ? 0.007 : m.kShotPen * (P.boxPatience ?? 1) * (nb >= 2 ? 1.3 : 1) * (d < 12 && Math.abs(ay - CY) < 9 ? 0.5 : 1)); // close in, a blocked lane still gets a shot away // low-value blocked-lane shots inside the box are worked rather than snatched
+      opts.push({ k: 'shoot', v: v + (d < 12 && Math.abs(ay - CY) < 9 ? 0.02 + (12 - d) * 0.007 * (press < 2.5 ? 1.4 : 1) : d < 9 ? 0.05 : 0) }); // in front of goal: hit it, especially when a defender is closing
     }
   }
   // ─ passing

@@ -371,6 +371,17 @@ export class Match {
       let vmax = pl.vmax * (0.32 + 0.68 * pl.urg);
       if (this.ball.owner === pl) { const od = this.pressureOn(pl); vmax = Math.min(vmax, pl.vmax * (0.68 + 0.2 * pl.e.dri) * (pl.carry && pl.carry.fast ? 1.08 : 1) * (od < 3 ? 0.62 + 0.1 * od : 1)); }
       if (pl.knock) vmax *= 0.9;
+      // body facing: off the ball a player near his spot keeps his eyes on the ball (side-steps, backpedals);
+      // moving against the way he faces is slower until he has turned (turn rate from agility)
+      const own = this.ball.owner === pl; const bdx = this.ball.x - pl.x, bdy = this.ball.y - pl.y;
+      let look = d > 0.3 ? Math.atan2(dy, dx) : pl.face;
+      if (!own && d < 5 && hyp(bdx, bdy) < 35) look = Math.atan2(bdy, bdx);
+      else if (!own && d <= 0.3) look = Math.atan2(bdy, bdx);
+      const sp0 = hyp(pl.vx, pl.vy);
+      const turn = (6 + 4 * (pl.e.agi ?? pl.e.acc)) * (own ? 0.8 : 1) * (sp0 > 6 ? 0.7 : 1) * DT;
+      const df = Math.atan2(Math.sin(look - pl.face), Math.cos(look - pl.face));
+      pl.face += Math.abs(df) <= turn ? df : Math.sign(df) * turn;
+      if (d > 0.3) { const k = (1 + Math.cos(Math.atan2(dy, dx) - pl.face)) / 2, sm = k * k * (3 - 2 * k); vmax *= pl.isGK ? 0.72 + 0.28 * sm : 0.55 + 0.45 * sm; }
       const want = Math.min(vmax, d * 1.8);
       let wx = d > 0.05 ? dx / d * want : 0, wy = d > 0.05 ? dy / d * want : 0;
       let ax = wx - pl.vx, ay = wy - pl.vy; const a = hyp(ax, ay), amax = pl.amax * DT * (want < hyp(pl.vx, pl.vy) ? 1.6 : 1);
@@ -381,7 +392,6 @@ export class Match {
         for (const q of pl.T.xi) { if (q === pl || q.off) continue; const ex = pl.x - q.x, ey = pl.y - q.y, dd = ex * ex + ey * ey; if (dd < 1.69 && dd > 1e-6) { const k = (1.3 - Math.sqrt(dd)) * 0.25; pl.x += ex * k; pl.y += ey * k; } }
       }
       pl.x = clamp(pl.x, -1.5, L + 1.5); pl.y = clamp(pl.y, -1.5, W + 1.5);
-      const sp = hyp(pl.vx, pl.vy); if (sp > 0.4) pl.face = Math.atan2(pl.vy, pl.vx);
     }
   }
 
@@ -411,6 +421,8 @@ export class Match {
     pl.decT = (how === 'restart' ? 0.3 : 0.25 + (1 - pl.e.fir) * 0.35 + (1 - pl.e.dec) * 0.25) * speed * (pl.rp.dwell ? 1.4 : 1) * (0.7 + 0.6 * this.rng());
     // K1: in a crowded wide lane the carrier needs longer to find the pass
     const k1 = pl.T.lane?.act?.K1; if (k1 && (k1[0] > 0 || k1[1] > 0)) { const dy = this.ay(pl) - CY; if (Math.abs(dy) > 18) pl.decT *= 1 + 0.12 * k1[dy < 0 ? 0 : 1]; }
+    // in front of goal there is no time to settle: strikers shoot early (first-time or after one touch)
+    if (how !== 'restart' && !pl.isGK) { const gx = L - this.ax(pl), gy = this.ay(pl) - CY; if (gx < 12 && Math.abs(gy) < 9) pl.decT *= 0.4 + 0.25 * (1 - pl.e.cmp); }
     pl.carry = null;
   }
 
