@@ -98,7 +98,12 @@ namespace Diyar
         // ---------------- arazi ----------------
         static TerrainLayer Katman(Texture2D renk, Texture2D normal, float boy, float parlak)
         {
-            var k = new TerrainLayer { diffuseTexture = renk, normalMapTexture = normal, tileSize = new Vector2(boy, boy), smoothness = parlak, normalScale = 1f };
+            // URP arazi: maske haritası yoksa parlaklık rengin alfa kanalından okunur
+            var px = renk.GetPixels();
+            for (int i = 0; i < px.Length; i++) px[i].a = parlak;
+            renk.SetPixels(px);
+            renk.Apply(true);
+            var k = new TerrainLayer { diffuseTexture = renk, normalMapTexture = normal, tileSize = new Vector2(boy, boy), smoothness = parlak, metallic = 0, normalScale = 0.8f };
             return k;
         }
 
@@ -152,10 +157,10 @@ namespace Diyar
             });
             td.terrainLayers = new[]
             {
-                Katman(cim, Y.NormalDoku(cimH, 6), 9, 0.05f),
-                Katman(top, Y.NormalDoku(topH, 10), 7, 0.1f),
-                Katman(kay, Y.NormalDoku(kayH, 14), 14, 0.15f),
-                Katman(kum, Y.NormalDoku(kumH, 5), 8, 0.1f),
+                Katman(cim, Y.NormalDoku(cimH, 3), 9, 0.06f),
+                Katman(top, Y.NormalDoku(topH, 5), 7, 0.1f),
+                Katman(kay, Y.NormalDoku(kayH, 7), 14, 0.18f),
+                Katman(kum, Y.NormalDoku(kumH, 2.5f), 8, 0.12f),
             };
 
             // boyama
@@ -253,11 +258,11 @@ namespace Diyar
             RenderSettings.sun = l;
 
             var gok = new Material(Shader.Find("Skybox/Procedural"));
-            gok.SetFloat("_SunSize", 0.035f);
-            gok.SetFloat("_SunSizeConvergence", 6f);
+            gok.SetFloat("_SunSize", 0.02f);
+            gok.SetFloat("_SunSizeConvergence", 10f);
             gok.SetFloat("_AtmosphereThickness", 1.05f);
             gok.SetColor("_SkyTint", new Color(0.52f, 0.6f, 0.72f));
-            gok.SetColor("_GroundColor", new Color(0.36f, 0.38f, 0.36f));
+            gok.SetColor("_GroundColor", new Color(0.62f, 0.66f, 0.7f));
             gok.SetFloat("_Exposure", 1.25f);
             RenderSettings.skybox = gok;
             RenderSettings.ambientMode = AmbientMode.Trilight;
@@ -266,7 +271,7 @@ namespace Diyar
             RenderSettings.ambientGroundColor = new Color(0.24f, 0.22f, 0.18f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogDensity = 0.0042f;
+            RenderSettings.fogDensity = 0.0024f;
             RenderSettings.fogColor = new Color(0.68f, 0.74f, 0.8f);
 
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
