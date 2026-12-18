@@ -170,7 +170,8 @@ function tableView(compId, stageIdx = null) {
 }
 
 function tacticsView(clubId = myId()) {
-  const c = C(clubId);
+  const c = clubId != null ? C(clubId) : null;
+  if (!c) return null; // no club (out of work): there is no club tactic to show
   if (!c.tactics || !c.tactics.slots) c.tactics = autoTactics(W, clubId);
   const t = c.tactics, shape = FORMATIONS[t.formation] || [];
   t.slots.forEach((s, i) => { if (shape[i]) { s.slot = shape[i].slot; s.g = shape[i].g; } });
@@ -369,6 +370,7 @@ export const sel = {
   onboarding: () => W.ui.onboarding,
   /** Out-of-work view (T4 jobs.unemployedView): reputation, applications, offers, days unemployed; null-ish when employed. */
   unemployed: () => (W ? jobs.unemployedView(W) : null),
+  jobOffer: (id) => (W ? jobs.jobOfferView(W, id) : null),
   /** Vacancies (T4 jobs.jobMarket). o: {reachable?, country?} */
   jobMarket: (o = {}) => (W ? jobs.jobMarket(W, o) : null),
   /** Start reputation for a club-less career from wizard values (pure; works before a world exists). lic: wizard licence, past: playing past key. */

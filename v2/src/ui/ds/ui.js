@@ -1,7 +1,7 @@
 // Design-system components. Every class is namespaced (k-*) to avoid the old collisions (.v2, .ph, .nm).
 import { h, s, append, mount } from './dom.js';
 import { icon } from './icons.js';
-import { faceSvg, lookOf as lookOfF, portraitOf } from './face.js';
+import { faceSvg, lookOf as lookOfF } from './face.js';
 import { picker } from './picker.js';
 import { flag } from './flags.js';
 export { picker, flag };
@@ -226,8 +226,8 @@ export { SKIN, HAIRC, HAIRS, BEARDS, SHAPES, HAIR_TR, BEARD_TR, SHAPE_TR, lookOf
  */
 export function face(seed, club, size = 40, o = {}) {
   if (seed && typeof seed === 'object') {
-    const pv = seed; const pf = portraitOf(pv);
-    if (pf) return h('img', { class: ['k-face', 'k-face--art', pf.endsWith('|m') && 'is-flip', o.cls], src: `assets/faces/${pf.split('|')[0]}.webp`, width: size, height: size, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
+    // each player gets his own drawn face from his looks (the shared anime portraits are no longer used)
+    const pv = seed;
     return face(pv.id, club === undefined ? pv.club : club, size, { ...lookOfF(pv), ...o });
   }
   return svgEl(faceSvg(seed, club, size, o));

@@ -89,7 +89,7 @@ export function candidateScore(W, club, m, rng = null, isUser = false) {
   if (isUser && (W.me.sackedFrom || []).includes(club.id)) return -Infinity;
   if (m.sackedAt && daysBetween(m.sackedAt, W.date) < 20) return -Infinity;
   const a = m.achievements || {};
-  let s = clamp((m.rep - need) / 8, -0.8, 2) + (a.recentScore || 0) * 0.25 + (m.nat === club.country ? 0.3 : 0);
+  let s = clamp((m.rep - need) / 8, -0.8, 2) + (a.recentScore || 0) * 0.25 + (m.nat === club.country ? (isUser ? 0.1 : 0.3) : 0);
   if (club.styleWanted && club.styleWanted === m.style) s += 0.35;
   if (m.clubId != null) { const cur = W.clubs[m.clubId]; if (!cur || cur.rep >= club.rep - 3) return -Infinity; s -= 0.25; }
   // a manager who has never worked (new career, unemployed start): top-flight boards hesitate
@@ -401,8 +401,12 @@ export function ensureMarket(W, ctx, want = 2, maxNew = 1) {
   const pool = Object.values(W.clubs).filter((c) => c.managerId != null && c.managerId !== me.id && !vac[c.id] && !sacked.includes(c.id) && candidateScore(W, c, me, null, true) > 0);
   const rng = ctx.rng; let opened = 0;
   while (n-- > 0 && pool.length) {
+    // home country about a third of the time; otherwise a random other country, so offers come from abroad too
     const home = pool.filter((c) => c.country === me.nat);
-    const from = home.length && rng() < 0.75 ? home : pool;
+    const abroadC = [...new Set(pool.filter((c) => c.country !== me.nat).map((c) => c.country))];
+    let from = pool;
+    if (home.length && (rng() < 0.35 || !abroadC.length)) from = home;
+    else if (abroadC.length) { const k = abroadC[Math.floor(rng() * abroadC.length)]; from = pool.filter((c) => c.country === k); }
     from.sort((a, b) => (a.board?.confidence ?? 60) - (b.board?.confidence ?? 60));
     const c = from[Math.floor(rng() * Math.min(5, from.length))];
     pool.splice(pool.indexOf(c), 1);
@@ -502,5 +506,11 @@ export function unemployedView(W) {
     empty: state === 'none' ? { title: 'İş bulunamadı', text: 'Şu an itibarınıza ve lisansınıza uygun boş bir kulüp yok. Günleri ilerletin; ilanlar ve teklifler gelen kutunuza düşer.', tips } : null,
     history: (me.history || []).map((h) => ({ ...h, club: W.clubs[h.clubId] ? W.clubs[h.clubId].name : null })),
   };
+}
+/** One job offer for the mail reader (any status), or null. */
+export function jobOfferView(W, offerId) {
+  const o = (W.career && W.career.jobOffers || []).find((x) => x.id === offerId);
+  if (!o || !W.clubs[o.clubId]) return null;
+  return { ...offerRow(W, o), status: o.status };
 }
 export { teamLevel };

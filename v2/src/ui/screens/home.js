@@ -5,7 +5,7 @@ import { fmt, addDays, styleOf, expText, teamMood, clubShort } from '../ds/footb
 import { sel, act } from '../port.js';
 import { register, go } from '../router.js';
 import { catalogue } from './training-data.js';
-import { jobHub, isJobless } from './jobs.js';
+import { jobHub, isJobless, acceptOffer as acceptJob, rejectOffer as rejectJob } from './jobs.js';
 
 const ui = { newsTab: 'all', calMonth: null };
 export const oppOf = (f) => { const me = sel.me().club.id; return sel.club(f.home === me ? f.away : f.home); };
@@ -168,6 +168,12 @@ function mailActions(m) {
     const o = sel.offers().find((x) => x.id === m.offerId);
     if (o && o.status === 'open') acts.push(btn('Teklifi kabul et', { kind: 'pri', onClick: () => act.respondOffer(o.id, 'accept') }), btn('Pazarlık et', { kind: 'sec', href: '#/transfer/teklifler' }), btn('Reddet', { kind: 'ghost', onClick: () => act.respondOffer(o.id, 'reject') }));
     else if (o) acts.push(tag(o.status === 'accepted' ? 'Kabul edildi' : o.status === 'rejected' ? 'Reddedildi' : o.status === 'expired' ? 'Süresi doldu' : 'Yanıtlandı', 'mu'));
+  }
+  const jid = m.refs?.jobOfferId;
+  if (jid != null) {
+    const o = sel.jobOffer?.(jid);
+    if (o && o.status === 'open') acts.push(btn('Kabul et', { kind: 'pri', icon: 'check', onClick: () => acceptJob(o) }), btn('Kulübü incele', { kind: 'sec', href: `#/kulupler/${o.clubId}` }), btn('Reddet', { kind: 'ghost', onClick: () => rejectJob(o) }));
+    else if (o) acts.push(tag(o.status === 'accepted' ? 'Kabul edildi' : o.status === 'rejected' ? 'Reddedildi' : 'Süresi doldu', 'mu'));
   }
   if (m.link) acts.push(btn('İlgili ekrana git', { kind: 'ghost', iconRight: 'next', href: m.link }));
   return acts.length ? h('div', { class: 'ib-acts' }, acts) : null;
