@@ -24,8 +24,81 @@ namespace Diyar
         public void Ol() { olumT = 0; }
         public void Diril() { olumT = -1; transform.localRotation = Quaternion.identity; transform.localPosition = Vector3.zero; }
 
+        // ---------- Higgsfield modeli (iskeletli GLB) ----------
+        public Animation anim;
+        string sonKlip;
+
+        void Oynat(string ad, float gecis = 0.15f, float hizCarpan = 1f)
+        {
+            if (anim == null || anim.GetClip(ad) == null) return;
+            anim[ad].speed = hizCarpan;
+            if (sonKlip == ad && anim.IsPlaying(ad)) return;
+            anim.CrossFade(ad, gecis);
+            sonKlip = ad;
+        }
+
+        void ModelCanlandir(float hiz, float dt)
+        {
+            if (saldiriT >= 0)
+            {
+                if (saldiriT == 0 && anim.GetClip("vur") != null)
+                {
+                    anim["vur"].speed = 1.53f / Mathf.Max(0.2f, saldiriSure * 1.6f);
+                    anim["vur"].time = 0.25f;
+                    anim.CrossFade("vur", 0.06f); sonKlip = "vur";
+                }
+                saldiriT += dt;
+                if (saldiriT >= saldiriSure * 1.4f) { saldiriT = -1; if (iz != null) iz.emitting = false; }
+                return;
+            }
+            if (hiz > 0.4f) Oynat("kos", 0.15f, Mathf.Clamp(hiz / 6.5f, 0.55f, 1.3f));
+            else Oynat("bekle", 0.25f);
+        }
+
+        static Figur ModelKur(string ad, Transform kok, Figur f)
+        {
+            var pf = Resources.Load<GameObject>("Modeller/" + ad);
+            if (pf == null) return null;
+            var m = Object.Instantiate(pf, kok, false);
+            m.name = "Model";
+            foreach (var c in m.GetComponentsInChildren<Collider>()) { if (Application.isPlaying) Object.Destroy(c); else Object.DestroyImmediate(c); }
+            foreach (var r in m.GetComponentsInChildren<Renderer>())
+            {
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                if (r is SkinnedMeshRenderer sk) sk.updateWhenOffscreen = true;
+                foreach (var mat in r.sharedMaterials)
+                    if (mat != null && mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", Color.black);
+            }
+            var a = m.GetComponentInChildren<Animation>();
+            if (a == null) a = m.AddComponent<Animation>();
+            a.playAutomatically = false;
+            void Ekle(string dosya, string anahtar)
+            {
+                foreach (var k in Resources.LoadAll<AnimationClip>("Modeller/" + dosya))
+                {
+                    if (k == null) continue;
+                    k.legacy = true;
+                    if (anahtar != "vur") k.wrapMode = WrapMode.Loop;
+                    a.AddClip(k, anahtar);
+                    break;
+                }
+            }
+            Ekle(ad, "vur");
+            Ekle(ad + "_bekle", "bekle");
+            Ekle(ad + "_kos", "kos");
+            if (a.GetClip("vur") != null) a["vur"].wrapMode = WrapMode.Once;
+            f.anim = a;
+            // kılıç izi sağ ele
+            foreach (var t in m.GetComponentsInChildren<Transform>())
+                if (t.name == "RightHand") { f.silahUc = t; break; }
+            if (Application.isPlaying) { if (a.GetClip("bekle") != null) a.Play("bekle"); }
+            else { var k = a.GetClip("bekle") ?? a.GetClip("vur"); if (k != null) k.SampleAnimation(m, 0.4f); }
+            return f;
+        }
+
         public void Canlandir(float hiz, float dt)
         {
+            if (anim != null && olumT < 0) { ModelCanlandir(hiz, dt); return; }
             if (olumT >= 0)
             {
                 olumT += dt;
@@ -108,6 +181,12 @@ namespace Diyar
             kok.SetParent(ebeveyn, false);
             var f = kok.gameObject.AddComponent<Figur>();
             f.tip = tip;
+            if (tip == FigurTipi.Savasci && ModelKur("kahraman", kok, f) != null)
+            {
+                kok.localScale = Vector3.one * olcek;
+                f.boy *= olcek;
+                return f;
+            }
             switch (tip)
             {
                 case FigurTipi.Kurt: Kurt(f, kok); break;

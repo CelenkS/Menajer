@@ -107,6 +107,31 @@ namespace Diyar
             return k;
         }
 
+        // Higgsfield ile üretilmiş gerçekçi doku varsa onu kullan (Resources/Dokular)
+        static TerrainLayer HazirKatman(string ad, float boy, float parlak, float normalGuc)
+        {
+            var t = Resources.Load<Texture2D>("Dokular/" + ad);
+            if (t == null || !t.isReadable) return null;
+            // normal haritası: parlaklıktan, 512'ye küçültülmüş örnekle
+            const int n = 512;
+            var h = new float[n, n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    var c = t.GetPixelBilinear((x + 0.5f) / n, (y + 0.5f) / n);
+                    h[x, y] = c.grayscale;
+                }
+            var maske = new Texture2D(4, 4, TextureFormat.RGBA32, false, true);
+            var mp = new Color[16];
+            for (int i = 0; i < 16; i++) mp[i] = new Color(0, 1, 0.5f, parlak);
+            maske.SetPixels(mp); maske.Apply();
+            return new TerrainLayer
+            {
+                diffuseTexture = t, normalMapTexture = Y.NormalDoku(h, normalGuc), maskMapTexture = maske,
+                tileSize = new Vector2(boy, boy), smoothness = parlak, metallic = 0, normalScale = 0.9f,
+            };
+        }
+
         static void Arazi()
         {
             const int N = 513;
@@ -157,10 +182,10 @@ namespace Diyar
             });
             td.terrainLayers = new[]
             {
-                Katman(cim, Y.NormalDoku(cimH, 3), 9, 0.06f),
-                Katman(top, Y.NormalDoku(topH, 5), 7, 0.1f),
-                Katman(kay, Y.NormalDoku(kayH, 7), 14, 0.18f),
-                Katman(kum, Y.NormalDoku(kumH, 2.5f), 8, 0.12f),
+                HazirKatman("cim", 7, 0.05f, 4) ?? Katman(cim, Y.NormalDoku(cimH, 3), 9, 0.06f),
+                HazirKatman("toprak", 6, 0.08f, 6) ?? Katman(top, Y.NormalDoku(topH, 5), 7, 0.1f),
+                HazirKatman("kaya", 12, 0.15f, 9) ?? Katman(kay, Y.NormalDoku(kayH, 7), 14, 0.18f),
+                HazirKatman("kum", 6, 0.1f, 4) ?? Katman(kum, Y.NormalDoku(kumH, 2.5f), 8, 0.12f),
             };
 
             // boyama
