@@ -1,5 +1,5 @@
 // Kariyer: the manager's profile (reputation, licence, contract, career path) and open jobs with honest chances.
-import { h, icon, btn, panel, crest, face, empty, tag, bar, facts } from '../ds/ui.js';
+import { h, icon, btn, panel, crest, face, empty, tag, bar, facts, clubName } from '../ds/ui.js';
 import { toast } from '../ds/overlay.js';
 import { fmt, ageOf, styleOf } from '../ds/football.js';
 import { sel, act } from '../port.js';
@@ -28,7 +28,7 @@ function profile() {
         : empty('briefcase', 'Sözleşmen yok', 'İş ilanlarına başvurabilir ya da kulüplerin teklifini bekleyebilirsin.', btn('İş piyasası', { kind: 'sec', href: '#/kariyer/isler' }))),
       panel('Teknik direktör', {}, facts([['Oyun anlayışı', styleOf(p) || '–'], ['Oyunculuk geçmişi', PAST_TR[past] || past || '–'], ['Uyruk', p.nat || '–']])),
       panel('Kariyer yolu', { flush: true }, hist.length || club ? h('ol', { class: 'cr-path' },
-        club ? h('li', { class: 'is-now' }, crest(club, 28), h('div', null, h('b', null, club.name), h('small', null, `${sel.seasonLabel ? sel.seasonLabel() : sel.season()} sezonundan bu yana`))) : null,
+        club ? h('li', { class: 'is-now' }, crest(club, 28), h('div', null, h('b', null, clubName(club)), h('small', null, `${sel.seasonLabel ? sel.seasonLabel() : sel.season()} sezonundan bu yana`))) : null,
         hist.filter((x) => !club || x.clubId !== club.id || x.season !== sel.season()).map((x) => { const c = sel.club(x.clubId); return h('li', null, c ? crest(c, 28) : icon('club'), h('div', null, h('b', null, c?.name || 'Kulüp'), h('small', null, [x.season && `${x.season}/${String(x.season + 1).slice(2)}`, x.role, x.note].filter(Boolean).join(', ')))); }))
         : h('div', { class: 'k-pn__b' }, empty('briefcase', 'Kariyer yeni başlıyor', 'Çalıştığın kulüpler ve kazandığın kupalar burada sıralanır.')))));
 }

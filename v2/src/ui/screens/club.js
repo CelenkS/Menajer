@@ -9,6 +9,7 @@ import { sel, act } from '../port.js';
 import { responsibilities } from './delegation.js';
 import { register, go, refresh } from '../router.js';
 import { posChip, ovr } from '../ds/ui.js';
+import { starsEl, starsOf, leagueRef } from '../ds/stars.js';
 
 const ROLE_TR = { manager: 'Teknik direktör', assistant: 'Yardımcı antrenör', coach: 'Antrenör', gkcoach: 'Kaleci antrenörü', setpiece: 'Duran top antrenörü', fitness: 'Kondisyoner', physio: 'Fizyoterapist',
   scout: 'Gözlemci', analyst: 'Performans analisti', dof: 'Sportif direktör', youthcoach: 'Altyapı sorumlusu', chairman: 'Başkan', agent: 'Oyuncu menajeri' };
@@ -61,6 +62,7 @@ function clubProfile({ id }) {
   if (c.id === sel.me().club?.id) return clubHome();
   const comp = sel.comp(c.compId); const mgr = c.managerId != null ? sel.person(c.managerId) : null;
   const rows = sel.squad(c.id);
+  const lref = comp ? leagueRef(comp.id) : null; // stars relative to the club's own league
   const res = sel.fixtures({ clubId: c.id, played: true }).slice(-5);
   const formL = res.map((f) => { const us = f.home === c.id ? 0 : 1; const a = f.result[us], b = f.result[1 - us]; return a > b ? 'G' : a < b ? 'M' : 'B'; });
   const tbl = comp ? sel.table(comp.id) : []; const pos = tbl.findIndex((r) => r.clubId === c.id) + 1;
@@ -72,8 +74,9 @@ function clubProfile({ id }) {
     h('div', { class: 'cl-two' },
       panel('Kadro', { flush: true, sub: `${rows.length} oyuncu` }, table({ id: 'club-squad', rows, sort: { k: 'ovr', dir: -1 }, onRow: (p) => go(`#/oyuncu/${p.id}`), cols: [
         { k: 'pos', l: 'Mvk', w: '58px', cell: (p) => posChip(p.pos[0]) },
-        { k: 'name', l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => h('span', { class: 'k-cellname' }, h('span', { class: 'k-cellname__n' }, p.name)) },
+        { k: 'name', l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => h('span', { class: 'k-cellname' }, face(p, c, 32), h('span', { class: 'k-cellname__n' }, p.name), h('small', { class: 'k-nophone' }, p.nat)) },
         { k: 'age', l: 'Yaş', num: true, sort: (p) => p.age, cell: (p) => p.age },
+        { k: 'stars', l: 'Yetenek ve potansiyel', w: '150px', tip: `Kendi ligine göre (${comp?.name || 'lig'}): dolu yıldız şu anki yetenek, açık renk potansiyel`, sort: (p) => { const st = starsOf(p, lref); return st.ab * 10 + (st.hi ?? st.ab); }, cell: (p) => starsEl(p, { ref: lref }) },
         { k: 'ovr', l: 'Güç', num: true, sort: (p) => p.ovr ?? (p.ovrR ? p.ovrR[1] : 0), cell: (p) => ovr(p) },
         { k: 'value', l: 'Değer', num: true, sort: (p) => p.value, cell: (p) => fmt.money(p.value) }] })),
       h('div', { class: 'cl-side' },

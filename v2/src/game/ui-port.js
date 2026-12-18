@@ -180,6 +180,9 @@ function tacticsView(clubId = myId()) {
   if (!c) return null; // no club (out of work): there is no club tactic to show
   if (!c.tactics || !c.tactics.slots) c.tactics = autoTactics(W, clubId);
   const t = c.tactics, shape = FORMATIONS[t.formation] || [];
+  // older saves and partial updates may lack these lists
+  if (!Array.isArray(t.bench)) t.bench = []; if (!t.opp) t.opp = {}; if (!t.takers) t.takers = { corner: null, fk: null, pen: null, captain: null }; if (!t.routines) t.routines = { corner: 'near', fk: 'auto', throw: 'short' };
+  for (const s of t.slots) if (!s.pi) s.pi = {};
   t.slots.forEach((s, i) => { if (shape[i]) { s.slot = shape[i].slot; s.g = shape[i].g; } });
   return t;
 }

@@ -167,6 +167,11 @@ export function crestDiv(club) {
   if (!club.sil) pick(r, Object.keys(SIL));
   return club.div || pick(r, ['duz', 'dikey', 'capraz', 'cizgi', 'kusak', 'sevron', 'dortlu', 'bant', 'cerceve']);
 }
+/** A club's name that opens its page (falls back to plain text when the club has no id). */
+export function clubName(club, o = {}) {
+  if (!club) return null;
+  return club.id != null ? h('a', { href: `#/kulupler/${club.id}`, class: ['k-link-strong', o.cls] }, o.text || club.name) : (o.text || club.name);
+}
 export function crest(club, size = 28) {
   if (!club) return h('span', { class: 'k-crest', style: { width: `${size}px`, height: `${size}px` } });
   const name = club.name || '?';
@@ -202,7 +207,7 @@ export function crest(club, size = 28) {
     c = `${emb(27, 14, 46)}${R(20, 68, 60, 13, c3)}${T(50, 78.5, 10, c1, 700)}${club.founded || 1923}</text>`;
   } else if (ch === 'top') c = `${R(6, 4, 88, 22, c3)}${T(50, 20.5, 15, c1)}${ab}</text><circle cx="50" cy="58" r="13" fill="none" stroke="${c3}" stroke-width="4"/>`;
   else c = mono(60, false);
-  return svgEl(`<svg class="k-crest" viewBox="-4 -4 108 108" width="${size}" height="${size}" role="img" aria-label="${esc(name)} arması"><defs><clipPath id="${id}"><path d="${SIL[sil]}"/></clipPath></defs>
+  return svgEl(`<svg class="k-crest" viewBox="-4 -4 108 108" width="${size}" height="${size}" role="img" aria-label="${esc(name)} arması"${club.id != null ? ` data-club="${club.id}"` : ''}><defs><clipPath id="${id}"><path d="${SIL[sil]}"/></clipPath></defs>
 <path d="${SIL[sil]}" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="8"/><g clip-path="url(#${id})">${F}${c}</g><path d="${SIL[sil]}" fill="none" stroke="${c3}" stroke-opacity=".9" stroke-width="3"/></svg>`);
 }
 

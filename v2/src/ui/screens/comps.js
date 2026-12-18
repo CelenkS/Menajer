@@ -1,6 +1,6 @@
 // Maçlar: own fixtures, league tables (with zones and top scorers), domestic cup bracket, continental competitions
 // (qualifying ties, league phase table, knockout bracket) and the country / club coefficient tables.
-import { h, icon, btn, panel, pageHead, crest, seg, select, empty, formRow, tag } from '../ds/ui.js';
+import { h, icon, btn, panel, pageHead, crest, seg, select, empty, formRow, tag, clubName } from '../ds/ui.js';
 import { leagueChoices } from '../ds/leagues.js';
 import { table } from '../ds/table.js';
 import { fmt, clubShort } from '../ds/football.js';
@@ -193,7 +193,7 @@ function continental() {
     const rows = (lp.teams?.length ? sel.table(comp.id, lpIdx) : []).map((r, i) => ({ ...r, pos: r.pos || i + 1, club: r.club || sel.club(r.clubId) }));
     lpTable = rows.length ? table({ id: 'cont-lp', rows, rowClass: (r) => (r.clubId === me().id ? 'is-me' : ''), onRow: (r) => go(`#/kulupler/${r.clubId}`), cols: [
       { k: 'pos', l: '#', w: '44px', num: true, cell: (r) => h('span', { class: ['cp-pos', r.pos <= 8 ? 'cp-z--cl' : r.pos <= 24 ? 'cp-z--po' : 'cp-z--down'] }, r.pos) },
-      { k: 'club', l: 'Takım', sticky: true, cell: (r) => h('span', { class: 'cp-club' }, crest(r.club, 22), h('span', { class: 'ell' }, r.club?.name)) },
+      { k: 'club', l: 'Takım', sticky: true, cell: (r) => h('span', { class: 'cp-club' }, crest(r.club, 22), h('span', { class: 'ell' }, clubName(r.club))) },
       { k: 'p', l: 'O', num: true, cell: (r) => r.p }, { k: 'w', l: 'G', num: true, cell: (r) => r.w }, { k: 'd', l: 'B', num: true, cell: (r) => r.d }, { k: 'l', l: 'M', num: true, cell: (r) => r.l },
       { k: 'gd', l: 'AV', num: true, cell: (r) => fmt.signed((r.gf || 0) - (r.ga || 0)) }, { k: 'pts', l: 'P', num: true, cell: (r) => h('b', null, r.pts) }] })
       : h('div', { class: 'k-pn__b' }, empty('globe', 'Lig aşaması henüz başlamadı', `${lp.dates?.[0] ? `İlk maçlar ${fmt.long(lp.dates[0])}.` : ''} İlk 8 doğrudan son 16 turuna çıkar, 9–24 arası eleme play-off oynar.`));
@@ -224,7 +224,7 @@ function coefficients() {
         { k: 'pts', l: 'Toplam', num: true, cell: (r) => h('b', null, fmt.dec(r.pts, 1)) }] })),
       clubs.length ? panel('Kulüpler', { flush: true, sub: 'İlk 30' }, table({ id: 'coef-club', rows: clubs.map((x, i) => ({ ...x, i: i + 1 })), rowClass: (r) => (r.club.id === me().id ? 'is-me' : ''), onRow: (r) => go(`#/kulupler/${r.club.id}`), cols: [
         { k: 'i', l: '#', w: '44px', num: true, cell: (r) => r.i },
-        { k: 'club', l: 'Kulüp', sticky: true, cell: (r) => h('span', { class: 'cp-club' }, crest(r.club, 20), h('span', { class: 'ell' }, r.club.name)) },
+        { k: 'club', l: 'Kulüp', sticky: true, cell: (r) => h('span', { class: 'cp-club' }, crest(r.club, 20), h('span', { class: 'ell' }, clubName(r.club))) },
         { k: 'pts', l: 'Puan', num: true, cell: (r) => h('b', null, fmt.dec(r.pts, 1)) }] })) : null));
 }
 

@@ -15,7 +15,8 @@ const CH_TONE = { high: 'acc', mid: 'warn', low: 'neg', none: 'mu' };
 const countryName = (c) => sel.world?.()?.countries?.[c]?.name || COUNTRY[c] || c || '';
 const ctry = (c) => h('span', { class: 'jm-ctry' }, hasFlag(c) ? flag(c, 16) : null, h('span', null, countryName(c)));
 const clubOf = (r) => sel.club(r.clubId);
-const crestOf = (r, size) => { const c = clubOf(r); return c ? crest(c, size) : h('span', { class: 'jm-nocrest' }); };
+const crestOf = (r, size) => { const c = clubOf(r); return c ? h('a', { href: `#/kulupler/${c.id}`, class: 'jm-crest', 'aria-label': `${c.name} kulüp sayfası` }, crest(c, size)) : h('span', { class: 'jm-nocrest' }); };
+const clubLink = (r) => r.clubId != null ? h('a', { href: `#/kulupler/${r.clubId}`, class: 'k-link-strong' }, r.name) : r.name;
 const tierTag = (t) => tag(`${t || 1}. seviye`, t > 1 ? 'mu' : '');
 const res = (r, ok) => { if (r && r.ok === false) { toast(r.msg || 'İşlem yapılamadı', { tone: 'warn' }); return false; } if (ok) toast(ok); return true; };
 
@@ -58,7 +59,7 @@ function offerCard(o) {
 }
 function appRow(r) {
   return h('li', null, crestOf(r, 32),
-    h('div', { class: 'ell' }, h('b', { class: 'ell' }, r.name), h('small', { class: 'ell' }, [r.comp, r.chance?.text && `şans: ${r.chance.text.toLocaleLowerCase('tr')}`].filter(Boolean).join(', '))),
+    h('div', { class: 'ell' }, h('b', { class: 'ell' }, clubLink(r)), h('small', { class: 'ell' }, [r.comp, r.chance?.text && `şans: ${r.chance.text.toLocaleLowerCase('tr')}`].filter(Boolean).join(', '))),
     h('span', { class: 'jh-dec' }, h('small', null, 'Karar'), h('b', null, `${r.daysLeft} gün`)),
     btn('Geri çek', { kind: 'ghost', size: 's', onClick: () => withdraw(r) }));
 }
@@ -91,7 +92,7 @@ export function jobHub() {
     stage = panel('İş piyasası', { stage: true }, h('div', { class: 'jh-open' }, h('b', { class: 'jh-open__n num' }, String(u.market.reachable)),
       h('div', null, h('p', { class: 't-d3' }, `Size uygun ${u.market.reachable} iş ilanı var`), h('p', { class: 'mu' }, 'Başvurduğun kulüpler kararını ilan süresi bitince verir. Ne kadar çok başvuru, o kadar çok şans.'))),
       top.length ? h('ul', { class: 'jh-apps jh-apps--m' }, top.map((r) => h('li', null, crestOf(r, 32),
-        h('div', { class: 'ell' }, h('b', { class: 'ell' }, r.name), h('small', { class: 'ell' }, [r.comp, r.reasonText].filter(Boolean).join(', '))),
+        h('div', { class: 'ell' }, h('b', { class: 'ell' }, clubLink(r)), h('small', { class: 'ell' }, [r.comp, r.reasonText].filter(Boolean).join(', '))),
         h('span', { class: ['jm-ch', `is-${r.chance.k}`] }, h('i'), r.chance.text),
         btn('Başvur', { kind: 'sec', size: 's', onClick: () => apply(r) })))) : null,
       h('div', { class: 'jh-foot' }, h('small', { class: 'mu' }, 'Tüm ilanlar ülke ve uygunluk filtresiyle iş piyasasında.'), btn('Tüm ilanlar', { kind: 'ghost', size: 's', iconRight: 'next', href: '#/kariyer/isler' })));

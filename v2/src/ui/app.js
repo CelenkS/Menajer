@@ -318,7 +318,7 @@ function render(isNav) {
   state.current = m;
   const ctx = { inSheet: false, nav: go };
   let body;
-  try { body = m.sc.render(m.params, { ...ctx, query: m.query }); } catch (err) { console.error(err); body = h('div', { class: 'k-empty' }, h('p', { class: 'k-empty__t' }, 'Bu ekran açılamadı'), h('p', { class: 'k-empty__x' }, String(err && err.message || err)), h('a', { class: 'k-btn k-btn--sec', href: '#/merkez' }, h('span', null, 'Merkeze dön'))); }
+  try { body = m.sc.render(m.params, { ...ctx, query: m.query }); } catch (err) { console.error(err); body = h('div', { class: 'k-empty' }, h('p', { class: 'k-empty__t' }, 'Bu ekran açılamadı'), h('p', { class: 'k-empty__x' }, String(err && err.message || err), h('br'), h('small', { class: 'mu' }, String(err?.stack || '').split('\n').slice(1, 3).map((l) => l.trim().replace(/^at\s+/, '').replace(/https?:\/\/[^/]+\/[^ )]*?\/src\//, 'src/')).join('  ·  '))), h('a', { class: 'k-btn k-btn--sec', href: '#/merkez' }, h('span', null, 'Merkeze dön'))); }
   if (m.sc.onboarding) act.visit(m.sc.onboarding);
   if (sel.active() && sel.me()?.club) import('./screens/progress.js').then((x) => x.recordProgress()).catch(() => {});
   const main = document.getElementById('main');
@@ -380,3 +380,11 @@ window.addEventListener('error', (e) => console.error('UI hata:', e.message));
 boot();
 
 export { allScreens };
+
+// every club crest opens the club's page (unless it already sits inside a link or a button)
+document.addEventListener('click', (e) => {
+  const t = e.target instanceof Element ? e.target.closest('[data-club]') : null;
+  if (!t || t.closest('a,button,[role=button],label')) return;
+  location.hash = `#/kulupler/${t.getAttribute('data-club')}`;
+});
+

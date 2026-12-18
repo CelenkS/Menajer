@@ -2,7 +2,7 @@
 // auto-applies), dressing-room team talks (pre / half-time / full-time), match replay fallback when T3's live
 // screen is not registered, post-match data hub, week summary and press conference.
 import { vizOf, shotMap, heatMap, passNet } from '../ds/pitchviz.js';
-import { h, s, icon, btn, panel, pageHead, face, ovr, posChip, tag, empty, crest, formRow, duel, seg } from '../ds/ui.js';
+import { h, s, icon, btn, panel, pageHead, face, ovr, posChip, tag, empty, crest, formRow, duel, seg, clubName } from '../ds/ui.js';
 import { pitchSvg, xgTimeline } from '../ds/charts.js';
 import { fmt, styleOf, clubShort } from '../ds/football.js';
 import { sheet, toast } from '../ds/overlay.js';
@@ -133,9 +133,9 @@ function prematch(params) {
   return h('div', { class: 'pm' },
     pageHead({ title: 'Maç önü', sub: `${compName(f)}, ${roundName(f)}, ${fmt.long(f.date)}` }),
     h('section', { class: 'pm-band k-pn--stage', 'aria-label': 'Eşleşme' },
-      h('div', { class: 'pm-tm' }, crest(home, 64), h('div', null, h('h2', { class: 't-d2' }, home.name), meta(home))),
+      h('div', { class: 'pm-tm' }, crest(home, 64), h('div', null, h('h2', { class: 't-d2' }, clubName(home)), meta(home))),
       h('div', { class: 'pm-mid' }, h('b', { class: 'num' }, isToday ? 'Bugün' : fmt.dm(f.date)), h('small', null, `${home.stadium?.name || ''}${home.stadium?.seats ? `, ${fmt.int(home.stadium.seats)} kişilik` : ''}`)),
-      h('div', { class: 'pm-tm pm-tm--r' }, h('div', null, h('h2', { class: 't-d2' }, away.name), meta(away)), crest(away, 64))),
+      h('div', { class: 'pm-tm pm-tm--r' }, h('div', null, h('h2', { class: 't-d2' }, clubName(away)), meta(away)), crest(away, 64))),
     h('div', { class: 'pm-grid' },
       h('div', { class: 'pm-main' }, duelPitch(f),
         h('div', { class: 'k-grid2' },
@@ -346,9 +346,9 @@ function result(params) {
     pageHead({ title: mine ? (d > 0 ? 'Galibiyet' : d < 0 ? 'Yenilgi' : 'Beraberlik') : 'Maç raporu', sub: `${compName(f)}, ${roundName(f)}, ${fmt.long(f.date)}${f.att ? `, ${fmt.int(f.att)} seyirci` : ''}`,
       actions: mine && f.id === sel.lastMatch()?.id ? [btn('Basın toplantısı', { kind: 'ghost', icon: 'mic', href: `#/basin/${f.id}?k=post` }), btn('Soyunma odası', { kind: 'ghost', icon: 'door', onClick: () => openTeamTalk('ft', f.id) })] : null }),
     h('section', { class: ['rs-board', 'k-pn--stage', mine && (d > 0 ? 'is-w' : d < 0 ? 'is-l' : 'is-d')] },
-      h('div', { class: 'rs-t' }, crest(home, 72), h('b', null, home.name), h('small', null, goals(0))),
+      h('div', { class: 'rs-t' }, crest(home, 72), h('b', null, clubName(home)), h('small', null, goals(0))),
       h('div', { class: 'rs-s num' }, h('span', null, f.result[0]), h('i', null, '–'), h('span', null, f.result[1])),
-      h('div', { class: 'rs-t' }, crest(away, 72), h('b', null, away.name), h('small', null, goals(1)))),
+      h('div', { class: 'rs-t' }, crest(away, 72), h('b', null, clubName(away)), h('small', null, goals(1)))),
     s ? h('div', { class: 'rs-grid' },
       h('div', { class: 'rs-main' },
         mine ? panel(d > 0 ? 'Neden kazandık?' : d < 0 ? 'Neden kaybettik?' : 'Maçın hikâyesi', {}, h('ul', { class: 'rs-why' }, reasons(f).map(([tone, ti, tx]) => h('li', { class: `is-${tone}` }, h('b', null, ti), h('p', null, tx))))) : null,
