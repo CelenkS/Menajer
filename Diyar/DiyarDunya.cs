@@ -312,7 +312,7 @@ namespace Diyar
             var p = ScriptableObject.CreateInstance<VolumeProfile>();
             var bl = p.Add<Bloom>(true); bl.intensity.Override(0.55f); bl.threshold.Override(1.05f); bl.scatter.Override(0.65f);
             var tm = p.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.ACES);
-            var ca = p.Add<ColorAdjustments>(true); ca.postExposure.Override(0.35f); ca.contrast.Override(10f); ca.saturation.Override(4f);
+            var ca = p.Add<ColorAdjustments>(true); ca.postExposure.Override(0.35f); ca.contrast.Override(12f); ca.saturation.Override(9f);
             var wb = p.Add<WhiteBalance>(true); wb.temperature.Override(8f);
             var vg = p.Add<Vignette>(true); vg.intensity.Override(0.22f); vg.smoothness.Override(0.45f);
             var lg = p.Add<LiftGammaGain>(true); lg.lift.Override(new Vector4(1f, 0.98f, 1.02f, 0f));
@@ -521,7 +521,7 @@ namespace Diyar
             g.position = yer;
             Y.Parca(PrimitiveType.Cylinder, g, new Vector3(0, 1.1f, 0), new Vector3(0.12f, 1.1f, 0.12f), Y.Mat(Ahsap, 0.2f));
             Y.Parca(PrimitiveType.Cube, g, new Vector3(0, 2.15f, 0), new Vector3(0.9f, 0.08f, 0.08f), Y.Mat(Ahsap, 0.2f));
-            Y.Parca(PrimitiveType.Sphere, g, new Vector3(0.38f, 1.85f, 0), new Vector3(0.42f, 0.55f, 0.42f), Y.Mat(new Color(0.9f, 0.25f, 0.12f), 0.2f, 0, new Color(3.2f, 0.9f, 0.3f)));
+            Y.Parca(PrimitiveType.Sphere, g, new Vector3(0.38f, 1.85f, 0), new Vector3(0.34f, 0.44f, 0.34f), Y.Mat(new Color(0.75f, 0.2f, 0.1f), 0.2f, 0, new Color(1.4f, 0.4f, 0.12f)));
             if (isikli)
             {
                 var l = new GameObject("Isik").AddComponent<Light>();

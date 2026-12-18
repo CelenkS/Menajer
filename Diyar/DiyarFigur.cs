@@ -66,9 +66,9 @@ namespace Diyar
             {
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                 if (r is SkinnedMeshRenderer sk) sk.updateWhenOffscreen = true;
-                foreach (var mat in r.sharedMaterials)
-                    if (mat != null && mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", Color.black);
+                foreach (var mat in r.sharedMaterials) Y.OrtamaUydur(mat);
             }
+            Y.TemasGolgesi(kok, 0.75f);
             var a = m.GetComponentInChildren<Animation>();
             if (a == null) a = m.AddComponent<Animation>();
             a.playAutomatically = false;

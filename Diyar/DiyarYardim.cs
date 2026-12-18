@@ -244,6 +244,60 @@ namespace Diyar
             return kap;
         }
 
+        // Karakter malzemesini dünyanın ışığına uydur: ışıma yok, daha mat, hafif soluk
+        static readonly HashSet<Material> uyumluMat = new HashSet<Material>();
+        public static void OrtamaUydur(Material mt)
+        {
+            if (mt == null || uyumluMat.Contains(mt)) return;
+            uyumluMat.Add(mt);
+            EmisyonuKapat(mt);
+            if (mt.HasProperty("metallicFactor")) mt.SetFloat("metallicFactor", 0.35f);
+            if (mt.HasProperty("roughnessFactor")) mt.SetFloat("roughnessFactor", 1f);
+            if (mt.HasProperty("_Metallic")) mt.SetFloat("_Metallic", Mathf.Min(mt.GetFloat("_Metallic"), 0.35f));
+            if (mt.HasProperty("_Smoothness")) mt.SetFloat("_Smoothness", Mathf.Min(mt.GetFloat("_Smoothness"), 0.35f));
+            if (mt.HasProperty("baseColorFactor")) mt.SetColor("baseColorFactor", new Color(0.93f, 0.9f, 0.86f, 1));
+            else if (mt.HasProperty("_BaseColor")) mt.SetColor("_BaseColor", new Color(0.93f, 0.9f, 0.86f, 1));
+        }
+
+        static Material golgeMat;
+        // Ayak altı yumuşak temas gölgesi (karakteri zemine oturtur)
+        public static GameObject TemasGolgesi(Transform p, float yaricap)
+        {
+            if (golgeMat == null)
+            {
+                const int n = 64;
+                var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                    {
+                        float d = new Vector2(x - n / 2f + 0.5f, y - n / 2f + 0.5f).magnitude / (n / 2f);
+                        float a = Mathf.Pow(Mathf.Clamp01(1 - d), 1.6f) * 0.55f;
+                        t.SetPixel(x, y, new Color(0, 0, 0, a));
+                    }
+                t.Apply();
+                golgeMat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                golgeMat.SetFloat("_Surface", 1); golgeMat.SetFloat("_Blend", 0);
+                golgeMat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); golgeMat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+                golgeMat.SetFloat("_ZWrite", 0);
+                golgeMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                golgeMat.renderQueue = 2950;
+                golgeMat.SetTexture("_BaseMap", t);
+                golgeMat.SetColor("_BaseColor", Color.white);
+            }
+            var g = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            g.name = "TemasGolgesi";
+            if (Application.isPlaying) Object.Destroy(g.GetComponent<Collider>()); else Object.DestroyImmediate(g.GetComponent<Collider>());
+            g.transform.SetParent(p, false);
+            g.transform.localPosition = new Vector3(0, 0.04f, 0);
+            g.transform.localRotation = Quaternion.Euler(90, 0, 0);
+            g.transform.localScale = Vector3.one * yaricap * 2;
+            var r = g.GetComponent<MeshRenderer>();
+            r.sharedMaterial = golgeMat;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            return g;
+        }
+
         public static void EmisyonuKapat(Material mt)
         {
             if (mt == null || temizMat.Contains(mt)) return;
