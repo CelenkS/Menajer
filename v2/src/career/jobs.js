@@ -45,6 +45,7 @@ export function appoint(W, ctx, clubId, personId, terms = {}) {
   }
   if (club.managerId != null && club.managerId !== personId) { const prev = W.people[club.managerId]; if (prev) { prev.clubId = null; prev.contract = null; } }
   club.managerId = personId; club.vacantSince = null;
+  if (W.me && personId !== W.me.personId) for (const x of (W.career?.jobOffers || [])) if (x.clubId === clubId && x.status === 'open') x.status = 'void';
   m.clubId = clubId; m.since = W.date;
   const years = terms.years || 2;
   m.contract = { wage: terms.wage || managerWage(W, club, m.rep), until: seasonEnd(seasonOf(W.date) + years - 1) };
@@ -235,6 +236,7 @@ function managersList(W) {
 }
 function decide(W, ctx, clubId, v, me) {
   const rng = ctx.rng; const club = W.clubs[clubId];
+  if ((W.career.jobOffers || []).some((o) => o.clubId === clubId && o.status === 'open')) return;
   const pool = [];
   for (const m of managersList(W)) {
     if (m.role !== 'manager' || m.retired || (me && m.id === me.id)) continue;
@@ -273,6 +275,8 @@ export function respondOffer(W, ctx, offerId, accept) {
     const v = W.career.vacancies[o.clubId]; if (v) { v.decideOn = W.date; v.applicants = v.applicants.filter((x) => x !== 'me'); }
     return { ok: true, msg: 'Teklifi reddettiniz.' };
   }
+  const tc = W.clubs[o.clubId];
+  if (tc.managerId != null && tc.managerId !== W.me.personId) { o.status = 'void'; return { ok: false, msg: `${tc.name} bu arada başka bir teknik direktörle anlaştı.` }; }
   o.status = 'accepted';
   const me = W.people[W.me.personId];
   if (W.me.clubId != null) {

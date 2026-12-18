@@ -58,8 +58,8 @@ export function buildUpStart(tape, e, side) {
  */
 /** Seconds of live celebration after a goal before the in-match replay. */
 export const REPLAY_AFTER = 3.8;
-export const DEAD = { HOLD_IN: 1.0, HOLD_KO: 9.5, MIN_SAVE: 1.0, LEAD_OUT: { throw: 1.4, gk: 1.8, corner: 2.4, fk: 2.4, pen: 3.2, ko: 1.2 } };
-const deadKind = (r) => { const k = String((r && (r.kind || r.type)) || ''); return /^thr/.test(k) ? 'throw' : /^(gk|goal)/.test(k) ? 'gk' : /^cor/.test(k) ? 'corner' : /^(fk|free)/.test(k) ? 'fk' : /^pen/.test(k) ? 'pen' : /^(ko|kick)/.test(k) ? 'ko' : k ? 'other' : null; };
+export const DEAD = { HOLD_IN: 1.0, HOLD_KO: 9.5, MIN_SAVE: 1.0, LEAD_OUT: { throw: 1.4, gk: 1.8, corner: 2.4, fk: 2.4, pen: 3.2, ko: 1.2, drop: 1.4 } };
+const deadKind = (r) => { const k = String((r && (r.kind || r.type)) || ''); return /^thr/.test(k) ? 'throw' : /^(gk|goal)/.test(k) ? 'gk' : /^cor/.test(k) ? 'corner' : /^(fk|free)/.test(k) ? 'fk' : /^pen/.test(k) ? 'pen' : /^(ko|kick)/.test(k) ? 'ko' : /^drop/.test(k) ? 'drop' : k ? 'other' : null; };
 /**
  * Where to cut to within a dead ball, or null to keep playing. Pure; exported for tests.
  * @param {{frames:any[], index:(t:number)=>number}} tape @param {number} t playhead
@@ -180,8 +180,9 @@ export function createDirector(match, o = {}) {
     }
     // dead ball: look ahead for the restart and cut the walk-into-shape (any mode, any speed)
     if (!D.skipping && tape.frameAt(D.ph + adv)?.phase === 'restart') {
-      const budget = performance.now() + 6; let guard = 0;
-      while (!stalled && tape.frames[tape.frames.length - 1].phase === 'restart' && tape.end < D.ph + 120 && performance.now() < budget && guard++ < 400) stepEngine(5);
+      // long stoppages (injury treatment and a substitution can run past two minutes) must still be found and cut
+      const budget = performance.now() + 12; let guard = 0;
+      while (!stalled && tape.frames[tape.frames.length - 1].phase === 'restart' && tape.end < D.ph + 300 && performance.now() < budget && guard++ < 800) stepEngine(5);
       const cut = deadCut(tape, D.ph + adv, !!D.koFree);
       if (cut && !(D.pendingReplay && D.pendingReplay.at <= cut.to)) { dispatch(cut.to, { skipping: true }); D.ph = cut.to; D.jumped = true; D.fade = Math.max(D.fade, 0.25); adv = 0; D.deadCuts = (D.deadCuts || 0) + 1; D.koFree = false; }
     }

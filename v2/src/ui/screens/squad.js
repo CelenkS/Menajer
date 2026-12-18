@@ -17,8 +17,9 @@ const posIdx = (p) => LINE_ORD.indexOf(lineOf(p)) * 1000 + POS_ORDER.indexOf(p.p
 
 const midv = (v) => (v == null ? null : Array.isArray(v) ? (v[0] + v[1]) / 2 : v);
 /** Average of the last five match ratings, or null. */
-export const formAvg = (p) => { const f = (p.p?.form || p.form || []).slice(-5).filter((x) => x > 0); return f.length ? f.reduce((a, b) => a + b, 0) / f.length : null; };
-const formCell = (p) => { const v = formAvg(p); return v == null ? h('span', { class: 'mu', 'data-tip': 'Son maçlarda oynamadı' }, '–') : h('b', { class: ['num', v >= 7.5 ? 'rt-hi' : v < 6.5 ? 'rt-lo' : 'rt-mid'], 'data-tip': `Son ${Math.min(5, (p.p?.form || []).length)} maç ortalaması` }, fmt.dec(v, 1)); };
+const formList = (p) => { const f = p.p?.form ?? p.form; return Array.isArray(f) ? f : typeof f === 'number' ? [f] : []; };
+export const formAvg = (p) => { const f = formList(p).slice(-5).filter((x) => x > 0); return f.length ? f.reduce((a, b) => a + b, 0) / f.length : null; };
+const formCell = (p) => { const v = formAvg(p); return v == null ? h('span', { class: 'mu', 'data-tip': 'Son maçlarda oynamadı' }, '–') : h('b', { class: ['num', v >= 7.5 ? 'rt-hi' : v < 6.5 ? 'rt-lo' : 'rt-mid'], 'data-tip': `Son ${Math.min(5, formList(p).length)} maç ortalaması` }, fmt.dec(v, 1)); };
 const moraleCell = (p) => h('span', { class: 'sq-m sq-m--s', 'data-tip': `Moral: ${moraleWord(p.morale)}` }, meter10(p.morale, { tone: p.morale < 40 ? 'neg' : p.morale >= 70 ? 'acc' : '', label: `Moral ${moraleWord(p.morale)}` }));
 /** Key-attribute columns for one line (one sortable column per attribute). */
 const keyCols = (line) => (LINE_KEYS[line] || LINE_KEYS.mid).map((k) => ({ k: `a:${k}`, l: ATTR3[k], tip: ATTR[k], num: true, w: '46px', sort: (p) => midv(p.at?.[k]) ?? -1, cell: (p) => attr(p.at?.[k]) }));
@@ -106,7 +107,7 @@ export const moraleWord = (m) => (m >= 85 ? 'Çok mutlu' : m >= 70 ? 'Mutlu' : m
 function preview(p) {
   if (!p) return h('aside', { class: 'sq-pv' }, empty('user', 'Bir oyuncu seç', 'Satıra tıklayınca özet burada açılır. Profil için adına tıkla.'));
   const key = (KEY_ATTR[p.pos[0]] || []).slice(0, 5);
-  const form = (p.p.form || []).slice(-5);
+  const form = formList(p).slice(-5);
   return h('aside', { class: 'sq-pv', 'aria-label': `${p.name} özeti` },
     h('div', { class: 'sq-pv__h' }, face(p, p.club, 76), h('div', null, posChip(p.pos[0]), h('h2', { class: 't-d3' }, p.name), h('p', { class: 'mu t-s' }, `${(slotOf(p.id)?.name) || ROLE_WORD[p.role] || ''}, ${p.age} yaş`))),
     h('div', { class: 'sq-pv__k' }, h('div', null, h('small', null, 'Güç'), h('b', null, p.ovr)), h('div', null, h('small', null, 'Potansiyel'), h('b', null, p.pot ?? (p.potR ? p.potR.join('–') : '?'))), h('div', null, h('small', null, 'Değer'), h('b', null, fmt.money(p.value)))),
