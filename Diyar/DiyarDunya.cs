@@ -248,7 +248,7 @@ namespace Diyar
                     if (c < 0.55f) continue;
                     float x = (xi + 0.5f) * BOYUT / AN, z = (zi + 0.5f) * BOYUT / AN;
                     float n = Y.Fbm(x * 0.05f + 9, z * 0.05f + 9, 2);
-                    det[zi, xi] = Mathf.RoundToInt(Mathf.Clamp01((c - 0.55f) * 2.5f) * (2 + n * 7));
+                    det[zi, xi] = Mathf.RoundToInt(Mathf.Clamp01((c - 0.55f) * 2.5f) * (4 + n * 10));
                 }
             td.SetDetailLayer(0, 0, 0, det);
             td.wavingGrassAmount = 0.25f;
@@ -261,7 +261,7 @@ namespace Diyar
             go.transform.SetParent(Kok, false);
             T = go.GetComponent<Terrain>();
             T.materialTemplate = new Material(Shader.Find("Universal Render Pipeline/Terrain/Lit"));
-            T.detailObjectDistance = 90;
+            T.detailObjectDistance = 130;
             T.detailObjectDensity = 1f;
             T.heightmapPixelError = 4;
             T.basemapDistance = 400;
@@ -273,7 +273,7 @@ namespace Diyar
         {
             var g = new GameObject("Gunes");
             g.transform.SetParent(Kok, false);
-            g.transform.rotation = Quaternion.Euler(36, -38, 0);
+            g.transform.rotation = Quaternion.Euler(30, -38, 0);
             var l = g.AddComponent<Light>();
             l.type = LightType.Directional;
             l.color = new Color(1f, 0.9f, 0.76f);
@@ -312,7 +312,7 @@ namespace Diyar
             var p = ScriptableObject.CreateInstance<VolumeProfile>();
             var bl = p.Add<Bloom>(true); bl.intensity.Override(0.55f); bl.threshold.Override(1.05f); bl.scatter.Override(0.65f);
             var tm = p.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.ACES);
-            var ca = p.Add<ColorAdjustments>(true); ca.postExposure.Override(0.35f); ca.contrast.Override(14f); ca.saturation.Override(10f);
+            var ca = p.Add<ColorAdjustments>(true); ca.postExposure.Override(0.35f); ca.contrast.Override(10f); ca.saturation.Override(4f);
             var wb = p.Add<WhiteBalance>(true); wb.temperature.Override(8f);
             var vg = p.Add<Vignette>(true); vg.intensity.Override(0.22f); vg.smoothness.Override(0.45f);
             var lg = p.Add<LiftGammaGain>(true); lg.lift.Override(new Vector4(1f, 0.98f, 1.02f, 0f));
@@ -392,6 +392,18 @@ namespace Diyar
                 if (yuk > 20 || orman > 0.68f) tur = 0;
                 else if (koyCevresi) tur = r.NextDouble() < 0.55 ? 2 : 1;
                 else tur = r.NextDouble() < 0.6 ? 3 : (r.NextDouble() < 0.5 ? 1 : 0);
+                string[] modelAd = { "agac_cam", "agac_akcaagac", "agac_kiraz", "agac_cam" };
+                float[] modelBoy = { 15f, 10f, 8f, 12f };
+                if (Y.ModelVar(modelAd[tur]))
+                {
+                    float sm = 0.75f + (float)r.NextDouble() * 0.5f;
+                    p.y = Yuk(p) - 0.15f;
+                    var ma = Y.HazirModel(modelAd[tur], agacKok, p, (float)r.NextDouble() * 360, modelBoy[tur] * sm, false, false, 0.012f);
+                    var mc = ma.AddComponent<CapsuleCollider>();
+                    mc.radius = 0.45f; mc.height = 5; mc.center = new Vector3(0, 2.5f, 0);
+                    adet++;
+                    continue;
+                }
                 var mesh = meshler[tur][r.Next(3)];
                 var mat = yap[tur];
                 if (tur == 2 && r.NextDouble() < 0.4) mat = kiraz2;
@@ -418,6 +430,12 @@ namespace Diyar
                 if (yuk < SU) continue;
                 float s = 0.5f + (float)r.NextDouble() * (yuk > 25 ? 3.5f : 1.6f);
                 p.y = Yuk(p) - s * 0.25f;
+                if (Y.ModelVar("kaya"))
+                {
+                    p.y = Yuk(p) - s * 0.2f;
+                    var mk = Y.HazirModel("kaya", agacKok, p, (float)r.NextDouble() * 360, s * 2.2f, true, s > 1.2f, 0.01f);
+                    continue;
+                }
                 var g = Y.MeshNesne("Kaya", kayaMesh[r.Next(4)], new[] { r.NextDouble() < 0.3 ? yosun : kayaMat }, agacKok, p,
                     Quaternion.Euler((float)r.NextDouble() * 20, (float)r.NextDouble() * 360, (float)r.NextDouble() * 20), new Vector3(s, s * (0.6f + (float)r.NextDouble() * 0.5f), s));
                 if (s > 1.2f) g.AddComponent<SphereCollider>().radius = 0.8f;
@@ -526,6 +544,11 @@ namespace Diyar
                 float r = 31 + (i % 2) * 5;
                 var yer = Koy + new Vector3(Mathf.Sin(a) * r, 0, Mathf.Cos(a) * r);
                 bool kule = i == 0;
+                if (Y.ModelVar(kule ? "kosk" : "ev"))
+                {
+                    Y.HazirModel(kule ? "kosk" : "ev", k, Yere(yer) - Vector3.up * 0.3f, acilar[i] + 180, kule ? 11f : 10f + (i % 3), true, true);
+                    continue;
+                }
                 Ev(k, yer, acilar[i] + 180, kule ? 7 : 8 + (i % 3), kule ? 7 : 6, kule ? 3 : (i % 3 == 0 ? 2 : 1), i % 4 == 2 ? new Color(0.22f, 0.2f, 0.2f) : CatiRenk);
             }
             // kapı (güneyde)
@@ -609,6 +632,8 @@ namespace Diyar
                 Y.Parca(PrimitiveType.Cylinder, k, SancakTasi + new Vector3(Mathf.Cos(a) * 4, 2.5f, Mathf.Sin(a) * 4), new Vector3(0.45f, 2.2f, 0.45f), Y.Mat(KirmiziDirek, 0.35f), default, true);
             }
             Y.MeshNesne("Cati", DMesh.Cati(7.5f, 7.5f, 2.4f, 0.9f, 0.9f), new[] { Y.Mat(new Color(0.3f, 0.1f, 0.08f), 0.35f, 0.1f, null, true) }, k, SancakTasi + new Vector3(0, 4.7f, 0), Quaternion.identity, Vector3.one);
+            if (Y.ModelVar("kosk"))
+                Y.HazirModel("kosk", k, Yere(SancakAlani + new Vector3(0, 0, 17)) - Vector3.up * 0.3f, 180, 15f, true, true);
             // rakip krallık çadırları
             for (int i = 0; i < 3; i++)
             {

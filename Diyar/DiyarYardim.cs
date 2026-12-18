@@ -179,6 +179,80 @@ namespace Diyar
             g.AddComponent<MeshRenderer>().sharedMaterials = m;
             return g;
         }
+
+        // ---------- Higgsfield hazır modelleri (Resources/Modeller/*.glb) ----------
+        static readonly Dictionary<string, GameObject> modelOnb = new Dictionary<string, GameObject>();
+        static readonly Dictionary<string, Bounds> sinirOnb = new Dictionary<string, Bounds>();
+        static readonly HashSet<Material> temizMat = new HashSet<Material>();
+
+        public static bool ModelVar(string ad) => ModelAl(ad) != null;
+
+        static GameObject ModelAl(string ad)
+        {
+            if (!modelOnb.TryGetValue(ad, out var pf))
+            {
+                pf = Resources.Load<GameObject>("Modeller/" + ad);
+                modelOnb[ad] = pf;
+            }
+            return pf;
+        }
+
+        // Modeli taban ortası 'yer'e oturacak, boyu (ya da genişliği) 'hedef' metre olacak şekilde koyar.
+        public static GameObject HazirModel(string ad, Transform ebeveyn, Vector3 yer, float aci, float hedef, bool genislik = false, bool carpisma = false, float gorunurOran = 0f)
+        {
+            var pf = ModelAl(ad);
+            if (pf == null) return null;
+            var kap = new GameObject(ad);
+            kap.transform.SetParent(ebeveyn, false);
+            kap.transform.position = yer;
+            kap.transform.rotation = Quaternion.Euler(0, aci, 0);
+            var m = Object.Instantiate(pf);
+            m.transform.position = Vector3.zero; m.transform.rotation = Quaternion.identity; m.transform.localScale = Vector3.one;
+            if (!sinirOnb.TryGetValue(ad, out var b))
+            {
+                bool ilk = true;
+                foreach (var r in m.GetComponentsInChildren<Renderer>())
+                {
+                    if (ilk) { b = r.bounds; ilk = false; } else b.Encapsulate(r.bounds);
+                }
+                sinirOnb[ad] = b;
+            }
+            float olcu = genislik ? Mathf.Max(b.size.x, b.size.z) : b.size.y;
+            float s = hedef / Mathf.Max(0.01f, olcu);
+            m.transform.SetParent(kap.transform, false);
+            m.transform.localScale = Vector3.one * s;
+            m.transform.localPosition = -new Vector3(b.center.x, b.min.y, b.center.z) * s;
+            foreach (var c in m.GetComponentsInChildren<Collider>()) { if (Application.isPlaying) Object.Destroy(c); else Object.DestroyImmediate(c); }
+            var rs = m.GetComponentsInChildren<Renderer>();
+            foreach (var r in rs)
+            {
+                r.shadowCastingMode = ShadowCastingMode.On;
+                foreach (var mt in r.sharedMaterials) EmisyonuKapat(mt);
+            }
+            if (carpisma)
+            {
+                var bc = kap.AddComponent<BoxCollider>();
+                bc.center = new Vector3(0, b.size.y * s * 0.5f, 0);
+                bc.size = new Vector3(b.size.x * s * 0.8f, b.size.y * s, b.size.z * s * 0.8f);
+            }
+            if (gorunurOran > 0)
+            {
+                var lg = kap.AddComponent<LODGroup>();
+                lg.SetLODs(new[] { new LOD(gorunurOran, rs) });
+                lg.RecalculateBounds();
+            }
+            return kap;
+        }
+
+        public static void EmisyonuKapat(Material mt)
+        {
+            if (mt == null || temizMat.Contains(mt)) return;
+            temizMat.Add(mt);
+            // Meshy modelleri temel rengi ışıma olarak da veriyor; gece bile parlamasınlar
+            if (mt.HasProperty("_EmissionColor")) mt.SetColor("_EmissionColor", Color.black);
+            if (mt.HasProperty("emissiveFactor")) mt.SetColor("emissiveFactor", Color.black);
+            mt.DisableKeyword("_EMISSION");
+        }
     }
 
     // Düz gölgeli (low-poly) mesh kurucu. Saat yönündeki üçgenler öndür.
