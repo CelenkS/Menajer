@@ -5,7 +5,7 @@ import { laneOf, zoneOf } from './roles2.js';
 import { xgBase, xT, goalDist } from './model.js';
 
 /** Shot appetite calibration (shots per match). */
-export const K_SHOT = 0.165; // 0.14 before body facing/turn rate; 0.2 before close-range finishing (shots in front of goal taken early); 0.215 before the balance round (presets with team instructions, press-broken counters, home 0.045 lifted goals to 2.95); 0.27 before snappy restarts
+export const K_SHOT = 0.155; // 0.165 before carries and holds inside the box were valued on the shot scale; 0.14 before body facing/turn rate; 0.2 before close-range finishing (shots in front of goal taken early); 0.215 before the balance round (presets with team instructions, press-broken counters, home 0.045 lifted goals to 2.95); 0.27 before snappy restarts
 /** Global pass-error scale (calibrated: completion 80–84%). */
 export const PASS_SD = 0.88;
 /** Decision temperature base. */
@@ -604,6 +604,10 @@ export function decide(m, p, o = {}) {
     const dirs = [[1, 0], [0.8, ay < CY ? 0.6 : -0.6], [0.75, ay < CY ? -0.65 : 0.65]];
     if (p.rp.inside && ax > 55) dirs.push([0.6, (CY - ay) > 0 ? 0.8 : -0.8]);
     const dribMul = p.rp.dribble * P.dribble * (P.flairMul ?? 1);
+    // inside shooting range a carry or a hold is only worth the better shot it sets up (same scale as the shot option),
+    // not the open-play threat of the spot: otherwise players walk the ball into the six-yard box and never shoot
+    const dHere = goalDist(ax, ay); const shotZone = dHere < 14 && ax > L - 16 && Math.abs(ay - CY) < 11;
+    const shotScale = m.kShot * p.rp.shoot * P.shoot * (0.75 + 0.5 * p.e.fin);
     // traffic around the carrier: each close defender makes any carry riskier
     let traffic = 1; for (const d of m.teams[1 - p.side].xi) { if (d.off || d.beaten > 0 || d.isGK) continue; const dz = hyp(d.x - p.x, d.y - p.y); if (dz < 3.2) traffic *= 0.8 + 0.05 * dz; }
     for (const [dx, dy] of dirs) {
@@ -622,9 +626,11 @@ export function decide(m, p, o = {}) {
       // the defence shows us outside / inside: carries the other way run into the presser's body
       if (OP.force !== 'mixed' && OP.force && press < 4) { const inward = Math.abs(ny - CY) < Math.abs(ay - CY) - 0.5, outward = Math.abs(ny - CY) > Math.abs(ay - CY) + 0.5; if ((OP.force === 'outside' && inward) || (OP.force === 'inside' && outward)) pk *= 0.85; else if ((OP.force === 'outside' && outward) || (OP.force === 'inside' && inward)) pk = Math.min(0.97, pk * 1.03); }
       const nOpen = open(nx, nyA, p.side);
-      const vrec = xT(na, ny) * (0.55 + 0.45 * clamp(nOpen / 7, 0, 1));
+      const vrec = shotZone ? xgBase(na, ny, false) * shotScale * (0.6 + 0.4 * clamp(nOpen / 7, 0, 1)) : xT(na, ny) * (0.55 + 0.45 * clamp(nOpen / 7, 0, 1));
       let v = pk * vrec - (1 - pk) * lc(ax, ay);
-      v *= 1; v += (dribMul - 1) * 0.006 + (def ? (p.e.dri - 0.6) * 0.01 : 0);
+      // take-ons follow the instruction and the role clearly: 'less' all but stops them, 'more' makes them a habit; a
+      // plain carry into space only leans on it. Non-dribbling roles rarely try to beat a man.
+      v += def ? (dribMul - 1.22) * 0.016 + (p.e.dri - 0.6) * 0.01 : (dribMul - 1) * 0.004;
       if (counter && !def) v += 0.004;
       opts.push({ k: 'carry', v, x: nx, y: nyA, def, len, fast: !def && press > 5 });
     }
@@ -648,7 +654,7 @@ export function decide(m, p, o = {}) {
     // hold / shield
     const keep = press > 3 ? 0.99 : clamp(0.55 + 0.25 * p.e.str + 0.2 * p.e.bal + 0.15 * p.e.tec - (3 - press) * 0.08, 0.3, 0.95);
     const holdT = T.P.waste && m.score[p.side] > m.score[1 - p.side] && m.clock > 4800 ? 0.0008 * T.P.waste : 0;
-    opts.push({ k: 'hold', v: keep * V0 - (1 - keep) * lc(ax, ay) - 0.002 + (p.rp.hold ? 0.002 : 0) + holdT });
+    opts.push({ k: 'hold', v: keep * (shotZone ? xgBase(ax, ay, false) * shotScale * 0.8 : V0) - (1 - keep) * lc(ax, ay) - 0.002 + (p.rp.hold && !shotZone ? 0.002 : 0) + holdT });
   }
   if (!opts.length) { // GK in hands with nobody: kick long
     const [tx, ty] = m.tf(p.side, 65, CY + (r() - 0.5) * 30);

@@ -31,7 +31,7 @@ import { koContext } from '../season/ko.js';
 import { slimOldResults } from '../season/fixtures.js';
 import { intlMorning, intlPlay } from '../season/nations.js';
 import { quickSim, applyResult, fromEngine, normViz, setTeamModifiers } from './results.js';
-import { autoTactics, repairTactics, aiMatchTactics } from './tactics.js';
+import { repairTactics, aiMatchTactics, blankTactics, xiComplete } from './tactics.js';
 import { teamStrength, pickXIFrom, unavailable } from './selectors.js';
 import { loadData } from '../world/data.js';
 import { ek } from '../core/text.js';
@@ -183,7 +183,7 @@ export class Game {
     }
     if (W.date.endsWith('-01')) for (const h of this.hooks.monthly) { h.fn(W, ctx); yield tick(); }
     syncSeq(W);
-    if (W.me.clubId != null && W.clubs[W.me.clubId].tactics) repairTactics(W, W.me.clubId);
+    if (W.me.clubId != null && W.clubs[W.me.clubId].tactics) repairTactics(W, W.me.clubId, false);
   }
 
   /** Play the day's remaining matches, progress competitions, advance the date. Returns true if the season closed today. */
@@ -269,7 +269,7 @@ export class Game {
       this.bus.emit('seasonEnd', e);
     } else if (e.type === 'seasonStart') {
       if (this.useCareer) career.seasonStart(W, ctx);
-      if (W.me.clubId != null) W.clubs[W.me.clubId].tactics = autoTactics(W, W.me.clubId, W.clubs[W.me.clubId].tactics?.formation, W.clubs[W.me.clubId].tactics);
+      if (W.me.clubId != null && W.clubs[W.me.clubId].tactics) repairTactics(W, W.me.clubId, false);
       this.bus.emit('seasonStart', W.season);
     }
   }
@@ -282,6 +282,8 @@ export class Game {
     const sH = teamStrength(W, f.home, f.compId).xi, sA = teamStrength(W, f.away, f.compId).xi;
     const team = (cid, rel) => {
       const c = W.clubs[cid];
+      // an unfinished XI on match day: the assistant fills only the empty places
+      if (cid === W.me.clubId && c.tactics && !xiComplete(c.tactics)) repairTactics(W, cid, true);
       const human = cid === W.me.clubId && c.tactics;
       const tactics = human ? c.tactics : aiMatchTactics(W, cid, rel / 8, f);
       const players = c.squad.concat(c.squad.length < 18 ? c.youthSquad : []).map(id => W.players[id]).filter(Boolean);
@@ -445,7 +447,7 @@ export function takeJob(W, ctx, person, clubId) {
   person.contract = { wage, until: `${W.season + 2}-06-30` };
   person.rep = Math.max(person.rep, Math.round(club.rep * 0.45));
   W.me.clubId = clubId; W.me.unemployedSince = null;
-  club.tactics = autoTactics(W, clubId, '4-2-3-1');
+  club.tactics = blankTactics('4-2-3-1'); // the user builds the XI and tactic from scratch
   for (const id of club.squad) W.knowledge[id] = 1;
   for (const id of club.youthSquad) W.knowledge[id] = 1;
   const chair = W.people[club.chairmanId];

@@ -42,6 +42,7 @@ const state = { current: null, scrollKey: '', devamBusy: false };
 export function applySettings(st = sel.settings()) {
   const r = document.documentElement;
   r.dataset.theme = st.theme === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : st.theme;
+  const skin = st.skin || 'gece'; if (skin !== 'cini') r.dataset.skin = skin; else delete r.dataset.skin;   // look: typeface + colours (skins.css)
   if (st.cb) r.dataset.cb = 'on'; else delete r.dataset.cb;
   r.dataset.nav = st.nav;
   r.dataset.density = st.density;

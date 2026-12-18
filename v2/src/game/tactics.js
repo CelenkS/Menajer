@@ -36,14 +36,26 @@ export function autoTactics(W, clubId, formation = null, keep = null) {
   return t;
 }
 
-/** Remove unavailable/departed players from a saved tactic and refill the holes. */
-export function repairTactics(W, clubId) {
+/** An empty setup for a newly hired manager: formation and default instructions, no players picked. */
+export function blankTactics(formation = '4-2-3-1') {
+  const t = normTactics({ ...defaultTactics(formation), formation });
+  t.slots.forEach(s => { s.pid = null; });
+  t.bench = []; t.takers = { corner: null, fk: null, pen: null, captain: null }; t.routines = { corner: 'near', fk: 'auto', throw: 'short' };
+  delete t.familiarity;
+  return t;
+}
+
+/** True when all eleven slots hold a player. */
+export function xiComplete(t) { return !!(t && Array.isArray(t.slots) && t.slots.length === 11 && t.slots.every(s => s.pid != null)); }
+
+/** Remove unavailable/departed players from a saved tactic; refill the holes unless fill is false (the user's own empty setup). */
+export function repairTactics(W, clubId, fill = true) {
   const club = W.clubs[clubId], t = club.tactics; if (!t || !t.slots) { club.tactics = autoTactics(W, clubId); return club.tactics; }
   const ok = id => id != null && W.players[id] && W.players[id].clubId === clubId && !unavailable(W, W.players[id]);
   let holes = false;
   for (const s of t.slots) if (!ok(s.pid)) { s.pid = null; holes = true; }
   t.bench = (t.bench || []).filter(ok);
-  if (holes) {
+  if (holes && fill) {
     const players = availablePlayers(W, clubId).filter(p => !t.slots.some(s => s.pid === p.id));
     const fill = enginePickXI(players, { ...t, slots: t.slots.map(s => ({ ...s, pid: undefined })) });
     // fill only empty slots with the engine's choice for that slot if still free

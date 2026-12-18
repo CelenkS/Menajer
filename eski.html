@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0F1B24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Menajer">
+<title>Menajer</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700;800&family=Barlow+Condensed:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<script>try{var t=localStorage.getItem("mj-theme");if(t==="light"){document.documentElement.dataset.theme=t;document.querySelector("meta[name=theme-color]").content="#EDF1F4"}}catch(e){}</script>
+</head>
+<body>
+<div id="app"><div class="boot"><div class="boot-mark">M</div><div class="boot-t">Dünya yükleniyor…</div></div></div>
+<div id="sheet" class="sheet" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<script src="js/engine.js"></script>
+<script src="js/colors.js"></script>
+<script src="js/db.js"></script>
+<script src="js/worldgen.js"></script>
+<script src="js/game.js"></script>
+<script src="js/world.js"></script>
+<script src="js/transfer.js"></script>
+<script src="js/staff.js"></script>
+<script src="js/training.js"></script>
+<script src="js/indtrain.js"></script>
+<script src="js/press.js"></script>
+<script src="js/stadium.js"></script>
+<script src="js/crowd.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/ui-select.js"></script>
+<script src="js/ui-squad.js"></script>
+<script src="js/ptalk.js"></script>
+<script src="js/ui-train.js"></script>
+<script src="js/ui-tactics.js"></script>
+<script src="js/ui-world.js"></script>
+<script src="js/ui-staff.js"></script>
+<script src="js/ui-match.js"></script>
+<script src="js/ui-start.js"></script>
+<script src="js/ui-press.js"></script>
+<script src="js/ui-deal.js"></script>
+<script src="js/ui-news.js"></script>
+<script src="js/ui-compare.js"></script>
+<script src="js/contract.js"></script>
+<script>
+Game.loadWorld().then(() => UI.renderStart()).catch(e => { document.getElementById('app').innerHTML = '<div class="empty">Veri yüklenemedi: ' + e.message + '</div>'; });
+</script>
+</body>
+</html>

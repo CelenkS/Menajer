@@ -16,7 +16,7 @@ import { openStore } from '../core/store.js';
 import { addDays, windowState, formatDate } from '../core/time.js';
 import { ageOn, clamp } from '../core/util.js';
 import { POS_LABEL } from '../world/schema.js';
-import { autoTactics, predictOpponent, repairTactics } from './tactics.js';
+import { autoTactics, predictOpponent, repairTactics, xiComplete } from './tactics.js';
 import { FORMATIONS, ROLES, roleRating, posFit } from '../match/roles.js';
 import { defaultTactics, normTactics } from '../match/tactics.js';
 import * as S from './selectors.js';
@@ -62,9 +62,15 @@ async function refreshCareers() {
 }
 refreshCareers();
 
-const DEF_SETTINGS = { theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly',
+const DEF_SETTINGS = { skin: 'gece', theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly',
   continueStops: { mail: 'important', scout: true, deadline: true }, matchHighlights: 'key', currency: 'EUR', pinned: ['#/kadro', '#/taktik', '#/transfer/arama'] };
-function settings() { try { return { ...DEF_SETTINGS, ...JSON.parse(globalThis.localStorage?.getItem('menajer2_settings') || '{}') }; } catch { return { ...DEF_SETTINGS }; } }
+function settings() {
+  try {
+    const st = { ...DEF_SETTINGS, ...JSON.parse(globalThis.localStorage?.getItem('menajer2_settings') || '{}') };
+    if (st.skinV !== 2) { st.skin = 'gece'; st.skinV = 2; } // the default look moved to Gece (navy and amber, Outfit)
+    return st;
+  } catch { return { ...DEF_SETTINGS }; }
+}
 
 const myId = () => W.me.clubId;
 const C = id => W.clubs[id];
@@ -367,7 +373,8 @@ export const sel = {
   history: () => ({ seasons: W.history.seasons, records: W.history.records, trophies: W.me.clubId != null ? C(myId()).trophies : {} }),
   lastMatch: () => fx(W.fixtures[W.ext.game?.lastMatchId]),
   weekSummary: () => W.ext.game?.week || null,
-  onboarding: () => W.ui.onboarding,
+  onboarding: () => { const ob = W.ui.onboarding; if (!ob || ob.done || myId() == null) return ob; return { ...ob, tactics: !!ob.tactics && xiComplete(C(myId()).tactics) }; },
+  xiComplete: () => myId() != null && xiComplete(C(myId()).tactics),
   /** Out-of-work view (T4 jobs.unemployedView): reputation, applications, offers, days unemployed; null-ish when employed. */
   unemployed: () => (W ? jobs.unemployedView(W) : null),
   jobOffer: (id) => (W ? jobs.jobOfferView(W, id) : null),
@@ -531,8 +538,8 @@ export const act = {
     if (r.stop === 'seasonEnd') return { ...r, stop: 'day' };
     return r;
   },
-  skipOnboarding() { W.ui.onboarding = { ...W.ui.onboarding, squad: true, tactics: true, training: true, done: true }; touch(); },
-  visit(k) { const ob = W && W.ui.onboarding; if (ob && k in ob && !ob[k]) { ob[k] = true; if (ob.squad && ob.tactics && ob.training) ob.done = true; touch(); } },
+  skipOnboarding() { if (myId() != null && !xiComplete(tac())) repairTactics(W, myId(), true); W.ui.onboarding = { ...W.ui.onboarding, squad: true, tactics: true, training: true, done: true }; touch(); },
+  visit(k) { const ob = W && W.ui.onboarding; if (ob && k in ob && !ob[k]) { ob[k] = true; if (ob.squad && ob.tactics && ob.training && myId() != null && xiComplete(C(myId()).tactics)) ob.done = true; touch(); } },
   /** Quick-play the human's match with the T2 engine (or the fast model). */
   playMatch(fid) { const f = G.quickMatch(fid, { engine: settings().quickEngine === true }); if (W.ui.onboarding) W.ui.onboarding.done = true; G.weekSummary(); touch(); return fx(f); },
   /** After the live match screen: engine result (createMatch().result()). */
@@ -550,7 +557,13 @@ export const act = {
     touch(); return r;
   },
   // tactics
-  setFormation(f) { const t = tac(); const c = C(myId()); c.tactics = autoTactics(W, myId(), f, { ...t, formation: f, slots: undefined }); keepPlayers(t, c.tactics); touch(); },
+  setFormation(f) {
+    const t = tac(); const c = C(myId());
+    c.tactics = autoTactics(W, myId(), f, { ...t, formation: f, slots: undefined });
+    // the user is still building the XI: keep only their own picks, leave the rest empty
+    if (!xiComplete(t)) { c.tactics.slots.forEach(s => { s.pid = null; }); c.tactics.bench = (t.bench || []).slice(); }
+    keepPlayers(t, c.tactics); touch();
+  },
   setSlot(slot, pid) {
     const t = tac(); const target = t.slots.find(s => s.slot === slot); if (!target) return;
     const prev = t.slots.find(s => s.pid === pid);
@@ -613,6 +626,8 @@ export const act = {
   setPI(slot, k, v) { const s = tac().slots.find(x => x.slot === slot); if (!s) return; s.pi = { ...(s.pi || {}), [k]: v }; if (!v) delete s.pi[k]; touch(); },
   setTaker(k, pid) { tac().takers = { ...(tac().takers || {}), [k]: pid }; safe(() => delegM.tacticsEdited(W, { takers: { [k]: pid } })); touch(); },
   setRoutine(k, v) { tac().routines = { ...(tac().routines || {}), [k]: v }; safe(() => delegM.tacticsEdited(W, { routines: { [k]: v } })); touch(); },
+  /** The assistant fills only the empty places of the XI (and the bench if it is empty). */
+  fillXI() { if (myId() == null) return; repairTactics(W, myId(), true); const t = tac(); if (!t.bench || !t.bench.length) { const nt = autoTactics(W, myId(), t.formation, { ...t }); t.bench = nt.bench.filter(id => !t.slots.some(s => s.pid === id)); } touch(); },
   applyBestXI() { const t = tac(); const nt = autoTactics(W, myId(), t.formation, { ...t, slots: t.slots.map(s => ({ ...s, pid: undefined })) }); t.slots.forEach((s, i) => { s.pid = nt.slots[i].pid; }); t.bench = nt.bench; touch(); },
   promote(pid) {
     const c = C(myId()), p = P(pid); if (!p || p.clubId !== c.id) return;

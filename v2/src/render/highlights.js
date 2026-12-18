@@ -31,11 +31,9 @@ export function highlightTail(e, mode) {
     case 'goal': return 6.5;
     case 'penalty': return 2;
     case 'penkick': return 2.5;
-    case 'shot': { const big = (e.xg || 0) >= 0.22 || e.outcome === 'post' || (e.outcome === 'save' && (e.xg || 0) >= 0.12);
-      if (big) return 3; if (!key && (e.outcome === 'save' || (e.xg || 0) >= 0.07)) return 2.6; return 0; }
-    case 'card': return e.card === 'r' || !key ? 2.2 : 0;
-    case 'skill': return !key && e.success !== false ? 1.6 : 0;
-    case 'injury': return key ? 0 : 2;
+    case 'shot': { const xg = e.xg || 0; const big = xg >= 0.3 || e.outcome === 'post' || e.outcome === 'bar' || (e.outcome === 'save' && xg >= 0.18);
+      if (big) return 3; if (!key && (xg >= 0.12 || (e.outcome === 'save' && xg >= 0.06))) return 2.6; return 0; }   // only real danger: no speculative pot-shots
+    case 'card': return e.card === 'r' ? 2.2 : 0;   // a booking is not a moment worth watching
     default: return 0;
   }
 }
@@ -175,7 +173,7 @@ export function createDirector(match, o = {}) {
       else {
         const nx = nextSeg(D.ph);
         if (nx && tape.end >= nx.t0) { // cut to the build-up of the next highlight
-          dispatch(nx.t0, { skipping: true }); D.ph = nx.t0; D.jumped = true; D.fade = 0.45; D.skipping = false; adv = 0;
+          dispatch(nx.t0, { skipping: true }); D.ph = nx.t0; D.jumped = true; D.fade = 0.7; D.skipping = false; adv = 0; D.cut = { seg: nx, n: (D.cut?.n || 0) + 1 };
         } else if (stalled && (!nx || nx.t0 > tape.end)) { D.skipping = true; adv = tape.end - D.ph; D.jumped = true; D.fade = 0.3;   // nothing left before the break: go straight to it
         } else { D.skipping = true; adv = Math.min(dt * 45 * Math.max(1, D.speed / 2), Math.max(0, tape.end - D.lead - D.ph)); }
       }

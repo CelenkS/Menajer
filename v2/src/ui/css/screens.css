@@ -1676,3 +1676,4 @@ li > button > .grow.ell > small{color:var(--tx2)}
 .jh-apps--m+.jh-foot{margin:0 calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5))}
 @media (max-width:1100px){ .jm .jm-lo{display:none} }
 @media (max-width:760px),(max-height:520px){ .jm-club a{display:inline-flex;align-items:center;min-height:32px} }
+.tt-scene.is-off,.pr-scene.is-off{display:none}

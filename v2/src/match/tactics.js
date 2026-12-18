@@ -152,7 +152,7 @@ export function teamParams(t) {
     // Tackling: win rate vs foul/card rate.
     tackleRate: [0.75, 1, 1.25][t.tackle - 1], foulMul: [0.62, 1, 1.5][t.tackle - 1], tackleWin: [-0.12, 0, 0.1][t.tackle - 1],
     man: t.marking === 'man',
-    shoot: [0.68, 1, 1.4][t.shoot], dribble: [0.7, 1, 1.35][t.dribble],
+    shoot: [0.68, 1, 1.4][t.shoot], dribble: [0.55, 1, 1.4][t.dribble],
     focus: t.focus,
     // ─ round 3: detailed instructions (each has a benefit and a cost in the simulation)
     // into space: more through balls and runs in behind, passes led further ahead. Cost: lower completion. To feet: the reverse.

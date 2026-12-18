@@ -449,6 +449,9 @@ export function mountMatch(root, o) {
     const f = hudFrame(D, s);
     if (f) { hud.score(f.score || S.score); hud.clock(f.clock != null ? f.clock : S.clock, f.ml || String(f.min), S.added); }
     hud.skipping(D.skipping && !D.replay);
+    // a cut to the next moment: say when it is, who is attacking and the score, so the jump is easy to follow
+    if (D.cut && D.cut !== st.lastCut) { st.lastCut = D.cut; const e0 = D.cut.seg.es?.[0]; const sd = e0 ? (e0.side ?? null) : null; const sc = (f && f.score) || S.score;
+      if (sd != null && teams[sd]) hud.whisper({ text: `${f ? f.min : S.minute}. dakika: ${teams[sd].name} hücumda (${sc[0]}-${sc[1]})`, ms: 2600 }); }
     hud.pens(S.phase === 'pens' || S.pens ? S.pens : null);
     // now and then, when the home side is not losing, a Mexican wave goes round (cosmetic: Math.random is fine here)
     if (S.phase === 'live' && !D.skipping && !D.replay && S.score[0] >= S.score[1] && Math.random() < dt / 300 * (venue.atmo ?? 0.7)) crowdReact('wave', 52.5);

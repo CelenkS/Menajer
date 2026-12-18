@@ -31,7 +31,7 @@ const FATIGUE_K = 2.1;
  * DENS: chance-quality base for bodies in front of the shooter (×0.92 each). XGS: open-play xG scale inside 16 m.
  * PB: shot-block base probability. KSHOT: shot propensity in decisions.
  */
-export const TUNE = { TCMP: 0.55, ACMP: 0.85, DENS: 0.57, XGS: 0.6, PB: 1.0, KSHOT: K_SHOT, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.022, COLL: 33, HOME: HOME_ADV };
+export const TUNE = { TCMP: 0.55, ACMP: 0.85, DENS: 0.57, XGS: 0.73, PB: 1.0, KSHOT: K_SHOT, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.022, COLL: 33, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;

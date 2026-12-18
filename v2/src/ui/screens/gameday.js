@@ -11,6 +11,7 @@ import { register, go, allScreens, refresh } from '../router.js';
 import { xiProblems, candidates, lastName } from './tactics.js';
 import { compName, roundName } from './home.js';
 import { mountScene } from '../../scenes/scenes.js';
+const SCENES = false; // press room and dressing room 3D scenes
 import { famData, famWord } from './familiarity.js';
 
 /** Script (text library) is loaded by the game port after this module; read it when needed, never at import. */
@@ -71,7 +72,9 @@ export function openTeamTalk(stage, fixtureId, o = {}) {
     host, h('div', { class: 'tt-body' }, tip ? h('p', { class: 'tt-asst' }, icon('info', { size: 16 }), h('span', null, h('b', null, 'Yardımcın: '), tip)) : null, said, list), foot);
   const us = o.score || (f.result ? [f.result[usSide(f)], f.result[1 - usSide(f)]] : [0, 0]);
   const mood0 = stage === 'pre' ? 'focused' : us[0] > us[1] ? (stage === 'ft' ? 'celebrate' : 'fired') : us[0] < us[1] ? 'dejected' : 'focused';
-  mountScene(host, 'dressing', { club, colors: club.colors, phase: stage, mood: mood0, names: plateNames(players) }).then((x) => { scene = x; }).catch(() => host.classList.add('is-static'));
+  // the 3D room froze on weaker devices: the talk runs without it (SCENES brings it back)
+  if (SCENES) mountScene(host, 'dressing', { club, colors: club.colors, phase: stage, mood: mood0, names: plateNames(players) }).then((x) => { scene = x; }).catch(() => host.classList.add('is-static'));
+  else host.classList.add('is-off');
   function choose(x) {
     let res;
     if (game) { res = act.teamTalk(stage, x.k, f.id, extra); if (!res || res.ok === false) { toast(res?.msg || 'Konuşma yapılamadı', { tone: 'warn' }); return; } }
@@ -148,6 +151,7 @@ function prematch(params) {
         h('section', { class: 'k-pn pm-go' }, h('h2', { class: 't-h' }, 'Hazır mısın?'),
           h('p', { class: 'mu' }, hard.length ? `Başlamadan önce ${hard.length} sorunu çözmelisin: ${hard.map((x) => x.text).join(', ')}.` : `İlk 11 tamam. Taktik uyumu %${famData().overall ?? 0}, ${famWord(famData().overall ?? 0).toLocaleLowerCase('tr')}.${ui.pressed[f.id] ? ' Basın toplantısı bitti.' : ''}`),
           !isToday ? h('p', { class: 'warn t-s' }, `Maç ${fmt.rel(sel.date(), f.date)}. Devam ile maç gününe gelebilirsin.`) : null,
+          hard.some((x) => x.kind === 'empty') ? btn('Boş yerleri yardımcım doldursun', { kind: 'sec', icon: 'squad', onClick: () => { act.fillXI(); toast('Yardımcın boş mevkilere oyuncu yerleştirdi'); refresh(); } }) : null,
           watchMode(),
           isToday && !talked ? btn('Soyunma odasına geç', { kind: 'pri', size: 'l', icon: 'door', disabled: hard.length > 0, onClick: () => openTeamTalk('pre', f.id, { onDone: () => refresh() }) }) : null,
           isToday ? btn(talked ? 'Maça çık' : 'Konuşmadan maça çık', { kind: talked ? 'pri' : 'sec', size: talked ? 'l' : null, icon: 'whistle', disabled: hard.length > 0, onClick: () => kickoff(f.id), attrs: { 'data-test': 'kickoff' } }) : null,
@@ -409,7 +413,8 @@ function press(params, ctx) {
   if (!st.host) {
     const club = sel.me().club;
     st.host = h('div', { class: 'pr-scene', 'aria-hidden': 'true' });
-    mountScene(st.host, 'press', { club, colors: club.colors, state: st.mood || 'talk' }).then((x) => { st.scene = x; if (!st.host?.isConnected && !location.hash.startsWith('#/basin/')) x.stop(); }).catch(() => st.host?.classList.add('is-static'));
+    if (!SCENES) st.host.classList.add('is-off');
+    else mountScene(st.host, 'press', { club, colors: club.colors, state: st.mood || 'talk' }).then((x) => { st.scene = x; if (!st.host?.isConnected && !location.hash.startsWith('#/basin/')) x.stop(); }).catch(() => st.host?.classList.add('is-static'));
     const leave = () => { if (location.hash.startsWith(`#/basin/${f.id}`)) return; window.removeEventListener('hashchange', leave); st.scene?.stop(); st.scene = null; st.host = null; };
     window.addEventListener('hashchange', leave);
   }

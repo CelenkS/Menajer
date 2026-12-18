@@ -25,6 +25,7 @@ function settingsScreen() {
     pageHead({ title: 'Ayarlar', sub: 'Değişiklikler hemen uygulanır ve bu cihazda saklanır' }),
     h('div', { class: 'set-grid' },
       panel('Görünüm', {},
+        row('Görünüm', 'Yazı tipi ve renkler', seg([{ v: 'cini', l: 'Çini' }, { v: 'gece', l: 'Gece' }, { v: 'saha', l: 'Saha' }, { v: 'gunduz', l: 'Gündüz' }], s.skin || 'gece', (v) => set({ skin: v }), { label: 'Görünüm' })),
         row('Tema', 'Otomatik, cihazın ayarını izler', seg([{ v: 'dark', l: 'Koyu' }, { v: 'light', l: 'Açık' }, { v: 'auto', l: 'Otomatik' }], s.theme, (v) => set({ theme: v }), { label: 'Tema' })),
         row('Gezinme', 'Sol menü ya da üst çubuk', seg([{ v: 'rail', l: 'Sol menü' }, { v: 'top', l: 'Üst çubuk' }], s.nav, (v) => set({ nav: v }), { label: 'Gezinme' })),
         row('Yoğunluk', 'Sıkı görünüm tablolara daha çok satır sığdırır', seg([{ v: 'comfortable', l: 'Rahat' }, { v: 'compact', l: 'Sıkı' }], s.density, (v) => set({ density: v }), { label: 'Yoğunluk' })),
@@ -49,7 +50,7 @@ function settingsScreen() {
       panel('Hakkında', {},
         h('p', { class: 'set-about' }, 'Futbol Menajer 26, sürüm 0.1. Oyun çevrimdışı çalışır; kariyerler yalnızca bu cihazda saklanır.'),
         h('div', { class: 'set-act' }, btn('Yapımcılar ve lisanslar', { kind: 'sec', icon: 'info', href: '#/lisanslar' }),
-          btn('Varsayılan ayarlara dön', { kind: 'ghost', onClick: () => { act.setSettings({ theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', cb: false, music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly', continueStops: { mail: 'important', scout: true, deadline: true }, matchHighlights: 'key' }); toast('Ayarlar varsayılana döndü'); } })))));
+          btn('Varsayılan ayarlara dön', { kind: 'ghost', onClick: () => { act.setSettings({ skin: 'gece', theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', cb: false, music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly', continueStops: { mail: 'important', scout: true, deadline: true }, matchHighlights: 'key' }); toast('Ayarlar varsayılana döndü'); } })))));
 }
 
 /** Live match settings (T3 match screen keys in localStorage, read when a match starts; the match screen can change most of them too). */

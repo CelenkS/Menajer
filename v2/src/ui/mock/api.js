@@ -29,7 +29,7 @@ function persist() {
 }
 
 // ---------------------------------------------------------------- settings (global)
-const DEF_SETTINGS = { theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly',
+const DEF_SETTINGS = { skin: 'gece', theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly',
   continueStops: { mail: 'important', scout: true, deadline: true }, matchHighlights: 'key', currency: 'EUR', pinned: ['#/kadro', '#/taktik', '#/transfer/arama'] };
 export function settings() { try { return { ...DEF_SETTINGS, ...JSON.parse(localStorage.getItem('menajer2_settings') || '{}') }; } catch { return { ...DEF_SETTINGS }; } }
 
@@ -408,6 +408,7 @@ export const act = {
     persist(); emit('world');
     return { stop: 'day' };
   },
+  fillXI() { emit('world'); },
   skipOnboarding() { W.ui.onboarding = { squad: true, tactics: true, training: true, done: true }; emit('world'); },
   visit(k) { if (W && W.ui.onboarding && k in W.ui.onboarding && !W.ui.onboarding[k]) { W.ui.onboarding[k] = true; emit('world'); } },
   /** Quick-play the user's match (live view belongs to T3). */

@@ -2,7 +2,7 @@
   "name": "Menajer",
   "short_name": "Menajer",
   "description": "Gerçek kadrolarla futbol menajerliği",
-  "start_url": "./index.html",
+  "start_url": "./v2/index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",

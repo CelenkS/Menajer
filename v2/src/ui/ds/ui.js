@@ -1,7 +1,7 @@
 // Design-system components. Every class is namespaced (k-*) to avoid the old collisions (.v2, .ph, .nm).
 import { h, s, append, mount } from './dom.js';
 import { icon } from './icons.js';
-import { faceSvg, lookOf as lookOfF } from './face.js';
+import { faceSvg, lookOf as lookOfF, portraitOf } from './face.js';
 import { picker } from './picker.js';
 import { flag } from './flags.js';
 export { picker, flag };
@@ -184,7 +184,10 @@ export function crest(club, size = 28) {
     sevron: `${base}<path d="M0 40 50 70 100 40V58L50 88 0 58Z" fill="${c2}"/>`, dortlu: base + R(50, 0, 50, 50, c2) + R(0, 50, 50, 50, c2),
     bant: `${base}<path d="M-10 18 18 -10 110 82 82 110Z" fill="${c2}"/>`, cerceve: `${R(0, 0, 100, 100, c2)}<path d="${SIL[sil]}" fill="${c1}" transform="translate(50 50) scale(.78) translate(-50 -50)"/>`,
   }[div];
-  const ch = club.charge || pick(r, ['mono', 'mono', 'emblem', 'top', 'yil', 'yildizsiz']);
+  const ch = club.charge || pick(r, ['emblem', 'emblem', 'emblem', 'emblemyil', 'mono', 'top']);
+  const em = `assets/arma/e${String(club.emblem ?? Math.floor(r() * 16)).padStart(2, '0')}.png`;
+  // painted heraldic charge (lion, eagle, tower ...) shown through a mask in the crest's third colour
+  const emb = (x, y, w) => `<mask id="${id}m" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><image href="${em}" x="${x}" y="${y}" width="${w}" height="${w}"/></mask><rect x="${x - 2}" y="${y - 2}" width="${w + 4}" height="${w + 4}" fill="${c3}" mask="url(#${id}m)"/>`;
   const ab = esc((club.abbr || name.split(/\s+/).map((w) => w[0]).join('')).slice(0, 3).toLocaleUpperCase('tr'));
   const plate = contrast(c1, '#ffffff') > contrast(c1, '#0E1416') ? '#ffffff' : '#0E1416';
   const fs = ab.length > 2 ? 24 : 30;
@@ -194,16 +197,9 @@ export function crest(club, size = 28) {
   let c = '';
   if (ch === 'mono') c = mono();
   else if (ch === 'yil') c = `${mono(52)}${R(20, 70, 60, 12, c3)}${T(50, 79.5, 9.5, c1, 700)}${club.founded || 1923}</text>`;
-  else if (ch === 'emblem') {
-    const e = pick(r, ['ball', 'wave', 'tower', 'anchor', 'sun']);
-    const E = {
-      ball: `<circle cx="50" cy="48" r="18" fill="${c3}"/><path d="m50 38 8 6-3 9h-10l-3-9Z" fill="${c1}"/>`,
-      wave: `<path d="M24 50c8-8 13-8 21 0s13 8 21 0 9-6 10-6v10c-1 0-4 2-10 6-8 8-13 8-21 0s-13-8-21 0Z" fill="${c3}"/>`,
-      tower: `<path d="M38 66V40h-4v-8h8v4h5v-4h6v4h5v-4h8v8h-4v26Z" fill="${c3}"/>`,
-      anchor: `<path d="M50 28v40M40 36h20M30 54c2 10 10 14 20 14s18-4 20-14" fill="none" stroke="${c3}" stroke-width="6" stroke-linecap="round"/><circle cx="50" cy="28" r="5" fill="none" stroke="${c3}" stroke-width="4"/>`,
-      sun: `<circle cx="50" cy="48" r="11" fill="${c3}"/>${Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4; return `<path d="M${50 + Math.cos(a) * 15} ${48 + Math.sin(a) * 15}L${50 + Math.cos(a) * 22} ${48 + Math.sin(a) * 22}" stroke="${c3}" stroke-width="4.5" stroke-linecap="round"/>`; }).join('')}`,
-    };
-    c = `${E[e]}${T(50, 88, 11, c3, 800)}${ab}</text>`;
+  else if (ch === 'emblem') c = `${emb(23, 16, 54)}${T(50, 88, 11, c3, 800)}${ab}</text>`;
+  else if (ch === 'emblemyil') {
+    c = `${emb(27, 14, 46)}${R(20, 68, 60, 13, c3)}${T(50, 78.5, 10, c1, 700)}${club.founded || 1923}</text>`;
   } else if (ch === 'top') c = `${R(6, 4, 88, 22, c3)}${T(50, 20.5, 15, c1)}${ab}</text><circle cx="50" cy="58" r="13" fill="none" stroke="${c3}" stroke-width="4"/>`;
   else c = mono(60, false);
   return svgEl(`<svg class="k-crest" viewBox="-4 -4 108 108" width="${size}" height="${size}" role="img" aria-label="${esc(name)} arması"><defs><clipPath id="${id}"><path d="${SIL[sil]}"/></clipPath></defs>
@@ -224,10 +220,12 @@ export { SKIN, HAIRC, HAIRS, BEARDS, SHAPES, HAIR_TR, BEARD_TR, SHAPE_TR, lookOf
  * @param {number} [size]
  * @param {{skin?:number, hairc?:number, hair?:string|number, style?:number, beard?:string|boolean, beardc?:number, shape?:string, brow?:number, glasses?:number, age?:number, cls?:string, crop?:string}} [o]
  */
+const ART_FACES = false;
 export function face(seed, club, size = 40, o = {}) {
   if (seed && typeof seed === 'object') {
-    // each player gets his own drawn face from his looks (the shared anime portraits are no longer used)
-    const pv = seed;
+    // everyone gets the drawn face (the user preferred it to the painted portraits); ART_FACES brings the painted set back
+    const pv = seed; const pf = ART_FACES ? portraitOf(pv) : null;
+    if (pf) return h('img', { class: ['k-face', 'k-face--art', pf.endsWith('|m') && 'is-flip', o.cls], src: `assets/yuz/${pf.split('|')[0]}.webp`, width: size, height: size, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
     return face(pv.id, club === undefined ? pv.club : club, size, { ...lookOfF(pv), ...o });
   }
   return svgEl(faceSvg(seed, club, size, o));

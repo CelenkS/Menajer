@@ -1,0 +1,80 @@
+/* Alternative looks ("skins"): a typeface pairing plus a colour set, switched with <html data-skin>. Every screen
+   reads the tokens, so a skin only overrides tokens. Fonts: Barlow, Outfit, Saira, Manrope (SIL OFL 1.1, assets/fonts). */
+@font-face{font-family:"Barlow";font-style:normal;font-display:swap;font-weight:400;src:url(../../../assets/fonts/barlow-400-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:"Barlow";font-style:normal;font-display:swap;font-weight:400;src:url(../../../assets/fonts/barlow-400-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Barlow";font-style:normal;font-display:swap;font-weight:500;src:url(../../../assets/fonts/barlow-500-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:"Barlow";font-style:normal;font-display:swap;font-weight:500;src:url(../../../assets/fonts/barlow-500-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Barlow";font-style:normal;font-display:swap;font-weight:600;src:url(../../../assets/fonts/barlow-600-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:"Barlow";font-style:normal;font-display:swap;font-weight:600;src:url(../../../assets/fonts/barlow-600-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Barlow";font-style:normal;font-display:swap;font-weight:700;src:url(../../../assets/fonts/barlow-700-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:"Barlow";font-style:normal;font-display:swap;font-weight:700;src:url(../../../assets/fonts/barlow-700-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-display:swap;font-weight:500;src:url(../../../assets/fonts/barlow-condensed-500-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-display:swap;font-weight:500;src:url(../../../assets/fonts/barlow-condensed-500-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-display:swap;font-weight:600;src:url(../../../assets/fonts/barlow-condensed-600-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-display:swap;font-weight:600;src:url(../../../assets/fonts/barlow-condensed-600-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-display:swap;font-weight:700;src:url(../../../assets/fonts/barlow-condensed-700-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-display:swap;font-weight:700;src:url(../../../assets/fonts/barlow-condensed-700-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-display:swap;font-weight:800;src:url(../../../assets/fonts/barlow-condensed-800-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-display:swap;font-weight:800;src:url(../../../assets/fonts/barlow-condensed-800-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Outfit";font-style:normal;font-display:swap;font-weight:300 800;src:url(../../../assets/fonts/outfit-300-800-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:"Outfit";font-style:normal;font-display:swap;font-weight:300 800;src:url(../../../assets/fonts/outfit-300-800-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Saira";font-style:normal;font-display:swap;font-weight:300 800;src:url(../../../assets/fonts/saira-300-800-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:"Saira";font-style:normal;font-display:swap;font-weight:300 800;src:url(../../../assets/fonts/saira-300-800-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Saira Condensed";font-style:normal;font-display:swap;font-weight:500;src:url(../../../assets/fonts/saira-condensed-500-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:"Saira Condensed";font-style:normal;font-display:swap;font-weight:500;src:url(../../../assets/fonts/saira-condensed-500-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Saira Condensed";font-style:normal;font-display:swap;font-weight:600;src:url(../../../assets/fonts/saira-condensed-600-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:"Saira Condensed";font-style:normal;font-display:swap;font-weight:600;src:url(../../../assets/fonts/saira-condensed-600-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Saira Condensed";font-style:normal;font-display:swap;font-weight:700;src:url(../../../assets/fonts/saira-condensed-700-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:"Saira Condensed";font-style:normal;font-display:swap;font-weight:700;src:url(../../../assets/fonts/saira-condensed-700-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Saira Condensed";font-style:normal;font-display:swap;font-weight:800;src:url(../../../assets/fonts/saira-condensed-800-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:"Saira Condensed";font-style:normal;font-display:swap;font-weight:800;src:url(../../../assets/fonts/saira-condensed-800-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Manrope";font-style:normal;font-display:swap;font-weight:300 800;src:url(../../../assets/fonts/manrope-300-800-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:"Manrope";font-style:normal;font-display:swap;font-weight:300 800;src:url(../../../assets/fonts/manrope-300-800-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+
+/* ---- Gece: lacivert gece maçı, sıcak kehribar vurgu. Barlow ailesi (yayın grafiği gibi sportif ve net) ---- */
+:root[data-skin=gece]{
+  --f-display:"Outfit",system-ui,sans-serif; --f-head:"Outfit",system-ui,sans-serif; --f-data:"Outfit",system-ui,sans-serif;
+  --f-sans:"Outfit",system-ui,sans-serif; --f-serif:"Outfit",system-ui,sans-serif;
+  --bg:#0B1424; --s1:#111D31; --s2:#17263D; --s3:#1F3049; --s4:#283B57; --rule:#1E2E45; --rule2:#2C4160;
+  --tx:#EEF2F7; --tx2:#B3C0D1; --mu:#8C9DB4; --dim:#56657B;
+  --acc:#F2B84B; --acc-tx:#F6C76E; --acc-on:#2A1A00; --acc-soft:rgba(242,184,75,.14); --acc-line:rgba(242,184,75,.45);
+  --neg:#F2705E; --neg-tx:#F68B7B; --neg-on:#2A0A04; --neg-soft:rgba(242,112,94,.14);
+  --warn:#E9D25A; --warn-tx:#EEDC7E; --warn-on:#262000; --warn-soft:rgba(233,210,90,.14);
+  --q0:#17263D; --q1:#2A3550; --q2:#4A4A55; --q3:#87704A; --q4:#C9974A; --q5:#F2B84B;
+  --at1-tx:#7A8BA2; --at2-tx:#C6D0DD; --at3-bg:#3A3424; --at3-tx:#FBE8C2; --at4-bg:#F2B84B; --at4-tx:#2A1A00;
+  --c1:#F2B84B; --c2:#6FB4FF; --c3:#B79CFF; --c4:#F2705E; --c5:#EEF2F7;
+  --e-pop:0 10px 30px rgba(2,6,14,.6),0 0 0 1px var(--rule2); --scrim:rgba(3,7,14,.7); --focus:0 0 0 2px var(--bg),0 0 0 4px var(--acc);
+}
+/* ---- Saha: koyu orman yeşili, taze çim yeşili vurgu. Outfit (yuvarlak, modern, okunaklı) ---- */
+:root[data-skin=saha]{
+  --f-display:"Outfit",system-ui,sans-serif; --f-head:"Outfit",system-ui,sans-serif; --f-data:"Outfit",system-ui,sans-serif;
+  --f-sans:"Outfit",system-ui,sans-serif; --f-serif:"Outfit",system-ui,sans-serif;
+  --bg:#0D1612; --s1:#13201A; --s2:#192A22; --s3:#21362B; --s4:#2A4436; --rule:#1F3128; --rule2:#2E463A;
+  --tx:#EEF4EF; --tx2:#B5C6BA; --mu:#88A08F; --dim:#55685B;
+  --acc:#8BD17C; --acc-tx:#A6DE98; --acc-on:#0B2207; --acc-soft:rgba(139,209,124,.14); --acc-line:rgba(139,209,124,.45);
+  --neg:#EF7A63; --neg-tx:#F3927E; --neg-on:#2A0A04; --neg-soft:rgba(239,122,99,.14);
+  --q0:#192A22; --q1:#1F3A2A; --q2:#2B5236; --q3:#467A45; --q4:#6AA85E; --q5:#8BD17C;
+  --at1-tx:#7D9484; --at2-tx:#C9D6CD; --at3-bg:#284A30; --at3-tx:#E1F5DC; --at4-bg:#8BD17C; --at4-tx:#0B2207;
+  --c1:#8BD17C; --c2:#F0C454; --c3:#8FB3FF; --c4:#EF7A63; --c5:#EEF4EF;
+  --focus:0 0 0 2px var(--bg),0 0 0 4px var(--acc);
+}
+/* ---- Gündüz: açık gri-beyaz, kraliyet mavisi vurgu. Saira Condensed başlıklar + Manrope metin ---- */
+:root[data-skin=gunduz]{
+  color-scheme:light;
+  --f-display:"Saira Condensed","Saira",system-ui,sans-serif; --f-head:"Saira Condensed","Saira",system-ui,sans-serif;
+  --f-data:"Manrope",system-ui,sans-serif; --f-sans:"Manrope",system-ui,sans-serif; --f-serif:"Manrope",system-ui,sans-serif;
+  --bg:#EEF1F5; --s1:#FFFFFF; --s2:#F6F8FB; --s3:#E7ECF2; --s4:#DAE1EA; --rule:#DFE5ED; --rule2:#C3CDD9;
+  --tx:#121822; --tx2:#3A4554; --mu:#5E6B7E; --dim:#9AA5B4;
+  --acc:#2457D6; --acc-tx:#1E4BB8; --acc-on:#FFFFFF; --acc-soft:rgba(36,87,214,.10); --acc-line:rgba(30,75,184,.45);
+  --neg:#D8433A; --neg-tx:#B5302A; --neg-on:#FFFFFF; --neg-soft:rgba(216,67,58,.10);
+  --warn:#E0A21B; --warn-tx:#8F6300; --warn-on:#221800; --warn-soft:rgba(224,162,27,.14);
+  --q0:#E7ECF2; --q1:#CFDAF3; --q2:#A9BEEC; --q3:#7B9BE2; --q4:#4C77DC; --q5:#2457D6;
+  --at1-bg:transparent; --at1-tx:#8A95A5; --at2-bg:transparent; --at2-tx:#3A4554; --at3-bg:#DCE5FA; --at3-tx:#173E99; --at4-bg:#2457D6; --at4-tx:#FFFFFF;
+  --c1:#2457D6; --c2:#E0A21B; --c3:#8B5CF6; --c4:#D8433A; --c5:#121822;
+  --heat-0:rgba(36,87,214,0); --heat-1:rgba(36,87,214,.3); --heat-2:rgba(224,162,27,.6); --heat-3:rgba(216,67,58,.85);
+  --e-pop:0 10px 28px rgba(18,24,34,.14),0 0 0 1px var(--rule2); --e-sheet:0 24px 64px rgba(18,24,34,.2); --scrim:rgba(18,24,34,.42);
+  --focus:0 0 0 2px var(--bg),0 0 0 4px var(--acc); --grain-op:0;
+}
+/* phones: Outfit runs wider than the condensed default; dense tables and figures keep the narrow face so nothing clips */
+@media (max-width:560px){ :root[data-skin=saha],:root[data-skin=gece]{ --f-data:"Sofia Sans Semi Condensed","Outfit",system-ui,sans-serif; --f-head:"Sofia Sans Condensed","Outfit",system-ui,sans-serif; } }
+@media (max-width:560px){ :root[data-skin] .hm-pst__t{min-width:0} :root[data-skin] .hm-pst__n{max-width:100%;overflow-wrap:anywhere;font-size:.86em} :root[data-skin] .hm-pst__stage{padding:22px 18px;gap:var(--sp-2)} }
