@@ -415,7 +415,7 @@ export function mountMatch(root, o) {
 
   // ---------- loop ----------
   let last = performance.now(), raf = 0, sndT = 0, statT = 0, introT = 3.5;
-  let spritesOk = false, assetsOk = false; const t0Mount = performance.now(); const s0 = D.update(0); let baseOk = false; pitch.ready.then(() => { baseOk = true; performance.mark('mx-sprites'); return pitch.warm(S.players); }).then(() => { spritesOk = true; performance.mark('mx-warm'); }, () => { spritesOk = true; });   // sheets tinted behind the intro card
+  let spritesOk = false, assetsOk = false; const t0Mount = performance.now(); const s0 = D.update(0); let baseOk = false; stage.classList.add('is-loading'); pitch.ready.then(() => { baseOk = true; stage.classList.remove('is-loading'); performance.mark('mx-sprites'); return pitch.warm(S.players); }).then(() => { spritesOk = true; performance.mark('mx-warm'); }, () => { spritesOk = true; });   // sheets tinted behind the intro card
   const resize = () => pitch.resize();
   addEventListener('resize', resize);
   // the router mounts screens detached and attaches them later; side panels and phone rotation change the box too
@@ -436,7 +436,7 @@ export function mountMatch(root, o) {
     if (assetsOk && pitch.diag) { const bad = pitch.diag.sprites !== 'ok';   // the match runs on the simple figures while the sprites retry: say so
       if (bad && !st.gfxNote) { st.gfxNote = h('div', { class: 'mx-gfxnote', role: 'status' }, 'Oyuncu çizimleri yüklenemedi, yeniden deneniyor. Maç sürüyor.'); stage.appendChild(st.gfxNote); }
       else if (!bad && st.gfxNote) { st.gfxNote.remove(); st.gfxNote = null; } }
-    if (!assetsOk) { const cr = pitch.crowd(); if (cr) cr.urgent = true; assetsOk = (spritesOk && (!cr || cr.done || now - t0Mount > 6000)) || now - t0Mount > 12000; if (cr && cr.done && !st.crowdMark) { st.crowdMark = 1; performance.mark('mx-crowd'); } if (assetsOk) { performance.mark('mx-play'); if (cr) cr.urgent = false; } if (!assetsOk) { hud.intro(true); if (baseOk && s0) pitch.render({ s: s0, t: D.viewTime(), track: D.track, info, jumped: true, emphasis: null, replay: false, names: st.names }, dt); return; } }
+    if (!assetsOk) { const cr = pitch.crowd(); if (cr) cr.urgent = true; assetsOk = (spritesOk && (!cr || cr.done || now - t0Mount > 1500)) || now - t0Mount > 3500; /* the crowd fills in while play runs; never hold a black screen long */ if (cr && cr.done && !st.crowdMark) { st.crowdMark = 1; performance.mark('mx-crowd'); } if (assetsOk) { performance.mark('mx-play'); if (cr) cr.urgent = false; } if (!assetsOk) { hud.intro(true); if (baseOk && s0) pitch.render({ s: s0, t: D.viewTime(), track: D.track, info, jumped: true, emphasis: null, replay: false, names: st.names }, dt); return; } }
     if (st.cer) { cereStep(dt); return; }
     if (introT > 0) { if (D.ph > 5) introT = 0; introT -= dt; hud.intro(introT > 0.4); }
     if (st.reel) { const r = reelStep(dt); if (r && r.s) { pitch.setView('tv'); pitch.setZoom(1); pitch.render({ s: r.s, t: r.t, track: D.track, info, jumped: r.jumped, replay: true, names: st.names, an: anOpts(), tape: st.reel && st.reel.tape }, dt); } return; }

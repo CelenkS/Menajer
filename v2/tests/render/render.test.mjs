@@ -98,10 +98,10 @@ test('skill moves create an emphasis window with a Turkish label and a beaten de
   assert.equal(tr.query(20, 30).anim, 'def_beaten');
 });
 
-test('highlight tails keep goals in every mode and skills only in the extended mode', () => {
+test('highlight tails keep goals in every mode and leave dribbles out of both summaries', () => {
   assert.ok(highlightTail({ type: 'goal' }, 'key') > 0);
   assert.equal(highlightTail({ type: 'skill', success: true }, 'key'), 0);
-  assert.ok(highlightTail({ type: 'skill', success: true }, 'ext') > 0);
+  assert.equal(highlightTail({ type: 'skill', success: true }, 'ext'), 0);
   assert.equal(highlightTail({ type: 'goal' }, 'full'), 0);
 });
 
