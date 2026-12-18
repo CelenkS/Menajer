@@ -1,0 +1,224 @@
+// Diyar: ortak yardımcılar (malzeme, gürültü, doku, mesh kurucu, parça oluşturma)
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Diyar
+{
+    public static class Y
+    {
+        static Shader lit;
+        static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
+        public static Shader Lit => lit != null ? lit : (lit = Shader.Find("Universal Render Pipeline/Lit"));
+
+        public static Material Mat(Color c, float parlak = 0.2f, float metal = 0f, Color? isik = null, bool ciftYuz = false)
+        {
+            string k = c.ToString("F3") + "|" + parlak + "|" + metal + "|" + (isik.HasValue ? isik.Value.ToString("F2") : "-") + ciftYuz;
+            if (mats.TryGetValue(k, out var m) && m != null) return m;
+            m = new Material(Lit) { enableInstancing = true };
+            m.SetColor("_BaseColor", c);
+            m.SetFloat("_Smoothness", parlak);
+            m.SetFloat("_Metallic", metal);
+            if (isik.HasValue)
+            {
+                m.EnableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", isik.Value);
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
+            if (ciftYuz) m.SetFloat("_Cull", 0f);
+            mats[k] = m;
+            return m;
+        }
+
+        public static Material Saydam(Color c, float parlak, Texture2D normal = null)
+        {
+            var m = new Material(Lit);
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+            m.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = (int)RenderQueue.Transparent;
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.SetColor("_BaseColor", c);
+            m.SetFloat("_Smoothness", parlak);
+            if (normal != null)
+            {
+                m.SetTexture("_BumpMap", normal);
+                m.SetFloat("_BumpScale", 0.6f);
+                m.EnableKeyword("_NORMALMAP");
+            }
+            return m;
+        }
+
+        static Texture2D yumusak;
+        public static Texture2D Yumusak => yumusak != null ? yumusak : (yumusak = Doku(64, (u, v) =>
+        {
+            float d = Mathf.Clamp01(1 - Vector2.Distance(new Vector2(u, v), new Vector2(0.5f, 0.5f)) * 2);
+            return new Color(1, 1, 1, d * d);
+        }, false, false));
+
+        static readonly Dictionary<string, Material> parc = new Dictionary<string, Material>();
+        public static Material Parcacik(bool toplamali)
+        {
+            string k = toplamali ? "t" : "a";
+            if (parc.TryGetValue(k, out var m) && m != null) return m;
+            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            m = new Material(sh);
+            m.SetTexture("_BaseMap", Yumusak);
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", toplamali ? 2f : 0f);
+            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", toplamali ? (float)BlendMode.One : (float)BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = (int)RenderQueue.Transparent;
+            parc[k] = m;
+            return m;
+        }
+
+        // ---- gürültü ----
+        public static float Fbm(float x, float z, int oct = 4)
+        {
+            float s = 0, a = 0.5f, f = 1, top = 0;
+            for (int i = 0; i < oct; i++)
+            {
+                s += a * Mathf.PerlinNoise(x * f + 13.1f * i + 100f, z * f + 7.7f * i + 100f);
+                top += a; f *= 2.03f; a *= 0.5f;
+            }
+            return s / top;
+        }
+
+        public static float Hash(int a, int b)
+        {
+            float v = Mathf.Sin(a * 12.9898f + b * 78.233f) * 43758.5453f;
+            return v - Mathf.Floor(v);
+        }
+
+        public static float Duz(float a, float b, float x)
+        {
+            float t = Mathf.Clamp01((x - a) / (b - a));
+            return t * t * (3 - 2 * t);
+        }
+
+        // ---- doku ----
+        public static Texture2D Doku(int n, System.Func<float, float, Color> f, bool dogrusal = false, bool tekrar = true)
+        {
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, true, dogrusal);
+            var px = new Color[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                    px[y * n + x] = f(x / (float)n, y / (float)n);
+            t.SetPixels(px);
+            t.Apply(true);
+            t.wrapMode = tekrar ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            t.filterMode = FilterMode.Trilinear;
+            t.anisoLevel = 4;
+            return t;
+        }
+
+        // kenarları birleşen (döşenebilir) gürültü
+        public static float Dosek(System.Func<float, float, float> F, float u, float v)
+        {
+            return F(u, v) * (1 - u) * (1 - v) + F(u - 1, v) * u * (1 - v) + F(u, v - 1) * (1 - u) * v + F(u - 1, v - 1) * u * v;
+        }
+
+        // yükseklik alanından normal haritası
+        public static Texture2D NormalDoku(float[,] h, float guc)
+        {
+            int n = h.GetLength(0);
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, true, true);
+            var px = new Color[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = h[(x + 1) % n, y] - h[(x - 1 + n) % n, y];
+                    float dy = h[x, (y + 1) % n] - h[x, (y - 1 + n) % n];
+                    var nn = new Vector3(-dx * guc, -dy * guc, 1).normalized;
+                    px[y * n + x] = new Color(nn.x * 0.5f + 0.5f, nn.y * 0.5f + 0.5f, nn.z * 0.5f + 0.5f, 1);
+                }
+            t.SetPixels(px);
+            t.Apply(true);
+            t.wrapMode = TextureWrapMode.Repeat;
+            t.filterMode = FilterMode.Trilinear;
+            t.anisoLevel = 4;
+            return t;
+        }
+
+        // ---- nesne ----
+        public static void Sil(Object o)
+        {
+            if (o == null) return;
+            if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o);
+        }
+
+        public static GameObject Parca(PrimitiveType tip, Transform ebeveyn, Vector3 yer, Vector3 olcek, Material m, Vector3 aci = default, bool carpisma = false)
+        {
+            var g = GameObject.CreatePrimitive(tip);
+            if (!carpisma) Object.DestroyImmediate(g.GetComponent<Collider>());
+            g.transform.SetParent(ebeveyn, false);
+            g.transform.localPosition = yer;
+            g.transform.localEulerAngles = aci;
+            g.transform.localScale = olcek;
+            var r = g.GetComponent<MeshRenderer>();
+            r.sharedMaterial = m;
+            return g;
+        }
+
+        public static GameObject MeshNesne(string ad, Mesh mesh, Material[] m, Transform ebeveyn, Vector3 yer, Quaternion aci, Vector3 olcek)
+        {
+            var g = new GameObject(ad);
+            g.transform.SetParent(ebeveyn, false);
+            g.transform.localPosition = yer;
+            g.transform.localRotation = aci;
+            g.transform.localScale = olcek;
+            g.AddComponent<MeshFilter>().sharedMesh = mesh;
+            g.AddComponent<MeshRenderer>().sharedMaterials = m;
+            return g;
+        }
+    }
+
+    // Düz gölgeli (low-poly) mesh kurucu. Saat yönündeki üçgenler öndür.
+    public class MeshKurucu
+    {
+        public readonly List<Vector3> v = new List<Vector3>();
+        public readonly List<Vector2> uv = new List<Vector2>();
+        public readonly List<int>[] t;
+
+        public MeshKurucu(int altSayi)
+        {
+            t = new List<int>[altSayi];
+            for (int i = 0; i < altSayi; i++) t[i] = new List<int>();
+        }
+
+        public void Ucgen(int s, Vector3 a, Vector3 b, Vector3 c)
+        {
+            int i = v.Count;
+            v.Add(a); v.Add(b); v.Add(c);
+            uv.Add(new Vector2(a.x + a.z, a.y)); uv.Add(new Vector2(b.x + b.z, b.y)); uv.Add(new Vector2(c.x + c.z, c.y));
+            t[s].Add(i); t[s].Add(i + 1); t[s].Add(i + 2);
+        }
+
+        public void Dortgen(int s, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            Ucgen(s, a, b, c);
+            Ucgen(s, a, c, d);
+        }
+
+        public Mesh Bitir()
+        {
+            var m = new Mesh();
+            if (v.Count > 65000) m.indexFormat = IndexFormat.UInt32;
+            m.SetVertices(v);
+            m.SetUVs(0, uv);
+            m.subMeshCount = t.Length;
+            for (int i = 0; i < t.Length; i++) m.SetTriangles(t[i], i);
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            return m;
+        }
+    }
+}
