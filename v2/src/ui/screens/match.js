@@ -97,6 +97,7 @@ export function mountMatch(root, o) {
 
   // ---------- state ----------
   const st = { speed: +(o.speed || LS('match_speed', 1)) || 1, mode: o.mode || LS('match_hl', 'full'), paused: o.autoplay === false, view: LS('match_view', 'tv'), zoom: +LS('match_zoom', 1), names: NAMES_MODES.includes(LS('match_names', 'carrier')) ? LS('match_names', 'carrier') : 'carrier', tab: 'stats', side: false, subQ: [], ended: false, ht: false, destroyed: false, lastStatT: 0, feedN: 0, pickOut: null };
+  st.side = !phone && LS('match_panel', '1') === '1'; root.classList.toggle('mx--side', st.side);
   st.an = Object.assign({}, AN_OFF); st.anView = null; st.lastOwner = null; st.anHeat = null; let anT = 0;
   // ---------- analysis view ("Analiz"): overlays on the pitch + a numbers panel; off by default, one tap on ----------
   const anPanel = h('div', { class: 'mx-an', hidden: true, role: 'region', 'aria-label': 'Analiz görünümü' }); stage.appendChild(anPanel);
@@ -263,6 +264,7 @@ export function mountMatch(root, o) {
       sep(),
       h('div', { class: 'mx-subs' }, ib('sub', () => { if (o.openTactics) { openTactics('subs'); return; } setTab('players'); openSide(true); }, { title: 'S', disabled: st.ended, txt: 'Değişiklik' }), h('small', { title: 'Yapılan / hak' }, `${maxS - left} / ${maxS}`)),
       ib('tac', () => openTactics(), { title: 'T', disabled: st.ended, txt: 'Taktik' }),
+      h('div', { class: 'mx-seg mx-wtabs', role: 'group', 'aria-label': 'Paneller' }, [['stats', 'İstatistik'], ['players', 'Oyuncular'], ['feed', 'Anlatım']].map(([k, l]) => btn(l, () => { if (st.side && st.tab === k) openSide(false); else { setTab(k); openSide(true); } }, { on: st.side && st.tab === k }))),
       h('div', { class: 'mx-sh', role: 'group', 'aria-label': 'Bağırış' }, SHOUT_CHIPS.map((k) => btn(CHIP_TR[k], () => { match.shout(userSide, k); setTimeout(renderControls, 60); }, { on: T.shout === k, cls: 'mx-chip', disabled: st.ended }))),
       h('div', { class: 'mx-util' },
         ib('cam', () => setView(pitch.view === 'top' ? 'tv' : 'top'), { title: `Kamera: ${pitch.view === 'top' ? '2D' : 'TV'} (V)`, aria: 'Kamera' }),
@@ -276,7 +278,7 @@ export function mountMatch(root, o) {
     ].filter(Boolean));
   }
   /** phone landscape: the side panel slides in over the pitch on demand */
-  function openSide(on) { st.side = !!on; root.classList.toggle('mx--side', st.side); renderControls(); }
+  function openSide(on) { st.side = !!on; root.classList.toggle('mx--side', st.side); if (!phone) LSset('match_panel', st.side ? '1' : '0'); renderControls(); }
   function setPaused(p) { D.paused = p; st.paused = p; renderControls(); }
   function setSpeed(s) { st.speed = s; D.setSpeed(s); LSset('match_speed', s); SFX.setQuiet(s >= 4); renderControls(); }
   function openModeMenu(anchor) {
@@ -306,6 +308,20 @@ export function mountMatch(root, o) {
       h('p', null, 'Maç sona kadar oynatılacak. Değişiklik ve taktik yapamazsınız.'),
       h('div', { class: 'mx-dlg__b' }, btn('Vazgeç', () => dlg.remove()), btn('Sonuca git', () => { dlg.remove(); SFX.stop(); D.skipToEnd(); }, { cls: 'mx-btn--pri' })));
     stage.appendChild(dlg); dlg.querySelector('.mx-btn--pri').focus();
+  }
+
+  // ---------- floating widgets (wide screens): key events on the left, the latest commentary lines above the controls ----------
+  const wEv = h('div', { class: 'mx-w mx-w--ev', 'aria-label': 'Maç olayları' }); const wTk = h('div', { class: 'mx-w mx-w--tk', role: 'log', 'aria-live': 'polite', 'aria-label': 'Canlı anlatım' });
+  stage.append(wEv, wTk);
+  function renderWidgets() {
+    const vt = D.viewTime(); const evs = keyEvents(D.events, vt).slice(-7);
+    const ic = (e) => e.type === 'goal' ? svgI(IC.ball) : e.type === 'card' ? svgI(IC.card, e.card === 'r' ? 'mx-ic--r' : 'mx-ic--y') : svgI(IC.sub);
+    const tx = (e) => e.type === 'goal' ? `${nameOf(e.by)}${e.og ? ' (k.k.)' : ''}` : e.type === 'card' ? nameOf(e.pid) : `${nameOf(e.in)} ↔ ${nameOf(e.out)}`;
+    wEv.hidden = !evs.length;
+    wEv.replaceChildren(h('h4', null, 'Olaylar'), ...evs.map((e) => h('div', { class: 'mx-w__e' }, h('i', { class: 'mx-w__k', style: { background: kits[e.side]?.main } }), h('b', null, `${e.min}'`), ic(e), h('span', null, tx(e)))));
+    const last = feed.slice(-3);
+    wTk.hidden = !last.length;
+    wTk.replaceChildren(...last.map((f, i) => h('p', { class: 'mx-w__l' + (i === last.length - 1 ? ' is-new' : '') + (f.kind ? ` mx-fi--${f.kind}` : '') }, h('b', null, f.min != null ? `${f.min}'` : ''), h('span', null, f.txt))));
   }
 
   // ---------- side panel ----------
@@ -458,7 +474,7 @@ export function mountMatch(root, o) {
     sndT += dt; if (sndT > 0.25) { sndT = 0; const bx = s ? s.ball.x : 52.5; const dirH = S.dir ? S.dir[0] : 1; const adv = dirH > 0 ? bx / 105 : 1 - bx / 105;
       SFX.setAmb(D.paused || st.ht ? 0.04 : 0.12 + 0.14 * adv); SFX.setTension(Math.max(0, (adv - 0.7) / 0.3)); for (const c of [pitch.crowd(), pitch.crowdNear()]) if (c && c.setTension) c.setTension(Math.max(0, (adv - 0.72) / 0.28));
       SFX.update({ playing: !D.paused, live: S.phase === 'live' || S.phase === 'restart', fast: st.speed >= 4 || D.skipping, score: S.score, minute: S.minute, homeShots: (teams[0].stats || {}).shots || 0 }); }
-    statT += dt; if (statT > 1) { statT = 0; drawMomentum(); { const sp = statPairs(teams)[0]; hud.possession(sp.fa === '–' ? null : userSide ? sp.b : sp.a); } if (st.tab === 'stats') renderStats(); else if (st.tab === 'players' && !st.pickOut) renderPlayersSoon(); if (!D.paused && st.subQ.length && S.phase === 'restart') flushSubs(false); }
+    statT += dt; if (statT > 1) { statT = 0; drawMomentum(); renderWidgets(); { const sp = statPairs(teams)[0]; hud.possession(sp.fa === '–' ? null : userSide ? sp.b : sp.a); } if (st.tab === 'stats') renderStats(); else if (st.tab === 'players' && !st.pickOut) renderPlayersSoon(); if (!D.paused && st.subQ.length && S.phase === 'restart') flushSubs(false); }
   }
 
   // ---------- keyboard ----------
