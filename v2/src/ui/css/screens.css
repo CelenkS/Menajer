@@ -1794,3 +1794,24 @@ svg.k-crest[data-club]{cursor:pointer}a svg.k-crest,button svg.k-crest{cursor:in
 .bd-wait{display:grid;gap:6px;padding:var(--sp-4);border-radius:var(--r-m);background:var(--s2);border-left:3px solid var(--acc)}
 .bd-wait b{font-family:var(--f-display);font-size:1.2rem} .bd-wait p{margin:0;color:var(--tx2);line-height:1.5}
 .bd-wait.is-neg{border-left-color:var(--neg,#f87171)}
+/* Kadro: "mevkiye koy" düğmesi ve menüsü */
+.sq-put{margin-left:auto;padding:3px 9px;border-radius:999px;font-size:var(--fs-s);font-weight:var(--fw-semi);color:var(--acc);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 55%,transparent);white-space:nowrap;opacity:0;transition:opacity .12s}
+tr:hover .sq-put,tr:focus-within .sq-put,.sq-put:focus-visible,.sq-put[aria-expanded=true]{opacity:1}
+.sq-put:hover{background:var(--acc);color:#14110a}
+@media (hover:none){.sq-put{opacity:1}}
+.k-cellname .sq-put{margin-left:8px}
+.sq-put--big{opacity:1;padding:9px 14px;font-size:.95rem}
+.sq-cards li{display:flex;align-items:stretch;background:var(--s1)} .sq-cards li>a{flex:1;min-width:0}
+.sq-put--card{opacity:1;margin:auto 10px auto 0;width:34px;height:34px;padding:0;display:grid;place-items:center;font-size:1.2rem;flex:none}
+.sq-menu{position:fixed;z-index:60;width:min(460px,calc(100vw - 16px));max-height:min(70vh,520px);overflow:auto;background:var(--s1);border:1px solid var(--rule2);border-radius:var(--r-m);box-shadow:0 18px 40px -12px rgba(0,0,0,.7);padding:6px}
+.sq-menu header{display:grid;gap:2px;padding:8px 10px 10px;border-bottom:1px solid var(--rule)}
+.sq-menu header small{color:var(--mu);font-size:var(--fs-s)}
+.sq-menu ul{list-style:none;margin:0;padding:4px 0;display:grid;grid-template-columns:1fr 1fr;gap:2px}
+@media (max-width:520px){.sq-menu ul{grid-template-columns:1fr}}
+.sq-menu li button{width:100%;display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 10px;border-radius:var(--r-s);text-align:left;color:var(--tx)}
+.sq-menu li button:hover,.sq-menu li button:focus-visible{background:var(--s3);outline:none}
+.sq-menu li button.is-cur{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.sq-menu__a{font-family:"Saira Condensed",var(--f-display);font-weight:700;font-size:1.05rem;color:var(--acc)}
+.sq-menu__n{display:grid;font-weight:600;font-size:.92rem;min-width:0} .sq-menu__n small{color:var(--mu);font-weight:400;font-size:var(--fs-s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sq-menu__f{font-size:var(--fs-s);font-weight:600} .sq-menu__f.is-ok{color:var(--ok,#4cc38a)} .sq-menu__f.is-warn{color:var(--warn)} .sq-menu__f.is-neg{color:var(--neg,#f87171)}
+.sq-menu__out{width:100%;margin-top:4px;padding:8px 10px;border-top:1px solid var(--rule);text-align:left;color:var(--neg,#f87171);font-weight:600}

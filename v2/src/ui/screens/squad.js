@@ -54,7 +54,7 @@ export function devBar(p) {
 }
 
 function playerCols(view, line = null) {
-  const name = { k: 'name', l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => h('span', { class: 'k-cellname' }, face(p, p.club, 28), h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname__n' }, p.name), h('small', { class: 'k-nophone' }, p.nat)) };
+  const name = { k: 'name', l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => h('span', { class: 'k-cellname' }, face(p, p.club, 28), h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname__n' }, p.name), h('small', { class: 'k-nophone' }, p.nat), putBtn(p)) };
   const base = [
     { k: 'no', l: '#', tip: 'Forma numarası', num: true, w: '44px', phone: false, sort: (p) => p.squadNo, cell: (p) => h('span', { class: 'mu' }, p.squadNo || '') },
     { k: 'pos', l: 'Mvk', w: '58px', sort: posIdx, cell: (p) => posChip(p.pos[0]) },
@@ -116,7 +116,7 @@ function preview(p) {
     h('div', null, h('small', { class: 'sq-pv__l' }, 'Mevkisi için kritik'), h('ul', { class: 'sq-pv__a' }, key.map((k) => h('li', null, h('span', null, ATTR[k]), attr(p.at[k]))))),
     form.length ? h('div', null, h('small', { class: 'sq-pv__l' }, `Son ${form.length} maç puanı`), h('p', { class: 'num' }, form.map((x) => x.toFixed ? x.toFixed(1) : x).join('  '))) : null,
     facts([['Sözleşme', fmt.until(p.until)], ['Haftalık maaş', fmt.wage(p.wage)], ['Moral', moraleWord(p.morale)]]),
-    h('div', { class: 'sq-pv__f' }, btn('Profili aç', { kind: 'pri', href: `#/oyuncu/${p.id}` }), btn('Taktikte göster', { kind: 'ghost', icon: 'tactic', href: '#/taktik' })));
+    h('div', { class: 'sq-pv__f' }, putBtn(p, { cls: 'sq-put--big', label: 'Mevkiye koy' }), btn('Profili aç', { kind: 'pri', href: `#/oyuncu/${p.id}` }), btn('Taktikte göster', { kind: 'ghost', icon: 'tactic', href: '#/taktik' })));
 }
 
 /** Phone: a card list instead of a squeezed table (portrait, name, position, OVR, one status line). */
@@ -132,7 +132,7 @@ function cardList(rows) {
   return h('div', { class: 'sq-cards' }, groups.map(({ g, list }) => h('section', null, h('h2', { class: 'sq-cards__g' }, LINE_NAME[g], h('small', null, String(list.length))),
     h('ul', null, list.map((p) => { const [tone, txt] = status(p);
       return h('li', null, h('a', { href: `#/oyuncu/${p.id}`, onclick: (e) => { if (placeInSlot(p)) e.preventDefault(); }, class: ['sq-card', (p.inj || p.ban) && 'is-dim'] }, face(p, p.club, 40),
-        h('span', { class: 'sq-card__t' }, h('b', null, p.name), h('small', { class: `is-${tone}` }, txt), attrStrip(p, keysFor(p, 4), { cls: 'sq-card__a' })), posChip(p.pos[0]), h('span', { class: 'sq-card__o' }, ovr(p), starsEl(p, { size: 's' })))); })))));
+        h('span', { class: 'sq-card__t' }, h('b', null, p.name), h('small', { class: `is-${tone}` }, txt), attrStrip(p, keysFor(p, 4), { cls: 'sq-card__a' })), posChip(p.pos[0]), h('span', { class: 'sq-card__o' }, ovr(p), starsEl(p, { size: 's' }))), putBtn(p, { cls: 'sq-put--card', label: '+' })); })))));
 }
 
 /** Genel view with "Tümü": one table per line so each line gets its own key-attribute columns; otherwise one table. */
@@ -175,6 +175,35 @@ function xiStrip() {
         h('span', { class: 'sq-xi__n' }, p ? p.name.split(' ').slice(-1)[0] : 'Boş'),
         p ? h('span', { class: 'sq-xi__x', role: 'button', 'aria-label': 'Mevkiden çıkar', onclick: (e) => { e.stopPropagation(); act.clearSlot(s.slot); refresh(); } }, '×') : null)); })));
 }
+
+/** "Mevkiye koy" menu: every XI slot of the current shape (keeper first, back to front, right to left), with fit and occupant. */
+let openMenu = null;
+function closeSlotMenu() { if (openMenu) { openMenu.remove(); openMenu = null; document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escKey, true); } }
+function outside(e) { if (openMenu && !openMenu.contains(e.target)) closeSlotMenu(); }
+function escKey(e) { if (e.key === 'Escape') closeSlotMenu(); }
+function slotMenu(p, anchor) {
+  closeSlotMenu();
+  const t = sel.tactics(); if (!t) return;
+  let defs = []; try { defs = sel.formation(t.formation) || []; } catch { defs = []; }
+  const order = t.slots.map((s, i) => ({ s, d: defs[i] || {} }))
+    .sort((a, b) => (a.s.slot === 'GK' ? -9 : Math.round((a.d.d ?? 0) * 5)) - (b.s.slot === 'GK' ? -9 : Math.round((b.d.d ?? 0) * 5)) || (b.d.l ?? 0) - (a.d.l ?? 0));
+  const here = t.slots.find((s) => s.pid === p.id);
+  const fitWord = (v) => (v >= 0.95 ? ['Doğal', 'ok'] : v >= 0.75 ? ['İyi', 'ok'] : v >= 0.55 ? ['Oynayabilir', 'warn'] : ['Yabancı', 'neg']);
+  const put = (slot) => { act.setSlot(slot, p.id); toast(`${p.name}: ${slotLong(slot)}`); closeSlotMenu(); refresh(); };
+  const m = h('div', { class: 'sq-menu', role: 'menu', 'aria-label': `${p.name} için mevki seç` },
+    h('header', null, h('b', null, p.name), h('small', null, `Diziliş ${t.formation}. Mevkiye tıkla.`)),
+    h('ul', null, order.map(({ s, d }) => { const occ = s.pid != null && s.pid !== p.id ? sel.player(s.pid) : null; const [fw, ft] = fitWord(d.g ? sel.posFit(p.id, d.g) : 1);
+      return h('li', null, h('button', { type: 'button', role: 'menuitem', class: s.pid === p.id ? 'is-cur' : '', onclick: () => put(s.slot) },
+        h('span', { class: 'sq-menu__a' }, slotAbbr(s.slot)), h('span', { class: 'sq-menu__n' }, slotLong(s.slot), h('small', null, s.pid === p.id ? 'Şu an burada' : occ ? `Yerine: ${occ.name.split(' ').slice(-1)[0]}` : 'Boş')), h('span', { class: `sq-menu__f is-${ft}` }, fw))); })),
+    here ? h('button', { type: 'button', class: 'sq-menu__out', onclick: () => { act.clearSlot(here.slot); toast(`${p.name} ilk 11'den çıktı`); closeSlotMenu(); refresh(); } }, "İlk 11'den çıkar") : null);
+  document.body.appendChild(m); openMenu = m;
+  const r = anchor.getBoundingClientRect(); const mw = m.offsetWidth, mh = m.offsetHeight;
+  const left = Math.min(window.innerWidth - mw - 8, Math.max(8, r.left));
+  const top = r.bottom + mh + 8 > window.innerHeight ? Math.max(8, r.top - mh - 6) : r.bottom + 6;
+  Object.assign(m.style, { left: `${left}px`, top: `${top}px` });
+  setTimeout(() => { document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', escKey, true); m.querySelector('button')?.focus(); }, 0);
+}
+const putBtn = (p, o = {}) => h('button', { type: 'button', class: ['sq-put', o.cls], 'aria-haspopup': 'menu', 'data-tip': 'Mevkiye koy', onclick: (e) => { e.preventDefault(); e.stopPropagation(); slotMenu(p, e.currentTarget); } }, o.label || '+ Mevki');
 /** With a slot selected, a click on a player puts him there and moves on to the next empty slot. */
 function placeInSlot(p) {
   const slot = ui.slot; if (!slot) return false;
