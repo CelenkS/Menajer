@@ -55,14 +55,20 @@ export function openBid(pid, o = {}) {
   const p = sel.player(pid); if (!p) return;
   if (o.renew) return openContract(p, null);
   let fin = sel.finance(); const ask = act.askingPrice(pid);
-  const st = { fee: Math.round(ask * 0.9 / feeStep(ask)) * feeStep(ask), inst: 0, sellOn: 0 };
+  const st = { fee: Math.round(ask * 0.9 / feeStep(ask)) * feeStep(ask), parts: 0, upfront: 0.5, sellOn: 0, adds: { apps: 0, goals: 0, trophy: 0, promotion: 0 }, addN: { apps: 25, goals: 10 } };
+  const ADD = [['apps', 'Maç sayısı bonusu', 'Oyuncu bizde şu kadar maça çıkarsa'], ['goals', 'Gol bonusu', 'Oyuncu bizde şu kadar gol atarsa'], ['trophy', 'Lig şampiyonluğu', 'Lig şampiyonu olursak'], ['promotion', 'Üst lige çıkma', 'Bir üst lige çıkarsak']];
+  const termsOf = () => ({ fee: st.fee, parts: st.parts, upfront: st.parts ? st.upfront : 1, sellOn: st.sellOn, addons: ADD.map(([k]) => ({ k, n: st.addN[k] || 1, amount: Math.round(st.fee * st.adds[k] / 100 / 25000) * 25000 })).filter((a) => a.amount > 0) });
   const info = typeof act.askingInfo === 'function' ? (act.askingInfo(pid) || {}) : {};
   const body = h('div', { class: 'bd bd2', style: clubVars(sel.player(pid)?.club) });
   const q = (m) => Math.round(ask * m / feeStep(ask * m)) * feeStep(ask * m);
   const draw = () => {
     fin = sel.finance();
-    const ch = act.bidChance(pid, st.fee); const over = st.fee > fin.transferBudget;
-    const balance = h('div', { class: 'bd2-bal' }, h('div', { class: 'bd2-bal__h' }, h('b', null, 'Bütçe dengesi'), h('small', null, over ? `Bu teklif için transfer bütçesine ${fmt.money(st.fee - fin.transferBudget)} daha lazım: maaş bütçesinden kaydırabilirsin` : 'Transfer ve maaş bütçesini buradan dengele')), budgetSlider({ compact: true, onChange: draw }));
+    const T0 = termsOf(); const ch = typeof act.bidChanceFull === 'function' ? act.bidChanceFull(pid, T0) : act.bidChance(pid, st.fee);
+    const payNow = st.parts ? Math.round(st.fee * st.upfront) : st.fee; const over = payNow > fin.transferBudget;
+    const later = st.parts ? (st.fee - payNow) / st.parts : 0; const addTotal = T0.addons.reduce((a, x) => a + x.amount, 0);
+    const relPaid = info.release && st.fee >= info.release && !st.parts;
+    const it = info.interest; const itW = !it ? null : it.refuses ? 'Gelmek istemiyor' : it.v > 0.72 ? 'Çok istekli' : it.v > 0.48 ? 'İlgili' : it.v > 0.26 ? 'Kararsız' : 'İsteksiz';
+    const balance = h('div', { class: 'bd2-bal' }, h('div', { class: 'bd2-bal__h' }, h('b', null, 'Bütçe dengesi'), h('small', null, over ? `Bu teklif için transfer bütçesine ${fmt.money(payNow - fin.transferBudget)} daha lazım: maaş bütçesinden kaydırabilirsin` : 'Transfer ve maaş bütçesini buradan dengele')), budgetSlider({ compact: true, onChange: draw }));
     const ratio = st.fee / Math.max(1, ask);
     const chWord = info.notForSale ? 'Satılık değil' : ch >= 0.85 ? 'Çok yüksek' : ch >= 0.6 ? 'Yüksek' : ch >= 0.35 ? 'Pazarlık gerekir' : ch > 0.1 ? 'Düşük' : 'Reddedilir';
     const chTone = info.notForSale ? 'neg' : ch >= 0.7 ? 'acc' : ch >= 0.35 ? 'warn' : 'neg';
@@ -73,7 +79,11 @@ export function openBid(pid, o = {}) {
           h('span', null, p.club ? crest(p.club, 18) : null, p.club?.name || 'Serbest oyuncu'),
           h('small', null, [`${p.age} yaş`, p.pos || '', `Piyasa değeri ${fmt.money(p.value)}`].filter(Boolean).join(', '))),
         ovr(p)),
-      info.notForSale ? h('div', { class: 'bd2-nfs' }, icon('info', { size: 16 }), h('span', null, h('b', null, 'Kulübü satmak istemiyor. '), info.reason || 'Normal bir teklif büyük ihtimalle reddedilir; ancak çok yüksek bir rakam masaya oturtabilir.')) : null,
+      h('div', { class: 'bd2-notes' },
+        info.release ? h('div', { class: ['bd2-rel', relPaid && 'is-on'] }, icon('euro', { size: 18 }), h('span', null, h('b', null, `Serbest kalma bedeli: ${fmt.money(info.release)}${info.relActive ? ' (küme düşme maddesi)' : ''}. `), relPaid ? 'Bu teklif maddeyi karşılıyor: kulüp reddedemez, karar oyuncunun.' : 'Peşin ödersen kulüp reddedemez; ama oyuncu yine de kalmayı seçebilir.'),
+          relPaid ? null : btn('Bedeli öde', { kind: 'pri', size: 's', onClick: () => { st.fee = info.release; st.parts = 0; draw(); } })) : null,
+        info.notForSale && !relPaid ? h('div', { class: 'bd2-nfs' }, icon('info', { size: 16 }), h('span', null, h('b', null, 'Kulübü satmak istemiyor. '), info.reason || 'Normal bir teklif büyük ihtimalle reddedilir; ancak çok yüksek bir rakam masaya oturtabilir.')) : null,
+        it ? h('div', { class: ['bd2-int', it.refuses ? 'is-neg' : it.v > 0.48 ? 'is-ok' : 'is-warn'] }, h('b', null, `Oyuncunun ilgisi: ${itW}`), (it.reasons || []).length ? h('small', null, it.reasons.slice(0, 2).join(', ')) : null) : null),
       h('div', { class: 'bd2-cmp' },
         h('section', { class: 'bd2-card is-me' }, h('small', null, 'Senin teklifin'),
           h('div', { class: 'ng2-num' },
@@ -89,24 +99,35 @@ export function openBid(pid, o = {}) {
             info.release ? h('li', null, h('span', null, 'Serbest kalma bedeli'), h('b', null, fmt.money(info.release))) : null,
             h('li', null, h('span', null, 'Fark'), h('b', null, st.fee >= ask ? `+${fmt.money(st.fee - ask)}` : `−${fmt.money(ask - st.fee)}`))))),
       h('div', { class: 'bd2-gap', 'aria-hidden': 'true' }, h('i', { style: { width: `${Math.min(100, ratio / 1.4 * 100)}%` }, class: ratio >= 1 ? 'is-ok' : '' }), h('span', { class: 'bd2-gap__ask', style: { left: `${100 / 1.4}%` } }, 'İstenen')),
-      h('div', { class: 'bd2-terms' },
-        field('Ödeme', seg([{ v: 0, l: 'Peşin' }, { v: 12, l: '12 ay' }, { v: 24, l: '24 ay' }], st.inst, (v) => { st.inst = v; draw(); }, { size: 's', label: 'Ödeme' })),
-        field('Sonraki satıştan pay', seg([{ v: 0, l: 'Yok' }, { v: 10, l: '%10' }, { v: 20, l: '%20' }], st.sellOn, (v) => { st.sellOn = v; draw(); }, { size: 's', label: 'Sonraki satıştan pay' }))),
+      h('section', { class: 'bd2-terms' }, h('h3', null, 'Ödeme planı'),
+        h('div', { class: 'bd2-terms__row' },
+          field('Taksit', seg([{ v: 0, l: 'Tamamı peşin' }, { v: 2, l: '2 taksit' }, { v: 3, l: '3 taksit' }, { v: 4, l: '4 taksit' }], st.parts, (v) => { st.parts = v; draw(); }, { size: 's', label: 'Taksit sayısı' })),
+          st.parts ? field('Peşin kısım', seg([0.2, 0.3, 0.4, 0.5, 0.6].map((v) => ({ v, l: `%${v * 100}` })), st.upfront, (v) => { st.upfront = v; draw(); }, { size: 's', label: 'Peşin oran' })) : null),
+        h('div', { class: 'bd2-plan' }, h('div', null, h('small', null, 'Şimdi'), h('b', null, fmt.money(payNow))),
+          st.parts ? h('div', null, h('small', null, `Sonra, ${st.parts} yıllık taksit`), h('b', null, `${st.parts} × ${fmt.money(later)}`)) : null,
+          addTotal ? h('div', null, h('small', null, 'Koşullu (en çok)'), h('b', null, fmt.money(addTotal))) : null,
+          h('div', { class: 'is-sum' }, h('small', null, 'Toplam (en çok)'), h('b', null, fmt.money(st.fee + addTotal)))),
+        field('Sonraki satıştan pay (kulübüne)', seg([0, 10, 15, 20, 30].map((v) => ({ v, l: v ? `%${v}` : 'Yok' })), st.sellOn, (v) => { st.sellOn = v; draw(); }, { size: 's', label: 'Sonraki satıştan pay' }))),
+      h('section', { class: 'bd2-adds' }, h('h3', null, 'Koşullu ödemeler'), h('p', { class: 'mu t-xs' }, 'Şart gerçekleşirse satıcı kulübe ödenir. Satıcı bunları bedelin bir kısmı gibi görür ama peşin paradan daha az değerli bulur.'),
+        ADD.map(([k, l, hint]) => h('div', { class: ['bd2-add', st.adds[k] && 'is-on'] },
+          h('div', { class: 'bd2-add__l' }, h('b', null, l), h('small', null, k === 'apps' || k === 'goals' ? `${hint}: ${st.addN[k]}` : hint)),
+          k === 'apps' || k === 'goals' ? seg((k === 'apps' ? [15, 25, 50] : [5, 10, 20]).map((v) => ({ v, l: String(v) })), st.addN[k], (v) => { st.addN[k] = v; draw(); }, { size: 's', label: `${l} eşiği` }) : h('span'),
+          seg([0, 5, 10, 20].map((v) => ({ v, l: v ? `+${fmt.money(Math.round(st.fee * v / 100 / 25000) * 25000)}` : 'Yok' })), st.adds[k], (v) => { st.adds[k] = v; draw(); }, { size: 's', label: `${l} tutarı` })))),
       h('div', { class: 'bd2-meter', role: 'meter', 'aria-valuenow': Math.round(ch * 100), 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': 'Kabul ihtimali' },
         h('div', { class: 'bd2-meter__h' }, h('strong', { class: 'bd2-meter__pc' }, `%${Math.round(ch * 100)}`), h('span', null, 'Kabul ihtimali'), h('b', { class: chTone }, chWord)),
         h('div', { class: 'bd2-meter__t' }, h('i', { class: `is-${chTone}`, style: { width: `${Math.round(ch * 100)}%` } })),
-        h('small', { class: 'mu' }, 'Taksit ve sonraki satıştan pay, satıcıyı biraz daha yumuşatır.')),
-      h('div', { class: 'bd2-bud' },
+        h('small', { class: 'mu' }, relPaid ? 'Serbest kalma bedeli karşılandı: kulüp kabul etmek zorunda.' : 'Peşin para en değerlisi; taksit biraz düşürür, koşullu ödemeler ve sonraki satıştan pay biraz yükseltir.')),
+      h('div', { class: 'bd2-side' }, h('div', { class: 'bd2-bud' },
         h('div', null, h('small', null, 'Transfer bütçesi'), h('b', null, fmt.money(fin.transferBudget))),
-        h('div', null, h('small', null, 'Bu teklif'), h('b', null, fmt.money(st.fee))),
-        h('div', null, h('small', null, over ? 'Aşım' : 'Kalan'), h('b', { class: over ? 'neg' : 'acc' }, fmt.money(Math.abs(fin.transferBudget - st.fee)))),
-        h('div', { class: 'bd2-bud__bar' }, h('i', { class: over ? 'is-over' : '', style: { width: `${Math.min(100, st.fee / Math.max(1, fin.transferBudget) * 100)}%` } }))),
-      balance,
+        h('div', null, h('small', null, st.parts ? 'Şimdi ödenecek' : 'Bu teklif'), h('b', null, fmt.money(payNow))),
+        h('div', null, h('small', null, over ? 'Aşım' : 'Kalan'), h('b', { class: over ? 'neg' : 'acc' }, fmt.money(Math.abs(fin.transferBudget - payNow)))),
+        h('div', { class: 'bd2-bud__bar' }, h('i', { class: over ? 'is-over' : '', style: { width: `${Math.min(100, payNow / Math.max(1, fin.transferBudget) * 100)}%` } }))),
+      balance),
       dossier(p),
       h('div', { class: 'k-sh__f bd2-foot' }, btn('Vazgeç', { kind: 'ghost', onClick: () => sh.close() }), btn('Teklifi gönder', { kind: 'pri', icon: 'euro', disabled: over || st.fee <= 0, attrs: { 'data-test': 'send-bid' }, onClick: send }))].filter(Boolean));
   };
   const send = () => {
-    const off = act.bid(pid, { fee: st.fee, inst: st.inst, sellOn: st.sellOn });
+    const off = act.bid(pid, termsOf());
     const dir = p.club ? sel.person(p.club.chairmanId || p.club.managerId)?.name || `${clubShort(p.club)} yönetimi` : 'Menajer';
     const ctx = { kulup: sel.me().club.name, oyuncu: p.name, rakip: p.club?.name, menajer: sel.me().person.name, karsiTeklif: off.counter ? fmt.money(off.counter) : '' };
     const say = (cat) => (Script() ? Script().nego(cat, ctx) : '');
@@ -117,7 +138,7 @@ export function openBid(pid, o = {}) {
         h('div', { class: 'k-sh__f' }, btn('Tamam', { kind: 'pri', onClick: () => sh.close() })));
     } else if (off.status === 'countered') {
       body.replaceChildren(h('p', { class: 'bd-say' }, h('b', null, `${dir}: `), say('directorCounter') || 'Bir karşı teklifimiz var.'), h('p', null, 'Karşı teklif: ', h('b', null, fmt.money(off.counter))),
-        h('div', { class: 'k-sh__f' }, btn('Yeni teklif', { kind: 'ghost', onClick: draw }), btn(`${fmt.money(off.counter)} kabul et`, { kind: 'pri', disabled: off.counter > fin.transferBudget, onClick: () => { const o2 = act.bid(pid, { fee: off.counter, inst: st.inst, sellOn: st.sellOn }); sh.close(); if (o2.status === 'accepted') openContract(p, o2); } })));
+        h('div', { class: 'k-sh__f' }, btn('Yeni teklif', { kind: 'ghost', onClick: draw }), btn(`${fmt.money(off.counter)} kabul et`, { kind: 'pri', disabled: off.counter > fin.transferBudget, onClick: () => { const o2 = act.bid(pid, { ...termsOf(), fee: off.counter }); sh.close(); if (o2.status === 'accepted') openContract(p, o2); } })));
     } else {
       body.replaceChildren(h('p', { class: 'bd-say' }, h('b', null, `${dir}: `), say('directorReject') || 'Teklifiniz reddedildi.'), h('div', { class: 'k-sh__f' }, btn('Kapat', { kind: 'ghost', onClick: () => sh.close() }), btn('Daha yüksek teklif', { kind: 'sec', onClick: () => { st.fee = Math.min(fin.transferBudget, Math.round(ask / feeStep(ask)) * feeStep(ask)); draw(); } })));
     }
@@ -135,7 +156,7 @@ function openContract(p, offer) {
   if (!T || !T.ok) { toast(T?.msg || 'Görüşme açılamadı.', { tone: 'neg' }); return; }
   let d = { ...T.demand }; let prev = { ...d };
   const ws = wageStep(d.wage);
-  const st = { wage: roundTo(d.wage * 0.95, ws), years: d.years, role: d.role, release: d.release || null, signingBonus: roundTo((d.signingBonus || 0) * 0.9, ws), agentFee: roundTo((d.agentFee || 0) * 0.9, ws), round: T.round, max: T.maxRounds, done: null };
+  const st = { wage: roundTo(d.wage * 0.95, ws), years: d.years, role: d.role, release: d.release || null, signingBonus: roundTo((d.signingBonus || 0) * 0.9, ws), agentFee: roundTo((d.agentFee || 0) * 0.9, ws), goalBonus: d.goalBonus || 0, appsBonus: d.appsBonus || 0, titleBonus: d.titleBonus || 0, relRelease: d.relRelease || null, round: T.round, max: T.maxRounds, done: null };
   const agentName = 'Menajer';
   const said = h('div', { class: 'ng2-say', 'aria-live': 'polite' });
   const table = h('div', { class: 'ng2-tbl', role: 'table', 'aria-label': 'Sözleşme şartları' });
@@ -143,7 +164,7 @@ function openContract(p, offer) {
   const bar = h('div', { class: 'ng2-foot' });
   const say = (text, tone = '') => said.replaceChildren(h('span', { class: 'ng2-say__who', 'aria-hidden': 'true' }, 'M'), h('div', null, h('small', null, agentName), h('p', { class: tone ? `is-${tone}` : '' }, text)));
   say(T.text || 'Şartları konuşalım.');
-  const offerOf = () => ({ wage: st.wage, years: st.years, role: st.role, release: st.release, signingBonus: st.signingBonus, agentFee: st.agentFee });
+  const offerOf = () => ({ wage: st.wage, years: st.years, role: st.role, release: st.release, signingBonus: st.signingBonus, agentFee: st.agentFee, goalBonus: st.goalBonus, appsBonus: st.appsBonus, titleBonus: st.titleBonus, relRelease: st.relRelease });
 
   /** One term: label, our control, their demand, a verdict. */
   const row = (k, label, hint, control, want, ok, changed) => h('div', { class: ['ng2-r', `ng2-r--${k}`], role: 'row' },
@@ -195,6 +216,10 @@ function openContract(p, offer) {
       row('years', 'Süre', 'Talepten iki yıl sapma itiraz getirir', seg([1, 2, 3, 4, 5].map((v) => ({ v, l: `${v} yıl` })), st.years, (v) => { st.years = v; draw(); }, { label: 'Süre' }), `${d.years} yıl`, Math.abs(st.years - d.years) < 2, moved('years')),
       row('role', 'Kadrodaki rolü', 'Verdiğin rol bir sözdür; tutmazsan morali düşer', seg(ROLE_ORD.slice(0, 4).map((v) => ({ v, l: ROLE_L[v] })), st.role, (v) => { st.role = v; draw(); }, { label: 'Rol' }), ROLE_L[d.role], ROLE_ORD.indexOf(st.role) <= ROLE_ORD.indexOf(d.role), moved('role')),
       row('release', 'Serbest kalma maddesi', d.release ? 'Bu bedeli ödeyen kulüp oyuncuyla görüşebilir' : 'Oyuncu bu maddeyi istemiyor', seg(relOpts, st.release, (v) => { st.release = v; draw(); }, { label: 'Serbest kalma maddesi' }), d.release ? fmt.money(d.release) : 'İstemiyor', !d.release || (st.release != null && st.release <= d.release * 1.4), moved('release')),
+      row('gb', 'Gol primi', 'Attığı her gol için, maç günü ödenir', big(st.goalBonus, Math.max(1000, roundTo(st.wage / 20, 1000)), fmt.money, (v) => { st.goalBonus = v; draw(); }, 'Gol primi'), d.goalBonus ? fmt.money(d.goalBonus) : 'İstemiyor', st.goalBonus >= (d.goalBonus || 0), moved('goalBonus')),
+      row('ab', 'Maç primi', 'Forma giydiği her maç için', big(st.appsBonus, Math.max(1000, roundTo(st.wage / 20, 1000)), fmt.money, (v) => { st.appsBonus = v; draw(); }, 'Maç primi'), fmt.money(d.appsBonus || 0), st.appsBonus >= (d.appsBonus || 0), moved('appsBonus')),
+      row('tb', 'Şampiyonluk primi', 'Lig şampiyonu olursak sezon sonunda bir kez', big(st.titleBonus, Math.max(ws, roundTo((d.titleBonus || 0) / 8, ws)), fmt.money, (v) => { st.titleBonus = v; draw(); }, 'Şampiyonluk primi'), fmt.money(d.titleBonus || 0), st.titleBonus >= (d.titleBonus || 0), moved('titleBonus')),
+      row('rr', 'Küme düşme maddesi', 'Küme düşersek bu bedeli ödeyen kulüp onu alabilir', seg([{ v: null, l: 'Yok' }, ...[0.6, 0.8, 1.2].map((m) => { const v = roundTo(p.value * m + 1e5, 100000); return { v, l: fmt.money(v) }; }), ...(d.relRelease && ![0.6, 0.8, 1.2].some((m) => roundTo(p.value * m + 1e5, 100000) === d.relRelease) ? [{ v: d.relRelease, l: fmt.money(d.relRelease) }] : [])], st.relRelease, (v) => { st.relRelease = v; draw(); }, { label: 'Küme düşme maddesi' }), d.relRelease ? fmt.money(d.relRelease) : 'İstemiyor', !d.relRelease || st.relRelease != null, moved('relRelease')),
       row('sb', 'İmza parası', 'Bir kerelik, imzada ödenir', big(st.signingBonus, Math.max(ws, roundTo((d.signingBonus || 0) / 10, ws)), fmt.money, (v) => { st.signingBonus = v; draw(); }, 'İmza parası'), fmt.money(d.signingBonus || 0), st.signingBonus >= (d.signingBonus || 0), moved('signingBonus')),
       row('agent', 'Menajer ücreti', 'Menajere bir kerelik ödeme', big(st.agentFee, Math.max(ws, roundTo((d.agentFee || 0) / 10, ws)), fmt.money, (v) => { st.agentFee = v; draw(); }, 'Menajer ücreti'), fmt.money(d.agentFee || 0), st.agentFee >= (d.agentFee || 0), moved('agentFee')));
     if (st.done) return;

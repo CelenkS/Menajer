@@ -17,12 +17,13 @@ import { addDays, windowState, formatDate } from '../core/time.js';
 import { ageOn, clamp } from '../core/util.js';
 import { POS_LABEL } from '../world/schema.js';
 import { autoTactics, predictOpponent, repairTactics, xiComplete } from './tactics.js';
-import { FORMATIONS, ROLES, roleRating, posFit } from '../match/roles.js';
+import { FORMATIONS, ROLES, roleRating, posFit, buildShape, registerShape } from '../match/roles.js';
 import { defaultTactics, normTactics } from '../match/tactics.js';
 import * as S from './selectors.js';
 import * as transfers from '../career/transfers.js';
 import * as contracts from '../career/contracts.js';
 import * as finance from '../career/finance.js';
+import { interestIn as interestOf } from '../career/valuation.js';
 import * as board from '../career/board.js';
 import * as scouting from '../career/scouting.js';
 import * as training from '../career/training.js';
@@ -93,6 +94,7 @@ function applyManager(person, m = {}) {
 }
 function bind(game) {
   G = game; W = game.W;
+  regShapes();
   game.bus.on('saved', () => { emit('saved'); refreshCareers(); });
   game.bus.on('match', f => emit('match', f));
   // any hire of the user (job offer accepted, approach, respondJob) starts onboarding at the new club, as takeJob does
@@ -176,6 +178,11 @@ function tableView(compId, stageIdx = null) {
   return S.table(W, compId, stageIdx).map(r => ({ ...r, club: C(r.clubId), form: (r.form || '').split('').filter(Boolean) }));
 }
 
+/** Register the user's own (dragged) shapes kept in the save, so every lookup by formation name finds them. */
+function regShapes() {
+  for (const c of Object.values(W?.clubs || {})) { const sh = c?.tactics?.shape; if (sh) registerShape(sh.name, sh.defs); }
+  for (const L of Object.values(W?.ui?.tacticSlots || {})) for (const x of L || []) if (x?.tactics?.shape) registerShape(x.tactics.shape.name, x.tactics.shape.defs);
+}
 function tacticsView(clubId = myId()) {
   const c = clubId != null ? C(clubId) : null;
   if (!c) return null; // no club (out of work): there is no club tactic to show
@@ -568,6 +575,26 @@ export const act = {
     if (!xiComplete(t)) { c.tactics.slots.forEach(s => { s.pid = null; }); c.tactics.bench = (t.bench || []).slice(); }
     keepPlayers(t, c.tactics); touch();
   },
+  /** Drag a player to an empty spot: the shape becomes the user's own ("3-4-3 özel"); the moved player gets the spot's default roles. */
+  moveSlot(from, to) {
+    const t = tac(); const shape = FORMATIONS[t.formation]; if (!shape) return { ok: false, msg: 'Diziliş bulunamadı.' };
+    if (from === 'GK' || to === 'GK') return { ok: false, msg: 'Kaleci yerinde kalır.' };
+    if (shape.some(d => d.slot === to)) return { ok: false, msg: 'Bu mevki dolu.' };
+    const S = buildShape(shape.map(d => (d.slot === from ? to : d.slot))); if (!S) return { ok: false, msg: 'Bu yere oyuncu konamaz.' };
+    let name = S.name; const same = (a, b) => a && a.length === b.length && a.every((d, i) => d.slot === b[i].slot);
+    // a stock formation with exactly these spots: use it (keeps familiarity and the AI's knowledge)
+    const stock = Object.keys(FORMATIONS).find(k => !/ özel$/.test(k) && same(FORMATIONS[k], S.defs));
+    if (stock) name = stock; else registerShape(name, S.defs);
+    const byCode = new Map(t.slots.map(x => [x.slot === from ? to : x.slot, x]));
+    const defs = FORMATIONS[name];
+    const slots = defs.map(d => { const o = byCode.get(d.slot) || {}; return o.slot === from ? { pid: o.pid, pi: {} } : { ...o }; });
+    const n = normTactics({ ...t, formation: name, shape: stock ? undefined : { name, defs: S.defs }, ipFormation: null, ipMap: undefined, slots });
+    if (stock) delete n.shape;
+    if (stock) delete t.shape;
+    Object.assign(t, n); tacticsView();
+    safe(() => famM.sync(W, myId())); touch();
+    return { ok: true, formation: name, msg: `Yeni diziliş: ${name}` };
+  },
   setSlot(slot, pid) {
     const t = tac(); const target = t.slots.find(s => s.slot === slot); if (!target) return;
     const prev = t.slots.find(s => s.pid === pid);
@@ -661,15 +688,26 @@ export const act = {
   releaseStaff(pid) { const r = staffFx.releaseForUser(W, ctx(), pid); touch(); return r; },
   // transfers
   bid(pid, terms = {}) {
-    const o = { pid, to: myId(), kind: terms.loan ? 'loan' : undefined, fee: Math.round(terms.fee || 0), instalments: terms.inst ? { n: terms.inst, upfront: 0.4 } : null,
-      addons: terms.addons ? [{ k: 'apps', n: 25, amount: terms.addons }] : [], sellOn: terms.sellOn ? { pct: terms.sellOn / 100, profitOnly: false } : null, loan: terms.loan ? { until: `${W.season + 1}-06-30`, wageShare: 1, fee: terms.fee || 0 } : undefined };
+    // instalments: terms.parts = number of yearly payments after the upfront share (terms.upfront 0..1); legacy terms.inst = months
+    const inst = terms.parts ? { n: terms.parts * 12, upfront: terms.upfront ?? 0.5 } : terms.inst ? { n: terms.inst, upfront: terms.upfront ?? 0.4 } : null;
+    const addons = Array.isArray(terms.addons) ? terms.addons.filter((a) => a && a.amount > 0).map((a) => ({ k: a.k, n: a.n || 1, amount: Math.round(a.amount) })) : terms.addons ? [{ k: 'apps', n: 25, amount: terms.addons }] : [];
+    const o = { pid, to: myId(), kind: terms.loan ? 'loan' : undefined, fee: Math.round(terms.fee || 0), instalments: inst,
+      addons, sellOn: terms.sellOn ? { pct: terms.sellOn / 100, profitOnly: false } : null, loan: terms.loan ? { until: `${W.season + 1}-06-30`, wageShare: 1, fee: terms.fee || 0 } : undefined };
     const r = transfers.makeOffer(W, ctx(), o); touch();
     return r.offer ? { ...r.offer, kind: 'out', status: offerStatus(r.offer), ok: r.ok, msg: r.msg } : r;
+  },
+  /** Chance with the whole structure (upfront/instalments/add-ons/sell-on valued as the seller sees them). */
+  bidChanceFull(pid, terms = {}) {
+    const p = P(pid); const a = transfers.askingPrice(W, p, myId()); if (a.notForSale && !(p.con?.release && terms.fee >= p.con.release)) return 0;
+    if (p.con?.release && terms.fee >= p.con.release) return 1;
+    const inst = terms.parts ? { n: terms.parts * 12, upfront: terms.upfront ?? 0.5 } : null;
+    const w = transfers.offerWorth(W, { fee: terms.fee || 0, instalments: inst, addons: (terms.addons || []).filter((x) => x.amount > 0), sellOn: terms.sellOn ? { pct: terms.sellOn / 100 } : null }, p);
+    return clamp((w / Math.max(1, a.price) - 0.7) / 0.35, 0, 1);
   },
   bidChance(pid, fee) { const a = transfers.askingPrice(W, P(pid), myId()); if (a.notForSale) return 0; return clamp((fee / Math.max(1, a.price) - 0.7) / 0.35, 0, 1); },
   askingPrice: pid => { const a = transfers.askingPrice(W, P(pid), myId()); return Math.max(25000, Math.round((a.price || P(pid).value || 0) / 25000) * 25000); },
   /** Seller's stance: {price, notForSale, reason}. */
-  askingInfo: pid => transfers.askingPrice(W, P(pid), myId()),
+  askingInfo: pid => { const p = P(pid); const a = transfers.askingPrice(W, p, myId()); return { ...a, release: p.con?.release || null, relActive: !!p.con?.relActive, interest: p.clubId === myId() ? null : interestOf(W, p, C(myId())) }; },
   wageExpectation(pid) { const p = P(pid); const d = contracts.demand(W, p, C(myId()), p.clubId === myId() ? 'renew' : 'transfer'); return Math.round(d.wage || d); },
   /** Personal terms for an agreed offer: open talks, propose, finish (medical → completion). */
   sign(offerId, terms = {}) {

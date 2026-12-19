@@ -1,7 +1,7 @@
 // Team tactics, instructions and shouts for Menajer 26.
 // Every instruction maps to engine parameters (teamParams) with a benefit AND a cost.
 import { FORMATIONS, DEFAULT_ROLE, ROLES, roleRating, posFit, slotSide, IP_FORMATIONS, mapSlots, ipRoleOk, oopRoleOk, DEFAULT_IP, DEFAULT_OOP, legacyToV2, legacyAdj, REVERSE_MAP, piLocked,
-  presetSlots, PRESETS, roleRatingPhase, slotRating } from './roles.js';
+  presetSlots, PRESETS, roleRatingPhase, slotRating, registerShape } from './roles.js';
 import { makeRng } from './geom.js';
 
 /**
@@ -58,6 +58,7 @@ export function defaultTactics(formation = '4-2-3-1') {
 
 /** Clamp & fill a tactics object coming from UI/AI. */
 export function normTactics(t) {
+  if (t?.shape?.name && t.shape.name === t.formation) registerShape(t.shape.name, t.shape.defs); // the user's own shape (drag on the pitch)
   const d = defaultTactics(t?.formation && FORMATIONS[t.formation] ? t.formation : '4-2-3-1');
   const o = Object.assign(d, t || {});
   if (!FORMATIONS[o.formation]) o.formation = '4-2-3-1';
@@ -78,6 +79,7 @@ export function normTactics(t) {
   o.overlapL = Math.max(-1, Math.min(1, Math.round(Number(o.overlapL) || 0))); o.overlapR = Math.max(-1, Math.min(1, Math.round(Number(o.overlapR) || 0)));
   o.counter = !!o.counter; o.cpress = !!o.cpress; o.trap = !!o.trap; o.workBox = !!o.workBox; o.earlyCross = !!o.earlyCross; o.preventShort = !!o.preventShort; o.tightMark = !!o.tightMark;
   o.opp = normOpp(o.opp);
+  if (o.shape && o.shape.name !== o.formation) delete o.shape;
   const slots = FORMATIONS[o.formation];
   // v2 (separate in-possession / out-of-possession roles): IP shape, slot mapping, per-slot ip/oop roles.
   // Legacy slots (role/duty only, or a role changed by a not-yet-ported reader) are migrated through LEGACY_MAP with the

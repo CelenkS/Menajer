@@ -2,7 +2,7 @@
 // benefits and costs, set pieces & takers, opposition report. Nothing changes without the manager's click.
 import { h, icon, btn, panel, pageHead, face, ovr, posChip, tag, seg, empty, select, toggle, attr, formRow, crest, attrStrip, meter10 } from '../ds/ui.js';
 import { famBadge, openFamiliarity, famData } from './familiarity.js';
-import { teamMeta, playerMeta, oppMeta, ROUTINES, PRESETS, PHASES } from './tactics-meta.js';
+import { teamMeta, playerMeta, oppMeta, ROUTINES, PRESETS, PHASES, STYLES } from './tactics-meta.js';
 import { pitchSvg } from '../ds/charts.js';
 import { fmt, DUTY, ATTR, styleOf, clubShort, keysFor } from '../ds/football.js';
 import { toast, confirmBox } from '../ds/overlay.js';
@@ -307,6 +307,7 @@ function tacticsMain() {
     if (d.from && ipui.phase === 'ip' && d.from !== slot) return swapIp(n, d.from, slot);
     if (d.pid) act.setSlot(slot, d.pid);
   };
+  const move = (from, to) => { const r = act.moveSlot(from, to); if (!r?.ok) { toast(r?.msg || 'Taşınamadı', { tone: 'warn' }); return; } ui.slot = null; ui.panel = 'ti'; toast(`${r.msg}. Oyuncu yeni mevkisinin varsayılan rolünü aldı.`); refresh(); };
   const piMeta = (slotIdx) => (k, v) => { const defs = slotDefs(); const m = playerMeta(defs[slotIdx].g, t.slots[slotIdx].role).find((x) => x.id === k); const val = m?.values.find((x) => String(x.v) === String(v)); return m ? `${m.label}: ${val?.l ?? v}` : null; };
   const si = ui.slot ? n.slots.findIndex((u) => u.slot === ui.slot) : -1;
   const right = view === 'pl' && si >= 0
@@ -319,15 +320,49 @@ function tacticsMain() {
   return h('div', null, tacticsHead(),
     h('div', { class: 'tc3' },
       h('div', { class: 'tc3-l' },
-        h('div', { class: 'tc-tools' }, formationPills(n),
+        h('div', { class: 'tc-tools' }, formationPills(n, styleFit()),
           btn('En iyi 11', { kind: 'sec', icon: 'bolt', onClick: async () => { const ch = sel.suggestXI(); if (!ch.length) { toast('Mevcut 11 zaten en iyisi.'); return; } if (await confirmBox({ title: 'En iyi 11 kurulsun mu?', text: `${ch.length} mevkide değişiklik yapılacak: ${ch.map((c) => sel.player(c.pid)?.name).join(', ')}.`, ok: 'Değiştir' })) { act.applyBestXI(); toast('İlk 11 güncellendi'); } } }),
           probs.length ? h('span', { class: ['tc-prob', probs.some((p) => !p.soft) && 'is-bad'], 'data-tip': probs.map((p) => p.text).join('\n') }, icon('alert', { size: 16 }), `${probs.length} uyarı`) : null),
         phaseToggle(setPhase),
-        h('div', { class: 'tc3-pitch' }, ipPitch(n, { slot: ui.slot, onPick: pick, onDrop: drop, problems: new Map(probs.map((x) => [x.slot, x])) })),
+        act.moveSlot ? h('div', { class: ['tc3-edit', ui.edit && 'is-on'] },
+          btn(ui.edit ? 'Düzenlemeyi bitir' : 'Mevkileri düzenle', { kind: ui.edit ? 'pri' : 'sec', size: 's', icon: ui.edit ? 'check' : 'tactic', onClick: () => { ui.edit = !ui.edit; if (ui.edit && ipui.phase !== 'oop') { ipui.phase = 'oop'; } refresh(); } }),
+          h('span', { class: 't-s' }, ui.edit ? 'Bir oyuncuyu boş noktaya sürükle ya da önce oyuncuya, sonra boş noktaya dokun. Dörtlüyü üçlüye çevirmek için bir beki orta sahaya taşı.' : 'Oyuncuları sahada istediğin yere taşıyıp kendi dizilişini kur.')) : null,
+        h('div', { class: 'tc3-pitch' }, ipPitch(n, { slot: ui.slot, onPick: pick, onDrop: drop, edit: !!ui.edit, onMove: move, problems: new Map(probs.map((x) => [x.slot, x])) })),
         ipui.phase === 'tr' ? gfoot(n) : validator(n, ls, { compact: true }),
         h('p', { class: 'tc-hint t-xs mu' }, 'Oyuncuya tıkla: rolünü, görevini ve yerine girebilecekleri sağda görürsün. Yedekten sahaya sürükleyerek de değişiklik yaparsın.'),
         h('section', { class: 'tc3-bench k-pn' }, benchList())),
       h('div', { class: 'tc3-r' }, view === 'pl' && si >= 0 ? right : planPanel(n, ls))));
+}
+/** Playing style first: pick how you want to play, then one of the suggested set-ups (formation + roles + instructions). */
+let styleSel = null;
+/** Formations the chosen (or current) playing style suggests, for the stars in the formation pickers. */
+function styleFit() {
+  const S = STYLES.find((x) => x.id === styleSel) || STYLES.find((x) => styleOn({ patch: x.patch }));
+  if (!S) return null;
+  const ps = S.plans.map((id) => R2PRESETS.find((p) => p.id === id)).filter(Boolean);
+  return { n: S.n, oop: new Set(ps.map((p) => p.oop)), ip: new Set(ps.map((p) => p.ip || p.oop)) };
+}
+function styleSection() {
+  const curS = STYLES.find((x) => styleOn({ patch: x.patch }));
+  const S = STYLES.find((x) => x.id === styleSel) || curS || null;
+  const plans = S ? S.plans.map((id) => R2PRESETS.find((p) => p.id === id)).filter(Boolean) : [];
+  const t = tac();
+  const use = async (S, P) => {
+    if (!(await confirmBox({ title: `${S.n}: ${P.name}`, text: `Top rakipteyken ${P.oop}, top bizdeyken ${P.ip}. Roller ve takım talimatları bu oyun tarzına göre ayarlanır; ilk 11 korunur.`, ok: 'Uygula' }))) return;
+    applyPreset(P.id); act.setTactics({ ...S.patch }); styleSel = S.id;
+    toast(`${S.n} hazır: ${P.oop}${P.ip !== P.oop ? ` › ${P.ip}` : ''}`); refresh();
+  };
+  return h('div', { class: 'tc3-sec tc3-ps' }, h('h3', null, 'Nasıl oynamak istiyorsun?'),
+    h('p', { class: 'mu t-s' }, 'Bir oyun tarzı seç; ona uygun dizilişleri ve rolleri öneririz. Önerilerden birini uygulayınca diziliş, roller ve takım talimatları birlikte ayarlanır.'),
+    h('div', { class: 'tc3-styles' }, STYLES.map((x) => h('button', { type: 'button', class: ['tc3-style', S === x && 'is-on', curS === x && 'is-cur'], 'aria-pressed': S === x ? 'true' : 'false', onclick: () => { styleSel = x.id; refresh(); } },
+      h('b', null, x.n), h('small', null, x.d)))),
+    S ? h('div', { class: 'tc3-recs' }, h('h4', null, `${S.n} için önerilen dizilişler`),
+      plans.map((P, i) => { const on = t.formation === P.oop && (t.ipFormation || t.formation) === (P.ip || P.oop);
+        return h('div', { class: ['tc3-rec', i === 0 && 'is-best', on && 'is-on'] },
+          h('div', { class: 'tc3-rec__f' }, h('b', null, P.oop), P.ip !== P.oop ? h('span', null, `top bizde ${P.ip}`) : h('span', null, 'iki fazda aynı')),
+          h('div', { class: 'tc3-rec__t' }, h('b', null, P.name, i === 0 ? h('em', null, 'En uygun') : null), h('small', null, P.tags.join(', ')), P.cost ? h('small', { class: 'mu' }, `Bedeli: ${P.cost}`) : null),
+          btn(on ? 'Kullanılıyor' : 'Uygula', { kind: on ? 'ghost' : i === 0 ? 'pri' : 'sec', size: 's', disabled: on && curS === S, onClick: () => use(S, P) })); }),
+      curS !== S ? btn(`Yalnız ${S.n.toLocaleLowerCase('tr')} talimatlarını uygula`, { kind: 'ghost', size: 's', onClick: () => { act.setTactics({ ...S.patch }); styleSel = S.id; toast(`${S.n}: takım talimatları ayarlandı; diziliş değişmedi`); refresh(); } }) : null) : null);
 }
 /** Right column when no player is selected: playing style, the six instructions that matter most, links to the rest. */
 const KEY_TI = ['mentality', 'tempo', 'width', 'direct', 'press', 'line'];
@@ -337,9 +372,7 @@ function planPanel(n, ls) {
   const cur = PRESETS.find(styleOn);
   return h('section', { class: 'tc3-plan k-pn k-pn--club' },
     h('header', { class: 'tc3-plan__h' }, h('h2', { class: 't-h' }, 'Oyun planı'), h('small', null, cur ? `Şu an: ${cur.n}` : 'Özel ayarlar')),
-    h('div', { class: 'tc3-sec' }, h('h3', null, 'Oyun stili'), h('p', { class: 'mu t-s' }, 'Bir stil seç; takım talimatları ona göre ayarlanır. Diziliş ve ilk 11 değişmez.'),
-      h('div', { class: 'tc3-styles' }, PRESETS.map((p) => h('button', { type: 'button', class: ['tc3-style', cur === p && 'is-on'], 'aria-pressed': cur === p ? 'true' : 'false', onclick: () => { act.setTactics({ ...p.patch }); toast(`${p.n}: takım talimatları ayarlandı`); refresh(); } },
-        h('b', null, p.n), h('small', null, p.d))))),
+    styleSection(),
     h('div', { class: 'tc3-sec' }, h('h3', null, 'Temel ayarlar'), h('div', { class: 'tc3-keys' }, key.map(teamRow))),
     h('div', { class: 'tc3-sec tc3-more' }, h('h3', null, 'Tüm talimatlar'),
       h('div', { class: 'tc3-links' },

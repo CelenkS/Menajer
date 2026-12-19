@@ -30,6 +30,30 @@ export const FORMATIONS = {
     S('MCL', 0.48, -0.45, 'CM'), S('MC', 0.43, 0, 'CM'), S('MCR', 0.48, 0.45, 'CM'), S('STL', 1, -0.2, 'ST'), S('STR', 1, 0.2, 'ST')],
   '5-4-1': [S('GK', -1, 0, 'GK'), S('WBL', 0.1, -0.94, 'WB'), S('DCL', 0, -0.48, 'CB'), S('DC', -0.03, 0, 'CB'), S('DCR', 0, 0.48, 'CB'), S('WBR', 0.1, 0.94, 'WB'),
     S('ML', 0.5, -0.82, 'WM'), S('MCL', 0.45, -0.27, 'CM'), S('MCR', 0.45, 0.27, 'CM'), S('MR', 0.5, 0.82, 'WM'), S('ST', 1, 0, 'ST')],
+
+  // more shapes (dizilişler galerisi)
+  '4-5-1': [S('GK', -1, 0, 'GK'), S('DL', 0, -0.86, 'FB'), S('DCL', 0, -0.3, 'CB'), S('DCR', 0, 0.3, 'CB'), S('DR', 0, 0.86, 'FB'),
+    S('ML', 0.52, -0.84, 'WM'), S('MCL', 0.5, -0.4, 'CM'), S('MC', 0.4, 0, 'CM'), S('MCR', 0.5, 0.4, 'CM'), S('MR', 0.52, 0.84, 'WM'), S('ST', 1, 0, 'ST')],
+  '4-2-4': [S('GK', -1, 0, 'GK'), S('DL', 0, -0.86, 'FB'), S('DCL', 0, -0.3, 'CB'), S('DCR', 0, 0.3, 'CB'), S('DR', 0, 0.86, 'FB'),
+    S('MCL', 0.42, -0.25, 'CM'), S('MCR', 0.42, 0.25, 'CM'), S('AML', 0.92, -0.8, 'W'), S('STL', 1, -0.2, 'ST'), S('STR', 1, 0.2, 'ST'), S('AMR', 0.92, 0.8, 'W')],
+  '4-3-2-1': [S('GK', -1, 0, 'GK'), S('DL', 0, -0.86, 'FB'), S('DCL', 0, -0.3, 'CB'), S('DCR', 0, 0.3, 'CB'), S('DR', 0, 0.86, 'FB'),
+    S('MCL', 0.46, -0.45, 'CM'), S('MC', 0.4, 0, 'CM'), S('MCR', 0.46, 0.45, 'CM'), S('AML', 0.8, -0.35, 'AM'), S('AMR', 0.8, 0.35, 'AM'), S('ST', 1, 0, 'ST')],
+  '4-1-3-2': [S('GK', -1, 0, 'GK'), S('DL', 0, -0.86, 'FB'), S('DCL', 0, -0.3, 'CB'), S('DCR', 0, 0.3, 'CB'), S('DR', 0, 0.86, 'FB'),
+    S('DM', 0.27, 0, 'DM'), S('ML', 0.56, -0.84, 'WM'), S('MC', 0.52, 0, 'CM'), S('MR', 0.56, 0.84, 'WM'), S('STL', 1, -0.2, 'ST'), S('STR', 1, 0.2, 'ST')],
+  '4-2-3-1 geniş': [S('GK', -1, 0, 'GK'), S('DL', 0, -0.86, 'FB'), S('DCL', 0, -0.3, 'CB'), S('DCR', 0, 0.3, 'CB'), S('DR', 0, 0.86, 'FB'),
+    S('DML', 0.3, -0.25, 'DM'), S('DMR', 0.3, 0.25, 'DM'), S('ML', 0.55, -0.84, 'WM'), S('AMC', 0.74, 0, 'AM'), S('MR', 0.55, 0.84, 'WM'), S('ST', 1, 0, 'ST')],
+  '3-4-1-2': [S('GK', -1, 0, 'GK'), S('DCL', 0, -0.55, 'CB'), S('DC', -0.03, 0, 'CB'), S('DCR', 0, 0.55, 'CB'),
+    S('WBL', 0.45, -0.94, 'WB'), S('MCL', 0.42, -0.25, 'CM'), S('MCR', 0.42, 0.25, 'CM'), S('WBR', 0.45, 0.94, 'WB'), S('AMC', 0.76, 0, 'AM'), S('STL', 1, -0.2, 'ST'), S('STR', 1, 0.2, 'ST')],
+  '3-1-4-2': [S('GK', -1, 0, 'GK'), S('DCL', 0, -0.55, 'CB'), S('DC', -0.03, 0, 'CB'), S('DCR', 0, 0.55, 'CB'),
+    S('DM', 0.27, 0, 'DM'), S('WBL', 0.5, -0.94, 'WB'), S('MCL', 0.52, -0.33, 'CM'), S('MCR', 0.52, 0.33, 'CM'), S('WBR', 0.5, 0.94, 'WB'), S('STL', 1, -0.2, 'ST'), S('STR', 1, 0.2, 'ST')],
+  '3-5-1-1': [S('GK', -1, 0, 'GK'), S('DCL', 0, -0.55, 'CB'), S('DC', -0.03, 0, 'CB'), S('DCR', 0, 0.55, 'CB'),
+    S('WBL', 0.45, -0.94, 'WB'), S('DM', 0.3, 0, 'DM'), S('MCL', 0.52, -0.38, 'CM'), S('MCR', 0.52, 0.38, 'CM'), S('WBR', 0.45, 0.94, 'WB'), S('AMC', 0.78, 0, 'AM'), S('ST', 1, 0, 'ST')],
+  '5-2-3': [S('GK', -1, 0, 'GK'), S('WBL', 0.12, -0.94, 'WB'), S('DCL', 0, -0.48, 'CB'), S('DC', -0.03, 0, 'CB'), S('DCR', 0, 0.48, 'CB'), S('WBR', 0.12, 0.94, 'WB'),
+    S('MCL', 0.42, -0.25, 'CM'), S('MCR', 0.42, 0.25, 'CM'), S('AML', 0.9, -0.7, 'W'), S('ST', 1, 0, 'ST'), S('AMR', 0.9, 0.7, 'W')],
+  '5-2-1-2': [S('GK', -1, 0, 'GK'), S('WBL', 0.12, -0.94, 'WB'), S('DCL', 0, -0.48, 'CB'), S('DC', -0.03, 0, 'CB'), S('DCR', 0, 0.48, 'CB'), S('WBR', 0.12, 0.94, 'WB'),
+    S('MCL', 0.42, -0.28, 'CM'), S('MCR', 0.42, 0.28, 'CM'), S('AMC', 0.76, 0, 'AM'), S('STL', 1, -0.2, 'ST'), S('STR', 1, 0.2, 'ST')],
+  '5-4-1 elmas': [S('GK', -1, 0, 'GK'), S('WBL', 0.12, -0.94, 'WB'), S('DCL', 0, -0.48, 'CB'), S('DC', -0.03, 0, 'CB'), S('DCR', 0, 0.48, 'CB'), S('WBR', 0.12, 0.94, 'WB'),
+    S('DM', 0.28, 0, 'DM'), S('MCL', 0.48, -0.4, 'CM'), S('MCR', 0.48, 0.4, 'CM'), S('AMC', 0.74, 0, 'AM'), S('ST', 1, 0, 'ST')],
 };
 export const FORMATION_IDS = Object.keys(FORMATIONS);
 
@@ -76,7 +100,7 @@ export const ROLES = {
   p: { id: 'p', name: 'Fırsatçı golcü', g: ['ST'], duties: ['at'], run: 0.8, shoot: 1.45, dribble: 0.6, risk: 0.7, press: 0.6, track: 0.05 },
   tm: { id: 'tm', name: 'Hedef santrfor', g: ['ST'], duties: ['su', 'at'], hold: 1, aerial: 1, run: 0.15, dribble: 0.6, press: 0.8 },
   f9: { id: 'f9', name: 'Sahte 9', g: ['ST'], duties: ['su'], drop: 12, risk: 1.35, playmaker: 0.8, dribble: 1.2, run: 0.15, roam: 0.6 },
-  pf: { id: 'pf', name: 'Presçi forvet', g: ['ST'], duties: ['de', 'su', 'at'], press: 1.7, run: 0.5, track: 0.3 },
+  pf: { id: 'pf', name: 'Önde basan forvet', g: ['ST'], duties: ['de', 'su', 'at'], press: 1.7, run: 0.5, track: 0.3 },
   cf: { id: 'cf', name: 'Komple forvet', g: ['ST'], duties: ['su', 'at'], hold: 0.5, aerial: 0.5, run: 0.5, shoot: 1.25, dribble: 1.1, roam: 0.3 },
   dlf: { id: 'dlf', name: 'Geri çekilen forvet', g: ['ST'], duties: ['su', 'at'], drop: 7, hold: 0.6, risk: 1.2, run: 0.2, playmaker: 0.5 },
 };

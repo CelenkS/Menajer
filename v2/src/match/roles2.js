@@ -26,6 +26,9 @@ export const SUGGEST_IP = {
   '4-2-3-1': ['4-2-3-1', '3-2-5', '3-2-4-1'], '4-3-3': ['4-3-3', '3-2-5', '2-3-5'], '4-4-2': ['4-4-2', '4-2-2-2', '3-2-5'], '4-1-4-1': ['4-3-3', '3-2-5', '2-3-5'],
   '4-4-1-1': ['4-4-1-1', '4-2-3-1', '4-2-2-2'], '4-3-1-2': ['4-3-1-2', '4-2-2-2'], '3-5-2': ['3-5-2', '3-2-5', '3-2-4-1'], '3-4-3': ['3-4-3', '3-2-5', '3-2-4-1'],
   '3-4-2-1': ['3-4-2-1', '3-2-5', '3-2-4-1'], '5-3-2': ['3-5-2', '5-3-2', '3-2-5'], '5-4-1': ['3-4-3', '3-4-2-1', '5-4-1'],
+  '4-5-1': ['4-5-1', '4-3-3', '3-2-5'], '4-2-4': ['4-2-4', '4-2-2-2'], '4-3-2-1': ['4-3-2-1', '4-2-3-1', '3-2-4-1'], '4-1-3-2': ['4-1-3-2', '4-4-2'],
+  '4-2-3-1 geniş': ['4-2-3-1 geniş', '4-2-3-1', '3-2-5'], '3-4-1-2': ['3-4-1-2', '3-5-2'], '3-1-4-2': ['3-1-4-2', '3-5-2'], '3-5-1-1': ['3-5-1-1', '3-5-2', '3-2-4-1'],
+  '5-2-3': ['3-4-3', '5-2-3', '3-2-5'], '5-2-1-2': ['3-4-1-2', '5-2-1-2', '3-5-2'], '5-4-1 elmas': ['3-5-1-1', '5-4-1 elmas'],
 };
 
 // ───────────────────────── role tables ─────────────────────────
@@ -68,19 +71,19 @@ export const IP_ROLES = {
   i_ofb: { name: 'Bindiren bek', desc: 'Kanadın dışından sürekli bindirir, orta yapar.', g: ['FB', 'WB'], key: { sta: 1.5, cro: 1.5, pac: 1, wor: 1, otb: 0.8 }, push: 12, width: 1, cross: 1.4, run: { type: 'overlap', rate: 0.8 }, rest: 0, lane: 'flank', high: true, pros: 'Kanatta adam fazlası, orta', cons: 'Arkası boş, kondisyon', fam: 'width', occ: occ(['W Z2'], ['W Z3'], ['W Z3-Z4 0.8']) },
   i_ifb: { name: 'İçe kayan bek', desc: 'Oyun kurulurken ön liberonun yanına girer, orta sahada adam fazlası yaratır.', g: ['FB'], key: { pas: 1.5, dec: 1, pos: 1, fir: 1, cmp: 1, tec: 0.6 }, push: 4, tuck: { d: 0.3, l: 0.22, when: 'build' }, width: -0.5, inside: 1, rest: 0.6, risk: 1.1, cross: 0.4, lane: 'half', stays: true, pros: 'Orta sahada üstünlük, kontraya karşı merkez kapalı', cons: 'Kanat oyuncusu yalnız, kayıpta kanat açık', fam: 'inside', occ: occ(['H/C Z2'], ['H Z2']) },
   i_sfb: { name: 'Geride kalan bek', desc: 'Stoperlerin yanında kalıp üçlü arka hat kurar.', g: ['FB', 'WB'], key: { pos: 1.5, pas: 1, dec: 1, cmp: 0.8 }, push: -2, width: 0.55, rest: 1, cross: 0.6, dribble: 0.6, stays: true, pros: 'Güçlü geri dörtlü', cons: 'Hücumda o kanatta genişlik yok', fam: 'width', occ: occ(['W Z1'], ['W/H Z1-Z2']) },
-  i_wb: { name: 'Kanat bek', desc: 'O kanadın tek genişlik kaynağı; kanat oyuncusu kadar yükselir.', g: ['FB', 'WB'], key: { sta: 2, pac: 1.5, cro: 1.5, dri: 1, wor: 1 }, push: 16, width: 1, cross: 1.4, dribble: 1.2, run: { type: 'overlap', rate: 0.6 }, rest: 0, lane: 'flank', high: true, pros: 'Sürekli genişlik', cons: 'Geri dönüş mesafesi uzun', fam: 'width', occ: occ(['W Z2'], ['W Z3'], ['W Z3-Z4 0.6']) },
+  i_wb: { name: 'Kanat beki', desc: 'O kanadın tek genişlik kaynağı; kanat oyuncusu kadar yükselir.', g: ['FB', 'WB'], key: { sta: 2, pac: 1.5, cro: 1.5, dri: 1, wor: 1 }, push: 16, width: 1, cross: 1.4, dribble: 1.2, run: { type: 'overlap', rate: 0.6 }, rest: 0, lane: 'flank', high: true, pros: 'Sürekli genişlik', cons: 'Geri dönüş mesafesi uzun', fam: 'width', occ: occ(['W Z2'], ['W Z3'], ['W Z3-Z4 0.6']) },
   i_pwb: { name: 'Oyun kurucu bek', desc: 'Son üçlükte iç koridora girip oyunu yönlendirir.', g: ['FB', 'WB'], key: { pas: 1.5, vis: 1.5, tec: 1, fir: 1, dec: 1 }, push: 8, tuck: { d: 0.55, l: 0.45, when: 'final' }, playmaker: 0.7, risk: 1.25, cross: 0.7, lane: 'half', pros: 'Yaratıcılık iki kanalda', cons: 'Kanat boş, kayıpta açıkta', fam: 'inside', occ: occ(['W Z2'], ['H Z3'], ['H Z3 0.3']) },
   i_ufb: { name: 'İçeriden bindiren bek', desc: 'Kanat oyuncusu kenardayken onun içinden, iç koridordan ceza sahasına koşar.', g: ['FB', 'WB'], key: { otb: 1.2, sta: 1.2, pas: 1, dec: 1, acc: 0.8 }, push: 10, width: 0.7, run: { type: 'underlap', rate: 0.7 }, cross: 0.7, cutback: 1.3, rest: 0, lane: 'flank', laneFinal: 'half', high: true, pros: 'Açık kanatla ideal; iç koridorda adam fazlası', cons: 'Arkası boş; kayıpta kanat açık', fam: 'inside', occ: occ(['W Z2'], ['H Z2'], ['H Z3-Z4 0.7']) },
   // Ön libero
   i_anc: { name: 'Çapa', desc: 'Stoperlerin önünde sabit durur; kısa ve güvenli pas.', g: ['DM'], key: { pos: 1.5, pas: 1, dec: 1, cmp: 1, tea: 1 }, push: -4, rest: 1, risk: 0.75, dribble: 0.5, pros: 'Kontraya karşı kalkan', cons: 'İleri pas az', fam: 'build', occ: occ(['C Z1-Z2'], ['C Z2']) },
   i_dlp: { name: 'Derin oyun kurucu', desc: 'Oyunu derinden kurar; uzun ve dikine pas atar.', g: ['DM', 'CM'], key: { pas: 2, vis: 2, tec: 1, cmp: 1, fir: 1 }, push: -2, rest: 0.6, risk: 1.35, playmaker: 1, pros: 'İlerleme, uzun top', cons: 'Hedef olur, riskli pas kaybı', fam: 'build', occ: occ(['C Z2'], ['C/H Z2']) },
-  i_hb: { name: 'Araya düşen ön libero', desc: 'Kurulumda iki stoperin arasına iner, stoperler kenara açılır.', g: ['DM'], key: { pos: 1.5, pas: 1.2, cmp: 1, dec: 1, hea: 0.5 }, tuck: { d: -0.03, l: 0, when: 'build' }, wideCB: true, rest: 1, risk: 0.9, pros: 'Pres kırma, kurulumda 3\'lü', cons: 'Orta sahada 1 kişi eksik', fam: 'build', occ: occ(['C Z1'], ['C Z2']) },
-  i_reg: { name: 'Derin oyun kurucu', desc: 'Topu sık ister, serbest dolaşır; riskli pas ve uzaktan şut.', g: ['DM'], key: { pas: 2, vis: 2, fla: 1, tec: 1, fir: 1 }, push: 2, rest: 0.3, risk: 1.5, playmaker: 1, roam: 0.5, shoot: 1.1, long: 1.2, pros: 'Oyun onun üstünden akar', cons: 'Dolaştıkça merkez açılır, top kaybı', fam: 'build', occ: occ(['C Z2'], ['C/H Z2']) },
+  i_hb: { name: 'Stoperler arasına inen ön libero', desc: 'Kurulumda iki stoperin arasına iner, stoperler kenara açılır.', g: ['DM'], key: { pos: 1.5, pas: 1.2, cmp: 1, dec: 1, hea: 0.5 }, tuck: { d: -0.03, l: 0, when: 'build' }, wideCB: true, rest: 1, risk: 0.9, pros: 'Pres kırma, kurulumda 3\'lü', cons: 'Orta sahada 1 kişi eksik', fam: 'build', occ: occ(['C Z1'], ['C Z2']) },
+  i_reg: { name: 'Regista', desc: 'Topu sık ister, serbest dolaşır; riskli pas ve uzaktan şut.', g: ['DM'], key: { pas: 2, vis: 2, fla: 1, tec: 1, fir: 1 }, push: 2, rest: 0.3, risk: 1.5, playmaker: 1, roam: 0.5, shoot: 1.1, long: 1.2, pros: 'Oyun onun üstünden akar', cons: 'Dolaştıkça merkez açılır, top kaybı', fam: 'build', occ: occ(['C Z2'], ['C/H Z2']) },
   // Merkez orta saha
   i_cm: { name: 'Merkez orta saha', desc: 'Dengeli: pas bağlar, fırsatta ileri çıkar.', g: ['CM', 'DM'], key: {}, pros: '–', cons: '–', fam: 'link', occ: occ(['H/C Z2'], ['H Z2 0.5', 'H Z3 0.5']) },
   i_box: { name: 'Koşucu orta saha', desc: 'Geriden ceza sahasına geç koşular yapar.', g: ['CM'], key: { otb: 1.5, sta: 1.5, fin: 1, wor: 1, lon: 0.5 }, push: 6, run: { type: 'late', rate: 0.4 }, shoot: 1.2, rest: 0, pros: 'Ceza sahasında ekstra adam', cons: 'Arka koruma zayıf, kondisyon', fam: 'runner', occ: occ(['H Z2'], ['H Z3'], ['C/H Z4 0.4']) },
   i_ap: { name: 'Oyun kurucu orta saha', desc: 'Hatlar arasında topu ister, son pası arar.', g: ['CM', 'AM'], key: { vis: 2, pas: 1.5, tec: 1, fir: 1, dec: 1 }, push: 4, risk: 1.45, playmaker: 1, dribble: 1.15, roam: 0.3, pros: 'Fırsat yaratma', cons: 'Top kaybı', fam: 'link', occ: occ(['H/C Z2'], ['C Z3']) },
-  i_hs: { name: 'Koridor orta sahası', desc: 'İç koridora kayar, kanatla bek arasından ileri koşar.', g: ['CM', 'AM'], key: { dri: 1.5, otb: 1, tec: 1, fir: 1, pas: 1 }, push: 8, width: 0.45, run: { type: 'channel', rate: 0.35 }, dribble: 1.25, shoot: 1.2, lane: 'half', pros: 'Yarım alanda üstünlük', cons: 'Merkez boşalır', fam: 'inside', occ: occ(['H Z2'], ['H Z3'], ['H Z4 0.35']) },
+  i_hs: { name: 'Yarım alan koşucusu', desc: 'İç koridora kayar, kanatla bek arasından ileri koşar.', g: ['CM', 'AM'], key: { dri: 1.5, otb: 1, tec: 1, fir: 1, pas: 1 }, push: 8, width: 0.45, run: { type: 'channel', rate: 0.35 }, dribble: 1.25, shoot: 1.2, lane: 'half', pros: 'Yarım alanda üstünlük', cons: 'Merkez boşalır', fam: 'inside', occ: occ(['H Z2'], ['H Z3'], ['H Z4 0.35']) },
   i_wcm: { name: 'Kanada açılan orta saha', desc: 'Kanat oyuncusu içeri girince kanatta genişliği o verir.', g: ['CM'], key: { sta: 1.5, cro: 1, pas: 1, wor: 1, pac: 0.8 }, push: 4, width: 0.85, cross: 1.1, lane: 'flank', soleFlank: true, pros: 'Ters kanat/iç forvetle uyum', cons: 'Merkezde 1 kişi eksik', fam: 'width', occ: occ(['H Z2'], ['W Z3']) },
   // Kanat
   i_wm: { name: 'Kanat orta saha', desc: 'Dengeli: kanatta durur, hem pas hem orta.', g: ['WM', 'W'], key: {}, width: 0.85, cross: 1.2, lane: 'flank', pros: '–', cons: '–', fam: 'width', occ: occ(['W Z2'], ['W Z3']) },
@@ -95,7 +98,7 @@ export const IP_ROLES = {
   i_fr: { name: 'Serbest on numara', desc: 'Topu almak için sahanın her yerine gider.', g: ['AM'], key: { vis: 1.5, fla: 1.5, tec: 1, dri: 1, fir: 1 }, roam: 1, risk: 1.5, playmaker: 1, dribble: 1.3, react: 0.15, pros: 'En yaratıcı rol', cons: 'Yapı bozulur; savunmaya uzaktan döner', fam: 'link', occ: occ(['C Z3 0.5', 'H Z3 0.5'], ['C Z3 0.5', 'H Z3 0.5']) },
   // Forvet
   i_st: { name: 'Santrfor', desc: 'Dengeli: hem topu tutar hem arkaya koşar.', g: ['ST'], key: {}, run: { type: 'behind', rate: 0.5 }, hold: 0.4, shoot: 1.2, aerial: 0.3, pros: 'Dengeli', cons: '–', fam: 'link', occ: occ(['C Z3-Z4'], ['C Z4'], ['C Z4 0.5']) },
-  i_af: { name: 'Derin koşu forveti', desc: 'Sürekli son adamın omzunda durur, arkaya koşar.', g: ['ST'], key: { acc: 1.5, pac: 1, otb: 1, fin: 0.5 }, run: { type: 'behind', rate: 0.9 }, shoot: 1.25, pros: 'Savunmayı geri iter', cons: 'Bağlantı az, ofsayt', fam: 'runner', occ: occ(['C Z4'], ['C Z4'], ['C/H Z4 0.9']) },
+  i_af: { name: 'Arkaya koşan forveti', desc: 'Sürekli son adamın omzunda durur, arkaya koşar.', g: ['ST'], key: { acc: 1.5, pac: 1, otb: 1, fin: 0.5 }, run: { type: 'behind', rate: 0.9 }, shoot: 1.25, pros: 'Savunmayı geri iter', cons: 'Bağlantı az, ofsayt', fam: 'runner', occ: occ(['C Z4'], ['C Z4'], ['C/H Z4 0.9']) },
   i_p: { name: 'Fırsatçı golcü', desc: 'Ceza sahasında bekler; tek dokunuşla bitirir.', g: ['ST'], key: { fin: 1, ant: 1, cmp: 0.5 }, push: 2, run: { type: 'box', rate: 0.8 }, shoot: 1.45, dribble: 0.6, risk: 0.7, pros: 'Yüksek xG/şut', cons: 'Oyuna katkı yok', fam: 'runner', occ: occ(['C Z4'], ['C Z4'], ['C Z4 0.8']) },
   i_tm: { name: 'Hedef santrfor', desc: 'Uzun ve havadan topları tutar, takımı yukarı taşır.', g: ['ST'], key: { hea: 2, str: 2, jum: 1.5, bra: 1 }, hold: 1, aerial: 1, run: { type: 'behind', rate: 0.15 }, dribble: 0.6, pros: 'Uzun top/orta hedefi', cons: 'Yavaş, arka koşu yok', fam: 'link', occ: occ(['C Z4'], ['C Z4']) },
   i_f9: { name: 'Sahte 9', desc: 'Orta sahaya geri gelir; stoperleri yerinden oynatır.', g: ['ST'], key: { pas: 1.5, vis: 1.5, dri: 1, tec: 1 }, drop: 12, risk: 1.35, playmaker: 0.8, dribble: 1.2, roam: 0.6, pros: 'Orta sahada adam fazlası', cons: 'Ceza sahasında kimse yok (koşucu ister)', fam: 'link', occ: occ(['C Z3'], ['C Z2-Z3']) },
@@ -116,26 +119,26 @@ export const IP_ROLES = {
 export const OOP_ROLES = {
   o_gkl: { name: 'Çizgi kalecisi', desc: 'Kalesinde kalır; arkaya atılan toplara çıkmaz.', g: ['GK'], key: { ref: 1, han: 1, pos: 1 }, keeper: 0, pros: 'Lob ve uzaktan şutlara karşı güvenli', cons: 'Yüksek savunmanın arkası açık', fam: 'gk' },
   o_gks: { name: 'Süpürücü kaleci', desc: 'Savunma arkasına atılan topları önden karşılar.', g: ['GK'], key: { one: 2, acc: 1.5, ant: 1, com: 1 }, keeper: 1, pros: 'Yüksek çizgiye izin verir', cons: 'Yanlış çıkışta boş kale', fam: 'gk' },
-  o_cbz: { name: 'Alan stoperi', desc: 'Çizgiyi korur; bölgesine gireni alır.', g: ['CB'], key: { pos: 1, con: 1 }, mark: 'zone', track: 0.8, step: 0.2, pros: 'Dengeli', cons: '–', fam: 'block' },
+  o_cbz: { name: 'Bölge stoperi', desc: 'Çizgiyi korur; bölgesine gireni alır.', g: ['CB'], key: { pos: 1, con: 1 }, mark: 'zone', track: 0.8, step: 0.2, pros: 'Dengeli', cons: '–', fam: 'block' },
   o_cbs: { name: 'Öne çıkan stoper', desc: 'Önünde topla buluşan forvete hemen basar.', g: ['CB'], key: { tck: 1.5, agg: 1, bra: 1, acc: 1, ant: 0.8 }, step: 0.8, tackle: 1, track: 0.7, trigger: ['receive'], pros: 'Forvet dönemez', cons: 'Arkası boşalır, faul', fam: 'press' },
   o_cbc: { name: 'Kollayan stoper', desc: 'Çizginin biraz gerisinde kalıp derinliği kapatır.', g: ['CB'], key: { pac: 1.5, ant: 1.5, pos: 1, con: 1 }, cover: 0.8, depth: -2, track: 1, pros: 'Arkaya top tehlikesi azalır', cons: 'Ofsayt tuzağı bozulur, çizgi önünde alan', fam: 'block' },
   o_fbd: { name: 'Savunan bek', desc: 'Kanadını tutar, arkaya koşanı izler.', g: ['FB', 'WB'], key: { mar: 1, ant: 1, con: 1 }, mark: 'zone', track: 0.9, pros: 'Dengeli', cons: '–', fam: 'block' },
-  o_fbp: { name: 'Presçi bek', desc: 'Rakip kanat topu alınca öne çıkıp erken basar.', g: ['FB', 'WB'], key: { acc: 1.5, wor: 1.5, tck: 1.2, sta: 1, agg: 0.8 }, depth: 4, press: 1.4, step: 0.8, trigger: ['wide'], leash: 16, track: 0.7, pros: 'Kanatta top kazanma', cons: 'Arkası açılır, stoper kenara çekilir', fam: 'press' },
+  o_fbp: { name: 'Öne çıkan bek', desc: 'Rakip kanat topu alınca öne çıkıp erken basar.', g: ['FB', 'WB'], key: { acc: 1.5, wor: 1.5, tck: 1.2, sta: 1, agg: 0.8 }, depth: 4, press: 1.4, step: 0.8, trigger: ['wide'], leash: 16, track: 0.7, pros: 'Kanatta top kazanma', cons: 'Arkası açılır, stoper kenara çekilir', fam: 'press' },
   o_fbn: { name: 'Daralan bek', desc: 'Stoperin yanına sokulur; kanadı kanat oyuncusuna bırakır.', g: ['FB', 'WB'], key: { pos: 2, mar: 1.5, hea: 1, con: 1 }, narrow: 0.6, depth: -1, track: 1, pros: 'Ceza sahası önü kapalı', cons: 'Orta ve kanatta 1\'e 1 (önünde geri dönen kanat ister)', fam: 'block' },
-  o_mz: { name: 'Alan orta sahası', desc: 'Bölgesini tutar; yakına gelen topa gider.', g: ['DM', 'CM'], key: {}, mark: 'zone', press: 1, track: 0.5, pros: '–', cons: '–', fam: 'block' },
+  o_mz: { name: 'Bölge orta sahası', desc: 'Bölgesini tutar; yakına gelen topa gider.', g: ['DM', 'CM'], key: {}, mark: 'zone', press: 1, track: 0.5, pros: '–', cons: '–', fam: 'block' },
   o_scr: { name: 'Perdeleyen orta saha', desc: 'Topa gitmez; pas kanallarını kapatır, savunmanın önünü korur.', g: ['DM', 'CM'], key: { pos: 2, ant: 1.5, tea: 1, con: 1, dec: 1 }, mark: 'lane', press: 0.8, depth: -2, leash: 8, track: 0.8, pros: 'Hatlar arası kapalı', cons: 'Rakip orta saha rahat döner', fam: 'block' },
-  o_bwm: { name: 'Presçi orta saha', desc: 'Bölgesine gelen topa saldırır, ikili mücadeleye girer.', g: ['DM', 'CM'], key: { tck: 1.5, wor: 1.5, agg: 1.2, sta: 1, acc: 0.8 }, press: 1.5, step: 0.7, trigger: ['receive', 'touch'], tackle: 1, track: 0.6, pros: 'Top kazanma', cons: 'Arkası açılır, faul, kondisyon', fam: 'press' },
+  o_bwm: { name: 'Top kazanan orta saha', desc: 'Bölgesine gelen topa saldırır, ikili mücadeleye girer.', g: ['DM', 'CM'], key: { tck: 1.5, wor: 1.5, agg: 1.2, sta: 1, acc: 0.8 }, press: 1.5, step: 0.7, trigger: ['receive', 'touch'], tackle: 1, track: 0.6, pros: 'Top kazanma', cons: 'Arkası açılır, faul, kondisyon', fam: 'press' },
   o_wcv: { name: 'Kenarı kapatan orta saha', desc: 'Topun olduğu kanada kayıp beke yardım eder.', g: ['DM', 'CM'], key: { wor: 1.5, sta: 1, pos: 1, tea: 1, pac: 0.8 }, shiftMul: 1.6, depth: -1, track: 0.6, pros: 'Kanatta 2\'ye 1 savunma', cons: 'Oyunun yönü değişince merkez açık', fam: 'mark' },
   o_trk: { name: 'Takipçi orta saha', desc: 'Bölgesinden koşanı ceza sahasına kadar takip eder.', g: ['DM', 'CM'], key: { mar: 1.5, wor: 1.5, sta: 1, ant: 1, pac: 0.8 }, mark: 'runner', leash: 22, track: 1, pros: 'Geç koşular kapanır', cons: 'Adamına çekilir, alan boşalır', fam: 'mark' },
   o_wtr: { name: 'Geri dönen kanat', desc: 'Bekin önüne iner; savunmada dörtlü ya da beşli hat kurar.', g: ['WM', 'W', 'AM'], key: { wor: 1, sta: 1, tea: 0.8 }, band: 0.33, track: 0.8, mark: 'runner', leash: 15, flankOnly: true, wideOnly: true, pros: 'Kanat kapalı', cons: 'Kontra çıkışı uzak', fam: 'block' },
-  o_wpr: { name: 'Presçi kanat', desc: 'Rakip stoper/beke içeriden dışarı doğru basar.', g: ['WM', 'W', 'AM'], key: { acc: 1.5, wor: 1.5, sta: 1.2, agg: 0.8, ant: 0.8 }, line1: true, press: 1.4, trigger: ['back', 'wide', 'gk'], fromInside: true, wideOnly: true, track: 0.5, pros: 'Önde top kazanma', cons: 'Bek arkası boş, kondisyon', fam: 'press' },
-  o_whi: { name: 'Yukarıda bekleyen kanat', desc: 'Savunmaya az katılır, kontra için kenarda bekler.', g: ['WM', 'W', 'AM'], key: { pac: 1, acc: 1, otb: 0.5 }, stayUp: 0.8, track: 0.1, recover: 0.75, react: 0.15, wideOnly: true, pros: 'Hızlı kontra', cons: 'Savunmada 10 kişi, bek 2\'ye 1 kalır', fam: 'counter' },
+  o_wpr: { name: 'Önde basan kanat', desc: 'Rakip stoper/beke içeriden dışarı doğru basar.', g: ['WM', 'W', 'AM'], key: { acc: 1.5, wor: 1.5, sta: 1.2, agg: 0.8, ant: 0.8 }, line1: true, press: 1.4, trigger: ['back', 'wide', 'gk'], fromInside: true, wideOnly: true, track: 0.5, pros: 'Önde top kazanma', cons: 'Bek arkası boş, kondisyon', fam: 'press' },
+  o_whi: { name: 'Kontra için bekleyen kanat', desc: 'Savunmaya az katılır, kontra için kenarda bekler.', g: ['WM', 'W', 'AM'], key: { pac: 1, acc: 1, otb: 0.5 }, stayUp: 0.8, track: 0.1, recover: 0.75, react: 0.15, wideOnly: true, pros: 'Hızlı kontra', cons: 'Savunmada 10 kişi, bek 2\'ye 1 kalır', fam: 'counter' },
   o_amd: { name: 'Geri dönen on numara', desc: 'Orta saha hattına iner; 4-5-1 kurar.', g: ['AM'], key: { wor: 1.5, tea: 1.2, pos: 1, sta: 1 }, band: 0.4, track: 0.6, pros: 'Kalabalık orta saha', cons: 'Kontrada ilk pas uzak', fam: 'block' },
   o_amp: { name: 'Pivotu kapatan on numara', desc: 'Rakibin ön liberosunu gölgesinde tutar.', g: ['AM'], key: { tea: 1.5, pos: 1.5, ant: 1, wor: 1, dec: 1 }, mark: 'pivot', press: 0.9, track: 0.5, pros: 'Rakip merkezden kuramaz', cons: 'Topa baskı yok', fam: 'mark' },
-  o_amh: { name: 'Presçi on numara', desc: 'Forvetle birlikte ilk pres hattına çıkar.', g: ['AM'], key: { wor: 1.5, sta: 1.5, acc: 1, agg: 1 }, line1: true, depth: 6, press: 1.4, trigger: ['back', 'gk'], track: 0.4, pros: 'Önde pres ikilisi', cons: 'Orta saha 1 eksik', fam: 'press' },
-  o_stp: { name: 'Presçi forvet', desc: 'Stoperlere ve kaleciye basar.', g: ['ST'], key: { wor: 2, sta: 1.5, acc: 1, agg: 1, ant: 0.5 }, line1: true, press: 1.7, trigger: ['back', 'gk', 'touch'], track: 0.3, pros: 'Önde top kazanma', cons: 'Kondisyon; geçilince arkada boşluk', fam: 'press' },
-  o_sts: { name: 'Gölge kapatan forvet', desc: 'Basmaz; ön liberoya giden pası keser.', g: ['ST'], key: { tea: 1.5, pos: 1, ant: 1, wor: 1, dec: 1 }, mark: 'pivot', press: 0.8, track: 0.4, pros: 'Rakibi kenara yönlendirir', cons: 'Stoperler rahat', fam: 'mark' },
-  o_sth: { name: 'Yukarıda bekleyen forvet', desc: 'Savunmaya katılmaz; kontrada ilk pas için bekler.', g: ['ST'], key: { pac: 1, acc: 1, otb: 1 }, stayUp: 1, track: 0.05, recover: 0.6, react: 0.15, pros: 'Kontra çıkış noktası', cons: 'Savunmada 10 kişi', fam: 'counter' },
+  o_amh: { name: 'Önde basan on numara', desc: 'Forvetle birlikte ilk pres hattına çıkar.', g: ['AM'], key: { wor: 1.5, sta: 1.5, acc: 1, agg: 1 }, line1: true, depth: 6, press: 1.4, trigger: ['back', 'gk'], track: 0.4, pros: 'Önde pres ikilisi', cons: 'Orta saha 1 eksik', fam: 'press' },
+  o_stp: { name: 'Önde basan forvet', desc: 'Stoperlere ve kaleciye basar.', g: ['ST'], key: { wor: 2, sta: 1.5, acc: 1, agg: 1, ant: 0.5 }, line1: true, press: 1.7, trigger: ['back', 'gk', 'touch'], track: 0.3, pros: 'Önde top kazanma', cons: 'Kondisyon; geçilince arkada boşluk', fam: 'press' },
+  o_sts: { name: 'Pas yolunu kapatan forvet', desc: 'Basmaz; ön liberoya giden pası keser.', g: ['ST'], key: { tea: 1.5, pos: 1, ant: 1, wor: 1, dec: 1 }, mark: 'pivot', press: 0.8, track: 0.4, pros: 'Rakibi kenara yönlendirir', cons: 'Stoperler rahat', fam: 'mark' },
+  o_sth: { name: 'Kontra için bekleyen forvet', desc: 'Savunmaya katılmaz; kontrada ilk pas için bekler.', g: ['ST'], key: { pac: 1, acc: 1, otb: 1 }, stayUp: 1, track: 0.05, recover: 0.6, react: 0.15, pros: 'Kontra çıkış noktası', cons: 'Savunmada 10 kişi', fam: 'counter' },
   o_std: { name: 'Geri dönen forvet', desc: 'Orta saha hattının önüne iner.', g: ['ST'], key: { wor: 1.5, tea: 1, sta: 1, pos: 0.8 }, band: 0.72, track: 0.5, pros: 'Kompakt blok', cons: 'Kontrada önde kimse yok', fam: 'block' },
 };
 for (const [id, r] of Object.entries(IP_ROLES)) r.id = id;
@@ -582,7 +585,7 @@ export const LANE_META = {
     msgS3: 'Sahte 9 ve iki içe kat eden kanatla {yan} kanatta genişlik yok: orta gelmez, ceza sahası boş kalır.', fixS3: 'Bir kanadı Açık kanada, on numarayı Gölge forvete çevir: sahte 9 koşucularını korur, ceza sahası boş kalmaz.' },
   K3: { name: 'Aynı bölgede iki oyun kurucu', msg: 'İki oyun kurucu aynı yere geliyor.', fix: 'Birini koşu yapan bir role çevir.' },
   K4: { name: 'Boş ceza sahası', msg: 'Ceza sahasına giren yok.', fix: 'Forveti Fırsatçı golcüye ya da on numarayı Gölge forvete çevir.' },
-  K5: { name: 'Arkaya koşan yok', msg: 'Savunma arkasına koşan yok; rakip çizgisini rahatça yükseltir.', fix: 'Forveti Derin koşu forvetine çevir.' },
+  K5: { name: 'Arkaya koşan yok', msg: 'Savunma arkasına koşan yok; rakip çizgisini rahatça yükseltir.', fix: 'Forveti Arkaya koşan forvetine çevir.' },
   K6: { name: 'Açık bek arkası', msg: 'İki bek de yükseliyor: kontrada kanatlar açık.', fix: 'Bir beki Geride kalan beke ya da ön liberonun savunma rolünü Kenarı kapatan orta sahaya çevir.' },
   K7: { name: 'Odak boşa gidiyor', msg: '{yan} tarafa yükleniyoruz ama orada genişlik yok.', fix: 'Hücum yönünü karışık yap.' },
   S1: { name: 'Açık kanat ve içeriden bek', msg: '{yan} bekin içeriden koşusu açık kanatla iyi çalışır.' },
@@ -622,10 +625,41 @@ export const PRESETS = [
       AMC: ['i_am', 'o_amd', 'AMC'], ST: ['i_af', 'o_sth', 'ST'] },
     tac: { engage: 1, line: 2, counter: true, direct: 3 },
     tags: ['Kompakt blok', 'Hızlı kontra', 'Arkaya top'], cost: 'Topa az sahip oluruz; öndeki hıza bağlı' },
+  { id: 'hizli-kontra', name: 'Hızlı kontra', oop: '4-4-2', ip: '4-4-2',
+    roles: { DL: ['i_fb', 'o_fbd'], DR: ['i_fb', 'o_fbd'], DCL: ['i_cb', 'o_cbz'], DCR: ['i_cb', 'o_cbc'], ML: ['i_if', 'o_whi'], MR: ['i_w', 'o_wtr'], MCL: ['i_dlp', 'o_scr'], MCR: ['i_box', 'o_mz'], STL: ['i_af', 'o_sth'], STR: ['i_cf', 'o_std'] },
+    tac: { counter: true, direct: 3, tempo: 3, engage: 2, line: 2 },
+    tags: ['Top kazanınca dikine', 'Arkaya koşan forvet', 'Bir kanat kontra için bekler'], cost: 'Topa az sahip oluruz; bekleyen kanadın arkası açık' },
   { id: 'uclu', name: 'Üçlü savunma', oop: '5-4-1', ip: '3-4-2-1',
     roles: { WBL: ['i_wb', 'o_fbd', 'WBL'], WBR: ['i_wb', 'o_fbd', 'WBR'], DCL: ['i_wcb', 'o_cbz', 'DCL'], DC: ['i_cb', 'o_cbz', 'DC'], DCR: ['i_wcb', 'o_cbz', 'DCR'],
       ML: ['i_hw', 'o_wtr', 'AML'], MR: ['i_hw', 'o_wtr', 'AMR'], MCL: ['i_dlp', 'o_scr', 'MCL'], MCR: ['i_box', 'o_mz', 'MCR'], ST: ['i_tm', 'o_sth', 'ST'] },
     tags: ['Beşli savunma', 'Kanat bekler', 'Hedef forvet'], cost: 'Kanat bekler çok koşar' },
+  { id: '352-kontra', name: 'Üçlü stoper, iki forvet', oop: '5-3-2', ip: '3-5-2',
+    roles: { WBL: ['i_wb', 'o_fbd'], WBR: ['i_wb', 'o_fbd'], DCL: ['i_cb', 'o_cbz'], DC: ['i_cb', 'o_cbc'], DCR: ['i_cb', 'o_cbz'], MCL: ['i_box', 'o_mz'], MC: ['i_dlp', 'o_scr'], MCR: ['i_cm', 'o_bwm'],
+      STL: ['i_af', 'o_sth'], STR: ['i_tm', 'o_std'] },
+    tac: { counter: true, direct: 3, engage: 2, line: 2 },
+    tags: ['Beşli savunma', 'İki forvet', 'Kanat bekler bindirir'], cost: 'Kanat bekler yorulursa kanatlar açılır' },
+  { id: '343-hucum', name: 'Üçlü savunma, üç forvet', oop: '3-4-3', ip: '3-4-3',
+    roles: { WBL: ['i_wb', 'o_fbp'], WBR: ['i_wb', 'o_fbp'], MCL: ['i_box', 'o_bwm'], MCR: ['i_dlp', 'o_scr'], AML: ['i_if', 'o_wpr'], AMR: ['i_if', 'o_wpr'], ST: ['i_af', 'o_stp'] },
+    tac: { press: 3, engage: 3, line: 3 },
+    tags: ['Önde üç forvet', 'Kanat bekler yüksekte', 'Üçlü stoper'], cost: 'Stoperlerin yanı boş; hızlı kanatlara karşı risk' },
+  { id: '532-blok', name: 'Beşli blok', oop: '5-3-2', ip: '5-3-2',
+    roles: { DC: ['i_ccb', 'o_cbc'], MCL: ['i_cm', 'o_wcv'], MCR: ['i_cm', 'o_wcv'], STL: ['i_tm', 'o_sts'], STR: ['i_af', 'o_sth'] },
+    tac: { engage: 1, line: 1, counter: true },
+    tags: ['Ceza sahası önünde beşli', 'Uzun topla çıkış', 'Az boşluk'], cost: 'Topa çok az sahip oluruz; gol bulmak zor' },
+  { id: '4141-orta', name: 'Orta blok', oop: '4-1-4-1', ip: '4-3-3',
+    roles: { DM: ['i_anc', 'o_scr'], MCL: ['i_box', 'o_mz'], MCR: ['i_cm', 'o_bwm'], ML: ['i_w', 'o_wtr'], MR: ['i_w', 'o_wtr'] },
+    tac: { engage: 2, line: 2 },
+    tags: ['Önde dörtlü orta saha', 'Merkez kapalı', 'Top bizdeyken 4-3-3'], cost: 'Tek forvet yalnız kalabilir' },
+  { id: '4312-elmas', name: 'Elmas orta saha', oop: '4-3-1-2', ip: '4-3-1-2',
+    roles: { DL: ['i_ofb', 'o_fbd'], DR: ['i_fb', 'o_fbd'], DM: ['i_dlp', 'o_scr'], MCL: ['i_box', 'o_mz'], MCR: ['i_cm', 'o_bwm'], AMC: ['i_am', 'o_amd'], STL: ['i_af', 'o_sth'], STR: ['i_cf', 'o_std'] },
+    tags: ['Merkezde üstünlük', 'İki forvet', 'Sol bek bindirir'], cost: 'Kanatlarda sayıca azız' },
+  { id: '3421-sahip', name: 'Üçlü stoper, iki on numara', oop: '3-4-2-1', ip: '3-2-4-1',
+    roles: { DCL: ['i_bpd', 'o_cbz'], DCR: ['i_bpd', 'o_cbz'], MCL: ['i_dlp', 'o_scr'], MCR: ['i_cm', 'o_mz'], AML: ['i_am', 'o_amp'], AMR: ['i_am', 'o_amp'], ST: ['i_af', 'o_stp'] },
+    tags: ['Topa sahip olma', 'Arada iki on numara', 'Pas veren stoperler'], cost: 'Kanat bekler çok koşar; kontraya açık' },
+  { id: '4222-kontra', name: 'Dört hücumcu', oop: '4-4-2', ip: '4-2-2-2',
+    roles: { ML: ['i_am', 'o_wtr'], MR: ['i_am', 'o_wtr'], MCL: ['i_anc', 'o_scr'], MCR: ['i_dlp', 'o_mz'], STL: ['i_af', 'o_sth'], STR: ['i_cf', 'o_std'] },
+    tac: { counter: true, direct: 3, tempo: 3 },
+    tags: ['Top kazanınca dört kişi hücumda', 'Kanatlar içeri girer', 'Hızlı geçiş'], cost: 'Genişlik yalnız beklerden; orta saha ince' },
 ];
 
 /**
@@ -660,3 +694,49 @@ export function oopRoleList() {
 const topKeys = (k) => Object.entries(k || {}).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([a]) => a);
 // keep the legacy table reachable for mirrors
 export const LEGACY_ROLES = ROLES;
+
+// ───────────────────────── custom shapes (drag a player to an empty spot) ─────────────────────────
+/** The spots a player can be dragged to: code, depth row, side position; geometry follows the stock shapes. */
+export const GRID = [
+  ['DL', 0, -0.86, 'FB'], ['DCL', 0, -0.4, 'CB'], ['DC', -0.03, 0, 'CB'], ['DCR', 0, 0.4, 'CB'], ['DR', 0, 0.86, 'FB'],
+  ['WBL', 0.3, -0.94, 'WB'], ['DML', 0.3, -0.27, 'DM'], ['DM', 0.28, 0, 'DM'], ['DMR', 0.3, 0.27, 'DM'], ['WBR', 0.3, 0.94, 'WB'],
+  ['ML', 0.52, -0.84, 'WM'], ['MCL', 0.5, -0.36, 'CM'], ['MC', 0.43, 0, 'CM'], ['MCR', 0.5, 0.36, 'CM'], ['MR', 0.52, 0.84, 'WM'],
+  ['AML', 0.88, -0.8, 'W'], ['AMCL', 0.8, -0.36, 'AM'], ['AMC', 0.76, 0, 'AM'], ['AMCR', 0.8, 0.36, 'AM'], ['AMR', 0.88, 0.8, 'W'],
+  ['STL', 1, -0.22, 'ST'], ['ST', 1, 0, 'ST'], ['STR', 1, 0.22, 'ST'],
+];
+const GRID_ROW = (c) => Math.floor(GRID.findIndex((x) => x[0] === c) / 5);
+/**
+ * Shape from 10 outfield spot codes (plus the keeper): name like "3-4-3 özel", defs ordered back to front, left to right.
+ * Centre pairs spread when the middle spot is empty (two centre-backs at ±0.3, not ±0.4).
+ * @returns {{name:string, defs:SlotDef[]}|null}
+ */
+export function buildShape(codes) {
+  const out = [...new Set(codes.filter((c) => c !== 'GK'))];
+  if (out.length !== 10 || out.some((c) => !GRID.some((x) => x[0] === c))) return null;
+  const has = new Set(out);
+  const defs = GRID.filter((x) => has.has(x[0])).map(([slot, d, l, g]) => {
+    let lat = l;
+    if (slot === 'DCL' || slot === 'DCR') lat = Math.sign(l) * (has.has('DC') ? (has.has('DL') || has.has('DR') ? 0.42 : 0.52) : 0.3);
+    if (slot === 'MCL' || slot === 'MCR') lat = Math.sign(l) * (has.has('MC') ? 0.42 : 0.27);
+    if (slot === 'DML' || slot === 'DMR') lat = Math.sign(l) * (has.has('DM') ? 0.4 : 0.25);
+    if (slot === 'AMCL' || slot === 'AMCR') lat = Math.sign(l) * (has.has('AMC') ? 0.42 : 0.36);
+    if (slot === 'STL' || slot === 'STR') lat = Math.sign(l) * (has.has('ST') ? 0.32 : 0.2);
+    let dep = d; if ((slot === 'WBL' || slot === 'WBR') && !['DL', 'DR'].some((c) => has.has(c)) && !['ML', 'MR'].some((c) => has.has(c))) dep = 0.45; // wing-backs give the width
+    return S(slot, dep, lat, g);
+  });
+  // name by lines: wing-backs count with the midfield; wide forwards join the strikers unless a No.10 is there
+  const noTen = !['AMC', 'AMCL', 'AMCR'].some((c) => has.has(c)) && ['ST', 'STL', 'STR'].some((c) => has.has(c));
+  const rows = [0, 0, 0, 0, 0];
+  for (const c of out) { let r = GRID_ROW(c); if (c === 'WBL' || c === 'WBR') r = 2; if (noTen && (c === 'AML' || c === 'AMR')) r = 4; rows[r]++; }
+  const name = `${rows.filter((x) => x > 0).join('-')} özel`;
+  return { name, defs: [S('GK', -1, 0, 'GK'), ...defs] };
+}
+/** Make a shape usable everywhere a formation name is looked up (engine, UI, familiarity). Idempotent. */
+export function registerShape(name, defs) {
+  if (!name || !Array.isArray(defs) || defs.length !== 11) return false;
+  FORMATIONS[name] = defs; IP_FORMATIONS[name] = defs;
+  if (!IP_FORMATION_IDS.includes(name)) IP_FORMATION_IDS.push(name);
+  if (!SUGGEST_IP[name]) SUGGEST_IP[name] = [name];
+  return true;
+}
+export const isCustomShape = (f) => / özel$/.test(String(f || ''));

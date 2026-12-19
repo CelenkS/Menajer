@@ -46,8 +46,10 @@ export function demand(W, p, club, kind = 'transfer', fee = 0) {
   const wantsRelease = ca >= lvl + 8 || (p.hid?.amb ?? 10) >= 15;
   const release = wantsRelease ? money(playerValue(W, p) * (ca >= lvl + 15 ? 1.4 : 2.2) + 1e5) : null;
   const free = kind === 'free' || kind === 'precontract';
+  // a player who outgrows a weaker club wants a way out if it goes down; a title bonus scales with his wage
+  const relRelease = !release && kind !== 'loan' && (ca >= lvl + 3 || (p.hid?.amb ?? 10) >= 12) ? money(playerValue(W, p) * 0.8 + 1e5) : null;
   return {
-    wage, years: clamp(preferredYears(age), 1, 5), role, release,
+    wage, years: clamp(preferredYears(age), 1, 5), role, release, relRelease, titleBonus: kind === 'loan' ? 0 : money(wage * (ca >= lvl ? 8 : 5)),
     signingBonus: free ? money(wage * 12) : kind === 'transfer' ? money(wage * 4) : kind === 'renew' ? money(wage * 3) : 0,
     loyaltyBonus: 0, appsBonus: money(wage * 0.15), goalBonus: ['ST', 'AMC', 'AML', 'AMR'].includes(p.pos[0]) ? money(wage * 0.2) : 0,
     agentFee: feeDemand(W, p, kind === 'precontract' ? 'free' : kind, fee, wage),
@@ -72,7 +74,11 @@ export function evaluate(W, p, club, d, o, kind = 'transfer', interest = null) {
     if (!o.release) { s -= 0.1; reasons.push('Serbest kalma maddesi istiyor'); } else s += clamp((d.release - o.release) / d.release * 0.3, -0.15, 0.15);
   }
   s += clamp((o.signingBonus || 0) / Math.max(1, d.wage * 52) * 0.8 - (d.signingBonus || 0) / Math.max(1, d.wage * 52) * 0.8, -0.25, 0.25);
-  s += ((o.appsBonus || 0) - d.appsBonus) / Math.max(1, d.wage) * 0.15;
+  s += ((o.appsBonus ?? d.appsBonus) - d.appsBonus) / Math.max(1, d.wage) * 0.15;
+  s += clamp(((o.goalBonus ?? d.goalBonus) - (d.goalBonus || 0)) / Math.max(1, d.wage) * 0.12, -0.08, 0.06);
+  s += clamp(((o.titleBonus ?? d.titleBonus ?? 0) - (d.titleBonus || 0)) / Math.max(1, d.wage * 10) * 0.12, -0.08, 0.06);
+  if (d.relRelease && o.relRelease === null) { s -= 0.06; reasons.push('Küme düşme maddesi istiyor'); }
+  if (!d.release && o.release && kind !== 'renew') s += 0.05;
   const ra = (o.agentFee ?? d.agentFee) / Math.max(1, d.agentFee);
   s += clamp((ra - 1) * 0.5, -0.4, 0.1); if (ra < 0.85) reasons.push('Menajer ücreti düşük bulundu');
   s += Math.min(2, (o.promises || []).length) * 0.04;
@@ -153,7 +159,7 @@ export function applyContract(W, p, clubId, terms, kind = 'transfer') {
   const years = clamp(terms.years || 2, 1, 5);
   const start = W.date.slice(5) >= '07-01' || W.date.slice(5) < '01-01' ? seasonOf(W.date) : seasonOf(W.date);
   const keepLoan = kind === 'renew' ? loanOf(p) : null;
-  p.con = { wage: money(terms.wage), until: seasonEnd(start + years - 1), release: terms.release || null, role: terms.role || 'rotation', bonuses: { apps: terms.appsBonus || 0, goals: terms.goalBonus || 0, signing: terms.signingBonus || 0, loyalty: terms.loyaltyBonus || 0 }, since: W.date, clubId, loan: keepLoan };
+  p.con = { wage: money(terms.wage), until: seasonEnd(start + years - 1), release: terms.release || null, role: terms.role || 'rotation', bonuses: { apps: terms.appsBonus || 0, goals: terms.goalBonus || 0, signing: terms.signingBonus || 0, loyalty: terms.loyaltyBonus || 0, title: terms.titleBonus || 0 }, relRelease: terms.relRelease || null, since: W.date, clubId, loan: keepLoan };
   if (kind === 'renew') { p.happy = Object.assign(p.happy || {}, { renewedAt: W.date }); p.morale = clamp((p.morale ?? 60) + 6, 0, 100); }
   const club = W.clubs[clubId];
   if (club && club.finance) {
@@ -254,3 +260,16 @@ export function endLoan(W, ctx, p) {
   if ((W.me && W.me.clubId != null && W.me.clubId === L.fromClubId)) mail(W, ctx, { from: 'Sportif direktörlük', subject: `${p.name} kiralıktan döndü`, body: `${p.name} kiralık süresini tamamlayarak kulübe döndü.`, kind: 'transfer', stop: false, refs: { playerId: p.id } });
 }
 export { minWage, clubWealth, marketWage, news, newsText, slotOf };
+
+/** Season end: title bonuses are paid; a relegated club's players with a relegation clause become buyable at that price. */
+export function seasonEndClauses(W, ctx, finals, debit) {
+  for (const id in finals) {
+    const f = finals[id]; const club = W.clubs[id]; if (!club) continue;
+    for (const p of Object.values(W.players)) {
+      if (p.clubId !== +id || !p.con) continue;
+      const b = p.con.bonuses || {};
+      if (f.champion && b.title && club.finance) debit(club, 'bonuses', b.title);
+      if (f.relegated && p.con.relRelease) { p.con.release = p.con.release ? Math.min(p.con.release, p.con.relRelease) : p.con.relRelease; p.con.relActive = true; }
+    }
+  }
+}

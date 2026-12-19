@@ -261,6 +261,8 @@ export function seasonEnd(W, ctx, finals) {
   finance.seasonEnd(W, ctx, standings);
   youth.seasonEnd(W, ctx);
   for (const id in finals) if (finals[id].promoted) for (const p of squadOf(W, +id)) transfers.addonProgress(W, ctx, p.id, 'promotion', 1);
+  for (const id in finals) if (finals[id].champion) for (const p of squadOf(W, +id)) transfers.addonProgress(W, ctx, p.id, 'trophy', 1);
+  contracts.seasonEndClauses(W, ctx, finals, finance.debit);
   const retired = development.retirements(W, ctx);
   W.career.seasonLog = W.career.seasonLog || [];
   W.career.seasonLog.push({ season: seasonOf(W.date), retired: retired.length });

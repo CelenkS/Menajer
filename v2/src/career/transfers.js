@@ -38,6 +38,19 @@ export function ensure(W) {
   W.transfers.log = W.transfers.log || []; W.transfers.offers = W.transfers.offers || {}; W.transfers.rumours = W.transfers.rumours || [];
   W.transfers.addons = W.transfers.addons || [];
   W.career = W.career || {};
+  if (!W.transfers.clauses && W.players) {
+    // once per world: about one contract in five carries a release clause (bigger for stars, smaller at small clubs)
+    W.transfers.clauses = 1;
+    for (const p of Object.values(W.players)) {
+      if (!p.con || p.con.release != null || p.clubId == null || p.con.loan) continue;
+      const n = Number(p.id); if (!Number.isFinite(n)) continue;
+      const hsh = ((n * 2654435761) >>> 0) / 4294967296;
+      if (hsh > 0.2) continue;
+      const v = p.value || 0; if (v < 2e5) continue;
+      const mul = 1.6 + ((n * 40503) % 100) / 100;
+      p.con.release = Math.round(v * mul / 1e5) * 1e5;
+    }
+  }
   return W.transfers;
 }
 

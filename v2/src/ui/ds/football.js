@@ -73,7 +73,7 @@ export const fmt = {
     if (v == null || isNaN(v)) return '–';
     const a = Math.abs(v), sg = v < 0 ? '−' : '';
     if (a >= 1e6) return `${sg}€${(a / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: a >= 1e8 ? 0 : 1 })}M`;
-    if (a >= 1e3) return `${sg}€${Math.round(a / 1e3).toLocaleString('tr-TR')}B`;
+    if (a >= 1e3) return `${sg}€${Math.round(a / 1e3).toLocaleString('tr-TR')} bin`;
     return `${sg}€${Math.round(a)}`;
   },
   /** wage per week */ wage: (v) => `${fmt.money(v)}/hf`,

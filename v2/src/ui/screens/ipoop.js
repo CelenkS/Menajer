@@ -14,6 +14,7 @@ import { normTactics } from '../../match/tactics.js';
 import * as R2 from '../../match/roles2.js';
 import { roleFamWord } from './familiarity.js';
 import { teamMeta } from './tactics-meta.js';
+import { openFormationGallery } from './formation-gallery.js';
 
 /** View state (phase, lanes overlay, picker tab, expanded row, hovered role preview). */
 export const ipui = (() => {
@@ -304,6 +305,18 @@ export function ipPitch(n, o) {
     h('em', null, discLabel(u, ipui.phase, D.oop[i].g === 'GK' ? 0 : metres(D.ipOf[i], D.oop[i]))));
     root.appendChild(el);
   });
+  if (o.edit && ipui.phase === 'oop' && o.onMove) {
+    const taken = new Set(D.oop.map((d) => d.slot));
+    for (const [code, d, l, g] of R2.GRID) {
+      if (taken.has(code)) continue; const at = P({ d, l });
+      root.appendChild(h('button', { type: 'button', class: 'ipp-ghost', style: { left: `${at.x}%`, top: `${at.y}%` }, 'aria-label': `${GROUP_NAME[g]} mevkisi${o.slot ? `: seçili oyuncuyu buraya taşı` : ''}`, 'data-tip': `${GROUP_NAME[g]}${SIDE_WORD(l) ? ` (${SIDE_WORD(l).toLocaleLowerCase('tr')})` : ''}`,
+        ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add('is-over'); }, ondragleave: (e) => e.currentTarget.classList.remove('is-over'),
+        ondrop: (e) => { e.preventDefault(); try { const x = JSON.parse(e.dataTransfer.getData('text/plain')); if (x.from) o.onMove(x.from, code); } catch { /* foreign drag */ } },
+        onclick: () => { if (o.slot) o.onMove(o.slot, code); else toast('Önce taşımak istediğin oyuncuya dokun.'); } },
+      h('i', null, icon('plus', { size: 12 }))));
+    }
+    root.classList.add('is-edit');
+  }
   return root;
 }
 const miniStars = (v) => h('span', { class: 'tc-stars ipp-st', role: 'img', 'aria-label': `Rol uyumu ${v}/5` }, [1, 2, 3, 4, 5].map((i) => h('i', { class: v >= i ? 'on' : v >= i - 0.5 ? 'half' : '' })));
@@ -350,15 +363,19 @@ export function transitionAdvice(n) {
 }
 
 // ------------------------------------------------------------------ formation pills
-export function formationPills(n) {
-  const sug = R2.SUGGEST_IP[n.formation] || [n.formation];
-  const rest = R2.IP_FORMATION_IDS.filter((f) => !sug.includes(f));
+/** Formation buttons (top bizde first): each opens the formation gallery. @param {{n:string, oop:Set<string>, ip:Set<string>}|null} [fit] playing style: its formations get a star. */
+export function formationPills(n, fit = null) {
+  const star = () => s('svg', { viewBox: '0 0 24 24', width: 14, height: 14, class: 'fit-star', 'aria-hidden': 'true' }, s('path', { d: 'M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z', fill: 'currentColor' }));
+  const pickIp = (v) => { const m = commit({ ...v2(), ipFormation: v === n.formation ? null : v });
+    if ((m.ipFormation || m.formation) !== v) toast(`${v} bu dizilişle eşleşmiyor; top bizdeyken ${m.formation} kaldı.`, { tone: 'warn' }); else toast(`Top bizdeyken ${v}`); };
+  const pickOop = (v) => { SRC.setFormation(v); toast(`Top rakipteyken ${v}. İlk 11 korunarak yerleştirildi.`); };
+  const one = (phase, label, short, f, set) => h('button', { type: 'button', class: 'fsel fsel--b', 'aria-label': `${label} diziliş: ${f}. Değiştir`, onclick: () => openFormationGallery({ phase, n: v2(), fit, onPick: phase === 'ip' ? pickIp : pickOop }) },
+    h('small', null, h('span', { class: 'fsel__l' }, label), h('span', { class: 'fsel__s' }, short)),
+    fit && set.has(f) ? h('span', { class: 'fsel__fit', 'data-tip': `${f}, ${fit.n.toLocaleLowerCase('tr')} için önerilen dizilişlerden` }, star()) : null,
+    h('b', { class: 'fsel__v' }, f), icon('down', { size: 14 }));
   return h('div', { class: 'fsel-row' },
-    h('label', { class: 'fsel' }, h('small', null, h('span', { class: 'fsel__l' }, 'Top rakipte'), h('span', { class: 'fsel__s' }, 'Rakipte')), select(sel.formations().map((f) => ({ v: f, l: f })), n.formation, (v) => { SRC.setFormation(v); toast(`Top rakipteyken ${v}. İlk 11 korunarak yerleştirildi.`); }, { label: 'Top rakipteyken diziliş' })),
-    h('label', { class: 'fsel' }, h('small', null, h('span', { class: 'fsel__l' }, 'Top bizde'), h('span', { class: 'fsel__s' }, 'Bizde')), select([{ group: 'Önerilen', items: sug.map((f) => ({ v: f, l: f })) }, { group: 'Diğer', items: rest.map((f) => ({ v: f, l: f })) }], n.ipFormation || n.formation, (v) => {
-      const m = commit({ ...n, ipFormation: v === n.formation ? null : v });
-      if ((m.ipFormation || m.formation) !== v) toast(`${v} bu dizilişle eşleşmiyor; top bizdeyken ${m.formation} kaldı.`, { tone: 'warn' }); else toast(`Top bizdeyken ${v}`);
-    }, { label: 'Top bizdeyken diziliş' })));
+    one('ip', 'Top bizde', 'Bizde', n.ipFormation || n.formation, fit?.ip || new Set()),
+    one('oop', 'Top rakipte', 'Rakipte', n.formation, fit?.oop || new Set()));
 }
 
 // ------------------------------------------------------------------ role picker

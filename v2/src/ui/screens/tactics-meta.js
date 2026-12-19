@@ -158,3 +158,18 @@ export const PRESETS = [
   { id: 'direkt', n: 'Uzun top', d: 'Hızlı forvete ya da hedef santrforlara erken top', formation: '4-4-2', patch: { mentality: 3, direct: 3, tempo: 3, cross: 2, crossType: 'high', playOut: false, line: 2 } },
   { id: 'denge', n: 'Dengeli', d: 'Varsayılan ayarlar, her şey ortada', formation: '4-2-3-1', patch: { mentality: 3, press: 2, engage: 2, line: 2, direct: 2, tempo: 2, width: 2, dwidth: 2, tackle: 2, cross: 1, shoot: 1, dribble: 1, counter: false, cpress: false, playOut: false, trap: false, waste: 0, focus: 'mixed', crossType: 'mixed', marking: 'zonal' } },
 ];
+
+/**
+ * Playing styles: what the user picks first. Each brings its team instructions and the role plans (match/roles2 PRESETS ids)
+ * that suit it, best first; the plan sets the formation and every role, the style's instructions go on top.
+ */
+export const STYLES = [
+  { id: 'sahip', n: 'Topa sahip olma', d: 'Kısa pas, sabırlı kurulum, topu kaybedince hemen geri kazan', patch: PRESETS.find((x) => x.id === 'tiki').patch, plans: ['pozisyon', 'bekler-iceride', '3421-sahip', '4312-elmas', 'dengeli'] },
+  { id: 'hizli', n: 'Hızlı kontra atak', d: 'Top kazanınca birkaç pasta kaleye; arkaya koşan forvet, hızlı kanatlar', patch: { mentality: 3, line: 2, engage: 2, press: 2, counter: true, cpress: false, direct: 3, tempo: 3, width: 3 }, plans: ['hizli-kontra', 'blok-kontra', '352-kontra', '4222-kontra', '343-hucum'] },
+  { id: 'organize', n: 'Organize kontra atak', d: 'Derin ve kompakt blok, sabırla bekle, boşluğu bulunca çık', patch: PRESETS.find((x) => x.id === 'kontra').patch, plans: ['blok-kontra', 'uclu', '352-kontra', '532-blok', '4141-orta'] },
+  { id: 'pres', n: 'Önde pres', d: 'Rakibi kendi yarısında boğ, topu kalesine yakın kazan', patch: PRESETS.find((x) => x.id === 'gegen').patch, plans: ['onde-pres', '343-hucum', '4312-elmas', 'pozisyon'] },
+  { id: 'kanat', n: 'Kanat oyunu', d: 'Geniş hücum, bindiren bekler, ceza sahasına orta', patch: PRESETS.find((x) => x.id === 'kanat').patch, plans: ['kanat', 'uclu', '343-hucum', '352-kontra'] },
+  { id: 'direkt', n: 'Direkt oyun', d: 'Hedef forvete erken top, ikinci toplara koşu', patch: PRESETS.find((x) => x.id === 'direkt').patch, plans: ['kanat', 'hizli-kontra', '352-kontra', '4222-kontra'] },
+  { id: 'otobus', n: 'Derin savunma', d: 'Ceza sahası önünde beşli hat; sonucu koru', patch: PRESETS.find((x) => x.id === 'otobus').patch, plans: ['532-blok', 'uclu', 'blok-kontra', '4141-orta'] },
+  { id: 'denge', n: 'Dengeli', d: 'Her şey ortada; rakibe göre ayarlamak için iyi bir başlangıç', patch: PRESETS.find((x) => x.id === 'denge').patch, plans: ['dengeli', '4141-orta', 'blok-kontra', '352-kontra', '4312-elmas'] },
+];
