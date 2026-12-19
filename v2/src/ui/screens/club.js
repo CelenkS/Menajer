@@ -2,6 +2,7 @@
 // spending, balance trend, season forecast), backroom staff (what each role does, staff market) and the history book.
 import { h, icon, btn, iconBtn, panel, pageHead, crest, face, empty, tag, bar, facts, formRow, seg, stepper, field, select } from '../ds/ui.js';
 import { sheet, toast, confirmBox } from '../ds/overlay.js';
+import { budgetSlider } from '../ds/budget.js';
 import { table } from '../ds/table.js';
 import { lineChart, hbars } from '../ds/charts.js';
 import { fmt, expText, styleOf, clubShort } from '../ds/football.js';
@@ -98,6 +99,7 @@ function finance() {
     pageHead({ title: 'Finans', sub: 'Bütçeler, gelir ve giderler; maaşlar haftalıktır', kpis: [
       { l: 'Kasa', v: fmt.money(f.balance), tone: f.balance < 0 ? 'neg' : null }, { l: 'Transfer bütçesi', v: fmt.money(f.transferBudget) }, { l: 'Maaş bütçesi', v: fmt.money(f.wageBudget), sub: '/hf' }] }),
     h('div', { class: 'cl-grid' },
+      panel('Bütçe dengesi', { sub: 'Kaydır: transfer bütçesi ile haftalık maaş bütçesi arasında para taşı (haftalık 1 € = 78 € transfer)', cls: 'k-span2' }, budgetSlider({ onChange: refresh })),
       panel('Maaşlar', { sub: 'Haftalık' }, h('div', { class: 'fn-w' },
         h('div', { class: 'fn-w__v' }, h('b', { class: 'num' }, fmt.money(f.wages || f.wageBill || 0)), h('span', null, ` / ${fmt.money(f.wageBudget)}`)),
         wagePct != null ? bar(Math.min(100, wagePct), { tone: wagePct > 100 ? 'neg' : wagePct > 92 ? 'warn' : '', label: `Maaş bütçesinin %${wagePct} kullanımda` }) : null,

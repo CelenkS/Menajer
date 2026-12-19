@@ -369,3 +369,20 @@
 .k-tblw[data-more~=l]::before,.k-tblw[data-more~=r]::after{opacity:1}
 .k-tbl td.is-sticky,.k-tbl th.is-sticky{box-shadow:6px 0 6px -6px rgba(0,0,0,.45)}
 @media (prefers-reduced-motion:reduce){.k-tblw::before,.k-tblw::after{transition:none}}
+/* tam ekran pencere (teklif, sözleşme): sayfanın tamamını kaplar, içerik ortada */
+.k-shw:has(.k-sh--page){padding:0}
+.k-sh--page{width:100%;height:100%;max-height:100%;border-radius:0;animation:k-fade var(--t-2) var(--ease-out)}
+.k-sh--page > .k-sh__h{padding-left:max(var(--sp-6),calc((100% - 1180px) / 2));padding-right:max(var(--sp-4),calc((100% - 1180px) / 2))}
+.k-sh--page > .k-sh__b{padding-left:max(var(--sp-6),calc((100% - 1180px) / 2));padding-right:max(var(--sp-6),calc((100% - 1180px) / 2))}
+@media (max-width:760px){ .k-sh--page > .k-sh__h{padding-left:var(--sp-4)} .k-sh--page > .k-sh__b{padding-left:var(--sp-4);padding-right:var(--sp-4)} }
+/* bütçe dengesi çubuğu */
+.k-bud{display:grid;gap:var(--sp-2)}
+.k-bud__ends{display:flex;justify-content:space-between;gap:var(--sp-3)} .k-bud__ends span{display:grid;gap:2px} .k-bud__ends .is-r{text-align:right}
+.k-bud__ends small{color:var(--mu);font-size:var(--fs-xs)} .k-bud__ends b{font:800 22px/1 var(--f-display)}
+.k-bud.is-compact .k-bud__ends b{font-size:18px}
+.k-bud__r{-webkit-appearance:none;appearance:none;width:100%;height:10px;border-radius:99px;margin:6px 0;background:linear-gradient(90deg,var(--acc) 0 var(--p,50%),color-mix(in srgb,var(--warn) 70%,var(--s3)) var(--p,50%) 100%);cursor:pointer}
+.k-bud__r::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid var(--s1);box-shadow:0 2px 8px rgba(0,0,0,.5)}
+.k-bud__r::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid var(--s1)}
+.k-bud__r:disabled{opacity:.5;cursor:default}
+.k-bud__r:focus-visible{outline:2px solid var(--acc-line);outline-offset:4px}
+.k-bud__foot{display:flex;justify-content:space-between;gap:var(--sp-3);flex-wrap:wrap} .k-bud__n{color:var(--tx2);font-size:var(--fs-xs)}

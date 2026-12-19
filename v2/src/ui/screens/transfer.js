@@ -1,9 +1,10 @@
 // Transfer merkezi: overview (window, budget, activity, deadline day), detailed search (any attribute min/max,
 // scouted ranges, presets, saved searches), shortlist, scouting, offers; bid sheet with live acceptance meter,
 // contract negotiation in the office scene and the signing reveal.
-import { h, icon, btn, panel, pageHead, face, ovr, pot, posChip, tag, empty, attr, crest, chip, select, stepper, toggle, seg, field } from '../ds/ui.js';
+import { h, icon, btn, panel, pageHead, face, ovr, pot, posChip, tag, empty, attr, crest, chip, select, stepper, toggle, seg, field, clubVars } from '../ds/ui.js';
 import { table } from '../ds/table.js';
-import { fmt, GROUPS, ATTR, POS, clubShort } from '../ds/football.js';
+import { fmt, GROUPS, ATTR, POS, KEY_ATTR, clubShort } from '../ds/football.js';
+import { budgetSlider } from '../ds/budget.js';
 import { sheet, toast, confirmBox } from '../ds/overlay.js';
 import { debounce } from '../ds/dom.js';
 import { starsEl, starsOf, starsKey } from '../ds/stars.js';
@@ -36,28 +37,73 @@ const untilTone = (iso) => { const d = fmt.diff(sel.date(), iso); return d < 200
  * Make an offer for a player (or renew an own player's contract with {renew:true}).
  * @param {number} pid @param {{renew?:boolean}} [o]
  */
+/** Left column of the full-screen bid: what you are buying (key attributes, season, contract) and who he would replace. */
+function dossier(p) {
+  const pos = p.pos?.[0] || (typeof p.pos === 'string' ? p.pos.split(',')[0] : '');
+  const keys = (KEY_ATTR[pos] || []).slice(0, 6);
+  const st = p.stats || {};
+  const mine = (sel.squad() || []).filter((x) => (Array.isArray(x.pos) ? x.pos[0] : String(x.pos || '').split(',')[0]) === pos).sort((a, b) => b.ovr - a.ovr).slice(0, 3);
+  const sec = (t, ...k) => h('section', { class: 'bd2-dos__s' }, h('h3', null, t), ...k);
+  return h('aside', { class: 'bd2-dos', 'aria-label': 'Oyuncu dosyası' },
+    keys.length && p.at ? sec('Öne çıkan özellikler', h('ul', { class: 'bd2-dos__at' }, keys.map((k) => { const v = p.at[k]; const n = Array.isArray(v) ? (v[0] + v[1]) / 2 : v;
+      return h('li', null, h('span', null, ATTR[k] || k), h('i', { 'aria-hidden': 'true' }, h('b', { style: { width: `${n == null ? 0 : n / 20 * 100}%` } })), attr(v)); }))) : null,
+    sec('Bu sezon', h('dl', { class: 'bd2-dos__st' }, [['Maç', st.apps ?? 0], ['Gol', st.g ?? 0], ['Asist', st.a ?? 0], ['Ort.', st.apps ? fmt.dec(st.avgR, 2) : '–']].map(([l, v]) => h('div', null, h('dt', null, l), h('dd', { class: 'num' }, String(v)))))),
+    sec('Sözleşmesi', h('dl', { class: 'bd2-dos__kv' }, [['Bitiş', p.until ? fmt.until(p.until) : '–'], ['Haftalık maaş', p.wage ? fmt.wage(p.wage) : '–'], ['Serbest kalma', p.release ? fmt.money(p.release) : 'Yok']].map(([l, v]) => h('div', null, h('dt', null, l), h('dd', null, v))))),
+    sec(`Kadronda: ${(POS[pos]?.[1] || 'bu mevki').toLocaleLowerCase('tr')}`, mine.length ? h('ul', { class: 'bd2-dos__sq' }, mine.map((x) => h('li', null, face(x, x.club, 32), h('a', { href: `#/oyuncu/${x.id}` }, x.name), ovr(x)))) : h('p', { class: 'mu t-s' }, 'Bu mevkide oyuncun yok: doğrudan ilk 11 adayı.')));
+}
 export function openBid(pid, o = {}) {
   const p = sel.player(pid); if (!p) return;
   if (o.renew) return openContract(p, null);
-  const fin = sel.finance(); const ask = act.askingPrice(pid);
+  let fin = sel.finance(); const ask = act.askingPrice(pid);
   const st = { fee: Math.round(ask * 0.9 / feeStep(ask)) * feeStep(ask), inst: 0, sellOn: 0 };
-  const body = h('div', { class: 'bd' });
+  const info = typeof act.askingInfo === 'function' ? (act.askingInfo(pid) || {}) : {};
+  const body = h('div', { class: 'bd bd2', style: clubVars(sel.player(pid)?.club) });
+  const q = (m) => Math.round(ask * m / feeStep(ask * m)) * feeStep(ask * m);
   const draw = () => {
+    fin = sel.finance();
     const ch = act.bidChance(pid, st.fee); const over = st.fee > fin.transferBudget;
-    body.replaceChildren(
-      h('div', { class: 'bd-who' }, face(p, p.club, 56), h('div', null, h('b', null, p.name), h('small', null, `${p.club?.name || 'Serbest'}, ${p.age} yaş, değer ${fmt.money(p.value)}`)), ovr(p)),
-      h('div', { class: 'bd-fee' }, h('span', { class: 'bd-l' }, 'Bonservis bedeli'),
-        stepper(st.fee, { min: 0, max: 400e6, step: feeStep, label: 'Bonservis bedeli', fmtv: fmt.money, onChange: (v) => { st.fee = v; draw(); } }),
-        h('div', { class: 'bd-chips' }, [0.8, 0.9, 1, 1.1].map((m) => chip(m === 1 ? 'İstenen' : `%${Math.round(m * 100)}`, { on: st.fee === Math.round(ask * m / feeStep(ask * m)) * feeStep(ask * m), onClick: () => { st.fee = Math.round(ask * m / feeStep(ask * m)) * feeStep(ask * m); draw(); } })))),
-      h('div', { class: 'bd-budget' }, h('div', { class: 'bd-track' }, h('i', { class: over ? 'is-over' : '', style: { width: `${Math.min(100, st.fee / Math.max(1, fin.transferBudget) * 100)}%` } })),
-        h('small', { class: over ? 'neg' : 'mu' }, over ? `Bütçeyi ${fmt.money(st.fee - fin.transferBudget)} aşıyor` : `Bütçenin %${Math.round(st.fee / Math.max(1, fin.transferBudget) * 100)}'i, kalan ${fmt.money(fin.transferBudget - st.fee)}`)),
-      h('div', { class: 'bd-row' }, field('Taksit', seg([{ v: 0, l: 'Peşin' }, { v: 12, l: '12 ay' }, { v: 24, l: '24 ay' }], st.inst, (v) => { st.inst = v; draw(); }, { size: 's', label: 'Taksit' })),
+    const balance = h('div', { class: 'bd2-bal' }, h('div', { class: 'bd2-bal__h' }, h('b', null, 'Bütçe dengesi'), h('small', null, over ? `Bu teklif için transfer bütçesine ${fmt.money(st.fee - fin.transferBudget)} daha lazım: maaş bütçesinden kaydırabilirsin` : 'Transfer ve maaş bütçesini buradan dengele')), budgetSlider({ compact: true, onChange: draw }));
+    const ratio = st.fee / Math.max(1, ask);
+    const chWord = info.notForSale ? 'Satılık değil' : ch >= 0.85 ? 'Çok yüksek' : ch >= 0.6 ? 'Yüksek' : ch >= 0.35 ? 'Pazarlık gerekir' : ch > 0.1 ? 'Düşük' : 'Reddedilir';
+    const chTone = info.notForSale ? 'neg' : ch >= 0.7 ? 'acc' : ch >= 0.35 ? 'warn' : 'neg';
+    const step = feeStep(st.fee || ask);
+    body.replaceChildren(...[
+      h('div', { class: 'bd2-who' }, face(p, p.club, 96),
+        h('div', { class: 'bd2-who__t' }, h('b', null, p.name),
+          h('span', null, p.club ? crest(p.club, 18) : null, p.club?.name || 'Serbest oyuncu'),
+          h('small', null, [`${p.age} yaş`, p.pos || '', `Piyasa değeri ${fmt.money(p.value)}`].filter(Boolean).join(', '))),
+        ovr(p)),
+      info.notForSale ? h('div', { class: 'bd2-nfs' }, icon('info', { size: 16 }), h('span', null, h('b', null, 'Kulübü satmak istemiyor. '), info.reason || 'Normal bir teklif büyük ihtimalle reddedilir; ancak çok yüksek bir rakam masaya oturtabilir.')) : null,
+      h('div', { class: 'bd2-cmp' },
+        h('section', { class: 'bd2-card is-me' }, h('small', null, 'Senin teklifin'),
+          h('div', { class: 'ng2-num' },
+            h('div', { class: 'ng2-num__ctl' },
+              h('button', { type: 'button', 'aria-label': 'Teklifi azalt', onclick: () => { st.fee = Math.max(0, st.fee - step); draw(); } }, '−'),
+              h('output', { 'aria-label': 'Bonservis bedeli' }, fmt.money(st.fee)),
+              h('button', { type: 'button', 'aria-label': 'Teklifi artır', onclick: () => { st.fee += step; draw(); } }, '+')),
+            h('div', { class: 'ng2-num__q' }, [['%80', 0.8], ['%90', 0.9], ['İstenen', 1], ['%110', 1.1], ['%125', 1.25]].map(([l, m]) => h('button', { type: 'button', class: st.fee === q(m) ? 'is-on' : '', onclick: () => { st.fee = q(m); draw(); } }, l))))),
+        h('section', { class: 'bd2-card is-them' }, h('small', null, 'Kulübün beklentisi'),
+          h('strong', { class: 'bd2-ask' }, fmt.money(ask)),
+          h('ul', { class: 'bd2-facts' },
+            h('li', null, h('span', null, 'Teklifin'), h('b', { class: ratio >= 1 ? 'acc' : ratio >= 0.85 ? 'warn' : 'neg' }, `%${Math.round(ratio * 100)}`)),
+            info.release ? h('li', null, h('span', null, 'Serbest kalma bedeli'), h('b', null, fmt.money(info.release))) : null,
+            h('li', null, h('span', null, 'Fark'), h('b', null, st.fee >= ask ? `+${fmt.money(st.fee - ask)}` : `−${fmt.money(ask - st.fee)}`))))),
+      h('div', { class: 'bd2-gap', 'aria-hidden': 'true' }, h('i', { style: { width: `${Math.min(100, ratio / 1.4 * 100)}%` }, class: ratio >= 1 ? 'is-ok' : '' }), h('span', { class: 'bd2-gap__ask', style: { left: `${100 / 1.4}%` } }, 'İstenen')),
+      h('div', { class: 'bd2-terms' },
+        field('Ödeme', seg([{ v: 0, l: 'Peşin' }, { v: 12, l: '12 ay' }, { v: 24, l: '24 ay' }], st.inst, (v) => { st.inst = v; draw(); }, { size: 's', label: 'Ödeme' })),
         field('Sonraki satıştan pay', seg([{ v: 0, l: 'Yok' }, { v: 10, l: '%10' }, { v: 20, l: '%20' }], st.sellOn, (v) => { st.sellOn = v; draw(); }, { size: 's', label: 'Sonraki satıştan pay' }))),
-      h('div', { class: 'bd-meter', role: 'meter', 'aria-valuenow': Math.round(ch * 100), 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': 'Kabul ihtimali' },
-        h('div', { class: 'bd-meter__h' }, h('span', null, 'Kabul ihtimali'), h('b', { class: ch >= 0.7 ? 'acc' : ch >= 0.35 ? 'warn' : 'neg' }, ch >= 0.85 ? 'Çok yüksek' : ch >= 0.6 ? 'Yüksek' : ch >= 0.35 ? 'Pazarlık gerekir' : ch > 0.1 ? 'Düşük' : 'Reddedilir')),
-        h('div', { class: 'bd-meter__t' }, h('i', { style: { width: `${Math.round(ch * 100)}%` } })),
-        h('small', { class: 'mu' }, `Kulübünün beklentisi yaklaşık ${fmt.money(ask)}. Taksit ve satıştan pay kabul ihtimalini biraz artırır.`)),
-      h('div', { class: 'k-sh__f' }, btn('Vazgeç', { kind: 'ghost', onClick: () => sh.close() }), btn('Teklifi gönder', { kind: 'pri', icon: 'euro', disabled: over || st.fee <= 0, attrs: { 'data-test': 'send-bid' }, onClick: send })));
+      h('div', { class: 'bd2-meter', role: 'meter', 'aria-valuenow': Math.round(ch * 100), 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': 'Kabul ihtimali' },
+        h('div', { class: 'bd2-meter__h' }, h('strong', { class: 'bd2-meter__pc' }, `%${Math.round(ch * 100)}`), h('span', null, 'Kabul ihtimali'), h('b', { class: chTone }, chWord)),
+        h('div', { class: 'bd2-meter__t' }, h('i', { class: `is-${chTone}`, style: { width: `${Math.round(ch * 100)}%` } })),
+        h('small', { class: 'mu' }, 'Taksit ve sonraki satıştan pay, satıcıyı biraz daha yumuşatır.')),
+      h('div', { class: 'bd2-bud' },
+        h('div', null, h('small', null, 'Transfer bütçesi'), h('b', null, fmt.money(fin.transferBudget))),
+        h('div', null, h('small', null, 'Bu teklif'), h('b', null, fmt.money(st.fee))),
+        h('div', null, h('small', null, over ? 'Aşım' : 'Kalan'), h('b', { class: over ? 'neg' : 'acc' }, fmt.money(Math.abs(fin.transferBudget - st.fee)))),
+        h('div', { class: 'bd2-bud__bar' }, h('i', { class: over ? 'is-over' : '', style: { width: `${Math.min(100, st.fee / Math.max(1, fin.transferBudget) * 100)}%` } }))),
+      balance,
+      dossier(p),
+      h('div', { class: 'k-sh__f bd2-foot' }, btn('Vazgeç', { kind: 'ghost', onClick: () => sh.close() }), btn('Teklifi gönder', { kind: 'pri', icon: 'euro', disabled: over || st.fee <= 0, attrs: { 'data-test': 'send-bid' }, onClick: send }))].filter(Boolean));
   };
   const send = () => {
     const off = act.bid(pid, { fee: st.fee, inst: st.inst, sellOn: st.sellOn });
@@ -76,7 +122,7 @@ export function openBid(pid, o = {}) {
       body.replaceChildren(h('p', { class: 'bd-say' }, h('b', null, `${dir}: `), say('directorReject') || 'Teklifiniz reddedildi.'), h('div', { class: 'k-sh__f' }, btn('Kapat', { kind: 'ghost', onClick: () => sh.close() }), btn('Daha yüksek teklif', { kind: 'sec', onClick: () => { st.fee = Math.min(fin.transferBudget, Math.round(ask / feeStep(ask)) * feeStep(ask)); draw(); } })));
     }
   };
-  const sh = sheet({ title: 'Transfer teklifi', size: 'm' }, body);
+  const sh = sheet({ title: 'Transfer teklifi', size: 'page', cls: 'bd2-sh' }, body);
   draw();
 }
 
@@ -178,7 +224,7 @@ function openContract(p, offer) {
       foot.replaceChildren(h('div', { class: 'ng2-deal is-fail' }, h('b', null, 'Menajer masadan kalktı'), h('small', null, offer ? 'Transfer bu şartlarla gerçekleşmeyecek.' : 'Oyuncu bir süre yeniden görüşmek istemeyecek.'))); bar.replaceChildren(h('div', { class: 'k-sh__f' }, btn('Kapat', { kind: 'ghost', onClick: () => sh.close() })));
     } else { say(r.text || 'Biraz daha yaklaşmamız lazım.'); draw(); }
   };
-  const sh = sheet({ title: offer ? `${p.name}: sözleşme görüşmesi` : `${p.name}: sözleşme yenileme`, size: 'l', cls: 'ng2' },
+  const sh = sheet({ title: offer ? `${p.name}: sözleşme görüşmesi` : `${p.name}: sözleşme yenileme`, size: 'page', cls: 'ng2' },
     h('div', { class: 'ng2-who' }, face(p, p.club, 64), h('div', null, h('b', null, p.name), h('small', null, `${p.age} yaş, ${POS[p.pos[0]]?.[1] || p.pos[0]}, değer ${fmt.money(p.value)}`)), ovr(p)),
     said, table, foot, bar);
   draw();

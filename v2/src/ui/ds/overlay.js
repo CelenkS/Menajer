@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 const stack = [];
 /**
  * Open a sheet. Returns a handle with close() and body (to re-render into).
- * @param {{title?:string, size?:'s'|'m'|'l'|'full', side?:boolean, onClose?:()=>void, cls?:string, label?:string, actions?:Node|null, noClose?:boolean}} o
+ * @param {{title?:string, size?:'s'|'m'|'l'|'full'|'page', side?:boolean, onClose?:()=>void, cls?:string, label?:string, actions?:Node|null, noClose?:boolean}} o
  * @param {...any} body
  */
 export function sheet(o, ...body) {

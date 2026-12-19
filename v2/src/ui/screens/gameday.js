@@ -68,13 +68,27 @@ export function openTeamTalk(stage, fixtureId, o = {}) {
   const list = h('div', { class: 'tt-opts', role: 'list' }, opts.map((x) => h('button', { type: 'button', role: 'listitem', class: 'tt-opt', onclick: () => choose(x) },
     h('span', { class: 'tt-opt__n' }, x.n), x.tone ? h('span', { class: 'tt-opt__t' }, `${x.tone}`) : null)));
   const foot = h('div', { class: 'k-sh__f' }, btn('Konuşmadan geç', { kind: 'ghost', onClick: () => finish(null) }));
+  // context band (no 3D room): the match, the score at this point and how the dressing room feels before you speak
+  const usTop = o.score || (f.result ? [f.result[usSide(f)], f.result[1 - usSide(f)]] : null);
+  const oppC = oppClub(f);
+  const mor = players.map((p) => p.morale ?? 60); const avgM = mor.length ? Math.round(mor.reduce((a, b) => a + b, 0) / mor.length) : 60;
+  const moodW = (m) => (m >= 75 ? 'Çok istekli' : m >= 60 ? 'İstekli' : m >= 45 ? 'Kararsız' : 'Morali bozuk');
+  const band = h('div', { class: 'tt2-band tt2-room', style: { 'background-image': `url(${roomUrl('soyunma')})` } },
+    h('div', { class: 'tt2-me' }, mgrFace(club, 64), h('span', null, h('b', null, sel.me().person?.name || 'Hoca'), h('small', null, 'Teknik direktör'))),
+    h('div', { class: 'tt2-vs' }, crest(club, 34), h('b', null, clubShort(club)),
+      h('strong', { class: 'tt2-sc' }, usTop ? `${usTop[0]}–${usTop[1]}` : 'vs'),
+      h('b', null, clubShort(oppC)), crest(oppC, 34)),
+    h('div', { class: 'tt2-mood' }, h('small', null, 'Soyunma odasının havası'), h('b', null, moodW(avgM)),
+      h('i', { class: 'tt2-meter', 'aria-hidden': 'true' }, h('b', { style: `width:${avgM}%` }))),
+    h('ul', { class: 'tt2-pl', 'aria-label': 'Oyuncuların morali' }, (players.length >= 6 ? players : sel.squad().filter((x) => !x.inj).sort((a, b) => b.ovr - a.ovr)).slice(0, 11).map((p) => { const m = p.morale ?? 60;
+      const pp = sel.player(p.id);
+      return h('li', { class: m >= 70 ? 'is-hi' : m < 45 ? 'is-lo' : '', title: `${p.name}: ${moodW(m)}` }, pp ? face(pp, club, 44) : null, h('span', null, h('i', { 'aria-hidden': 'true' }), lastName(p.name))); })));
   const sh = sheet({ title: `Soyunma odası: ${stageName}`, size: 'l', cls: 'tt', onClose: () => { scene?.stop(); if (!done) { done = true; o.onDone?.(null); } } },
-    host, h('div', { class: 'tt-body' }, tip ? h('p', { class: 'tt-asst' }, icon('info', { size: 16 }), h('span', null, h('b', null, 'Yardımcın: '), tip)) : null, said, list), foot);
+    SCENES ? host : band, h('div', { class: 'tt-body' }, tip ? h('p', { class: 'tt-asst' }, icon('info', { size: 16 }), h('span', null, h('b', null, 'Yardımcın: '), tip)) : null, said, list), foot);
   const us = o.score || (f.result ? [f.result[usSide(f)], f.result[1 - usSide(f)]] : [0, 0]);
   const mood0 = stage === 'pre' ? 'focused' : us[0] > us[1] ? (stage === 'ft' ? 'celebrate' : 'fired') : us[0] < us[1] ? 'dejected' : 'focused';
   // the 3D room froze on weaker devices: the talk runs without it (SCENES brings it back)
   if (SCENES) mountScene(host, 'dressing', { club, colors: club.colors, phase: stage, mood: mood0, names: plateNames(players) }).then((x) => { scene = x; }).catch(() => host.classList.add('is-static'));
-  else host.classList.add('is-off');
   function choose(x) {
     let res;
     if (game) { res = act.teamTalk(stage, x.k, f.id, extra); if (!res || res.ok === false) { toast(res?.msg || 'Konuşma yapılamadı', { tone: 'warn' }); return; } }
@@ -378,6 +392,18 @@ function weekPanel(w) {
 }
 
 // ------------------------------------------------------------------ press conference
+/** Still room photo (no 3D, nothing animated): the small file on phones. */
+// absolute: a relative url() inside a custom property resolves against the stylesheet, not the page
+const roomUrl = (k) => new URL(`./assets/rooms/${k}${matchMedia('(max-width: 760px)').matches ? '-s' : ''}.webp`, document.baseURI).href;
+/** Our manager's portrait (the avatar made at career start). */
+function mgrFace(club, size) { const m = sel.me(); const p = m.person || {}; return face(p.id || 'me', club, size, p.ext?.look || p.look || {}); }
+/** Press room backdrop with our crest on the blank wall behind the microphones. */
+function roomStage(k, club, label) {
+  return h('div', { class: `room room--${k}`, role: 'img', 'aria-label': label, style: { 'background-image': `url(${roomUrl(k)})`, '--club': club.colors?.[0] || '#1d3557' } },
+    h('div', { class: 'room__wall' }, crest(club, 64), h('b', null, club.name)),
+    h('div', { class: 'room__desk' }, h('span', { class: 'room__me' }, mgrFace(club, 92)),
+      h('span', { class: 'room__plate' }, h('b', null, sel.me().person?.name || 'Teknik direktör'), h('small', null, `Teknik direktör, ${clubShort(club)}`))));
+}
 function press(params, ctx) {
   const f = sel.fixture(+params.id);
   const phase = f && (ctx.query?.k === 'post' || f.result) ? 'post' : 'pre';
@@ -405,35 +431,56 @@ function press(params, ctx) {
     const a = q.a[ai];
     if (st.game) { const r = act.pressAnswer(st.i, ai); if (r && r.ok === false) { toast(r.msg || 'Cevap verilemedi', { tone: 'warn' }); return; } sumFx(r?.fx); }
     else sumFx(a.e);
-    st.answers.push({ q: q.q, who: q.who, outlet: q.outlet, t: a.t }); st.i++;
+    st.answers.push({ q: q.q, who: q.who, outlet: q.outlet, t: a.t, tone: a.tone }); st.i++;
     st.mood = pressMood(a.tone); st.scene?.setState(st.mood);
     refresh();
   };
-  // the press-room scene lives across re-renders (one canvas per conference); it stops when the route changes
-  if (!st.host) {
+  // the press-room 3D scene is off (it froze weaker devices): the room is a plain two-column page, nothing is left empty
+  if (SCENES && !st.host) {
     const club = sel.me().club;
     st.host = h('div', { class: 'pr-scene', 'aria-hidden': 'true' });
-    if (!SCENES) st.host.classList.add('is-off');
-    else mountScene(st.host, 'press', { club, colors: club.colors, state: st.mood || 'talk' }).then((x) => { st.scene = x; if (!st.host?.isConnected && !location.hash.startsWith('#/basin/')) x.stop(); }).catch(() => st.host?.classList.add('is-static'));
+    mountScene(st.host, 'press', { club, colors: club.colors, state: st.mood || 'talk' }).then((x) => { st.scene = x; if (!st.host?.isConnected && !location.hash.startsWith('#/basin/')) x.stop(); }).catch(() => st.host?.classList.add('is-static'));
     const leave = () => { if (location.hash.startsWith(`#/basin/${f.id}`)) return; window.removeEventListener('hashchange', leave); st.scene?.stop(); st.scene = null; st.host = null; };
     window.addEventListener('hashchange', leave);
   }
   const endAll = () => { if (st.game) act.pressSkip(); else st.fx.media = (st.fx.media || 0) - 1; st.i = total; refresh(); };
+  const opp = oppClub(f), me = sel.me().club; const home = f.home === meId() ? me : opp, away = f.home === meId() ? opp : me;
+  const fxCell = (k) => { const v = st.fx[k] || 0; const tone = v > 0 ? 'pos' : v < 0 ? 'neg' : 'nil';
+    return h('li', { class: `pr2-fx__i is-${tone}` }, h('span', null, fxWord[k]), h('i', { class: 'pr2-fx__bar', 'aria-hidden': 'true' }, h('b', { style: `--v:${Math.max(-3, Math.min(3, v)) / 3}` })),
+      h('small', null, v > 0 ? 'Olumlu' : v < 0 ? 'Olumsuz' : 'Nötr')); };
+  const side = h('aside', { class: 'pr2-side' },
+    h('section', { class: 'k-pn pr2-match' },
+      h('p', { class: 'pr2-kick' }, phase === 'pre' ? 'Maç öncesi' : 'Maç sonrası', h('span', null, fmt.long ? fmt.long(f.date) : f.date)),
+      h('div', { class: 'pr2-vs' },
+        h('a', { class: 'pr2-club', href: `#/kulupler/${home.id}` }, crest(home, 44), h('b', null, clubShort(home))),
+        f.result ? h('strong', { class: 'pr2-score' }, `${f.result[0]}–${f.result[1]}`) : h('span', { class: 'pr2-v' }, 'vs'),
+        h('a', { class: 'pr2-club', href: `#/kulupler/${away.id}` }, crest(away, 44), h('b', null, clubShort(away))))),
+    total ? h('section', { class: 'k-pn pr2-agenda' }, h('h2', { class: 'pr2-h' }, 'Gündem'),
+      h('ol', null, st.qs.map((qq, i) => h('li', { class: i < st.i ? 'is-done' : i === st.i ? 'is-now' : '' },
+        h('span', { class: 'pr2-agenda__n' }, i < st.i ? icon('check', { size: 14 }) : String(i + 1)),
+        h('span', null, h('b', null, qq.who || 'Muhabir'), h('small', null, i < st.i ? (st.answers[i]?.tone || 'Cevaplandı') : i === st.i ? 'Şimdi soruyor' : (qq.outlet || 'Sırada')))))) ) : null,
+    h('section', { class: 'k-pn pr2-fx' }, h('h2', { class: 'pr2-h' }, 'Cevaplarının etkisi'), h('ul', null, Object.keys(fxWord).map(fxCell))));
+  const log = st.answers.length ? h('section', { class: 'pr2-log', 'aria-label': 'Konuşma kaydı' }, h('h2', { class: 'pr2-h' }, 'Kayıt'),
+    h('ol', null, st.answers.map((a) => h('li', null,
+      h('p', { class: 'pr2-log__q' }, h('small', null, [a.who, a.outlet].filter(Boolean).join(', ')), a.q),
+      h('p', { class: 'pr2-log__a' }, h('small', null, 'Sen'), a.t))))) : null;
+  const initials = (n) => String(n || 'M').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toLocaleUpperCase('tr');
+  const main = done
+    ? h('section', { class: 'k-pn pr2-card pr2-end' }, h('h2', { class: 'pr2-qq' }, total ? 'Toplantı bitti' : 'Bugün soru yok'),
+        h('p', { class: 'mu' }, total ? 'Verdiğin cevapların etkisi solda. Takım, yönetim ve taraftar bunları hatırlayacak.' : 'Gazeteciler bu hafta başka konularla meşgul.'),
+        h('div', { class: 'pr2-endbtn' }, btn(f.result ? 'Maç raporuna dön' : 'Maç önüne dön', { kind: 'pri', href: f.result ? `#/mac/${f.id}/sonuc` : `#/mac/${f.id}` })))
+    : h('section', { class: 'k-pn pr2-card' },
+        h('header', { class: 'pr2-who' }, h('span', { class: 'pr2-av', 'aria-hidden': 'true' }, initials(q.who)),
+          h('span', null, h('b', null, q.who || 'Muhabir'), h('small', null, q.outlet || 'Basın')),
+          h('span', { class: 'pr2-count' }, `${st.i + 1} / ${total}`)),
+        h('blockquote', { class: 'pr2-qq' }, q.q),
+        h('div', { class: 'pr2-opts' }, q.a.map((a, ai) => h('button', { type: 'button', class: 'pr2-opt', onclick: () => answer(ai) },
+          h('span', { class: 'pr2-opt__k', 'aria-hidden': 'true' }, String.fromCharCode(65 + ai)), h('span', { class: 'pr2-opt__t' }, a.t), a.tone ? h('small', { class: 'pr2-tone' }, a.tone) : null))),
+        h('div', { class: 'pr2-skip' }, st.game ? null : btn('Soruyu geç', { kind: 'ghost', size: 's', onClick: () => { st.fx.media = (st.fx.media || 0) - 1; st.i++; refresh(); } }),
+          btn(st.game ? 'Yardımcım devam etsin' : 'Toplantıyı bitir', { kind: 'ghost', size: 's', onClick: endAll })));
   return h('div', { class: 'pr' },
-    pageHead({ title: 'Basın toplantısı', sub: `${phase === 'pre' ? 'Maç öncesi' : 'Maç sonrası'}: ${oppClub(f).name}` }),
-    h('div', { class: 'pr-room' }, st.host,
-      h('ol', { class: 'pr-log' }, st.answers.map((a) => h('li', null, h('p', { class: 'pr-q' }, h('small', null, [a.who, a.outlet].filter(Boolean).join(', ')), a.q), h('p', { class: 'pr-a' }, a.t)))),
-      done ? h('section', { class: 'k-pn pr-end' }, h('h2', { class: 't-h' }, total ? 'Toplantı bitti' : 'Bugün soru yok'),
-        total ? h('ul', { class: 'pr-fx' }, Object.keys(fxWord).map((k) => h('li', null, h('span', null, fxWord[k]), h('b', { class: (st.fx[k] || 0) > 0 ? 'acc' : (st.fx[k] || 0) < 0 ? 'neg' : 'mu' }, (st.fx[k] || 0) > 0 ? 'Olumlu' : (st.fx[k] || 0) < 0 ? 'Olumsuz' : 'Etkisiz'))))
-          : h('p', { class: 'mu' }, 'Gazeteciler bu hafta başka konularla meşgul.'),
-        btn(f.result ? 'Maç raporuna dön' : 'Maç önüne dön', { kind: 'pri', href: f.result ? `#/mac/${f.id}/sonuc` : `#/mac/${f.id}` }))
-        : h('section', { class: 'k-pn pr-ask' },
-          h('p', { class: 'pr-n t-xs mu' }, `Soru ${st.i + 1}/${total}`),
-          h('p', { class: 'pr-who' }, h('b', null, q.who || 'Muhabir'), q.outlet ? h('span', null, q.outlet) : null),
-          h('blockquote', { class: 'pr-qq' }, q.q),
-          h('div', { class: 'pr-opts' }, q.a.map((a, ai) => h('button', { type: 'button', class: 'pr-opt', onclick: () => answer(ai) }, h('span', null, a.t), a.tone ? h('small', null, a.tone) : null))),
-          h('div', { class: 'pr-skip' }, st.game ? null : btn('Soruyu geç', { kind: 'ghost', size: 's', onClick: () => { st.fx.media = (st.fx.media || 0) - 1; st.i++; refresh(); } }),
-            btn(st.game ? 'Yardımcım devam etsin' : 'Toplantıyı bitir', { kind: 'ghost', size: 's', onClick: endAll })))));
+    pageHead({ title: 'Basın toplantısı', sub: `${phase === 'pre' ? 'Maç öncesi' : 'Maç sonrası'}: ${opp.name}` }),
+    h('div', { class: 'pr2' }, side, h('div', { class: 'pr2-main' }, st.host || roomStage('basin', me, phase === 'pre' ? 'Maç öncesi basın toplantısı' : 'Maç sonrası basın toplantısı'), main, log)));
 }
 
 /** Press-room crowd state from the answer's tone word: provocative answers make the room tense, light or measured ones calm it. */
