@@ -224,8 +224,11 @@ export function mountMatch(root, o) {
     else if (e.type === 'sub') hud.event({ k: 'Değişiklik', title: `${nameOf(e.in)} girdi`, sub: `${nameOf(e.out)} çıktı`, side: e.side, tone: 'sub', ms: 3200 });
     else if (e.type === 'advice' && e.side === userSide && !st.ended && ADVICE[e.reason]) { const nm = nameOf(e.pid);
       hud.whisper({ title: 'Yardımcı antrenör', text: ADVICE[e.reason](nm, e.cond), actions: [{ label: 'Değiştir', pri: true, onClick: () => { st.pickOut = e.pid; setTab('players'); openSide(true); } }, { label: 'Sonra', onClick: () => {} }] }); }
-    else if (e.type === 'post') pitch.shake(0.35);
-    if (e.type === 'restart') hud.setPiece(e.kind === 'corner' ? `Korner · ${teams[e.side].short}` : e.kind === 'freekick' ? `Serbest vuruş · ${teams[e.side].short}` : e.kind === 'penalty' ? `Penaltı · ${teams[e.side].short}` : '');
+    else if (e.type === 'post') { pitch.shake(0.35); hud.event({ k: e.bar ? 'Üst direk' : 'Direk', title: nameOf(e.by), sub: e.bar ? 'Top üst direkten döndü' : 'Top direkten döndü, gol değil', side: e.side, tone: 'n', ms: 2600 }); }
+    else if (e.type === 'miss' && e.k !== 'block') { const near = e.ty != null && Math.abs(e.ty - 34) < 5.6 && (e.z == null || e.z < 3.4); const over = e.k === 'high' || e.z != null && e.z >= 2.44 && e.ty != null && Math.abs(e.ty - 34) < 3.66;
+      hud.event({ k: over ? 'Üstten auta' : near ? 'Az farkla auta' : 'Auta çıktı', title: nameOf(e.by), sub: `${e.header ? 'Kafa vuruşu' : 'Şut'} kaleyi bulmadı · kale vuruşu`, side: e.side, tone: 'n', ms: 2200 }); }
+    else if (e.type === 'save' && (e.hard || (e.xg || 0) > 0.08)) hud.event({ k: e.catch ? 'Kaleci tuttu' : 'Kurtarış', title: nameOf(e.by), sub: e.catch ? 'Top kalecide, gol değil' : e.kind === 'tip' ? 'Parmak uçlarıyla kornere' : 'Kaleci çeldi, gol değil', side: e.side, tone: 'n', ms: 2400 });
+    if (e.type === 'restart') hud.setPiece(e.kind === 'corner' ? `Korner · ${teams[e.side].short}` : e.kind === 'freekick' ? `Serbest vuruş · ${teams[e.side].short}` : e.kind === 'penalty' ? `Penaltı · ${teams[e.side].short}` : e.kind === 'goalkick' ? `Kale vuruşu · ${teams[e.side].short}` : e.kind === 'throwin' ? `Taç · ${teams[e.side].short}` : '');
     else if (e.type === 'pass' || e.type === 'shot') hud.setPiece('');
     if (e.type === 'sub' || e.type === 'card' || e.type === 'injury') renderPlayersSoon();
   }

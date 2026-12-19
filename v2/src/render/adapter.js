@@ -76,7 +76,7 @@ export function normalizeEvent(e, c) {
       break;
     }
     case 'block': add({ type: 'block', by: e.by, vs: e.shooter, side: e.side }); break;
-    case 'miss': add({ type: 'miss', by: e.by, side: e.side, xg: c.lastShot && c.lastShot.by === e.by ? c.lastShot.xg : 0.05, k: e.k }); break;
+    case 'miss': { const ls = c.lastShot && c.lastShot.by === e.by ? c.lastShot : null; add({ type: 'miss', by: e.by, side: e.side, xg: ls ? ls.xg : 0.05, k: e.k, ty: ls ? ls.ty : null, z: ls ? ls.z : null, header: ls ? ls.header : false }); break; }
     case 'keeper': {
       if (e.k === 'distribute') { if (c.gkHow) c.gkHow.set(e.by, e.how); break; }        // carried on the pass that follows
       if (e.k === 'claim' || e.k === 'smother') c.held.add(e.by);
