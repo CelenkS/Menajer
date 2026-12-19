@@ -28,6 +28,14 @@ export const POS = {
   DM: ['DOS', 'Defansif orta saha'], MR: ['SĞO', 'Sağ orta saha'], MC: ['MO', 'Merkez orta saha'], ML: ['SLO', 'Sol orta saha'],
   AMR: ['SĞK', 'Sağ kanat'], AMC: ['OOS', 'Ofansif orta saha'], AML: ['SLK', 'Sol kanat'], ST: ['SNT', 'Santrfor'],
 };
+// English labels (interface language English): standard manager-game abbreviations.
+if (globalThis.MJ_LANG === 'en') {
+  Object.assign(ATTR3, { fin: 'FIN', lon: 'LON', pas: 'PAS', cro: 'CRO', dri: 'DRI', fir: 'FIR', tec: 'TEC', hea: 'HEA', tck: 'TCK', mar: 'MAR', fk: 'FK', pen: 'PEN', cor: 'COR',
+    dec: 'DEC', ant: 'ANT', pos: 'POS', otb: 'OTB', vis: 'VIS', com: 'COM', cmp: 'CMP', con: 'CON', wor: 'WOR', agg: 'AGG', bra: 'BRA', ldr: 'LDR', tea: 'TEA', fla: 'FLA', det: 'DET',
+    pac: 'PAC', acc: 'ACC', sta: 'STA', str: 'STR', agi: 'AGI', bal: 'BAL', jum: 'JUM', nat: 'NAT', ref: 'REF', han: 'HAN', one: '1V1', aer: 'AER', kic: 'KIC', thr: 'THR', cmd: 'CMD', ecc: 'ECC' });
+  const PEN = { GK: 'Goalkeeper', DR: 'Right back', DC: 'Centre-back', DL: 'Left back', WBR: 'Right wing-back', WBL: 'Left wing-back', DM: 'Defensive midfielder', MR: 'Right midfielder', MC: 'Central midfielder', ML: 'Left midfielder', AMR: 'Right winger', AMC: 'Attacking midfielder', AML: 'Left winger', ST: 'Striker' };
+  for (const k in POS) POS[k] = [k, PEN[k]];
+}
 export const POS_ORDER = ['GK', 'DR', 'DC', 'DL', 'WBR', 'WBL', 'DM', 'MR', 'MC', 'ML', 'AMR', 'AMC', 'AML', 'ST'];
 /** Map position → line group for squad grouping. */
 export const LINE = { GK: 'gk', DR: 'def', DC: 'def', DL: 'def', WBR: 'def', WBL: 'def', DM: 'mid', MR: 'mid', MC: 'mid', ML: 'mid', AMR: 'att', AMC: 'mid', AML: 'att', ST: 'att' };
@@ -57,31 +65,38 @@ const DAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 
 const DAY3 = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
 /** @param {string} iso */
 const D = (iso) => new Date(iso + 'T12:00:00Z');
+const EN = () => globalThis.MJ_LANG === 'en';
+const MON3_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DAY3_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const m3 = (i) => (EN() ? MON3_EN : MON3)[i]; const mL = (i) => (EN() ? MONTHS_EN : MONTHS)[i];
+const LOC = () => (EN() ? 'en-GB' : 'tr-TR');
 export const fmt = {
-  /** "15 Ağu" */ dm: (iso) => { const d = D(iso); return `${d.getUTCDate()} ${MON3[d.getUTCMonth()]}`; },
-  /** "15 Ağustos 2026" */ long: (iso) => { const d = D(iso); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; },
-  /** "Cumartesi" */ dayName: (iso) => DAYS[D(iso).getUTCDay()],
-  /** "Cmt" */ day3: (iso) => DAY3[D(iso).getUTCDay()],
+  /** "15 Ağu" */ dm: (iso) => { const d = D(iso); return `${d.getUTCDate()} ${m3(d.getUTCMonth())}`; },
+  /** "15 Ağustos 2026" */ long: (iso) => { const d = D(iso); return `${d.getUTCDate()} ${mL(d.getUTCMonth())} ${d.getUTCFullYear()}`; },
+  /** "Cumartesi" */ dayName: (iso) => (EN() ? DAYS_EN : DAYS)[D(iso).getUTCDay()],
+  /** "Cmt" */ day3: (iso) => (EN() ? DAY3_EN : DAY3)[D(iso).getUTCDay()],
   dayNum: (iso) => D(iso).getUTCDate(),
-  mon3: (iso) => MON3[D(iso).getUTCMonth()],
-  monthName: (iso) => MONTHS[D(iso).getUTCMonth()],
+  mon3: (iso) => m3(D(iso).getUTCMonth()),
+  monthName: (iso) => mL(D(iso).getUTCMonth()),
   /** days between two ISO dates */ diff: (a, b) => Math.round((D(b).getTime() - D(a).getTime()) / 864e5),
   /** relative: "Bugün", "Yarın", "3 gün sonra" */
-  rel: (from, to) => { const n = fmt.diff(from, to); return n === 0 ? 'Bugün' : n === 1 ? 'Yarın' : n === -1 ? 'Dün' : n > 1 ? `${n} gün sonra` : `${-n} gün önce`; },
+  rel: (from, to) => { const n = fmt.diff(from, to); if (EN()) return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n === -1 ? 'Yesterday' : n > 1 ? `in ${n} days` : `${-n} days ago`; return n === 0 ? 'Bugün' : n === 1 ? 'Yarın' : n === -1 ? 'Dün' : n > 1 ? `${n} gün sonra` : `${-n} gün önce`; },
   /** €12,5M / €850B / €4.200 */
   money: (v) => {
     if (v == null || isNaN(v)) return '–';
     const a = Math.abs(v), sg = v < 0 ? '−' : '';
-    if (a >= 1e6) return `${sg}€${(a / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: a >= 1e8 ? 0 : 1 })}M`;
-    if (a >= 1e3) return `${sg}€${Math.round(a / 1e3).toLocaleString('tr-TR')} bin`;
+    if (a >= 1e6) return `${sg}€${(a / 1e6).toLocaleString(LOC(), { maximumFractionDigits: a >= 1e8 ? 0 : 1 })}M`;
+    if (a >= 1e3) return EN() ? `${sg}€${Math.round(a / 1e3).toLocaleString('en-GB')}K` : `${sg}€${Math.round(a / 1e3).toLocaleString('tr-TR')} bin`;
     return `${sg}€${Math.round(a)}`;
   },
-  /** wage per week */ wage: (v) => `${fmt.money(v)}/hf`,
-  int: (v) => Math.round(v).toLocaleString('tr-TR'),
-  pct: (v) => `%${Math.round(v)}`,
-  /** 1,25 */ dec: (v, n = 2) => (+v || 0).toFixed(n).replace('.', ','),
+  /** wage per week */ wage: (v) => `${fmt.money(v)}${EN() ? ' p/w' : '/hf'}`,
+  int: (v) => Math.round(v).toLocaleString(LOC()),
+  pct: (v) => (EN() ? `${Math.round(v)}%` : `%${Math.round(v)}`),
+  /** 1,25 */ dec: (v, n = 2) => (EN() ? (+v || 0).toFixed(n) : (+v || 0).toFixed(n).replace('.', ',')),
   signed: (v) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0'),
-  /** contract end "Haz 2028" */ until: (iso) => (iso ? `${MON3[D(iso).getUTCMonth()]} ${D(iso).getUTCFullYear()}` : '–'),
+  /** contract end "Haz 2028" */ until: (iso) => (iso ? `${m3(D(iso).getUTCMonth())} ${D(iso).getUTCFullYear()}` : '–'),
 };
 /** @param {string} born @param {string} now */
 export const ageOf = (born, now) => { const b = D(born), n = D(now); let a = n.getUTCFullYear() - b.getUTCFullYear(); if (n.getUTCMonth() < b.getUTCMonth() || (n.getUTCMonth() === b.getUTCMonth() && n.getUTCDate() < b.getUTCDate())) a--; return a; };

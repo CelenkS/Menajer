@@ -1,0 +1,30 @@
+{
+  "name": "futbol-menajer-26",
+  "productName": "Futbol Menajer 26",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Futbol Menajer 26 masaüstü sürümü (Windows, macOS, Linux)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "sync": "node sync-game.mjs",
+    "dist:win": "node sync-game.mjs && electron-builder --win dir",
+    "dist:linux": "node sync-game.mjs && electron-builder --linux dir",
+    "dist:mac": "node sync-game.mjs && electron-builder --mac dir"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "games.menajer26.desktop",
+    "productName": "Futbol Menajer 26",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "package.json"],
+    "extraResources": [{ "from": "game", "to": "game" }],
+    "asar": true,
+    "win": { "target": ["dir"], "icon": "build/icon.png" },
+    "mac": { "target": ["dir"], "category": "public.app-category.sports-games", "icon": "build/icon.png" },
+    "linux": { "target": ["dir"], "category": "Game", "icon": "build/icon.png" }
+  }
+}

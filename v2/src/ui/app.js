@@ -1,3 +1,4 @@
+import { initI18n, startDomTranslation } from '../i18n/i18n.js'; // first: sets the language before any module formats text
 // App shell: rail or top navigation, context tabs, always-visible Devam, global search, notifications, shortcuts, theming.
 import { h, mount, debounce } from './ds/dom.js';
 import { icon, loadSprite } from './ds/icons.js';
@@ -108,7 +109,7 @@ function renderShell(sc, hash) {
   const unread = sel.unread();
   const navItem = (s) => h('a', { class: ['sh-nav__i', sec && sec.k === s.k && 'is-on'], href: s.href, 'aria-current': sec && sec.k === s.k ? 'page' : null, 'data-tip': s.l }, icon(s.i), h('span', null, s.l), s.k === 'home' && unread ? h('span', { class: 'sh-nav__n' }, unread) : null);
   const rail = h('aside', { class: 'sh-rail grain', 'aria-label': 'Ana menü' },
-    h('a', { class: 'sh-brand', href: '#/merkez', 'aria-label': 'Futbol Menajer 26: Merkez' }, h('img', { src: 'assets/brand/mark.svg', alt: '', width: 30, height: 30 }), h('span', null, h('b', null, 'Menajer'), h('i', null, '26'))),
+    h('a', { class: 'sh-brand', href: '#/merkez', translate: 'no', 'aria-label': 'Futbol Menajer 26: Merkez' }, h('img', { src: 'assets/brand/mark.svg', alt: '', width: 30, height: 30 }), h('span', null, h('b', null, 'Menajer'), h('i', null, '26'))),
     club && h('a', { class: 'sh-club', href: '#/kulup', 'data-tip': club.name }, h('span', { class: 'sh-club__in' }, crest(club, 48), h('span', { class: 'ell' }, h('b', { class: 'ell' }, clubShort(club, 16)), h('small', { class: 'ell' }, leagueLine(me)))), h('span', { class: 'sh-club__st', 'aria-hidden': 'true' }, h('i'), h('i'))),
     h('nav', { class: 'sh-nav' }, navSections().map(navItem)),
     h('div', { class: 'sh-rail__f' },
@@ -352,7 +353,8 @@ function revealTab() {
 
 // ------------------------------------------------------------------ boot
 async function boot() {
-  const [meta] = await Promise.all([initPort(), loadSprite()]);
+  const [meta] = await Promise.all([initPort(), loadSprite(), initI18n()]);
+  startDomTranslation();
   document.documentElement.dataset.port = meta.kind;
   applySettings();
   installTooltips();

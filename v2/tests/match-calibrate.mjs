@@ -105,6 +105,7 @@ function summarize(R) {
     ['Offsides', both('offsides').toFixed(2), '3.5–4'],
     ['Throw-ins', both('throws').toFixed(1), '~40'],
     ['Injuries (all / forced off) per match', `${both('injuries').toFixed(2)} / ${avg((r) => r.injuriesOff).toFixed(2)}`, '~0.55 (1 per team per 3–4)'],
+    ['Take-ons / success %', `${both('dribbles').toFixed(1)} / ${(100 * both('dribOk') / Math.max(1, both('dribbles'))).toFixed(0)}%`, '~18–24 / ~45–50'],
     ['Skill moves / match', avg((r) => r.skills).toFixed(1), 'visible, ~5–12'],
     ['Keeper catches / saves', `${avg((r) => r.keeperHold).toFixed(1)} / ${both('saves').toFixed(1)}`, 'most routine saves held'],
     ['Goals after 75\' %', (100 * late).toFixed(1), '~23'],

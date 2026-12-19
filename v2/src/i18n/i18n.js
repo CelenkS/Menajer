@@ -1,0 +1,128 @@
+// Menajer 26 — interface language. Turkish is the source language: every screen is written in Turkish and,
+// when English is chosen, rendered text is translated on the way to the screen from a dictionary keyed by the
+// Turkish source string (exact strings, then templates with {0} {1} placeholders, then known fragments).
+// Career narrative (news, press conferences, inbox mail) is not in the dictionary yet and stays Turkish.
+
+const KEY = 'menajer2_settings';
+/** @returns {'tr'|'en'} */
+export function savedLang() {
+  try { const s = JSON.parse(globalThis.localStorage?.getItem(KEY) || '{}'); if (s.lang === 'en' || s.lang === 'tr') return s.lang; } catch { /* private mode */ }
+  if (!globalThis.document || !globalThis.localStorage) return 'tr'; // node (engine, tests): Turkish source text
+  const nav = globalThis.navigator?.language || 'tr';
+  return /^tr\b/i.test(nav) ? 'tr' : 'en';
+}
+export let LANG = savedLang();
+globalThis.MJ_LANG = LANG;
+export const isEn = () => LANG === 'en';
+
+let EXACT = new Map(); let TPL = []; let LOWER = new Map(); let RULES = [];
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Build lookups from a {turkish: english} dictionary. */
+export function setDictionary(dict) {
+  EXACT = new Map(); LOWER = new Map(); TPL = [];
+  for (const [tr, en] of Object.entries(dict || {})) {
+    if (!en || en === tr) continue;
+    if (/\{\d+\}/.test(tr)) {
+      const lits = tr.split(/\{\d+\}/); const order = [...tr.matchAll(/\{(\d+)\}/g)].map((m) => +m[1]);
+      const lead = lits.reduce((a, b) => (b.trim().length > a.length ? b.trim() : a), '');
+      if (lead.length < 2) continue; // too loose to match safely
+      const re = new RegExp('^' + lits.map(esc).join('(.+?)') + '$', 's');
+      TPL.push({ re, en, order, lead, len: tr.length });
+    } else {
+      EXACT.set(tr, en); const t = tr.trim(); if (t !== tr && !EXACT.has(t)) EXACT.set(t, en.trim());
+      LOWER.set(t.toLocaleLowerCase('tr'), en.trim());
+    }
+  }
+  TPL.sort((a, b) => b.len - a.len);
+}
+
+/** Translate one piece of rendered text (keeps surrounding white space). Unknown text comes back unchanged. */
+export function tx(s) {
+  if (LANG !== 'en' || !s) return s;
+  if (!/[A-Za-zÇĞİÖŞÜçğıöşü]/.test(s)) return /%\d|\d,\d/.test(s) ? numbers(s) : s;
+  const hit = EXACT.get(s); if (hit != null) return hit;
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s); const core = m[2];
+  let v = EXACT.get(core);
+  if (v == null) v = tpl(core);
+  if (v == null && /[.:!?…]$/.test(core)) { const base = core.slice(0, -1), e = EXACT.get(base) ?? tpl(base); if (e != null) v = e + core.slice(-1); }
+  if (v == null) { const lo = LOWER.get(core.toLocaleLowerCase('tr')); if (lo != null) v = core[0] === core[0].toLocaleUpperCase('tr') ? lo[0].toUpperCase() + lo.slice(1) : lo; }
+  if (v == null) for (const [re, en] of RULES) { const mm = re.exec(core); if (mm) { v = en.replace(/\$(\d)/g, (_, n) => { const x = mm[+n] || ''; return /^\d+$/.test(x) ? x : tx(x); }); break; } }
+  if (v == null) v = pieces(core);
+  return v == null ? s : m[1] + v + m[3];
+}
+/** Turkish number style in otherwise language-free text: %45 → 45%, 23,2 → 23.2 (thousands stay). */
+function numbers(s) { return s.replace(/%(\d+(?:[.,]\d+)?)/g, '$1%').replace(/(^|[^\d,.])(\d+),(\d{1,2})(?!\d)/g, '$1$2.$3'); }
+/** Text made of known pieces joined by punctuation ("İngiltere Ligi, beklenti: ilk üç"). */
+function pieces(core) {
+  if (core.length > 400) return null;
+  const parts = core.split(/(, |: | · | — | – | \| |\. |\/| \(|\) ?)/);
+  if (parts.length < 3) return null;
+  let hit = false;
+  const out = parts.map((p, i) => { if (i % 2 || !p.trim()) return p; const e = EXACT.get(p) ?? EXACT.get(p.trim()) ?? tpl(p.trim()); if (e != null) { hit = true; return e; } return p; });
+  return hit ? out.join('') : null;
+}
+function tpl(core) {
+  for (const t of TPL) {
+    if (!core.includes(t.lead)) continue;
+    const mm = t.re.exec(core); if (!mm) continue;
+    const vals = {}; t.order.forEach((n, i) => { vals[n] = mm[i + 1]; });
+    return t.en.replace(/\{(\d+)\}/g, (_, n) => { const x = vals[n] ?? ''; const e = EXACT.get(x.trim()); return e != null ? e : (x.length < 120 && TPL.length ? (tpl(x) ?? x) : x); });
+  }
+  return null;
+}
+
+// ------------------------------------------------------------------ DOM pass
+const ATTRS = ['title', 'placeholder', 'aria-label', 'data-tip', 'alt'];
+const seen = new WeakMap(); // text node → the value we wrote (skip our own mutations)
+function doText(n) {
+  const v = n.nodeValue; if (seen.get(n) === v) return;
+  const p = n.parentNode; if (p && (p.nodeName === 'SCRIPT' || p.nodeName === 'STYLE' || p.isContentEditable || (p.closest && p.closest('[translate="no"]')))) return;
+  const out = tx(v); seen.set(n, out); if (out !== v) n.nodeValue = out;
+}
+function doAttrs(el) {
+  for (const a of ATTRS) { const v = el.getAttribute && el.getAttribute(a); if (v) { const o = tx(v); if (o !== v) el.setAttribute(a, o); } }
+  if (el.nodeName === 'INPUT' && (el.type === 'button' || el.type === 'submit') && el.value) { const o = tx(el.value); if (o !== el.value) el.value = o; }
+}
+function walk(root) {
+  if (root.nodeType === 3) { doText(root); return; }
+  if (root.nodeType !== 1 && root.nodeType !== 11) return;
+  if (root.nodeType === 1) doAttrs(root);
+  const it = document.createTreeWalker(root, 5 /* element | text */);
+  for (let n = it.nextNode(); n; n = it.nextNode()) { if (n.nodeType === 3) doText(n); else doAttrs(n); }
+}
+let obs = null;
+/** Canvas text (match HUD, pitch labels) goes through the same dictionary. */
+function patchCanvas() {
+  const P = globalThis.CanvasRenderingContext2D?.prototype; if (!P || P.__mjTx) return; P.__mjTx = true;
+  for (const k of ['fillText', 'strokeText', 'measureText']) { const f = P[k]; P[k] = function (t, ...a) { return f.call(this, typeof t === 'string' ? tx(t) : t, ...a); }; }
+  const O = globalThis.OffscreenCanvasRenderingContext2D?.prototype;
+  if (O && !O.__mjTx) { O.__mjTx = true; for (const k of ['fillText', 'strokeText', 'measureText']) { const f = O[k]; O[k] = function (t, ...a) { return f.call(this, typeof t === 'string' ? tx(t) : t, ...a); }; } }
+}
+/** Translate the document now and keep translating whatever the screens render next. */
+export function startDomTranslation(root = document.body) {
+  if (LANG !== 'en' || obs) return;
+  document.documentElement.lang = 'en';
+  patchCanvas();
+  walk(root); if (document.title) document.title = tx(document.title);
+  obs = new MutationObserver((list) => {
+    for (const r of list) {
+      if (r.type === 'characterData') doText(r.target);
+      else if (r.type === 'attributes') { const el = r.target; const v = el.getAttribute(r.attributeName); if (v) { const o = tx(v); if (o !== v) el.setAttribute(r.attributeName, o); } }
+      else for (const n of r.addedNodes) walk(n);
+    }
+  });
+  obs.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+  const t = document.querySelector('title'); if (t) new MutationObserver(() => { const o = tx(document.title); if (o !== document.title) document.title = o; }).observe(t, { childList: true });
+}
+
+/** Load the dictionary for the saved language (no-op for Turkish). */
+export async function initI18n() {
+  if (LANG !== 'en') return;
+  try { const [mod, ex] = await Promise.all([import('./en.js'), import('./en-extra.js')]); setDictionary({ ...mod.EN, ...ex.EN_EXTRA }); RULES = ex.EN_RULES; } catch (e) { console.warn('i18n: English dictionary missing', e); }
+}
+/** Switch language: saved with the other settings; the page reloads so every screen re-renders. */
+export function setLang(l) {
+  try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); s.lang = l; localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ }
+  location.reload();
+}

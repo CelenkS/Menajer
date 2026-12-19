@@ -5,6 +5,7 @@ import { fmt } from '../ds/football.js';
 import { sel, act, meta } from '../port.js';
 import { busy } from '../app.js';
 import { register, go, refresh } from '../router.js';
+import { LANG, setLang } from '../../i18n/i18n.js';
 
 const VERSION = '0.1';
 import { CLUBS, LEAGUE_META, COUNTRY } from '../mock/names.js';
@@ -77,6 +78,7 @@ function startScreen() {
       h('footer', { class: 'st-foot' },
         h('button', { type: 'button', class: 'k-btn k-btn--quiet k-btn--s st-theme', 'aria-pressed': String(light), onclick: () => act.setSettings({ theme: theme === 'light' ? 'dark' : 'light' }) },
           icon('tema', { size: 18 }), h('span', null, light ? 'Koyu temaya geç' : 'Açık temaya geç')),
+        h('button', { type: 'button', class: 'k-btn k-btn--quiet k-btn--s', translate: 'no', onclick: () => setLang(LANG === 'en' ? 'tr' : 'en') }, icon('globe', { size: 18 }), h('span', null, LANG === 'en' ? 'Türkçe' : 'English')),
         h('span', null, 'Çevrimdışı oynanabilir'), h('span', { class: 'st-foot__v' }, `Sürüm ${VERSION}`))),
     h('section', { class: 'st-scene' }, cornerScene(light),
       h('div', { class: 'st-cap' }, h('p', { class: 'st-cap__q' }, '“Plan sende, son vuruş sahada.”', h('small', null, 'Yeni sezon 1 Temmuz’da başlıyor')), h('span', { class: 'st-cap__yr', 'data-yr': '26', 'aria-hidden': 'true' }))));

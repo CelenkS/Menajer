@@ -5,6 +5,7 @@ import { h, btn, panel, pageHead, seg, toggle, kbd } from '../ds/ui.js';
 import { toast } from '../ds/overlay.js';
 import { sel, act } from '../port.js';
 import { register } from '../router.js';
+import { LANG, setLang } from '../../i18n/i18n.js';
 
 function row(label, hint, control) {
   return h('div', { class: 'st-row' }, h('div', { class: 'st-row__l' }, h('b', null, label), hint && h('small', null, hint)), h('div', { class: 'st-row__c' }, control));
@@ -25,6 +26,7 @@ function settingsScreen() {
     pageHead({ title: 'Ayarlar', sub: 'Değişiklikler hemen uygulanır ve bu cihazda saklanır' }),
     h('div', { class: 'set-grid' },
       panel('Görünüm', {},
+        row('Dil · Language', 'Arayüz dili; maç anlatımı ve haberler şimdilik Türkçe', seg([{ v: 'tr', l: 'Türkçe' }, { v: 'en', l: 'English' }], LANG, (v) => { if (v !== LANG) setLang(v); }, { label: 'Dil' })),
         row('Görünüm', 'Yazı tipi ve renkler', seg([{ v: 'cini', l: 'Çini' }, { v: 'gece', l: 'Gece' }, { v: 'saha', l: 'Saha' }, { v: 'gunduz', l: 'Gündüz' }], s.skin || 'gece', (v) => set({ skin: v }), { label: 'Görünüm' })),
         row('Tema', 'Otomatik, cihazın ayarını izler', seg([{ v: 'dark', l: 'Koyu' }, { v: 'light', l: 'Açık' }, { v: 'auto', l: 'Otomatik' }], s.theme, (v) => set({ theme: v }), { label: 'Tema' })),
         row('Gezinme', 'Sol menü ya da üst çubuk', seg([{ v: 'rail', l: 'Sol menü' }, { v: 'top', l: 'Üst çubuk' }], s.nav, (v) => set({ nav: v }), { label: 'Gezinme' })),

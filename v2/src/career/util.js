@@ -112,12 +112,13 @@ export const seasonEnd = (season) => `${season + 1}-06-30`;
 export function eur(v) {
   if (v == null || isNaN(v)) return '–';
   const a = Math.abs(v), sg = v < 0 ? '−' : '';
-  if (a >= 1e6) return `${sg}€${(a / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: a >= 1e8 ? 0 : 1 })}M`;
-  if (a >= 1e3) return `${sg}€${Math.round(a / 1e3).toLocaleString('tr-TR')}B`;
+  const en = globalThis.MJ_LANG === 'en';
+  if (a >= 1e6) return `${sg}€${(a / 1e6).toLocaleString(en ? 'en-GB' : 'tr-TR', { maximumFractionDigits: a >= 1e8 ? 0 : 1 })}M`;
+  if (a >= 1e3) return `${sg}€${Math.round(a / 1e3).toLocaleString(en ? 'en-GB' : 'tr-TR')}${en ? 'K' : 'B'}`;
   return `${sg}€${Math.round(a)}`;
 }
 /** Weekly wage, short form (fmt.wage): €45B/hf. */
-export const eurWk = (v) => `${eur(v)}/hf`;
+export const eurWk = (v) => `${eur(v)}${globalThis.MJ_LANG === 'en' ? ' p/w' : '/hf'}`;
 export function money(v) {
   const a = Math.abs(v);
   const step = a < 10000 ? 100 : a < 100000 ? 1000 : a < 1e6 ? 5000 : a < 1e7 ? 25000 : a < 5e7 ? 100000 : 500000;

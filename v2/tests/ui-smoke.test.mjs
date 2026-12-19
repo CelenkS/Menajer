@@ -57,7 +57,7 @@ test('every screen opens without errors and a match plays through to the result'
   const browser = await pw.chromium.launch();
   const errors = [];
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'tr-TR' }) // Turkish interface (an English browser starts in English);
     page.setDefaultTimeout(120000);
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
