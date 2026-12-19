@@ -41,7 +41,7 @@ export function createTape(cap = 6000) {
       const b = s.ball || {};
       /** @type {Frame} */
       const fr = { t: s.t, clock: s.clock != null ? s.clock : s.t, min: s.minute != null ? s.minute : Math.floor((s.clock || s.t) / 60) + 1, half: s.half || 1, ml: s.minLabel || null, added: s.added || 0, phase: s.phase || 'live',
-        score: s.score ? s.score.slice() : [0, 0], poss: s.poss || 0, ball: [b.x || 0, b.y || 0, b.z || 0], owner: b.owner != null ? b.owner : null, ids: lastIds, sides, P,
+        score: s.score ? s.score.slice() : [0, 0], poss: s.poss || 0, ball: [b.x || 0, b.y || 0, b.z || 0], owner: b.owner != null ? b.owner : null, held: !!b.held, ids: lastIds, sides, P,
         restart: s.restart ? { kind: s.restart.kind || s.restart.type, side: s.restart.side, at: s.restart.at || (s.restart.x != null ? [s.restart.x, s.restart.y] : null), taker: s.restart.taker, stop: s.restart.stop || 0 } : null, pens: s.pens ? { score: (s.pens.score || [0, 0]).slice(), n: (s.pens.kicks || []).length } : null };
       F.push(fr);
       if (F.length > cap) { F.splice(0, F.length - cap); base += 1; }
@@ -80,7 +80,7 @@ export function createTape(cap = 6000) {
         q.vx = jump ? 0 : crd(pmx, p0x, p1x, p2x, u) / span; q.vy = jump ? 0 : crd(pmy, p0y, p1y, p2y, u) / span;
       }
       const B = out.ball; B.x = a.ball[0] + (b.ball[0] - a.ball[0]) * u; B.y = a.ball[1] + (b.ball[1] - a.ball[1]) * u; B.z = a.ball[2] + (b.ball[2] - a.ball[2]) * u;
-      B.vx = (b.ball[0] - a.ball[0]) / span; B.vy = (b.ball[1] - a.ball[1]) / span; B.vz = (b.ball[2] - a.ball[2]) / span; B.owner = u < 0.5 ? a.owner : b.owner;
+      B.vx = (b.ball[0] - a.ball[0]) / span; B.vy = (b.ball[1] - a.ball[1]) / span; B.vz = (b.ball[2] - a.ball[2]) / span; B.owner = u < 0.5 ? a.owner : b.owner; B.held = u < 0.5 ? !!a.held : !!b.held;
       B.ownerA = a.owner; B.ownerB = b.owner;
       out.t = time; out.frame = a; out.next = b; out.u = u;
       return out;

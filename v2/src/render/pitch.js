@@ -563,6 +563,13 @@ export function createPitch(canvas, o) {
   // ---------------- ball ----------------
   function ballTarget(view, poses, dt) {
     const B = view.ball; const t = view.t;
+    // throw-in: the taker holds the ball in both hands above his head on the touchline until he releases it
+    const rs = view.s && view.s.frame && view.s.frame.restart;
+    if (rs && /^thr/.test(String(rs.kind || '')) && rs.taker != null) {
+      const tid = rs.taker.id ?? rs.taker; const q = view.byId.get(tid);
+      if (q && Math.hypot(q.x - B.x, q.y - B.y) < 2.5) { const ps = poses.get(tid); const a = ps ? ps.v.ang : 0; return [q.x + Math.cos(a) * 0.08, q.y + Math.sin(a) * 0.08, 2.15]; }
+    }
+    if (B.owner != null) { const ps = poses.get(B.owner); if (ps && ps.anim === 'throwin' && ps.phase < 0.6) { const q = view.byId.get(B.owner); if (q) return [q.x, q.y, 2.15 - 0.2 * ps.phase]; } }
     // goalkeeper holding: in the hands
     if (view.holder != null) { const q = view.byId.get(view.holder); const ps = poses.get(view.holder); if (q && ps) { const a = ps.v.ang;
       if (ps.lying && ps.lat) return [ps.px + Math.cos(a) * 0.3 + ps.lat[0] * 0.25, ps.py + Math.sin(a) * 0.3 + ps.lat[1] * 0.25, 0.32];   // clutched to the chest on the turf
@@ -737,6 +744,7 @@ export function createPitch(canvas, o) {
     const byId = view.byId || (view.byId = new Map()); byId.clear(); for (const q of S.players) byId.set(q.id, q);
     view.ball = S.ball; view.owner = S.ball.owner;
     if (view.holder == null && view.track && S.ball.owner != null && view.track.holding(S.ball.owner, view.t)) view.holder = S.ball.owner;
+    if (view.holder == null && S.ball.held && S.ball.owner != null) view.holder = S.ball.owner; // keeper has it in his hands (claim, pick-up), not at his feet
     const poses = new Map();
     for (const q of S.players) { const info = view.info(q.id) || { side: q.side, gk: false, look: SP.lookFor(q) }; const ps = pose(q, view, dt, info); ps.info = info; ps.recv = view.receiver === q.id; poses.set(q.id, ps); }
     // ball

@@ -149,7 +149,7 @@ export function wrapEngine(api, o = {}) {
     S.phase = PHASE[m.phase] || 'live'; S.brk = m.phase === 'ht' || m.phase === 'ftb' || m.phase === 'etb' ? m.phase : null;
     S.score = m.score; S.poss = m.poss; S.possPct = st.possPct; S.added = st.added || 0; S.restart = m.restart;
     S.dir = [per % 2 === 1 ? 1 : -1, per % 2 === 1 ? -1 : 1];
-    const b = m.ball; S.ball.x = b.x; S.ball.y = b.y; S.ball.z = b.z || 0; S.ball.owner = b.owner ? b.owner.id : null;
+    const b = m.ball; S.ball.x = b.x; S.ball.y = b.y; S.ball.z = b.z || 0; S.ball.owner = b.owner ? b.owner.id : null; S.ball.held = !!(b.held && b.owner && b.owner.isGK);
     if (S.t - ratT > 5) { ratT = S.t; try { ratings = computeRatings(m) || ratings; } catch (e) { /* cosmetic */ } }
     S.players = m.ps.filter((p) => !p.off).map(mkP);
     S.teams = m.teams.map((T, i) => Object.assign(S.teams[i] || {}, teamInfo(T, i), { stats: Object.assign({}, T.stats, { poss: S.possPct[i] }), tactics: T.tac, subsLeft: T.subsLeft, windows: T.windows, shout: T.shout,

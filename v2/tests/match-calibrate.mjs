@@ -92,6 +92,7 @@ function summarize(R) {
     ['r(strength, GD)', corr(xs, ys).toFixed(2), '~0.5'],
     ['Possession p10–p90 (home)', `${pct(0.1)}–${pct(0.9)} (min ${poss[0]}, max ${poss[n - 1]})`, '~30–70'],
     ['Error goals / match', avg((r) => r.errGoals).toFixed(2), '~0.1'],
+    ['Big chances / match (excl. pens)', avg((r) => r.bigShots).toFixed(2), '~3–4'],
     ['Big-chance conversion % (excl. pens)', (100 * sum((r) => r.bigGoals) / Math.max(1, sum((r) => r.bigShots))).toFixed(1), '38–45'],
     ['Goals / xG', (totG / sum((r) => r.s[0].xg + r.s[1].xg)).toFixed(2), '~1.0'],
     ['Blocked % of shots', (100 * both('blocked') / shots).toFixed(1), '~25'],

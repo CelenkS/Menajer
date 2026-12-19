@@ -218,16 +218,30 @@ function boxSetup(m, r, A, D, put, rax, ray) {
 /** Apply restart targets each dead tick: normal shape, then set-piece overrides, then 9.15 m rule. */
 export function applyRestartTargets(m, r, first) {
   const pos = r.pos;
+  // open-play free kicks and throw-ins: the ball is never left alone. Two team-mates come short for it and the nearest
+  // opponent squares up to it at the legal distance, goal-side (no one stands around in their shape while the ball waits).
+  const support = new Map();
+  if ((r.type === 'fk' && !r.direct && !r.cross) || (r.type === 'throw' && !pos.size)) {
+    const A = m.teams[r.side], D = m.teams[1 - r.side]; const [rax, ray] = m.tf(r.side, r.x, r.y);
+    const byD = (q) => hyp(q.x - r.x, q.y - r.y);
+    const mates = A.xi.filter((q) => !q.off && !q.isGK && q !== r.taker && !pos.has(q)).sort((a, b) => byD(a) - byD(b)).slice(0, 2);
+    const inward = ray < CY ? 1 : -1; const thr = r.type === 'throw';
+    const spots = thr ? [[rax + 9, ray + inward * 6], [rax - 5, ray + inward * 9]] : [[rax + 8, ray + inward * 7], [rax - 6, ray - inward * 5]];
+    mates.forEach((q, i) => { const [x, y] = m.tf(r.side, clamp(spots[i][0], 2, L - 2), clamp(spots[i][1], 1.5, W - 1.5)); support.set(q, [x, y, 0.75]); });
+    const opp = D.xi.filter((q) => !q.off && !q.isGK && !pos.has(q)).sort((a, b) => byD(a) - byD(b))[0];
+    if (opp) { const gap = thr ? 3 : 9.3; const [gx, gy] = m.tf(r.side, L, CY); const dx = gx - r.x, dy = gy - r.y, dn = hyp(dx, dy) || 1; support.set(opp, [clamp(r.x + dx / dn * gap, 0.5, L - 0.5), clamp(r.y + dy / dn * gap, 0.5, W - 0.5), 0.8]); }
+  }
   for (const p of m.ps) {
     if (p.off) continue;
     const s = pos.get(p);
     if (s) { p.tx = s[0]; p.ty = s[1]; p.urg = r.type === 'gk' && p.side === r.side ? 0.85 : first ? 0.5 : 0.6; } // a goal kick is quick: team-mates move into the shape briskly
-    if (p === r.taker && r.tpos) { p.tx = r.tpos[0]; p.ty = r.tpos[1]; p.urg = 0.8; }
+    if (p === r.taker && r.tpos) { p.tx = r.tpos[0]; p.ty = r.tpos[1]; p.urg = hyp(p.x - p.tx, p.y - p.ty) > 8 ? 1 : 0.8; } // the taker hurries over to the ball
     if (r.noBox && p.side !== r.side) {
       // goal kick: opponents wait outside the kicking side's box
       const [ax, ay] = m.tf(r.side, p.tx, p.ty);
       if (ax < BOX_D + 0.8 && Math.abs(ay - CY) < BOX_HW + 0.8) { const [nx, ny] = m.tf(r.side, BOX_D + 1.2, ay); p.tx = nx; p.ty = ny; }
     }
+    const sp = support.get(p); if (sp && !s && p !== r.taker) { p.tx = sp[0]; p.ty = sp[1]; p.urg = sp[2]; }
     if (p.side !== r.side && r.keepOff > 0) {
       const d = hyp(p.tx - r.x, p.ty - r.y);
       if (d < r.keepOff) { const k = r.keepOff / Math.max(0.3, d); let nx = r.x + (p.tx - r.x) * k, ny = r.y + (p.ty - r.y) * k; if (d < 0.3) { const [gx] = m.tf(p.side, 0, CY); nx = r.x + Math.sign(gx - r.x || 1) * r.keepOff; ny = r.y; } p.tx = clamp(nx, 0.5, L - 0.5); p.ty = clamp(ny, 0.5, W - 0.5); }
