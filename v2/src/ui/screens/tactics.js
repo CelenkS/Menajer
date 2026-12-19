@@ -316,24 +316,40 @@ function tacticsMain() {
         h('button', { role: 'tab', 'aria-selected': String(view === 'pl'), class: view === 'pl' ? 'is-on' : '', onclick: () => { ui.panel = 'pl'; refresh(); } }, 'Oyuncu ve rol'),
         h('button', { role: 'tab', 'aria-selected': String(view === 'best'), class: view === 'best' ? 'is-on' : '', onclick: () => { ui.slot = null; ui.panel = 'best'; refresh(); } }, 'Her mevkinin en iyisi')),
       h('div', { class: 'tc-right__b' }, view === 'pl' ? h('p', { class: 'mu tc-pick' }, 'Sahada bir oyuncuya tıkla. Top bizdeyken ve top rakipteyken ayrı rol seçersin; her rolün uyumunu, alışkanlığını ve koridorlara etkisini burada görürsün.') : bestPerSlot()));
-  const aside = ipui.phase === 'tr'
-    ? [panel('Yardımcının notu', { cls: 'tc-asst-pn' }, h('p', { class: 't-voice' }, transitionAdvice(n))), panel('En uzun geçişler', {}, longest(n))]
-    : [panel('Koridor uyarıları', { sub: ls.conflicts.length ? `${ls.conflicts.length} uyarı` : null }, validator(n, ls)),
-      panel('Son üçlükte koridorlar', { sub: 'top bizde' }, laneStrip(ls)),
-      panel('Yardımcının notu', { cls: 'tc-asst-pn' }, h('p', { class: 't-voice' }, laneAdvice(n, ls)))];
   return h('div', null, tacticsHead(),
-    h('div', { class: 'tc tc--v2' },
-      h('div', { class: 'tc-left' },
+    h('div', { class: 'tc3' },
+      h('div', { class: 'tc3-l' },
         h('div', { class: 'tc-tools' }, formationPills(n),
           btn('En iyi 11', { kind: 'sec', icon: 'bolt', onClick: async () => { const ch = sel.suggestXI(); if (!ch.length) { toast('Mevcut 11 zaten en iyisi.'); return; } if (await confirmBox({ title: 'En iyi 11 kurulsun mu?', text: `${ch.length} mevkide değişiklik yapılacak: ${ch.map((c) => sel.player(c.pid)?.name).join(', ')}.`, ok: 'Değiştir' })) { act.applyBestXI(); toast('İlk 11 güncellendi'); } } }),
           probs.length ? h('span', { class: ['tc-prob', probs.some((p) => !p.soft) && 'is-bad'], 'data-tip': probs.map((p) => p.text).join('\n') }, icon('alert', { size: 16 }), `${probs.length} uyarı`) : null),
         phaseToggle(setPhase),
-        ipPitch(n, { slot: ui.slot, onPick: pick, onDrop: drop, problems: new Map(probs.map((x) => [x.slot, x])) }),
+        h('div', { class: 'tc3-pitch' }, ipPitch(n, { slot: ui.slot, onPick: pick, onDrop: drop, problems: new Map(probs.map((x) => [x.slot, x])) })),
         ipui.phase === 'tr' ? gfoot(n) : validator(n, ls, { compact: true }),
-        h('p', { class: 'tc-hint t-xs mu' }, ipui.phase === 'ip' ? 'Oyuncuya tıkla: iki rolü de buradan seçersin. Top bizde görünümünde sürükleyip bırakırsan top bizdeki yerleri değişir.' : 'Oyuncuya tıkla: iki rolü de buradan seçersin. Sürükleyip bırakırsan oyuncular yer değiştirir. 1, 2, 3 tuşları görünümü değiştirir.')),
-      h('div', { class: 'tc-mid' }, right),
-      h('div', { class: 'tc-side' }, ...aside, panel('Yedekler', { sub: `${t.bench.length} oyuncu`, cls: 'tc-bench-pn' }, benchList()))));
+        h('p', { class: 'tc-hint t-xs mu' }, 'Oyuncuya tıkla: rolünü, görevini ve yerine girebilecekleri sağda görürsün. Yedekten sahaya sürükleyerek de değişiklik yaparsın.'),
+        h('section', { class: 'tc3-bench k-pn' }, benchList())),
+      h('div', { class: 'tc3-r' }, view === 'pl' && si >= 0 ? right : planPanel(n, ls))));
 }
+/** Right column when no player is selected: playing style, the six instructions that matter most, links to the rest. */
+const KEY_TI = ['mentality', 'tempo', 'width', 'direct', 'press', 'line'];
+function styleOn(p) { const t = tac(); return Object.entries(p.patch).every(([k, v]) => t[k] === v); }
+function planPanel(n, ls) {
+  const metas = teamMeta(); const key = KEY_TI.map((id) => metas.find((m) => m.id === id)).filter(Boolean);
+  const cur = PRESETS.find(styleOn);
+  return h('section', { class: 'tc3-plan k-pn k-pn--club' },
+    h('header', { class: 'tc3-plan__h' }, h('h2', { class: 't-h' }, 'Oyun planı'), h('small', null, cur ? `Şu an: ${cur.n}` : 'Özel ayarlar')),
+    h('div', { class: 'tc3-sec' }, h('h3', null, 'Oyun stili'), h('p', { class: 'mu t-s' }, 'Bir stil seç; takım talimatları ona göre ayarlanır. Diziliş ve ilk 11 değişmez.'),
+      h('div', { class: 'tc3-styles' }, PRESETS.map((p) => h('button', { type: 'button', class: ['tc3-style', cur === p && 'is-on'], 'aria-pressed': cur === p ? 'true' : 'false', onclick: () => { act.setTactics({ ...p.patch }); toast(`${p.n}: takım talimatları ayarlandı`); refresh(); } },
+        h('b', null, p.n), h('small', null, p.d))))),
+    h('div', { class: 'tc3-sec' }, h('h3', null, 'Temel ayarlar'), h('div', { class: 'tc3-keys' }, key.map(teamRow))),
+    h('div', { class: 'tc3-sec tc3-more' }, h('h3', null, 'Tüm talimatlar'),
+      h('div', { class: 'tc3-links' },
+        h('a', { href: '#/taktik/hucum' }, h('b', null, 'Top bizdeyken'), h('small', null, 'Pas, tempo, orta, şut tercihi')),
+        h('a', { href: '#/taktik/gecis' }, h('b', null, 'Geçişler'), h('small', null, 'Top kazanınca ve kaybedince')),
+        h('a', { href: '#/taktik/savunma' }, h('b', null, 'Top rakipteyken'), h('small', null, 'Pres, blok, savunma çizgisi')),
+        h('a', { href: '#/taktik/duran' }, h('b', null, 'Duran toplar'), h('small', null, 'Kullanıcılar ve organizasyonlar')))),
+    h('div', { class: 'tc3-sec' }, h('h3', null, 'Hücum koridorları'), laneStrip(ls), h('p', { class: 't-voice tc3-note' }, laneAdvice(n, ls))));
+}
+
 /** One phase tab: instruction rows from the metadata + the live shape. */
 function phase(group) {
   const items = teamMeta().filter((m) => m.group === group);
