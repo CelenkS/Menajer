@@ -189,13 +189,16 @@ export function drawPlayer(g, x, y, h, vx, vy, anim, phase, kit, look, isGK) {
   drawFrame(g, x, y, hh, '1', fb[0], fb[1], kit, look, isGK);
   return true;
 }
+/** Some keeper poses were baked at a larger body scale than the outfield set (head ~1.1–1.3× bigger): this brings them
+ *  back to the same body size, so the keeper does not swell when he sets himself or claims a ball. Measured from head boxes. */
+const ANIM_FIX = { gkcatch: 1 / 1.24, gk_ready: 1 / 1.28, gk_punch: 1 / 1.22, gk_claim: 1 / 1.2, gk_roll: 1 / 1.2, gk_smother: 1 / 1.13, gkpar: 1 / 1.11, gkblkL: 1 / 1.07, gkblkR: 1 / 1.07, gkspread: 1 / 1.07 };
 function drawFrame(g, x, y, h, sc, key, mir, kit, look, isGK) {
   const A = S.atlas.scales[sc], F = A.frames[key] || A.frames['idle_d_0']; if (!F) return false;
   const an = F.a, P = A.regions[an]; if (!P) return false;
   const bs = baseSheet(sc, an, skinFor(look.skin)); if (!bs) return false;
   const ks = kitSheet(sc, an, kit, !!isGK); if (!ks) return false;
   const st = HAIRMAP[look.style || 'short'], hr = F.h; const hs = st && hr ? hairSheet(sc, an, st, look.hair || '#2E1E14') : null;
-  const s = h / A.refH, b = F.b, sy = b[1] - P.bodyY;
+  const s = h / A.refH * (ANIM_FIX[an] || 1), b = F.b, sy = b[1] - P.bodyY;
   g.save(); g.translate(x, y); if (mir) g.scale(-1, 1);
   const dx = -b[4] * s, dy = -b[5] * s, dw = b[2] * s, dh = b[3] * s;
   g.drawImage(bs, b[0], sy, b[2], b[3], dx, dy, dw, dh); g.drawImage(ks, b[0], sy, b[2], b[3], dx, dy, dw, dh);

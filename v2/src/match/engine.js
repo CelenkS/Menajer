@@ -391,10 +391,11 @@ export class Match {
       const turn = (6 + 4 * (pl.e.agi ?? pl.e.acc)) * (own ? 0.8 : 1) * (sp0 > 6 ? 0.7 : 1) * DT;
       const df = Math.atan2(Math.sin(look - pl.face), Math.cos(look - pl.face));
       pl.face += Math.abs(df) <= turn ? df : Math.sign(df) * turn;
-      if (d > 0.3) { const k = (1 + Math.cos(Math.atan2(dy, dx) - pl.face)) / 2, sm = k * k * (3 - 2 * k); vmax *= pl.isGK ? 0.72 + 0.28 * sm : 0.55 + 0.45 * sm; }
+      const icp = pl.icpT > 0 && !(pl.lagUntil > this.clock); if (pl.icpT > 0) pl.icpT -= DT; if (icp) { vmax *= 1.12; pl.face = Math.atan2(dy, dx); }
+      if (d > 0.3 && !icp) { const k = (1 + Math.cos(Math.atan2(dy, dx) - pl.face)) / 2, sm = k * k * (3 - 2 * k); vmax *= pl.isGK ? 0.72 + 0.28 * sm : 0.55 + 0.45 * sm; }
       const want = Math.min(vmax, d * 1.8);
       let wx = d > 0.05 ? dx / d * want : 0, wy = d > 0.05 ? dy / d * want : 0;
-      let ax = wx - pl.vx, ay = wy - pl.vy; const a = hyp(ax, ay), amax = pl.amax * DT * (want < hyp(pl.vx, pl.vy) ? 1.6 : 1);
+      let ax = wx - pl.vx, ay = wy - pl.vy; const a = hyp(ax, ay), amax = pl.amax * DT * (want < hyp(pl.vx, pl.vy) ? 1.6 : 1) * (icp ? 1.5 : 1);
       if (a > amax) { ax = ax / a * amax; ay = ay / a * amax; }
       pl.vx += ax; pl.vy += ay;
       pl.x += pl.vx * DT; pl.y += pl.vy * DT;
@@ -682,8 +683,22 @@ export class Match {
     b.z = f.h > 0 ? 4 * f.h * u * (1 - u) + (f.zEnd || 0) * u : 0;
     // receivers/interceptors run to the arrival point
     if (f.target && !f.target.off) { f.target.tx = f.res.ix ?? f.to.x; f.target.ty = f.res.iy ?? f.to.y; f.target.urg = 1; }
-    if (f.res && f.res.inter && !f.res.inter.off) { f.res.inter.tx = f.res.ix; f.res.inter.ty = f.res.iy; f.res.inter.urg = 1; }
-    if (f.res && f.res.it != null && f.t >= f.res.it) { this.resolveIntercept(f); return; }
+    if (f.kind === 'cross' && f.by && f.gkd0 == null) { const gk = this.gk(1 - f.by.side); if (gk) f.gkd0 = hyp(gk.x - f.to.x, gk.y - f.to.y); }
+    if (f.res && f.res.inter && !f.res.inter.off) { f.res.inter.tx = f.res.ix; f.res.inter.ty = f.res.iy; f.res.inter.urg = 1; f.res.inter.icpT = 0.25; } // icpT: all-out dash/lunge to the cut-out point
+    if (f.res && f.res.it != null && f.t >= f.res.it) {
+      // the cut-out happens where the defender actually meets the ball: no snapping the ball metres onto his foot
+      const d = f.res.inter, dd = d && !d.off ? hyp(d.x - b.x, d.y - b.y) : 99;
+      if (dd < 1.6) { this.resolveIntercept(f); return; }
+      if (dd > 6 || f.t >= f.res.it + 0.3 || f.t + DT >= f.T) {
+        f.res.it = null;
+        if (dd < 4.2) { // stretched for it: a toe-poke deflection from where the ball is (no snap onto his foot)
+          this.ball.flight = null; if (f.kind === 'pass') this.passEvent(f, false, d); d.st.inter++;
+          this.emit({ type: 'interception', side: d.side, by: d.id, from: f.by?.id, x: b.x, y: b.y });
+          const r = this.rng, sp = (f.speed || 12) * 0.35, ang = Math.atan2(f.to.y - f.from.y, f.to.x - f.from.x) + (r() < 0.5 ? 1 : -1) * (0.6 + r() * 1.2);
+          this.looseFrom(b.x, b.y, Math.cos(ang) * sp, Math.sin(ang) * sp, f.h > 0 ? 1 : 0, d); return;
+        }
+      } // never got there: the pass runs on
+    }
     if (u >= 1) this.arrive(f);
   }
 
@@ -1209,12 +1224,12 @@ export class Match {
     const gk = this.gk(1 - att);
     const [lx, ly] = this.tf(att, b.x, b.y);
     if (gk && !gk.emergencyGK && lx > L - 7.5 && Math.abs(ly - CY) < 10) {
-      const gd = hyp(gk.x - b.x, gk.y - b.y);
-      const claimP = clamp((low ? 0.55 : f.ck === 'whip' ? 0.22 : 0.38) + 0.35 * gk.e.cmd + 0.25 * gk.e.aer - gd * 0.06 - 0.12 * this.crowdedNear(b.x, b.y, att, 2.5), 0.05, 0.92);
+      const gd = hyp(gk.x - b.x, gk.y - b.y), gd0 = f.gkd0 ?? gd; // the claim odds use where he started (he has run toward the ball since)
+      const claimP = (gd > 3.2 ? 0 : 1) * clamp((low ? 0.55 : f.ck === 'whip' ? 0.22 : 0.38) + 0.35 * gk.e.cmd + 0.25 * gk.e.aer - gd0 * 0.06 - 0.12 * this.crowdedNear(b.x, b.y, att, 2.5), 0.05, 0.92);
       if (r() < claimP) {
         const catchP = low ? 0.9 : 0.45 + 0.45 * gk.e.han;
         this.emit({ type: 'cross', side: att, by: f.by.id, ok: false, kind: f.ck, x: f.from.x, y: f.from.y, tx: b.x, ty: b.y });
-        if (r() < catchP) { this.emit({ type: 'keeper', side: gk.side, by: gk.id, k: 'claim' }); b.x = gk.x; b.y = gk.y; this.setOwner(gk, 'gk'); b.held = true; gk.decT = (2 + r() * 2.5 * this.wasteMul(gk.T)) * gk.T.P.gkHold; this.gkRelease(gk.T); return; }
+        if (r() < catchP) { this.emit({ type: 'keeper', side: gk.side, by: gk.id, k: 'claim' }); if (gd > 1.2) { const k = (gd - 1.2) / gd; gk.x += (b.x - gk.x) * k; gk.y += (b.y - gk.y) * k; } b.x = gk.x; b.y = gk.y; this.setOwner(gk, 'gk'); b.held = true; gk.decT = (2 + r() * 2.5 * this.wasteMul(gk.T)) * gk.T.P.gkHold; this.gkRelease(gk.T); return; }
         this.emit({ type: 'keeper', side: gk.side, by: gk.id, k: 'punch' });
         const dirx = -this.dirOf(att);
         this.looseFrom(b.x, b.y, dirx * (8 + r() * 8), (r() - 0.5) * 12, 4, gk); return;
