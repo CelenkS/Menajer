@@ -127,9 +127,22 @@ function cacheGet(key, build, sc, pg) {
   for (const [k, v] of S.sheets) { if (S.bytes <= S.budget || k === key || t - v.t < 2000) break; S.sheets.delete(k); S.bytes -= v.bytes; }
   return c;
 }
+/** Scene grade: the sprites are rendered under a neutral studio light; this takes them into the stadium's light so they
+ * sit on the turf (night floodlights: a little dimmer and cooler; day: warm sun), with a touch less saturation. */
+const GRADE = { night: { m: [0.9, 0.95, 1.0], sat: 0.86, lift: [6, 10, 12] }, day: { m: [1.02, 1.0, 0.94], sat: 0.9, lift: [4, 7, 3] } };
+let grade = GRADE.night;
+/** Set the stadium light (call when a match view is created); clears the tinted-sheet cache when it changes. */
+export function setLight(night) { const g = night === false ? GRADE.day : GRADE.night; if (g !== grade) { grade = g; S.sheets.clear(); S.bytes = 0; } }
+function applyGrade(o) {
+  const [m0, m1, m2] = grade.m, sat = grade.sat, [l0, l1, l2] = grade.lift;
+  for (let j = 0; j < o.length; j += 4) {
+    if (!o[j + 3]) continue; const r = o[j], gg = o[j + 1], b = o[j + 2], y = 0.3 * r + 0.59 * gg + 0.11 * b;
+    o[j] = (y + (r - y) * sat) * m0 + l0; o[j + 1] = (y + (gg - y) * sat) * m1 + l1; o[j + 2] = (y + (b - y) * sat) * m2 + l2;
+  }
+}
 function compose(D, y0, h, w, fn) {
   h = Math.max(1, h); w = Math.max(1, Math.min(D.W, w || D.W)); const c = mkCanvas(w, h), g = c.getContext('2d'); const im = g.createImageData(w, h);
-  fn(im.data, y0, w, h, D.W); g.putImageData(im, 0, 0); return c;
+  fn(im.data, y0, w, h, D.W); applyGrade(im.data); g.putImageData(im, 0, 0); return c;
 }
 function kitSheet(sc, an, kit, gk) {
   const P = S.atlas.scales[sc].regions[an];
@@ -152,7 +165,7 @@ function kitSheet(sc, an, kit, gk) {
 function baseSheet(sc, an, skin) {
   const P = S.atlas.scales[sc].regions[an]; const c0 = rgb(skin);
   return cacheGet(`s${sc}${an}|${c0}`, D => compose(D, P.bodyY, P.bodyH, P.w, (o, y0, w, h, DW) => {
-    const [L, B] = D.ch, OL = [14, 20, 16], OA = 0.62;
+    const [L, B] = D.ch, OL = [22, 40, 30], OA = 0.34; // soft turf-dark rim (a black cartoon outline made them look pasted on)
     for (let y = 0, j = 0; y < h; y++) for (let x = 0, p = (y0 + y) * DW; x < w; x++, p++, j += 4) {
       const a = B[p] / 255;
       const nb = Math.max(y > 0 ? B[p - DW] : 0, y + 1 < h ? B[p + DW] : 0, x > 0 ? B[p - 1] : 0, x + 1 < w ? B[p + 1] : 0) / 255;

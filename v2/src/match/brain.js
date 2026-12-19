@@ -59,7 +59,7 @@ function onsideMargin(m, p) {
   const t = offTiming(p);
   if (!p.offD || p.offD.until < m.clock) {
     const u = m.rng();
-    p.offD = { until: m.clock + 3 + 4 * u, v: u < 0.6 * (1.1 - t) * (1.1 - t) ? -(0.4 + 1.6 * (1 - t)) : 0.25 + 0.9 * t };
+    p.offD = { until: m.clock + 3 + 4 * u, v: u < 0.45 * (1.1 - t) * (1.1 - t) ? -(0.4 + 1.6 * (1 - t)) : 0.25 + 0.9 * t };
   }
   return p.offD.v;
 }

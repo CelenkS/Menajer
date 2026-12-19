@@ -23,7 +23,7 @@ import { analyse, controlRuns, trailOf, kmh, mText } from './analysis.js';
 
 /** Canvas colour set ("Çini Gece" stadium palette, render/palette.js; night turf by default). */
 export const PITCH = {
-  runoff: '#1A4630', base: '#1D4F35', stripeA: 'rgba(255,255,255,.045)', stripeB: 'rgba(0,0,0,.045)',
+  runoff: '#1A4630', base: '#1D4F35', stripeA: 'rgba(255,255,255,.055)', stripeB: 'rgba(0,0,0,.05)',
   line: INK.line, lineSoft: 'rgba(244,248,246,.16)', wear: 'rgba(92,74,40,.10)',
   board: INK.board, boardInk: INK.boardInk, net: 'rgba(244,248,246,.28)', post: INK.post,
   shadow: 'rgba(4,10,10,.30)', vignette: 'rgba(4,10,12,.24)', label: INK.label, labelTx: INK.labelTx, ok: INK.ok, bad: INK.bad, warn: INK.warn, bg: '#0E1416',
@@ -32,7 +32,7 @@ export const PITCH = {
  * Multiply tint that takes the grass tile (mean #2D6A44) to the palette turf (night #1B4A31/#205338, day #24603F/#2A6A46).
  * @param {boolean} night @returns {string}
  */
-export function turfTint(night) { return night === false ? 'rgb(221,243,248)' : 'rgb(165,190,199)'; }
+export function turfTint(night) { return night === false ? 'rgb(228,246,236)' : 'rgb(180,204,200)'; }
 /** Player and event label font: Sofia Sans Condensed 600 at 11 px (small) / 700 at 12 px. */
 export function labelFont(small) { return `${small ? 600 : 700} ${small ? 11 : 12}px ${FONT}`; }
 /**
@@ -74,6 +74,12 @@ export function createPitch(canvas, o) {
   let dpr = 1, W = 800, H = 500, tex = null, texRot = null, ppm = lite ? 9 : 18, goals = { L: null, R: null, meta: null };
   let crowdFar = null, crowdNear = null, boardsTex = null, lastT = 0, destroyed = false;
   const kits = o.kits; const night = o.night !== false; const PAL = stadiumPalette(night);
+  SP.setLight(night);
+  // soft contact shadow (pre-rendered radial falloff): a flat dark ellipse reads as a sticker under the player
+  let SHADOW = null; const mkShadow = () => { const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(128, 48) : document.createElement('canvas'); c.width = 128; c.height = 48; const x = c.getContext('2d'); x.translate(64, 24); x.scale(1, 0.375);
+    const gr = x.createRadialGradient(0, 0, 0, 0, 0, 64); gr.addColorStop(0, 'rgba(4,12,8,.62)'); gr.addColorStop(0.45, 'rgba(4,12,8,.42)'); gr.addColorStop(0.8, 'rgba(4,12,8,.12)'); gr.addColorStop(1, 'rgba(4,12,8,0)');
+    x.fillStyle = gr; x.beginPath(); x.arc(0, 0, 64, 0, TAU); x.fill(); return c; };
+  const softShadow = (cx, cy, rx, ry, ang) => { if (!SHADOW) SHADOW = mkShadow(); if (ang) { g.save(); g.translate(cx, cy); g.rotate(ang); g.drawImage(SHADOW, -rx, -ry, rx * 2, ry * 2); g.restore(); } else g.drawImage(SHADOW, cx - rx, cy - ry, rx * 2, ry * 2); };
 
   // ---------------- assets ----------------
   // Each part loads on its own: a failure in one (a network hiccup on the sprite atlas, a font) must never leave the
@@ -510,7 +516,7 @@ export function createPitch(canvas, o) {
     const u = hpx / 100, lying = ps.lying || /dive|fall|slide|smother|kneeslide|tip|gkd|gkup/.test(ps.anim);
     const gx0 = ground ? ground[0] : sx, gy0 = ground ? ground[1] : sy;
     let shA = 0; if (ps.lying && ps.lat) { const [lx, ly] = CAM.screenDir(cam, q.x, q.y, ps.lat[0], ps.lat[1]); shA = Math.atan2(ly * 0.45, lx); }   // body lies along the goal line
-    g.fillStyle = PITCH.shadow; g.beginPath(); g.ellipse(gx0 + 6 * u, gy0 + 2 * u, (lying ? 44 : 24) * u, (lying ? 11 : 7.5) * u, shA, 0, TAU); g.fill();
+    softShadow(gx0 + 7 * u, gy0 + 2 * u, (lying ? 50 : 30) * u, (lying ? 13 : 9.5) * u, shA);
     if (ps.owner) { g.strokeStyle = INK.owner; g.fillStyle = INK.ownerFill; g.lineWidth = Math.max(1.5, 2 * u); g.beginPath(); g.ellipse(sx, sy, 22 * u, 7 * u, 0, 0, TAU); g.fill(); g.stroke(); }
     else if (ps.recv) { g.strokeStyle = kit.main; g.lineWidth = Math.max(1.2, 1.6 * u); g.globalAlpha = 0.8; g.beginPath(); g.ellipse(sx, sy, 20 * u, 6.2 * u, 0, 0, TAU); g.stroke(); g.globalAlpha = 1; }
     // body motion on top of the baked frames: lean into a sprint, a stride bob in time with the feet,
@@ -544,7 +550,7 @@ export function createPitch(canvas, o) {
     const f = view.track && view.track.flagAt ? view.track.flagAt(view.t) : null; const fl = f && arFor(f.x) === i ? flagPose(f.u) : null;
     const toPitch = a.y < 34 ? 1 : -1; const moving = Math.abs(a.vx) > 1.6 && !fl;
     const [dx, dy] = moving ? CAM.screenDir(cam, a.x, a.y, Math.sign(a.vx), 0) : CAM.screenDir(cam, a.x, a.y, 0, toPitch);
-    g.fillStyle = PITCH.shadow; g.beginPath(); g.ellipse(p[0] + 6 * u, p[1] + 2 * u, 22 * u, 7 * u, 0, 0, TAU); g.fill();
+    softShadow(p[0] + 7 * u, p[1] + 2 * u, 28 * u, 9 * u, 0);
     SP.drawPlayer(g, p[0], p[1], hpx, dx, dy, moving ? 'run' : 'idle', moving ? a.ph : view.t * 1.4 + i, REFKIT, a.look, false);
     // flag: down by his side, or raised (straight up, then pointing at the pitch)
     const [px, py] = CAM.screenDir(cam, a.x, a.y, 0, toPitch); const pn = Math.hypot(px, py) || 1;
