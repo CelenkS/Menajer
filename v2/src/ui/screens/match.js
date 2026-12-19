@@ -344,7 +344,19 @@ export function mountMatch(root, o) {
     const now = ser.length ? ser[ser.length - 1].v : 0; const top = now > 0.35 ? 0 : now < -0.35 ? 1 : null;
     hud.momentum(ser, goals, span, top != null ? `${teams[top].short} baskıda` : '');
   }
+  /** wide screens: a small FM-style numbers box (team, label, team); the long lists stay in the other tabs */
+  function renderStatsMini() {
+    const rows = statPairs(teams).filter((r) => ['poss', 'shots', 'sot', 'xg', 'passPct', 'corners', 'fouls', 'saves'].includes(r.k));
+    const cards = [0, 1].map((sd) => S.players.filter((p) => p.side === sd && (p.card === 'y' || p.card === 'r')).length);
+    const hd = h('div', { class: 'mx-sm__h' }, h('b', null, h('i', { style: { background: kits[0].main } }), abbrOf(teams[0])), h('span', null, 'İstatistik'), h('b', null, abbrOf(teams[1]), h('i', { style: { background: kits[1].main } })));
+    const line = (label, a, b, na, nb) => { const lead = na > nb ? 0 : nb > na ? 1 : -1;
+      return h('div', { class: 'mx-sm__r' }, h('b', { class: lead === 0 ? 'is-up' : '' }, a), h('small', null, label), h('b', { class: lead === 1 ? 'is-up' : '' }, b)); };
+    pane.replaceChildren(h('div', { class: 'mx-sm' }, hd,
+      ...rows.map((r) => line(r.label, r.fa, r.fb, +r.a || 0, +r.b || 0)),
+      line('Kart', String(cards[0]), String(cards[1]), 0, 0)));
+  }
   function renderStats() {
+    if (!phone && matchMedia('(min-width:1000px) and (min-height:521px)').matches) { renderStatsMini(); return; }
     const rows = statPairs(teams).filter((r) => ['poss', 'xg', 'shots', 'sot', 'passPct', 'corners', 'fouls', 'saves'].includes(r.k));
     // distance covered and top speed (from the tape, the same for replays)
     const dist = [0, 1].map((sd) => D.run.team(sd)); const top = [0, 1].map((sd) => Math.max(0, ...S.players.filter((p) => p.side === sd).map((p) => D.run.get(p.id).top)));
