@@ -293,7 +293,7 @@ export function createAnimTrack(ctx) {
       if (!best) return null; const c = best, lt = t - c.t0;
       const lift = c.hop && t >= c.hop[0] && t <= c.hop[1] ? 0.13 * Math.sin(Math.PI * (t - c.hop[0]) / (c.hop[1] - c.hop[0])) : 0;
       if (c.phaseLock != null) return { anim: c.anim, phase: c.phaseLock, face: c.face, soft: !c.hop, lift, key: c.anim + c.t0 };
-      if (c.holdPose) return { anim: 'gkcatch', phase: 0.99, face: c.face, soft: false, key: 'hold' + c.t0 };
+      if (c.holdPose) return { anim: 'gk_hold', phase: 0.2, face: c.face, soft: false, key: 'hold' + c.t0 };
       const mv = c.move ? keeperAt(c.move, t) : null;
       if (lt <= c.dur + c.hold) {
         let ph = c.loop ? lt * 6.5 : Math.min(0.999, lt / c.dur);

@@ -117,7 +117,7 @@ export function createPitch(canvas, o) {
       const looks = SP.looksOf(players), combos = [];
       for (const t of [0, 1]) for (const l of looks) combos.push({ kit: kits[t], gk: false, look: l });
       const gkC = (players || []).filter((q) => q.gk).map((q) => ({ kit: kits[q.side], gk: true, look: SP.lookFor(q) }));
-      return SP.prewarm(combos, ['run', 'idle', 'dribble', 'pass', 'tackle']).then(() => SP.prewarm(gkC, ['idle', 'run', 'gk_ready', 'gkcatch', 'gkdML', 'gkdMR', 'gkupL', 'gkupR']));
+      return SP.prewarm(combos, ['run', 'idle', 'dribble', 'pass', 'tackle']).then(() => SP.prewarm(gkC, ['idle', 'run', 'gk_ready', 'gkcatch', 'gk_hold', 'gkdML', 'gkdMR', 'gkupL', 'gkupR']));
     });
     return warmP;
   }
@@ -470,12 +470,12 @@ export function createPitch(canvas, o) {
     let anim, phase, face = null, oneShot = false;
     if (clip && (!clip.soft || sp < 2.4)) {
       anim = spriteAnim(clip, hasAnim); phase = clip.phase; face = clip.face; oneShot = true;
-      if (!hasAnim(anim)) anim = /^gk/.test(anim) ? 'gkcatch' : 'idle';
+      if (!hasAnim(anim)) anim = anim === 'gk_hold' ? 'idle' : /^gk/.test(anim) ? 'gkcatch' : 'idle';
     } else if (v.run) { anim = owner ? 'dribble' : 'run'; phase = v.ph; }
     else if (info.gk && (view.gkAlert === q.side || Math.hypot(view.ball.x - q.x, view.ball.y - q.y) < 26)) { anim = SP.anims().gk_ready ? 'gk_ready' : 'idle'; phase = sp > 0.25 ? 0.75 : 0.1; }
     else { anim = 'idle'; phase = t * 1.4 + v.idleOff; }
     // keeper with the ball in his hands (claim, pick-up, smother) and no other clip running: clutch it to the chest, never the open-armed ready stance
-    if (!oneShot && view.holder === q.id && info.gk && sp < 2.4) { anim = 'idle'; phase = 0.2; oneShot = true; face = [52.5 - q.x, (34 - q.y) * 0.5]; }   // arms in to the body; the gloves round the ball are drawn with the ball
+    if (view.holder === q.id && info.gk && sp < 2.4 && (!oneShot || anim === 'gk_hold')) { anim = hasAnim('gk_hold') ? 'gk_hold' : 'idle'; phase = 0.2; oneShot = true; face = [52.5 - q.x, (34 - q.y) * 0.5]; }   // ball clasped to the chest, facing the pitch
     // throw-in taker waiting on the line: ball held up behind the head in both hands, facing into the pitch
     const trs = view.s && view.s.frame && view.s.frame.restart;
     if (!oneShot && sp < 0.8 && trs && /^thr/.test(String(trs.kind || '')) && trs.taker != null && (trs.taker.id ?? trs.taker) === q.id && Math.hypot(view.ball.x - q.x, view.ball.y - q.y) < 2.5 && hasAnim('throwin')) {
@@ -574,13 +574,14 @@ export function createPitch(canvas, o) {
     const rs = view.s && view.s.frame && view.s.frame.restart;
     if (rs && /^thr/.test(String(rs.kind || '')) && rs.taker != null) {
       const tid = rs.taker.id ?? rs.taker; const q = view.byId.get(tid);
-      if (q && Math.hypot(q.x - B.x, q.y - B.y) < 2.5) { const ps = poses.get(tid); const a = ps ? ps.v.ang : 0; return [q.x, q.y, 3.35]; }
+      if (q && Math.hypot(q.x - B.x, q.y - B.y) < 2.5) { const ps = poses.get(tid); const a = ps ? ps.v.ang : 0; return [q.x, q.y, 3.1]; }
     }
-    if (B.owner != null) { const ps = poses.get(B.owner); if (ps && ps.anim === 'throwin' && ps.phase < 0.6) { const q = view.byId.get(B.owner); if (q) return [q.x, q.y, 3.35 - 1.4 * ps.phase]; } }
+    if (B.owner != null) { const ps = poses.get(B.owner); if (ps && ps.anim === 'throwin' && ps.phase < 0.6) { const q = view.byId.get(B.owner); if (q) return [q.x, q.y, 3.1 - 1.3 * ps.phase]; } }
     // goalkeeper holding: in the hands
     if (view.holder != null) { const q = view.byId.get(view.holder); const ps = poses.get(view.holder); if (q && ps) { const a = ps.v.ang;
       if (ps.lying && ps.lat) return [ps.px + Math.cos(a) * 0.3 + ps.lat[0] * 0.25, ps.py + Math.sin(a) * 0.3 + ps.lat[1] * 0.25, 0.32];   // clutched to the chest on the turf
-      return [ps.px + Math.cos(a) * 0.28, ps.py + Math.sin(a) * 0.28, 1.75 + ps.lift]; } }
+      const kz = ps.anim === 'gk_hold' ? 1.75 : ps.anim === 'gkcatch' ? 1.6 : 1.0;   // standing clasp vs. still crouched from the pick-up
+      return [ps.px + Math.cos(a) * 0.3, ps.py + Math.sin(a) * 0.3, kz + ps.lift]; } }
     if (B.owner != null && B.z < 0.4) {
       const q = view.byId.get(B.owner), ps = poses.get(B.owner);
       if (q && ps && Math.hypot(q.x - B.x, q.y - B.y) < 2.2 && !(ps.anim && /^(shot|pass|header|throwin|gkthrow)$/.test(ps.anim) && ps.phase > 0.5)) {
@@ -603,10 +604,6 @@ export function createPitch(canvas, o) {
     g.fillStyle = gr; g.beginPath(); g.arc(q[0], q[1], r, 0, TAU); g.fill();
     if (r > 3) { g.fillStyle = 'rgba(30,32,36,.75)'; for (let i = 0; i < 3; i++) { const a = ball.rot + i * TAU / 3; const px = q[0] + Math.cos(a) * r * 0.48, py = q[1] + Math.sin(a) * r * 0.48 * 0.8; g.beginPath(); g.arc(px, py, r * 0.24, 0, TAU); g.fill(); } }
     g.strokeStyle = 'rgba(20,22,24,.45)'; g.lineWidth = 0.8; g.beginPath(); g.arc(q[0], q[1], r, 0, TAU); g.stroke();
-    if (held) {   // keeper's gloves clasping it from both sides
-      for (const sd of [-1, 1]) { const gx = q[0] + sd * r * 0.92, gy = q[1] + r * 0.12;
-        g.fillStyle = '#e9ece6'; g.strokeStyle = 'rgba(18,20,22,.6)'; g.lineWidth = 0.9; g.beginPath(); g.ellipse(gx, gy, r * 0.5, r * 0.68, sd * 0.25, 0, TAU); g.fill(); g.stroke(); }
-    }
   }
 
   // ---------------- labels ----------------
@@ -789,7 +786,7 @@ export function createPitch(canvas, o) {
     list.push({ d: cam.mode === 'top' ? -1e3 : depth(side0x(0), 34) + (cam.mode === 'endL' ? -1 : 0), k: 2, side: 0 });
     list.push({ d: cam.mode === 'top' ? -1e3 : depth(side0x(1), 34) + (cam.mode === 'endR' ? 1 : 0), k: 2, side: 1 });
     const hp = view.holder != null ? poses.get(view.holder) : null;   // ball in the keeper's hands: always drawn over him, whichever way he faces
-    list.push({ d: hp && !hp.lying ? depth(Math.max(-2.8, Math.min(107.8, hp.px)), Math.max(-2.8, Math.min(70.8, hp.py))) + 0.02 : depth(ball.x, ball.y) + (ball.z > 1.2 ? 500 : 0.01), k: 1 });
+    list.push({ d: hp && !hp.lying ? depth(ball.x, ball.y) + 0.01 : depth(ball.x, ball.y) + (ball.z > 1.2 ? 500 : 0.01), k: 1 });   // in the keeper's hands: sorted with him, hidden when he faces away
     if (cam.mode !== 'top') for (const b of BENCHES) list.push({ d: depth(b.x + b.w / 2, b.y + 2.2), k: 4, b });
     if ((cam.mode !== 'top' || view.officials) && !view.cere) { updateARs(view, poses, dt); ars.forEach((a, i) => list.push({ d: depth(a.x, a.y), k: 3, i })); }
     list.sort((a, b) => a.d - b.d);

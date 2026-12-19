@@ -32,7 +32,7 @@ const FATIGUE_K = 2.1;
  * DENS: chance-quality base for bodies in front of the shooter (×0.92 each). XGS: open-play xG scale inside 16 m.
  * PB: shot-block base probability. KSHOT: shot propensity in decisions.
  */
-export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.56, XGS: 0.73, PB: 1.0, KSHOT: K_SHOT, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 42, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.5, HOME: HOME_ADV };
+export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.56, XGS: 0.645, PB: 1.0, KSHOT: K_SHOT, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 42, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.5, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -1036,8 +1036,8 @@ export class Match {
       for (const dd of O.xi) { if (dd.off || dd.isGK) continue; const bx = this.ax(dd) , by = this.ay(dd); const fx = L - bx, fy = W - by; if (fx <= ax + 0.3 || fx - ax > 14) continue; const cone = 2.5 + GOAL_HW * (fx - ax) / Math.max(1, L - ax); const [s1, c1] = segDist(fx, fy, ax, ay, L, CY); if (s1 < cone && c1 <= 1) nb++; }
       // a clear sight of goal (nobody in the cone) is a real chance; every body in it costs a lot more than it used to
       // a free sight of goal from close and central is a real big chance (1v1, cut-back to an unmarked man): it should usually test the keeper hard
-      const big = d < 14 && Math.abs(ay - CY) < 9 ? 1 + 0.3 * clamp((14 - d) / 5, 0, 1) : 1;
-      const dens = nb === 0 ? K.DENS * big : clamp(0.5 * Math.pow(0.88, nb), 0.34, 1.2);
+      const big = d < 16 && Math.abs(ay - CY) < 10 ? 1 + (K.BIGB ?? 0.5) * clamp((16 - d) / 7, 0, 1) : 1;
+      const dens = nb === 0 ? K.DENS * big : clamp(0.5 * Math.pow(0.88, nb) * (d < 10 ? (K.CLOSE ?? 1.1) : 1), 0.34, 1.2);
       xg *= d < 17 ? dens : d < 22 ? dens + (1 - dens) * (d - 17) / 5 : 1; // long shots are already priced by blocks
     }
     const clearCh = ctx.kind !== 'pen' && ctx.kind !== 'fk' && !header && d < 14 && Math.abs(ay - CY) < 9 && pBlock < 0.05;
@@ -1071,7 +1071,8 @@ export class Match {
       const pgU = ctx.kind === 'pen' ? pg : clamp(xgRep * sk, 0.003, 0.9) / Math.max(0.3, 1 - pBlock);
       if (r() < Math.min(0.95, pgU)) outcome = 'goal';
       else {
-        let pOn = header ? 0.34 : clamp(0.33 + 0.3 * (s - 0.6) - 0.006 * (d - 14), 0.18, 0.55);
+        // from close range a finisher hits the target far more often (the keeper saves, or it is blocked); a wild miss from 6 m is rare
+        let pOn = header ? clamp(0.34 + (d < 8 ? 0.03 * (8 - d) : 0), 0.3, 0.5) : clamp(0.33 + 0.3 * (s - 0.6) - 0.006 * (d - 14) + (d < 12 ? 0.024 * (12 - d) : 0) + (clearCh ? 0.05 : 0), 0.18, 0.7);
         if (ctx.kind === 'fk') pOn = 0.42; if (ctx.kind === 'pen') pOn = 0.72;
         if (r() < pOn && gk) outcome = 'saved';
         else outcome = r() < (d < 20 ? 0.045 : 0.03) * (ctx.kind === 'pen' ? 1.5 : 1) ? (r() < 0.6 ? 'post' : 'bar') : 'off';
@@ -1086,8 +1087,8 @@ export class Match {
     if (assist) this.teams[p.side].stats.keyPasses++;
     p.st.shots++; p.st.xg += xgRep; if (outcome === 'goal' || outcome === 'saved') p.st.sot++;
     // flight
-    const tgY = outcome === 'off' ? CY + (r() < 0.5 ? -1 : 1) * (GOAL_HW + 0.5 + r() * 4) : outcome === 'post' ? CY + (r() < 0.5 ? -1 : 1) * GOAL_HW : CY + (r() - 0.5) * 2 * GOAL_HW * 0.9;
-    const tgZ = outcome === 'bar' ? BAR : outcome === 'off' && r() < 0.45 ? BAR + 0.5 + r() * 2 : header ? r() * 1.5 : r() * 2.2;
+    const tgY = outcome === 'off' ? CY + (r() < 0.5 ? -1 : 1) * (GOAL_HW + 0.25 + r() * Math.min(4, 0.15 + 0.22 * d)) : outcome === 'post' ? CY + (r() < 0.5 ? -1 : 1) * GOAL_HW : CY + (r() - 0.5) * 2 * GOAL_HW * 0.9;
+    const tgZ = outcome === 'bar' ? BAR : outcome === 'off' && r() < (d < 10 ? 0.3 : 0.45) ? BAR + 0.2 + r() * Math.min(2, 0.1 * d) : header ? r() * 1.5 : r() * 2.2;
     ev.gy = +tgY.toFixed(2); ev.gz = +tgZ.toFixed(2); // goal-mouth target (team frame y, height)
     if (gk && (outcome === 'goal' || outcome === 'saved' || ctx.kind === 'pen')) ev.dive = this.gkDive(gk, p, ev, outcome, ctx);
     let [ex, ey] = this.tf(p.side, outcome === 'saved' && gk ? L - 0.8 : L + (outcome === 'goal' ? 0.6 : outcome === 'off' ? 1.5 : 0), tgY);

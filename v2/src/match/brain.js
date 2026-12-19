@@ -635,6 +635,7 @@ export function decide(m, p, o = {}) {
     const shotScale = m.kShot * p.rp.shoot * P.shoot * (0.75 + 0.5 * p.e.fin);
     // traffic around the carrier: each close defender makes any carry riskier
     let traffic = 1; for (const d of m.teams[1 - p.side].xi) { if (d.off || d.beaten > 0 || d.isGK) continue; const dz = hyp(d.x - p.x, d.y - p.y); if (dz < 3.2) traffic *= 0.8 + 0.05 * dz; }
+    let crowd = 0; for (const d of m.teams[1 - p.side].xi) { if (!d.off && !d.isGK && hyp(d.x - p.x, d.y - p.y) < 5) crowd++; }   // three men round him: a real player lays it off rather than run into them
     for (const [dx, dy] of dirs) {
       const len = press < 2.5 ? 5 : 8;
       const na = clamp(ax + dx * len, 1, L - 2), ny = clamp(ay + dy * len, 2, W - 2);
@@ -656,6 +657,7 @@ export function decide(m, p, o = {}) {
       // take-ons follow the instruction and the role clearly: 'less' all but stops them, 'more' makes them a habit; a
       // plain carry into space only leans on it. Non-dribbling roles rarely try to beat a man.
       v += def ? (dribMul - 1.32) * 0.016 + (p.e.dri - 0.6) * 0.01 : (dribMul - 1) * 0.004;
+      if (def && crowd >= 3) v -= 0.008 * (crowd - 2) * (1.3 - p.e.dec * 0.6);
       if (counter && !def) v += 0.004;
       if (!def && press > 3 && dx > -0.2) v += 0.003; // free space ahead: real players run with it instead of laying it off at once
       if (p.rp.carry && !def && dx > 0.7 && ax < 70) v += 0.007 * p.rp.carry * (press > 3 ? 1 : 0.35); // ball-carrying defender: steps into the space in front
@@ -671,7 +673,9 @@ export function decide(m, p, o = {}) {
         const types = P.crossType === 'low' ? ['low', 'cutback'] : P.crossType === 'high' ? ['high'] : P.crossType === 'whipped' ? ['whip', 'cutback'] : ['high', 'low', 'cutback'];
         for (const k of types) {
           if (k === 'cutback' && ax < L - 14) continue;
-          const v = share * (k === 'high' ? 0.16 : k === 'whip' ? 0.15 : k === 'low' ? 0.105 : 0.095) * crossMul - 0.55 * lc(ax, ay) * 0.4;
+          // a lofted ball into a box with one man in it is a hopeful punt: a real winger checks back, cuts in or waits for the runners
+          const lone = inBox.att <= 1 ? (k === 'high' || k === 'whip' ? 0.3 : k === 'low' ? 0.6 : 0.9) : 1;
+          const v = share * lone * (k === 'high' ? 0.16 : k === 'whip' ? 0.15 : k === 'low' ? 0.105 : 0.095) * crossMul - 0.55 * lc(ax, ay) * 0.4;
           opts.push({ k: 'cross', v, kind: k });
         }
       }
