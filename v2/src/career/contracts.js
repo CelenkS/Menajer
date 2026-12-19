@@ -180,6 +180,9 @@ export function aiTerms(W, p, club, kind, fee = 0, opts = {}) {
   const offer = { ...d, years: Math.min(d.years, clubMaxYears(age)), release: d.release };
   const e = evaluate(W, p, club, d, offer, kind, it);
   if (e.score < (relax ? -0.45 : -0.1) && !(kind === 'free' && p.freeSince && daysBetween(p.freeSince, W.date) > 45)) return null;
+  // AI clubs bargain the one-off costs down and avoid one-year churn deals (long careers stay solvent)
+  offer.agentFee = money((offer.agentFee || 0) * 0.45); offer.signingBonus = money((offer.signingBonus || 0) * 0.5);
+  if ((kind === 'free' || kind === 'renew') && age <= 30) offer.years = Math.max(offer.years, Math.min(2, clubMaxYears(age)));
   return offer;
 }
 

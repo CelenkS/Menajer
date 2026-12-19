@@ -42,6 +42,7 @@ function settingsScreen() {
         row('Transfer döneminin son günü', null, toggle('Son günde dur', stops.deadline !== false, (v) => set({ continueStops: { ...stops, deadline: v } }))),
         row('Maç anlatımı', 'Kariyer haberleri ve özetlerde gösterilecek anlar', seg([{ v: 'all', l: 'Tümü' }, { v: 'key', l: 'Önemli anlar' }, { v: 'goals', l: 'Yalnız goller' }], s.matchHighlights || 'key', (v) => set({ matchHighlights: v }), { label: 'Maç anlatımı' }))),
       matchPanel(),
+      backupPanel(inGame),
       panel('Klavye kısayolları', { cls: 'set-kbdp' },
         h('dl', { class: 'set-keys' }, [
           [[kbd('Boşluk')], 'Devam'], [[kbd('/')], 'Arama'], [[kbd('Ctrl'), '+', kbd('K')], 'Arama'], [[kbd('Alt'), '+', kbd('1–8')], 'Bölümler arasında geç'],
@@ -51,6 +52,26 @@ function settingsScreen() {
         h('p', { class: 'set-about' }, 'Futbol Menajer 26, sürüm 0.1. Oyun çevrimdışı çalışır; kariyerler yalnızca bu cihazda saklanır.'),
         h('div', { class: 'set-act' }, btn('Yapımcılar ve lisanslar', { kind: 'sec', icon: 'info', href: '#/lisanslar' }),
           btn('Varsayılan ayarlara dön', { kind: 'ghost', onClick: () => { act.setSettings({ skin: 'gece', theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', cb: false, music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly', continueStops: { mail: 'important', scout: true, deadline: true }, matchHighlights: 'key' }); toast('Ayarlar varsayılana döndü'); } })))));
+}
+
+/** Career backup: download the open career as a file, or bring a file back as a new career (survives a cleared browser). */
+function backupPanel(inGame) {
+  const file = h('input', { type: 'file', accept: '.mj2,.json,application/gzip,application/json', hidden: true, onchange: async (e) => {
+    const f = /** @type {HTMLInputElement} */ (e.target).files?.[0]; if (!f) return;
+    try { await act.importCareer(await f.arrayBuffer()); toast('Yedek yüklendi; kariyer Başlangıç ekranındaki listede', { tone: 'ok' }); location.hash = '#/baslangic'; }
+    catch (err) { console.error(err); toast('Bu dosya bir Menajer yedeği değil ya da bozuk', { tone: 'warn' }); }
+    /** @type {HTMLInputElement} */ (e.target).value = '';
+  } });
+  const exp = async () => {
+    try { const r = await act.exportCareer(); if (!r) { toast('Yedeklenecek kariyer bulunamadı', { tone: 'warn' }); return; }
+      const url = URL.createObjectURL(new Blob([r.bytes], { type: 'application/gzip' })); const a = h('a', { href: url, download: r.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+      toast('Yedek indirildi: ' + r.name, { tone: 'ok' }); }
+    catch (err) { console.error(err); toast('Yedek alınamadı', { tone: 'warn' }); }
+  };
+  return panel('Kariyer yedeği', { sub: 'Tarayıcı verisi silinirse kariyer gider; yedek dosyası onu geri getirir' },
+    inGame ? row('Yedeği indir', 'Açık kariyer önce kaydedilir, sonra .mj2 dosyası olarak iner', btn('Yedeği indir', { kind: 'sec', icon: 'save', onClick: exp })) : null,
+    row('Yedekten yükle', 'Dosya yeni bir kariyer olarak eklenir; var olan kariyerlere dokunulmaz', h('div', null, file, btn('Dosya seç', { kind: 'ghost', icon: 'plus', onClick: () => file.click() }))),
+    h('p', { class: 'set-about' }, 'Oyun kendi içinde de her kayıtta önceki kayıtların yedeğini tutar.'));
 }
 
 /** Live match settings (T3 match screen keys in localStorage, read when a match starts; the match screen can change most of them too). */

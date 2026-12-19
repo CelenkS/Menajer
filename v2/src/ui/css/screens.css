@@ -2171,3 +2171,4 @@ tr:hover .sq-put,tr:focus-within .sq-put,.sq-put:focus-visible,.sq-put[aria-expa
 .wz-tier.is-on .wz-tier__n{background:var(--acc);color:#16130a}
 @media (max-width:760px){ .wz-lg2{grid-template-columns:1fr} .wz-lg2__c{max-height:200px} }
 .wz-lg2{align-items:start}
+@media (max-width:599px){ .sq-card__a{overflow:hidden} .sq-card__a > :nth-child(n+4){display:none} }

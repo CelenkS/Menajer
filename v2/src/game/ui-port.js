@@ -535,6 +535,22 @@ export const act = {
   },
   async load(id) { const game = await loadCareer(id, { store: await getStore(), onProgress: (f, label) => emit('progress', { kind: 'load', f, label }) }); if (!game) return false; bind(game); emit('world'); return true; },
   async del(id) { await (await getStore()).remove(id); await refreshCareers(); },
+  /** Career backup as a gzip file (.mj2): saves the open career first. @returns {Promise<{bytes:Uint8Array, name:string}|null>} */
+  async exportCareer(id) {
+    const st = await getStore(); const slot = id || (G && G.slot) || (W && W.me && W.me.slot); if (!slot) return null;
+    if (G && (!id || id === G.slot)) await G.save();
+    const bytes = await st.exportBytes(slot); if (!bytes) return null;
+    const meta = (careerList || []).find((c) => c.slot === slot || c.id === slot) || {};
+    const nm = String(meta.club || meta.clubName || meta.manager || 'kariyer').toLocaleLowerCase('tr').replace(/[^a-z0-9çğıöşü]+/g, '-').replace(/^-|-$/g, '');
+    return { bytes, name: `menajer-${nm || 'kariyer'}-${new Date().toISOString().slice(0, 10)}.mj2` };
+  },
+  /** Import a backup file (gzip .mj2 or plain JSON) into a new slot. @returns {Promise<string>} slot id */
+  async importCareer(buf) {
+    const st = await getStore(); const slot = await st.newSlotId(); const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+    const isGz = u8[0] === 0x1f && u8[1] === 0x8b;
+    await st.importJSON(isGz ? u8 : new TextDecoder().decode(u8), slot);
+    await refreshCareers(); return slot;
+  },
   async save() { if (G) { await G.save(); } },
   async close() { if (G) await G.save(); G = null; W = null; emit('world'); },
   setSettings(patch) { const s = { ...settings(), ...patch }; try { globalThis.localStorage?.setItem('menajer2_settings', JSON.stringify(s)); } catch { /* private mode */ } emit('settings', s); return s; },

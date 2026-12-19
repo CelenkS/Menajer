@@ -353,17 +353,18 @@ export function weeklyFreeAgents(W, ctx, shard = -1) {
     const club = W.clubs[cid];
     const n0 = (club.squad || []).length;
     const low = (club.rep ?? 50) < 55;
-    if (n0 >= (low ? 26 : 22)) continue; // quick exit before planning
+    if (n0 >= (low ? 26 : 23)) continue; // quick exit before planning
     const pl = plan(W, +cid);
     const short = pl.size < pl.rules.squadMin;
-    const urgent = short || pl.needs.some((n) => n.pr >= 4);
+    const thin = pl.size < 22; // a full season needs about 22–24 senior players
+    const urgent = short || thin || pl.needs.some((n) => n.pr >= 4);
     if (!urgent && !low) continue;
     if (!idx) idx = freeIndex(W);
     const maxAge = short ? (club.rep >= 70 ? 32 : 35) : club.rep >= 50 ? 31 : 34;
     const lo = urgent ? pl.lvl - (short ? 35 : 20) : pl.lvl - 5;
     const ok = (p) => p.clubId == null && W.players[p.id] === p && !p.preContract && caOf(p) <= pl.lvl + 8 && ageOf(W, p) <= maxAge &&
       (caOf(p) >= lo || (low && ageOf(W, p) <= 21 && (p.pa ?? 0) >= pl.lvl && caOf(p) >= pl.lvl - 35));
-    const want = short ? Math.min(3, pl.rules.squadMin - pl.size) : 1;
+    const want = short ? Math.min(3, Math.max(pl.rules.squadMin, 22) - pl.size) : thin ? Math.min(2, 23 - pl.size) : 1;
     let signed = 0;
     // needed slots first (priority order), then any slot
     const slots = [...new Set(pl.needs.map((n) => n.slot).concat(Object.keys(idx)))];

@@ -374,7 +374,7 @@ export function complete(W, ctx, o) {
   } else {
     if (o.fee > 0) {
       payFee(W, buyer, seller, o.fee, o.instalments);
-      if (o.buyerUser) buyer.finance.transferBudget = Math.max(0, (buyer.finance.transferBudget || 0) - payableThisSeason(W, o));
+      if (buyer.finance) buyer.finance.transferBudget = Math.max(0, (buyer.finance.transferBudget || 0) - (o.buyerUser ? payableThisSeason(W, o) : o.fee)); // AI clubs spend their budget too
       if (seller) {
         // sell-on clauses owed by the seller on this sale
         for (const so of p.sellOn || []) {

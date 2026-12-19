@@ -25,7 +25,7 @@ export function intake(W, ctx, clubId) {
   const n = clamp(Math.round(3 + (fac.youth || 10) / 5 + (fac.recruit || 10) / 8 + fx.youthIntakeCount + gauss(rng) * 0.8 - 2), 2, 10);
   const lvl = teamLevel(W, clubId);
   const golden = rng() < 0.03;
-  const paMean = 0.7 * lvl + 12 + fx.youthIntakeCA + (countryRep(W, club.country) - 72) * 0.3 + (golden ? 15 : 0);
+  const paMean = 0.74 * lvl + 17 + fx.youthIntakeCA + (countryRep(W, club.country) - 72) * 0.3 + (golden ? 15 : 0);
   const out = [];
   club.youthSquad = club.youthSquad || [];
   for (let i = 0; i < n; i++) {

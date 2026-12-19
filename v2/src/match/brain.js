@@ -652,6 +652,7 @@ export function decide(m, p, o = {}) {
       // plain carry into space only leans on it. Non-dribbling roles rarely try to beat a man.
       v += def ? (dribMul - 1.22) * 0.016 + (p.e.dri - 0.6) * 0.01 : (dribMul - 1) * 0.004;
       if (counter && !def) v += 0.004;
+      if (!def && press > 3 && dx > -0.2) v += 0.003; // free space ahead: real players run with it instead of laying it off at once
       if (p.rp.carry && !def && dx > 0.7 && ax < 70) v += 0.007 * p.rp.carry * (press > 3 ? 1 : 0.35); // ball-carrying defender: steps into the space in front
       opts.push({ k: 'carry', v, x: nx, y: nyA, def, len, fast: !def && press > 5 });
     }

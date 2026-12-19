@@ -5,6 +5,7 @@
 // Effects use the Script effect DSL (team/board/fans/media/harmony/rival/pl/risk/fine, ?flag clauses). Every answer
 // has a cost somewhere: there is no answer that is best in every situation.
 import { S } from './text.js';
+import { PRE3, POST3, FANS3 } from './lines3-tr.js';
 
 const PRE = {
 
@@ -438,6 +439,9 @@ export function registerLines() {
   for (const k in POST) if (!D.press.post[k]) D.press.post[k] = POST[k];
   D.news.jobs = Object.assign({}, JOBS, D.news.jobs || {});
   for (const k in FANS) D.fans[k] = (D.fans[k] || []).concat(FANS[k].filter((x) => !(D.fans[k] || []).includes(x)));
+  for (const k in PRE3) if (!D.press.pre[k]) D.press.pre[k] = PRE3[k];
+  for (const k in POST3) if (!D.press.post[k]) D.press.post[k] = POST3[k];
+  for (const k in FANS3) D.fans[k] = (D.fans[k] || []).concat(FANS3[k].filter((x) => !(D.fans[k] || []).includes(x)));
   done = true;
 }
 registerLines();

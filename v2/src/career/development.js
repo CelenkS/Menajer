@@ -10,7 +10,7 @@ import { isInjured } from './injuries.js';
 import { INTENSITY, ensure as ensureTraining } from './training.js';
 
 /** Fraction of the (PA − CA) gap closed per year at multiplier 1, by age. */
-export const GROW = (age) => (age <= 16 ? 0.17 : age <= 18 ? 0.21 : age <= 20 ? 0.2 : age === 21 ? 0.17 : age === 22 ? 0.14 : age === 23 ? 0.11 : age === 24 ? 0.085 : age === 25 ? 0.065 : age === 26 ? 0.045 : age === 27 ? 0.03 : age === 28 ? 0.015 : 0);
+export const GROW = (age) => (age <= 16 ? 0.15 : age <= 18 ? 0.18 : age <= 20 ? 0.17 : age === 21 ? 0.15 : age === 22 ? 0.13 : age === 23 ? 0.11 : age === 24 ? 0.09 : age === 25 ? 0.075 : age === 26 ? 0.06 : age === 27 ? 0.045 : age === 28 ? 0.03 : age === 29 ? 0.012 : 0);
 /** CA points lost per year from age (before natural fitness / professionalism modifiers). */
 export const DECLINE = (age) => (age <= 29 ? 0 : age === 30 ? 1.5 : age === 31 ? 2.5 : age === 32 ? 3.5 : age === 33 ? 5 : age === 34 ? 6.5 : age === 35 ? 8 : 10);
 /** Key-attribute points per CA point (db scale: 17 CA ≈ 1 key attribute point). */
