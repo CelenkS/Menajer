@@ -2153,3 +2153,21 @@ tr:hover .sq-put,tr:focus-within .sq-put,.sq-put:focus-visible,.sq-put[aria-expa
 .ipp-ghost:hover i,.ipp-ghost.is-over i{transform:scale(1.35)}
 @media (prefers-reduced-motion:reduce){.ipp-ghost i{transition:none}}
 .ipp.is-edit .ipp-zone,.ipp.is-edit .ipp-arr,.ipp.is-edit .ipp-syn,.ipp.is-edit .ipp-ghosts{display:none}
+/* kariyer başı: ülke bayrakları + kademeli ligler */
+.wz-lg2{display:grid;grid-template-columns:minmax(200px,260px) minmax(0,1fr);gap:var(--sp-3);margin:var(--sp-3) 0}
+.wz-lg2__c{display:grid;gap:4px;align-content:start;max-height:360px;overflow:auto;padding:6px;border-radius:12px;background:var(--s1);box-shadow:inset 0 0 0 1px var(--rule)}
+.wz-cty{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:var(--tx);text-align:left;cursor:pointer;font-weight:600}
+.wz-cty small{font-size:11px;color:var(--mu);font-weight:500}
+.wz-cty:hover{background:var(--s2)}
+.wz-cty.is-on{background:color-mix(in srgb,var(--acc) 16%,var(--s2));box-shadow:inset 3px 0 0 var(--acc)}
+.wz-lg2__l{display:grid;gap:8px;align-content:start;padding:12px;border-radius:12px;background:var(--s1);box-shadow:inset 0 0 0 1px var(--rule)}
+.wz-lg2__l h3{display:flex;align-items:center;gap:10px;margin:0 0 4px;font:800 20px var(--f-head)}
+.wz-tier{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;align-items:center;padding:10px 12px;border:0;border-radius:10px;background:var(--s2);color:var(--tx);text-align:left;cursor:pointer;box-shadow:inset 0 0 0 1px var(--rule)}
+.wz-tier b{display:block;font-size:15px}
+.wz-tier small{font-size:12px;color:var(--mu)}
+.wz-tier__n{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:var(--s3);font:800 16px var(--f-display)}
+.wz-tier:hover{box-shadow:inset 0 0 0 1px var(--acc)}
+.wz-tier.is-on{box-shadow:inset 0 0 0 2px var(--acc);background:color-mix(in srgb,var(--acc) 10%,var(--s2))}
+.wz-tier.is-on .wz-tier__n{background:var(--acc);color:#16130a}
+@media (max-width:760px){ .wz-lg2{grid-template-columns:1fr} .wz-lg2__c{max-height:200px} }
+.wz-lg2{align-items:start}

@@ -483,7 +483,7 @@ export function mountMatch(root, o) {
     hud.pens(S.phase === 'pens' || S.pens ? S.pens : null);
     // now and then, when the home side is not losing, a Mexican wave goes round (cosmetic: Math.random is fine here)
     if (S.phase === 'live' && !D.skipping && !D.replay && S.score[0] >= S.score[1] && Math.random() < dt / 300 * (venue.atmo ?? 0.7)) crowdReact('wave', 52.5);
-    sndT += dt; if (sndT > 0.25) { sndT = 0; const bx = s ? s.ball.x : 52.5; const dirH = S.dir ? S.dir[0] : 1; const adv = dirH > 0 ? bx / 105 : 1 - bx / 105;
+    sndT += dt; if (sndT > 0.25 && !st.ended) { sndT = 0; const bx = s ? s.ball.x : 52.5; const dirH = S.dir ? S.dir[0] : 1; const adv = dirH > 0 ? bx / 105 : 1 - bx / 105;
       SFX.setAmb(D.paused || st.ht ? 0.04 : 0.12 + 0.14 * adv); SFX.setTension(Math.max(0, (adv - 0.7) / 0.3)); for (const c of [pitch.crowd(), pitch.crowdNear()]) if (c && c.setTension) c.setTension(Math.max(0, (adv - 0.72) / 0.28));
       SFX.update({ playing: !D.paused, live: S.phase === 'live' || S.phase === 'restart', fast: st.speed >= 4 || D.skipping, score: S.score, minute: S.minute, homeShots: (teams[0].stats || {}).shots || 0 }); }
     statT += dt; if (statT > 1) { statT = 0; drawMomentum(); renderWidgets(); { const sp = statPairs(teams)[0]; hud.possession(sp.fa === '–' ? null : userSide ? sp.b : sp.a); } if (st.tab === 'stats') renderStats(); else if (st.tab === 'players' && !st.pickOut) renderPlayersSoon(); if (!D.paused && st.subQ.length && S.phase === 'restart') flushSubs(false); }
@@ -515,6 +515,8 @@ export function mountMatch(root, o) {
     h('span', { class: 'mx-end__nm' }, teams[i].short), h('span', { class: 'mx-end__ab' }, abbrOf(teams[i])));
   function endMatch() {
     if (st.ended) return; st.ended = true; renderControls(); renderPane(); hud.ended(true);
+    // the final whistle plays out, then the stadium goes quiet (no crowd bed under the result card)
+    setTimeout(() => { if (st.ended) SFX.stop(); }, 2600);
     let result = null, report = null; try { result = match.result(); report = match.report(); } catch (e) { /* engine without report */ }
     // the event log travels with the result (T2: store the log for replays; never re-simulate on another device)
     if (result && !result.log) try { result.log = compactLog(D.events); } catch (e) { /* keep the result */ }

@@ -8,7 +8,6 @@ import { register, go, refresh } from '../router.js';
 
 const VERSION = '0.1';
 import { CLUBS, LEAGUE_META, COUNTRY } from '../mock/names.js';
-import { leagueChoices } from '../ds/leagues.js';
 import { flag } from '../ds/flags.js';
 
 /** Night corner-flag scene (pure SVG, original art; mirrors the director's start mockup). */
@@ -114,6 +113,22 @@ function clubSource() {
     clubs: cp.teams.map((id) => sel.club(id)).filter(Boolean).map((c) => { const e = c.board?.expectation;
       return { key: c.id, id: c.id, abbr: c.abbr, name: c.name, short: c.short, city: c.city, colors: c.colors, rep: c.rep, seats: c.stadium?.seats, exp: e?.text || (e?.league ? `${e.league}. sıra ve üstü` : expText(c.rep)) }; }) })) };
 }
+/** Country list with flags on the left; that country's leagues, tier by tier, on the right. */
+function leaguePicker(src, lg, pickLeague) {
+  const cname = (k) => src.countries?.[k]?.name || COUNTRY[k] || k;
+  const strength = (k) => (src.rank && src.rank[k] != null ? 1000 - src.rank[k] : 0) * 1000 + (src.countries?.[k]?.rep ?? 0);
+  const by = new Map(); for (const l of src.leagues) { const k = l.comp.country; if (!by.has(k)) by.set(k, []); by.get(k).push(l); }
+  const keys = [...by.keys()].sort((a, b) => (a === 'TR' ? -1 : b === 'TR' ? 1 : strength(b) - strength(a) || cname(a).localeCompare(cname(b), 'tr')));
+  const cur = W8.country && by.has(W8.country) ? W8.country : lg.comp.country;
+  const ls = by.get(cur).slice().sort((a, b) => (a.comp.tier || 1) - (b.comp.tier || 1));
+  const pickCountry = (k) => { W8.country = k; const first = by.get(k).slice().sort((a, b) => (a.comp.tier || 1) - (b.comp.tier || 1))[0]; pickLeague(first.k); };
+  return h('div', { class: 'wz-lg2' },
+    h('div', { class: 'wz-lg2__c', role: 'listbox', 'aria-label': 'Ülke' }, keys.map((k) => h('button', { type: 'button', role: 'option', 'aria-selected': String(k === cur), class: ['wz-cty', k === cur && 'is-on'], onclick: () => pickCountry(k) },
+      flag(k, 22), h('span', { class: 'ell' }, cname(k)), h('small', null, `${by.get(k).length} lig`)))),
+    h('div', { class: 'wz-lg2__l' }, h('h3', null, flag(cur, 26), cname(cur)),
+      ls.map((l) => h('button', { type: 'button', class: ['wz-tier', l.k === W8.league && 'is-on'], 'aria-pressed': String(l.k === W8.league), onclick: () => pickLeague(l.k) },
+        h('span', { class: 'wz-tier__n' }, String(l.comp.tier || 1)), h('span', { class: 'ell' }, h('b', { class: 'ell' }, l.comp.name), h('small', null, `${l.comp.tier || 1}. kademe, ${l.clubs.length} kulüp`))))));
+}
 const STYLE_KEY = { 'Topa sahip olma': 'possession', 'Yüksek pres': 'gegenpress', 'Kontra atak': 'counter', 'Kanat oyunu': 'wing', 'Savunma bloğu': 'defensive', 'Direkt oyun': 'direct' };
 const managerOf = () => ({ name: W8.name.trim(), born: `${W8.born}-04-12`, nat: W8.nat, look: W8.look, lic: W8.lic, past: W8.past, style: meta.kind === 'game' ? STYLE_KEY[W8.style] || 'balanced' : W8.style, rep: repNow() });
 /** Game port: the world is built before the club step (its clubs are generated). */
@@ -218,9 +233,8 @@ function stepBody(draw) {
       h('span', { class: 'wz-free__t' }, h('b', null, 'Boşta başla'), h('small', null, 'Kulüpsüz başla; ilk işini iş piyasasından bul. İlk teklifler genelde alt liglerden ve küçük kulüplerden gelir.')),
       h('span', { class: 'wz-free__r' }, h('small', null, 'Başlangıç itibarı'), h('b', { class: 'num' }, String(Math.round(sel.startReputation?.(W8.lic, W8.past) ?? rep))))) : null;
     return [h('h1', { class: 't-d2' }, 'Kulübünü seç'), h('p', { class: 'wz-lede' }, `İtibarın ${rep}. Kilitli kulüpler daha yüksek itibar istiyor; bir sezon başarıyla ilerleyince kapılar açılır.`), free,
-      h('div', { class: 'wz-leagues' }, src.leagues.length > 6
-        ? field('Lig', select(leagueChoices(src.leagues.map((l) => l.comp), { countries: src.countries, rank: src.rank, names: COUNTRY, value: (c) => String(c.id) }), W8.league, pickLeague, { label: 'Lig', showSub: true, cls: 'wz-lgsel', width: 360 }))
-        : seg(src.leagues.map((l) => ({ v: l.k, l: l.label })), W8.league, pickLeague, { label: 'Lig' })),
+      src.leagues.length > 6 ? leaguePicker(src, lg, pickLeague)
+        : h('div', { class: 'wz-leagues' }, seg(src.leagues.map((l) => ({ v: l.k, l: l.label })), W8.league, pickLeague, { label: 'Lig' })),
       h('div', { class: 'wz-clubs' }, clubs.map((c) => { const need = needRep(c.rep); const ok = rep >= need; const on = W8.club?.key === c.key;
         return h('button', { type: 'button', class: ['wz-club', on && 'is-on', !ok && 'is-lock'], disabled: !ok, 'aria-pressed': String(on), onclick: () => { W8.club = c; W8.free = false; re(); } },
           crest(c, 36),
