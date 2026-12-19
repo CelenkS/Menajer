@@ -447,7 +447,7 @@ export function mountMatch(root, o) {
     if (st.an.on) { anT += dt; if (anT > 0.5) { anT = 0; st.anHeat = anHeat(); renderAn(); } }
     if (s) pitch.render({ s, t: D.viewTime(), track: D.track, info, jumped: D.jumped, names: st.names, an: anOpts(), tape: D.tape, cine, receiver: pendingReceiver(D.events, D.viewTime(), s.ball.owner), emphasis: D.emphasis, replay: !!D.replay, fade: D.fade, focus: celebFocus(s, D.viewTime()), zoomBoost: D.replay ? 0 : D.emphasis ? 0.8 : D.track.shotAt(D.viewTime()) ? 0.5 : 0 }, dt);
     const f = hudFrame(D, s);
-    if (f) { hud.score(f.score || S.score); hud.clock(f.clock != null ? f.clock : S.clock, f.ml || String(f.min), S.added); }
+    if (f) { hud.score(f.score || S.score); hud.clock(f.clock != null ? f.clock : S.clock, f.ml || String(f.min), f.added != null ? f.added : S.added); }
     hud.skipping(D.skipping && !D.replay);
     // a cut to the next moment: say when it is, who is attacking and the score, so the jump is easy to follow
     if (D.cut && D.cut !== st.lastCut) { st.lastCut = D.cut; const e0 = D.cut.seg.es?.[0]; const sd = e0 ? (e0.side ?? null) : null; const sc = (f && f.score) || S.score;

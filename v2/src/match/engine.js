@@ -335,9 +335,19 @@ export class Match {
     if (this.phase === 'ht') { this.period = 2; this.clock = PERIOD_START[2]; this.breakRecover(6); aiManage(this, true); this.kickoff(1, true); this.emit({ type: 'whistle', k: 'start2' }); }
     else if (this.phase === 'ftb') { this.period = 3; this.clock = PERIOD_START[3]; this.etPlayed = true; this.breakRecover(3); for (const T of this.teams) T.subsLeft += 1; aiManage(this, true); this.kickoff(1, true); this.emit({ type: 'whistle', k: 'et' }); }
     else if (this.phase === 'etb') { this.period = 4; this.clock = PERIOD_START[4]; this.breakRecover(1); this.kickoff(0, true); this.emit({ type: 'whistle', k: 'start4' }); }
-    this.addShown = false; this.addAcc = 0;
+    this.addShown = false; this.addAcc = 0; this.state.added = 0;
   }
-  breakRecover(n) { for (const T of this.teams) for (const p of T.xi) if (!p.off) { p.cond = Math.min(100, p.cond + n); this.refreshEff(p); } }
+  /** The clock restarts at each period (45:00, 90:00…), so timers set in the previous period's added time would freeze
+   *  players into the next one (a back four stood still for ~25 s after the second-half kick-off). Clear them. */
+  resetTimers() {
+    const now = this.clock;
+    const clear = (o) => { if (!o) return; for (const k in o) { const v = o[k];
+      if (typeof v === 'number') { if (k.endsWith('Until') || ((k.endsWith('T') || k === 'ovl') && v > now)) o[k] = 0; }
+      else if (v && typeof v === 'object' && !Array.isArray(v) && typeof v.until === 'number') o[k] = null; } };
+    for (const T of this.teams) { clear(T); if (T.lane) { T.lane.behindT = now; T.lane.emptyT = [0, 0]; } for (const p of [...T.xi, ...T.bench]) { clear(p); p.run = null; } }
+    for (const k of ['lastPossChange']) if (this[k] > now) this[k] = now;
+  }
+  breakRecover(n) { this.resetTimers(); for (const T of this.teams) for (const p of T.xi) if (!p.off) { p.cond = Math.min(100, p.cond + n); this.refreshEff(p); } }
 
   finish() {
     this.phase = 'end'; this.state.phase = 'end';
@@ -756,7 +766,14 @@ export class Match {
       const endX = b.x < 0 ? 0 : L;
       // which team defends that end?
       const defSide = this.dirOf(0) > 0 ? (endX === L ? 1 : 0) : (endX === L ? 0 : 1);
-      if (Math.abs(b.y - CY) < GOAL_HW && b.z < BAR) { return false; } // handled by shot arrival only
+      if (Math.abs(b.y - CY) < GOAL_HW && b.z < BAR) {
+        if (b.flight) return false; // a shot in flight is settled when it arrives
+        // a loose ball (rebound, deflection, parry) rolling over the line between the posts is a goal
+        const p = b.last && !b.last.off ? b.last : null;
+        if (p && p.side === defSide && this.rng() < 0.5) { this.setRestart({ type: 'corner', side: 1 - defSide, x: endX, y: b.y < CY ? 0 : W }); return true; } // scrambled off the line
+        if (p) { const og = p.side === defSide; b.x = endX + (endX ? 0.6 : -0.6); this.goal(p, { og, x: +p.x.toFixed(1), y: +p.y.toFixed(1), xg: 0, body: 'foot', kind: 'open', out: false, assist: null }, null); return true; }
+        this.setRestart({ type: 'gk', side: defSide, x: endX, y: CY }); return true;
+      }
       if (b.lastSide === defSide) this.setRestart({ type: 'corner', side: 1 - defSide, x: endX, y: b.y < CY ? 0 : W });
       else this.setRestart({ type: 'gk', side: defSide, x: endX, y: CY });
       return true;
@@ -1047,7 +1064,8 @@ export class Match {
     const tgZ = outcome === 'bar' ? BAR : outcome === 'off' && r() < 0.45 ? BAR + 0.5 + r() * 2 : header ? r() * 1.5 : r() * 2.2;
     ev.gy = +tgY.toFixed(2); ev.gz = +tgZ.toFixed(2); // goal-mouth target (team frame y, height)
     if (gk && (outcome === 'goal' || outcome === 'saved' || ctx.kind === 'pen')) ev.dive = this.gkDive(gk, p, ev, outcome, ctx);
-    let [ex, ey] = this.tf(p.side, outcome === 'blocked' ? this.ax(blocker) : outcome === 'saved' && gk ? L - 0.8 : L + (outcome === 'goal' ? 0.6 : outcome === 'off' ? 1.5 : 0), outcome === 'blocked' ? this.ay(blocker) : tgY);
+    let [ex, ey] = this.tf(p.side, outcome === 'saved' && gk ? L - 0.8 : L + (outcome === 'goal' ? 0.6 : outcome === 'off' ? 1.5 : 0), tgY);
+    if (outcome === 'blocked') { ex = blocker.x; ey = blocker.y; } // world position (ax/ay of the blocker are in HIS team frame, mirrored from the shooter's)
     if (outcome === 'saved' && gk) { ex = gk.x * 0.4 + ex * 0.6; ey = gk.y * 0.5 + ey * 0.5; }
     const speed = header ? 13 : ctx.kind === 'pen' ? 24 : 20 + 8 * e.str * 0.5 + 6 * (d > 18 ? e.lon : e.fin) * 0.5;
     { const [gx2, gy2] = this.tf(p.side, L, ev.gy); ev.to = { x: +gx2.toFixed(2), y: +gy2.toFixed(2), z: ev.gz }; ev.speed = +speed.toFixed(1); }
@@ -1089,8 +1107,9 @@ export class Match {
         const [, sgn] = [0, Math.sign(b.y - CY) || 1];
         const toCorner = r() < 0.5;
         if (toCorner && r() < 0.55) { this.setRestart({ type: 'corner', side: p.side, x: this.dirOf(p.side) > 0 ? L : 0, y: b.y < CY ? 0 : W }); return; }
-        const [dx, dy] = this.tf(p.side, toCorner ? 6 : -4 - r() * 10, (r() - 0.5) * 14 + sgn * 2);
-        const dirx = this.dirOf(p.side) * (toCorner ? 1 : -1);
+        // rebound velocity: back out toward the shooter (a direction, so only the sign flips with the attacking end)
+        const ds = this.dirOf(p.side), dx = ds * (-4 - r() * 10), dy = (r() - 0.5) * 14 + sgn * 2;
+        const dirx = ds * (toCorner ? 1 : -1);
         this.looseFrom(b.x, b.y, toCorner ? dirx * 9 : dx * 0.6, toCorner ? (r() - 0.5) * 8 : dy * 0.4, toCorner ? 2 : r() * 3, bl);
         return;
       }
