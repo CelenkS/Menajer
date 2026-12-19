@@ -74,7 +74,7 @@ function attackShape(m, T, c) {
   const bax = c.bax, bay = c.bay;
   const shout = T.shout === 'attack' ? 4 : T.shout === 'tighten' ? -4 : 0;
   const push = P.push + shout + 6 * (T.urgency || 0); // score state after 75': chasers commit bodies, leaders sit
-  const back = clamp(bax - 34 + push * 0.6, 12, 54);
+  const back = clamp(bax - 31 + push * 0.6, 12, 54); // the back line follows the ball up (team length ~35-40 m in possession)
   const front = clamp(Math.max(bax + 12 + push * 0.4, back + 28), 30, c.offL - 0.8);
   const halfW = clamp(30 * P.width * (P.focus === 'centre' ? 0.88 : 1), 20, 33.5);
   const shift = clamp((bay - CY) * 0.18, -6, 6) + (P.focus === 'left' ? -3 : P.focus === 'right' ? 3 : 0);
@@ -90,6 +90,12 @@ function attackShape(m, T, c) {
   const capMul = nAhead >= 6 ? 0.5 : 1;
   const L2 = T.lanesStatic; const lm = laneTeamMods(m, T, c); const s3w = hasS(T, 'S3');
   const placed = [];
+  // support: the three nearest outfielders (centre-backs only in build-up) offer the carrier a short angle
+  const supSet = new Set();
+  if (owner && owner.side === T.side) {
+    const near = []; for (const q of T.xi) { if (q.off || q.isGK || q === owner || (q.sd.g === 'CB' && bax > 45)) continue; const d = hyp(q.x - owner.x, q.y - owner.y); if (d < 26) near.push([q, d]); }
+    near.sort((a, b) => a[1] - b[1]); for (let k = 0; k < Math.min(3, near.length); k++) supSet.add(near[k][0]);
+  }
   for (const p of T.xi) {
     if (p.off || p === owner) continue;
     if (m.ball.flight && (m.ball.flight.target === p)) continue;
@@ -106,7 +112,8 @@ function attackShape(m, T, c) {
     let l = sd.g === 'ST' && Math.abs(sd.l) > 0.1 ? sd.l * 1.8 : sd.l;
     if (hbOn && !rp.legacy) { if (sd.g === 'CB' && !rp.wideCB) l = clamp(l * 1.6 + Math.sign(l || (p.si % 2 ? 1 : -1)) * 0.12, -0.9, 0.9); if (sd.g === 'FB' || sd.g === 'WB') ax += 4; }
     if (rp.width > 0) l = l + (Math.sign(l || 1) - l) * rp.width * 0.55; else if (rp.width < 0) l = l * (1 + rp.width * 0.6);
-    if (rp.inside && bax > 55) l *= 1 - 0.45 * rp.inside;
+    if (rp.inside && bax > 35) l *= 1 - (0.3 + 0.35 * clamp((bax - 35) / 35, 0, 1)) * rp.inside; // inside roles live in the half-space, tighter as the ball nears the box
+    if (rp.high && !rp.tuck && bax > 55 && (sd.g === 'FB' || sd.g === 'WB')) ax = Math.max(ax, bax - 6 + (rp.push || 0) * 0.3); // attacking full-/wing-backs stay level with the ball high up
     let ay = CY + l * halfW + shift;
     // roaming: free roles (and expressive teams) drift toward pockets of space, re-chosen every few seconds
     if (rp.roam > 0 && bax > 30) {
@@ -135,9 +142,11 @@ function attackShape(m, T, c) {
     if (rest > 0.5) ax = Math.min(ax, Math.max(bax - 8 - 8 * rest, 12)); // rest defence stays goal-side, but never on its own goal line when the ball is deep
     // counter: everybody with forward roles sprints
     let urg = 0.45 + (counter ? 0.4 : 0);
+    // poacher: once the ball is in the final third he lives between the penalty spot and the six-yard box, central
+    if (rp.box && bax > 62 && !(p.run && p.run.go)) { ax = Math.max(ax, L - 10 - 4 * clamp((88 - bax) / 26, 0, 1)); ay = CY + (ay - CY) * 0.35; urg = Math.max(urg, 0.7); }
     // box presence when crossing
     if (boxSlots && (sd.g === 'ST' || ((sd.g === 'W' || sd.g === 'WM' || sd.g === 'AM') && Math.abs(m.ay(p) - bay) > 15) || (p.duty === 'at' && sd.g === 'CM') || rp.runType === 'box' || rp.runType === 'late') && bi < boxSlots.length) {
-      const [bx, by] = boxSlots[bi++]; ax = bx; ay = by; urg = 0.85;
+      const [bx, by] = rp.box ? boxSlots[0] : boxSlots[bi++]; if (rp.box && bi === 0) bi++; ax = bx; ay = by; urg = 0.85;
     }
     // S3 (false 9 + inside forwards): the wingers leave the touchline, so the full-backs push on and hold the width
     // whenever their wing has been empty for a moment (they still drop when the ball is lost)
@@ -174,15 +183,17 @@ function attackShape(m, T, c) {
     // stay onside (non-runners)
     if (!(p.run && p.run.go)) ax = Math.min(ax, c.offL - onsideMargin(m, p));
     // support: nearest players offer a short option
-    if (owner && !p.run && !boxSlots && nSupport < 3 && hyp(p.x - owner.x, p.y - owner.y) < 20) {
+    if (owner && !p.run && !boxSlots && nSupport < 3 && supSet.has(p)) {
       nSupport++;
       const best = supportSpot(m, p, owner, ax, ay, rp.legacy ? 1 : 1 + clamp(rp.roam || 0, 0, 1));
-      if (best) { ax = best[0]; ay = best[1]; urg = Math.max(urg, 0.65); }
+      if (best) { ax = best[0]; ay = best[1]; urg = Math.max(urg, 0.75); }
     }
     if (!(p.run && p.run.go)) {
       const j = famJitter(m, p, p.famD?.ip, FAM_JIT); if (j && !p.ovl) { ax += j.dx; ay += j.dy; }
       ax = Math.min(ax, c.offL - onsideMargin(m, p)); if (m.ax(p) > c.offL - 0.3 && r() < 0.35 + 0.6 * offTiming(p)) urg = Math.max(urg, 0.95);
     }
+    // the block moves up with the ball: a player left far behind his spot (centre-backs after a quick break) steps up briskly
+    { const gap = ax - m.ax(p); if (gap > 8 && !(p.run && p.run.go)) urg = Math.max(urg, clamp(0.45 + gap / 40, 0.45, 0.8)); }
     placed.push([p, ax, ay, urg]);
   }
   laneResolve(placed, c);
@@ -218,6 +229,9 @@ function supportSpot(m, p, owner, ax, ay, sc = 1) {
   const oa = owner.fx, oy = owner.fy;
   let best = null, bv = -1e9;
   const cands = [[ax, ay], [ax + 5 * sc, ay], [ax - 5 * sc, ay], [ax, ay + 6 * sc], [ax, ay - 6 * sc], [ax + 4 * sc, ay + 4 * sc], [ax + 4 * sc, ay - 4 * sc]];
+  // angles off the carrier (diagonal forward either side, a square option): the spot that gives a clean lane wins
+  for (const [fx, fy] of [[9, 9], [9, -9], [2, 12], [2, -12], [13, 3], [13, -3]]) { const cx = oa + fx, cy = oy + fy; if (cy > 1.5 && cy < W - 1.5 && hyp(cx - ax, cy - ay) < 30) cands.push([cx, cy]); }
+  { const dx = ax - oa, dy = ay - oy, dn = hyp(dx, dy) || 1; if (dn > 13) for (const rot of [0, 0.45, -0.45]) { const c = Math.cos(rot), s = Math.sin(rot); const ux = (dx * c - dy * s) / dn, uy = (dx * s + dy * c) / dn; const cy = oy + uy * 11; if (cy > 1.5 && cy < W - 1.5) cands.push([oa + ux * 11, cy]); } } // come towards the ball along his own lane
   for (const [cx, cy] of cands) {
     let lane = 9, near = 15;
     for (const d of O) {
@@ -227,7 +241,8 @@ function supportSpot(m, p, owner, ax, ay, sc = 1) {
       const dd = hyp(dx - cx, dy - cy); if (dd < near) near = dd;
     }
     const dist = hyp(cx - oa, cy - oy);
-    const v = Math.min(lane, 5) * 1.0 + Math.min(near, 8) * 0.5 + (cx - oa) * 0.12 - Math.abs(dist - 13) * 0.15 - hyp(cx - ax, cy - ay) * 0.15;
+    let mate = 99; for (const q of m.teams[p.side].xi) { if (q.off || q === p || q === owner) continue; const dd = hyp(q.fx - cx, q.fy - cy); if (dd < mate) mate = dd; }
+    const v = Math.min(lane, 5) * 1.0 + Math.min(near, 8) * 0.5 + (cx - oa) * 0.16 - Math.abs(dist - 11) * 0.35 - hyp(cx - ax, cy - ay) * 0.07 - Math.max(0, 7 - mate) * 0.6; // spread: no two in one spot
     if (v > bv) { bv = v; best = [cx, cy]; }
   }
   return best;
@@ -371,7 +386,9 @@ function defendShape(m, T, c) {
     const sd = p.sd, rp = p.rp;
     // out of possession the midfield band drops in front of the back line (two compact banks; no hole between the lines)
     const ro = p.rpO && !p.rpO.legacy ? p.rpO : null;
-    const dD = ro && ro.band != null ? ro.band : sd.d >= 0.4 && sd.d < 0.65 ? 0.33 + (sd.d - 0.4) * 0.6 : sd.d;
+    let dD = ro && ro.band != null ? ro.band : sd.d >= 0.4 && sd.d < 0.65 ? 0.33 + (sd.d - 0.4) * 0.6 : sd.d;
+    // wing-backs of a back three drop into a back five as the ball comes into our half (an aggressive o_fbp stays a little higher)
+    if (sd.g === 'WB' && dD > 0.12 && !(ro && ro.band != null)) dD += (0.03 - dD) * clamp((70 - bd) / 25, 0, 1) * (ro && ro.step > 0 ? 0.7 : 1);
     let ax = line + Math.max(0, dD) * (front - line);
     let ay = CY + sd.l * halfW + shift * (ro ? ro.shiftMul : 1);
     let urg = 0.55;
@@ -457,13 +474,15 @@ function defendShape(m, T, c) {
       // stepping defenders (o_cbs, o_fbp, o_bwm): jump onto a receiver just in front of them (one step per 3 s per team)
       if (ro && ro.step > 0 && carrier && (T.stepT ?? -9) < m.clock - 3 && m.clock - (carrier.gotAt ?? -9) < 1) {
         const ca = L - carrier.fx, cy = W - carrier.fy;
-        if (ca > ax - 1 && ca - ax < 10 && Math.abs(cy - ay) < 7 && m.rng() < ro.step * 0.5) { T.stepT = m.clock; ax = ca - 1.2; ay = cy + (CY - cy) * 0.05; urg = 1; p.press = true; }
+        if (ca > ax - 1 && ca - ax < 12 && Math.abs(cy - ay) < 8 && m.rng() < ro.step * 0.75) { T.stepT = m.clock; ax = ca - 1.2; ay = cy + (CY - cy) * 0.05; urg = 1; p.press = true; }
       }
       urg = Math.max(urg, clamp(hyp(m.ax(p) - ax, m.ay(p) - ay) / 10, 0.4, 1));
     }
     // goal-side recovery: if I'm upfield of the ball, sprint back
     const meOwn = m.ax(p);
     if (meOwn > bd + 3 && ax < meOwn) urg = Math.max(urg, 0.9 * (ro ? ro.recover : 1));
+    // a back-line player caught upfield of his spot sprints back into the line (no jogging back after a lost ball)
+    if (dD <= 0.15 && meOwn > ax + 4 && !pressers.has(p)) urg = Math.max(urg, clamp(0.75 + (meOwn - ax) / 40, 0.75, 1) * (ro ? Math.max(0.85, ro.recover) : 1));
     if (ro && m.clock - m.lastPossChange < 4 && m.poss !== side) urg = Math.max(urg, 0.85 * ro.recover); // just lost it: get back into shape
     // late in the game tired, low-work-rate outfielders jog back instead of sprinting (space opens after 75')
     if (sd.g !== 'CB' && sd.g !== 'FB' && m.clock > 4200) {
@@ -588,6 +607,7 @@ export function decide(m, p, o = {}) {
       }
       // team-mates look for the playmaker; attacking focus pulls the ball to one side or the centre
       if (q.rp.playmaker > 0 && !gkRestart) v += 0.0012 * q.rp.playmaker;
+      if (q.rp.aerial > 0.5 && lofted && fwd > 10 && !gkRestart) v += 0.007 * q.rp.aerial; // a target man is the outlet for the long ball
       if (P.focus === 'left' || P.focus === 'right') { if (Math.sign(tyy - CY) === (P.focus === 'left' ? -1 : 1) && Math.abs(tyy - CY) > 12) v += 0.0012; }
       else if (P.focus === 'centre' && Math.abs(tyy - CY) < 12 && fwd > 0) v += 0.0012;
       const kind = throwIn ? 'throw' : thr ? 'through' : lofted ? (Math.abs(tyy - ay) > 30 ? 'switch' : 'long') : fwd < -3 ? 'back' : 'short';
@@ -618,7 +638,7 @@ export function decide(m, p, o = {}) {
       let def = null, dd = 99;
       for (const d of m.teams[1 - p.side].xi) { if (d.off || d.isGK) continue; const [s, t] = segDist(d.x, d.y, p.x, p.y, nx, nyA); if (t > 0 && s < 2.2) { const dz = hyp(d.x - p.x, d.y - p.y); if (dz < dd) { dd = dz; def = d; } } }
       let pk;
-      if (def) { const att = 0.45 * p.e.dri + 0.2 * p.e.agi + 0.15 * p.e.acc + 0.1 * p.e.fla + 0.1 * p.e.bal; const dv = 0.45 * def.e.tck + 0.2 * def.e.ant + 0.2 * def.e.pos + 0.15 * def.e.acc; pk = clamp(0.38 + (att - dv) * 1.3 + (def.beaten > 0 ? 0.35 : 0), 0.12, 0.9); }
+      if (def) { const att = 0.4 * p.e.dri + 0.18 * p.e.agi + 0.17 * p.e.acc + 0.08 * p.e.pac + 0.09 * p.e.fla + 0.08 * p.e.bal; const dv = 0.42 * def.e.tck + 0.2 * def.e.ant + 0.18 * def.e.pos + 0.12 * def.e.acc + 0.08 * def.e.pac; pk = clamp(0.38 + (att - dv) * 1.3 + (def.beaten > 0 ? 0.35 : 0), 0.12, 0.9); }
       else pk = 0.97 - 0.1 * clamp((3 - press) / 3, 0, 1);
       // defenders converging on the end point
       for (const d of m.teams[1 - p.side].xi) { if (d.off || d === def || d.beaten > 0) continue; const dz = hyp(d.x - nx, d.y - nyA); if (dz < 3.5) pk *= 0.72 + 0.08 * dz; }
@@ -632,6 +652,7 @@ export function decide(m, p, o = {}) {
       // plain carry into space only leans on it. Non-dribbling roles rarely try to beat a man.
       v += def ? (dribMul - 1.22) * 0.016 + (p.e.dri - 0.6) * 0.01 : (dribMul - 1) * 0.004;
       if (counter && !def) v += 0.004;
+      if (p.rp.carry && !def && dx > 0.7 && ax < 70) v += 0.007 * p.rp.carry * (press > 3 ? 1 : 0.35); // ball-carrying defender: steps into the space in front
       opts.push({ k: 'carry', v, x: nx, y: nyA, def, len, fast: !def && press > 5 });
     }
     // crossing
@@ -747,7 +768,7 @@ function execute(m, p, ch, o) {
       // aim at a team-mate attacking the box (better crossers pick the right man more often)
       const tg = []; for (const q of p.T.xi) { if (q === p || q.off || q.isGK) continue; const qa = m.ax(q), qy = m.ay(q); if (qa > L - 19 && Math.abs(qy - CY) < 17) tg.push(q); }
       let aim = null;
-      if (tg.length && (ct === 'tm' || (!ct && r() < 0.45 + 0.5 * p.e.cro))) { aim = tg[r.wpick(tg.map((q) => (ch.kind === 'low' ? 0.5 + q.e.otb : m.aerialScore(q) * (ct === 'tm' ? 3 + 4 * (q.rp.aerial || 0) : 1)) + 0.3))]; const qa = m.ax(aim) + (m.dirOf(p.side) * aim.vx) * 0.7, qy = m.ay(aim) + m.dirOf(p.side) * aim.vy * 0.7; tx = clamp(qa + 0.5, L - 16, L - 2.5); ty = clamp(qy, CY - 12, CY + 12); }
+      if (tg.length && (ct === 'tm' || (!ct && r() < 0.45 + 0.5 * p.e.cro))) { aim = tg[r.wpick(tg.map((q) => (ch.kind === 'low' ? 0.5 + q.e.otb : m.aerialScore(q) * (ct === 'tm' ? 3 + 4 * (q.rp.aerial || 0) : 1 + 2 * (q.rp.aerial || 0))) + 0.3))]; const qa = m.ax(aim) + (m.dirOf(p.side) * aim.vx) * 0.7, qy = m.ay(aim) + m.dirOf(p.side) * aim.vy * 0.7; tx = clamp(qa + 0.5, L - 16, L - 2.5); ty = clamp(qy, CY - 12, CY + 12); }
       const [x, y] = m.tf(p.side, tx, ty);
       if (ch.kind === 'cutback') { const q = nearestMate(m, p, x, y); return m.doPass(p, { to: q, x, y, lofted: false, kind: 'cutback' }); }
       return m.doCross(p, { x, y, kind: ch.kind === 'low' ? 'low' : ch.kind === 'whip' ? 'whip' : 'high', to: aim });

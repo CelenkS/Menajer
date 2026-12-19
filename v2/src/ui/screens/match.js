@@ -10,7 +10,7 @@
  */
 import { createDirector, MODES } from '../../render/highlights.js';
 import { createPitch } from '../../render/pitch.js';
-import { resolveKits, lookFor } from '../../render/sprites.js';
+import { resolveKits, lookFor, setFaceSource } from '../../render/sprites.js';
 import { createHud, hudFrame, momentumSeries, pendingReceiver, keyEvents, clubUi, statPairs, abbrOf } from '../../render/hud.js';
 export { statPairs };
 import { crest, face, ovr } from '../ds/ui.js';
@@ -443,6 +443,7 @@ export function mountMatch(root, o) {
 
   // ---------- loop ----------
   let last = performance.now(), raf = 0, sndT = 0, statT = 0, introT = 3.5;
+  setFaceSource((id) => (pvOf(id) || {}).face || null);   // figures wear the player's own skin and hair
   let spritesOk = false, assetsOk = false; const t0Mount = performance.now(); const s0 = D.update(0); let baseOk = false; stage.classList.add('is-loading'); pitch.ready.then(() => { baseOk = true; stage.classList.remove('is-loading'); performance.mark('mx-sprites'); return pitch.warm(S.players); }).then(() => { spritesOk = true; performance.mark('mx-warm'); }, () => { spritesOk = true; });   // sheets tinted behind the intro card
   const resize = () => pitch.resize();
   addEventListener('resize', resize);

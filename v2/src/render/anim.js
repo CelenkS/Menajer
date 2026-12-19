@@ -15,7 +15,7 @@
 /** Per-anim timing. contact = fraction of dur where the foot/head meets the ball. */
 export const CLIP = {
   pass: { dur: 0.42, contact: 0.5 },
-  shot: { dur: 0.62, contact: 0.55 },
+  shot: { dur: 0.7, contact: 0.55 },
   longpass: { anim: 'shot', dur: 0.56, contact: 0.55 },
   header: { dur: 0.5, contact: 0.5 },
   tackle: { dur: 0.5, contact: 0.5 },

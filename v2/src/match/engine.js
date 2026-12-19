@@ -21,7 +21,7 @@ const EFF_PHYS = EFF_KEYS.map((k) => PHYS.has(k));
 const PERIOD_START = [0, 0, 2700, 5400, 6300];
 const PERIOD_LEN = [0, 2700, 2700, 900, 900];
 /** Home advantage on non-physical attributes (scaled by crowd). 0.05 ≈ 45% home wins (0.045 → 42–46%, 0.055 → 48%; was 0.015 → 38–39%). */
-const HOME_ADV = 0.05;
+const HOME_ADV = 0.075;
 
 /** Condition points lost per unit of drain per second (≈25–40 over 90 min for an outfield player). */
 const FATIGUE_K = 2.1;
@@ -178,7 +178,7 @@ export class Match {
     const late = clamp((this.clock - 3300) / 2100, 0, 1) * (1.15 - n.con) * (1.3 - 0.6 * cf) * K.LATE;
     if (late > 0) for (const k of LATE_KEYS) e[k] *= 1 - late;
     if (pl.T.shout === 'focus') e.con *= 1.06; if (pl.T.shout === 'calm') e.cmp *= 1.05;
-    pl.vmax = 5.5 + 3.7 * e.pac; pl.amax = 2.6 + 4.2 * e.acc;
+    pl.vmax = 5.1 + 4.4 * e.pac; pl.amax = 2.2 + 5.0 * e.acc;   // pace/acceleration: a quick winger (18) reaches ~9 m/s, a slow centre-back (8) ~6.9
   }
 
   // ───────────── events ─────────────

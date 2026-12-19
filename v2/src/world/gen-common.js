@@ -4,6 +4,7 @@
  * club identity (crest/kit params), finances, facilities, board and fans.
  * @module world/gen-common
  */
+import { appearanceOf } from './appearance.js';
 import { ATTRS, ATTR_GK, HIDDEN, POSITIONS, createPlayer, createPerson, createContract, STAFF_ATTRS } from './schema.js';
 import { POS_WEIGHTS, fitAttributes, computeCA, levelOfCA } from './ability.js';
 import { nextId } from '../core/ids.js';
@@ -220,6 +221,7 @@ export function genPlayer(W, rng, s) {
   p.traits = makeTraits(rng, pos, at, arch[3], foot);
   p.personality = personalityLabel(hid, at);
   p.face = makeFace(rng, W.countries[s.nat]?.conf || 'EU', age, id);
+  { const ap = appearanceOf(s.real ? { ...p, srcId: s.real.srcId } : p, W.countries[s.nat]?.conf); p.face.skin = ap.skin; p.face.hairColor = ap.hairColor; }   // country and name shape the look
   p.ext.arch = arch[0];
   const lg = s.league || { valueLevel: 1, wage: 0.5, money: 0.3 };
   const untilYear = s.untilYear || (2027 + rng.int(0, 3));
@@ -482,7 +484,7 @@ export function initFinances(W, rng, club, lg) {
   };
   const fl = v => clamp(Math.round(v + rng.normal(0, 1.5)), 1, 20);
   club.facilities = { train: fl(club.rep / 6 + lg.money * 5 + 1), youth: fl(club.rep / 6.5 + lg.money * 3 + 2), recruit: fl(club.rep / 6 + lg.money * 4), juniorCoaching: fl(club.rep / 6.5 + lg.money * 3 + 2) };
-  const demand = 1500 + 120 * Math.exp(0.075 * club.rep) * (lg.tier === 2 ? 0.75 : 1) * lg.fans;
+  const demand = 1500 + 120 * Math.exp(0.075 * club.rep) * Math.pow(0.72, Math.max(0, (lg.tier || 1) - 1)) * lg.fans;
   club.fans = { mood: rng.int(52, 70), base: Math.round(Math.min(demand, club.stadium.seats * 1.1) / 100) * 100, ultras: rng.int(4, 18) };
   const ch = W.people[club.chairmanId];
   club.board = { confidence: 65, expectation: { league: 0, cup: 'R16', continental: null }, vision: [], patience: ch?.chair?.patience ?? 10, ambition: ch?.chair?.ambition ?? 10 };

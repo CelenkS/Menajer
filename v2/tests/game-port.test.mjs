@@ -134,7 +134,7 @@ test('port: familiarity, training progress, opponent setup, saved tactic slots',
   assert.deepEqual(sel.savedTactics(), [null, null, null]);
   const f0 = sel.tactics().formation;
   assert.ok(act.saveTactic(0, 'Ana plan').ok);
-  act.setFormation(f0 === '4-3-3' ? '3-5-2' : '4-3-3');
+  act.setFormation(f0 === '3-5-2' ? '5-4-1' : '3-5-2'); // an unfamiliar shape, so the two slots differ
   const f1 = sel.tactics().formation;
   assert.ok(act.saveTactic(1, 'Kanat oyunu').ok);
   const saved = sel.savedTactics();

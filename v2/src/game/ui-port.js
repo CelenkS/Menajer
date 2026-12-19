@@ -12,6 +12,7 @@
 import '../text/script-tr.js';
 import { Game, newCareer as startCareer, loadCareer, takeJob as gameTakeJob, licenceKey } from './game.js';
 import { mins } from './results.js';
+import { refreshAppearance } from '../world/appearance.js';
 import { openStore } from '../core/store.js';
 import { addDays, windowState, formatDate } from '../core/time.js';
 import { ageOn, clamp } from '../core/util.js';
@@ -94,6 +95,7 @@ function applyManager(person, m = {}) {
 }
 function bind(game) {
   G = game; W = game.W;
+  refreshAppearance(W);   // older saves: skin and hair from country and name
   regShapes();
   game.bus.on('saved', () => { emit('saved'); refreshCareers(); });
   game.bus.on('match', f => emit('match', f));

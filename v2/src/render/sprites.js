@@ -16,6 +16,8 @@ const BOOT = [27, 28, 32];
 const HAIRMAP = { short: 'short', side: 'short', afro: 'afro', long: 'long', locks: 'long', bun: 'long', buzz: 'buzz', bald: null };
 const HAIR_IDX = { short: 0, afro: 1, long: 2, buzz: 3 };
 const LOOP = { run: 1, dribble: 1, celeb: 1 };
+/** One-shot animations whose few frames are cross-blended. */
+const BLEND = { shot: 1, pass: 1, header: 1, tackle: 1 };
 const SIDED = /^(gkd[MLHC]|gktip|gkup|gkblk)[LR]$/;
 const ALIAS = { kick: 'shot', feint: 'skill_feint', fallen: 'fall', celebrate: 'celeb' };
 const NEAR = { r: ['r', 'dr', 'ur', 'd', 'u'], dr: ['dr', 'r', 'd', 'ur', 'u'], ur: ['ur', 'r', 'u', 'dr', 'd'], d: ['d', 'dr', 'r', 'ur', 'u'], u: ['u', 'ur', 'r', 'dr', 'd'] };
@@ -175,14 +177,27 @@ function hairSheet(sc, an, style, col) {
  * @param {{skin?:string,hair?:string,style?:string,tall?:number}} look
  * @returns {boolean} false while the atlas is not ready (caller draws a fallback)
  */
+/** Device pixels per drawing unit (canvas transform), so the 2x sheets kick in on high-DPI screens and close zoom. */
+function devScale(g) { try { const m = g.getTransform(); return Math.hypot(m.a, m.b) || 1; } catch (e) { return 1; } }
 export function drawPlayer(g, x, y, h, vx, vy, anim, phase, kit, look, isGK) {
   if (!S.ready) return false; look = look || {}; const tall = look.tall || 1; const hh = h * tall;
   const A1 = S.atlas.scales['1'];
   let sc = '1';
   const [key0] = frameKey(S.atlas.anims, anim, phase, vx || 0, vy || 0); const a0 = A1.frames[key0] && A1.frames[key0].a;
-  if (S.hi && hh > A1.refH * 1.15 && a0 && S.atlas.scales['2'] && S.atlas.scales['2'].regions[a0] && S.atlas.scales['2'].regions[a0].page === 'core' && pageData('2', 'core')) sc = '2';
+  if (S.hi && hh * devScale(g) > A1.refH * 1.02 && a0 && S.atlas.scales['2'] && S.atlas.scales['2'].regions[a0] && S.atlas.scales['2'].regions[a0].page === 'core' && pageData('2', 'core')) sc = '2';
   const [key, mir] = frameKey(S.atlas.anims, anim, phase, vx || 0, vy || 0);
-  if (drawFrame(g, x, y, hh, sc, key, mir, kit, look, isGK)) return true;
+  if (drawFrame(g, x, y, hh, sc, key, mir, kit, look, isGK)) {
+    // short one-shot kicks/headers have only 3–4 baked frames: blend towards the next one so the leg swings instead of jumping
+    const AN = S.atlas.anims[ALIAS[anim] || anim];
+    if (AN && BLEND[ALIAS[anim] || anim] && phase > 0 && phase < 1) {
+      const f = phase * AN.n, fr = f - Math.floor(f);
+      if (fr > 0.35 && Math.floor(f) < AN.n - 1) {
+        const [k2, m2] = frameKey(S.atlas.anims, anim, Math.min(0.999, (Math.floor(f) + 1) / AN.n + 1e-4), vx || 0, vy || 0);
+        const ga = g.globalAlpha; g.globalAlpha = ga * Math.min(0.6, (fr - 0.35) * 1.4); drawFrame(g, x, y, hh, sc, k2, m2, kit, look, isGK); g.globalAlpha = ga;
+      }
+    }
+    return true;
+  }
   if (sc === '2' && drawFrame(g, x, y, hh, '1', key, mir, kit, look, isGK)) return true;
   // page still streaming: fall back to a core pose so the player never disappears
   const fb = frameKey(S.atlas.anims, Math.hypot(vx || 0, vy || 0) > 0.3 ? 'run' : 'idle', phase || 0, vx || 1, vy || 0);
@@ -249,8 +264,23 @@ const SKIN = ['#F3D2B8', '#E8BE9C', '#D6A27B', '#B97F57', '#8E5B3A', '#6B4228', 
 const HAIRC = ['#17110D', '#2E1E14', '#4B3020', '#6E4A2B', '#A0743F', '#D2B272', '#8A3B1E'];
 const STY = ['short', 'short', 'afro', 'long', 'buzz', 'side', 'bald', 'locks', 'bun', 'buzz'];
 /** Deterministic look from a player id (+ optional nationality region bias). */
+let faceSrc = null; const lookCache = new Map();
+/** Where match sprites read a player's face params (skin 0..5, hairColor, hair, bald) by id; null for id-hashed looks. */
+export function setFaceSource(fn) { faceSrc = fn || null; lookCache.clear(); }
+const TONE_SKIN = [0, 1, 2, 3, 5, 6];
+/** Sprite look from world face params: the same skin and hair as the player's portrait. Pure. */
+export function lookFromFace(f, id = 0) {
+  const tone = Math.max(0, Math.min(5, f.skin ?? 2)); const dark = tone >= 4;
+  const hc = tone >= 3 ? 0 : [0, 3, 5, 6][f.hairColor ?? 0] ?? 1;
+  const st = dark ? ['buzz', 'afro', 'short', 'locks', 'buzz', 'short'] : ['short', 'side', 'buzz', 'long', 'short', 'side', 'bun'];
+  const style = f.bald ? 'bald' : st[(f.hair ?? 0) % st.length];
+  const u = (((f.seed ?? id) * 2654435761) >>> 0) / 4294967296;
+  return { skin: SKIN[TONE_SKIN[tone]], hair: HAIRC[hc], style, tall: 0.95 + u * 0.1 };
+}
 export function lookFor(p) {
   if (p && p.look) return p.look;
+  const f = p && (p.face || (faceSrc && p.id != null ? faceSrc(p.id) : null));
+  if (f) { const k = p.id ?? f.seed; let l = lookCache.get(k); if (!l) { l = lookFromFace(f, p.id); lookCache.set(k, l); } return l; }
   let h = (p && p.id != null ? p.id : 1) * 2654435761 >>> 0; const r = () => { h ^= h << 13; h >>>= 0; h ^= h >>> 17; h ^= h << 5; h >>>= 0; return h / 4294967296; };
   const sk = Math.floor(r() * 7); const hc = sk >= 4 ? Math.floor(r() * 2) : Math.floor(r() * 7);
   let style = STY[Math.floor(r() * STY.length)]; if (style === 'afro' && sk < 3) style = 'short';

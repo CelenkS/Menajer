@@ -164,9 +164,9 @@
     ["South Africa", "ZA", "Güney Afrika", "Güney Afrikalı", "AF", "afen", 50]
   ],
   "leagueCountries": {
-    "EN": { "real": ["GB1", "GB2"], "names": ["İngiltere Ligi", "İngiltere 2. Ligi"], "short": ["İNG 1", "İNG 2"], "cup": "İngiltere Kupası", "superCup": "İngiltere Süper Kupası",
-      "virtual": [20, 24], "money": 1.0, "wage": 1.0, "valueLevel": 1.35, "tv": [3200000000, 160000000], "fans": 1.35, "coeff": 22.5,
-      "places": [{ "relegate": 3 }, { "promote": 2, "promotePlayoff": 4 }], "tiebreak": "gd", "rules": { "maxForeign": null, "minHomegrown": 8, "squadMax": 25 },
+    "EN": { "real": ["GB1", "GB2"], "names": ["İngiltere Ligi", "İngiltere 2. Ligi", "İngiltere 3. Ligi", "İngiltere 4. Ligi"], "short": ["İNG 1", "İNG 2", "İNG 3", "İNG 4"], "cup": "İngiltere Kupası", "superCup": "İngiltere Süper Kupası",
+      "virtual": [20, 24, 24, 24], "money": 1.0, "wage": 1.0, "valueLevel": 1.35, "tv": [3200000000, 160000000, 24000000, 12000000], "fans": 1.35, "coeff": 22.5,
+      "places": [{ "relegate": 3 }, { "promote": 2, "promotePlayoff": 4 }, { "promote": 2, "promotePlayoff": 4 }, { "promote": 3, "promotePlayoff": 4 }], "tiebreak": "gd", "rules": { "maxForeign": null, "minHomegrown": 8, "squadMax": 25 },
       "windows": { "summer": ["07-01", "09-01"], "winter": ["01-02", "02-02"] }, "winterBreak": null, "youthIntake": "03-25",
       "cities": ["Londra:8", "Manchester:4", "Liverpool:3", "Birmingham:3", "Leeds:2", "Sheffield:2", "Bristol:2", "Newcastle:2", "Nottingham:2", "Leicester:1", "Southampton:1", "Portsmouth:1", "Norwich:1", "Ipswich:1", "Derby:1", "Stoke:1", "Coventry:1", "Sunderland:1", "Middlesbrough:1", "Hull:1", "Plymouth:1", "Reading:1", "Brighton:1", "Bournemouth:1", "Blackburn:1", "Preston:1", "Burnley:1", "Bolton:1", "Wolverhampton:1", "Luton:1", "Watford:1", "Oxford:1", "Cambridge:1", "Exeter:1", "York:1", "Carlisle:1", "Swindon:1", "Northampton:1", "Peterborough:1", "Bradford:1", "Wigan:1", "Barnsley:1"] },
     "ES": { "real": ["ES1", "ES2"], "names": ["İspanya Ligi", "İspanya 2. Ligi"], "short": ["İSP 1", "İSP 2"], "cup": "İspanya Kupası", "superCup": "İspanya Süper Kupası",

@@ -85,7 +85,7 @@ export function createPitch(canvas, o) {
   step('zemin', () => { tex = bakeGround(); }); step('reklam panoları', () => { boardsTex = bakeBoards(); });
   fontsReady().then(() => { if (!destroyed) step('reklam panoları', () => { boardsTex = bakeBoards(); }); }, () => {});
   async function loadSprites() {
-    const hi = !lite && (window.devicePixelRatio || 1) >= 1.25;
+    const hi = !lite;   // desktop: sharp 2x player sheets whenever a player is drawn larger than the 1x frames
     for (let i = 0; !destroyed; i++) {
       diag.tries = i + 1;
       try { await SP.load(base, { hi, lite, budgetMB: lite ? 28 : 32 }); if (!SP.hasCore()) throw new Error('oyuncu sayfası çözülemedi'); diag.sprites = 'ok'; return; }
@@ -457,7 +457,7 @@ export function createPitch(canvas, o) {
     const sp = Math.hypot(q.vx, q.vy);
     if (v.run ? sp < 0.55 : sp > 1.0) v.run = !v.run;
     const dOdo = q.odo - v.odo; v.odo = q.odo;
-    const cyc = Math.min(3.3, Math.max(1.8, 1.55 + sp * 0.21));
+    const cyc = Math.min(3.5, Math.max(1.7, (1.55 + sp * 0.21) * ((info.look && info.look.tall) || 1)));
     if (Math.abs(dOdo) < 3) v.ph += dOdo / cyc * TAU;
     const clip = view.track ? view.track.query(q.id, t) : null;
     const owner = view.owner === q.id;
@@ -484,6 +484,25 @@ export function createPitch(canvas, o) {
     let px = q.x, py = q.y; const w = clip && clip.at ? clip.w : 0; if (w > 0) { px += (clip.at[0] - q.x) * w; py += (clip.at[1] - q.y) * w; }
     return { v, anim, phase, owner, sp, px, py, lift: (clip && clip.lift) || 0, lying: !!(clip && clip.lying), lat: clip && clip.lat };
   }
+  /** Extra body motion for a drawn pose (screen px / radians), or null. Pure apart from reading ps. */
+  function bodyMotion(ps, hpx, dx) {
+    const side = dx < -0.15 ? -1 : dx > 0.15 ? 1 : 0; const a = ps.anim;
+    if (a === 'run' || a === 'dribble') {
+      const k = Math.min(1, Math.max(0, (ps.sp - 3.2) / 4.5));   // jog → full sprint
+      const bob = hpx * (0.006 + 0.012 * k) * Math.abs(Math.sin(ps.phase));
+      return { x: 0, y: bob, r: side * 0.06 * k };   // the baked sprint already leans; this adds the push of top speed
+    }
+    if (a === 'shot' || a === 'pass') {
+      const u = Math.min(1, Math.max(0, ps.phase || 0)); const big = a === 'shot' ? 1 : 0.5;
+      // weight back on the plant (u < 0.5), snap through the ball at the contact (~0.55), land on the kicking foot
+      const lean = u < 0.5 ? -0.07 * Math.sin(u / 0.5 * Math.PI / 2) : -0.07 + 0.19 * Math.sin(Math.min(1, (u - 0.5) / 0.3) * Math.PI / 2) - 0.06 * Math.max(0, (u - 0.8) / 0.2);
+      const hop = u > 0.5 && u < 0.85 ? hpx * 0.025 * Math.sin((u - 0.5) / 0.35 * Math.PI) : 0;
+      const lunge = hpx * 0.06 * Math.max(0, Math.min(1, (u - 0.45) / 0.35));
+      return { x: side * lunge * big, y: hop * big, r: side * lean * big };
+    }
+    if (a === 'header') { const u = Math.min(1, Math.max(0, ps.phase || 0)); return { x: 0, y: hpx * 0.06 * Math.sin(u * Math.PI), r: side * (u < 0.5 ? -0.08 : 0.12) * Math.sin(u * Math.PI) }; }
+    return null;
+  }
   function drawPlayer(q, info, ps, sx, sy, s, ground) {
     const hpx = s * hm(); const kit = kits[q.side]; const look = info.look;
     const [dx, dy] = CAM.screenDir(cam, q.x, q.y, Math.cos(ps.v.ang), Math.sin(ps.v.ang));
@@ -494,8 +513,13 @@ export function createPitch(canvas, o) {
     g.fillStyle = PITCH.shadow; g.beginPath(); g.ellipse(gx0 + 6 * u, gy0 + 2 * u, (lying ? 44 : 24) * u, (lying ? 11 : 7.5) * u, shA, 0, TAU); g.fill();
     if (ps.owner) { g.strokeStyle = INK.owner; g.fillStyle = INK.ownerFill; g.lineWidth = Math.max(1.5, 2 * u); g.beginPath(); g.ellipse(sx, sy, 22 * u, 7 * u, 0, 0, TAU); g.fill(); g.stroke(); }
     else if (ps.recv) { g.strokeStyle = kit.main; g.lineWidth = Math.max(1.2, 1.6 * u); g.globalAlpha = 0.8; g.beginPath(); g.ellipse(sx, sy, 20 * u, 6.2 * u, 0, 0, TAU); g.stroke(); g.globalAlpha = 1; }
+    // body motion on top of the baked frames: lean into a sprint, a stride bob in time with the feet,
+    // and a shot's wind-up (weight back) and follow-through (weight over the ball)
+    const bm = bodyMotion(ps, hpx, dx);
+    if (bm) { g.save(); g.translate(sx + bm.x, sy - bm.y); g.rotate(bm.r); g.translate(-sx, -sy); }
     let ok = SP.drawPlayer(g, sx, sy, hpx, dx, dy, ps.anim, ps.phase, kit, look, info.gk);
     if (ps.v.fade > 0 && ps.v.prev) { g.globalAlpha = Math.max(0, ps.v.fade / 0.09) * 0.85; const p = ps.v.prev; SP.drawPlayer(g, sx, sy, hpx, p.dx, p.dy, p.anim, p.phase, kit, look, info.gk); g.globalAlpha = 1; }
+    if (bm) g.restore();
     ps.v.last = { anim: ps.anim, phase: ps.phase, dx, dy };
     if (!ok) {   // sprites not (yet) loaded: a simple standing figure on its spot, shirt colour body and a head
       const w = Math.max(3, hpx * 0.2), hh = Math.max(8, hpx * 0.62), hr = Math.max(2, hpx * 0.09);
@@ -702,7 +726,7 @@ export function createPitch(canvas, o) {
   function render(view, dt) {
     if (destroyed) return; const t0 = performance.now();
     const S = view.s; if (!S) return;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = lite ? 'low' : 'medium';
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = lite ? 'low' : 'high';
     // index & poses first (ball placement needs facing)
     const byId = view.byId || (view.byId = new Map()); byId.clear(); for (const q of S.players) byId.set(q.id, q);
     view.ball = S.ball; view.owner = S.ball.owner;
