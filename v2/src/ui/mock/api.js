@@ -368,6 +368,7 @@ export const sel = {
 
 // ---------------------------------------------------------------- actions
 function tac() { return C(myClubId()).tactics; }
+const MT = {};
 export const act = {
   async newCareer(o) {
     W = genWorld({ seed: o.seed ?? Math.floor(Math.random() * 1e6), mode: o.mode, clubAbbr: o.clubAbbr, manager: o.manager });
@@ -496,6 +497,10 @@ export const act = {
   setListed(pid, on) { P(pid).status.listed = !!on; emit('world'); },
   /** Contract renewal for an own player: accepted when the offer meets the player's expectation. */
   renew(pid, terms) { const p = P(pid); const want = Math.round(p.con.wage * (1.1 + (p.ca - 100) / 400)); const ok = terms.wage >= want * 0.95; if (ok) { p.con = { ...p.con, wage: terms.wage, until: terms.until, role: terms.role || p.con.role, release: terms.release || null }; p.morale = Math.min(100, p.morale + 8); } emit('world'); return { ok, want }; },
+  shiftBudget(w) { const f = C(myClubId()).finance; if (w > 0) { if (w * 78 > (f.transferBudget || 0)) return { ok: false, msg: 'Transfer bütçesi yetersiz.' }; f.transferBudget -= w * 78; f.wageBudget = (f.wageBudget || 0) + w; } else { f.wageBudget += w; f.transferBudget -= w * 78; } emit('world'); return { ok: true }; },
+  talkOpen(pid) { const p = P(pid); const w = act.wageExpectation(pid); MT[pid] = { id: pid, kind: p.clubId === sel.me().club.id ? 'renew' : 'transfer', demand: { wage: w, years: 3, role: 'first', release: null, signingBonus: w * 4, agentFee: w * 8, appsBonus: 0 }, round: 0, maxRounds: 4 }; return { ok: true, ...MT[pid], text: 'Şartları konuşalım.', cur: p.con }; },
+  talkPreview(id, o) { const d = MT[id].demand; const s = (o.wage / d.wage - 1) * 2.2; const meter = Math.max(0, Math.min(1, 0.5 + s * 2)); return { score: s, meter, step: Math.min(4, Math.floor(meter * 5)), reasons: o.wage < d.wage * 0.95 ? ['Maaş beklentinin altında'] : [], totalCost: o.wage * 52 * o.years, label: ['Reddeder', 'İsteksiz', 'Kararsız', 'Olumlu', 'Kabul eder'][Math.min(4, Math.floor(meter * 5))] }; },
+  talkPropose(id, o) { const t = MT[id]; t.round++; const e = act.talkPreview(id, o); if (e.score >= 0) { const p = P(id); p.con = { ...p.con, wage: o.wage, role: o.role }; emit('world'); return { ok: true, status: 'accepted', text: 'Anlaştık.', demand: t.demand, round: t.round, maxRounds: 4 }; } if (t.round >= 4) return { ok: true, status: 'walked', text: 'Görüşmeleri burada bitiriyoruz.', round: t.round, maxRounds: 4 }; t.demand.wage = Math.round(t.demand.wage - (t.demand.wage - o.wage) * 0.3); return { ok: true, status: 'counter', text: 'Biraz daha yaklaşmamız lazım.', demand: { ...t.demand }, reasons: e.reasons, round: t.round, maxRounds: 4 }; },
   wageExpectation(pid) { const p = P(pid); return Math.round(Math.max(p.con.wage * 1.15, p.value / 260) / 500) * 500; },
   applyJob(clubId) { mail({ kind: 'job', from: C(clubId).name, role: 'Başvuru', subject: 'Başvurunuz alındı', body: 'Yönetim kurulu adayları değerlendirdikten sonra size dönüş yapacak.', important: false }); emit('world'); },
   pressDone(effects) { const c = C(myClubId()); c.board.confidence = Math.max(0, Math.min(100, c.board.confidence + (effects.board || 0))); c.fans.mood = Math.max(0, Math.min(100, c.fans.mood + (effects.fans || 0))); c.morale = Math.max(0, Math.min(100, c.morale + (effects.team || 0))); emit('world'); },

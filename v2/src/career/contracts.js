@@ -76,8 +76,8 @@ export function evaluate(W, p, club, d, o, kind = 'transfer', interest = null) {
   const ra = (o.agentFee ?? d.agentFee) / Math.max(1, d.agentFee);
   s += clamp((ra - 1) * 0.5, -0.4, 0.1); if (ra < 0.85) reasons.push('Menajer ücreti düşük bulundu');
   s += Math.min(2, (o.promises || []).length) * 0.04;
-  if (kind !== 'renew' && interest) s += (interest.v - 0.5) * 0.6;
-  if (kind === 'renew') s += ((p.morale ?? 60) - 55) / 200 - (p.happy?.wantAway ? 0.3 : 0);
+  if (kind !== 'renew' && interest) { s += (interest.v - 0.5) * 0.6; if (interest.v < 0.4) reasons.push('Kulübe ilgisi az; talebin üstünü bekliyor'); }
+  if (kind === 'renew') { s += ((p.morale ?? 60) - 55) / 200 - (p.happy?.wantAway ? 0.3 : 0); if (p.happy?.wantAway) reasons.unshift('Kulüpten ayrılmak istiyor'); else if ((p.morale ?? 60) < 50) reasons.push('Morali düşük; talebin biraz üstünü bekliyor'); }
   const meter = clamp(0.5 + s * 2, 0, 1);
   return { score: s, meter, step: Math.min(4, Math.floor(meter * 5)), reasons: reasons.slice(0, 3) };
 }

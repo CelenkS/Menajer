@@ -66,6 +66,9 @@ export function openBid(pid, o = {}) {
     const say = (cat) => (Script() ? Script().nego(cat, ctx) : '');
     if (off.status === 'accepted') {
       body.replaceChildren(h('p', { class: 'bd-say' }, h('b', null, `${dir}: `), say('directorAccept') || 'Teklifiniz kabul edildi.'), h('div', { class: 'k-sh__f' }, btn('Sözleşme görüşmesine geç', { kind: 'pri', onClick: () => { sh.close(); openContract(p, off); } })));
+    } else if (off.status === 'open' || off.ok === false) {
+      body.replaceChildren(h('div', { class: ['bd-wait', off.ok === false && 'is-neg'] }, h('b', null, off.ok === false ? 'Teklif gönderilemedi' : 'Teklif iletildi'), h('p', null, off.ok === false ? off.msg || 'Bu teklif şu an yapılamıyor.' : `${p.club?.name || 'Kulüp'} teklifini değerlendiriyor. Yanıt bir iki gün içinde gelen kutuna düşecek; kabul ederlerse transfer merkezindeki tekliflerimden sözleşme görüşmesine geçebilirsin.`)),
+        h('div', { class: 'k-sh__f' }, btn('Tamam', { kind: 'pri', onClick: () => sh.close() })));
     } else if (off.status === 'countered') {
       body.replaceChildren(h('p', { class: 'bd-say' }, h('b', null, `${dir}: `), say('directorCounter') || 'Bir karşı teklifimiz var.'), h('p', null, 'Karşı teklif: ', h('b', null, fmt.money(off.counter))),
         h('div', { class: 'k-sh__f' }, btn('Yeni teklif', { kind: 'ghost', onClick: draw }), btn(`${fmt.money(off.counter)} kabul et`, { kind: 'pri', disabled: off.counter > fin.transferBudget, onClick: () => { const o2 = act.bid(pid, { fee: off.counter, inst: st.inst, sellOn: st.sellOn }); sh.close(); if (o2.status === 'accepted') openContract(p, o2); } })));
@@ -77,45 +80,108 @@ export function openBid(pid, o = {}) {
   draw();
 }
 
-/** Contract talks in the office scene. offer=null → renewal of an own player. */
+/** Contract talks with the player's agent, as a negotiating table: our terms beside the agent's demand, row by row. */
+const ROLE_L = { star: 'Yıldız', first: 'İlk 11', rotation: 'Rotasyon', backup: 'Yedek', youth: 'Genç' };
+const ROLE_ORD = ['star', 'first', 'rotation', 'backup', 'youth'];
+const roundTo = (v, st) => Math.max(0, Math.round(v / st) * st);
 function openContract(p, offer) {
-  const want = act.wageExpectation(p.id);
-  const y = sel.season();
-  const st = { wage: Math.round(want * 0.9 / wageStep(want)) * wageStep(want), years: 3, role: p.role === 'star' || p.ovr >= 80 ? 'star' : 'first', release: 0, round: 0 };
-  const host = h('div', { class: 'ng-scene' });
-  const said = h('div', { class: 'ng-say', 'aria-live': 'polite' });
-  const form = h('div', { class: 'ng-form' });
-  let scene = null;
-  const ctx = () => ({ kulup: sel.me().club.name, oyuncu: p.name, menajer: sel.me().person.name, maas: fmt.wage(want), sure: '4', rol: 'ilk 11', imza: fmt.money(want * 10), madde: fmt.money(p.value * 2), karsiTeklif: `${fmt.wage(want)}, ${st.years} yıl` });
-  const line = (cat) => (Script() ? Script().nego(cat, ctx()) : '');
-  said.replaceChildren(h('p', null, h('b', null, 'Menajer: '), line(offer ? (p.wantsAway || p.ovr < sel.me().club.rep ? 'agentOpen.hot' : 'agentOpen.warm') : 'renewOpen') || 'Şartları konuşalım.'));
-  const drawForm = () => form.replaceChildren(
-    field('Haftalık maaş', stepper(st.wage, { min: 500, max: 2e6, step: wageStep, fmtv: fmt.wage, label: 'Haftalık maaş', onChange: (v) => { st.wage = v; drawForm(); } }), `Beklenti yaklaşık ${fmt.wage(want)}`),
-    field('Süre', seg([1, 2, 3, 4, 5].map((v) => ({ v, l: `${v} yıl` })), st.years, (v) => { st.years = v; drawForm(); }, { size: 's', label: 'Süre' })),
-    field('Rol', select([{ v: 'star', l: 'Yıldız oyuncu' }, { v: 'first', l: 'İlk 11 oyuncusu' }, { v: 'rotation', l: 'Rotasyon' }, { v: 'backup', l: 'Yedek' }], st.role, (v) => { st.role = v; }, { label: 'Rol' }), 'Verdiğin rol bir sözdür; tutulmazsa moral düşer.'),
-    field('Serbest kalma bedeli', seg([{ v: 0, l: 'Yok' }, { v: 2, l: '2× değer' }, { v: 3, l: '3× değer' }], st.release, (v) => { st.release = v; drawForm(); }, { size: 's', label: 'Serbest kalma bedeli' })),
-    h('div', { class: 'k-sh__f' }, btn('Masadan kalk', { kind: 'ghost', onClick: () => { scene?.outcome('fail'); setTimeout(() => sh.close(), 1600); } }), btn('Teklifi sun', { kind: 'pri', attrs: { 'data-test': 'offer-contract' }, onClick: propose })));
-  const propose = () => {
-    st.round++;
-    const relBonus = st.release ? -0.04 * st.release : 0.03; const roleBonus = st.role === 'star' ? 0.06 : st.role === 'first' ? 0.02 : -0.08;
-    const enough = st.wage >= want * (0.96 - roleBonus - relBonus - st.years * 0.005);
-    const terms = { wage: st.wage, until: `${y + st.years}-06-30`, role: st.role, release: st.release ? p.value * st.release : null };
-    if (enough) {
-      said.replaceChildren(h('p', null, h('b', null, 'Menajer: '), line('agentAccept') || 'Anlaştık.'));
-      scene?.outcome('deal');
-      form.replaceChildren(h('div', { class: 'k-sh__f' }, btn('İmzala', { kind: 'pri', icon: 'check', attrs: { 'data-test': 'sign' }, onClick: () => {
-        if (offer) { act.sign(offer.id, terms); sh.close(); reveal(p.id); } else { const r = act.renew(p.id, { ...terms, wage: Math.max(st.wage, want * 0.95) }); sh.close(); toast(r.ok ? `${p.name} sözleşmesini uzattı` : 'Oyuncu son anda imzadan vazgeçti', { tone: r.ok ? '' : 'neg' }); }
-      } })));
-    } else if (st.round >= 4) {
-      said.replaceChildren(h('p', null, h('b', null, 'Menajer: '), line('agentWalk') || 'Bu şartlarla anlaşamayız.'));
-      scene?.outcome('fail'); form.replaceChildren(h('div', { class: 'k-sh__f' }, btn('Kapat', { kind: 'ghost', onClick: () => sh.close() })));
-    } else {
-      said.replaceChildren(h('p', null, h('b', null, 'Menajer: '), line(st.wage < want * 0.75 ? 'agentFar' : st.round === 3 ? 'agentThreat' : 'agentCounter') || 'Biraz daha yaklaşın.'), h('p', { class: 't-xs mu' }, `Tur ${st.round}/4. Menajer dördüncü turdan sonra masadan kalkar.`));
-    }
+  const T = act.talkOpen(p.id, offer ? offer.id : null);
+  if (!T || !T.ok) { toast(T?.msg || 'Görüşme açılamadı.', { tone: 'neg' }); return; }
+  let d = { ...T.demand }; let prev = { ...d };
+  const ws = wageStep(d.wage);
+  const st = { wage: roundTo(d.wage * 0.95, ws), years: d.years, role: d.role, release: d.release || null, signingBonus: roundTo((d.signingBonus || 0) * 0.9, ws), agentFee: roundTo((d.agentFee || 0) * 0.9, ws), round: T.round, max: T.maxRounds, done: null };
+  const agentName = 'Menajer';
+  const said = h('div', { class: 'ng2-say', 'aria-live': 'polite' });
+  const table = h('div', { class: 'ng2-tbl', role: 'table', 'aria-label': 'Sözleşme şartları' });
+  const foot = h('div', { class: 'ng2-sumwrap' });
+  const bar = h('div', { class: 'ng2-foot' });
+  const say = (text, tone = '') => said.replaceChildren(h('span', { class: 'ng2-say__who', 'aria-hidden': 'true' }, 'M'), h('div', null, h('small', null, agentName), h('p', { class: tone ? `is-${tone}` : '' }, text)));
+  say(T.text || 'Şartları konuşalım.');
+  const offerOf = () => ({ wage: st.wage, years: st.years, role: st.role, release: st.release, signingBonus: st.signingBonus, agentFee: st.agentFee });
+
+  /** One term: label, our control, their demand, a verdict. */
+  const row = (k, label, hint, control, want, ok, changed) => h('div', { class: ['ng2-r', `ng2-r--${k}`], role: 'row' },
+    h('div', { class: 'ng2-r__l', role: 'rowheader' }, h('b', null, label), hint && h('small', null, hint)),
+    h('div', { class: 'ng2-r__me', role: 'cell' }, control),
+    h('div', { class: ['ng2-r__them', changed && 'is-moved'], role: 'cell' }, h('small', null, 'İstenen'), h('b', null, want)),
+    h('div', { class: ['ng2-r__ok', ok ? 'is-ok' : 'is-no'], role: 'cell' }, h('span', { 'aria-hidden': 'true' }, ok ? '✓' : '!'), ok ? 'Karşılıyor' : 'Eksik'));
+  const big = (v, step, fmtv, onChange, label, quick) => h('div', { class: 'ng2-num' },
+    h('div', { class: 'ng2-num__ctl' },
+      h('button', { type: 'button', 'aria-label': `${label} azalt`, onclick: () => onChange(Math.max(0, v - step)) }, '−'),
+      h('output', { 'aria-label': label }, fmtv(v)),
+      h('button', { type: 'button', 'aria-label': `${label} artır`, onclick: () => onChange(v + step) }, '+')),
+    quick && h('div', { class: 'ng2-num__q' }, quick.map(([l, x]) => h('button', { type: 'button', class: x === v ? 'is-on' : '', onclick: () => onChange(x) }, l))));
+
+  /** Wage budget under the table: room, this offer's share, and moving money between the transfer and wage budgets. */
+  const budget = () => {
+    const f = sel.finance(); const bill = f.wageBill || 0; const cap = f.wageBudget || 0;
+    const add = Math.max(0, st.wage - (T.cur && !offer ? T.cur.wage : 0));
+    const after = bill + add; const room = cap - bill; const left = cap - after; const over = left < 0;
+    const pct = (v) => `${Math.max(0, Math.min(100, v / Math.max(1, Math.max(cap, after)) * 100))}%`;
+    const shift = (w) => { const r = act.shiftBudget(w); if (r && r.ok === false) toast(r.msg, { tone: 'neg' }); else toast(w > 0 ? `Maaş bütçesine haftalık ${fmt.wage(w)} aktarıldı` : `Transfer bütçesine ${fmt.money(-w * 78)} aktarıldı`); draw(); };
+    const steps = [10000, 50000, 100000].filter((w) => w * 78 <= f.transferBudget);
+    const need = over ? Math.ceil(-left / 1000) * 1000 : 0;
+    return h('section', { class: 'ng2-bud', 'aria-label': 'Maaş bütçesi' },
+      h('div', { class: 'ng2-bud__top' },
+        h('div', null, h('small', null, 'Haftalık maaş bütçesi'), h('b', null, fmt.wage(cap))),
+        h('div', null, h('small', null, 'Şu anki maaşlar'), h('b', null, fmt.wage(bill))),
+        h('div', null, h('small', null, offer ? 'Bu teklif ekler' : 'Zam tutarı'), h('b', null, `+${fmt.wage(add)}`)),
+        h('div', null, h('small', null, over ? 'Bütçe aşımı' : 'Teklif sonrası boşluk'), h('b', { class: over ? 'neg' : 'ok' }, fmt.wage(Math.abs(left))))),
+      h('div', { class: 'ng2-bud__bar', 'aria-hidden': 'true' }, h('i', { class: 'is-bill', style: { width: pct(bill) } }), h('i', { class: ['is-add', over && 'is-over'], style: { width: pct(Math.min(add, Math.max(0, room)) || (over ? 0 : add)) } }), over ? h('i', { class: 'is-over', style: { width: pct(-left) } }) : null, h('em', { style: { left: pct(cap) } })),
+      h('div', { class: 'ng2-bud__move' },
+        h('span', null, h('small', null, 'Transfer bütçesi'), h('b', null, fmt.money(f.transferBudget))),
+        h('div', { class: 'ng2-bud__btns' },
+          need && need * 78 <= f.transferBudget ? h('button', { type: 'button', class: 'is-pri', onclick: () => shift(need) }, `Aşımı kapat: +${fmt.wage(need)}`) : null,
+          steps.map((w) => h('button', { type: 'button', onclick: () => shift(w), 'data-tip': `${fmt.money(w * 78)} transfer bütçesinden` }, `+${fmt.wage(w)}`)),
+          left > 10000 ? h('button', { type: 'button', onclick: () => shift(-Math.floor(left / 10000) * 10000), 'data-tip': 'Kullanılmayan maaş bütçesini transfere aktar' }, `Boşluğu transfere aktar`) : null),
+        h('small', { class: 'mu' }, 'Haftalık 1 € maaş, transfer bütçesinden 78 € eder.')));
   };
-  const sh = sheet({ title: offer ? `${p.name}: sözleşme görüşmesi` : `${p.name}: sözleşme yenileme`, size: 'l', cls: 'ng', onClose: () => scene?.stop() }, host, said, form);
-  mountScene(host, 'office', { club: sel.me().club, colors: sel.me().club.colors }).then((c) => { scene = c; }).catch(() => host.classList.add('is-static'));
-  drawForm();
+  const draw = () => {
+    const pv = act.talkPreview(T.id, offerOf());
+    const moved = (k) => prev[k] !== d[k];
+    const relOpts = d.release ? [{ v: null, l: 'Yok' }, { v: d.release, l: fmt.money(d.release) }, { v: roundTo(d.release * 1.4, 100000), l: fmt.money(roundTo(d.release * 1.4, 100000)) }] : [{ v: null, l: 'Yok' }, { v: roundTo(p.value * 2, 100000), l: fmt.money(roundTo(p.value * 2, 100000)) }];
+    if (!relOpts.some((o) => o.v === st.release)) relOpts.push({ v: st.release, l: fmt.money(st.release) });
+    table.replaceChildren(
+      h('div', { class: 'ng2-r ng2-r--h', role: 'row' }, h('span', { role: 'columnheader' }, 'Şart'), h('span', { role: 'columnheader' }, 'Senin teklifin'), h('span', { role: 'columnheader' }, 'Menajerin talebi'), h('span', { role: 'columnheader' }, 'Durum')),
+      row('wage', 'Haftalık maaş', T.cur ? `Şu an ${fmt.wage(T.cur.wage)}` : 'Kulübün maaş yükü artar',
+        big(st.wage, wageStep(st.wage), fmt.wage, (v) => { st.wage = v; draw(); }, 'Haftalık maaş', [['%90', roundTo(d.wage * 0.9, ws)], ['%95', roundTo(d.wage * 0.95, ws)], ['Talep', roundTo(d.wage, ws)]]),
+        fmt.wage(d.wage), st.wage >= d.wage, moved('wage')),
+      row('years', 'Süre', 'Talepten iki yıl sapma itiraz getirir', seg([1, 2, 3, 4, 5].map((v) => ({ v, l: `${v} yıl` })), st.years, (v) => { st.years = v; draw(); }, { label: 'Süre' }), `${d.years} yıl`, Math.abs(st.years - d.years) < 2, moved('years')),
+      row('role', 'Kadrodaki rolü', 'Verdiğin rol bir sözdür; tutmazsan morali düşer', seg(ROLE_ORD.slice(0, 4).map((v) => ({ v, l: ROLE_L[v] })), st.role, (v) => { st.role = v; draw(); }, { label: 'Rol' }), ROLE_L[d.role], ROLE_ORD.indexOf(st.role) <= ROLE_ORD.indexOf(d.role), moved('role')),
+      row('release', 'Serbest kalma maddesi', d.release ? 'Bu bedeli ödeyen kulüp oyuncuyla görüşebilir' : 'Oyuncu bu maddeyi istemiyor', seg(relOpts, st.release, (v) => { st.release = v; draw(); }, { label: 'Serbest kalma maddesi' }), d.release ? fmt.money(d.release) : 'İstemiyor', !d.release || (st.release != null && st.release <= d.release * 1.4), moved('release')),
+      row('sb', 'İmza parası', 'Bir kerelik, imzada ödenir', big(st.signingBonus, Math.max(ws, roundTo((d.signingBonus || 0) / 10, ws)), fmt.money, (v) => { st.signingBonus = v; draw(); }, 'İmza parası'), fmt.money(d.signingBonus || 0), st.signingBonus >= (d.signingBonus || 0), moved('signingBonus')),
+      row('agent', 'Menajer ücreti', 'Menajere bir kerelik ödeme', big(st.agentFee, Math.max(ws, roundTo((d.agentFee || 0) / 10, ws)), fmt.money, (v) => { st.agentFee = v; draw(); }, 'Menajer ücreti'), fmt.money(d.agentFee || 0), st.agentFee >= (d.agentFee || 0), moved('agentFee')));
+    if (st.done) return;
+    const tone = pv.step >= 3 ? 'acc' : pv.step >= 2 ? 'warn' : 'neg';
+    foot.replaceChildren(
+      h('div', { class: 'ng2-sum' },
+        h('div', { class: 'ng2-sum__m' },
+          h('div', { class: 'ng2-sum__h' }, h('span', null, 'Menajerin tepkisi'), h('b', { class: tone }, pv.label)),
+          h('div', { class: 'ng2-sum__t', role: 'meter', 'aria-valuenow': Math.round(pv.meter * 100), 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': 'Kabul ihtimali' }, h('i', { class: `is-${tone}`, style: { width: `${Math.round(pv.meter * 100)}%` } })),
+          pv.reasons?.length ? h('ul', { class: 'ng2-sum__r' }, pv.reasons.map((r) => h('li', null, r))) : h('small', { class: 'mu' }, pv.score >= 0 ? 'Bu şartları kabul eder; teklifi sunabilirsin.' : 'Rakamlar talebe yakın ama yetmiyor. Maaşı ya da imza parasını biraz artır.')),
+        h('dl', { class: 'ng2-sum__k' },
+          h('div', null, h('dt', null, 'Toplam maliyet'), h('dd', null, fmt.money(pv.totalCost))),
+          h('div', null, h('dt', null, 'Görüşme turu'), h('dd', null, h('span', { class: 'ng2-pips', 'aria-label': `${st.round}/${st.max} tur` }, Array.from({ length: st.max }, (_, i) => h('i', { class: i < st.round ? 'is-used' : '' }))))))),
+      budget());
+    bar.replaceChildren(h('div', { class: 'k-sh__f' }, btn('Masadan kalk', { kind: 'ghost', onClick: () => sh.close() }), btn('Teklifi sun', { kind: 'pri', attrs: { 'data-test': 'offer-contract' }, onClick: propose })));
+  };
+  const propose = () => {
+    const r = act.talkPropose(T.id, offerOf());
+    if (!r || r.ok === false) { say(r?.msg || 'Görüşme sürdürülemedi.', 'neg'); return; }
+    st.round = r.round ?? st.round + 1; prev = { ...d }; if (r.demand) d = { ...r.demand };
+    if (r.status === 'accepted') {
+      st.done = 'deal'; say(r.text || 'Anlaştık.', 'acc'); draw();
+      foot.replaceChildren(h('div', { class: 'ng2-deal' }, h('b', null, offer ? `${p.name} ile anlaştınız` : `${p.name} sözleşmesini uzattı`), h('small', null, `${fmt.wage(st.wage)}, ${st.years} yıl, ${ROLE_L[st.role].toLocaleLowerCase('tr')}`)));
+      bar.replaceChildren(h('div', { class: 'k-sh__f' }, btn(offer ? 'Sağlık kontrolüne gönder' : 'Tamam', { kind: 'pri', icon: 'check', attrs: { 'data-test': 'sign' }, onClick: () => { sh.close(); if (offer) reveal(p.id); else { toast(`${p.name} sözleşmesini uzattı`); refresh(); } } })));
+    } else if (r.status === 'walked') {
+      st.done = 'walk'; say(r.text || 'Görüşmeleri burada bitiriyoruz.', 'neg'); draw();
+      foot.replaceChildren(h('div', { class: 'ng2-deal is-fail' }, h('b', null, 'Menajer masadan kalktı'), h('small', null, offer ? 'Transfer bu şartlarla gerçekleşmeyecek.' : 'Oyuncu bir süre yeniden görüşmek istemeyecek.'))); bar.replaceChildren(h('div', { class: 'k-sh__f' }, btn('Kapat', { kind: 'ghost', onClick: () => sh.close() })));
+    } else { say(r.text || 'Biraz daha yaklaşmamız lazım.'); draw(); }
+  };
+  const sh = sheet({ title: offer ? `${p.name}: sözleşme görüşmesi` : `${p.name}: sözleşme yenileme`, size: 'l', cls: 'ng2' },
+    h('div', { class: 'ng2-who' }, face(p, p.club, 64), h('div', null, h('b', null, p.name), h('small', null, `${p.age} yaş, ${POS[p.pos[0]]?.[1] || p.pos[0]}, değer ${fmt.money(p.value)}`)), ovr(p)),
+    said, table, foot, bar);
+  draw();
 }
 
 /** New-signing reveal with the club's shirt. */
@@ -163,7 +229,7 @@ function offerList(list) {
     return h('li', null, face(p || o.pid, p?.club, 36), h('div', { class: 'grow ell' }, h('a', { href: `#/oyuncu/${o.pid}` }, h('b', null, p?.name || '')), h('small', null, `${o.kind === 'in' ? 'Talip' : 'Kulüp'}: ${other?.name || 'Serbest'}, ${fmt.money(o.fee)}${o.counter ? `, karşı ${fmt.money(o.counter)}` : ''}`)),
       tag(...(word[o.status] || ['', ''])),
       o.kind === 'in' && o.status === 'open' ? h('span', { class: 'row' }, btn('Kabul', { kind: 'sec', size: 's', onClick: async () => { if (await confirmBox({ title: `${p.name} satılsın mı?`, text: `${other.name}, ${fmt.money(o.fee)} ödeyecek. Oyuncu ilk 11'deyse yerine birini seçmen gerekecek.`, ok: 'Sat' })) { act.respondOffer(o.id, 'accept'); toast(`${p.name} satıldı`); } } }), btn('Reddet', { kind: 'ghost', size: 's', onClick: () => act.respondOffer(o.id, 'reject') })) : null,
-      o.kind === 'out' && o.status === 'accepted' ? btn('Sözleşme', { kind: 'pri', size: 's', onClick: () => openContract(p, o) }) : null,
+      o.kind === 'out' && o.status === 'accepted' && (!o.stage || ['agreed', 'terms'].includes(o.stage)) ? btn('Sözleşme', { kind: 'pri', size: 's', onClick: () => openContract(p, o) }) : null,
       o.kind === 'out' && o.status === 'countered' ? btn('Yeni teklif', { kind: 'sec', size: 's', onClick: () => openBid(o.pid) }) : null); }));
 }
 

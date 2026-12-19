@@ -23,6 +23,7 @@ import * as S from './selectors.js';
 import * as transfers from '../career/transfers.js';
 import * as contracts from '../career/contracts.js';
 import * as finance from '../career/finance.js';
+import * as board from '../career/board.js';
 import * as scouting from '../career/scouting.js';
 import * as training from '../career/training.js';
 import * as morale from '../career/morale.js';
@@ -360,7 +361,7 @@ export const sel = {
   scouting: () => ({ assignments: safe(() => scouting.assignments(W)) || [], reports: Object.values(W.career?.scouting?.reports || {}), scouts: safe(() => scouting.scouts(W)) || [] }),
   offers() {
     const me = myId(); if (me == null) return [];
-    return Object.values(W.transfers.offers).filter(o => o.from === me || o.to === me).map(o => ({ ...o, kind: o.to === me ? 'out' : 'in', status: offerStatus(o), dealKind: o.kind }));
+    return Object.values(W.transfers.offers).filter(o => o.from === me || o.to === me).map(o => ({ ...o, kind: o.to === me ? 'out' : 'in', status: offerStatus(o), stage: o.status, dealKind: o.kind }));
   },
   window(code = null) {
     code = code || (myId() != null ? C(myId()).country : 'TR');
@@ -665,8 +666,10 @@ export const act = {
     const r = transfers.makeOffer(W, ctx(), o); touch();
     return r.offer ? { ...r.offer, kind: 'out', status: offerStatus(r.offer), ok: r.ok, msg: r.msg } : r;
   },
-  bidChance(pid, fee) { const ask = transfers.askingPrice(W, P(pid), myId()); return clamp((fee / Math.max(1, ask) - 0.7) / 0.35, 0, 1); },
-  askingPrice: pid => Math.round(transfers.askingPrice(W, P(pid), myId()) / 25000) * 25000,
+  bidChance(pid, fee) { const a = transfers.askingPrice(W, P(pid), myId()); if (a.notForSale) return 0; return clamp((fee / Math.max(1, a.price) - 0.7) / 0.35, 0, 1); },
+  askingPrice: pid => { const a = transfers.askingPrice(W, P(pid), myId()); return Math.max(25000, Math.round((a.price || P(pid).value || 0) / 25000) * 25000); },
+  /** Seller's stance: {price, notForSale, reason}. */
+  askingInfo: pid => transfers.askingPrice(W, P(pid), myId()),
   wageExpectation(pid) { const p = P(pid); const d = contracts.demand(W, p, C(myId()), p.clubId === myId() ? 'renew' : 'transfer'); return Math.round(d.wage || d); },
   /** Personal terms for an agreed offer: open talks, propose, finish (medical → completion). */
   sign(offerId, terms = {}) {
@@ -676,6 +679,36 @@ export const act = {
     const pr = contracts.propose(W, ctx(), o.talkId, { wage: Math.round(terms.wage || 0), years, role: terms.role || 'rotation', release: terms.release || null, bonuses: terms.bonuses || {} });
     if (!pr.ok && W.career.talks[o.talkId]?.status !== 'accepted') { touch(); return pr; }
     const r = transfers.finishTerms(W, ctx(), offerId); touch(); return r;
+  },
+  /** Move money between transfer budget and weekly wage budget (+: into wages). */
+  shiftBudget(toWagesWeekly) { const r = board.shiftBudget(W, myId(), Math.round(toWagesWeekly)); touch(); return r; },
+  /** Open personal-terms talks with the player's agent (renewal of an own player, or after a transfer fee is agreed). */
+  talkOpen(pid, offerId = null) {
+    const p = P(pid); if (!p) return { ok: false, msg: 'Oyuncu bulunamadı.' };
+    let r;
+    if (offerId != null) {
+      const o = W.transfers.offers[offerId]; if (!o) return { ok: false, msg: 'Teklif bulunamadı.' };
+      const old = o.talkId && W.career.talks?.[o.talkId];
+      r = old && old.status === 'open' ? { ok: true, talk: old } : o.status === 'agreed' ? transfers.startTerms(W, ctx(), offerId) : { ok: false, msg: 'Kulüplerin anlaşması gerekiyor.' };
+    } else {
+      const old = Object.values(W.career.talks || {}).find(t => t.pid === pid && t.kind === 'renew' && t.status === 'open');
+      r = old ? { ok: true, talk: old } : contracts.openTalk(W, ctx(), pid, myId(), 'renew');
+    }
+    touch(); if (!r.ok) return r;
+    const t = r.talk;
+    return { ok: true, id: t.id, kind: t.kind, offerId, demand: { ...t.demand }, round: t.round, maxRounds: t.maxRounds, text: t.history[t.history.length - 1]?.text || '', cur: p.con ? { wage: p.con.wage, until: p.con.until, role: p.con.role } : null };
+  },
+  /** Live acceptance for terms being edited (no state change). */
+  talkPreview(talkId, offer) { return contracts.preview(W, talkId, offer); },
+  /** Put terms on the table. Accepted → the contract is written (renewal) or the transfer goes to the medical. */
+  talkPropose(talkId, offer) {
+    const t = W.career.talks?.[talkId]; if (!t) return { ok: false, msg: 'Görüşme bulunamadı.' };
+    const r = contracts.propose(W, ctx(), talkId, offer);
+    if (r.status === 'accepted') {
+      if (t.kind === 'renew') { const p = P(t.pid); contracts.applyContract(W, p, myId(), t.agreed, 'renew'); }
+      else if (t.offerId != null) { const f = transfers.finishTerms(W, ctx(), t.offerId); if (f && f.ok === false) { touch(); return { ...r, ok: false, msg: f.msg }; } }
+    }
+    touch(); return { ...r, demand: { ...t.demand }, round: t.round, maxRounds: t.maxRounds };
   },
   renew(pid, terms = {}) {
     const p = P(pid); const t = contracts.openTalk(W, ctx(), pid, myId(), 'renew');
