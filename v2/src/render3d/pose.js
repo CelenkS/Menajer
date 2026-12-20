@@ -25,6 +25,8 @@ export const STAND_Y = LEG.HJ + LEG.LT + LEG.LS + LEG.AH;   // 1.0
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const sstep = (u) => { const x = clamp(u, 0, 1); return x * x * (3 - 2 * x); };
+/** angle wrapped to −π..π */
+const wrapPi = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
 
 /** @returns {Float32Array} */
 export function newPose() { const P = new Float32Array(NCH); neutral(P); return P; }
@@ -56,36 +58,66 @@ export function settle(P) {
 /**
  * Locomotion pose: idle (sp ≈ 0) through walk, jog and run to sprint. ph = cycle phase (radians, advanced by
  * odometer / cycleLen(sp) · 2π by the caller), sp = ground speed m/s.
- * @param {Float32Array} P @param {number} ph @param {number} sp @param {{t?:number, dribble?:boolean, gk?:boolean}} [o]
+ * Dribbling (o.dribble) adds a touch once a cycle with o.foot ('L'|'R', default 'R') at phase ≈ 3π/2 for the right foot
+ * (π/2 for the left): the foot meets the ball as it reaches out (see dribbleOffset).
+ * @param {Float32Array} P @param {number} ph @param {number} sp @param {{t?:number, dribble?:boolean, gk?:boolean, foot?:string}} [o]
  * @example const P = newPose(); locomotion(P, 1.2, 6.5); // a running frame
  */
 export function locomotion(P, ph, sp, o = {}) {
   neutral(P);
   const t = o.t || 0; const w = sstep(sp / 1.4); const run = sstep((sp - 2.4) / 2.4); const spr = sstep((sp - 6.2) / 1.8);
-  const C = cycleLen(sp);
-  const A = clamp(C / (TAU * (LEG.LT + LEG.LS)), 0, 0.8) * w * (o.dribble ? 0.85 : 1);
+  const C = cycleLen(sp); const dr = o.dribble ? 1 : 0; const tf = o.foot === 'L' ? 0 : 1;   // touch foot (0 left, 1 right)
+  const A = clamp(C / (TAU * (LEG.LT + LEG.LS)), 0, 0.8) * w * (dr ? 0.85 : 1);
   for (let s = 0; s < 2; s++) {
     const f = ph + s * Math.PI; const sw = Math.max(0, Math.cos(f + 0.5 + 0.45 * run));   // swing: knee folds after toe-off, reaches out before the strike
-    const th = A * Math.sin(f) + run * 0.14; const kn = 0.07 + (0.1 * w + 0.28 * run) * Math.max(0, -Math.cos(f)) + (0.6 * w + 1.15 * run + 0.3 * spr) * Math.pow(sw, 1.2);
-    const ft = (0.25 * w + 0.3 * run) * Math.max(0, Math.sin(-f)) * Math.max(0, Math.cos(f + 0.6));
-    const b = s ? 4 : 0; P[b] = th; P[b + 1] = kn; P[b + 2] = ft; P[b + 3] = 0.04 - 0.02 * run;
-    // arms swing against the same-side leg; elbows bend with speed (never exaggerated)
-    const a = s ? 11 : 8; const armA = 0.22 * w + 0.28 * run + 0.18 * spr;
-    P[a] = -armA * Math.sin(f) + 0.06 * run; P[a + 1] = 0.22 + 0.2 * w + 0.95 * run + 0.15 * spr + 0.12 * run * Math.max(0, Math.sin(-f)); P[a + 2] = 0.1 + 0.06 * run;
+    let th = A * Math.sin(f) + run * 0.14; let kn = 0.07 + (0.1 * w + 0.28 * run) * Math.max(0, -Math.cos(f)) + (0.6 * w + 1.15 * run + 0.3 * spr) * Math.pow(sw, 1.2);
+    // ankle: toe-off push (plantar flexion behind the body), heel first at the strike (dorsiflexion as the foot reaches out)
+    let ft = (0.3 * w + 0.35 * run) * Math.max(0, Math.sin(-f)) * Math.max(0, Math.cos(f + 0.6));
+    const strike = Math.exp(-Math.pow(wrapPi(f - Math.PI / 2 + 0.25), 2) * 6); ft -= (0.22 * w - 0.08 * spr) * strike;
+    let abt = 0.04 - 0.02 * run;
+    // dribble touch: once a cycle the touch foot reaches a little further, ankle locked and toe down, inside of the foot
+    if (dr && s === tf) { const k = Math.exp(-Math.pow(wrapPi(f - Math.PI / 2), 2) * 5) * (0.6 + 0.4 * w);
+      th += 0.16 * k; kn = kn * (1 - 0.45 * k) + 0.12 * k; ft = ft * (1 - k) + 0.32 * k; abt -= 0.06 * k; }
+    const b = s ? 4 : 0; P[b] = th; P[b + 1] = kn; P[b + 2] = ft; P[b + 3] = abt;
+    // arms swing against the same-side leg from the shoulder; the elbow folds more on the forward swing; at speed the
+    // hands come across the body a little (never exaggerated)
+    const a = s ? 11 : 8; const armA = 0.24 * w + 0.32 * run + 0.22 * spr; const fwd = Math.max(0, -Math.sin(f));
+    P[a] = -armA * Math.sin(f) + 0.05 * run - 0.04 * w; P[a + 1] = 0.2 + 0.18 * w + 0.85 * run + 0.15 * spr + (0.1 * w + 0.3 * run) * fwd;
+    P[a + 2] = 0.1 + 0.07 * run - 0.07 * run * fwd + (dr ? 0.12 : 0);
   }
-  P[CH.lean] = 0.04 + 0.08 * w + 0.1 * run + 0.12 * spr + (o.dribble ? 0.06 : 0);
-  P[CH.tw] = (0.1 * w + 0.06 * run) * Math.sin(ph);
-  P[CH.hd] = -P[CH.lean] * 0.55;
-  P[CH.lift] = run * 0.045 * Math.max(0, -Math.cos(2 * ph)) - 0.02 * run;
-  if (w < 1) {   // idle: breathing and a slow weight shift
-    const k = 1 - w; P[CH.lean] += k * 0.015 * Math.sin(t * 1.7); P[CH.roll] += k * 0.025 * Math.sin(t * 0.45);
+  P[CH.lean] = 0.04 + 0.08 * w + 0.1 * run + 0.12 * spr + (dr ? 0.07 : 0);
+  // pelvis turns with the forward leg, shoulders counter-rotate; the hip drops a touch on the swing side; a little sway
+  P[CH.yaw] = -(0.07 * w + 0.05 * run) * Math.sin(ph);
+  P[CH.tw] = (0.17 * w + 0.11 * run) * Math.sin(ph);
+  P[CH.roll] = 0.03 * w * Math.cos(ph) * (1 - 0.6 * run);
+  P[CH.lat] = 0.012 * w * (1 - run) * Math.cos(ph);
+  P[CH.hd] = -P[CH.lean] * 0.55 + (dr ? 0.22 : 0); P[CH.hy] = -(P[CH.yaw] + P[CH.tw]) * 0.8;
+  P[CH.lift] = run * 0.05 * Math.max(0, -Math.cos(2 * ph)) - 0.02 * run;
+  if (w < 1) {   // idle: breathing, a slow weight shift and a glance round
+    const k = 1 - w; P[CH.lean] += k * 0.015 * Math.sin(t * 1.7); P[CH.roll] += k * 0.025 * Math.sin(t * 0.45); P[CH.lat] += k * 0.02 * Math.sin(t * 0.45);
     P[CH.shL] += k * 0.03 * Math.sin(t * 1.7); P[CH.shR] += k * 0.03 * Math.sin(t * 1.7 + 0.4);
+    P[CH.abtL] += k * 0.05; P[CH.abtR] += k * 0.05; P[CH.knL] += k * 0.05 * (1 + Math.sin(t * 0.45)); P[CH.knR] += k * 0.05 * (1 - Math.sin(t * 0.45));
     if (o.gk) { P[CH.knL] += k * 0.25; P[CH.knR] += k * 0.25; P[CH.thL] += k * 0.18; P[CH.thR] += k * 0.18; P[CH.lean] += k * 0.12; P[CH.abL] += k * 0.18; P[CH.abR] += k * 0.18; P[CH.elL] += k * 0.4; P[CH.elR] += k * 0.4; P[CH.shL] += k * 0.25; P[CH.shR] += k * 0.25; P[CH.abtL] += k * 0.08; P[CH.abtR] += k * 0.08; }
   }
   settle(P);
   // flight phase of a run: both legs are folded, so the lower-foot rule would sink the body; it floats instead
   if (run > 0) P[CH.y] = Math.max(P[CH.y], 0.9 - 0.03 * spr + P[CH.lift] * 0.5);
   return P;
+}
+
+/**
+ * Where a dribbled ball sits relative to the carrier for a cycle phase and speed (pure): out[0] metres ahead of the
+ * pelvis, out[1] metres toward the figure's left. Nearest at the touch (the touch foot reaching out, see locomotion),
+ * then it rolls ahead and the player catches up with it.
+ * @param {number} ph @param {number} sp @param {string} [foot] 'L'|'R' @param {number[]} [out]
+ * @example dribbleOffset(1.5 * Math.PI, 5)[0] // ≈ 0.42 (touch)
+ */
+export function dribbleOffset(ph, sp, foot = 'R', out = [0, 0]) {
+  const tp = foot === 'L' ? Math.PI / 2 : 1.5 * Math.PI; const u = (((ph - tp) / TAU) % 1 + 1) % 1;   // 0 at the touch
+  const k = clamp(sp / 4.5, 0, 1); const reach = 0.3 + 0.16 * k;
+  out[0] = reach + (0.18 + 0.55 * k) * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.7)), 1.3);
+  out[1] = (foot === 'L' ? 1 : -1) * (0.07 - 0.04 * u);
+  return out;
 }
 
 // ---------------- clips: keyframed channels (u = 0..1 over the clip; smoothstep between keys) ----------------
@@ -196,7 +228,17 @@ export function clipPose(P, name, u, o = {}) {
     settle(P); return true;
   }
   if (name === 'celeb') {
-    const t = o.t || 0; const st = (o.seed || 0) % 3; const j = Math.max(0, Math.sin(t * 6.5));
+    const t = o.t || 0; const st = (o.seed || 0) % 5; const j = Math.max(0, Math.sin(t * 6.5));
+    if (st === 3) {   // aeroplane: arms out, banking from side to side as he runs off
+      P[CH.abL] = P[CH.abR] = 1.45; P[CH.shL] = P[CH.shR] = 0.15; P[CH.elL] = P[CH.elR] = 0.1; P[CH.side] = 0.3 * Math.sin(t * 2.2); P[CH.roll] = 0.12 * Math.sin(t * 2.2);
+      P[CH.lean] = 0.12; P[CH.hd] = -0.2; const ph = t * 9; for (let s = 0; s < 2; s++) { const f = ph + s * Math.PI; P[s ? 4 : 0] = 0.45 * Math.sin(f) + 0.1; P[s ? 5 : 1] = 0.25 + 0.9 * Math.max(0, Math.cos(f + 0.6)); }
+      settle(P); P[CH.y] = Math.max(P[CH.y], 0.92); return true;
+    }
+    if (st === 4) {   // fist pump: a crouch, the right fist driven down twice, a roar
+      const pump = Math.pow(Math.max(0, Math.sin(t * 5)), 2); P[CH.thL] = P[CH.thR] = 0.45; P[CH.knL] = P[CH.knR] = 0.8; P[CH.abtL] = P[CH.abtR] = 0.2; P[CH.lean] = 0.25 - 0.3 * pump; P[CH.hd] = -0.5 * pump;
+      P[CH.shR] = 0.6 + 0.9 * pump; P[CH.elR] = 1.9 - 0.5 * pump; P[CH.abR] = 0.4; P[CH.shL] = 0.4 + 0.8 * pump; P[CH.elL] = 1.7; P[CH.abL] = 0.5; P[CH.tw] = 0.25 * pump;
+      settle(P); return true;
+    }
     if (st === 0) { P[CH.shL] = P[CH.shR] = 2.7 + 0.2 * Math.sin(t * 6.5); P[CH.abL] = P[CH.abR] = 0.45; P[CH.elL] = P[CH.elR] = 0.35 + 0.35 * j; P[CH.lift] = 0.12 * j; }
     else if (st === 1) { P[CH.shR] = 2.8; P[CH.elR] = 0.6 + 0.6 * j; P[CH.abL] = 0.9; P[CH.shL] = 0.3; P[CH.lift] = 0.08 * j; P[CH.lean] = -0.1; }
     else { P[CH.abL] = P[CH.abR] = 1.35 + 0.1 * Math.sin(t * 3); P[CH.shL] = P[CH.shR] = 0.3; P[CH.lean] = -0.12; P[CH.hd] = -0.35; P[CH.yaw] = 0.25 * Math.sin(t * 1.6); }

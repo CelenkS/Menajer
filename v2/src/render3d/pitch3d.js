@@ -14,7 +14,7 @@
  */
 import * as THREE from '../../vendor/three/three.module.js';
 import { createCam3d, follow3d, cineShot, MODES3D } from './cam3d.js';
-import { newPose, locomotion, clipPose, blendPose, cycleLen, CH } from './pose.js';
+import { newPose, locomotion, clipPose, blendPose, cycleLen, dribbleOffset, CH } from './pose.js';
 import { createFigure, applyPose } from './body.js';
 import { buildStadium, rng } from './stadium.js';
 import { boardPanels, labelFont } from '../render/pitch.js';
@@ -59,10 +59,18 @@ export function createPitch3d(canvas, o) {
   if (night) { const f2 = new THREE.DirectionalLight(0xfff0dd, 0.55); f2.position.set(-40, 50, -80); scene.add(f2); }
 
   // ---------- stadium ----------
-  let stadium = buildStadium(THREE, { night, lite, kits, crowd: o.crowd, panels: boardPanels(o.city, o.crowd && o.crowd.name, kits[0]), font: FONT, seed: 11 });
+  // the ground: capacity (tiers), the club's colours (seats) and its design choices (club.design.stadium {roof, pitch}),
+  // whichever the screen passes (o.seats / o.stadium / o.colors, or the same keys on o.crowd); defaults by size otherwise
+  const C0 = o.crowd || {}; const SD = o.stadium || C0.stadium || {};
+  const stOpts = () => ({ night, lite, kits, crowd: o.crowd, panels: boardPanels(o.city, C0.name, kits[0]), font: FONT, seed: 11,
+    seats: o.seats || C0.seats || (o.big ? 42000 : 24000), colors: o.colors || C0.colors || [C0.hc || kits[0].main, C0.hc2 || kits[0].sec],
+    roof: SD.roof, pitch: SD.pitch, kind: SD.kind, name: C0.name, city: o.city, country: o.country || C0.country || '', clubId: o.clubId ?? C0.clubId, style: o.style || C0.style });
+  // the national weather sets the air: fog colour/range and exposure (render3d/stadium.js stadiumStyleFor)
+  const applyEnv = (E) => { if (!E) return; scene.fog.color.setHex(E.fog); scene.fog.near = E.near; scene.fog.far = E.far; scene.background.setHex(E.fog); renderer.toneMappingExposure = night ? E.exposure : 1.0; };
+  let stadium = buildStadium(THREE, stOpts()); applyEnv(stadium.env);
   scene.add(stadium.group);
   fontsReady().then(() => { if (destroyed) return; /* boards were drawn with the fallback font: rebuild once with the page font */
-    const nx = buildStadium(THREE, { night, lite, kits, crowd: o.crowd, panels: boardPanels(o.city, o.crowd && o.crowd.name, kits[0]), font: FONT, seed: 11 });
+    const nx = buildStadium(THREE, stOpts());
     stadium.dispose(); stadium = nx; scene.add(stadium.group); }, () => {});
 
   // ---------- ball ----------
@@ -130,7 +138,7 @@ export function createPitch3d(canvas, o) {
     } else if (view.holder === q.id && info.gk && sp < 2.4) { clipPose(P, 'gk_hold', 0.5, {}); k = 'hold'; }
     else if (!useClip && frame.throwTaker === q.id && sp < 0.8) { clipPose(P, 'throwin', 0.22, {}); k = 'thr'; fx = 0; fy = q.y < 34 ? 1 : -1; v.ang = Math.atan2(fy, fx); }
     else {
-      locomotion(P, v.ph, v.sp, { t: t + v.seed, dribble: owner, gk: info.gk && Math.hypot(bx, by) < 26 });
+      locomotion(P, v.ph, v.sp, { t: t + v.seed, dribble: owner && view.ball.z < 0.4, foot: v.seed % 5 === 0 ? 'L' : 'R', gk: info.gk && Math.hypot(bx, by) < 26 });
       P[CH.roll] += v.roll; k = 'loco';
       if (info.gk && v.sp < 0.6 && (view.gkAlert === q.side || Math.hypot(bx, by) < 22)) { clipPose(v.Pc, 'gk_ready', 0.5, {}); blendPose(P, P, v.Pc, 0.85); k = 'gkr'; }
     }
@@ -178,7 +186,7 @@ export function createPitch3d(canvas, o) {
   }
 
   // ---------- ball placement (mirrors render/pitch.js ballTarget) ----------
-  const bt = [0, 0, 0];
+  const bt = [0, 0, 0]; const DOFF = [0, 0];
   function ballTarget(view, byId, frame) {
     const B = view.ball;
     if (frame.throwTaker != null) { const v = vis.get(frame.throwTaker); if (v && v.key === 'thr') { v.fig.bonePos('handL', tmpV); v.fig.bonePos('handR', tmpV2); bt[0] = (tmpV.x + tmpV2.x) / 2; bt[1] = (tmpV.z + tmpV2.z) / 2; bt[2] = (tmpV.y + tmpV2.y) / 2 + 0.06; return bt; } }
@@ -187,9 +195,9 @@ export function createPitch3d(canvas, o) {
     if (B.owner != null && B.z < 0.4) {
       const q = byId.get(B.owner), v = vis.get(B.owner);
       if (q && v && Math.hypot(q.x - B.x, q.y - B.y) < 2.2 && !(v.clip && /^(shot|pass|header|throwin|gkthrow|gkkick|longpass)$/.test(v.clip.anim) && v.clip.phase > 0.5)) {
-        const a = v.ang; let off = 0.42;
-        if (v.key === 'loco') { const fr = (((v.ph / TAU) % 1) + 1) % 1; off = 0.36 + 0.42 * Math.sin(Math.PI * fr) * Math.min(1, v.sp / 4); }
-        bt[0] = q.x + Math.cos(a) * off; bt[1] = q.y + Math.sin(a) * off; bt[2] = 0; return bt;
+        const a = v.ang; let off = 0.42, lat = 0;
+        if (v.key === 'loco') { const d = dribbleOffset(v.ph, v.sp, v.seed % 5 === 0 ? 'L' : 'R', DOFF); const ks = v.fig.root.scale.x; off = d[0] * ks; lat = d[1] * ks; }   // the ball meets the touch foot (render3d/pose.js)
+        bt[0] = q.x + Math.cos(a) * off + Math.sin(a) * lat; bt[1] = q.y + Math.sin(a) * off - Math.cos(a) * lat; bt[2] = 0; return bt;
       }
     }
     bt[0] = B.x; bt[1] = B.y; bt[2] = B.z; return bt;

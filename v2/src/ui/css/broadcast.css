@@ -1,0 +1,188 @@
+/* Broadcast identity ("yayın kimliği"): per-league TV look of the live match HUD (src/render/hud.js, src/render/broadcast.js).
+   The profile sets data-bc-* attributes and --bc-* colours/fonts on the .mx root and the .mh HUD root, so the score bug
+   keeps its look when the desktop layout moves it into the top bar. Seven original bug shapes:
+   glass · slab · pill · wedge · stack · tab · ribbon; positions left / centre; clock box / chip / plain / under. */
+
+/* ---------- common to every broadcast ---------- */
+.mh-bclogo{display:grid;place-items:center;padding:0 8px 0 10px;flex:none} .mh-bclogo svg{width:30px;height:30px;display:block}
+.mh-live{display:none}
+.mh-per{display:none}
+:is(.mx,.mh)[data-bc-shape] .mh-bug{background:var(--bc-bg);color:var(--bc-ink);font-family:var(--bc-f)}
+:is(.mx,.mh)[data-bc-shape] .mh-tm b{font-family:var(--bc-fd);color:var(--bc-ink)}
+:is(.mx,.mh)[data-bc-shape] .mh-sc{background:var(--bc-panel);color:var(--bc-ink);font-family:var(--bc-fd)}
+:is(.mx,.mh)[data-bc-shape] .mh-sc i{color:var(--bc-mu)}
+:is(.mx,.mh)[data-bc-shape] .mh-clk{font-family:var(--bc-fd);letter-spacing:.02em}
+:is(.mx,.mh)[data-bc-clock=box] .mh-clk{background:var(--bc-acc);color:var(--bc-acc-ink)}
+:is(.mx,.mh)[data-bc-clock=plain] .mh-clk{background:transparent;color:var(--bc-ink);box-shadow:inset 1px 0 0 color-mix(in srgb,var(--bc-ink) 18%,transparent)}
+:is(.mx,.mh)[data-bc-clock=chip] .mh-clk{background:transparent;color:var(--bc-ink);padding:0 10px}
+:is(.mx,.mh)[data-bc-clock=chip] .mh-clk>span{background:color-mix(in srgb,var(--bc-acc) 22%,transparent);box-shadow:inset 0 0 0 1px var(--bc-acc);border-radius:999px;padding:3px 10px;line-height:1}
+:is(.mx,.mh)[data-bc-clock=under] .mh-clk{background:var(--bc-acc);color:var(--bc-acc-ink)}
+:is(.mx,.mh)[data-bc-shape] .mh-add{color:inherit;opacity:.85}
+:is(.mx,.mh)[data-bc-shape] .mh-live{display:flex;align-items:center;gap:5px;padding:0 12px 0 8px;font:700 10.5px/1 var(--bc-f);letter-spacing:.14em;color:var(--bc-mu)}
+:is(.mx,.mh)[data-bc-shape] .mh-live i{width:7px;height:7px;border-radius:50%;background:#FF3B3B;box-shadow:0 0 0 3px rgba(255,59,59,.22);animation:bc-live 1.6s ease-in-out infinite}
+@keyframes bc-live{50%{opacity:.35}}
+/* chips under the bug, momentum header */
+:is(.mx,.mh)[data-bc-shape] .mh-chip{background:var(--bc-bg);color:var(--bc-ink);font-family:var(--bc-f);box-shadow:inset 2px 0 0 var(--bc-acc)}
+/* desktop top bar: the channel's colour runs into the bar, accent rule underneath */
+.mx[data-bc-shape] .mx-top{background:linear-gradient(90deg,color-mix(in srgb,var(--bc-bg) 82%,#000) 0,color-mix(in srgb,var(--bc-bg) 55%,var(--mx-s1,#151D20)) 46%,var(--mx-s1,#151D20) 78%);border-bottom:2px solid var(--bc-acc)}
+.mx[data-bc-shape] .mx-top .mh-bug{position:relative;top:auto;left:auto;right:auto}
+/* the top bar's bug: no glass, the broadcast's own bar */
+.mx[data-bc-shape] .mx-top .mh-bug{background:var(--bc-bg)}
+/* lower thirds */
+:is(.mx,.mh)[data-bc-shape] .mh-l3{background:var(--bc-bg);color:var(--bc-ink);font-family:var(--bc-f)}
+:is(.mx,.mh)[data-bc-shape] .mh-l3__k{font-family:var(--bc-fd);background:var(--bc-panel);color:var(--bc-ink)}
+:is(.mx,.mh)[data-bc-shape] .mh-l3__t b{font-family:var(--bc-fd);color:var(--bc-ink)}
+:is(.mx,.mh)[data-bc-shape] .mh-l3__t span{color:var(--bc-mu)}
+:is(.mx,.mh)[data-bc-shape] .mh-l3__t em{color:var(--bc-acc)}
+:is(.mx,.mh)[data-bc-shape] .mh-l3--goal .mh-l3__k{background:var(--bc-acc);color:var(--bc-acc-ink)}
+:is(.mx,.mh)[data-bc-shape] .mh-l3--goalop .mh-l3__k{background:var(--bc-ink);color:var(--bc-bg)}
+:is(.mx,.mh)[data-bc-shape] .mh-l3--red .mh-l3__k{background:var(--mx-neg,#FF7D5E);color:#2A0A02}
+:is(.mx,.mh)[data-bc-shape] .mh-l3--yellow .mh-l3__k,:is(.mx,.mh)[data-bc-shape] .mh-l3--pen .mh-l3__k{background:var(--mx-yel,#F4C744);color:#221800}
+:is(.mx,.mh)[data-bc-shape] .mh-l3--sub .mh-l3__k{background:linear-gradient(180deg,#5FCB86 0 50%,#FF7D5E 50% 100%);color:#0E1416}
+:is(.mx,.mh)[data-bc-shape] .mh-l3--goal,:is(.mx,.mh)[data-bc-shape] .mh-l3--goalop{box-shadow:0 10px 40px rgba(0,0,0,.45),inset 0 -4px 0 var(--bc-b1)}
+/* intro card, shoot-out board, replay label, end card, period card */
+:is(.mx,.mh)[data-bc-shape] .mh-intro{background:var(--bc-bg);color:var(--bc-ink);font-family:var(--bc-f);box-shadow:inset 0 4px 0 var(--bc-acc),0 12px 40px rgba(0,0,0,.45)}
+:is(.mx,.mh)[data-bc-shape] .mh-intro__c{color:var(--bc-mu)} :is(.mx,.mh)[data-bc-shape] .mh-intro__m b{font-family:var(--bc-fd);color:var(--bc-ink)} :is(.mx,.mh)[data-bc-shape] .mh-intro__m span,:is(.mx,.mh)[data-bc-shape] .mh-intro__v{color:var(--bc-mu)}
+.mh-intro__lg{display:block;width:44px;height:44px;margin:0 auto 6px} .mh-intro__lg svg{width:44px;height:44px;display:block}
+.mh-intro__x{margin-top:8px;font-size:12.5px;font-weight:700;letter-spacing:.04em;color:var(--bc-acc,#38D3B7);font-variant-numeric:tabular-nums}
+.mh-intro__s{margin:6px auto 0;max-width:440px;font-size:13px;line-height:1.4;color:var(--bc-ink,#E9F0EE);font-style:italic;opacity:.92}
+:is(.mx,.mh)[data-bc-shape] .mh-pens{background:var(--bc-bg);color:var(--bc-ink);box-shadow:inset 0 3px 0 var(--bc-acc)} :is(.mx,.mh)[data-bc-shape] .mh-pens__r b{font-family:var(--bc-fd)}
+:is(.mx,.mh)[data-bc-shape] .mh-replay b{font-family:var(--bc-fd)}
+.mx[data-bc-shape] .mx-end{background:var(--bc-bg);color:var(--bc-ink);box-shadow:0 12px 40px rgba(0,0,0,.5),inset 0 4px 0 var(--bc-acc)}
+.mx[data-bc-shape] .mx-end__k{color:var(--bc-acc)} .mx[data-bc-shape] .mx-end__s>span,.mx[data-bc-shape] .mx-end__ab{font-family:var(--bc-fd)}
+.mh-per{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:4;min-width:min(420px,88%);max-width:calc(100% - 24px);padding:16px 22px 14px;text-align:center;background:var(--bc-bg,rgba(9,15,16,.9));color:var(--bc-ink,#E9F0EE);border-radius:var(--mx-korner,18px 6px 6px 6px);box-shadow:0 14px 44px rgba(0,0,0,.5),inset 0 4px 0 var(--bc-acc,#38D3B7)}
+.mh-per--on{display:block}
+.mh-per .mh-bclogo{padding:0;margin:0 auto 4px;width:26px} .mh-per .mh-bclogo svg{width:26px;height:26px}
+.mh-per__k{font:800 12px/1 var(--bc-f,"Sofia Sans");letter-spacing:.16em;color:var(--bc-acc,#38D3B7)}
+.mh-per__r{display:flex;align-items:center;justify-content:center;gap:12px;margin:10px 0 2px}
+.mh-per__t{font:820 22px/1 var(--bc-fd,"Sofia Sans Extra Condensed")} .mh-per__s{font:850 40px/1 var(--bc-fd,"Sofia Sans Extra Condensed");padding:0 8px;font-variant-numeric:tabular-nums}
+.mh-per__x{margin:8px 0 0;font-size:13px;font-style:italic;color:var(--bc-mu,#AEBDBA)}
+/* light channel palette */
+:is(.mx,.mh)[data-bc-pal=sky] .mh-tm--me{box-shadow:inset 0 -3px 0 var(--bc-acc)}
+:is(.mx,.mh)[data-bc-pal=sky] .mh-crest{filter:drop-shadow(0 0 1px rgba(0,0,0,.35))}
+
+/* ---------- glass: soft corner plate, accent rule on top ---------- */
+:is(.mx,.mh)[data-bc-shape=glass] .mh-bug{background:color-mix(in srgb,var(--bc-bg) 90%,transparent);box-shadow:0 8px 30px rgba(0,0,0,.35),inset 0 3px 0 var(--bc-acc)}
+
+/* ---------- slab: hard edges, team colour blocks, score in an ink block, tricolour band on top ---------- */
+:is(.mx,.mh)[data-bc-shape=slab] .mh-bug{border-radius:0;padding-top:5px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+:is(.mx,.mh)[data-bc-shape=slab] .mh-bug::before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:linear-gradient(90deg,var(--bc-b1) 0 34%,var(--bc-b2) 34% 67%,var(--bc-b3) 67%)}
+:is(.mx,.mh)[data-bc-shape=slab] .mh-tm--h{background:var(--bc-k0)} :is(.mx,.mh)[data-bc-shape=slab] .mh-tm--h b{color:var(--bc-k0i)}
+:is(.mx,.mh)[data-bc-shape=slab] .mh-tm--a{background:var(--bc-k1)} :is(.mx,.mh)[data-bc-shape=slab] .mh-tm--a b{color:var(--bc-k1i)}
+:is(.mx,.mh)[data-bc-shape=slab] .mh-tm--me{box-shadow:inset 0 -4px 0 var(--bc-bg)}
+:is(.mx,.mh)[data-bc-shape=slab] .mh-sc{background:var(--bc-ink);color:var(--bc-bg)} :is(.mx,.mh)[data-bc-shape=slab] .mh-sc i{color:var(--bc-bg);opacity:.45}
+:is(.mx,.mh)[data-bc-shape=slab] .mh-tm b{text-transform:uppercase;letter-spacing:.06em}
+:is(.mx,.mh)[data-bc-shape=slab] .mh-l3{border-radius:0;padding-top:5px}
+:is(.mx,.mh)[data-bc-shape=slab] .mh-l3::before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:linear-gradient(90deg,var(--bc-b1) 0 34%,var(--bc-b2) 34% 67%,var(--bc-b3) 67%)}
+:is(.mx,.mh)[data-bc-shape=slab] .mh-intro,:is(.mx,.mh)[data-bc-shape=slab] .mh-pens,.mx[data-bc-shape=slab] .mx-end,.mh[data-bc-shape=slab] .mh-per{border-radius:0}
+
+/* ---------- pill: capsule, round crests, accent digits ---------- */
+:is(.mx,.mh)[data-bc-shape=pill] .mh-bug{border-radius:999px;padding:0 6px;box-shadow:0 8px 30px rgba(0,0,0,.35),inset 0 0 0 2px color-mix(in srgb,var(--bc-acc) 55%,transparent)}
+:is(.mx,.mh)[data-bc-shape=pill] .mh-sc{background:transparent;color:var(--bc-acc);gap:8px}
+:is(.mx,.mh)[data-bc-shape=pill] .mh-crest{border-radius:50%;background:color-mix(in srgb,var(--bc-ink) 10%,transparent);width:34px;height:34px}
+:is(.mx,.mh)[data-bc-shape=pill] .mh-crest>*{width:26px!important;height:26px!important}
+:is(.mx,.mh)[data-bc-shape=pill] .mh-tm--me{box-shadow:none} :is(.mx,.mh)[data-bc-shape=pill] .mh-tm--me b{color:var(--bc-acc)}
+:is(.mx,.mh)[data-bc-shape=pill] .mh-tm b{letter-spacing:.04em}
+:is(.mx,.mh)[data-bc-shape=pill][data-bc-clock=box] .mh-clk{border-radius:999px;margin:7px 0;padding:0 14px}
+:is(.mx,.mh)[data-bc-shape=pill] .mh-l3{border-radius:999px} :is(.mx,.mh)[data-bc-shape=pill] .mh-l3__k{border-radius:999px;margin:6px;padding:8px 18px}
+:is(.mx,.mh)[data-bc-shape=pill] .mh-intro,:is(.mx,.mh)[data-bc-shape=pill] .mh-pens,.mx[data-bc-shape=pill] .mx-end,:is(.mx,.mh)[data-bc-shape=pill] .mh-per{border-radius:28px}
+
+/* ---------- wedge: slanted segments, team colour edges, italic digits ---------- */
+:is(.mx,.mh)[data-bc-shape=wedge] .mh-bug{border-radius:0;clip-path:polygon(16px 0,100% 0,calc(100% - 16px) 100%,0 100%);padding:0 14px 0 18px;background:linear-gradient(100deg,var(--bc-bg) 0 70%,color-mix(in srgb,var(--bc-acc) 30%,var(--bc-bg)))}
+:is(.mx,.mh)[data-bc-shape=wedge] .mh-tm--h{box-shadow:inset 6px 0 0 var(--bc-k0)} :is(.mx,.mh)[data-bc-shape=wedge] .mh-tm--a{box-shadow:inset -6px 0 0 var(--bc-k1)}
+:is(.mx,.mh)[data-bc-shape=wedge] .mh-tm--h.mh-tm--me{box-shadow:inset 6px 0 0 var(--bc-k0),inset 0 -3px 0 var(--club-ui)} :is(.mx,.mh)[data-bc-shape=wedge] .mh-tm--a.mh-tm--me{box-shadow:inset -6px 0 0 var(--bc-k1),inset 0 -3px 0 var(--club-ui)}
+:is(.mx,.mh)[data-bc-shape=wedge] .mh-sc{font-style:italic;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);padding:0 20px}
+:is(.mx,.mh)[data-bc-shape=wedge] .mh-clk{clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);padding:0 18px;font-style:italic}
+:is(.mx,.mh)[data-bc-shape=wedge] .mh-tm b{font-style:italic;text-transform:uppercase}
+:is(.mx,.mh)[data-bc-shape=wedge] .mh-l3{border-radius:0;clip-path:polygon(18px 0,100% 0,calc(100% - 18px) 100%,0 100%);padding:0 20px}
+:is(.mx,.mh)[data-bc-shape=wedge] .mh-l3__k{clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);font-style:italic;padding:0 24px}
+:is(.mx,.mh)[data-bc-shape=wedge] .mh-intro,:is(.mx,.mh)[data-bc-shape=wedge] .mh-per{border-radius:0;clip-path:polygon(22px 0,100% 0,calc(100% - 22px) 100%,0 100%);padding-left:44px;padding-right:44px}
+
+/* ---------- stack: two rows (home over away), clock column at the side ---------- */
+:is(.mx,.mh)[data-bc-shape=stack] .mh-bug{display:grid;grid-template-columns:auto minmax(0,auto) auto auto auto;grid-template-rows:28px 28px;grid-template-areas:"lg th s0 ck lv" "lg ta s1 ck lv";border-radius:4px;align-items:stretch}
+:is(.mx,.mh)[data-bc-shape=stack] .mh-bclogo{grid-area:lg;background:var(--bc-panel)}
+:is(.mx,.mh)[data-bc-shape=stack] .mh-sc{display:contents} :is(.mx,.mh)[data-bc-shape=stack] .mh-sc i{display:none}
+:is(.mx,.mh)[data-bc-shape=stack] .mh-s0,:is(.mx,.mh)[data-bc-shape=stack] .mh-s1{display:grid;place-items:center;min-width:34px;padding:0 8px;background:var(--bc-panel);font-size:22px;line-height:1}
+:is(.mx,.mh)[data-bc-shape=stack] .mh-s0{grid-area:s0;box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--bc-ink) 14%,transparent)} :is(.mx,.mh)[data-bc-shape=stack] .mh-s1{grid-area:s1}
+:is(.mx,.mh)[data-bc-shape=stack] .mh-tm{height:auto;padding:0 14px 0 10px;gap:8px;min-width:120px}
+:is(.mx,.mh)[data-bc-shape=stack] .mh-tm--h{grid-area:th;box-shadow:inset 5px 0 0 var(--bc-k0),inset 0 -1px 0 color-mix(in srgb,var(--bc-ink) 14%,transparent)}
+:is(.mx,.mh)[data-bc-shape=stack] .mh-tm--a{grid-area:ta;flex-direction:row-reverse;justify-content:flex-end;box-shadow:inset 5px 0 0 var(--bc-k1)}
+:is(.mx,.mh)[data-bc-shape=stack] .mh-tm--me b{text-decoration:underline 2px var(--club-ui);text-underline-offset:3px}
+:is(.mx,.mh)[data-bc-shape=stack] .mh-tm b{font-size:15px}
+:is(.mx,.mh)[data-bc-shape=stack] .mh-crest{width:22px;height:22px} :is(.mx,.mh)[data-bc-shape=stack] .mh-crest>*{width:20px!important;height:20px!important}
+:is(.mx,.mh)[data-bc-shape=stack] .mh-clk{grid-area:ck;flex-direction:column;justify-content:center;padding:0 14px}
+:is(.mx,.mh)[data-bc-shape=stack] .mh-live{grid-area:lv}
+.mx[data-bc-shape=stack] .mx-top .mh-bug{height:52px;grid-template-rows:26px 26px}
+:is(.mx,.mh)[data-bc-shape=stack] .mh-l3{left:20px;transform:translate(0,12px);border-radius:4px;box-shadow:0 10px 40px rgba(0,0,0,.45),inset 5px 0 0 var(--bc-acc)}
+:is(.mx,.mh)[data-bc-shape=stack] .mh-l3--on{transform:none}
+
+/* ---------- tab: hangs from the top edge, centred, clock strip underneath ---------- */
+:is(.mx,.mh)[data-bc-shape=tab] .mh-bug{display:grid;grid-template-columns:1fr auto 1fr;grid-template-areas:"th sc ta" "ft ft ft";border-radius:0 0 16px 16px;top:0;align-items:stretch;box-shadow:0 10px 30px rgba(0,0,0,.4),inset 0 3px 0 var(--bc-b1)}
+:is(.mx,.mh)[data-bc-shape=tab] .mh-tm--h{grid-area:th;justify-content:flex-end} :is(.mx,.mh)[data-bc-shape=tab] .mh-tm--a{grid-area:ta}
+:is(.mx,.mh)[data-bc-shape=tab] .mh-sc{grid-area:sc;padding:0 18px;background:var(--bc-panel)}
+:is(.mx,.mh)[data-bc-shape=tab] .mh-tm{height:48px}
+:is(.mx,.mh)[data-bc-shape=tab] .mh-clk{grid-area:ft;justify-self:center;height:22px;font-size:15px;padding:0 16px;border-radius:0 0 10px 10px}
+:is(.mx,.mh)[data-bc-shape=tab] .mh-bclogo{grid-area:ft;justify-self:start;padding:0 0 0 12px} :is(.mx,.mh)[data-bc-shape=tab] .mh-bclogo svg{width:20px;height:20px}
+:is(.mx,.mh)[data-bc-shape=tab] .mh-live{grid-area:ft;justify-self:end}
+.mx[data-bc-shape=tab] .mx-top .mh-bug{height:58px;grid-template-rows:38px 20px;border-radius:0 0 14px 14px;box-shadow:inset 0 3px 0 var(--bc-b1)}
+.mx[data-bc-shape=tab] .mx-top .mh-tm{height:38px} .mx[data-bc-shape=tab] .mx-top .mh-clk{height:20px;font-size:13px}
+:is(.mx,.mh)[data-bc-shape=tab] .mh-l3{border-radius:16px 16px 0 0;bottom:0}
+:is(.mx,.mh)[data-bc-shape=tab] .mh-intro,:is(.mx,.mh)[data-bc-shape=tab] .mh-per{border-radius:0 0 22px 22px}
+
+/* ---------- ribbon: raised accent score box, notched team ribbons, band underneath ---------- */
+:is(.mx,.mh)[data-bc-shape=ribbon] .mh-bug{background:transparent;box-shadow:none;overflow:visible;align-items:center;filter:drop-shadow(0 8px 18px rgba(0,0,0,.4))}
+:is(.mx,.mh)[data-bc-shape=ribbon] .mh-tm{height:44px;background:var(--bc-bg)}
+:is(.mx,.mh)[data-bc-shape=ribbon] .mh-tm--h{clip-path:polygon(14px 0,100% 0,100% 100%,14px 100%,0 50%);padding-left:22px;box-shadow:inset 0 -4px 0 var(--bc-k0)}
+:is(.mx,.mh)[data-bc-shape=ribbon] .mh-tm--a{clip-path:polygon(0 0,calc(100% - 14px) 0,100% 50%,calc(100% - 14px) 100%,0 100%);padding-right:22px;box-shadow:inset 0 -4px 0 var(--bc-k1)}
+:is(.mx,.mh)[data-bc-shape=ribbon] .mh-tm--me b{color:var(--bc-acc)}
+:is(.mx,.mh)[data-bc-shape=ribbon] .mh-sc{height:56px;background:var(--bc-acc);color:var(--bc-acc-ink);border-radius:6px;padding:0 18px;box-shadow:inset 0 -5px 0 rgba(0,0,0,.18)}
+:is(.mx,.mh)[data-bc-shape=ribbon] .mh-sc i{color:var(--bc-acc-ink);opacity:.55}
+:is(.mx,.mh)[data-bc-shape=ribbon] .mh-clk{height:30px;margin-left:8px;border-radius:6px;background:var(--bc-bg);color:var(--bc-ink)}
+:is(.mx,.mh)[data-bc-shape=ribbon][data-bc-clock=box] .mh-clk{background:var(--bc-ink);color:var(--bc-bg)}
+:is(.mx,.mh)[data-bc-shape=ribbon] .mh-bclogo{height:44px;background:var(--bc-bg);border-radius:6px;margin-right:6px}
+:is(.mx,.mh)[data-bc-shape=ribbon] .mh-live{height:30px;background:var(--bc-bg);border-radius:6px;margin-left:6px}
+.mx[data-bc-shape=ribbon] .mx-top .mh-bug{background:transparent;height:52px}
+.mx[data-bc-shape=ribbon] .mx-top .mh-sc{height:50px} .mx[data-bc-shape=ribbon] .mx-top .mh-tm,.mx[data-bc-shape=ribbon] .mx-top .mh-bclogo{height:40px}
+:is(.mx,.mh)[data-bc-shape=ribbon] .mh-l3{border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.45),inset 0 -4px 0 var(--bc-acc)}
+:is(.mx,.mh)[data-bc-shape=ribbon] .mh-l3__k{clip-path:polygon(0 0,calc(100% - 14px) 0,100% 50%,calc(100% - 14px) 100%,0 100%);padding-right:30px}
+
+/* ---------- centre position (not on phone portrait, where the bug spans the width) ---------- */
+@media not all and (max-width:760px) and (orientation:portrait){
+  .mh[data-bc-pos=centre] .mh-bug{left:50%;transform:translateX(-50%)}
+  .mh[data-bc-pos=centre] .mh-bugsub{left:50%;transform:translateX(-50%)}
+  .mx[data-bc-pos=centre] .mx-top .mh-bug{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+  .mx[data-bc-shape=tab] .mx-top .mh-bug{top:0;transform:translateX(-50%)}
+}
+/* phone portrait: full-width bug; grid shapes keep their rows */
+@media (max-width:760px) and (orientation:portrait){
+  :is(.mx,.mh)[data-bc-shape] .mh-live{display:none}
+  :is(.mx,.mh)[data-bc-shape] .mh-bclogo{padding:0 6px} :is(.mx,.mh)[data-bc-shape] .mh-bclogo svg{width:24px;height:24px}
+  :is(.mx,.mh)[data-bc-shape=stack] .mh-bug{grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-rows:24px 24px}
+  :is(.mx,.mh)[data-bc-shape=stack] .mh-tm{min-width:0}
+  :is(.mx,.mh)[data-bc-shape=stack] .mh-l3{left:8px;right:8px}
+  :is(.mx,.mh)[data-bc-shape=tab] .mh-bug{top:0;left:8px;right:8px}
+  :is(.mx,.mh)[data-bc-shape=tab] .mh-tm{height:40px}
+  :is(.mx,.mh)[data-bc-shape=tab] .mh-bclogo svg{width:18px;height:18px}
+  :is(.mx,.mh)[data-bc-shape=ribbon] .mh-tm{height:38px;flex:1} :is(.mx,.mh)[data-bc-shape=ribbon] .mh-sc{height:48px;flex:none}
+  :is(.mx,.mh)[data-bc-shape=ribbon] .mh-tm--a{justify-content:flex-end}
+  :is(.mx,.mh)[data-bc-shape=wedge] .mh-bug{padding:0 10px 0 14px}
+  :is(.mx,.mh)[data-bc-shape] .mh-intro__lg,:is(.mx,.mh)[data-bc-shape] .mh-intro__s,:is(.mx,.mh)[data-bc-shape] .mh-intro__v{display:none}
+  .mh-intro__x{font-size:11.5px;margin-top:4px}
+  .mh-per{min-width:0;width:calc(100% - 16px);padding:12px 12px 10px} .mh-per__t{font-size:17px} .mh-per__s{font-size:32px}
+}
+@media (max-height:520px) and (orientation:landscape){
+  :is(.mx,.mh)[data-bc-shape=stack] .mh-bug{grid-template-rows:22px 22px}
+  :is(.mx,.mh)[data-bc-shape=tab] .mh-tm{height:38px}
+  :is(.mx,.mh)[data-bc-shape=ribbon] .mh-tm{height:36px} :is(.mx,.mh)[data-bc-shape=ribbon] .mh-sc{height:46px}
+}
+
+/* ---------- weather layer ---------- */
+.mh-wx{position:absolute;inset:0;pointer-events:none;z-index:0;opacity:.55}
+.mh-wx--rain{background-image:repeating-linear-gradient(104deg,transparent 0 9px,rgba(200,220,235,.16) 9px 10px,transparent 10px 23px),repeating-linear-gradient(98deg,transparent 0 15px,rgba(200,220,235,.1) 15px 16px,transparent 16px 37px);background-size:240px 240px,180px 180px;animation:bc-rain .5s linear infinite}
+.mh-wx--heavyRain{opacity:.75;background-image:repeating-linear-gradient(106deg,transparent 0 6px,rgba(205,222,236,.2) 6px 7px,transparent 7px 15px),repeating-linear-gradient(100deg,transparent 0 10px,rgba(205,222,236,.14) 10px 11px,transparent 11px 25px),linear-gradient(rgba(40,55,70,.18),rgba(40,55,70,.18));background-size:200px 200px,150px 150px,auto;animation:bc-rain .35s linear infinite}
+.mh-wx--snow{background-image:radial-gradient(circle at 20% 30%,rgba(255,255,255,.8) 0 1.6px,transparent 2.2px),radial-gradient(circle at 70% 60%,rgba(255,255,255,.65) 0 1.2px,transparent 1.8px),radial-gradient(circle at 45% 85%,rgba(255,255,255,.7) 0 2px,transparent 2.6px);background-size:90px 90px,130px 130px,170px 170px;animation:bc-snow 6s linear infinite}
+.mh-wx--fog{opacity:1;background:radial-gradient(120% 70% at 50% 0%,rgba(205,215,220,.34),rgba(205,215,220,.12) 60%,rgba(205,215,220,.22));animation:bc-fog 14s ease-in-out infinite alternate}
+@keyframes bc-rain{to{background-position:-60px 240px,-40px 180px,0 0}}
+@keyframes bc-snow{to{background-position:30px 90px,-30px 130px,20px 170px}}
+@keyframes bc-fog{to{opacity:.7}}
+@media (prefers-reduced-motion:reduce){.mh-wx,.mh-live i{animation:none!important}}

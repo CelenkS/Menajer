@@ -103,6 +103,7 @@ export function offerWorth(W, o, p) {
   for (const a of o.addons || []) worth += a.amount * (a.k === 'apps' ? 0.45 : a.k === 'goals' ? 0.3 : 0.15);
   if (o.sellOn && o.sellOn.pct) worth += o.sellOn.pct * playerValue(W, p) * (ageOf(W, p) <= 23 ? 0.25 : 0.08);
   if (o.buyBack) worth += 0.03 * fee;
+  if (o.swap) worth += (o.swap.value || 0) * 0.9;
   return worth;
 }
 
@@ -149,7 +150,7 @@ export function makeOffer(W, ctx, o) {
   }
   if (!off.buyerUser) shortlistAlert(W, ctx, off);
   maybeRumour(W, ctx, off);
-  if (kind === 'free' || kind === 'precontract') return { ok: true, msg: 'Oyuncunun menajeriyle görüşme başladı.', offer: off };
+  if (kind === 'free' || kind === 'precontract') { if (off.buyerUser) { off.termsBy = addDays(W.date, 7); talkMail(W, ctx, off); } return { ok: true, msg: 'Oyuncunun menajeriyle görüşme başladı.', offer: off }; }
   return { ok: true, msg: off.buyerUser ? `Teklifiniz ${seller.name} kulübüne iletildi. Yanıt ${off.respondOn} tarihinde bekleniyor.` : 'Teklif yapıldı.', offer: off };
 }
 /** Amount payable before Jun 30 (budget check). */
@@ -176,6 +177,7 @@ export function describeOffer(W, o) {
     for (const a of o.addons || []) parts.push(a.k === 'apps' ? `${a.n} maç sonrası ${para(a.amount)}` : a.k === 'goals' ? `${a.n} gol sonrası ${para(a.amount)}` : a.k === 'promotion' ? `küme çıkarsa ${para(a.amount)}` : `kupa kazanırsa ${para(a.amount)}`);
     if (o.sellOn && o.sellOn.pct) parts.push(`sonraki satıştan %${Math.round(o.sellOn.pct * 100)}${o.sellOn.profitOnly ? ' (kârdan)' : ''}`);
     if (o.buyBack) parts.push(`geri alım hakkı ${para(o.buyBack.fee)}`);
+    if (o.swap && W.players[o.swap.pid]) parts.push(`artı ${W.players[o.swap.pid].name} (takas, değeri ${para(o.swap.value || 0)})`);
   }
   return parts.join(', ') + '.';
 }
@@ -229,8 +231,8 @@ function applyDecision(W, ctx, o, d) {
   if (d.action === 'accept') {
     o.status = 'agreed';
     o.dirText = negoText('directorAccept', dirCtx, 'Anlaştık.');
-    if (o.buyerUser) mail(W, ctx, { from: seller.name, subject: `${p.name}: kulüpler anlaştı`, body: `${o.dirText}\n${seller.name}, teklifinizi kabul etti (${d.reason}). Şimdi oyuncunun menajeriyle kişisel şartları görüşmelisiniz (7 gün).`, kind: 'transferReply', refs: { offerId: o.id, playerId: p.id } });
     o.termsBy = addDays(W.date, 7);
+    if (o.buyerUser) talkMail(W, ctx, o, `${o.dirText}\n${seller.name}, teklifinizi kabul etti (${d.reason}).`);
   } else if (d.action === 'outbid') {
     o.status = 'outbid'; o.counter = d.counter; o.respondOn = addDays(W.date, 1);
     if (o.buyerUser) mail(W, ctx, { from: seller.name, subject: `${p.name}: rakip teklif önde`, body: `${d.reason}. Teklifinizi 1 gün içinde yükseltmezseniz oyuncu rakibe gidecek.`, kind: 'transferReply', refs: { offerId: o.id, playerId: p.id }, actions: [{ id: 'acceptCounter', label: 'Rakamı karşıla' }, { id: 'withdraw', label: 'Vazgeç' }] });
@@ -245,6 +247,38 @@ function applyDecision(W, ctx, o, d) {
     o.coolUntil = addDays(W.date, 14);
     if (o.buyerUser) mail(W, ctx, { from: seller.name, subject: `${p.name}: teklif reddedildi`, body: `${o.dirText}\nGerekçe: ${d.reason}.`, kind: 'transferReply', refs: { offerId: o.id, playerId: p.id } });
   }
+}
+
+// ---------------- blocking contract-talk message ----------------
+/** Offer states in which the user still owes the player's agent an answer (Devam waits). */
+export const TALK_OPEN = ['agreed', 'terms', 'medical'];
+/**
+ * Clubs agreed on a user's purchase: one blocking inbox message "Sözleşme görüşmesi: <oyuncu>". Devam stays shut
+ * (game.continueGen asks blockingMail) until the talks end: signed, agent walked, medical decided or deal cancelled.
+ */
+export function talkMail(W, ctx, o, lead = '') {
+  ensure(W);
+  if (!o || !o.buyerUser || o.talkMailId) return null;
+  const p = W.players[o.pid]; const seller = o.from != null ? W.clubs[o.from] : null;
+  const a = agentOf(W, p);
+  const body = `${lead ? lead + '\n\n' : ''}${seller ? `${seller.name} ile bonservis konusunda anlaştık: ${describeOffer(W, o)}` : `${p.name} serbest oyuncu; bonservis ödenmeyecek.`}\n\nŞimdi ${a ? `menajeri ${a.name}` : 'oyuncunun menajeri'} ile maaş, süre, primler, serbest kalma maddesi ve rol sözünü konuşmalısın. Bu görüşme sonuçlanmadan Devam edemezsin: anlaşabilir, menajer masadan kalkabilir ya da transferden vazgeçebilirsin.`;
+  const m = mail(W, ctx, { from: seller ? seller.name : (a ? `Menajer ${a.name}` : 'Menajer'), subject: `Sözleşme görüşmesi: ${p.name}`, body, kind: 'contractTalk', stop: true, important: true, block: 'terms',
+    refs: { offerId: o.id, playerId: p.id, clubId: o.from }, actions: [{ id: 'talk', label: 'Görüşmeye başla' }, { id: 'cancel', label: 'Transferden vazgeç' }] });
+  o.talkMailId = m.id;
+  W.transfers.blocking = (W.transfers.blocking || []).filter((b) => b.offerId !== o.id).concat([{ mailId: m.id, offerId: o.id }]);
+  return m;
+}
+/** The first unresolved blocking message (or null). Resolved ones are pruned and their mail marked done. */
+export function blockingMail(W) {
+  const L = W.transfers && W.transfers.blocking; if (!L || !L.length) return null;
+  let hit = null; const keep = [];
+  for (const b of L) {
+    const o = W.transfers.offers[b.offerId];
+    const m = (W.inbox || []).find((x) => x.id === b.mailId);
+    if (o && m && TALK_OPEN.includes(o.status)) { keep.push(b); if (!hit) hit = m; } else if (m) { m.done = true; m.block = null; }
+  }
+  W.transfers.blocking = keep;
+  return hit;
 }
 
 /** Buyer (user) revises after a counter or rejection. */
@@ -267,6 +301,7 @@ export function acceptCounter(W, ctx, offerId) {
   if (o.buyerUser && payableThisSeason(W, Object.assign({}, o, o.counter)) > (W.clubs[o.to].finance.transferBudget || 0)) return { ok: false, msg: 'Bu rakam transfer bütçenizi aşıyor.' };
   Object.assign(o, o.counter); o.counter = null; o.status = 'agreed'; o.termsBy = addDays(W.date, 7);
   o.history.push({ by: 'buyer', date: W.date, action: 'acceptCounter' });
+  if (o.buyerUser) talkMail(W, ctx, o, `${W.clubs[o.from]?.name || 'Kulüp'} ile karşı teklif üzerinden anlaştınız.`);
   return { ok: true, msg: 'Kulüpler anlaştı. Kişisel şartlara geçebilirsiniz.', offer: o };
 }
 export function withdraw(W, offerId) {
@@ -386,6 +421,7 @@ export function complete(W, ctx, o) {
         if (seller.finance) seller.finance.transferBudget = Math.min(Math.max(seller.finance.transferBudget || 0, (seller.finance.model?.revenue || 0) * 0.6), (seller.finance.transferBudget || 0) + money(o.fee * (seller.finance.salesShare ?? 0.5)));
       }
     }
+    if (o.swap && o.swap.pid != null && seller) swapPart(W, o, buyer, seller);
     p.sellOn = o.sellOn && o.sellOn.pct && seller ? [{ clubId: seller.id, pct: o.sellOn.pct, profitOnly: !!o.sellOn.profitOnly, base: o.fee }] : [];
     p.buyBack = o.buyBack && seller ? { clubId: seller.id, fee: o.buyBack.fee, until: addDays(W.date, (o.buyBack.months || 24) * 30) } : null;
     for (const a of o.addons || []) W.transfers.addons.push({ pid: p.id, from: seller ? seller.id : null, to: buyer.id, k: a.k, n: a.n, amount: a.amount, progress: 0, done: false, since: W.date });
@@ -419,6 +455,19 @@ export function complete(W, ctx, o) {
   for (const x of Object.values(W.transfers.offers)) if (x !== o && x.pid === p.id && ['pending', 'countered', 'agreed', 'terms', 'outbid', 'medical'].includes(x.status)) { x.status = 'collapsed'; x.reason = `${p.name} başka bir kulübe transfer oldu.`; if (x.buyerUser) mail(W, ctx, { from: 'Sportif direktörlük', subject: `${p.name} başka kulübe gitti`, body: x.reason, kind: 'transfer', stop: false }); }
   event(W, ctx, 'transfer', rec);
   return { ok: true, msg: `${p.name} transferi tamamlandı.`, record: rec };
+}
+
+/**
+ * Player-plus-cash: the buyer's player named in o.swap goes to the seller on his current contract. If he has left
+ * the buyer meanwhile, his agreed value is paid in cash instead.
+ */
+function swapPart(W, o, buyer, seller) {
+  const q = W.players[o.swap.pid];
+  if (!q || q.clubId !== buyer.id || (q.con && q.con.loan)) { const v = o.swap.value || 0; if (v > 0) { debit(buyer, 'transfers', v); credit(seller, 'transfers', v); } return; }
+  buyer.squad = buyer.squad.filter((x) => x !== q.id); buyer.youthSquad = (buyer.youthSquad || []).filter((x) => x !== q.id);
+  seller.squad.push(q.id); q.clubId = seller.id; if (q.con) q.con.clubId = seller.id;
+  setListed(q, null); q.lastMove = { from: buyer.id, to: seller.id, date: W.date }; q.newArrival = W.date;
+  W.transfers.log.push({ date: W.date, season: seasonOf(W.date), pid: q.id, name: q.name, age: ageOf(W, q), ca: Math.round(caOf(q)), from: buyer.id, to: seller.id, fee: o.swap.value || 0, kind: 'swap', value: playerValue(W, q) });
 }
 
 // ---------------- AI-to-AI quick deal ----------------

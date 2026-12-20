@@ -8,8 +8,22 @@
  *  - assistant whisper card (short notes) with actions, and the suggestion bubble (T2 advice events: "Uygula" / close);
  *  - "TEKRAR" replay label, letterbox, skip note, pre-match presentation card, penalty shoot-out board.
  * Styles: src/ui/css/match.css (.mh-*). Pure helpers are exported for tests.
+ * Broadcast identity: with `o.broadcast` (or `o.comp.broadcast`, see render/broadcast.js) the bug, lower thirds, intro
+ * card, shoot-out board, end card and replay label take that league's TV look (src/ui/css/broadcast.css: shape,
+ * position, colour bands, fonts, clock and abbreviation style, league badge), a weather layer is drawn for rain, snow and
+ * fog, and the profile becomes the active one for the crowd sound, tifo and commentary of this match.
  * @module render/hud
  */
+import { setActive, clearActive, matchConditions, introLines, flavourLine, cssVars, teamLabel, clockFor } from './broadcast.js';
+import { compLogoSvg } from '../ui/ds/complogo.js';
+
+let bcCss = false;
+function broadcastCss() {
+  if (bcCss || typeof document === 'undefined') return; bcCss = true;
+  if (document.querySelector('link[data-bc-css]')) return;
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('../ui/css/broadcast.css', import.meta.url).href; l.dataset.bcCss = ''; document.head.appendChild(l);
+}
+const BC_ATTR = ['bcShape', 'bcPos', 'bcClock', 'bcPal', 'bcWx', 'bcBadge'];
 
 /** Clock text for the bug: '23:14' style from the engine clock (s) and minute label ('45+2'). Pure. */
 export function clockText(clockS, minLabel) {
@@ -92,14 +106,31 @@ const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) 
 export function createHud(host, o) {
   const us = o.userSide ?? 0; const T = [o.home, o.away];
   const root = el('div', 'mh hud'); if (o.clubUi !== false) root.style.setProperty('--club-ui', o.clubUi || clubUi(T[us].colors && T[us].colors[0])); host.appendChild(root);
+  // broadcast identity of this league (render/broadcast.js); none: the house look
+  const B = o.broadcast || (o.comp && o.comp.broadcast) || null; const LK = B && B.look ? B.look : null;
+  const BC = B ? (o.conditions || (o.comp && o.comp.conditions) || matchConditions(B, {})) : null;
+  const mxRoot = B && host && host.closest ? host.closest('.mx') : null;
+  if (B) {
+    broadcastCss(); setActive(B, BC);
+    const vars = cssVars(B, [T[0].colors && T[0].colors[0], T[1].colors && T[1].colors[0]]);
+    const attrs = { bcShape: LK.shape, bcPos: LK.pos, bcClock: LK.clock, bcPal: LK.pal, bcWx: BC && BC.weather ? BC.weather.kind : 'clear', bcBadge: LK.badge };
+    for (const n of [root, mxRoot]) if (n) { for (const k in vars) n.style.setProperty(k, vars[k]); Object.assign(n.dataset, attrs); }
+    root.classList.add('bc');
+  }
+  const label = (t) => (LK ? teamLabel(t, LK.abbr, abbrOf(t)) : abbrOf(t));
+  // weather layer (rain, snow, fog) under the HUD islands
+  if (BC && BC.weather && ['rain', 'heavyRain', 'snow', 'fog'].includes(BC.weather.kind)) { const wx = el('div', `mh-wx mh-wx--${BC.weather.kind}`); wx.setAttribute('aria-hidden', 'true'); root.appendChild(wx); }
   // score bug
   const bug = el('div', 'mh-bug'); bug.setAttribute('role', 'status'); bug.setAttribute('aria-live', 'off');
   const crestOf = (t) => { if (o.crest) { try { const c = o.crest(t, 30); if (c) { const w = el('span', 'mh-crest'); w.append(c); return w; } } catch (e) { /* no crest */ } } const i = el('i', 'mh-sw'); i.style.background = t.colors[0]; i.style.borderColor = t.colors[1] || t.colors[0]; return i; };
-  const tH = el('span', 'mh-tm' + (us === 0 ? ' mh-tm--me' : '')); tH.append(crestOf(T[0]), el('b', null, abbrOf(T[0])));
-  const sc = el('span', 'mh-sc'); const s0 = el('span', null, '0'), s1 = el('span', null, '0'); sc.append(s0, el('i', null, ':'), s1);
-  const tA = el('span', 'mh-tm mh-tm--a' + (us === 1 ? ' mh-tm--me' : '')); tA.append(el('b', null, abbrOf(T[1])), crestOf(T[1]));
-  const clk = el('span', 'mh-clk'); const clkT = el('span', null, '00:00'); const add = el('small', 'mh-add'); clk.append(clkT, add);
+  const tH = el('span', 'mh-tm mh-tm--h' + (us === 0 ? ' mh-tm--me' : '')); tH.append(crestOf(T[0]), el('b', null, label(T[0])));
+  const sc = el('span', 'mh-sc'); const s0 = el('span', 'mh-s0', '0'), s1 = el('span', 'mh-s1', '0'); sc.append(s0, el('i', null, ':'), s1);
+  const tA = el('span', 'mh-tm mh-tm--a' + (us === 1 ? ' mh-tm--me' : '')); tA.append(el('b', null, label(T[1])), crestOf(T[1]));
+  const clk = el('span', 'mh-clk'); const clkT = el('span', null, LK && LK.clockFmt === 'min' ? "1'" : '00:00'); const add = el('small', 'mh-add'); clk.append(clkT, add);
   bug.append(tH, sc, tA, clk); root.appendChild(bug);
+  const logoOf = (sz) => { if (!B || !B.logo) return null; const svg = compLogoSvg(B.logo, sz); if (!svg) return null; const w = el('span', 'mh-bclogo'); w.innerHTML = svg; return w; };
+  if (LK && LK.badge !== 'none') { const lg = logoOf(30); if (lg) bug.prepend(lg); }
+  if (LK && LK.live) { const lv = el('span', 'mh-live'); lv.append(el('i'), el('b', null, globalThis.MJ_LANG === 'en' ? 'LIVE' : 'CANLI')); bug.append(lv); }
   // chips under the bug: possession, set piece
   const sub = el('div', 'mh-bugsub'); const cPoss = el('span', 'mh-chip'); const cSet = el('span', 'mh-chip mh-chip--set'); sub.append(cPoss, cSet); root.appendChild(sub);
   // momentum panel
@@ -123,7 +154,16 @@ export function createHud(host, o) {
   const iTop = el('div', 'mh-intro__c', [o.comp && o.comp.name, o.comp && o.comp.round].filter(Boolean).join(' · ') || 'Lig maçı');
   const iMid = el('div', 'mh-intro__m'); iMid.append(el('b', null, o.home.name), el('span', null, 'karşısında'), el('b', null, o.away.name));
   const v = o.venue || {}; const iBot = el('div', 'mh-intro__v', [v.stadium, v.city, v.attendance ? (globalThis.MJ_LANG === 'en' ? `${v.attendance.toLocaleString('en-GB')} spectators` : `${v.attendance.toLocaleString('tr-TR')} seyirci`) : null].filter(Boolean).join(' · '));
-  intro.append(iTop, iMid, iBot); root.appendChild(intro);
+  intro.append(iTop, iMid, iBot);
+  if (B) {
+    const lg = logoOf(44); if (lg) { lg.className = 'mh-intro__lg'; intro.prepend(lg); }
+    const L = introLines(B, BC, { kulup: o.home.name, rakip: o.away.name, sehir: v.city, stadyum: v.stadium, derby: !!(o.comp && o.comp.derby), seed: (o.home.id || 0) * 31 + (o.away.id || 0) });
+    if (L[0]) intro.append(el('div', 'mh-intro__x', L[0])); if (L[1]) intro.append(el('div', 'mh-intro__s', L[1]));
+  }
+  root.appendChild(intro);
+  // period card (half time / full time), broadcast styled; shown by the match screen through api.period()
+  const flav = (m) => flavourLine(m, B, BC, { kulup: o.home.name, rakip: o.away.name, sehir: v.city, stadyum: v.stadium, derby: !!(o.comp && o.comp.derby) });
+  const per = el('div', 'mh-per'); per.setAttribute('aria-live', 'polite'); root.appendChild(per);
 
   let l3Left = 0, whLeft = 0; const last = { s: '', c: '', l: null, p: null };
   const pop = (e) => { e.classList.remove('mh-pop'); void e.offsetWidth; e.classList.add('mh-pop'); };
@@ -131,7 +171,7 @@ export function createHud(host, o) {
     root,
     /** @param {number[]} s */
     score(s) { const t = `${s[0]}:${s[1]}`; if (t !== last.s) { const [a, b] = last.s ? last.s.split(':') : ['0', '0']; last.s = t; s0.textContent = String(s[0]); s1.textContent = String(s[1]); if (a !== String(s[0])) pop(s0); if (b !== String(s[1])) pop(s1); } },
-    clock(clockS, minLabel, added) { const t = clockText(clockS, minLabel); if (t !== last.c) { last.c = t; clkT.textContent = t; } const a = addedText(t, added); if (add.textContent !== a) add.textContent = a; },
+    clock(clockS, minLabel, added) { const t0 = clockText(clockS, minLabel); const t = LK ? clockFor(LK.clockFmt, t0, minLabel) : t0; if (t !== last.c) { last.c = t; clkT.textContent = t; } const a = addedText(t, added); if (add.textContent !== a) add.textContent = a; },
     possession(p) { const t = p != null ? `Topa sahip olma %${p}` : ''; if (t !== last.p) { last.p = t; cPoss.textContent = t; cPoss.hidden = !t; } },
     setPiece(txt) { if (txt !== last.l) { last.l = txt || ''; cSet.textContent = txt || ''; cSet.hidden = !txt; } },
     /**
@@ -139,7 +179,7 @@ export function createHud(host, o) {
      * @param {{k:string, title:string, sub?:string, em?:string, tone?:'goal'|'red'|'yellow'|'pen'|'sub'|'n', side?:number, ms?:number}} e
      */
     event(e) {
-      l3k.textContent = e.k; l3b.textContent = e.title; l3s.textContent = e.sub || ''; if (e.em) { const m = el('em', null, ' ' + e.em); l3s.append(m); }
+      l3k.textContent = LK && (e.tone === 'goal' || e.tone === 'goalop') && /^gol$/i.test(String(e.k)) && globalThis.MJ_LANG !== 'en' ? LK.goalWord || e.k : e.k; l3b.textContent = e.title; l3s.textContent = e.sub || ''; if (e.em) { const m = el('em', null, ' ' + e.em); l3s.append(m); }
       l3c.replaceChildren(); if (e.side != null) l3c.append(crestOf(T[e.side])); l3c.hidden = e.side == null;
       l3.className = `mh-l3 mh-l3--on mh-l3--${e.tone || 'n'}`; l3Left = (e.ms || 4200) / 1000;
     },
@@ -206,9 +246,24 @@ export function createHud(host, o) {
       if (!P) { pens.classList.remove('mh-pens--on'); return; }
       pens.classList.add('mh-pens--on'); const rows = pensRows(P.kicks); pens.replaceChildren();
       const hd = el('div', 'mh-pens__h', 'SERİ PENALTILAR'); pens.appendChild(hd);
-      [o.home, o.away].forEach((TT, s) => { const r = el('div', 'mh-pens__r'); r.append(el('b', null, abbrOf(TT))); const d = el('span', 'mh-pens__d'); for (const k of rows[s]) d.append(el('i', `mh-pd mh-pd--${k}`)); r.append(d, el('b', 'mh-pens__s', String(P.score[s]))); pens.appendChild(r); });
+      [o.home, o.away].forEach((TT, s) => { const r = el('div', 'mh-pens__r'); r.append(el('b', null, label(TT))); const d = el('span', 'mh-pens__d'); for (const k of rows[s]) d.append(el('i', `mh-pd mh-pd--${k}`)); r.append(d, el('b', 'mh-pens__s', String(P.score[s]))); pens.appendChild(r); });
     },
-    destroy() { root.remove(); },
+    /**
+     * Broadcast period card over the pitch: 'ht' (İLK YARI), 'ft' (MAÇ SONU), 'et' (UZATMALAR) with the score; null hides it.
+     * @param {'ht'|'ft'|'et'|null} kind @param {number[]} [score]
+     */
+    period(kind, score) {
+      if (!kind) { per.classList.remove('mh-per--on'); return; }
+      const en = globalThis.MJ_LANG === 'en'; const K = { ht: en ? 'HALF TIME' : 'İLK YARI SONUCU', ft: en ? 'FULL TIME' : 'MAÇ SONUCU', et: en ? 'EXTRA TIME' : 'UZATMALARA GİDİLİYOR' };
+      const sc0 = score || [0, 0]; const row = el('div', 'mh-per__r');
+      row.append(el('b', 'mh-per__t', label(T[0])), crestOf(T[0]), el('span', 'mh-per__s', `${sc0[0]}–${sc0[1]}`), crestOf(T[1]), el('b', 'mh-per__t', label(T[1])));
+      const kids = [el('div', 'mh-per__k', K[kind] || String(kind)), row]; const lg = logoOf(26); if (lg) kids.unshift(lg);
+      const fl = kind === 'ht' && B ? flav('ht') : kind === 'ft' && B ? flav('ft') : ''; if (fl) kids.push(el('p', 'mh-per__x', fl));
+      per.replaceChildren(...kids); per.classList.add('mh-per--on');
+    },
+    /** the broadcast profile and today's conditions of this match (null without one) */
+    broadcast: B, conditions: BC,
+    destroy() { root.remove(); if (B) { clearActive(B); if (mxRoot) { for (const k of BC_ATTR) delete mxRoot.dataset[k]; } } },
   };
   api.possession(null); api.setPiece('');
   return api;

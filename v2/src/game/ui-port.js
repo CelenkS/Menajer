@@ -23,6 +23,7 @@ import { defaultTactics, normTactics } from '../match/tactics.js';
 import * as S from './selectors.js';
 import * as transfers from '../career/transfers.js';
 import * as contracts from '../career/contracts.js';
+import * as live from '../career/live-nego.js';
 import * as finance from '../career/finance.js';
 import { interestIn as interestOf } from '../career/valuation.js';
 import * as board from '../career/board.js';
@@ -38,6 +39,7 @@ import * as progM from '../career/progress.js';
 import * as delegM from '../career/delegation.js';
 import * as aiSquad from '../career/ai-squad.js';
 import { ctxFor } from '../career/index.js';
+import { forFixture, introLines } from '../render/broadcast.js';
 import * as ownClub from './own-club.js';
 import { loadData } from '../world/data.js';
 import { attendance as attendanceModel } from '../career/attendance.js';
@@ -69,7 +71,7 @@ async function refreshCareers() {
 }
 refreshCareers();
 
-const DEF_SETTINGS = { skin: 'gece', theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly',
+const DEF_SETTINGS = { skin: 'gece', theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly', advMode: 'day', advPace: 'normal',
   continueStops: { mail: 'important', scout: true, deadline: true }, matchHighlights: 'key', currency: 'EUR', pinned: ['#/kadro', '#/taktik', '#/transfer/arama'] };
 function settings() {
   try {
@@ -243,9 +245,13 @@ export const sel = {
   fixture: id => fx(W.fixtures[id]),
   nextFixture: (clubId = myId()) => (clubId == null ? null : fx(S.nextFixture(W, clubId))),
   form(clubId = myId(), n = 5) { return S.lastResults(W, clubId, n).map(f => ({ f: fx(f), r: S.outcome(f, clubId) })); },
+  /** The message that holds Devam (contract talks after an agreed transfer): {mailId, offerId, pid, subject} or null. */
+  blocking() { if (!W) return null; const m = transfers.blockingMail(W); return m ? { mailId: m.id, offerId: m.refs?.offerId, pid: m.refs?.playerId, subject: m.subject } : null; },
   /** What "Devam" will do next. */
   nextEvent() {
     if (W.me.clubId == null) return { kind: 'day', date: addDays(W.date, 1), label: 'Sonraki gün' };
+    const bm = transfers.blockingMail(W);
+    if (bm) return { kind: 'block', date: W.date, mail: bm, offerId: bm.refs?.offerId, label: 'Sözleşme görüşmesi' };
     const today = G.userFixtureToday();
     if (today) return { kind: 'match', date: W.date, fixture: fx(today), label: 'Maç günü' };
     const off = Object.values(W.transfers.offers).find(o => o.sellerUser && ['pending', 'countered'].includes(o.status));
@@ -268,6 +274,8 @@ export const sel = {
     return out;
   },
   keyDates: (days = 60) => S.keyDates(W, days),
+  /** International breaks of the season (month calendar shades their days). */
+  intlBreaks: () => (W && W.cal && W.cal.intl ? W.cal.intl.map(b => ({ name: b.name, start: b.start, end: b.end })) : []),
   inbox: () => W.inbox.slice().reverse(),
   unread: () => W.inbox.reduce((s, m) => s + (m.read ? 0 : 1), 0),
   news: () => W.news.slice().reverse(),
@@ -418,8 +426,19 @@ export const sel = {
     const home = C(f.home);
     // crowd density (2D/3D), stadium sound and the intro card all read this one attendance model (career/attendance.js)
     const A = attendanceModel(W, f);
-    return { ...o, userSide: f.away === myId() ? 1 : 0, venue: { attendance: o.attendance, seats: A.seats, cap: A.cap, atmo: A.atmo, awayFill: A.awayFill, sellout: A.sellout,
-      name: f.venue ? f.venue.name : home.stadium.name, stadium: f.venue ? f.venue.name : home.stadium.name, city: f.venue ? f.venue.city : home.city } };
+    // broadcast identity of the league + today's kick-off time, weather and pitch (render/broadcast.js); the HUD reads comp.broadcast
+    const bc = forFixture(W, f); const cp = W.comps[f.compId];
+    return { ...o, userSide: f.away === myId() ? 1 : 0,
+      comp: bc ? { ...o.comp, key: cp && cp.key, kind: cp && cp.kind, tier: cp && cp.tier, country: cp && cp.country, short: cp && cp.short, broadcast: bc.broadcast, conditions: bc.conditions } : o.comp,
+      venue: { attendance: o.attendance, seats: A.seats, cap: A.cap, atmo: A.atmo, awayFill: A.awayFill, sellout: A.sellout,
+      name: f.venue ? f.venue.name : home.stadium.name, stadium: f.venue ? f.venue.name : home.stadium.name, city: f.venue ? f.venue.city : home.city,
+      ...(bc ? { night: bc.conditions.night } : {}) } };
+  },
+  /** Broadcast identity and match-day conditions of a fixture: {broadcast, conditions, lines:[conditions, atmosphere]} (render/broadcast.js). */
+  broadcast(fid) {
+    const f = W && W.fixtures[fid]; const bc = f ? forFixture(W, f) : null; if (!bc) return null;
+    const home = C(f.home), away = C(f.away);
+    return { ...bc, lines: introLines(bc.broadcast, bc.conditions, { kulup: home && home.name, rakip: away && away.name, sehir: f.venue ? f.venue.city : home && home.city, stadyum: f.venue ? f.venue.name : home && home.stadium && home.stadium.name, derby: !!(home && (home.rivals || []).includes(f.away)), seed: f.id }) };
   },
   /** National teams: current qualifiers/tournament, history ({name, kind, year, groups:[{conf,name,table,matches}], qualified, tour, history}). */
   intl: () => (W ? intlView(W) : null),
@@ -490,6 +509,29 @@ const minOut = e => { const x = mins(e.m); const ad = e.ad ?? x.ad ?? 0; return 
 const safe = fn => { try { return fn(); } catch { return null; } };
 const OFFER_STATUS = { pending: 'open', countered: 'countered', agreed: 'accepted', terms: 'accepted', medical: 'accepted', waiting: 'accepted', completed: 'done', rejected: 'rejected', withdrawn: 'expired', collapsed: 'rejected', expired: 'expired', outbid: 'rejected' };
 const offerStatus = o => OFFER_STATUS[o.status] || o.status;
+/** UI bid terms ({fee, parts, upfront, sellOn %, addons, swap}) → career offer fields. */
+function offerTerms(pid, terms = {}) {
+  // instalments: terms.parts = number of yearly payments after the upfront share (terms.upfront 0..1); legacy terms.inst = months
+  const inst = terms.parts ? { n: terms.parts * 12, upfront: terms.upfront ?? 0.5 } : terms.inst ? { n: terms.inst, upfront: terms.upfront ?? 0.4 } : null;
+  const addons = Array.isArray(terms.addons) ? terms.addons.filter((a) => a && a.amount > 0).map((a) => ({ k: a.k, n: a.n || 1, amount: Math.round(a.amount) })) : terms.addons ? [{ k: 'apps', n: 25, amount: terms.addons }] : [];
+  return { pid, to: myId(), kind: terms.loan ? 'loan' : undefined, fee: Math.round(terms.fee || 0), instalments: inst,
+    addons, sellOn: terms.sellOn ? { pct: terms.sellOn / 100, profitOnly: false } : null, swap: terms.swap && terms.swap.pid != null ? { pid: terms.swap.pid, value: Math.round(terms.swap.value || 0) } : null,
+    loan: terms.loan ? { until: `${W.season + 1}-06-30`, wageShare: 1, fee: terms.fee || 0 } : undefined };
+}
+/** Career counter (offer fields) → UI bid terms. */
+function uiTerms(c) {
+  if (!c) return null;
+  const inst = c.instalments && c.instalments.n ? c.instalments : null;
+  const sw = c.swap && W.players[c.swap.pid] ? { pid: c.swap.pid, value: c.swap.value || 0, name: W.players[c.swap.pid].name } : null;
+  return { fee: c.fee ?? null, parts: inst ? Math.max(1, Math.round(inst.n / 12)) : 0, upfront: inst ? inst.upfront ?? 0.4 : 1, sellOn: c.sellOn && c.sellOn.pct ? Math.round(c.sellOn.pct * 100) : 0,
+    addons: (c.addons || []).map((a) => ({ k: a.k, n: a.n, amount: a.amount })), swap: sw, loan: c.loan || null };
+}
+/** Live talk view for the offer screen. */
+function liveOut(o, extra = {}) {
+  const v = live.liveView(W, o); if (!v) return { ok: false, ...extra };
+  const L = o.live || {};
+  return { ok: true, ...v, counterTerms: uiTerms(o.counter), terms: uiTerms(o), termsText: v.terms, patience: L.patience ?? null, ...extra };
+}
 
 // ------------------------------------------------------------------------------------------ actions
 const tac = () => tacticsView();
@@ -581,17 +623,20 @@ export const act = {
   setSettings(patch) { const s = { ...settings(), ...patch }; try { globalThis.localStorage?.setItem('menajer2_settings', JSON.stringify(s)); } catch { /* private mode */ } emit('settings', s); return s; },
 
   /** Devam: advance until something needs the user. */
-  async cont({ ignoreOnboarding = false, maxDays = 60 } = {}) {
+  async cont({ ignoreOnboarding = false, maxDays = 60, wake = false, save = true } = {}) {
     // runs in short slices so the page keeps painting; listeners get ('progress', {kind:'days', date, days, maxDays, label})
-    const r = await G.continueAsync({ ignoreOnboarding, maxDays,
+    // wake: also open the day it stops on (morning mail), used by the day-by-day Devam (src/ui/advance-run.js)
+    const r = await G.continueAsync({ ignoreOnboarding, maxDays, wake,
       onProgress: p => emit('progress', { kind: 'days', ...p, label: `${formatDate(p.date)}` }) });
     emit('world');
-    autosaveIfDue();
+    if (save) autosaveIfDue();   // save:false while a day-by-day run goes on (a save mid-run would hold the next day); flushAutosave() after it
     if (r.fixture) r.fixture = fx(r.fixture);
     if (r.stop === 'offer' && !r.offer && r.mail?.refs?.offerId) r.offer = W.transfers.offers[r.mail.refs.offerId];
     if (r.stop === 'seasonEnd') return { ...r, stop: 'day' };
     return r;
   },
+  /** Run the autosave that came due during a day-by-day Devam (cont({save:false})). */
+  flushAutosave() { autosaveIfDue(); },
   skipOnboarding() { if (myId() != null && !xiComplete(tac())) repairTactics(W, myId(), true); W.ui.onboarding = { ...W.ui.onboarding, squad: true, tactics: true, training: true, done: true }; touch(); },
   visit(k) { const ob = W && W.ui.onboarding; if (ob && k in ob && !ob[k]) { ob[k] = true; if (ob.squad && ob.tactics && ob.training && myId() != null && xiComplete(C(myId()).tactics)) ob.done = true; touch(); } },
   /** Quick-play the human's match with the T2 engine (or the fast model). */
@@ -740,14 +785,34 @@ export const act = {
   releaseStaff(pid) { const r = staffFx.releaseForUser(W, ctx(), pid); touch(); return r; },
   // transfers
   bid(pid, terms = {}) {
-    // instalments: terms.parts = number of yearly payments after the upfront share (terms.upfront 0..1); legacy terms.inst = months
-    const inst = terms.parts ? { n: terms.parts * 12, upfront: terms.upfront ?? 0.5 } : terms.inst ? { n: terms.inst, upfront: terms.upfront ?? 0.4 } : null;
-    const addons = Array.isArray(terms.addons) ? terms.addons.filter((a) => a && a.amount > 0).map((a) => ({ k: a.k, n: a.n || 1, amount: Math.round(a.amount) })) : terms.addons ? [{ k: 'apps', n: 25, amount: terms.addons }] : [];
-    const o = { pid, to: myId(), kind: terms.loan ? 'loan' : undefined, fee: Math.round(terms.fee || 0), instalments: inst,
-      addons, sellOn: terms.sellOn ? { pct: terms.sellOn / 100, profitOnly: false } : null, loan: terms.loan ? { until: `${W.season + 1}-06-30`, wageShare: 1, fee: terms.fee || 0 } : undefined };
+    const o = offerTerms(pid, terms);
     const r = transfers.makeOffer(W, ctx(), o); touch();
     return r.offer ? { ...r.offer, kind: 'out', status: offerStatus(r.offer), ok: r.ok, msg: r.msg } : r;
   },
+  // live talks (offer screen): the selling club answers at once
+  /** Bid or re-bid; the club answers in the same call: {ok, status, action, text, reason, counterTerms, round, maxRounds, patience, mailId}. */
+  liveBid(pid, terms = {}) { const r = live.liveBid(W, ctx(), offerTerms(pid, terms)); touch(); return r.offer ? liveOut(r.offer, { msg: r.msg }) : { ok: false, msg: r.msg, ...(r.view ? { view: r.view } : {}) }; },
+  /** Current live state of an offer (resume from the offers list or a mail). */
+  liveState(offerId) { const o = W.transfers.offers[offerId]; return o ? liveOut(o) : null; },
+  /** Open talk with this player (our side), if any. */
+  liveFor(pid) { const o = Object.values(W.transfers.offers).find(x => x.pid === pid && x.to === myId() && ['pending', 'countered', 'outbid', 'agreed', 'terms', 'medical'].includes(x.status)); return o ? liveOut(o) : null; },
+  liveAccept(offerId) { const r = live.liveAccept(W, ctx(), offerId); touch(); const o = W.transfers.offers[offerId]; return o ? liveOut(o, { ok: r.ok, msg: r.msg }) : r; },
+  liveWalk(offerId) { const r = live.liveWalk(W, ctx(), offerId); touch(); return r; },
+  /** The offer screen was closed mid-talk: the counter stays on the table for 3 days. */
+  liveLeave(offerId) { const r = live.liveLeave(W, ctx(), offerId); if (r.ok) touch(); return r; },
+  // the blocking contract step
+  /** State of an agreed deal for the contract desk: {status, stage, talk?, medical?}. */
+  dealState(offerId) {
+    const o = W.transfers.offers[offerId]; if (!o) return null;
+    const t = o.talkId ? W.career.talks?.[o.talkId] : null;
+    return { offerId, pid: o.pid, stage: o.status, open: transfers.TALK_OPEN.includes(o.status), talk: t ? { id: t.id, status: t.status } : null, medical: o.medical || null, completeOn: o.completeOn || null, reason: o.reason || '', terms: transfers.describeOffer(W, o) };
+  },
+  dealCancel(offerId) { const r = live.cancelDeal(W, ctx(), offerId); touch(); return r; },
+  dealFinish(offerId) { const r = live.finishDeal(W, ctx(), offerId); touch(); return r; },
+  dealMedical(offerId, choice) { const r = live.medicalChoice(W, ctx(), offerId, choice); touch(); return r; },
+  // selling: counter an AI club's bid in-screen
+  incoming(offerId) { const o = W.transfers.offers[offerId]; return o ? live.incomingView(W, o) : null; },
+  incomingCounter(offerId, fee) { const r = live.liveSellerCounter(W, ctx(), offerId, fee); touch(); return r; },
   /** Chance with the whole structure (upfront/instalments/add-ons/sell-on valued as the seller sees them). */
   bidChanceFull(pid, terms = {}) {
     const p = P(pid); const a = transfers.askingPrice(W, p, myId()); if (a.notForSale && !(p.con?.release && terms.fee >= p.con.release)) return 0;
@@ -779,14 +844,15 @@ export const act = {
     if (offerId != null) {
       const o = W.transfers.offers[offerId]; if (!o) return { ok: false, msg: 'Teklif bulunamadı.' };
       const old = o.talkId && W.career.talks?.[o.talkId];
-      r = old && old.status === 'open' ? { ok: true, talk: old } : o.status === 'agreed' ? transfers.startTerms(W, ctx(), offerId) : { ok: false, msg: 'Kulüplerin anlaşması gerekiyor.' };
+      r = old && (old.status === 'open' || (old.status === 'accepted' && ['terms', 'medical'].includes(o.status))) ? { ok: true, talk: old } : o.status === 'agreed' ? transfers.startTerms(W, ctx(), offerId) : { ok: false, msg: 'Kulüplerin anlaşması gerekiyor.' };
+      if (!r.ok && o.status === 'collapsed') live.dealFailed(W, ctx(), offerId, r.msg);
     } else {
       const old = Object.values(W.career.talks || {}).find(t => t.pid === pid && t.kind === 'renew' && t.status === 'open');
       r = old ? { ok: true, talk: old } : contracts.openTalk(W, ctx(), pid, myId(), 'renew');
     }
     touch(); if (!r.ok) return r;
     const t = r.talk;
-    return { ok: true, id: t.id, kind: t.kind, offerId, demand: { ...t.demand }, round: t.round, maxRounds: t.maxRounds, text: t.history[t.history.length - 1]?.text || '', cur: p.con ? { wage: p.con.wage, until: p.con.until, role: p.con.role } : null };
+    return { ok: true, id: t.id, kind: t.kind, offerId, status: t.status, agreed: t.agreed || null, demand: { ...t.demand }, round: t.round, maxRounds: t.maxRounds, text: t.history[t.history.length - 1]?.text || '', cur: p.con ? { wage: p.con.wage, until: p.con.until, role: p.con.role } : null, agent: transfers.agentOf(W, p)?.name || null };
   },
   /** Live acceptance for terms being edited (no state change). */
   talkPreview(talkId, offer) { return contracts.preview(W, talkId, offer); },
@@ -796,7 +862,10 @@ export const act = {
     const r = contracts.propose(W, ctx(), talkId, offer);
     if (r.status === 'accepted') {
       if (t.kind === 'renew') { const p = P(t.pid); contracts.applyContract(W, p, myId(), t.agreed, 'renew'); }
-      else if (t.offerId != null) { const f = transfers.finishTerms(W, ctx(), t.offerId); if (f && f.ok === false) { touch(); return { ...r, ok: false, msg: f.msg }; } }
+    }
+    if (t.kind !== 'renew' && t.offerId != null && (r.status === 'accepted' || r.status === 'walked')) {
+      const f = live.afterTalk(W, ctx(), talkId, r) || {};
+      touch(); return { ...r, demand: { ...t.demand }, round: t.round, maxRounds: t.maxRounds, deal: f.deal || null, dealOk: f.ok !== false, dealMsg: f.msg || '', needsDecision: !!f.needsDecision, medical: f.medical || null };
     }
     touch(); return { ...r, demand: { ...t.demand }, round: t.round, maxRounds: t.maxRounds };
   },

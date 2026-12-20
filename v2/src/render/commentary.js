@@ -4,6 +4,14 @@
  * @module render/commentary
  */
 import { ek } from '../core/text.js';
+import { activeBroadcast, activeConditions, flavourLine } from './broadcast.js';
+
+/** Country flavour after a whistle line (kick-off, half time, second half, full time) from the active broadcast profile. */
+function flav(moment, txt, c) {
+  const B = activeBroadcast(); if (!B) return txt;
+  const x = flavourLine(moment, B, activeConditions(), { seed: c.seed || 0, derby: !!c.derby, kulup: c.team ? c.team(0) : '', rakip: c.team ? c.team(1) : '' });
+  return x ? `${txt} ${x}` : txt;
+}
 
 const pick = (a, n) => a[Math.abs(Math.floor(n)) % a.length];
 
@@ -54,13 +62,13 @@ export function lineFor(e, c) {
     case 'added': return { txt: `Dördüncü hakem ${e.add} dakika uzatma gösterdi.`, kind: 'whistle' };
     case 'restart': return e.kind === 'corner' ? { txt: `${T(e.side)} korner kullanacak.`, kind: 'n' } : e.kind === 'freekick' && e.direct ? { txt: `${T(e.side)} tehlikeli bölgede serbest vuruş kazandı.`, kind: 'n' } : null;
     case 'whistle':
-      if (e.k === 'start' && (!e.period || e.period === 'start')) return { txt: 'Hakemin düdüğüyle maç başladı!', kind: 'whistle' };
-      if (e.k === 'start' && e.period === 'start2') return { txt: 'İkinci yarı başladı.', kind: 'whistle' };
+      if (e.k === 'start' && (!e.period || e.period === 'start')) return { txt: flav('kickoff', 'Hakemin düdüğüyle maç başladı!', c), kind: 'whistle' };
+      if (e.k === 'start' && e.period === 'start2') return { txt: flav('start2', 'İkinci yarı başladı.', c), kind: 'whistle' };
       if (e.k === 'start' && e.period === 'et') return { txt: 'Uzatma devreleri başladı.', kind: 'whistle' };
       return null;
     case 'half':
-      if (e.k === 'ht') return { txt: `İlk yarı sona erdi. ${c.score[0]}-${c.score[1]}`, kind: 'whistle' };
-      if (e.k === 'ft') return { txt: `Maç sona erdi! ${c.score[0]}-${c.score[1]}`, kind: 'whistle' };
+      if (e.k === 'ht') return { txt: flav('ht', `İlk yarı sona erdi. ${c.score[0]}-${c.score[1]}`, c), kind: 'whistle' };
+      if (e.k === 'ft') return { txt: flav('ft', `Maç sona erdi! ${c.score[0]}-${c.score[1]}`, c), kind: 'whistle' };
       return null;
     case 'pens': return e.k === 'start' ? { txt: 'Seri penaltı atışlarına geçiliyor.', kind: 'whistle' } : { txt: `${T(e.winner)} seri penaltılarda kazandı!`, kind: 'goal' };
     case 'penkick': return { txt: e.scored ? `${n(e.by)} gol! (${e.score[0]}-${e.score[1]})` : `${n(e.by)} kaçırdı! ${e.how === 'saved' ? 'Kaleci kurtardı.' : e.how === 'post' ? 'Direk!' : 'Top dışarıda.'}`, kind: e.scored ? 'goal' : 'save' };

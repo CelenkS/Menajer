@@ -1563,6 +1563,75 @@ D.reporters = { outlets: ['Tribün Gazetesi', 'Gol Hattı TV', 'Futbol Ekspres',
   first: ['Ayşe', 'Mehmet', 'Deniz', 'Cem', 'Elif', 'Burak', 'Selin', 'Hakan', 'Zeynep', 'Kaan', 'Ebru', 'Tamer', 'Gizem', 'Volkan', 'Nazlı', 'Oğuz', 'Seda', 'Erkan', 'Levent', 'Pınar'],
   last: ['Yalçın', 'Demirtaş', 'Akın', 'Özkan', 'Sevim', 'Karaca', 'Tunç', 'Bilgin', 'Uysal', 'Erten', 'Kalkan', 'Önal', 'Duman', 'Çetin', 'Sezer', 'Gök', 'Atalay', 'Erol'] };
 
+// ---------------------------------------------------------------------
+// 5.9 YAYIN KİMLİĞİ — ülkeye/tribün kültürüne göre maç anlatımı süsleri (src/render/broadcast.js okur: Script.data.broadcast)
+// arch: taraftar kültürü (davul, koro, mesale, islik, aile, bando, bayrak, duvar, sakin) → kickoff / ambient / ft
+// Değişkenler: kulup (ev sahibi), rakip, sehir, stadyum, saat, derece. Gerçek marş, slogan, kulüp ya da kanal adı yok.
+// ---------------------------------------------------------------------
+D.broadcast = {
+  arch: {
+    davul: {
+      kickoff: ['Davullar daha ısınma turlarında başladı, {sehir} tribünleri ayakta.', 'Tribünde davullar gümbürdüyor, ıslıklar rakibin her dokunuşunda yükseliyor.', 'Davul sesi stadın beton duvarlarında yankılanıyor, {kulup} sahada.'],
+      ambient: ['Davulun ritmi hızlandı, tribün yeniden ayağa kalktı.', 'Rakip topu aldığında stattan kulakları tırmalayan bir ıslık yükseliyor.', 'Kale arkasında davulcular bir saniye bile durmuyor.'],
+      ft: ['Son düdükle birlikte davullar bir kez daha gümbürdüyor.', 'Tribünler maçın bitişini davullarla karşılıyor.'] },
+    koro: {
+      kickoff: ['Bütün stat tek ağızdan söylüyor, oyuncular bu sesle sahaya çıktı.', '{stadyum} dolu, marşlar dört tribünden birden yükseliyor.', 'Tribünler şarkıya başladı bile; ilk düdük bu koronun içinde çaldı.'],
+      ambient: ['Kale arkasından başlayan şarkı bütün stada yayıldı.', 'Tribünler yeniden şarkıya başladı, takımlarına nefes aldırıyorlar.', 'Bir taç atışında bile koca stat şarkı söylüyor.'],
+      ft: ['Maç bitti, tribünler şarkıyı yarıda bırakmıyor.', 'Son düdükten sonra da şarkı sürüyor.'] },
+    mesale: {
+      kickoff: ['Kale arkasında meşaleler yandı, duman sahaya doğru süzülüyor.', 'Kırmızı bir ışık tribünü sardı; hakem dumanın dağılmasını bekledikten sonra düdüğü çaldı.', 'Koreografi indi, meşaleler yandı; {sehir} bu maçı bekliyordu.'],
+      ambient: ['Tribünden yükselen duman bir an kale arkasını gizledi.', 'Kale arkasındaki tribün koreografiyle dalgalanıyor.', 'Bir meşale daha yandı, kale arkası alev rengine büründü.'],
+      ft: ['Son düdükle birlikte tribünde yeniden meşaleler yandı.', 'Duman dağılırken oyuncular tribünü selamlıyor.'] },
+    islik: {
+      kickoff: ['Rakip takım sahaya çıkarken kulakları sağır eden bir ıslık koptu.', 'Tribünler ıslıklarıyla hazır; rakip her topa dokunduğunda bunu duyacak.', '{stadyum} küçük ama ses yapıyor, ıslıklar şimdiden başladı.'],
+      ambient: ['Rakip topu oyalarken tribünden ıslıklar yükseliyor.', 'Hakemin her kararı ıslıkla karşılanıyor.', 'Tribünler ıslıklarıyla rakibin pas trafiğini bozmaya çalışıyor.'],
+      ft: ['Son düdükte ıslıklar ve alkışlar birbirine karıştı.', 'Tribünler maçın sonunu ıslık ve alkışla karşıladı.'] },
+    aile: {
+      kickoff: ['Tribünler tempolu alkışlarla takımını sahaya davet etti.', 'Tribün önündeki lider işaret verdi, binlerce kişi aynı anda alkışlamaya başladı.', 'Bayraklar dalgalanıyor, tezahürat bir orkestra düzeninde.'],
+      ambient: ['Tribünde tempolu alkış yeniden başladı.', 'Davul ve trompetle yönetilen tezahürat bir an bile dağılmıyor.', 'Tribünler her atakta aynı tempoda alkışlıyor.'],
+      ft: ['Maç bitti; tribünler iki takımı da alkışlıyor.', 'Son düdükten sonra tribünler düzenli bir alkışla oyuncuları uğurluyor.'] },
+    bando: {
+      kickoff: ['Trompetler ve davullar sahaya çıkışı karşıladı, kâğıt parçaları havada uçuşuyor.', 'Tribünler doksan dakika susmamaya hazır; davul, trompet, binlerce ses.', 'Pankartlar asıldı, bando çalıyor, {sehir} ayakta.'],
+      ambient: ['Trompetler yeni bir şarkıya geçti, tribün zıplıyor.', 'Kale arkasındaki bando hiç susmuyor; tribün sallanıyor.', 'Davulların ritmi stadı titretiyor.'],
+      ft: ['Son düdükle birlikte trompetler zafer havası çalıyor.', 'Maç bitti ama bando çalmaya devam ediyor.'] },
+    bayrak: {
+      kickoff: ['Tribünler dev bayraklarla bezenmiş, sambalı bir ritim yükseliyor.', 'Kale arkasında dev bir bayrak açıldı, altında davullar çalıyor.', 'Sıcak bir {saat} başlangıcı; tribünler renk renk.'],
+      ambient: ['Dev bayrak tribünde yeniden dalgalanıyor.', 'Davullar ritmi tutuyor, tribün dans ediyor.', 'Kale arkasında bayraklar bir deniz gibi dalgalanıyor.'],
+      ft: ['Son düdükle bayraklar yeniden havada.', 'Maç bitti, tribünler şarkı ve bayraklarla oyuncuları uğurluyor.'] },
+    duvar: {
+      kickoff: ['Ayakta duran dev tribün bir duvar gibi; ses sahaya iniyor.', 'Kale arkasında dev bir pankart açıldı, ardından bütün tribün şarkıya girdi.', 'Seyircilerin ayakta izlediği tribün maçın ilk dakikasından coşkulu.'],
+      ambient: ['Kale arkasındaki duvar yeniden harekete geçti; tribün tek ses.', 'Ayakta duran tribün her atakta ileri doğru dalgalanıyor.', 'Tribün tempolu bir alkışla takımını ileri itiyor.'],
+      ft: ['Son düdükle birlikte duvar tribünü takımını alkışlıyor.', 'Oyuncular tribünün önüne gidip selam veriyor.'] },
+    sakin: {
+      kickoff: ['Tribünler sakin, ama her hücumda bir uğultu yükseliyor.', 'Seyirci yerini aldı, maç sakin bir atmosferde başlıyor.', '{stadyum} dolmaya devam ederken maç başladı.'],
+      ambient: ['Tribünler sessizdi, bu atakla birden canlandı.', 'Kale arkasındaki küçük grup tezahüratı sürdürüyor.', 'Sakin tribün her tehlikede bir anda ayağa kalkıyor.'],
+      ft: ['Son düdük; tribünler kibarca alkışlıyor.', 'Maç bitti, seyirciler alkışlarla stadı terk ediyor.'] },
+  },
+  weather: {
+    rain: ['Yağmur hiç dinmedi; top ıslak zeminde hızlanıyor.', 'Yağmur altında oynanan bir ilk yarı geride kaldı.', 'Islak zeminde kayan toplar kalecileri zorluyor.'],
+    heavyRain: ['Sağanak yağış zemini ağırlaştırdı, top yer yer suda duruyor.', 'Bardaktan boşanırcasına yağan yağmur altında oyun zorlaşıyor.'],
+    snow: ['Kar yağışı sürüyor; görevliler çizgileri yeniden temizliyor.', 'Kar altında, turuncu topla oynanan bir maç.'],
+    fog: ['Sis yoğunlaştı, karşı tribün neredeyse görünmüyor.', 'Sisin içinden gelen bir uğultu; tribünler hâlâ orada.'],
+    hot: ['Bunaltıcı sıcakta oyuncular su molasını bekliyor.', 'Hava {derece}, tempo doğal olarak düşüyor.'],
+    windy: ['Sert rüzgâr uzun topları savuruyor, kaleciler zorlanıyor.', 'Rüzgâr ikinci yarıda öteki kaleye esecek; bu da önemli.'],
+    cold: ['Dondurucu soğukta, hava {derece}; yedekler battaniyelere sarılmış.', 'Soğuk iliklere işliyor, tribünlerden buhar yükseliyor.'],
+    clear: [], cloudy: [] },
+  pitch: {
+    heavy: ['Zemin ağır, kısa paslar yer yer duruyor.'], hard: ['Kuru ve sert zeminde top hızlı akıyor, sekmeler zor.'], snow: ['Karla kaplı zeminde top beklenmedik şekilde duruyor.'],
+    artificial: ['Suni çimde top hızlı ve yüksek sekiyor.'], worn: ['Yıpranmış zemin teknik oyunculara zor anlar yaşatıyor.'], pristine: ['Halı gibi zeminde top tıkır tıkır dönüyor.'], good: [] },
+  derby: ['Derbi atmosferi tavan yaptı; iki tribün birbirine sesleniyor.', 'Bu bir derbi: tribünlerdeki gerginlik sahaya taşınmış durumda.', '{sehir} ikiye bölündü, bu akşam kazanan şehrin sahibi olacak.'],
+  intro: {
+    davul: ['Davullar çalıyor, ıslıklar hazır: {kulup} taraftarı rakibine nefes aldırmayacak.'],
+    koro: ['Marşlar dört tribünden birden: {stadyum} tek ses.'],
+    mesale: ['Kale arkasında koreografi hazırlığı bitti, meşaleler yakılmayı bekliyor.'],
+    islik: ['Küçük stat, büyük ses: rakip her topa dokunduğunda ıslığı duyacak.'],
+    aile: ['Tribün liderleri yerinde; tempolu alkış ve davullar maçı bekliyor.'],
+    bando: ['Bando hazır, pankartlar asıldı: doksan dakika susmayacak bir tribün.'],
+    bayrak: ['Dev bayraklar katlanmış bekliyor, davullar ritmi tutuyor.'],
+    duvar: ['Ayakta duran dev tribün dolu; ses duvarı sahaya inmeye hazır.'],
+    sakin: ['Sakin bir tribün, ama gol sesi geldiğinde patlamaya hazır.'] },
+};
+
 // =====================================================================
 // 6. SEÇİM MOTORU
 // =====================================================================

@@ -9,6 +9,7 @@ import { linkify } from '../ds/linkify.js';
 import { catalogue } from './training-data.js';
 import { jobHub, isJobless, acceptOffer as acceptJob, rejectOffer as rejectJob } from './jobs.js';
 import { compLogo } from '../ds/complogo.js';
+import { monthCalendar, requestAdvance } from '../calendar.js';
 
 // mailF: message filter shared by the portal list and the inbox; folded: rail cards the user closed this session
 const ui = { newsTab: 'all', calMonth: null, mailF: 'all', folded: new Set() };
@@ -191,7 +192,8 @@ function pNext() {
       h('div', null, h('dt', null, 'Teknik direktör'), h('dd', { class: 'ell' }, mgr?.name || 'Bilinmiyor')),
       h('div', null, h('dt', null, 'Tarih'), h('dd', null, `${fmt.day3(f.date)} ${fmt.dm(f.date)}`))),
     h('div', { class: 'fp-acts' }, btn('Rakip raporu', { kind: 'sec', size: 's', icon: 'scout', href: '#/taktik/rakip' }), btn('Taktik', { kind: 'ghost', size: 's', icon: 'tactic', href: '#/taktik' }),
-      days <= 0 ? btn('Maç önü', { kind: 'pri', size: 's', icon: 'whistle', href: `#/mac/${f.id}` }) : null));
+      days <= 0 ? btn('Maç önü', { kind: 'pri', size: 's', icon: 'whistle', href: `#/mac/${f.id}` }) : btn('Maça git', { kind: 'pri', size: 's', icon: 'next', onClick: () => requestAdvance('match') }),
+      btn('Takvim', { kind: 'ghost', size: 's', icon: 'calendar', href: '#/takvim' })));
 }
 /** Rail: transfer and wage budgets, spent against what is left. */
 function pBudget() {
@@ -355,7 +357,7 @@ function inbox(params) {
   if (cur && !cur.read) setTimeout(() => act.markRead(cur.id));
   const { chips, shown } = mailFilter(mails);
   const list = h('nav', { class: 'fp-ib__list', 'aria-label': 'Mesaj listesi' }, mails.length ? chips : null,
-    shown.length ? h('ul', { class: 'fp-ml fp-scroll', role: 'list' }, mailRows(shown, cur)) : empty('mail', mails.length ? 'Bu filtrede mesaj yok' : 'Gelen kutusu boş', mails.length ? 'Başka bir filtre seç.' : 'Yönetim, ekip ve menajerlerden gelen mesajlar burada toplanır.'));
+    shown.length ? h('ul', { class: 'fp-ml fp-scroll', role: 'list', 'data-keep-scroll': 'inbox' }, mailRows(shown, cur)) : empty('mail', mails.length ? 'Bu filtrede mesaj yok' : 'Gelen kutusu boş', mails.length ? 'Başka bir filtre seç.' : 'Yönetim, ekip ve menajerlerden gelen mesajlar burada toplanır.'));
   let reader;
   if (cur) {
     const L = mailLinks(cur); const rich = [reviewBlock(cur), trainingBlock(cur)].filter(Boolean);
@@ -373,9 +375,18 @@ function inbox(params) {
 }
 function mailActions(m) {
   const acts = [];
-  if (m.offerId) {
-    const o = sel.offers().find((x) => x.id === m.offerId);
-    if (o && o.status === 'open') acts.push(btn('Teklifi kabul et', { kind: 'pri', onClick: () => act.respondOffer(o.id, 'accept') }), btn('Pazarlık et', { kind: 'sec', href: '#/transfer/teklifler' }), btn('Reddet', { kind: 'ghost', onClick: () => act.respondOffer(o.id, 'reject') }));
+  const oid = m.offerId ?? m.refs?.offerId;
+  const tr = (fn) => import('./transfer.js').then((x) => x[fn]).catch(() => null);
+  if (oid != null && m.kind === 'contractTalk') {
+    // blocking contract talks: open the desk from here; Devam waits until this ends
+    const d = act.dealState?.(oid);
+    if (d && d.open) acts.push(btn('Görüşmeye başla', { kind: 'pri', icon: 'pen', attrs: { 'data-test': 'open-deal' }, onClick: () => tr('openDeal').then((f) => f && f(oid)) }), btn('Oyuncu profili', { kind: 'ghost', href: `#/oyuncu/${d.pid}` }));
+    else if (d) acts.push(tag(d.stage === 'done' ? 'Transfer tamamlandı' : d.stage === 'waiting' ? `Anlaşma tamam, ${d.completeOn || 'dönem açılınca'} katılacak` : 'Görüşme kapandı', d.stage === 'done' || d.stage === 'waiting' ? 'acc' : 'mu'));
+  } else if (oid != null) {
+    const o = sel.offers().find((x) => x.id === oid);
+    if (o && o.kind === 'in' && o.status === 'open') acts.push(btn('Teklifi kabul et', { kind: 'pri', onClick: () => act.respondOffer(o.id, 'accept') }), btn('Pazarlık et', { kind: 'sec', onClick: () => tr('openIncoming').then((f) => (f ? f(o.id) : (location.hash = '#/transfer/teklifler'))) }), btn('Reddet', { kind: 'ghost', onClick: () => act.respondOffer(o.id, 'reject') }));
+    else if (o && o.kind === 'out' && o.status === 'countered') acts.push(btn('Görüşmeye dön', { kind: 'pri', onClick: () => tr('openBid').then((f) => f && f(o.pid, { offerId: o.id })) }));
+    else if (o && o.kind === 'out' && o.status === 'accepted' && ['agreed', 'terms', 'medical'].includes(o.stage)) acts.push(btn('Sözleşme görüşmesi', { kind: 'pri', onClick: () => tr('openDeal').then((f) => f && f(o.id)) }));
     else if (o) acts.push(tag(o.status === 'accepted' ? 'Kabul edildi' : o.status === 'rejected' ? 'Reddedildi' : o.status === 'expired' ? 'Süresi doldu' : 'Yanıtlandı', 'mu'));
   }
   const jid = m.refs?.jobOfferId;
@@ -404,31 +415,19 @@ function news(params, ctx) {
 }
 
 // ------------------------------------------------------------------ calendar
+/** Takvim: the month view (src/ui/calendar.js); a future day offers "Bu güne git", a match day "Maça git". */
 function calendar() {
   const today = sel.date();
-  const first = ui.calMonth || today.slice(0, 8) + '01';
-  const start = addDays(first, -((new Date(first + 'T12:00:00Z').getUTCDay() + 6) % 7));
-  const cal = sel.calendar(start, 42);
-  const tr = sel.me().club ? sel.training?.() : null; const cat = catalogue(tr);
-  const month = first.slice(5, 7);
-  const shift = (n) => { const d = new Date(first + 'T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); ui.calMonth = d.toISOString().slice(0, 10); go('#/takvim'); dispatchEvent(new HashChangeEvent('hashchange')); };
-  return h('div', null, pageHead({ title: 'Takvim', sub: `${fmt.monthName(first)} ${first.slice(0, 4)}`, actions: [btn(null, { kind: 'ghost', icon: 'left', title: 'Önceki ay', onClick: () => shift(-1) }), btn('Bugün', { kind: 'ghost', size: 's', onClick: () => { ui.calMonth = null; dispatchEvent(new HashChangeEvent('hashchange')); } }), btn(null, { kind: 'ghost', icon: 'right', title: 'Sonraki ay', onClick: () => shift(1) })] }),
-    h('div', { class: 'cal', role: 'grid', 'aria-label': 'Aylık takvim' }, ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'].map((d) => h('div', { class: 'cal-h', role: 'columnheader' }, d)),
-      cal.map((d) => { const m = d.items.find((x) => x.kind === 'match'); const o = d.items.filter((x) => x.kind !== 'match');
-        // training: the weekly plan repeats, so upcoming non-match days show the planned sessions as category dots
-        const wd = (new Date(d.date + 'T12:00:00Z').getUTCDay() + 6) % 7;
-        const ss = !m && d.date >= today && tr?.week ? (tr.week[wd] || []).filter((k) => k && k !== 'rest' && cat[k]) : [];
-        const opp = m ? oppOf(m.f) : null;
-        return h('div', { role: 'gridcell', class: ['cal-d', d.date.slice(5, 7) !== month && 'is-out', d.date === today && 'is-today', d.date < today && 'is-past', m && 'has-m'] },
-          h('span', { class: 'cal-n num' }, fmt.dayNum(d.date)),
-          m ? h('a', { class: 'cal-m', href: m.f.result ? `#/mac/${m.f.id}/sonuc` : d.date === today ? `#/mac/${m.f.id}` : '#/taktik/rakip', 'data-tip': `${opp.name}, ${isHome(m.f) ? 'iç saha' : 'deplasman'}` },
-            crest(opp, 30), h('span', { class: 'cal-m__t' }, h('b', null, (opp.abbr || clubShort(opp).slice(0, 3)).toLocaleUpperCase('tr')), h('small', null, m.f.result ? `${m.f.result[isHome(m.f) ? 0 : 1]}–${m.f.result[isHome(m.f) ? 1 : 0]}` : isHome(m.f) ? 'İç saha' : 'Deplasman'))) : null,
-          ss.length ? h('span', { class: 'cal-tr', 'aria-label': `Antrenman: ${ss.map((k) => cat[k].n).join(', ')}` }, ss.map((k) => h('i', { class: `tn-c--${cat[k].cat}` }))) : null,
-          o.map((x) => h('span', { class: 'cal-e' }, icon(x.kind === 'deadline' ? 'clock' : 'flag', { size: 12 }), x.label))); })));
+  const nx = sel.me().club ? sel.nextFixture() : null;
+  return h('div', null, pageHead({ title: 'Takvim', sub: `Bugün ${fmt.long(today)}`, actions: [
+    btn('1 gün', { kind: 'ghost', size: 's', icon: 'next', onClick: () => requestAdvance('day') }),
+    btn('Sonraki olay', { kind: 'ghost', size: 's', icon: 'flag', onClick: () => requestAdvance('event') }),
+    nx && nx.date > today ? btn('Maça git', { kind: 'sec', size: 's', icon: 'whistle', onClick: () => requestAdvance('match') }) : null].filter(Boolean) }),
+    monthCalendar({ month: ui.calMonth || undefined }));
 }
 
 register({ id: 'home', path: 'merkez', section: 'home', title: 'Genel bakış', render: home });
-register({ id: 'inbox', path: 'gelen', section: 'home', title: 'Gelen kutusu', render: inbox });
-register({ id: 'mail', path: 'gelen/:id', section: 'home', title: 'Gelen kutusu', render: inbox });
+register({ id: 'inbox', path: 'gelen', section: 'home', title: 'Gelen kutusu', render: inbox, scrollGroup: 'inbox' });
+register({ id: 'mail', path: 'gelen/:id', section: 'home', title: 'Gelen kutusu', render: inbox, scrollGroup: 'inbox' });
 register({ id: 'news', path: 'haberler', section: 'home', title: 'Haberler', render: news });
 register({ id: 'calendar', path: 'takvim', section: 'home', title: 'Takvim', render: calendar });

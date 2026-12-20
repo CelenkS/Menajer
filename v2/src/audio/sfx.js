@@ -8,8 +8,13 @@
  *  - chants (chant1..5 — chant5 is a chant, never a goal sound), away end panned right, reverb by stadium size
  * Added: post/bar clang, pass/shot kicks by power, quiet in fast-forward, separate SFX on/off + volume (menajer2_sfx_*),
  * stop() when leaving the match. Synth fallbacks keep the match audible if a file fails to load.
+ * Country character (render/broadcast.js, the active broadcast profile or st.culture): overall noise, how often the ends
+ * chant, and synthesised instruments drawn here in Web Audio, no new recordings: a drum section (bass drum + snare
+ * pattern), air horns / trumpets, a whistling chorus at the opponents (ıslık) and rhythmic clapping. Without a profile the
+ * crowd sounds exactly as before.
  * @module audio/sfx
  */
+import { activeBroadcast } from '../render/broadcast.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -30,11 +35,14 @@ export const atmoText = (a) => (a >= 0.85 ? 'Cehennem gibi' : a >= 0.72 ? 'Ateş
  */
 export function venueModel(st, att, ctx = {}) {
   const n = Math.max(200, (att && att.n) || 8000); const V = { n };
+  const cu = st.culture || null;   // broadcast atmosphere ({noise, chant, drums, horns, whistle, clap, ...}); null: neutral
+  V.cul = { noise: cu ? clamp(cu.noise || 1, 0.75, 1.35) : 1, chant: cu ? clamp(cu.chant || 1, 0.5, 1.6) : 1, drums: cu ? clamp(cu.drums || 0, 0, 1) : 0, horns: cu ? clamp(cu.horns || 0, 0, 1) : 0,
+    whistle: cu ? clamp(cu.whistle || 0, 0, 1) : 0, clap: cu ? clamp(cu.clap || 0, 0, 1) : 0 };
   V.fill = clamp(st.fill, 0.05, 1); V.atmo = st.atmo || 0.6; V.derby = !!st.derby;
   const seats = Math.max(n, (att && att.seats) || n);
   V.stad = clamp((Math.log10(seats) - 3) / (Math.log10(80000) - 3), 0, 1);
   V.size = clamp((Math.log10(n) - 3) / (Math.log10(80000) - 3), 0, 1);
-  V.loud = clamp((0.3 + 0.7 * V.fill) * (0.3 + 0.7 * V.size) * (0.6 + 0.4 * V.atmo) * (V.derby ? 1.15 : 1), 0.06, 1);
+  V.loud = clamp((0.3 + 0.7 * V.fill) * (0.3 + 0.7 * V.size) * (0.6 + 0.4 * V.atmo) * (V.derby ? 1.15 : 1) * V.cul.noise, 0.06, 1);
   const awayN = n * clamp(0.04 + (st.awayFill || 0.3) * 0.08 + (V.derby ? 0.05 : 0), 0.02, 0.15);
   V.awayLoud = clamp(Math.log10(Math.max(50, awayN)) / 4, 0.15, 0.85) * 0.75 * (0.35 + 0.65 * V.size);
   V.fav = ctx.fav || 0; V.base = 0.05 + V.atmo * 0.16 * (0.35 + V.fill * 0.65);
@@ -94,7 +102,10 @@ function impulse(ac, sec) { const n = Math.floor(ac.sampleRate * sec), b = ac.cr
  * Venue for this match (once, at kick-off).
  * @param {{fill:number, awayFill?:number, atmo?:number, derby?:boolean}} st @param {{n:number, seats:number}} att @param {{fav?:number}} [ctx]
  */
-export function setVenue(st, att, ctx) { S.V = venueModel(st, att, ctx); S.disp = 0; S.nb = S.nc = S.na = 0; S.lastT = 0; if (S.ac) applyVenue(); }
+export function setVenue(st, att, ctx) {
+  const B = st && st.culture === undefined ? activeBroadcast() : null;
+  S.V = venueModel(B && B.atmo ? Object.assign({}, st, { culture: B.atmo }) : st, att, ctx); S.disp = 0; S.nb = S.nc = S.na = 0; S.nd = 8 + Math.random() * 10; S.nk = 20 + Math.random() * 20; S.lastT = 0; if (S.ac) applyVenue();
+}
 function applyVenue() {
   const ac = S.ac, V = S.V; if (!ac || !S.rv) return;
   if (!S.rv.buffer || Math.abs((S.rvs || 0) - V.reverbSec) > 0.2) { S.rv.buffer = impulse(ac, V.reverbSec); S.rvs = V.reverbSec; }
@@ -181,6 +192,8 @@ export function roar(big) {
   if (V.size > 0.6 && S.B.roar4) play('roar4', { g: (0.2 + L * 0.8) * V.size, delay: 0.1, fi: 0.05, fo: 3, pan: 0.25 });
   setTimeout(() => clap(5, 0.4), 6500);
   if (Math.random() < 0.35 + V.atmo * 0.5) setTimeout(() => chant(0, 0.8), 9000 + Math.random() * 4000);
+  if (V.cul.horns > 0.3) setTimeout(() => horns(3, 1), 1200);
+  if (V.cul.drums > 0.3) setTimeout(() => drums(4, 1.1), 3500);
 }
 /** away end (right, distant) */
 export function awayRoar() { if (!R()) return; const V = S.V; play(pick(['roar2', 'roar1']), { g: 0.08 + V.awayLoud * 0.55, pan: 0.75, lp: 1500, rate: 1.04, fi: 0.08, dur: 7, fo: 2.5 }); if (Math.random() < 0.5) setTimeout(() => chant(1, 0.7), 6000); }
@@ -204,10 +217,50 @@ export function whistle(n = 1, long = false) {
  */
 export function ceremony(stage) {
   if (!S.ac) return;
-  if (stage === 'start') { S.amb = 0.08; bedLevel(); rise(0.85); setTimeout(() => chant(0, 1), 1600); }
-  else if (stage === 'walk') { if (S.chantH) { fadeOut(S.chantH, 2); S.chantH = null; } roar(false); setTimeout(() => clap(6, 0.5), 900); }
+  if (stage === 'start') { S.amb = 0.08; bedLevel(); rise(0.85); setTimeout(() => chant(0, 1), 1600); if (S.V.cul.drums > 0.3) setTimeout(() => drums(6, 1), 900); }
+  else if (stage === 'walk') { if (S.chantH) { fadeOut(S.chantH, 2); S.chantH = null; } roar(false); setTimeout(() => clap(6, 0.5), 900); if (S.V.cul.horns > 0.3) setTimeout(() => horns(4, 1), 600); if (S.V.cul.whistle > 0.6) setTimeout(() => whistles(0.6), 2600); }
   else { riseStop(); S.amb = 0.14; bedLevel(); }
 }
+// ---- country instruments (synthesised; only with a broadcast profile that has them) ----
+function tone(type, f0, f1, t, a, peak, hold, rel, pan, dest) {
+  const ac = S.ac; const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + a + hold * 0.8);
+  const g = ac.createGain(); env(g, t, a, peak, hold, rel); let n = g; o.connect(g);
+  if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; g.connect(p); n = p; }
+  n.connect(dest || S.bus); o.start(t); o.stop(t + a + hold + rel + 0.05);
+}
+function thump(t, peak, pan) { tone('sine', 110, 48, t, 0.004, peak, 0.02, 0.22, pan); }
+function snap(t, peak, pan) { // snare / clap: a short band-passed noise burst
+  const ac = S.ac; const s = ac.createBufferSource(); s.buffer = S.nbuf; const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800 + Math.random() * 600; f.Q.value = 0.9;
+  const g = ac.createGain(); env(g, t, 0.002, peak, 0.01, 0.09); s.connect(f); f.connect(g); let n = g; if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; g.connect(p); n = p; } n.connect(S.bus); s.start(t, Math.random() * 2); s.stop(t + 0.15);
+}
+/** Drum section behind the home end: a bar-based pattern for `bars` bars (lvl 0..1). */
+export function drums(bars = 4, lvl = 1) {
+  if (!S.ac || !S.on || S.quiet) return; const V = S.V; const pk = (0.05 + V.loud * 0.22) * clamp(lvl, 0, 1.2) * (0.4 + V.cul.drums * 0.6); if (pk < 0.02) return;
+  const t0 = S.ac.currentTime + 0.05; const beat = 0.34 + Math.random() * 0.08; const pat = pick([[1, 0, 1, 0, 1, 0, 1, 1], [1, 0, 0, 1, 1, 0, 1, 0], [1, 1, 0, 1, 1, 0, 1, 0]]);
+  for (let b = 0; b < bars; b++) for (let i = 0; i < 8; i++) { const t = t0 + (b * 8 + i) * beat / 2; if (pat[i]) thump(t, pk, -0.3); if (i % 4 === 2) snap(t, pk * 0.35, -0.25); }
+}
+/** Air horns / trumpets from the stands (a few blasts). */
+export function horns(n = 3, lvl = 1) {
+  if (!S.ac || !S.on || S.quiet) return; const V = S.V; const pk = (0.02 + V.loud * 0.06) * clamp(lvl, 0, 1.2) * (0.4 + V.cul.horns * 0.6); if (pk < 0.01) return;
+  const ac = S.ac; const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; lp.connect(S.bus);
+  let t = ac.currentTime + 0.1; const root = pick([311, 349, 392, 440]);
+  for (let i = 0; i < n; i++) { const d = 0.35 + Math.random() * 0.5; const p = (Math.random() - 0.3) * 0.8; for (const m of [1, 1.26, 1.5]) tone('sawtooth', root * m, root * m * 0.985, t, 0.04, pk / 3, d, 0.18, p, lp); t += d + 0.25 + Math.random() * 0.3; }
+}
+/** Whistling chorus at the opponents (2–4 s): many thin, wavering tones. */
+export function whistles(lvl = 0.7) {
+  if (!S.ac || !S.on || S.quiet) return; const V = S.V; const k = clamp(lvl, 0, 1) * V.cul.whistle; if (k < 0.08) return;
+  const ac = S.ac; const t = ac.currentTime + 0.05; const d = 1.8 + Math.random() * 2; const N = 10;
+  const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2900; bp.Q.value = 0.7; bp.connect(S.bus);
+  for (let i = 0; i < N; i++) { const st = t + Math.random() * 0.4; const f = 2200 + Math.random() * 1500; const o = ac.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(f, st);
+    o.frequency.linearRampToValueAtTime(f * (0.96 + Math.random() * 0.1), st + d * 0.6); o.frequency.linearRampToValueAtTime(f * (0.9 + Math.random() * 0.06), st + d);
+    const g = ac.createGain(); env(g, st, 0.25, (0.004 + V.loud * 0.012) * k, d - 0.4, 0.3); o.connect(g); g.connect(bp); o.start(st); o.stop(st + d + 0.1); }
+}
+/** Rhythmic clapping led from the stands (clap-clap-clap … for a few bars). */
+export function clapRhythm(bars = 3) {
+  if (!S.ac || !S.on || S.quiet) return; const V = S.V; const pk = (0.04 + V.loud * 0.16) * (0.4 + V.cul.clap * 0.6); const t0 = S.ac.currentTime + 0.05; const beat = 0.42;
+  for (let b = 0; b < bars; b++) for (const i of [0, 1, 2]) for (let k = 0; k < 4; k++) snap(t0 + (b * 4 + i) * beat + Math.random() * 0.03, pk / 2.5, -0.4 + k * 0.25);
+}
+
 /** Recording aid: a MediaStream of the mixed output (null before the audio context exists). */
 export function captureStream() { if (!S.ac || !S.cmp || !S.ac.createMediaStreamDestination) return null; const d = S.ac.createMediaStreamDestination(); S.cmp.connect(d); return d.stream; }
 /** chant: side 0 home (left-centre), 1 away (right, filtered) */
@@ -215,6 +268,7 @@ export function chant(side = 0, lvl = 1) {
   if (!R() || S.chantH || S.quiet) return; const V = S.V; const k = pick(CHANTS); const b = S.B[k]; if (!b) return; const d = Math.min(b.duration - 0.5, 9 + Math.random() * 8);
   const g = side === 0 ? (0.12 + V.loud * 0.6) * lvl : (0.05 + V.awayLoud * 0.35) * lvl;
   S.chantH = play(k, { g, off: Math.random() * Math.max(0, b.duration - d - 0.3), dur: d, fi: 1.5, fo: 2.5, pan: side === 0 ? -0.2 : 0.75, lp: side === 0 ? 2500 + V.size * 6000 : 1600 });
+  if (side === 0 && V.cul.drums > 0.45 && Math.random() < V.cul.drums) drums(Math.max(2, Math.round(d / 1.5)), 0.7 * lvl);
   setTimeout(() => { S.chantH = null; }, d * 1000);
 }
 
@@ -229,10 +283,12 @@ export function update(x) {
   const dt = S.lastT ? Math.min(1, (now - S.lastT) / 1000) : 0; S.lastT = now;
   const diff = x.score[0] - x.score[1];
   S.disp = displeasure({ diff, minute: x.minute, fav: V.fav, atmo: V.atmo, homeShots: x.homeShots });
-  S.nb -= dt; S.nc -= dt; S.na -= dt;
+  S.nb -= dt; S.nc -= dt; S.na -= dt; S.nd = (S.nd || 0) - dt; S.nk = (S.nk || 0) - dt; const cu = V.cul;
   if (S.disp > 0.38 && S.nb <= 0) { S.nb = (22 + Math.random() * 30) / S.disp; boo(S.disp); if (S.chantH && Math.random() < 0.7) { fadeOut(S.chantH, 1.5); S.chantH = null; } if (S.onBoo) try { S.onBoo(S.disp); } catch (e) { /* ui */ } }
   else if (S.nb <= 0) S.nb = 20;
-  if (S.nc <= 0) { S.nc = 35 + Math.random() * 45; if (S.disp < 0.2 && (diff > 0 || Math.random() < V.atmo * V.fill)) chant(0, diff > 0 ? 1 : 0.75); }
+  if (S.nc <= 0) { S.nc = (35 + Math.random() * 45) / cu.chant; if (S.disp < 0.2 && (diff > 0 || Math.random() < V.atmo * V.fill)) chant(0, diff > 0 ? 1 : 0.75); }
+  if (cu.drums > 0.15 && S.nd <= 0) { S.nd = (30 + Math.random() * 40) / (0.4 + cu.drums); if (S.disp < 0.5) drums(3 + Math.floor(Math.random() * 4), 0.6 + V.atmo * 0.4); }
+  if (cu.clap > 0.65 && S.nk <= 0) { S.nk = 45 + Math.random() * 50; if (S.disp < 0.3) clapRhythm(3); }
   if (S.na <= 0) { S.na = 40 + Math.random() * 40; if (diff < 0 || Math.random() < 0.25) chant(1, diff < 0 ? 1 : 0.6); }
   bedLevel();
 }
@@ -260,10 +316,10 @@ export function onEvent(e, ctx) {
       if (shooterHome) { if (lv > 0.25) { ooh(lv); return 'miss'; } riseStop(); if (e.type === 'save') clap(1.2, 0.15); return null; }
       if (lv > 0.4) { relief(); return null; } if (e.type === 'save') clap(1.6, 0.22); return null;
     }
-    case 'card': whistle(1); if (e.side === 1) setTimeout(() => clap(1.2, 0.2), 300); else if (Math.random() < 0.6) { setTimeout(() => boo(), 400); return 'boo'; } return null;
-    case 'foul': whistle(1); return null;
+    case 'card': whistle(1); if (e.side === 1) setTimeout(() => clap(1.2, 0.2), 300); else { if (S.V.cul.whistle > 0.5) setTimeout(() => whistles(0.9), 300); if (Math.random() < 0.6) { setTimeout(() => boo(), 400); return 'boo'; } } return null;
+    case 'foul': whistle(1); if (e.side === 0 && S.V.cul.whistle > 0.6 && Math.random() < S.V.cul.whistle * 0.35) setTimeout(() => whistles(0.6), 500); return null;
     case 'offside': whistle(1); return null;   // the flag goes up, the referee blows
-    case 'penalty': whistle(1, true); if (e.side === 1) { setTimeout(() => boo(), 600); return 'boo'; } setTimeout(() => ooh(0.3), 500); return 'chance';
+    case 'penalty': whistle(1, true); if (e.side === 1) { setTimeout(() => boo(), 600); if (S.V.cul.whistle > 0.4) setTimeout(() => whistles(1), 1400); return 'boo'; } setTimeout(() => ooh(0.3), 500); return 'chance';
     case 'penkick': if (e.scored) { net(); if (e.side === 0) roar(false); else { groan(); awayRoar(); } } else if (e.side === 1) roar(false); else groan(); return e.scored === (e.side === 0) ? 'goal' : 'miss';
     case 'injury': whistle(1); return null;
     case 'whistle': if (e.k === 'start') { whistle(1, true); return 'kickoff'; } if (e.k === 'ht') { whistle(2, true); setTimeout(() => clap(2.5, 0.3), 900); } if (e.k === 'ft') { whistle(3, true); setTimeout(() => { if (hg > ag) { clap(4, 0.45); roar(false); } else if (hg < ag && ctx.attMood < 0.3) boo(0.8); else clap(2.5, 0.25); }, 900); } return null;

@@ -26,21 +26,27 @@ const POS = [
   [HIPX, STAND_Y - LEG.HJ, 0], [HIPX, STAND_Y - LEG.HJ - LEG.LT, 0.005], [HIPX, LEG.AH, 0],
   [-HIPX, STAND_Y - LEG.HJ, 0], [-HIPX, STAND_Y - LEG.HJ - LEG.LT, 0.005], [-HIPX, LEG.AH, 0],
 ];
-// atlas rows (v centre, 0 = top of the canvas): torso band 0..0.5 is the shirt wrap
+// atlas (logical 256 × 320 px, 0 = top): torso band 0..128 is the shirt wrap, then flat rows, then the head band
+// 256..320 (face, hairline, beard) wrapped round the head. ROW values are pixel centres / 256 (as before the head band).
+const AH = 320;
 const ROW = { sleeve: 0.53, shorts: 0.585, socks: 0.65, skin: 0.71, hair: 0.77, boot: 0.83, glove: 0.89, collar: 0.95, sockTop: 0.62 };
+/** head band pixel row for a height on the head (figure metres) */
+const headPx = (y) => 318 - (y - 1.5) * 187.5;
 
 /**
- * Lofted ring geometry. rings: {y|z, cx, cy, cz, rx, rr, b, b2, w2, row|tv} along an axis ('y' rings lie in XZ, 'z' in XY).
- * u wraps round the ring (front = 0, back = 0.5); a ring's v is its atlas row or torso v (tv).
+ * Lofted ring geometry. rings: {cx, cy, cz, rx, rr, rb?, b, b2, w2, row|tv|px} along an axis ('y' rings lie in XZ, 'z'
+ * in XY). rr is the depth toward +Z (front), rb toward −Z (back, defaults to rr). u wraps round the ring (front = 0,
+ * back = 0.5); a ring's v is its atlas row (×256 px), torso v (tv, ×256 px) or a head-band pixel (px).
  */
 function loft(out, rings, seg, axis, cap) {
   const base = out.p.length / 3;
+  const vOf = (r) => 1 - (r.px != null ? r.px : (r.tv != null ? r.tv : r.row) * 256) / AH;
   for (const r of rings) {
     for (let i = 0; i <= seg; i++) {
-      const a = (i / seg) * Math.PI * 2; const s = Math.sin(a), c = Math.cos(a);
-      if (axis === 'y') out.p.push(r.cx + s * r.rx, r.cy, r.cz + c * r.rr), out.n.push(s / r.rx, 0, c / r.rr);
-      else out.p.push(r.cx + s * r.rx, r.cy + c * r.rr, r.cz), out.n.push(s / r.rx, c / r.rr, 0);
-      const v = r.tv != null ? r.tv : r.row; out.uv.push(i / seg, 1 - v);
+      const a = (i / seg) * Math.PI * 2; const s = Math.sin(a), c = Math.cos(a); const d = c < 0 && r.rb != null ? r.rb : r.rr;
+      if (axis === 'y') out.p.push(r.cx + s * r.rx, r.cy, r.cz + c * d), out.n.push(s / r.rx, 0, c / d);
+      else out.p.push(r.cx + s * r.rx, r.cy + c * d, r.cz), out.n.push(s / r.rx, c / d, 0);
+      out.uv.push(i / seg, vOf(r));
       out.si.push(r.b, r.b2 ?? r.b, 0, 0); const w2 = r.b2 != null ? r.w2 || 0 : 0; out.sw.push(1 - w2, w2, 0, 0);
     }
   }
@@ -60,67 +66,117 @@ function loft(out, rings, seg, axis, cap) {
   if (cap) for (const [ri] of cap) {   // fan cap on the first/last ring, facing away from its neighbour
     const r = rings[ri]; const nb = rings[ri === 0 ? 1 : ri - 1]; const ci = P.length / 3;
     out.p.push(r.cx, r.cy, r.cz); const d = [r.cx - nb.cx, r.cy - nb.cy, r.cz - nb.cz]; out.n.push(d[0], d[1], d[2]);
-    out.uv.push(0.5, 1 - (r.tv != null ? r.tv : r.row)); out.si.push(r.b, r.b2 ?? r.b, 0, 0); const w2 = r.b2 != null ? r.w2 || 0 : 0; out.sw.push(1 - w2, w2, 0, 0);
+    out.uv.push(0.5, vOf(r)); out.si.push(r.b, r.b2 ?? r.b, 0, 0); const w2 = r.b2 != null ? r.w2 || 0 : 0; out.sw.push(1 - w2, w2, 0, 0);
     const s0 = base + ri * n; const f = dot(nrm(ci, s0, s0 + 1), d) < 0;
     for (let i = 0; i < seg; i++) f ? out.ix.push(ci, s0 + i + 1, s0 + i) : out.ix.push(ci, s0 + i, s0 + i + 1);
   }
 }
 
-/** Build the bind-pose geometry arrays. @param {{gk?:boolean, hair?:string}} o */
+/** Build the bind-pose geometry arrays (an athletic build: V-shaped torso, deltoids, quads and calves). @param {{gk?:boolean, style?:string}} o */
 function buildArrays(o) {
   const out = { p: [], n: [], uv: [], si: [], sw: [], ix: [] };
   const ring = (cy, rx, rr, b, extra) => Object.assign({ cx: 0, cy, cz: 0, rx, rr, b }, extra);
-  // torso: pelvis → waist → chest → shoulders → neck (tv: shirt band, 0.5 bottom .. 0 collar)
-  const T = [
-    ring(0.9, 0.165, 0.115, B.hips, { tv: 0.5, row: 0 }), ring(0.98, 0.16, 0.112, B.hips, { tv: 0.47 }), ring(1.06, 0.148, 0.105, B.spine, { b2: B.hips, w2: 0.35, tv: 0.4 }),
-    ring(1.16, 0.152, 0.11, B.spine, { tv: 0.32 }), ring(1.26, 0.17, 0.12, B.chest, { b2: B.spine, w2: 0.35, tv: 0.24 }), ring(1.36, 0.19, 0.125, B.chest, { tv: 0.15 }),
-    ring(1.43, 0.195, 0.115, B.chest, { tv: 0.08 }), ring(1.48, 0.13, 0.085, B.chest, { tv: 0.03 }), ring(1.52, 0.06, 0.055, B.neck, { b2: B.chest, w2: 0.4, row: ROW.collar }),
-  ];
-  T.forEach((r) => { r.cz = -0.012; }); T[T.length - 1].cz = -0.02;
-  loft(out, T, 14, 'y', null);
-  // shorts: pelvis block under the shirt hem, closing the crotch between the legs
-  loft(out, [ring(0.93, 0.158, 0.11, B.hips, { row: ROW.shorts, cz: -0.012 }), ring(0.86, 0.16, 0.112, B.hips, { row: ROW.shorts, cz: -0.012 }), ring(0.835, 0.11, 0.08, B.hips, { row: ROW.shorts, cz: -0.012 })], 14, 'y', [[2, true]]);
-  // shorts: a wider skirt over the top of the thighs is part of each leg (below)
-  // neck + head (skin) and hair cap
-  const hd = [[1.5, 0.05, 0.05, B.neck], [1.58, 0.052, 0.055, B.head], [1.6, 0.085, 0.095, B.head], [1.66, 0.098, 0.11, B.head], [1.72, 0.095, 0.105, B.head], [1.77, 0.075, 0.085, B.head], [1.805, 0.035, 0.04, B.head]];
-  loft(out, hd.map(([y, rx, rr, b]) => ring(y, rx, rr, b, { row: ROW.skin, cz: 0.005 })), 12, 'y', [[hd.length - 1, false]]);
+  const tvAt = (y) => Math.max(0.02, Math.min(0.5, 0.5 * (1.48 - y) / 0.58));
+  // torso: pelvis → waist → ribcage → chest → shoulder line → trapezius → neck (shirt band 0.5 at the hem .. 0 collar)
+  const T = [[0.9, 0.163, 0.1, 0.118, B.hips], [0.97, 0.16, 0.096, 0.112, B.hips], [1.04, 0.148, 0.094, 0.098, B.spine, B.hips, 0.4],
+    [1.12, 0.152, 0.104, 0.096, B.spine], [1.2, 0.166, 0.118, 0.1, B.chest, B.spine, 0.4], [1.28, 0.18, 0.128, 0.106, B.chest],
+    [1.35, 0.192, 0.124, 0.108, B.chest], [1.41, 0.198, 0.104, 0.104, B.chest], [1.455, 0.172, 0.078, 0.088, B.chest], [1.49, 0.1, 0.058, 0.066, B.chest]];
+  loft(out, T.map(([y, rx, rf, rb, b, b2, w2]) => ring(y, rx, rf, b, { rb, b2, w2, cz: -0.012, tv: tvAt(y) })), 16, 'y', null);
+  loft(out, [ring(1.485, 0.075, 0.06, B.neck, { b2: B.chest, w2: 0.5, row: ROW.collar, cz: -0.015 }), ring(1.53, 0.056, 0.055, B.neck, { b2: B.chest, w2: 0.2, row: ROW.collar, cz: -0.01 })], 12, 'y', null);
+  // shorts: pelvis block with the glutes, closing the crotch between the legs
+  loft(out, [ring(0.94, 0.16, 0.1, B.hips, { rb: 0.12, row: ROW.shorts, cz: -0.012 }), ring(0.87, 0.165, 0.102, B.hips, { rb: 0.132, row: ROW.shorts, cz: -0.014 }), ring(0.825, 0.11, 0.075, B.hips, { rb: 0.09, row: ROW.shorts, cz: -0.012 })], 16, 'y', [[2, true]]);
+  // neck + head: skin, with a jaw, cheekbones and the back of the skull; the head band carries the face
+  const hd = [[1.5, 0.052, 0.05, 0.052, 0, B.neck], [1.555, 0.056, 0.058, 0.056, 0.004, B.head, B.neck, 0.3], [1.585, 0.066, 0.084, 0.064, 0.008, B.head], [1.62, 0.077, 0.096, 0.082, 0.006, B.head],
+    [1.65, 0.083, 0.1, 0.096, 0.004, B.head], [1.685, 0.087, 0.098, 0.104, 0.002, B.head], [1.715, 0.087, 0.094, 0.104, 0, B.head], [1.75, 0.082, 0.082, 0.098, -0.004, B.head],
+    [1.78, 0.069, 0.064, 0.082, -0.008, B.head], [1.803, 0.046, 0.04, 0.056, -0.01, B.head], [1.818, 0.014, 0.012, 0.016, -0.01, B.head]];
+  loft(out, hd.map(([y, rx, rf, rb, cz, b, b2, w2]) => ring(y, rx, rf, b, { rb, cz, b2, w2, px: headPx(y) })), 14, 'y', [[hd.length - 1, false]]);
+  // ears
+  for (const s of [1, -1]) loft(out, [ring(1.64, 0.008, 0.014, B.head, { cx: s * 0.084, cz: -0.012, row: ROW.skin }), ring(1.67, 0.014, 0.024, B.head, { cx: s * 0.088, cz: -0.014, row: ROW.skin }), ring(1.705, 0.008, 0.014, B.head, { cx: s * 0.085, cz: -0.016, row: ROW.skin })], 6, 'y', [[0, true], [2, false]]);
   const st = o.style || 'short';
   if (st !== 'bald') {
-    const big = st === 'afro' ? 1.32 : st === 'locks' || st === 'bun' ? 1.12 : st === 'buzz' ? 1.02 : 1.08; const lo = st === 'long' || st === 'locks' ? 1.6 : st === 'buzz' ? 1.69 : 1.66;
+    const big = st === 'afro' ? 1.3 : st === 'locks' ? 1.12 : st === 'buzz' ? 1.0 : st === 'long' ? 1.08 : 1.06; const lo = st === 'long' || st === 'locks' ? 1.6 : st === 'buzz' ? 1.7 : 1.665;
+    const top = st === 'side' || st === 'short' ? 0.012 : st === 'afro' ? 0.02 : 0;   // a little volume on top
     // hair: a shell over the crown, set back so the forehead and face stay skin (no cap: the head closes it)
-    const hr = [[lo, 0.098, 0.106, -0.03], [1.71, 0.1, 0.112, -0.022], [1.76, 0.088, 0.1, -0.016], [1.8, 0.058, 0.066, -0.012], [1.822, 0.02, 0.024, -0.01]];
-    loft(out, hr.map(([y, rx, rr, cz], i) => ring(y + (i ? (big - 1) * 0.07 : 0), rx * big, rr * big, B.head, { row: ROW.hair, cz: cz - (big - 1) * 0.04 })), 12, 'y', null);
+    const hr = [[lo, 0.09, 0.07, 0.106, -0.02], [1.705, 0.094, 0.09, 0.112, -0.012], [1.75, 0.09, 0.09, 0.108, -0.008], [1.785, 0.075, 0.072, 0.092, -0.008], [1.812 + top * 0.6, 0.05, 0.045, 0.062, -0.01], [1.83 + top, 0.012, 0.01, 0.014, -0.01]];
+    loft(out, hr.map(([y, rx, rf, rb, cz], i) => ring(y + (i ? (big - 1) * 0.06 : 0), rx * big, rf * (i ? big : 1), B.head, { rb: rb * big, row: ROW.hair, cz: cz - (big - 1) * 0.03 })), 14, 'y', null);
+    if (st === 'bun') loft(out, [ring(1.735, 0.012, 0.012, B.head, { cz: -0.1, row: ROW.hair }), ring(1.76, 0.034, 0.034, B.head, { cz: -0.108, row: ROW.hair }), ring(1.79, 0.03, 0.03, B.head, { cz: -0.1, row: ROW.hair }), ring(1.8, 0.008, 0.008, B.head, { cz: -0.096, row: ROW.hair })], 8, 'y', [[0, true], [3, false]]);
   }
   // nose (a small wedge), so the head reads which way it faces
-  loft(out, [ring(1.645, 0.014, 0.01, B.head, { row: ROW.skin, cz: 0.105 }), ring(1.665, 0.012, 0.016, B.head, { row: ROW.skin, cz: 0.11 }), ring(1.69, 0.006, 0.006, B.head, { row: ROW.skin, cz: 0.1 })], 6, 'y', [[0, true], [2, false]]);
-  // arms: sleeve (shirt) then skin; hands (gloves for keepers)
+  loft(out, [ring(1.632, 0.016, 0.01, B.head, { px: headPx(1.64), cz: 0.096 }), ring(1.65, 0.013, 0.02, B.head, { px: headPx(1.65), cz: 0.1 }), ring(1.685, 0.007, 0.008, B.head, { px: headPx(1.66), cz: 0.096 })], 6, 'y', [[0, true], [2, false]]);
+  // arms: deltoid cap, sleeve, biceps, elbow, forearm taper; hands flattened like a relaxed palm (gloves for keepers)
   for (const s of [1, -1]) {
     const A = s > 0 ? [B.armL, B.foreL, B.handL] : [B.armR, B.foreR, B.handR]; const x0 = s * SH;
     const sk = o.gk ? ROW.sleeve : ROW.skin;   // keepers wear long sleeves
-    const arm = [[1.46, 0.045, 0.05, A[0], B.chest, 0.35, ROW.sleeve], [1.41, 0.056, 0.058, A[0], B.chest, 0.1, ROW.sleeve], [1.27, 0.054, 0.055, A[0], null, 0, ROW.sleeve], [1.21, 0.052, 0.053, A[0], null, 0, ROW.sleeve],
-      [1.2, 0.046, 0.047, A[0], null, 0, sk], [1.15, 0.042, 0.043, A[1], A[0], 0.5, sk], [1.05, 0.04, 0.04, A[1], null, 0, sk], [0.94, 0.031, 0.031, A[1], null, 0, sk]];
-    const ar = arm.map(([y, rx, rr, b, b2, w2, row]) => ring(y, rx, rr, b, { cx: x0 + s * (1.47 - y) * 0.06, cz: -0.02, b2: b2 ?? undefined, w2, row }));
-    loft(out, ar, 8, 'y', null);
-    const hr = o.gk ? ROW.glove : ROW.skin; const hx = x0 + s * 0.034;
-    loft(out, [ring(0.93, 0.034, 0.028, A[2], { cx: hx, row: hr, cz: -0.01 }), ring(0.88, 0.04, 0.03, A[2], { cx: hx, row: hr, cz: 0 }), ring(0.82, 0.035, 0.025, A[2], { cx: hx, row: hr, cz: 0.005 }), ring(0.79, 0.015, 0.012, A[2], { cx: hx, row: hr, cz: 0.005 })], 7, 'y', [[3, false]]);
+    const arm = [[1.475, 0.042, A[0], B.chest, 0.45, ROW.sleeve], [1.445, 0.058, A[0], B.chest, 0.2, ROW.sleeve], [1.4, 0.061, A[0], null, 0, ROW.sleeve], [1.34, 0.055, A[0], null, 0, ROW.sleeve],
+      [1.27, 0.052, A[0], null, 0, ROW.sleeve], [1.262, o.gk ? 0.05 : 0.045, A[0], null, 0, sk], [1.22, o.gk ? 0.049 : 0.044, A[0], null, 0, sk], [1.175, 0.04, A[0], A[1], 0.25, sk],
+      [1.15, 0.038, A[1], A[0], 0.5, sk], [1.12, 0.041, A[1], A[0], 0.15, sk], [1.06, 0.04, A[1], null, 0, sk], [1.0, 0.034, A[1], null, 0, sk], [0.935, 0.027, A[1], null, 0, sk], [0.905, 0.025, A[1], A[2], 0.3, sk]];
+    const ar = arm.map(([y, r, b, b2, w2, row]) => ring(y, r, r * (y > 1.3 ? 1.02 : 0.96), b, { cx: x0 + s * (1.47 - y) * 0.06, cz: -0.02, b2: b2 ?? undefined, w2, row }));
+    loft(out, ar, 10, 'y', null);
+    const hr = o.gk ? ROW.glove : ROW.skin; const hx = x0 + s * 0.035; const g = o.gk ? 1.3 : 1;
+    loft(out, [ring(0.905, 0.022 * g, 0.03 * g, A[2], { cx: hx, row: hr, cz: -0.012 }), ring(0.875, 0.026 * g, 0.044 * g, A[2], { cx: hx, row: hr, cz: -0.006 }), ring(0.835, 0.024 * g, 0.043 * g, A[2], { cx: hx, row: hr, cz: 0 }),
+      ring(0.8, 0.019 * g, 0.032 * g, A[2], { cx: hx, row: hr, cz: 0.004 }), ring(0.78, 0.008, 0.012, A[2], { cx: hx, row: hr, cz: 0.004 })], 8, 'y', [[4, false]]);
   }
-  // legs: shorts over the thigh, skin knee, socks, boots
+  // legs: shorts over the thigh (a hem step), quads, kneecap, calves in the socks, ankles; boots
+  const KN = STAND_Y - LEG.HJ - LEG.LT;   // knee joint height (0.51)
   for (const s of [1, -1]) {
     const L = s > 0 ? [B.thighL, B.shinL, B.footL] : [B.thighR, B.shinR, B.footR]; const x0 = s * HIPX;
-    const leg = [[0.9, 0.09, 0.095, L[0], B.hips, 0.5, ROW.shorts], [0.84, 0.092, 0.098, L[0], B.hips, 0.15, ROW.shorts], [0.71, 0.085, 0.088, L[0], null, 0, ROW.shorts], [0.69, 0.072, 0.075, L[0], null, 0, ROW.skin],
-      [0.56, 0.058, 0.062, L[1], L[0], 0.5, ROW.skin], [0.5, 0.052, 0.056, L[1], null, 0, ROW.sockTop], [0.36, 0.055, 0.06, L[1], null, 0, ROW.socks], [0.17, 0.038, 0.042, L[1], null, 0, ROW.socks], [0.1, 0.037, 0.04, L[2], L[1], 0.4, ROW.socks]];
-    loft(out, leg.map(([y, rx, rr, b, b2, w2, row]) => ring(y, rx * (y > 0.8 ? 1 : 1), rr, b, { cx: x0 + (y > 0.8 ? s * 0.008 : 0), b2: b2 ?? undefined, w2, row })), 10, 'y', null);
-    // boot: lofted along +Z from heel to toe
-    const bt = [[-0.075, 0.036, 0.04, 0.062], [-0.05, 0.045, 0.055, 0.058], [0.0, 0.046, 0.05, 0.048], [0.06, 0.047, 0.038, 0.038], [0.12, 0.042, 0.028, 0.03], [0.16, 0.03, 0.02, 0.026], [0.18, 0.012, 0.01, 0.024]];
-    loft(out, bt.map(([z, rx, rr, cy]) => ({ cx: x0, cy, cz: z, rx, rr, b: L[2], row: ROW.boot })), 8, 'z', [[0, true], [bt.length - 1, false]]);
+    const leg = [[0.9, 0.094, 0.098, 0.104, L[0], B.hips, 0.5, ROW.shorts], [0.84, 0.096, 0.1, 0.104, L[0], B.hips, 0.15, ROW.shorts], [0.76, 0.092, 0.095, 0.096, L[0], null, 0, ROW.shorts],
+      [0.712, 0.09, 0.093, 0.092, L[0], null, 0, ROW.shorts], [0.705, 0.079, 0.084, 0.076, L[0], null, 0, ROW.skin], [0.64, 0.072, 0.08, 0.066, L[0], null, 0, ROW.skin],
+      [KN + 0.06, 0.058, 0.064, 0.056, L[0], L[1], 0.2, ROW.skin], [KN + 0.02, 0.054, 0.062, 0.054, L[1], L[0], 0.5, ROW.skin], [KN - 0.035, 0.05, 0.052, 0.058, L[1], L[0], 0.12, ROW.skin],
+      [KN - 0.06, 0.053, 0.053, 0.064, L[1], null, 0, ROW.sockTop], [KN - 0.1, 0.057, 0.054, 0.074, L[1], null, 0, ROW.socks], [0.33, 0.05, 0.048, 0.06, L[1], null, 0, ROW.socks],
+      [0.22, 0.039, 0.04, 0.042, L[1], null, 0, ROW.socks], [0.14, 0.034, 0.036, 0.036, L[1], null, 0, ROW.socks], [0.1, 0.036, 0.04, 0.04, L[2], L[1], 0.4, ROW.socks]];
+    loft(out, leg.map(([y, rx, rf, rb, b, b2, w2, row]) => ring(y, rx, rf, b, { rb, cx: x0 + (y > 0.8 ? s * 0.01 : y > 0.6 ? s * 0.004 : 0), cz: y > 0.25 && y < 0.45 ? -0.004 : 0, b2: b2 ?? undefined, w2, row })), 12, 'y', null);
+    // boot: lofted along +Z from heel to toe (a slim modern boot with a raised heel counter)
+    const bt = [[-0.08, 0.034, 0.04, 0.066], [-0.06, 0.045, 0.056, 0.06], [-0.01, 0.047, 0.052, 0.05], [0.05, 0.048, 0.04, 0.038], [0.11, 0.044, 0.03, 0.03], [0.15, 0.035, 0.022, 0.026], [0.175, 0.02, 0.014, 0.024], [0.188, 0.006, 0.005, 0.024]];
+    loft(out, bt.map(([z, rx, rr, cy]) => ({ cx: x0, cy, cz: z, rx, rr, b: L[2], row: ROW.boot })), 10, 'z', [[0, true], [bt.length - 1, false]]);
   }
   return out;
 }
 const CACHE = new Map();
 
+/** Shade a hex colour by k (−1 darker .. 1 lighter). */
+function shade(hex, k) {
+  const n = parseInt(String(hex).slice(1, 7), 16); let R = n >> 16, G = (n >> 8) & 255, Bc = n & 255;
+  const f = (v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k); R = f(R); G = f(G); Bc = f(Bc);
+  return '#' + ((1 << 24) | (R << 16) | (G << 8) | Bc).toString(16).slice(1);
+}
+/**
+ * Head band (rows 256..320): skin with soft shading, eyes, brows, mouth, a hairline and (for some players) a beard or
+ * stubble. The face is centred on the wrap's seam (u = 0 / 1 → x = 0 and 256), drawn on both edges.
+ */
+function faceBand(g, o, r) {
+  const skin = o.look.skin || '#C68E66', hair = o.look.hair || '#2E1E14', st = o.look.style || 'short';
+  g.fillStyle = skin; g.fillRect(0, 256, 256, 64);
+  const sh = g.createLinearGradient(0, 0, 256, 0); sh.addColorStop(0, 'rgba(255,255,255,.06)'); sh.addColorStop(0.3, 'rgba(0,0,0,.10)'); sh.addColorStop(0.5, 'rgba(0,0,0,.06)'); sh.addColorStop(0.7, 'rgba(0,0,0,.10)'); sh.addColorStop(1, 'rgba(255,255,255,.06)');
+  g.fillStyle = sh; g.fillRect(0, 256, 256, 64);
+  const dark = shade(skin, -0.55), lip = shade(skin, -0.28);
+  const both = (fn) => { fn(0); fn(256); };
+  // beard / stubble from a stable hash of the look and number
+  let hsh = 7; for (const ch of `${skin}${hair}${st}${o.num ?? ''}${o.name || ''}`) hsh = (hsh * 31 + ch.charCodeAt(0)) >>> 0;
+  const beard = hsh % 5 === 0 ? 0.75 : hsh % 5 === 1 ? 0.3 : 0;
+  if (beard) { g.globalAlpha = beard; g.fillStyle = hair; both((x) => { g.beginPath(); g.ellipse(x, 304, 34, 12, 0, 0, Math.PI * 2); g.fill(); }); g.globalAlpha = 1; }
+  // mouth, eyes (with a bright sclera hint), brows
+  g.fillStyle = lip; both((x) => g.fillRect(x - 9, headPx(1.608) - 1.5, 18, 3));
+  for (const dx of [-17, 17]) both((x) => {
+    g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(x + dx, headPx(1.684), 5.5, 2.6, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#20160F'; g.beginPath(); g.ellipse(x + dx, headPx(1.684), 3, 2.6, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = shade(hair, -0.1); g.fillRect(x + dx - 7, headPx(1.708) - 1.5, 14, 3);
+  });
+  g.fillStyle = 'rgba(0,0,0,.12)'; both((x) => g.fillRect(x - 3, headPx(1.655), 6, 5));   // under the nose
+  g.fillStyle = dark; g.globalAlpha = 0.12; g.fillRect(0, headPx(1.56), 256, 8); g.globalAlpha = 1;   // under the jaw
+  // hairline: crown everywhere, lower at the back and the sides (the hair shell sits on top of it)
+  if (st !== 'bald') {
+    g.fillStyle = hair; g.globalAlpha = st === 'buzz' ? 0.8 : 1;
+    const front = headPx(st === 'buzz' ? 1.77 : 1.755), back = headPx(st === 'long' || st === 'locks' ? 1.58 : st === 'buzz' ? 1.64 : 1.62);
+    g.beginPath(); g.moveTo(0, 256); g.lineTo(0, front); g.bezierCurveTo(30, front + 2, 40, headPx(1.69), 52, headPx(1.67));
+    g.lineTo(76, back); g.lineTo(180, back); g.lineTo(204, headPx(1.67)); g.bezierCurveTo(216, headPx(1.69), 226, front + 2, 256, front); g.lineTo(256, 256); g.closePath(); g.fill();
+    g.globalAlpha = 1;
+  }
+}
+
 /** Per-player atlas: shirt wrap with stripes, collar and the number on the back; flat colour rows below. */
 function atlas(o) {
-  const S = o.hi ? 512 : 256; const c = document.createElement('canvas'); c.width = S; c.height = S; const g = c.getContext('2d'); g.scale(S / 256, S / 256);
+  const S = o.hi ? 512 : 256; const c = document.createElement('canvas'); c.width = S; c.height = S * AH / 256; const g = c.getContext('2d'); g.scale(S / 256, S / 256);
   const k = o.kit; const shirt = o.gk ? k.gk : k.main; const sec = o.gk ? (k.gkSec || '#14181F') : (k.sec || '#FFFFFF');
   g.fillStyle = shirt; g.fillRect(0, 0, 256, 128);
   const pat = o.gk ? 'plain' : (k.pattern || (k.stripes ? 'stripes' : 'plain'));
@@ -188,6 +244,8 @@ function atlas(o) {
   row(ROW.boot, boot, 14); g.fillStyle = lum(boot) > 0.5 ? '#1A1C20' : '#F2F3F1'; g.fillRect(20, ROW.boot * 256 - 3, 26, 4); g.fillRect(146, ROW.boot * 256 - 3, 26, 4);   // side swoosh (generic stripe)
   g.fillStyle = '#2A2C2F'; g.fillRect(0, ROW.boot * 256 + 4, 256, 3);   // sole edge
   row(ROW.glove, o.gk ? '#EDEFF0' : (o.look.skin || '#C68E66'), 14); row(ROW.collar, o.look.skin || '#C68E66', 12);
+  if (o.gk) { g.fillStyle = '#1C2229'; g.fillRect(0, ROW.glove * 256 - 7, 256, 3); g.fillStyle = k.gk || '#2A8'; g.fillRect(0, ROW.glove * 256 + 4, 256, 3); }   // glove cuff and palm seam
+  faceBand(g, o, r);
   return c;
 }
 

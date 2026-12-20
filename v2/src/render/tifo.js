@@ -9,8 +9,13 @@
  * Mosaics are made of cards held by fans: the crowd module samples the design once per card and draws the cards over
  * the fans with small gaps and per-card shimmer, so a mosaic reads as people holding cards, not a printed banner.
  * The banner lines are original Turkish lines; no real club chants or slogans.
+ * Country character (render/broadcast.js): with an active broadcast profile (or o.culture) the ultras culture moves the
+ * show level, the tifo style picks the patterns ('cards' mosaics, 'banner' giant banners, 'flags' flag seas) and the
+ * pyro culture decides flares and smoke. Without one the plans are exactly as before.
  * @module render/tifo
  */
+import { activeBroadcast } from './broadcast.js';
+const cultureOf = (o) => (o.culture !== undefined ? o.culture : (activeBroadcast() || {}).atmo) || null;
 
 /** The pattern library (12). Geometric ones are pure (patternSlot); text and crest are rasterised in paintDesign. */
 export const PATTERNS = Object.freeze(['stripes', 'bands', 'checks', 'diagonal', 'chevron', 'gradient', 'halves', 'ring', 'crest', 'text', 'textBand', 'stars']);
@@ -31,7 +36,8 @@ export function tifoLevel(o) {
   const crowd = fill * Math.min(1, seats / 30000);       // a full 6 000-seat ground is not a full 50 000 one
   if (fill < 0.35 || crowd < 0.12) return 0;
   if (o.derby || o.final || o.decider) return crowd > 0.3 ? 3 : 2;
-  const s = crowd * 0.6 + atmo * 0.4 + (o.ko ? 0.1 : 0);
+  const cu = cultureOf(o);
+  const s = crowd * 0.6 + atmo * 0.4 + (o.ko ? 0.1 : 0) + (cu ? ((cu.ultras ?? 0.5) - 0.5) * 0.3 : 0);
   return s > 0.72 ? 2 : s > 0.42 ? 1 : 0;
 }
 
@@ -58,6 +64,19 @@ export function planTifo(o) {
   const geo = ['stripes', 'bands', 'checks', 'diagonal', 'chevron', 'gradient', 'halves', 'stars'];
   const line = lineText(pick(LINES), o.home || {});
   if (L <= 0) return { level: 0, main: null, end: null, away: null, flares: false, confetti: false };
+  const cu = cultureOf(o);
+  if (cu) {   // the country's way: card mosaics, giant banners or a sea of flags, and its pyro habits
+    const st = cu.tifo || 'cards'; const r2 = rng((o.seed || 1) + 29);
+    const endP = st === 'banner' ? (L >= 2 ? 'crest' : pick(['bands', 'halves'])) : st === 'flags' ? (L >= 3 ? 'crest' : pick(['stripes', 'diagonal', 'chevron'])) : L >= 2 ? 'crest' : pick(['checks', 'stars', 'ring']);
+    const end = { pattern: endP, reveal: L >= 3 && st !== 'flags' ? 'flip' : 'rise' };
+    const mainP = st === 'banner' ? 'textBand' : st === 'flags' ? pick(['stripes', 'bands', 'gradient']) : L >= 3 ? 'text' : pick(['text', 'checks', 'ring', 'stars']);
+    const main = L >= 2 ? { pattern: mainP, text: line, reveal: L >= 3 && st === 'cards' ? 'flip' : 'rise', sub: pick(geo) } : null;
+    const away = L >= 3 ? { pattern: pick(st === 'flags' ? ['stripes', 'bands'] : ['stripes', 'bands', 'checks']), reveal: 'rise' } : null;
+    const fl = cu.flares || 0, sm = cu.smoke || 0;
+    const flares = (L >= 3 && (!!o.derby || fl > 0.3)) || (L >= 2 && r2() < fl * 0.7) || (L >= 1 && fl > 0.85 && r2() < 0.5);
+    const smoke = (L >= 2 && r2() < sm * 0.8) || (!!o.derby && sm > 0.4);
+    return { level: L, main, end, away, flares, smoke, confetti: L >= 2 && st !== 'banner', style: st };
+  }
   // the home end always shows something once there is a show; the main stand from level 2; the away end at level 3
   const end = { pattern: L >= 2 ? 'crest' : pick(['stripes', 'checks', 'diagonal']), reveal: L >= 3 ? 'flip' : 'rise' };
   const main = L >= 2 ? { pattern: L >= 3 ? 'text' : pick(['textBand', 'text', ...geo.slice(0, 3)]), text: line, reveal: L >= 3 ? 'flip' : 'rise', sub: pick(geo) } : null;

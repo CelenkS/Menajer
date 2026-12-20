@@ -78,7 +78,7 @@ export const MONTHLY = [
 ];
 
 /** Mail kinds → T1 STOP_REASONS (world/schema.js). */
-const STOP_REASON = { transferOffer: 'offer', transferReply: 'offer', termsReply: 'offer', medical: 'offer', jobOffer: 'job', interview: 'job', sackedUser: 'job',
+const STOP_REASON = { transferOffer: 'offer', transferReply: 'offer', termsReply: 'offer', medical: 'offer', contractTalk: 'offer', jobOffer: 'job', interview: 'job', sackedUser: 'job',
   board: 'board', contractExpiry: 'contract', deadline: 'deadline', promiseDue: 'event', youth: 'youthIntake' };
 
 /**

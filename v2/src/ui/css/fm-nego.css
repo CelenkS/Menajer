@@ -1,0 +1,45 @@
+/* Canlı transfer görüşmesi: satıcı kulübün anında yanıtı (teklif ekranı), sözleşme masası engeli, gelen teklif pazarlığı. */
+.lv{display:grid;gap:var(--sp-3);padding:var(--sp-4);border-radius:var(--r-m);background:linear-gradient(165deg,color-mix(in srgb,var(--cd,#1d3557) 42%,var(--s2)) 0%,var(--s2) 70%);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cd,#1d3557) 70%,var(--rule)),0 10px 28px rgba(0,0,0,.25);animation:lv-in .28s ease-out}
+@keyframes lv-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.lv{animation:none}}
+.lv.is-counter{box-shadow:inset 3px 0 0 var(--warn),inset 0 0 0 1px color-mix(in srgb,var(--warn) 40%,var(--rule)),0 10px 28px rgba(0,0,0,.25)}
+.lv.is-reject{box-shadow:inset 3px 0 0 var(--neg),inset 0 0 0 1px color-mix(in srgb,var(--neg) 40%,var(--rule)),0 10px 28px rgba(0,0,0,.25)}
+.lv.is-ok{background:linear-gradient(165deg,color-mix(in srgb,#4fd18b 20%,var(--s2)),var(--s2) 70%);box-shadow:inset 3px 0 0 #4fd18b,inset 0 0 0 1px color-mix(in srgb,#4fd18b 45%,var(--rule))}
+.lv.is-end{background:linear-gradient(165deg,color-mix(in srgb,var(--neg) 16%,var(--s2)),var(--s2) 70%);box-shadow:inset 3px 0 0 var(--neg)}
+.lv-h{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap}
+.lv-h__t{display:grid;gap:1px;flex:1;min-width:140px} .lv-h__t b{font:700 16px/1.2 var(--f-head)} .lv-h__t small{color:var(--tx2);font-size:var(--fs-xs)}
+.lv-pat{display:grid;gap:4px;min-width:150px} .lv-pat small{font-size:11px;color:var(--tx2)}
+.lv-pat__t{display:block;height:6px;border-radius:3px;background:var(--s3);overflow:hidden}
+.lv-pat__t i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--warn),#4fd18b);transition:width .4s ease}
+.lv-pat.is-low .lv-pat__t i{background:var(--neg)} .lv-pat.is-low small{color:var(--neg)}
+.lv-pips{display:inline-flex;gap:4px} .lv-pips i{width:10px;height:10px;border-radius:50%;background:var(--s3);box-shadow:inset 0 0 0 1px var(--rule)} .lv-pips i.is-used{background:var(--warn);box-shadow:none}
+.lv-q{margin:0;display:grid;gap:4px;padding:var(--sp-2) var(--sp-3);border-left:3px solid var(--warn);background:color-mix(in srgb,var(--s3) 60%,transparent);border-radius:0 8px 8px 0}
+.lv.is-ok .lv-q{border-left-color:#4fd18b} .lv.is-end .lv-q,.lv-q.is-neg{border-left-color:var(--neg)}
+.lv-q p{margin:0;font-family:var(--f-serif);font-size:16px;line-height:1.45} .lv-q small{color:var(--tx2);font-size:var(--fs-s)}
+.lv-c{display:grid;gap:6px} .lv-c > small{color:var(--mu);font-size:var(--fs-xs);font-weight:600;letter-spacing:.02em}
+.lv-c__l{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.lv-c__l li{display:grid;gap:1px;padding:8px 12px;border-radius:10px;background:var(--s3);min-width:110px}
+.lv-c__l li span{font-size:11px;color:var(--mu)} .lv-c__l li b{font:700 15px/1.2 var(--f-head);font-variant-numeric:tabular-nums}
+.lv-c__l li.is-big{background:color-mix(in srgb,var(--warn) 18%,var(--s3));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn) 50%,transparent)} .lv-c__l li.is-big b{font:800 22px/1.1 var(--f-display)}
+.lv-a{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.lv-warn{display:flex;align-items:center;gap:6px;margin:0;color:var(--warn);font-size:var(--fs-s)}
+.lv-ok,.lv-end{display:flex;gap:var(--sp-3);align-items:flex-start} .lv-ok svg{color:#4fd18b;flex:none} .lv-end svg{color:var(--neg);flex:none}
+.lv-ok > div,.lv-end > div{display:grid;gap:3px} .lv-ok b,.lv-end b{font:800 20px/1.15 var(--f-display)} .lv-ok small,.lv-end small{color:var(--tx2);font-size:var(--fs-s)}
+.lv-swap{display:flex;align-items:center;gap:10px;padding:var(--sp-2) var(--sp-4);border-radius:var(--r-m);background:color-mix(in srgb,#3fb6d6 14%,var(--s2));box-shadow:inset 3px 0 0 #3fb6d6;font-size:var(--fs-s)}
+.lv-swap > span{flex:1} .lv-swap svg{color:#3fb6d6;flex:none}
+/* sözleşme masası: engel notu ve menajerin karşı teklif hareketleri */
+.lv-block{display:flex;align-items:flex-start;gap:8px;padding:var(--sp-2) var(--sp-4);border-radius:var(--r-m);background:color-mix(in srgb,var(--warn) 14%,var(--s2));box-shadow:inset 3px 0 0 var(--warn);font-size:var(--fs-s)}
+.lv-block svg{color:var(--warn);flex:none;margin-top:2px}
+.lv-moves{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.lv-moves li{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--s3);font-size:var(--fs-xs)}
+.lv-moves li span{color:var(--mu)} .lv-moves li s{color:var(--mu)} .lv-moves li b{color:var(--warn);font-variant-numeric:tabular-nums}
+.ng2-deal.is-warn{background:color-mix(in srgb,var(--warn) 14%,var(--s2));border:1px solid var(--warn)}
+/* gelen teklif pazarlığı */
+.lv-in{display:grid;gap:var(--sp-3)}
+.lv-in__who{display:grid;grid-template-columns:auto 1fr auto;gap:var(--sp-3);align-items:center} .lv-in__who > div{display:grid;gap:2px} .lv-in__who b{font:800 20px/1.1 var(--f-display)} .lv-in__who small{color:var(--tx2);font-size:var(--fs-s)}
+.lv-in__ctr{gap:var(--sp-2)}
+@media (max-width:640px){
+  .lv{padding:var(--sp-3)} .lv-pat{min-width:0;flex:1 1 100%} .lv-c__l li{flex:1 1 calc(50% - 6px);min-width:0}
+  .lv-a > .k-btn{flex:1 1 100%;justify-content:center}
+}

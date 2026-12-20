@@ -1,6 +1,7 @@
 // Maç günü: pre-match (one pane: both XIs, problems that block kick-off, assistant suggestion that never
 // auto-applies), dressing-room team talks (pre / half-time / full-time), match replay fallback when T3's live
 // screen is not registered, post-match data hub, week summary and press conference.
+import { watchState, evMinute } from './watch-state.js';
 import { achieve } from '../../core/achieve.js';
 import { vizOf, shotMap, heatMap, passNet } from '../ds/pitchviz.js';
 import { h, s, icon, btn, panel, pageHead, face, ovr, posChip, tag, empty, crest, formRow, duel, seg, clubName } from '../ds/ui.js';
@@ -25,6 +26,15 @@ function problemList(hard) {
 }
 function compEyebrow(f) { const c = sel.comp(f.compId); return c ? h('span', { class: 'k-cttl', style: { gap: '8px' } }, compLogo(c, 26), h('span', null, c.name)) : null; }
 /** Expected crowd line for the pre-match card (career/attendance.js through the port). */
+/** "Maç havası": kick-off time, weather, pitch and the home crowd's character (render/broadcast.js through sel.broadcast). */
+function matchDayPanel(f) {
+  let b = null; try { b = sel.broadcast ? sel.broadcast(f.id) : null; } catch (e) { b = null; }
+  if (!b || !b.lines || !b.lines.length) return null;
+  const en = globalThis.MJ_LANG === 'en';
+  return panel(en ? 'Match day' : 'Maç havası', { sub: en ? null : b.broadcast.label },
+    h('p', { class: 'num', style: { margin: '0 0 6px', fontWeight: 700 } }, b.lines[0]),
+    b.lines[1] ? h('p', { class: 'mu', style: { margin: 0, fontStyle: 'italic' } }, b.lines[1]) : null);
+}
 function expCrowd(f) {
   const a = !f.result && sel.attendance ? sel.attendance(f.id) : null; if (!a || globalThis.MJ_LANG === 'en') return null;
   return h('small', { class: 'pm-att' }, `Beklenen ${fmt.int(a.att)} seyirci${a.sellout ? ', kapalı gişe' : ''}, atmosfer ${atmoWord(a.atmo).toLocaleLowerCase('tr')}`);
@@ -190,6 +200,7 @@ function prematch(params) {
               c.length ? h('div', { class: 'pm-cands' }, h('small', { class: 'mu' }, 'Yerine:'), c.map(({ p: cp }) => btn(`${lastName(cp.name)} (${cp.ovr})`, { kind: 'ghost', size: 's', onClick: () => { act.setSlot(p.slot, cp.id); toast(`${cp.name} ilk 11'de`); } }))) : null)); }))
             : empty('check', 'İlk 11 hazır', 'Sakat, cezalı ya da mevkisi dışında oynayan oyuncu yok.')))),
       h('aside', { class: 'pm-side' },
+        matchDayPanel(f),
         panel('Rakip', { action: h('a', { class: 'k-link', href: '#/taktik/rakip' }, 'Rapor', icon('right', { size: 14 })) },
           h('dl', { class: 'pm-opp' }, h('div', null, h('dt', null, 'Oyun tarzı'), h('dd', null, styleOf(mgr) || 'Dengeli')), h('div', null, h('dt', null, 'Teknik direktör'), h('dd', null, mgr?.name || '–')), h('div', null, h('dt', null, 'Diziliş'), h('dd', null, opp.tactics?.formation || '4-4-2'))),
           oppTop ? h('a', { class: 'pm-star', href: `#/oyuncu/${oppTop.id}` }, face(oppTop, opp, 44), h('span', null, h('b', null, oppTop.name), h('small', null, `${oppTop.stats.g} gol, ${oppTop.stats.apps} maç`))) : null),
@@ -205,13 +216,20 @@ function prematch(params) {
 }
 
 /** Start the match: T3's live screen if present, otherwise play and replay it here. */
-export function kickoff(fid) {
+export async function kickoff(fid) {
   const hard = xiProblems().filter((p) => !p.soft);
   if (hard.length) { toast('İlk 11\'de forma giyemeyecek oyuncu var', { tone: 'neg' }); return; }
-  if (hasLive()) { go(`#/mac/${fid}/canli`); return; }
+  if (hasLive() || await loadLive()) { go(`#/mac/${fid}/canli`); return; }
+  // the live screen could not be loaded (a module missing from the offline cache, say): the match is simulated and replayed
+  console.warn('Canlı maç ekranı yok; maç özet görünümünde oynatılıyor');
   act.playMatch(+fid);
-  ui.watch = { fid: +fid, t0: performance.now(), speed: 1, ht: false, done: false };
+  ui.watch = watchState(null, +fid);
   go(`#/mac/${fid}/izle`);
+}
+/** The live screen failed to load at boot (screens/index.js): try once more before falling back to the replay viewer. */
+async function loadLive() {
+  try { await import('./match.js'); } catch (e) { console.warn('Canlı maç ekranı yüklenemedi', e); }
+  return hasLive();
 }
 
 // ------------------------------------------------------------------ match replay (fallback viewer)
@@ -235,10 +253,10 @@ function evLine(e, f, home, away) {
 function watch(params) {
   const f = sel.fixture(+params.id);
   if (!f || !f.result) return prematch(params);
-  if (!ui.watch || ui.watch.fid !== f.id) ui.watch = { fid: f.id, speed: 1, ht: false, done: false, min: 0 };
-  const w = ui.watch;
+  const w = ui.watch = watchState(ui.watch, f.id);
   const home = sel.club(f.home), away = sel.club(f.away); const us = usSide(f);
-  const ev = (f.events?.ev || []).slice().sort((a, b) => a.min - b.min);
+  // minutes may come as '45+2' (stoppage time): the viewer orders and reveals by the whole minute
+  const ev = (f.events?.ev || []).map((e) => (Number.isFinite(e.min) ? e : { ...e, min: evMinute(e) })).sort((a, b) => a.min - b.min);
   const st = f.events?.stats || {};
   const abbr = (c) => (c.abbr || clubShort(c).slice(0, 3)).toLocaleUpperCase('tr');
   const sc = [h('b', { class: 'num' }, '0'), h('b', { class: 'num' }, '0')];

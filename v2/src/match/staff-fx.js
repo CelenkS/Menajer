@@ -13,6 +13,6 @@ import { clamp } from './geom.js';
  */
 export const STAFF_FX = { GK: 0.035, MARK: 0.1, PRESS: 0.25, HT: 0.08 };
 /** Staff value 1..20 → −1..+1 around an average (10) staff member. */
-export const staffDev = (v) => clamp(((v ?? 10) - 10) / 10, -1, 1);
+export const staffDev = (v) => (Number.isFinite(+v) && v != null ? clamp((+v - 10) / 10, -1, 1) : 0);
 /** Analyst value → preparation 0..1 (none or a poor analyst = 0; mirrors effects().prepBonus, which starts above 8). */
-export const prepOf = (v) => clamp(((v ?? 0) - 8) / 12, 0, 1);
+export const prepOf = (v) => (Number.isFinite(+v) && v != null ? clamp((+v - 8) / 12, 0, 1) : 0);

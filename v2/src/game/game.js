@@ -141,6 +141,11 @@ export class Game {
     const W = this.W, maxDays = o.maxDays ?? 120;
     const ob = W.ui.onboarding || {};
     if (!o.ignoreOnboarding && W.me.clubId != null && ob.active && !ob.done && !(ob.squad && ob.tactics && ob.training)) return { stop: 'onboarding', days: 0, date: W.date };
+    // a blocking message (contract talks after an agreed transfer) must be resolved before any day passes
+    if (this.useCareer && !o.autoMatch && W.transfers) {
+      const bm = career.transfers.blockingMail(W);
+      if (bm) { return { stop: 'mail', mail: bm, blocked: true, days: 0, date: W.date, offer: W.transfers.offers[bm.refs && bm.refs.offerId] }; }
+    }
     let days = 0;
     const weekStart = W.date;
     while (days < maxDays) {
@@ -158,6 +163,12 @@ export class Game {
       if (this.pending.length) return this.flushStop(days);
       if (seasonEnded && W.me.clubId != null && !o.autoMatch) return { stop: 'seasonEnd', days, date: W.date };
       if (W.me.gameOver) return { stop: 'gameOver', days, date: W.date };
+    }
+    // o.wake: open the new day before stopping (its morning mail, deadlines and talks arrive now, so a one-day Devam
+    // lands on a day whose messages are already in the inbox; a stopping message stops here as it would mid-jump)
+    if (o.wake && days > 0 && W.ext.game?.morningOf !== W.date) {
+      yield* this.morningGen({ days, maxDays });
+      if (this.pending.length) return this.flushStop(days);
     }
     return { stop: 'day', days, date: W.date };
   }
@@ -294,7 +305,7 @@ export class Game {
       const familiarity = safe(() => famM.engineFamiliarity(W, cid, human ? tactics : null)) || undefined;
       // T2: the engine re-reads familiarity on mid-match tactic changes; T4's engineFamiliarity is pure (no writes into W)
       const familiarityFor = human ? (t) => famM.engineFamiliarity(W, cid, t) : undefined;
-      return { id: c.id, name: c.name, short: c.short, abbr: c.abbr, colors: c.colors, founded: c.founded, design: c.design, rep: c.rep, players, tactics, staff, familiarity, familiarityFor,
+      return { id: c.id, name: c.name, short: c.short, abbr: c.abbr, colors: c.colors, founded: c.founded, design: c.design, country: c.country, rep: c.rep, players, tactics, staff, familiarity, familiarityFor,
         xi: human ? c.tactics.slots.map(s => s.pid).filter(x => x != null) : undefined, bench: human ? c.tactics.bench : undefined, ai: !human };
     };
     return {

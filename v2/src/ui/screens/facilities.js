@@ -6,6 +6,7 @@ import { toast, confirmBox } from '../ds/overlay.js';
 import { fmt } from '../ds/football.js';
 import { sel, act } from '../port.js';
 import { register, refresh } from '../router.js';
+import { openSeatView } from './seat-preview.js';
 
 const TICKETS = [{ v: 'low', l: 'Ucuz', tip: 'Fiyat %25 düşük: tribünler dolar, bilet geliri azalır' }, { v: 'normal', l: 'Normal', tip: 'Lig ortalaması' },
   { v: 'high', l: 'Pahalı', tip: 'Fiyat %30 yüksek: bilet başına gelir artar, seyirci azalır' }, { v: 'premium', l: 'Çok pahalı', tip: 'Fiyat %60 yüksek: yalnız her maç dolan stadyumlarda mantıklı' }];
@@ -43,6 +44,8 @@ function screen() {
       h('small', { class: 'fc-run__m' }, `Ödenen ${fmt.money(p.paid)} / ${fmt.money(p.cost)}${p.closed ? `, ${fmt.int(p.closed)} koltuk kapalı` : ''}`))))) : null;
   const stad = panel('Stadyum genişlemesi', { sub: v.owned ? v.stadium : `${v.stadium}, belediyeden kiralık (maliyet %25 fazla)` },
     facts([['Kapasite', `${fmt.int(v.seats)} koltuk`], v.closed ? ['İnşaat nedeniyle kapalı', `${fmt.int(v.closed)} koltuk`] : null, ['Kasa', fmt.money(v.balance)], ['Yönetim güveni', `%${v.confidence}`]]),
+    h('div', { class: 'fc-seat' }, btn('Koltuğundan izle', { kind: 'sec', icon: 'play', title: 'Stadyumu 3D gez: tribünlerden sahaya bak',
+      onClick: () => { const me = sel.me().club; openSeatView(me, { fill: nh ? nh.a.att / nh.a.cap : 0.8 }); } }), h('small', { class: 'mu' }, 'Stadyumun 3D görünümü: tribünler, çatı ve ışıklar')),
     v.projects.some((p) => p.kind === 'stadium') ? h('p', { class: 'fc-busy' }, 'Stadyumda inşaat sürüyor. Yeni bir genişleme bu iş bitince istenebilir.')
       : v.stadiumOptions.length ? h('ul', { class: 'fc-opts' }, v.stadiumOptions.map((o) => h('li', { class: ['fc-opt', !o.check.ok && 'is-no'] },
       h('div', { class: 'fc-opt__h' }, h('b', { class: 'num' }, `+${fmt.int(o.add)}`), h('span', null, `koltuk, toplam ${fmt.int(v.seats + o.add)}`)),

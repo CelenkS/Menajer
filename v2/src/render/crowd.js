@@ -201,7 +201,7 @@ export function createCrowd(o) {
     else if (kind === 'miss' || kind === 'save' || kind === 'chance') R.ohT = t;
     else if (kind === 'kickoff') R.kickT = t;
     else if (kind === 'wave') R.waveT = t;
-    if (kind === 'goal' && st.atmo > 0.3) { out.burst('confetti', R.goalX, e.c); if (tifoS && tifoS.flares) out.burst('flare', R.goalX); }
+    if (kind === 'goal' && st.atmo > 0.3) { out.burst('confetti', R.goalX, e.c); if (tifoS && tifoS.flares) out.burst('flare', R.goalX); if (tifoS && tifoS.smoke) out.burst('smoke', R.goalX); }
     if (kind === 'awayGoal' && tifoS && tifoS.flares) out.burst('flare', null);
   };
   out.setTension = (v) => { R.tension = Math.max(0, Math.min(1, v)); };
@@ -293,7 +293,9 @@ export function createCrowd(o) {
     const away = A0 < 1 ? mkStand(plan.away, A3, xA0 + Math.round(Wn * 0.012), Math.min(Wn, xA1) - 4, o2.mainDelay || 0) : null;
     const endSpec = plan.end; const ex0 = Math.round(Wn * (133 - 84) / 2 / 133), ex1 = Wn - ex0;
     const end = mkStand(endSpec, H3, ex0 + 6, ex1 - 6);
-    tifoS = { t0: o2.t0, main, away, end, flares: !!plan.flares, up: true, drop: dropAt };
+    // smoke (country pyro culture, render/broadcast.js) follows the flares setting (menajer2_match_flares)
+    let pyroOk = true; try { pyroOk = localStorage.getItem('menajer2_match_flares') !== 'off'; } catch (e) { /* private mode */ }
+    tifoS = { t0: o2.t0, main, away, end, flares: !!plan.flares, smoke: !!plan.smoke && pyroOk, up: true, drop: dropAt };
     if (end && !lite) cvEnd = cvEnd || mkCanvas(Wn, Hn);
   };
   /** Lower the cards (from time t, over a second). */

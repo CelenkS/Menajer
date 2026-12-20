@@ -10,7 +10,9 @@ import { initPort, sel, act, on } from './port.js';
 import { match, go, back, allScreens } from './router.js';
 import './screens/index.js';
 import { wizardPending } from './screens/start.js';
-import { advancePanel } from './advance.js';
+import { advancePanel, nextKeyDate } from './advance.js';
+import { runAdvance, ADV_PACE } from './advance-run.js';
+import { openCalendar } from './calendar.js';
 
 /** Sections: rail/top order, icon, landing hash, context tabs. */
 export const SECTIONS = [
@@ -39,7 +41,7 @@ export function jobless() {
 }
 const navSections = () => (jobless() ? SECTIONS.filter((s) => !CLUB_SECTIONS.has(s.k)) : SECTIONS);
 
-const state = { current: null, scrollKey: '', devamBusy: false };
+const state = { current: null, scrollKey: '', devamBusy: false, scrollMem: {}, adv: null, renderDue: false };
 
 // ------------------------------------------------------------------ theming
 export function applySettings(st = sel.settings()) {
@@ -129,7 +131,7 @@ function renderShell(sc, hash) {
     h('button', { type: 'button', class: 'k-ibtn sh-search-i', onclick: openSearch, 'aria-label': 'Ara', 'data-tip': 'Ara (/)' }, icon('search')),
     h('button', { type: 'button', class: 'k-ibtn', onclick: openNotifications, 'aria-label': `Bildirimler${unread ? `: ${unread} okunmamış` : ''}`, 'data-tip': 'Bildirimler' }, icon('bell'), unread ? h('span', { class: 'k-badge k-badge--live' }, unread) : null),
     h('a', { class: 'k-ibtn sh-gear', href: '#/ayarlar', 'aria-label': 'Ayarlar', 'data-tip': 'Ayarlar' }, icon('gear')),
-    h('div', { class: 'sh-date' }, h('b', null, fmt.long(sel.date())), h('small', null, fmt.dayName(sel.date()))),
+    h('button', { type: 'button', class: 'sh-date', onclick: () => openCalendar(), 'aria-label': `${fmt.long(sel.date())}, ${fmt.dayName(sel.date())}: takvimi aç`, 'data-tip': 'Takvim' }, h('b', null, fmt.long(sel.date())), h('small', null, fmt.dayName(sel.date()))),
     devamButton(sc, 'top'));
 
   const tabs = sec ? h('nav', { class: 'sh-tabs', 'aria-label': `${sec.l} alt sayfaları` }, h('div', { class: 'sh-tabs__in' }, sec.tabs.map(([href, l, badge]) => {
@@ -147,27 +149,85 @@ function renderShell(sc, hash) {
   return { rail, top, tabs, bot };
 }
 
-/** The Devam button: always visible, says what comes next. */
+/** Devam modes (src/ui/advance-run.js): label, phone label, menu hint. The default is a setting (advMode). */
+const ADV_LABEL = { day: '1 gün', match: 'Maça git', event: 'Sonraki olaya kadar', date: 'Şu güne git…' };
+const advMode = () => { const m = sel.settings?.()?.advMode; return m === 'match' || m === 'event' ? m : 'day'; };
+/** The Devam button: always visible, says what comes next; the arrow beside it opens the advance options. */
 function devamButton(sc, where) {
   const custom = sc.devam ? sc.devam(state.current?.params || {}) : null;
   const ne = sel.nextEvent();
+  const mode = advMode();
+  const matchToday = ne.kind === 'match' && ne.fixture.date === sel.date();
   let sub = '';
   if (custom) sub = custom.sub || '';
   else if (ne.kind === 'match') { const f = ne.fixture; const meId = sel.me().club.id; const opp = sel.club(f.home === meId ? f.away : f.home); sub = f.date === sel.date() ? `Bugün: ${clubShort(opp)}` : `${fmt.day3(f.date)} ${fmt.dm(f.date)}, ${clubShort(opp)} (${f.home === meId ? 'İ' : 'D'})`; }
   else if (ne.kind === 'offer') sub = 'Bekleyen teklif';
+  else if (ne.kind === 'block') sub = 'Önce sözleşme görüşmesi';
   else sub = fmt.dm(ne.date);
-  const label = custom ? custom.label : ne.kind === 'match' && ne.fixture.date === sel.date() ? 'Maç günü' : 'Devam';
+  if (!custom && !matchToday && ne.kind !== 'offer' && ne.kind !== 'block') sub = mode === 'day' ? `1 gün · ${sub}` : mode === 'event' ? `Olaya kadar · ${sub}` : sub;
+  const label = custom ? custom.label : matchToday ? 'Maç günü' : mode === 'match' && ne.kind === 'match' ? 'Maça git' : 'Devam';
   // Phone bar: a short date only, never truncated ("9 Ağu", "Bugün").
   const nd = ne.kind === 'match' ? ne.fixture.date : ne.date;
-  const botSub = custom ? '' : nd ? (nd === sel.date() ? 'Bugün' : fmt.dm(nd)) : '';
-  return h('button', { type: 'button', class: ['sh-devam', `sh-devam--${where}`, ne.kind === 'match' && ne.fixture.date === sel.date() && 'is-match'], 'aria-keyshortcuts': 'Space', 'data-tip': where === 'bot' ? null : 'Devam (Boşluk)',
-    onclick: () => (custom ? custom.run() : devam()), id: where === 'top' ? 'devam' : null, 'aria-label': `${label}${sub ? `, ${sub}` : ''}` },
-    h('span', { class: 'sh-devam__l' }, label, where === 'bot' ? null : icon('next', { size: 18 })), h('small', { class: where === 'bot' ? null : 'ell' }, where === 'bot' ? botSub : sub));
+  const botSub = custom ? '' : ne.kind === 'block' ? 'Görüşme' : mode === 'day' && !matchToday ? '1 gün' : nd ? (nd === sel.date() ? 'Bugün' : fmt.dm(nd)) : '';
+  const main = h('button', { type: 'button', class: ['sh-devam', `sh-devam--${where}`, matchToday && 'is-match'], 'aria-keyshortcuts': 'Space', 'data-tip': where === 'bot' ? null : `${label} (Boşluk)`,
+    onclick: () => (custom ? custom.run() : devam()), id: where === 'top' ? 'devam' : null, 'aria-label': `${label}${sub ? `, ${sub}` : ''}`,
+    oncontextmenu: custom ? null : (e) => { e.preventDefault(); openAdvMenu(e.currentTarget); } },
+  h('span', { class: 'sh-devam__l' }, label, where === 'bot' ? null : icon('next', { size: 18 })), h('small', { class: where === 'bot' ? null : 'ell' }, where === 'bot' ? botSub : sub));
+  if (custom || !sel.me()?.club && !jobless()) return main;
+  // long press on the phone button opens the menu too
+  if (where === 'bot') { let t = 0; main.addEventListener('pointerdown', () => { t = setTimeout(() => { t = -1; openAdvMenu(main); }, 500); }); main.addEventListener('pointerup', () => clearTimeout(t)); main.addEventListener('pointerleave', () => clearTimeout(t)); main.addEventListener('click', (e) => { if (t === -1) { e.stopImmediatePropagation(); e.preventDefault(); t = 0; } }, true); }
+  const more = h('button', { type: 'button', class: ['sh-devam__more', `sh-devam__more--${where}`, matchToday && 'is-match'], 'aria-haspopup': 'menu', 'aria-label': 'İlerleme seçenekleri', 'data-tip': where === 'bot' ? null : 'İlerleme seçenekleri', 'data-test': where === 'top' ? 'adv-menu' : null, onclick: (e) => openAdvMenu(e.currentTarget) }, icon('down', { size: where === 'bot' ? 14 : 18 }));
+  return h('div', { class: ['sh-devam-w', `sh-devam-w--${where}`] }, main, more);
 }
+
+/** The advance options: one day, go to a date (calendar), go to the match, until the next event; default and pace. */
+function openAdvMenu(anchor) {
+  document.querySelector('.sh-advm')?.remove();
+  if (state.devamBusy) return;
+  document.querySelectorAll('#toasts .k-toast').forEach((t) => t.remove());   // the last day's note would cover the menu
+  const today = sel.date(); const st = sel.settings();
+  const meId = sel.me()?.club?.id ?? null;
+  const nf = meId != null ? sel.nextFixture() : null;
+  const opp = nf ? sel.club(nf.home === meId ? nf.away : nf.home) : null;
+  const key = nextKeyDate(today);
+  const def = advMode();
+  const close = () => { menu.remove(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', onKey, true); anchor.focus?.(); };
+  const pick = (f) => () => { close(); f(); };
+  const item = (mode, ic, title, sub, f, o = {}) => h('button', { type: 'button', role: 'menuitem', class: ['sh-advm__i', def === mode && 'is-def'], disabled: o.disabled || null, 'data-mode': mode, onclick: pick(f) },
+    h('span', { class: 'sh-advm__ic' }, icon(ic, { size: 18 })), h('span', { class: 'sh-advm__t' }, h('b', null, title), h('small', null, sub)),
+    o.kbd ? kbd(o.kbd) : def === mode ? h('span', { class: 'sh-advm__def' }, 'Varsayılan') : null);
+  const segRow = (title, opts, val, onPick) => h('div', { class: 'sh-advm__row' }, h('span', null, title),
+    h('span', { class: 'sh-advm__seg', role: 'radiogroup', 'aria-label': title }, opts.map(([v, l]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(v === val), class: v === val ? 'is-on' : '', onclick: () => { onPick(v); close(); } }, l))));
+  const menu = h('div', { class: 'sh-advm', role: 'menu', 'aria-label': 'İlerleme seçenekleri' },
+    item('day', 'next', '1 gün', `Yarın, ${fmt.dayName(addD(today, 1))} ${fmt.dm(addD(today, 1))}: günün mesajlarını gör`, () => devam({ mode: 'day' }), { kbd: def === 'day' ? 'Boşluk' : null }),
+    nf ? item('match', 'whistle', 'Maça git', nf.date === today ? `Bugün: ${opp ? opp.name : ''}` : `${opp ? clubShort(opp) : ''}, ${fmt.day3(nf.date)} ${fmt.dm(nf.date)} · ${fmt.diff(today, nf.date)} gün`, () => devam({ mode: 'match' }), { kbd: def === 'match' ? 'Boşluk' : null }) : null,
+    item('event', 'flag', 'Sonraki olaya kadar', key ? `${key.label}, ${fmt.dm(key.date)}; karar ya da maç çıkarsa durur` : 'Karar, maç ya da önemli tarih çıkana kadar', () => devam({ mode: 'event' }), { kbd: def === 'event' ? 'Boşluk' : null }),
+    item('date', 'calendar', 'Şu güne git…', 'Takvimden bir gün seç', () => openCalendar({ title: 'Şu güne git', intro: 'Bir gün seç ve "Bu güne git" de. Bir karar ya da maç çıkarsa ilerleme orada durur.' })),
+    h('div', { class: 'sh-advm__sep', role: 'separator' }),
+    segRow('Devam düğmesi', [['day', '1 gün'], ['match', 'Maça'], ['event', 'Olaya']], def, (v) => act.setSettings({ advMode: v })),
+    segRow('İlerleme hızı', [['slow', 'Yavaş'], ['normal', 'Normal'], ['fast', 'Hızlı']], st.advPace || 'normal', (v) => act.setSettings({ advPace: v })));
+  document.body.append(menu);
+  // place under (top bar) or above (phone bar) the anchor, inside the viewport
+  const r = anchor.getBoundingClientRect(); const mw = Math.min(360, innerWidth - 16);
+  menu.style.width = `${mw}px`;
+  const x = Math.max(8, Math.min(innerWidth - mw - 8, r.right - mw));
+  const below = r.top < innerHeight / 2;
+  menu.style.left = `${x}px`;
+  if (below) menu.style.top = `${r.bottom + 6}px`; else menu.style.bottom = `${innerHeight - r.top + 6}px`;
+  const items = () => [...menu.querySelectorAll('button:not([disabled])')];
+  const outside = (e) => { if (!menu.contains(e.target) && !anchor.contains(e.target)) close(); };
+  const onKey = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const l = items(); const i = l.indexOf(document.activeElement); l[(i + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length]?.focus(); }
+  };
+  setTimeout(() => document.addEventListener('pointerdown', outside, true), 0);
+  document.addEventListener('keydown', onKey, true);
+  requestAnimationFrame(() => menu.querySelector('.sh-advm__i')?.focus());
+}
+const addD = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 
 /** Run a heavy synchronous step after the busy indicator has painted. */
 export async function busy(label, fn, o = {}) {
-  if (o.progress && o.panel !== false && sel.active?.() !== false) return busyPanel(label, fn);
   const txt = h('span', null, label);
   const bar = o.progress ? h('i', { class: 'sh-busy__bar', 'aria-hidden': 'true' }) : null;
   const el = h('div', { class: ['sh-busy', bar && 'has-bar'], role: 'status', 'aria-live': 'polite' }, h('span', { class: 'sh-busy__sp', 'aria-hidden': 'true' }), txt, bar);
@@ -189,44 +249,85 @@ export async function busy(label, fn, o = {}) {
     btns.forEach((b) => { b.classList.remove('is-running'); b.removeAttribute('aria-busy'); b.style.removeProperty('--p'); });
   }
 }
-/** Devam with the calendar panel (src/ui/advance.js): the strip ticks forward as the port reports progress. */
-async function busyPanel(label, fn) {
-  const pnl = advancePanel(label);
-  document.documentElement.dataset.busy = '1';
-  const btns = [...document.querySelectorAll('.sh-devam')];
-  btns.forEach((b) => { b.classList.add('is-running'); b.setAttribute('aria-busy', 'true'); b.style.setProperty('--p', '0'); });
-  const off = on((topic, d) => {
-    if (topic !== 'progress' || !d || (d.kind && d.kind !== 'days')) return;
-    pnl.update(d);
-    const p = d.maxDays ? Math.min(1, (d.days || 0) / d.maxDays) : 0;
-    btns.forEach((b) => b.style.setProperty('--p', String(p)));
-  });
-  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0))));
-  try { return await fn(); } finally {
-    off(); pnl.close(); delete document.documentElement.dataset.busy;
-    btns.forEach((b) => { b.classList.remove('is-running'); b.removeAttribute('aria-busy'); b.style.removeProperty('--p'); });
-  }
-}
-/** Continue loop. Stops only for things that need the user. */
+/**
+ * Devam, day by day (src/ui/advance-run.js). o.mode: 'day' (default setting advMode), 'date' (o.until), 'match', 'event'.
+ * One day runs behind the small busy line and ends on the new day (its messages in the inbox); longer runs open the
+ * advance panel (src/ui/advance.js) and show each day at the chosen pace. Anything that needs the user stops the run:
+ * a match, a stopping message (contract talks, offers, board), deadline day, the season review, onboarding.
+ */
 export async function devam(o = {}) {
-  if (state.devamBusy) return;
+  if (state.devamBusy) { if (state.adv) state.adv.pace = 0; return; }   // a second press while days run: skip the waiting
+  const mode = o.mode || advMode();
+  if (mode === 'date' && (!o.until || o.until <= sel.date())) return;
+  const st = sel.settings?.() || {};
+  const ctl = { mode, until: o.until || null, pace: ADV_PACE[st.advPace] ?? ADV_PACE.normal, cancel: false, paused: null };
+  // a run that cannot be longer than one day (today is match day, a pending offer) skips the panel
+  const ne = sel.nextEvent?.(); const short = mode === 'day' || (ne && (ne.kind === 'offer' || ne.kind === 'block' || (ne.kind === 'match' && ne.fixture.date === sel.date())));
   state.devamBusy = true;
+  const before = new Set((sel.me()?.club?.squad || []).map(Number));
+  const inbox0 = sel.inbox?.().length || 0;
+  let r;
   try {
-    const before = new Set((sel.me()?.club?.squad || []).map(Number));
-    const r = await busy('Günler ilerliyor', () => act.cont({ maxDays: 21, ...o }), { progress: true });
-    // A transfer that completed while days ran gets its signing reveal (youth promotions are not signings).
-    const arrived = (sel.me()?.club?.squad || []).map(Number).filter((id) => !before.has(id) && sel.playerRaw?.(id)?.youth !== true);
-    if (before.size && arrived.length) import('./screens/transfer.js').then((m) => m.reveal?.(arrived[0])).catch(() => {});
-    if (r.stop === 'onboarding') return onboardingSheet();
-    // Deadline day stops Devam: the day is played hour by hour on its own screen.
-    const dd = sel.deadline?.(); if (dd && dd.date === sel.date() && !dd.closed && r.stop !== 'match') { if (r.mail?.id) act.markRead?.(r.mail.id); return go('#/transfer/son-gun'); }
-    if (r.stop === 'match' && r.fixture) return go(`#/mac/${r.fixture.id}`);
-    // The league season closed while days ran: the season review comes first (awards, board verdict, new season).
-    if (r.stop !== 'match' && sel.reviewPending?.() != null) return go('#/sezon-sonu');
-    if (r.stop === 'offer' && r.offer) { const m = sel.inbox().find((x) => x.offerId === r.offer.id || x.refs?.offerId === r.offer.id); toast('Transfer teklifine yanıt bekleniyor', { tone: 'warn' }); return go(m ? `#/gelen/${m.id}` : '#/transfer/teklifler'); }
-    if (r.mail) return go(`#/gelen/${r.mail.id}`);
-    toast(`${fmt.long(sel.date())}`);
-  } finally { state.devamBusy = false; }
+    r = await advanceRun(ctl, short, o);
+  } finally { state.devamBusy = false; state.adv = null; act.flushAutosave?.(); if (state.renderDue) { state.renderDue = false; applyClub(); render(false); } }
+  // A transfer that completed while days ran gets its signing reveal (youth promotions are not signings).
+  const arrived = (sel.me()?.club?.squad || []).map(Number).filter((id) => !before.has(id) && sel.playerRaw?.(id)?.youth !== true);
+  if (before.size && arrived.length) import('./screens/transfer.js').then((m) => m.reveal?.(arrived[0])).catch(() => {});
+  if (r.stop === 'onboarding') return onboardingSheet();
+  // contract talks after an agreed transfer hold Devam: back to the message, and the desk opens
+  if (r.blocked && r.mail) {
+    toast('Sözleşme görüşmesi sonuçlanmadan devam edemezsin', { tone: 'warn' });
+    const oid = r.mail.refs?.offerId;
+    if (oid == null) return go(`#/gelen/${r.mail.id}`);
+    import('./screens/transfer.js').then((m) => m.openDealAt(r.mail.id, oid)).catch(() => go(`#/gelen/${r.mail.id}`));
+    return;
+  }
+  // Deadline day stops Devam: the day is played hour by hour on its own screen.
+  const dd = sel.deadline?.(); if (dd && dd.date === sel.date() && !dd.closed && r.stop !== 'match') { if (r.mail?.id) act.markRead?.(r.mail.id); return go('#/transfer/son-gun'); }
+  if (r.stop === 'match' && r.fixture) return go(`#/mac/${r.fixture.id}`);
+  // The league season closed while days ran: the season review comes first (awards, board verdict, new season).
+  if (r.stop !== 'match' && sel.reviewPending?.() != null) return go('#/sezon-sonu');
+  if (r.stop === 'offer' && r.offer) { const m = sel.inbox().find((x) => x.offerId === r.offer.id || x.refs?.offerId === r.offer.id); toast('Transfer teklifine yanıt bekleniyor', { tone: 'warn' }); return go(m ? `#/gelen/${m.id}` : '#/transfer/teklifler'); }
+  if (r.mail) return go(`#/gelen/${r.mail.id}`);
+  // a plain stop: the new day, with what it brought
+  const fresh = Math.max(0, (sel.inbox?.().length || 0) - inbox0);
+  const why = r.reason === 'cancel' ? 'Durduruldu: ' : r.reason === 'target' && mode === 'event' ? 'Önemli tarih: ' : '';
+  const today = (sel.calendar?.(sel.date(), 1)?.[0]?.items || []).filter((x) => x.kind !== 'match').map((x) => x.label)[0];
+  toast(`${why}${fmt.dayName(sel.date())}, ${fmt.long(sel.date())}${today ? ` · ${today}` : ''}${fresh ? ` · ${fresh} yeni mesaj` : ''}`, fresh ? { action: { l: 'Gelen kutusu', f: () => go('#/gelen') } } : {});
+}
+/** One Devam run: the busy line for a single day, the advance panel for more. Returns the run's StopInfo. */
+async function advanceRun(ctl, short, o = {}) {
+  state.adv = ctl;
+  const io = {
+    date: () => sel.date(),
+    step: () => act.cont({ maxDays: 1, wake: true, save: short, ...(o.ignoreOnboarding ? { ignoreOnboarding: true } : {}) }),
+    keyDay: (d) => (sel.calendar?.(d, 1)?.[0]?.items || []).some((x) => x.kind !== 'match'),
+    interrupt: () => { const dd = sel.deadline?.(); return !!(dd && dd.date === sel.date() && !dd.closed) || sel.reviewPending?.() != null; },
+    onDay: null,
+  };
+  const btns = [...document.querySelectorAll('.sh-devam')];
+  btns.forEach((b) => { b.classList.add('is-running'); b.setAttribute('aria-busy', 'true'); });
+  document.documentElement.dataset.busy = '1';
+  if (short) {
+    const el = h('div', { class: 'sh-busy', role: 'status', 'aria-live': 'polite' }, h('span', { class: 'sh-busy__sp', 'aria-hidden': 'true' }), h('span', null, 'Yeni gün'));
+    document.body.append(el);
+    await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 0))));
+    try { return await runAdvance(ctl, io); } finally { el.remove(); delete document.documentElement.dataset.busy; btns.forEach((b) => { b.classList.remove('is-running'); b.removeAttribute('aria-busy'); }); }
+  }
+  const pnl = advancePanel('Günler ilerliyor', ctl, {
+    onPace: (k) => { const s = sel.settings?.() || {}; if (s.advPace !== k) { state.renderDue = true; act.setSettings({ advPace: k }); } },
+    pickDate: () => {
+      let resume; ctl.paused = new Promise((res) => { resume = res; });
+      openCalendar({ title: 'Şu güne git', intro: 'İlerleme duraklatıldı. Bir gün seç ve "Bu güne git" de.', onGo: (m, d) => { if (m === 'date' && d) { ctl.mode = 'date'; ctl.until = d; } else ctl.mode = m; ctl.cancel = false; pnl.refresh(); }, onClose: () => { ctl.paused = null; resume(); } });
+    },
+  });
+  io.onDay = (r) => pnl.day(r);
+  const off = on((topic, d) => { if (topic === 'progress' && d && (!d.kind || d.kind === 'days')) pnl.update(d); });
+  await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 0))));
+  try { return await runAdvance(ctl, io); } finally {
+    off(); pnl.close(); delete document.documentElement.dataset.busy;
+    btns.forEach((b) => { b.classList.remove('is-running'); b.removeAttribute('aria-busy'); });
+  }
 }
 function onboardingSheet() {
   const ob = sel.onboarding();
@@ -237,9 +338,8 @@ function onboardingSheet() {
       h('a', { href, onclick: () => sh.close() }, h('b', null, t), h('small', null, d))))),
     h('div', { class: 'k-sh__f' },
       h('button', { type: 'button', class: 'k-btn k-btn--ghost', onclick: () => { act.skipOnboarding(); sh.close(); toast('Yardımcın kalan adımları üstlendi'); devam(); } }, h('span', null, 'Yardımcıma bırak')),
-      h('button', { type: 'button', class: 'k-btn k-btn--pri', onclick: async () => { sh.close(); state.devamBusy = true; try { await busy('Günler ilerliyor', () => act.cont({ ignoreOnboarding: true, maxDays: 21 }), { progress: true }); } finally { state.devamBusy = false; } afterForcedContinue(); } }, h('span', null, 'Yine de devam et'))));
+      h('button', { type: 'button', class: 'k-btn k-btn--pri', onclick: () => { sh.close(); devam({ ignoreOnboarding: true }); } }, h('span', null, 'Yine de devam et'))));
 }
-function afterForcedContinue() { const ne = sel.nextEvent(); if (ne.kind === 'match' && ne.fixture.date === sel.date()) go(`#/mac/${ne.fixture.id}`); else rerender(); }
 
 function openMore(list) {
   const sh = sheet({ title: 'Menü', size: 's' }, h('nav', { class: 'sh-more' }, list.map((s) => h('a', { href: s.href, onclick: () => sh.close() }, icon(s.i), h('span', null, s.l))),
@@ -286,7 +386,7 @@ function openNotifications() {
 
 // ------------------------------------------------------------------ keyboard
 function shortcutsHelp() {
-  const rows = [['Boşluk', 'Devam (yazı alanında değilken)'], ['/', 'Ara'], ['Ctrl K', 'Ara'], ['Alt ←', 'Geri'], ['Esc', 'Pencereyi kapat'], ['Alt 1–8', 'Bölümler: Merkez, Kadro, Taktik, Antrenman, Maçlar, Transfer, Kulüp, Kariyer'], ['?', 'Bu liste']];
+  const rows = [['Boşluk', 'Devam (yazı alanında değilken); ilerlerken: beklemeden ilerle'], ['Esc', 'İlerlerken: bu günün sonunda dur'], ['/', 'Ara'], ['Ctrl K', 'Ara'], ['Alt ←', 'Geri'], ['Esc', 'Pencereyi kapat'], ['Alt 1–8', 'Bölümler: Merkez, Kadro, Taktik, Antrenman, Maçlar, Transfer, Kulüp, Kariyer'], ['?', 'Bu liste']];
   sheet({ title: 'Klavye kısayolları', size: 's' }, h('dl', { class: 'sh-keys' }, rows.map(([k, d]) => h('div', null, h('dt', null, k.split(' ').map((x) => kbd(x))), h('dd', null, d)))));
 }
 function installKeys() {
@@ -340,6 +440,17 @@ function render(isNav) {
     // out of work: the club screens have nothing to show; send them home (the hub explains the job hunt)
     if ((CLUB_SECTIONS.has(m.sc.section) && !FREE_ROUTES.has(m.sc.id)) || CLUB_ROUTES.has(m.sc.id)) { go('#/merkez'); return; }
   }
+  // Screens sharing a scrollGroup (inbox list ↔ opened mail) keep their list's place: a click on a message must not throw
+  // the list back to the top. Inner scrollers carry data-keep-scroll="<key>"; positions are remembered per group, read
+  // only from scrollers that are on screen (the phone hides the list while a mail is open, and a hidden box reads 0).
+  const prev = state.current; const grp = m.sc.scrollGroup || null;
+  const sameGrp = !!(isNav && grp && prev && prev.sc.scrollGroup === grp);
+  const oldMain = document.getElementById('main');
+  if (oldMain && prev && prev.sc.scrollGroup) {
+    const mem = (state.scrollMem[prev.sc.scrollGroup] ||= {}); let vis = false;
+    oldMain.querySelectorAll('[data-keep-scroll]').forEach((el) => { if (el.clientHeight > 0) { mem[el.dataset.keepScroll] = el.scrollTop; vis = true; } });
+    if (vis) mem.$main = oldMain.scrollTop;
+  }
   state.current = m;
   const ctx = { inSheet: false, nav: go };
   let body;
@@ -359,8 +470,32 @@ function render(isNav) {
   document.title = `${t} | Futbol Menajer 26`;
   const nm = document.getElementById('main');
   if (keepScroll) nm.scrollTop = keepScroll; else if (isNav) { nm.scrollTop = 0; nm.focus({ preventScroll: true }); }
+  if (grp) restoreScroll(nm, state.scrollMem[grp] || {}, sameGrp || (!isNav && state.scrollKey === hash), sameGrp);
   revealTab();
   state.scrollKey = hash;
+}
+
+/**
+ * Put a scroll group's remembered positions back (see render). `same`: the previous render was the same group, so the
+ * remembered places apply; otherwise (arriving from elsewhere) only the current item ([aria-current]) is brought into view
+ * inside its list, without moving the page. `nav`: a route change inside the group (the page scroll is set too; a plain
+ * re-render keeps the page where it is).
+ * @param {HTMLElement} nm @param {Record<string, number>} mem @param {boolean} same @param {boolean} nav
+ */
+function restoreScroll(nm, mem, same, nav) {
+  let vis = false;
+  nm.querySelectorAll('[data-keep-scroll]').forEach((el) => {
+    if (el.clientHeight <= 0) return; vis = true;
+    const v = mem[el.dataset.keepScroll];
+    if (same && v) { el.scrollTop = v; return; }
+    if (same) return;
+    const cur = el.querySelector('[aria-current="true"]'); if (!cur) return;
+    const a = cur.getBoundingClientRect(), b = el.getBoundingClientRect();
+    if (a.top < b.top || a.bottom > b.bottom) el.scrollTop += a.top - b.top - (b.height - a.height) / 2;
+  });
+  // the list is on screen in both renders (desktop): the page stays where it was; list hidden (phone, mail open): the
+  // mail starts at the top; back to the list: the page returns to where the list was left
+  if (nav) nm.scrollTop = vis ? (mem.$main || 0) : 0;
 }
 
 /** Keep the current sub-page tab in view when the strip scrolls (phone/tablet: 'Rakip' was off-screen to the right). */
@@ -390,10 +525,12 @@ async function boot() {
   installKeys();
   import('../audio/director.js').then((m) => m.installAudio({ sel, act, on })).catch((e) => console.warn('Ses yüklenemedi', e)); // music + settings → audio
   on((topic) => {
-    if (topic === 'settings') { applySettings(); applyClub(); rerender(); }
-    else if (topic === 'world' || topic === 'careers') { applyClub(); scheduleRender(); }
+    if (topic === 'settings') { applySettings(); applyClub(); if (state.adv) state.renderDue = true; else rerender(); }
+    else if (topic === 'world' || topic === 'careers') { if (state.adv) { state.renderDue = true; return; } applyClub(); scheduleRender(); }
   });
   window.addEventListener('hashchange', () => { closeAllSheets(); render(true); });
+  // calendar and home screen ask for an advance (src/ui/calendar.js requestAdvance)
+  window.addEventListener('mj-advance', (e) => { const d = /** @type {CustomEvent} */ (e).detail || {}; devam({ mode: d.mode, until: d.until }); });
   window.addEventListener('k-rerender', () => refreshSheets());
   document.addEventListener('k-cols', () => refreshSheets());
   matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => applySettings());

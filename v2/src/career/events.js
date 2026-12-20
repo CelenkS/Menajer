@@ -10,7 +10,7 @@
 import { nextId } from './util.js';
 
 /** Mail kinds that stop "Devam" (ux-review: ordinary mail must not). */
-export const STOP_KINDS = new Set(['transferOffer', 'transferReply', 'termsReply', 'jobOffer', 'board', 'contractExpiry', 'deadline', 'interview', 'promiseDue', 'sackedUser', 'medical']);
+export const STOP_KINDS = new Set(['transferOffer', 'transferReply', 'termsReply', 'contractTalk', 'jobOffer', 'board', 'contractExpiry', 'deadline', 'interview', 'promiseDue', 'sackedUser', 'medical']);
 
 export function emit(W, ctx, evt) {
   if (ctx && typeof ctx.emit === 'function') ctx.emit(evt);

@@ -22,6 +22,10 @@ export const TRAIT_MAP = {
   getsForward: 'getsforward', staysBack: 'staysback', playsShort: 'playsshort', playsLong: 'playslong', switchesPlay: 'switches', marksTight: 'markstight',
   penaltyBoxPoacher: 'poacher', comesForCrosses: 'comesforcrosses', sweeperKeeper: 'sweeper', distributesQuickly: 'quickdist', arguesWithOfficials: 'argues',
 };
+/** A finite number, or `def` (null, undefined, '', NaN: values an old save or a half-built club can carry). */
+const fin = (v, def) => { const n = v == null || v === '' ? NaN : +v; return Number.isFinite(n) ? n : def; };
+/** A backroom staff value for the engine: a finite number in 0..20, otherwise `def` (old saves, missing staff). */
+export const staffNum = (v, def) => { const n = v == null || v === '' ? NaN : +v; return Number.isFinite(n) ? Math.max(0, Math.min(20, n)) : def; };
 const mapTraits = (ts) => new Set((ts || []).map((t) => TRAIT_MAP[t] || t));
 
 /**
@@ -45,8 +49,8 @@ export function adaptPlayer(p, scale = AT_SCALE_DEFAULT) {
   const short = p.short || String(name).split(' ').slice(-1)[0];
   return {
     id: p.id, name, short, num: p.squadNo ?? null, pos: p.pos && p.pos.length ? p.pos : ['MC'], foot: p.foot || 'R', feet: p.feet || (p.foot === 'B' ? { l: 16, r: 16 } : p.foot === 'L' ? { l: 18, r: 8 } : { l: 8, r: 18 }), height: p.height || 180,
-    at, n, cond: p.cond ?? 100, sharp: p.sharp ?? 100, morale: p.morale ?? 60, traits: mapTraits(p.traits),
-    injProne: (p.hid?.inj ?? 10) / 20, cons: (p.hid?.cons ?? 10) / 20, imp: (p.hid?.imp ?? 10) / 20, temp: (p.hid?.temp ?? 10) / 20, pres: (p.hid?.pres ?? 10) / 20,
+    at, n, cond: fin(p.cond, 100), sharp: fin(p.sharp, 100), morale: fin(p.morale, 60), traits: mapTraits(p.traits),
+    injProne: fin(p.hid?.inj, 10) / 20, cons: fin(p.hid?.cons, 10) / 20, imp: fin(p.hid?.imp, 10) / 20, temp: fin(p.hid?.temp, 10) / 20, pres: fin(p.hid?.pres, 10) / 20,
     avail: !(p.inj && p.inj.type) && !(p.ban > 0) && p.avail !== false,
   };
 }
@@ -74,9 +78,10 @@ export function adaptTeam(team, tactics) {
     id: team.id, name: team.name || 'Takım', short: team.short || team.name || 'TKM', abbr: team.abbr || (team.short || team.name || 'TKM').slice(0, 3).toUpperCase(),
     colors: team.colors || ['#c00', '#fff', '#000'], rep: team.rep ?? 50, tactics: t, xi, bench: bench.slice(0, 9),
     // backroom staff 1..20 (10 = neutral; analyst 0 = none → no preparation): see engine STAFF_FX
-    staff: { setpiece: team.staff?.setpiece ?? 10, coach: team.staff?.coach ?? 10, fitness: team.staff?.fitness ?? 10, physio: team.staff?.physio ?? 10,
-      gk: team.staff?.gk ?? 10, analyst: team.staff?.analyst ?? 0, assistant: team.staff?.assistant ?? 10 },
-    familiarity: team.familiarity ?? 0.9, /* not passed = settled tactic (no familiarity effect) */ morale: team.morale ?? 0.6, ai: team.ai !== false, style: team.style,
+    // (anything that is not a finite number falls back to the neutral default: a NaN here froze the whole match)
+    staff: { setpiece: staffNum(team.staff?.setpiece, 10), coach: staffNum(team.staff?.coach, 10), fitness: staffNum(team.staff?.fitness, 10), physio: staffNum(team.staff?.physio, 10),
+      gk: staffNum(team.staff?.gk, 10), analyst: staffNum(team.staff?.analyst, 0), assistant: staffNum(team.staff?.assistant, 10) },
+    familiarity: team.familiarity ?? 0.9, /* not passed = settled tactic (no familiarity effect) */ morale: fin(team.morale, 0.6), ai: team.ai !== false, style: team.style,
   };
 }
 

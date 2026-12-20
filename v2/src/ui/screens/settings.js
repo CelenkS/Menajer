@@ -41,6 +41,8 @@ function settingsScreen() {
         inGame && sel.me()?.club ? row('Kulüp marşı', 'Her kulübün kendi marşı var; iç saha maçında takımlar sahaya çıkarken çalar', btn('Dinle', { kind: 'ghost', icon: 'play', onClick: () => { if (!s.music) { toast('Önce müziği aç'); return; } MUS.anthem(sel.me().club.name); } })) : null),
       panel('Oyun akışı', {},
         row('Otomatik kayıt', 'Kariyer bu sıklıkla kaydedilir; elle kayıt her zaman açık', seg([{ v: 'daily', l: 'Her gün' }, { v: 'weekly', l: 'Her hafta' }, { v: 'monthly', l: 'Her ay' }], s.autosave, (v) => set({ autosave: v }), { label: 'Otomatik kayıt' })),
+        row('Devam düğmesi', 'Bir basışta ne kadar ilerlensin; diğerleri Devam yanındaki oktan her zaman seçilebilir', seg([{ v: 'day', l: '1 gün' }, { v: 'match', l: 'Maça kadar' }, { v: 'event', l: 'Sonraki olaya' }], s.advMode || 'day', (v) => set({ advMode: v }), { label: 'Devam düğmesi' })),
+        row('İlerleme hızı', 'Birden çok gün ilerlerken her günün ekranda kalma süresi', seg([{ v: 'slow', l: 'Yavaş' }, { v: 'normal', l: 'Normal' }, { v: 'fast', l: 'Hızlı' }, { v: 'instant', l: 'Anında' }], s.advPace || 'normal', (v) => set({ advPace: v }), { label: 'İlerleme hızı' })),
         row('Devam şu durumlarda dursun: e-posta', 'Önemli: yalnız karar isteyen e-postalar', seg([{ v: 'important', l: 'Önemli' }, { v: 'all', l: 'Hepsi' }, { v: 'none', l: 'Hiçbiri' }], stops.mail || 'important', (v) => set({ continueStops: { ...stops, mail: v } }), { label: 'E-postada dur' })),
         row('Gözlem raporu gelince', null, toggle('Gözlem raporunda dur', stops.scout !== false, (v) => set({ continueStops: { ...stops, scout: v } }))),
         row('Transfer döneminin son günü', null, toggle('Son günde dur', stops.deadline !== false, (v) => set({ continueStops: { ...stops, deadline: v } }))),
@@ -55,7 +57,7 @@ function settingsScreen() {
       panel('Hakkında', {},
         h('p', { class: 'set-about' }, 'Futbol Menajer 26, sürüm 0.1. Oyun çevrimdışı çalışır; kariyerler yalnızca bu cihazda saklanır.'),
         h('div', { class: 'set-act' }, btn('Yapımcılar ve lisanslar', { kind: 'sec', icon: 'info', href: '#/lisanslar' }),
-          btn('Varsayılan ayarlara dön', { kind: 'ghost', onClick: () => { act.setSettings({ skin: 'gece', theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', cb: false, music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly', continueStops: { mail: 'important', scout: true, deadline: true }, matchHighlights: 'key' }); toast('Ayarlar varsayılana döndü'); } })))));
+          btn('Varsayılan ayarlara dön', { kind: 'ghost', onClick: () => { act.setSettings({ skin: 'gece', theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', cb: false, music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly', advMode: 'day', advPace: 'normal', continueStops: { mail: 'important', scout: true, deadline: true }, matchHighlights: 'key' }); toast('Ayarlar varsayılana döndü'); } })))));
 }
 
 /** Career backup: download the open career as a file, or bring a file back as a new career (survives a cleared browser). */

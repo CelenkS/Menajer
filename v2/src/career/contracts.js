@@ -143,15 +143,21 @@ export function propose(W, ctx, talkId, offer) {
   // counter: concede part of the gap on each chip
   const c = concession(a);
   const d = t.demand;
+  const before = { ...d };
   if (offer.wage < d.wage) d.wage = money(d.wage - (d.wage - offer.wage) * c);
+  // length: two years apart is a sticking point; the agent meets us one year closer
+  if (offer.years && Math.abs(offer.years - d.years) >= 2) d.years = clamp(d.years + Math.sign(offer.years - d.years), 1, 5);
+  // bonuses: concede part of the gap like the wage
+  for (const k of ['appsBonus', 'goalBonus', 'titleBonus']) if (offer[k] != null && d[k] && offer[k] < d[k]) d[k] = money(d[k] - (d[k] - offer[k]) * c);
   if (offer.agentFee != null && offer.agentFee < d.agentFee) d.agentFee = money(d.agentFee - (d.agentFee - offer.agentFee) * c);
   if (offer.signingBonus != null && offer.signingBonus < d.signingBonus) d.signingBonus = money(d.signingBonus - (d.signingBonus - offer.signingBonus) * c);
   if (offer.role && roleIdx(offer.role) > roleIdx(d.role) && t.round >= 2 && c > 0.25) d.role = ROLES[roleIdx(d.role) + 1];
   if (d.release && offer.release) d.release = money(Math.max(offer.release, d.release * (1 - c * 0.3)));
   tctx.karsiTeklif = eurWk(d.wage);
   const text = (e.score < -0.25 ? negoText('agentFar', tctx, 'Aramızda büyük fark var.') : negoText('agentCounter', tctx, 'Biraz daha yaklaşmamız lazım.')) + (t.round === t.maxRounds - 1 ? ' ' + negoText('agentThreat', tctx, '') : '');
-  t.history.push({ by: 'user', offer }, { by: 'agent', text, demand: { ...d } });
-  return { ok: true, status: 'counter', text, demand: { ...d }, reasons: e.reasons, roundsLeft: t.maxRounds - t.round };
+  const changes = Object.keys(d).filter((k) => before[k] !== d[k]).map((k) => ({ k, from: before[k], to: d[k] }));
+  t.history.push({ by: 'user', offer }, { by: 'agent', text, demand: { ...d }, changes });
+  return { ok: true, status: 'counter', text, demand: { ...d }, changes, reasons: e.reasons, roundsLeft: t.maxRounds - t.round };
 }
 
 /** Write agreed terms into a player's contract. Promises are registered by promises.js. */

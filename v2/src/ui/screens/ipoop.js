@@ -15,6 +15,7 @@ import * as R2 from '../../match/roles2.js';
 import { roleFamWord } from './familiarity.js';
 import { teamMeta } from './tactics-meta.js';
 import { openFormationGallery } from './formation-gallery.js';
+import { lineupOp, lineupPatch } from './tactics-lineup.js';
 
 /** View state (phase, lanes overlay, picker tab, expanded row, hovered role preview). */
 export const ipui = (() => {
@@ -37,7 +38,7 @@ const SIDE_WORD = (l) => (l < -0.12 ? 'Sol' : l > 0.12 ? 'Sağ' : '');
  * change the live engine instead of the saved club tactic.
  * @type {{tactics:()=>any, set:(p:any)=>void, setFormation:(f:string)=>void, setSlot:(slot:string,pid:any)=>void, refresh:()=>void, squad:()=>any[]}}
  */
-const CLUB = { tactics: () => sel.tactics(), set: (p) => act.setTactics(p), setFormation: (f) => act.setFormation(f), setSlot: (sl, pid) => act.setSlot(sl, pid), refresh: () => refresh(), squad: () => sel.squad() };
+const CLUB = { tactics: () => sel.tactics(), set: (p) => act.setTactics(p), setFormation: (f) => act.setFormation(f), setSlot: (sl, pid) => { const r = lineupOp(sel.tactics(), { kind: 'slot', pid, slot: sl }); if (r.ok) act.setTactics(lineupPatch(r)); else act.setSlot(sl, pid); }, refresh: () => refresh(), squad: () => sel.squad() };
 let SRC = CLUB;
 /** Use another tactic source (null: back to the club tactic). */
 export function useSource(src) { SRC = src || CLUB; }

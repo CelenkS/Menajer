@@ -24,3 +24,14 @@
 .cp-fx__c .k-clogo{margin-right:6px}
 .fc-run .k-bar,.fc-next .k-bar{display:block;width:100%;height:7px}
 .fc-busy{margin-top:var(--sp-4);color:var(--tx2)}
+/* Koltuğundan izle (screens/seat-preview.js) */
+.fc-seat{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;margin-top:var(--sp-4)}
+.sv-sheet .k-sh__b{display:flex;flex-direction:column;gap:var(--sp-3);min-height:0;flex:1}
+.sv-stage{position:relative;flex:1;min-height:min(62vh,560px);border-radius:var(--r-m,10px);overflow:hidden;background:#050b14}
+.sv-cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.sv-cap{position:absolute;left:12px;bottom:12px;display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-radius:8px;background:rgba(5,10,16,.62);color:#eef3f1;pointer-events:none;backdrop-filter:blur(4px)}
+.sv-cap small{color:rgba(238,243,241,.72)}
+.sv-lbl{font-size:var(--fs-s);color:#9fd8c9}
+.sv-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);flex-wrap:wrap}
+.sv-views,.sv-act{display:flex;gap:6px;flex-wrap:wrap}
+@media (max-width:700px){.sv-stage{min-height:56vh}}

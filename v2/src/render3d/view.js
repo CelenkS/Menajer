@@ -27,13 +27,15 @@ export function createMatchView(canvas, opts, s) {
   const load3d = s.load3d || (() => import('./pitch3d.js'));
   let readyRes; const ready = new Promise((r) => { readyRes = r; });
   const fresh = () => { const n = /** @type {HTMLCanvasElement} */ (cv.cloneNode(false)); cv.replaceWith(n); cv = n; try { s.onCanvas && s.onCanvas(n); } catch (e) { /* screen not ready */ } return n; };
+  // the close 'near' camera exists in 3D only: the 2D view shows the broadcast camera meanwhile (the choice is kept)
+  const viewFor = (k) => (k === '2d' && view === 'near' ? 'tv' : view);
   function use(p, k) {
-    cur = p; kind = k; p.setView(view); p.setZoom(zoom);
+    cur = p; kind = k; p.setView(viewFor(k)); p.setZoom(zoom);
     if (tifo && p.setTifo) try { p.setTifo(...tifo); } catch (e) { /* cosmetic */ }
     Promise.resolve(p.ready).then(() => { readyRes(); if (players && cur === p && p.warm) p.warm(players); }, () => readyRes());
     try { s.onKind && s.onKind(k); } catch (e) { /* ui */ }
   }
-  function start2d(swap) { if (cur) { try { cur.destroy(); } catch (e) { /* gone */ } } use(s.create2d(swap ? fresh() : cv, Object.assign({}, opts, { view, zoom })), '2d'); }
+  function start2d(swap) { if (cur) { try { cur.destroy(); } catch (e) { /* gone */ } } use(s.create2d(swap ? fresh() : cv, Object.assign({}, opts, { view: view === 'near' ? 'tv' : view, zoom })), '2d'); }
   function start3d(first) {
     const g = ++gen;
     if (!webglOk()) { if (first) start2d(false); return; }
@@ -57,8 +59,8 @@ export function createMatchView(canvas, opts, s) {
     warm(p) { players = p; return ready.then(() => call('warm', p)); },
     render(v, dt) { if (cur) cur.render(v, dt); },
     resize() { call('resize'); },
-    setView(m) { view = m; call('setView', m); }, setZoom(z) { zoom = z; call('setZoom', z); },
-    get view() { return cur ? cur.view : view; }, get zoom() { return cur ? cur.zoom : zoom; }, get cam() { return cur && cur.cam; },
+    setView(m) { view = m; call('setView', viewFor(kind)); }, setZoom(z) { zoom = z; call('setZoom', z); },
+    get view() { return cur && !(kind === '2d' && view === 'near') ? cur.view : view; }, get zoom() { return cur ? cur.zoom : zoom; }, get cam() { return cur && cur.cam; },
     shake(a) { call('shake', a); },
     crowd() { return cur && cur.crowd ? cur.crowd() : null; }, crowdNear() { return cur && cur.crowdNear ? cur.crowdNear() : null; },
     analysis() { return cur && cur.analysis ? cur.analysis() : null; },

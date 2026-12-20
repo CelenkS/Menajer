@@ -1,0 +1,14 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Koltuğundan izle (test sayfası)</title>
+<style>html,body{margin:0;height:100%;background:#000}canvas{display:block;width:100vw;height:100vh}#st{position:fixed;left:8px;bottom:6px;color:#ccc;font:12px monospace;background:rgba(0,0,0,.6);padding:3px 6px}</style></head>
+<body><canvas id="cv"></canvas><div id="st"></div>
+<script type="module">
+// ?country=TR|EN|DE|BR|NO|JP|RU|IT&club=1&seats=25000&roof=partial|full|none&pitch=natural|hybrid|worn&v=orbit|main|goal|upper|press&day=1&lite=1&c1=%23C8102E&c2=%23FFFFFF&fill=0.85
+import { createSeatView } from '../../src/render3d/seatview.js';
+const Q = new URLSearchParams(location.search);
+const sv = createSeatView(document.getElementById('cv'), { seats: +(Q.get('seats') || 25000), roof: Q.get('roof') || undefined, pitch: Q.get('pitch') || 'natural', name: 'Mersin', city: 'Mersin',
+  colors: [Q.get('c1') || '#C8102E', Q.get('c2') || '#FFFFFF'], country: Q.get('country') || 'TR', clubId: Q.get('club') || 1, fill: +(Q.get('fill') || 0.85), night: Q.get('day') == null, lite: !!Q.get('lite') });
+window.__sv = sv; window.__stats = () => sv.stats();
+if (Q.get('v')) sv.go(Q.get('v'), !!Q.get('instant'));
+const tick = () => { window.__n = sv.frames; document.getElementById('st').textContent = JSON.stringify(sv.stats()); requestAnimationFrame(tick); }; tick();
+</script></body></html>
