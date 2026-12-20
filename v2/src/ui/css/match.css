@@ -332,3 +332,31 @@
 @media (max-width:1180px){ .mx-hlchip{display:inline-flex!important} }
 @media (max-width:760px) and (orientation:portrait){ .mx-hlchip{height:40px!important;min-width:44px} }
 @media (max-height:520px) and (orientation:landscape){ .mx-hlchip{display:inline-flex!important;height:32px!important} .mx-hlchip__t small{display:none} }
+
+/* ---------- squad strip under the controls (FM-style): both XIs, rating and condition; ours opens a substitution ---------- */
+.mx--dock{grid-template-rows:minmax(0,1fr) auto auto;grid-template-areas:"stage side" "ctl side" "dock side"}
+.mx-dock{grid-area:dock;display:none}
+.mx--dock .mx-dock{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:1px;background:var(--mx-rule);border-top:1px solid var(--mx-rule)}
+.mx-dk__t{background:var(--mx-s1);padding:8px 14px 10px;min-width:0}
+.mx-dk__t.is-me{background:color-mix(in srgb,var(--club-ui,#6E9BE6) 7%,var(--mx-s1))}
+.mx-dk__h{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:13px;min-width:0}
+.mx-dk__h>i{width:10px;height:10px;border-radius:2px;flex:none;box-shadow:0 0 0 1px rgba(255,255,255,.25)}
+.mx-dk__h b{font-family:var(--mx-fd);font-weight:var(--mx-black);font-size:16px;letter-spacing:.01em;white-space:nowrap}
+.mx-dk__h small{color:var(--mx-mu);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mx-dk__avg{margin-left:auto;color:var(--mx-mu);font-size:12px;white-space:nowrap} .mx-dk__avg b{font-family:var(--mx-f);font-size:13px;color:var(--mx-tx)}
+.mx-dk__g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 6px}
+.mx-dk__t:not(.is-me) .mx-dk__g{grid-template-columns:repeat(3,minmax(0,1fr))}
+.mx-dk__p{position:relative;display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;gap:6px;height:30px;padding:0 6px 3px;border:0;border-radius:4px;background:var(--mx-s2);text-align:left;font-size:13px;color:var(--mx-tx);min-width:0}
+button.mx-dk__p{cursor:pointer} button.mx-dk__p:hover{background:var(--mx-s3)} button.mx-dk__p:focus-visible{outline:2px solid var(--mx-acc);outline-offset:1px}
+.mx-dk__p.is-q{box-shadow:inset 0 0 0 1px var(--mx-yel)}
+.mx-dk__n{color:var(--mx-mu);font-size:12px;text-align:right}
+.mx-dk__nm{display:flex;align-items:center;gap:4px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:var(--mx-semi)}
+.mx-dk__r{font-size:12.5px;padding:1px 5px;border-radius:3px;background:var(--mx-s3);color:var(--mx-tx)}
+.mx-dk__r.hi{background:var(--mx-acc);color:var(--mx-acc-on)} .mx-dk__r.lo{background:rgba(255,125,94,.2);color:var(--mx-neg-tx)}
+.mx-dk__c{position:absolute;left:6px;right:6px;bottom:2px;height:2px;border-radius:1px;background:rgba(233,240,238,.1);overflow:hidden}
+.mx-dk__c>i{display:block;height:100%;background:#5FCB86;opacity:.85} .mx-dk__c.lo>i{background:var(--mx-yel)}
+/* the control bar wraps instead of pushing buttons off the right edge */
+@media (min-width:761px) and (min-height:521px){ .mx-ctl{flex-wrap:wrap;overflow:visible;row-gap:6px} }
+@media (min-width:761px) and (max-width:1400px) and (min-height:521px){ .mx-sh,.mx-util{margin-left:0} .mx-ctl .mx-sep{display:none} }
+@media (max-width:1180px){ .mx--dock .mx-dock{grid-template-columns:1fr} .mx-dk__t:not(.is-me){display:none} }
+@media (max-height:760px){ .mx-dk__t{padding:6px 12px 8px} .mx-dk__p{height:26px;font-size:12px} .mx-dk__h{margin-bottom:4px} }

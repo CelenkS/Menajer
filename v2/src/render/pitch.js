@@ -71,6 +71,18 @@ export function createPitch(canvas, o) {
   const REFKIT = { main: '#1E2328', sec: '#C9E34A', shorts: '#15181B', socks: '#1E2328', stripes: false, gk: '#1E2328', gkSec: '#C9E34A' };
   const ball = { x: 52.5, y: 34, z: 0, rot: 0, init: false, trail: [] };
   const stats = { ms: 0, n: 0, avg: 0, p95: [], frames: 0 };
+  // adaptive quality: a Retina laptop asks for 4x the pixels. Start under a pixel budget, then step down while frames
+  // run long (and back up once if there is plenty of headroom). Level → device-pixel cap, ground row step, stand slices.
+  const QL = [{ d: 2, step: 2, n: 40, sm: 'high' }, { d: 1.5, step: 2, n: 30, sm: 'medium' }, { d: 1.25, step: 3, n: 22, sm: 'low' }, { d: 1, step: 3, n: 16, sm: 'low' }, { d: 0.8, step: 4, n: 12, sm: 'low' }];
+  let ql = lite ? 2 : 0, qWall = 0, qEma = 0, qN = 0, qSlow = 0, qFast = 0, qUp = 0;
+  function adaptQuality() {
+    const now = performance.now(), dtw = qWall ? now - qWall : 0; qWall = now;
+    if (!dtw || dtw > 250) return;   // first frame, or the tab was hidden
+    qEma = qEma ? qEma * 0.9 + dtw * 0.1 : dtw; if (++qN < 40) return;
+    if (qEma > 24) { qSlow += dtw; qFast = 0; } else if (qEma < 17.5) { qFast += dtw; qSlow = 0; } else { qSlow = 0; qFast = 0; }
+    if (qSlow > 900 && ql < QL.length - 1) { ql++; qSlow = 0; qN = 20; resize(); }
+    else if (qFast > 8000 && ql > (lite ? 2 : 0) && qUp < 1) { ql--; qUp++; qFast = 0; qN = 20; resize(); }
+  }
   let dpr = 1, W = 800, H = 500, tex = null, texRot = null, ppm = lite ? 9 : 18, goals = { L: null, R: null, meta: null };
   let crowdFar = null, crowdNear = null, boardsTex = null, lastT = 0, destroyed = false;
   const kits = o.kits; const night = o.night !== false; const PAL = stadiumPalette(night);
@@ -166,7 +178,8 @@ export function createPitch(canvas, o) {
   // ---------------- sizing ----------------
   function resize() {
     const r = canvas.getBoundingClientRect(); W = Math.max(200, Math.round(r.width)); H = Math.max(140, Math.round(r.height));
-    dpr = Math.min(lite ? 1.5 : 2, window.devicePixelRatio || 1);
+    const budget = lite ? 1.6e6 : 3.4e6;   // device pixels we start from; adaptQuality() trims further when frames run long
+    dpr = Math.min(QL[ql].d, window.devicePixelRatio || 1, Math.max(0.8, Math.sqrt(budget / (W * H))));
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); CAM.resize(cam, W, H);
   }
   resize();
@@ -200,7 +213,7 @@ export function createPitch(canvas, o) {
     const end = cam.mode !== 'tv'; const T = end ? rotTex() : tex;
     const C0 = end ? TEX.Y0 : TEX.X0, C1 = end ? TEX.Y1 : TEX.X1, A0 = end ? TEX.X0 : TEX.Y0, A1 = end ? TEX.X1 : TEX.Y1;
     const Pc = end ? cam.py : cam.px, Rs = end ? cam.R[1] : cam.R[0];
-    const hz = Math.max(0, CAM.horizon(cam) + 2); const step = lite ? 3 : 2;
+    const hz = Math.max(0, CAM.horizon(cam) + 2); const step = QL[ql].step;
     const aOf = (h) => (cam.mode === 'tv' ? cam.py - h : cam.mode === 'endR' ? cam.px - h : cam.px + h);
     g.save(); if (Rs < 0) { g.translate(W, 0); g.scale(-1, 1); }
     for (let sy = Math.floor(hz); sy < H; sy += step) {
@@ -343,7 +356,7 @@ export function createPitch(canvas, o) {
    * axis 'y': plane at y = a0 + dir*depth*v (tv far stand); 'x': end stand. Cross range c0..c1 metres ↔ texture sx..sx+sw.
    */
   function standPlane(cv, axis, a0, dir, c0, c1, sx, sw, geo) {
-    const N = lite ? 18 : 40, D = geo ? geo.D : STAND.far.depth, Hs = geo ? geo.Hs : STAND.far.rise; const z0 = geo ? geo.z0 : 1.0;
+    const N = Math.min(lite ? 18 : 40, QL[ql].n), D = geo ? geo.D : STAND.far.depth, Hs = geo ? geo.Hs : STAND.far.rise; const z0 = geo ? geo.z0 : 1.0;
     let prev = null;
     // roof/backdrop line first
     for (let i = 0; i <= N; i++) {
@@ -747,7 +760,7 @@ export function createPitch(canvas, o) {
   function render(view, dt) {
     if (destroyed) return; const t0 = performance.now();
     const S = view.s; if (!S) return;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = lite ? 'low' : 'high';
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = lite ? 'low' : QL[ql].sm; adaptQuality();
     // index & poses first (ball placement needs facing)
     const byId = view.byId || (view.byId = new Map()); byId.clear(); for (const q of S.players) byId.set(q.id, q);
     view.ball = S.ball; view.owner = S.ball.owner;
@@ -842,7 +855,7 @@ export function createPitch(canvas, o) {
     setTifo, dropTifo: (t) => crowdFar && crowdFar.dropTifo && crowdFar.dropTifo(t),
     react: (k, e) => { for (const c of [crowdFar, crowdNear]) if (c) c.react(k, e); },
     burst: (k, x, cols) => crowdFar && crowdFar.burst(k, x, cols),
-    stats() { const s = stats.p95.slice().sort((a, b) => a - b); return { avg: +stats.avg.toFixed(2), p95: +(s[Math.floor(s.length * 0.95)] || 0).toFixed(2), frames: stats.frames, mem: SP.memory(), crowdMs: crowdFar ? crowdFar.buildMs : 0 }; },
+    stats() { const s = stats.p95.slice().sort((a, b) => a - b); return { avg: +stats.avg.toFixed(2), p95: +(s[Math.floor(s.length * 0.95)] || 0).toFixed(2), frames: stats.frames, mem: SP.memory(), crowdMs: crowdFar ? crowdFar.buildMs : 0, quality: ql, dpr }; },
     destroy() { destroyed = true; SP.release(); if (crowdFar) crowdFar.dispose(); if (crowdNear) crowdNear.dispose(); tex = texRot = null; canvas.width = canvas.height = 1; },
   };
 }

@@ -73,7 +73,7 @@
 :root[data-nav=top] .sh-topnav a:hover,:root[data-nav=top] .sh-topnav a.is-on{color:var(--tx)}
 :root[data-nav=top] .sh-topnav a.is-on::after{content:"";position:absolute;left:var(--sp-3);right:var(--sp-3);bottom:-1px;height:2px;background:var(--acc)}
 :root[data-nav=top] .sh-crumb{display:none}
-:root[data-nav=top] .sh-top>.k-ibtn.sh-back{display:none}
+:root[data-nav=top] .sh-top>.k-ibtn.sh-back{display:inline-grid;flex:none}
 :root[data-nav=top] .sh-search{width:auto;flex:0 1 220px}
 
 /* ---------- mid desktop ---------- */
@@ -95,7 +95,7 @@
   .sh-rail{display:none}
   .sh-top{padding:0 var(--sp-2) 0 var(--sp-3);gap:var(--sp-1)}
   .sh-topbrand{display:flex!important;align-items:center;gap:8px} .sh-topbrand .k-crest{display:none}
-  .sh-topnav,.sh-search,.sh-devam--top,.sh-back{display:none!important}
+  .sh-topnav,.sh-search,.sh-devam--top{display:none!important}
   .sh-search-i{display:inline-grid}
   .sh-crumb{display:flex!important;margin-left:4px} .sh-crumb span{display:none} .sh-crumb b{font-size:var(--fs-b)}
   .sh-date{padding:0 4px} .sh-date b{font-size:var(--fs-xs)} .sh-date small{display:none}
@@ -126,7 +126,7 @@
   .sh-nav__i{width:46px;height:36px;justify-content:center;padding:0}
   .sh-rail__f{border:0;padding:0}
   .sh-top{padding-right:calc(var(--sp-2) + env(safe-area-inset-right))}
-  .sh-topnav,.sh-search span,.sh-search .k-kbd,.sh-date small,.sh-back{display:none!important}
+  .sh-topnav,.sh-search span,.sh-search .k-kbd,.sh-date small{display:none!important}
   .sh-search{width:38px;padding:0;justify-content:center}
   .sh-devam--top{height:38px;min-width:200px;display:grid}
   .sh-devam--top small{display:none}

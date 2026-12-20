@@ -92,12 +92,15 @@ export function mountMatch(root, o) {
   const stage = h('div', { class: 'mx-stage' }); const cv = h('canvas', { class: 'mx-cv', 'aria-label': 'Maç sahası' }); stage.appendChild(cv);
   const ctl = h('div', { class: 'mx-ctl', role: 'toolbar', 'aria-label': 'Maç kontrolleri' });
   const side = h('aside', { class: 'mx-side' });
-  root.append(stage, ctl, side);
+  // FM-style squad strip under the controls: both XIs with number, name, rating and condition, ours clickable for subs
+  const dock = h('div', { class: 'mx-dock', role: 'region', 'aria-label': 'Kadrolar' });
+  root.append(stage, ctl, dock, side);
   const hud = createHud(stage, { home: teams[0], away: teams[1], comp, userSide, clubUi: cUi, crest: (T, size) => crest({ name: T.name, colors: T.colors, abbr: T.abbr }, size), venue: { stadium: venue.stadium, city: venue.city, attendance: att } });
 
   // ---------- state ----------
   const st = { speed: +(o.speed || LS('match_speed', 1)) || 1, mode: o.mode || LS('match_hl', 'full'), paused: o.autoplay === false, view: LS('match_view', 'tv'), zoom: +LS('match_zoom', 1), names: NAMES_MODES.includes(LS('match_names', 'carrier')) ? LS('match_names', 'carrier') : 'carrier', tab: 'stats', side: false, subQ: [], ended: false, ht: false, destroyed: false, lastStatT: 0, feedN: 0, pickOut: null };
   st.side = !phone && LS('match_panel', '1') === '1'; root.classList.toggle('mx--side', st.side);
+  st.dock = !phone && LS('match_dock', '1') === '1'; root.classList.toggle('mx--dock', st.dock);
   st.an = Object.assign({}, AN_OFF); st.anView = null; st.lastOwner = null; st.anHeat = null; let anT = 0;
   // ---------- analysis view ("Analiz"): overlays on the pitch + a numbers panel; off by default, one tap on ----------
   const anPanel = h('div', { class: 'mx-an', hidden: true, role: 'region', 'aria-label': 'Analiz görünümü' }); stage.appendChild(anPanel);
@@ -230,8 +233,30 @@ export function mountMatch(root, o) {
     else if (e.type === 'save' && (e.hard || (e.xg || 0) > 0.08)) hud.event({ k: e.catch ? 'Kaleci tuttu' : 'Kurtarış', title: nameOf(e.by), sub: e.catch ? 'Top kalecide, gol değil' : e.kind === 'tip' ? 'Parmak uçlarıyla kornere' : 'Kaleci çeldi, gol değil', side: e.side, tone: 'n', ms: 2400 });
     if (e.type === 'restart') hud.setPiece(e.kind === 'corner' ? `Korner · ${teams[e.side].short}` : e.kind === 'freekick' ? `Serbest vuruş · ${teams[e.side].short}` : e.kind === 'penalty' ? `Penaltı · ${teams[e.side].short}` : e.kind === 'goalkick' ? `Kale vuruşu · ${teams[e.side].short}` : e.kind === 'throwin' ? `Taç · ${teams[e.side].short}` : '');
     else if (e.type === 'pass' || e.type === 'shot') hud.setPiece('');
-    if (e.type === 'sub' || e.type === 'card' || e.type === 'injury') renderPlayersSoon();
+    if (e.type === 'sub' || e.type === 'card' || e.type === 'injury') { renderPlayersSoon(); renderDock(); }
   }
+  /** squad strip: one column per team, our side first; a tap on one of ours starts a substitution for him */
+  function renderDock() {
+    if (!st.dock) return;
+    const team = (sd) => {
+      const mine = sd === userSide; const xi = S.players.filter((p) => p.side === sd).sort((a, b) => (b.gk - a.gk) || ((a.num ?? 99) - (b.num ?? 99)));
+      const avg = xi.length ? xi.reduce((a, p) => a + (p.rating || 6), 0) / xi.length : 6;
+      return h('div', { class: 'mx-dk__t' + (mine ? ' is-me' : '') },
+        h('div', { class: 'mx-dk__h' }, h('i', { style: { background: kits[sd].main } }), h('b', null, teams[sd].short || abbrOf(teams[sd])),
+          h('small', null, mine ? (st.ended ? 'Puan, kondisyon' : 'Oyuncuya tıkla: değişiklik') : 'Rakip'), h('span', { class: 'mx-dk__avg' }, 'Ort. ', h('b', null, avg.toFixed(1).replace('.', ',')))),
+        h('div', { class: 'mx-dk__g' }, xi.map((p) => {
+          const cond = Math.max(0, Math.min(100, p.cond ?? 100)); const rt = p.rating || 6; const can = mine && !st.ended;
+          return h(can ? 'button' : 'div', { type: can ? 'button' : null, class: 'mx-dk__p' + (st.subQ.some((q) => q.out === p.id) ? ' is-q' : ''), title: `${p.name || nameOf(p.id)} · kondisyon %${Math.round(cond)}`,
+            onclick: can ? () => { if (o.openTactics) { openTactics('subs'); return; } setTab('players'); openSide(true); pickPlayer(p, 'xi'); } : null },
+            h('span', { class: 'mx-dk__n' }, p.num != null ? p.num : ''),
+            h('span', { class: 'mx-dk__nm' }, nameOf(p.id) || p.short || p.name, p.card === 'y' ? h('i', { class: 'mx-card mx-card--y', 'aria-label': 'Sarı kart' }) : p.card === 'r' ? h('i', { class: 'mx-card mx-card--r', 'aria-label': 'Kırmızı kart' }) : null),
+            h('b', { class: 'mx-dk__r' + (rt >= 7.5 ? ' hi' : rt < 6 ? ' lo' : '') }, rt.toFixed(1).replace('.', ',')),
+            h('span', { class: 'mx-dk__c' + (cond < 62 ? ' lo' : '') }, h('i', { style: { width: `${cond}%` } })));
+        })));
+    };
+    dock.replaceChildren(team(userSide), team(1 - userSide));
+  }
+  function setDock(on) { st.dock = !!on; root.classList.toggle('mx--dock', st.dock); LSset('match_dock', st.dock ? '1' : '0'); renderDock(); renderControls(); }
   const hudScore = (e) => (e.type === 'goal' && e.score ? e.score : S.score);
 
   async function onPhase(k) {
@@ -276,6 +301,7 @@ export function mountMatch(root, o) {
         ib('zoom', () => setZoom((st.zoom + 1) % 3), { title: `Yakınlık: ${ZOOMS[st.zoom]} (Z)`, aria: 'Yakınlık', cls: 'mx-opt' }),
         ib('mus', () => { MUS.toggle(); renderControls(); }, { on: MUS.isOn(), title: 'Müzik', aria: 'Müzik aç/kapat', cls: 'mx-opt' }),
         ib('snd', () => { SFX.toggle(); renderControls(); }, { on: SFX.isOn(), title: 'Stadyum sesi', aria: 'Stadyum sesi aç/kapat' }),
+        phone ? null : ib('sub', () => setDock(!st.dock), { on: st.dock, title: 'Alttaki kadro şeridi', aria: 'Kadro şeridini aç/kapat', cls: 'mx-dockbtn' }),
         ib('side', () => openSide(!st.side), { on: st.side, title: 'Panel', aria: 'İstatistik paneli', cls: 'mx-sidebtn' }),
         st.ended ? btn('Maç sonu', () => leave(), { cls: 'mx-btn--pri' }) : ib('end', () => askSkip(), { title: 'Maçı sona kadar oynat', txt: 'Sonuca git', cls: 'mx-skipbtn' })),
     ].filter(Boolean));
@@ -490,7 +516,7 @@ export function mountMatch(root, o) {
     sndT += dt; if (sndT > 0.25 && !st.ended) { sndT = 0; const bx = s ? s.ball.x : 52.5; const dirH = S.dir ? S.dir[0] : 1; const adv = dirH > 0 ? bx / 105 : 1 - bx / 105;
       SFX.setAmb(D.paused || st.ht ? 0.04 : 0.12 + 0.14 * adv); SFX.setTension(Math.max(0, (adv - 0.7) / 0.3)); for (const c of [pitch.crowd(), pitch.crowdNear()]) if (c && c.setTension) c.setTension(Math.max(0, (adv - 0.72) / 0.28));
       SFX.update({ playing: !D.paused, live: S.phase === 'live' || S.phase === 'restart', fast: st.speed >= 4 || D.skipping, score: S.score, minute: S.minute, homeShots: (teams[0].stats || {}).shots || 0 }); }
-    statT += dt; if (statT > 1) { statT = 0; drawMomentum(); renderWidgets(); { const sp = statPairs(teams)[0]; hud.possession(sp.fa === '–' ? null : userSide ? sp.b : sp.a); } if (st.tab === 'stats') renderStats(); else if (st.tab === 'players' && !st.pickOut) renderPlayersSoon(); if (!D.paused && st.subQ.length && S.phase === 'restart') flushSubs(false); }
+    statT += dt; if (statT > 1) { statT = 0; drawMomentum(); renderWidgets(); renderDock(); { const sp = statPairs(teams)[0]; hud.possession(sp.fa === '–' ? null : userSide ? sp.b : sp.a); } if (st.tab === 'stats') renderStats(); else if (st.tab === 'players' && !st.pickOut) renderPlayersSoon(); if (!D.paused && st.subQ.length && S.phase === 'restart') flushSubs(false); }
   }
 
   // ---------- keyboard ----------
@@ -548,7 +574,7 @@ export function mountMatch(root, o) {
     SFX.stop(); MUS.duck(false); pitch.destroy(); hud.destroy();
   }
 
-  renderControls(); renderTabs(); renderPane(); SFX.setQuiet(st.speed >= 4);
+  renderControls(); renderTabs(); renderPane(); renderDock(); SFX.setQuiet(st.speed >= 4);
   if (!o.manualClock) raf = requestAnimationFrame(frame);
   let manT = performance.now();
   const ctl$ = {
