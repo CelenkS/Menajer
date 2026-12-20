@@ -18,6 +18,8 @@ import { newPose, locomotion, clipPose, blendPose, cycleLen, CH } from './pose.j
 import { createFigure, applyPose } from './body.js';
 import { buildStadium, rng } from './stadium.js';
 import { boardPanels, labelFont } from '../render/pitch.js';
+import { actionFocus } from '../render/focus.js';
+const FOC = { x: 52.5, y: 34, vx: 0, vy: 0 };
 import { createCarrierLabel } from '../render/carrier.js';
 import { AR, offsideLine, arFor } from '../render/officials.js';
 import { INK, FONT, fontsReady } from '../render/palette.js';
@@ -275,7 +277,7 @@ export function createPitch3d(canvas, o) {
       applyShot(sh);
     }
     else {
-      const f = view.focus || { x: ball.x, y: ball.y, vx: (S.ball.vx || 0) * 0.6, vy: (S.ball.vy || 0) * 0.6 };
+      const f = view.focus || actionFocus(S, FOC);
       applyShot(follow3d(cam, f, dt, { snap: !!view.jumped, zoomBoost: (view.zoomBoost || 0) * 0.7 }));
     }
     // shadow box follows play (crisp player shadows without a huge map)

@@ -14,6 +14,8 @@
  */
 import * as SP from './sprites.js';
 import * as CAM from './camera.js';
+import { actionFocus } from './focus.js';
+const FOC = { x: 52.5, y: 34, vx: 0, vy: 0 };
 import { createCrowd } from './crowd.js';
 import { spriteAnim, fadeKey } from './anim.js';
 import { AR, offsideLine, flagPose, arFor } from './officials.js';
@@ -807,7 +809,7 @@ export function createPitch(canvas, o) {
     else { const k = 1 - Math.exp(-dt / (S.ball.owner != null ? 0.045 : 0.03)); ball.x += (bt[0] - ball.x) * k; ball.y += (bt[1] - ball.y) * k; ball.z += (bt[2] - ball.z) * k; }
     const bsp = Math.hypot(S.ball.vx || 0, S.ball.vy || 0); ball.rot += bsp * dt / 0.11 * 0.5; ball.trail.push([ball.x, ball.y, ball.z]); if (ball.trail.length > 5) ball.trail.shift();
     // camera
-    const f = view.focus || { x: ball.x, y: ball.y, vx: S.ball.vx * 0.6, vy: S.ball.vy * 0.6 };
+    const f = view.focus || actionFocus(S, FOC);
     if (view.cine) CAM.setCine(cam, view.cine);
     else { if (cam.cine) { CAM.setCine(cam, null); view.jumped = true; } CAM.follow(cam, f, Math.min(0.1, dt), { snap: !!view.jumped, zoomBoost: view.zoomBoost || 0 }); }
     // scene

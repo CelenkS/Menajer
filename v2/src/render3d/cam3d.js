@@ -77,7 +77,7 @@ export function follow3d(c, f, dt, o = {}) {
   const tx = f.x + (f.vx || 0) * lead, ty = f.y + (f.vy || 0) * lead * 0.6; const tb = o.zoomBoost || 0;
   if (o.snap || !c.init) { c.x = tx; c.y = ty; c.vx = c.vy = 0; c.z = c.zoom; c.zv = 0; c.b = tb; c.bv = 0; c.init = true; }
   else {
-    [c.x, c.vx] = spring(c.x, c.vx, tx, c.mode === 'top' ? 2.6 : 2.0, dt); [c.y, c.vy] = spring(c.y, c.vy, ty, 1.6, dt);
+    [c.x, c.vx] = spring(c.x, c.vx, tx, c.mode === 'top' ? 2.6 : 2.5, dt); [c.y, c.vy] = spring(c.y, c.vy, ty, 2.2, dt);
     [c.z, c.zv] = spring(c.z, c.zv, c.zoom, 3, dt); [c.b, c.bv] = spring(c.b, c.bv, tb, 1.6, dt);
   }
   shotFor(c.mode, c.z, c.x, c.y, c.aspect, Math.max(0, c.b), c.shot);
