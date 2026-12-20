@@ -692,6 +692,12 @@ export const act = {
   /** The assistant fills only the empty places of the XI (and the bench if it is empty). */
   fillXI() { if (myId() == null) return; repairTactics(W, myId(), true); const t = tac(); if (!t.bench || !t.bench.length) { const nt = autoTactics(W, myId(), t.formation, { ...t }); t.bench = nt.bench.filter(id => !t.slots.some(s => s.pid === id)); } touch(); },
   applyBestXI() { const t = tac(); const nt = autoTactics(W, myId(), t.formation, { ...t, slots: t.slots.map(s => ({ ...s, pid: undefined })) }); t.slots.forEach((s, i) => { s.pid = nt.slots[i].pid; }); t.bench = nt.bench; touch(); },
+  /** Put a squad player on the bench (max 9). @returns {boolean} false when the bench is full */
+  toBench(pid) { const t = tac(); const p = P(pid); if (!p || p.clubId !== myId()) return false; if (t.slots.some(s => s.pid === pid) || t.bench.includes(pid)) return true; if (t.bench.length >= 9) return false; t.bench.push(pid); touch(); return true; },
+  /** Take a player off the bench (back to out of the squad). */
+  fromBench(pid) { const t = tac(); t.bench = t.bench.filter(x => x !== pid); touch(); },
+  /** Assistant fills the empty bench places with the best available players. */
+  fillBench() { if (myId() == null) return; const t = tac(); const nt = autoTactics(W, myId(), t.formation, { ...t }); for (const id of nt.bench) { if (t.bench.length >= 9) break; if (!t.slots.some(s => s.pid === id) && !t.bench.includes(id)) t.bench.push(id); } touch(); },
   promote(pid) {
     const c = C(myId()), p = P(pid); if (!p || p.clubId !== c.id) return;
     c.youthSquad = c.youthSquad.filter(x => x !== pid); if (!c.squad.includes(pid)) c.squad.push(pid);

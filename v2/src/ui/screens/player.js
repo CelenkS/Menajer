@@ -40,11 +40,38 @@ const NAT = { TR: 'Türkiye', EN: 'İngiltere', ES: 'İspanya', DE: 'Almanya', I
 export const natName = (c) => NAT[c] || c;
 const PERS_TXT = { 'Örnek profesyonel': 'Antrenmandan en yüksek verimi alır, gençlere örnek olur.', Profesyonel: 'Antrenmandan fazla verim alır, nadiren disiplin sorunu çıkarır.', Hırslı: 'Daha büyük kulüp ve daha yüksek maaş ister; başarı onu motive eder.', Sadık: 'Kulübüne bağlıdır, ayrılık konusunu açmaz.', Asabi: 'Sinirli anlarında kart görebilir; sert konuşmalar ters tepebilir.', 'Baskıdan etkilenir': 'Büyük maçlarda performansı düşebilir; sakin konuşmalar iyi gelir.', Rahat: 'Antrenmanda kendini zorlamaz; gelişimi yavaş olabilir.', Dengeli: 'Belirgin bir uç özelliği yok, ortama uyum sağlar.' };
 
+/** Five-step colour level for a 1–20 attribute (ranges use the midpoint). */
+const lvl = (v) => { const x = Array.isArray(v) ? (v[0] + v[1]) / 2 : v; return x == null ? 0 : x <= 5 ? 1 : x <= 9 ? 2 : x <= 13 ? 3 : x <= 16 ? 4 : 5; };
+const num = (v) => (Array.isArray(v) ? (v[0] + v[1]) / 2 : v);
+
+/** One attribute row: name, a thin 1–20 bar and the value, coloured on the same five-step scale. */
+function attrRow(k, v, isKey) {
+  const L = lvl(v), n = num(v);
+  const val = v == null ? h('span', { class: 'pa-v pa-v--x', 'data-tip': 'Bilinmiyor: gözlemci raporu gerekli' }, '–')
+    : Array.isArray(v) ? h('span', { class: `pa-v pa-v--r pa-v--l${L}`, 'data-tip': 'Tahmini aralık' }, `${v[0]}–${v[1]}`)
+      : h('span', { class: `pa-v pa-v--l${L}` }, v);
+  const bar = h('span', { class: ['pa-bar', Array.isArray(v) && 'is-r'], 'aria-hidden': 'true' },
+    v == null ? null : Array.isArray(v) ? h('i', { class: `pa-l${L}`, style: { left: `${(v[0] - 1) / 19 * 100}%`, width: `${Math.max(4, (v[1] - v[0]) / 19 * 100)}%` } })
+      : h('i', { class: `pa-l${L}`, style: { width: `${Math.max(4, (n - 1) / 19 * 100)}%` } }));
+  return h('li', { class: ['pa-row', isKey && 'is-key'] }, h('span', { class: 'pa-n', title: ATTR[k] }, ATTR[k]), bar, val);
+}
+
 function attrColumn(g, p, key) {
-  const vals = g.a.map((k) => p.at[k]).filter((v) => typeof v === 'number');
+  const vals = g.a.map((k) => num(p.at[k])).filter((v) => typeof v === 'number');
   const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
-  return h('div', { class: 'pl-acol' }, h('div', { class: 'pl-acol__h' }, h('b', null, g.n), avg != null ? h('span', { class: 'num' }, fmt.dec(avg, 1)) : null),
-    h('ul', null, g.a.slice().sort((a, b) => ATTR[a].localeCompare(ATTR[b], 'tr')).map((k) => h('li', { class: key.includes(k) ? 'is-key' : '' }, h('span', null, ATTR[k]), attr(p.at[k], { key: key.includes(k) })))));
+  return h('div', { class: 'pl-acol pa-col' }, h('div', { class: 'pa-col__h' }, h('b', null, g.n), avg != null ? h('span', { class: `pa-avg pa-l${lvl(avg)}`, 'data-tip': 'Grup ortalaması' }, fmt.dec(avg, 1)) : null),
+    h('ul', null, g.a.slice().sort((a, b) => ATTR[a].localeCompare(ATTR[b], 'tr')).map((k) => attrRow(k, p.at[k], key.includes(k)))));
+}
+
+/** Strongest and weakest known attributes as two short chip rows. */
+function attrSummary(p, groups) {
+  const all = groups.flatMap((g) => g.a).map((k) => ({ k, v: num(p.at[k]) })).filter((x) => typeof x.v === 'number');
+  if (all.length < 6) return null;
+  const s = all.slice().sort((a, b) => b.v - a.v);
+  const chip = ({ k }) => h('span', { class: `pa-chip pa-chip--l${lvl(p.at[k])}` }, h('span', null, ATTR[k]), h('b', null, Array.isArray(p.at[k]) ? `${p.at[k][0]}–${p.at[k][1]}` : p.at[k]));
+  return h('div', { class: 'pa-sum' },
+    h('div', null, h('small', null, 'Güçlü yanları'), h('div', { class: 'pa-chips' }, s.slice(0, 4).map(chip))),
+    h('div', null, h('small', null, 'Zayıf yanları'), h('div', { class: 'pa-chips' }, s.slice(-3).reverse().map(chip))));
 }
 
 /** Best role per playable position as 1–5 stars (role rating 6..18 → 0..100%). */
@@ -103,9 +130,10 @@ function profile(params, ctx) {
         h('div', null, h('dt', null, 'Değer'), h('dd', { class: 'num' }, fmt.money(p.value)), h('small', null, `Maaş ${fmt.wage(p.wage)}`)))),
     h('nav', { class: 'pl-tabs', 'aria-label': 'Profil bölümleri' }, [['gen', 'Genel'], ['car', 'Kariyer ve istatistik'], ['con', 'Sözleşme']].map(([k, l]) => h('button', { type: 'button', class: tab === k ? 'is-on' : '', 'aria-pressed': String(tab === k), onclick: () => { ui.tab = k; refresh(); } }, l))),
     tab === 'gen' ? h('div', { class: 'pl-grid' },
-      panel('Özellikler', { sub: fog ? (p.kn < 25 ? 'İlk izlenim: geniş tahmini aralıklar. Gözlemci gönder, aralıklar daralsın.' : 'Çizgili değerler tahmini aralık; gözlem arttıkça daralır.') : `Turkuaz işaret: ${POS[p.pos[0]]?.[1].toLocaleLowerCase('tr')} için kritik`, cls: 'pl-attrs' },
+      panel('Özellikler', { sub: fog ? (p.kn < 25 ? 'İlk izlenim: geniş tahmini aralıklar. Gözlemci gönder, aralıklar daralsın.' : 'Çizgili değerler tahmini aralık; gözlem arttıkça daralır.') : `Kalın ve işaretli olanlar ${POS[p.pos[0]]?.[1].toLocaleLowerCase('tr')} için kritik`, cls: 'pl-attrs' },
+        attrSummary(p, shownGroups),
         h('div', { class: 'pl-acols' }, shownGroups.map((g) => attrColumn(g, p, key))),
-        h('div', { class: 'k-legend pl-leg' }, [[4, '16–20'], [3, '11–15'], [2, '6–10'], [1, '1–5']].map(([b, l]) => h('span', null, h('i', { class: `k-at--b${b}` }), l)), h('span', null, h('i', { class: 'k-at--r' }), 'Tahmini'))),
+        h('div', { class: 'pa-leg' }, [[5, '17–20'], [4, '14–16'], [3, '10–13'], [2, '6–9'], [1, '1–5']].map(([b, l]) => h('span', null, h('i', { class: `pa-l${b}` }), l)), h('span', null, h('i', { class: 'pa-lr' }), 'Tahmini aralık'), h('span', null, h('i', { class: 'pa-lk' }), 'Mevki için kritik'))),
       h('div', { class: 'pl-side' }, playerProgressPanel(p),
         p.own ? null : scoutPanel(p),
         panel('Mevki', { sub: 'Doğal ve oynayabildiği; yıldızlar o mevkideki en iyi rol uyumu' }, positionMap(p.pos, { stars: posStars(p) })),

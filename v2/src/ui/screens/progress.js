@@ -80,7 +80,7 @@ export function playerProgressPanel(p) {
   if (!p.own) return null;
   const hist = playerHistory(p.id);
   const keys = keysFor(p, 6);
-  if (hist.length < 2) return panel('Özellik gelişimi', { sub: 'Haftalık kayıt' }, h('p', { class: 't-s mu' }, 'Gelişim grafiği için en az iki haftalık kayıt gerekiyor. Her hafta otomatik kaydedilir.'));
+  if (hist.length < 2) return null;
   return panel('Özellik gelişimi', { sub: `${fmt.dm(hist[0].date)} → ${fmt.dm(hist[hist.length - 1].date)}` },
     h('ul', { class: 'pg-pl' }, keys.map((k) => { const ser = hist.map((x) => ({ date: x.date, v: x.at[k] })); const f = ser[0].v, l = ser[ser.length - 1].v;
       return h('li', null, h('span', null, ATTR[k]), lineChart(ser, { w: 160, h: 36, label: ATTR[k] }) || h('i', { class: 'pg-flat' }), attr(l), f != null && l !== f ? deltaChip(k, l - f) : h('small', { class: 'mu' }, '±0')); })));

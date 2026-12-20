@@ -1,0 +1,49 @@
+/* Oyuncu profili: özellik sütunları. Beş basamaklı renk ölçeği (1–5 zayıf … 17–20 seçkin),
+   ince 1–20 çubuğu, sağda renkli değer. Kritik özellikler kalın ve solda işaretli. */
+.pl-attrs{
+  --pa1:#E0675A; --pa2:#E3A04F; --pa3:#C9CFDA; --pa4:#7FD08A; --pa5:#3FE0B5;
+  --pa-track:rgba(255,255,255,.07);
+}
+.pa-l1{background:var(--pa1)} .pa-l2{background:var(--pa2)} .pa-l3{background:var(--pa3)} .pa-l4{background:var(--pa4)} .pa-l5{background:var(--pa5)}
+
+/* Üst özet: güçlü ve zayıf yanlar */
+.pa-sum{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:var(--sp-5,20px);margin:2px 0 var(--sp-5,20px);padding:12px 14px;border-radius:10px;background:rgba(255,255,255,.035);border:1px solid var(--rule)}
+.pa-sum small{display:block;color:var(--mu);font-size:12px;margin-bottom:6px}
+.pa-chips{display:flex;flex-wrap:wrap;gap:6px}
+.pa-chip{display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 4px 0 10px;border-radius:7px;background:rgba(255,255,255,.05);font-size:13px;color:var(--tx)}
+.pa-chip b{min-width:26px;height:20px;padding:0 5px;border-radius:5px;display:inline-grid;place-items:center;font-variant-numeric:tabular-nums;font-weight:700;font-size:12.5px;color:#10151F}
+.pa-chip--l1 b{background:var(--pa1)} .pa-chip--l2 b{background:var(--pa2)} .pa-chip--l3 b{background:var(--pa3)} .pa-chip--l4 b{background:var(--pa4)} .pa-chip--l5 b{background:var(--pa5)}
+
+/* Sütun başlığı */
+.pa-col__h{display:flex;align-items:center;justify-content:space-between;padding:0 2px 8px;border-bottom:1px solid var(--rule2);font-size:14px}
+.pa-col__h b{font-weight:var(--fw-semi,600);letter-spacing:.01em}
+.pa-avg{min-width:38px;height:22px;padding:0 7px;border-radius:6px;display:inline-grid;place-items:center;font-variant-numeric:tabular-nums;font-weight:700;font-size:12.5px;color:#10151F}
+
+/* Satır */
+.pl-acol.pa-col ul{list-style:none;margin:0;padding:0}
+.pl-acol.pa-col li.pa-row{display:grid;grid-template-columns:minmax(0,1fr) 44px 38px;align-items:center;gap:9px;height:32px;padding:0 4px 0 12px;border-bottom:1px solid var(--rule);font-size:13.5px;position:relative;justify-content:initial}
+.pl-acol.pa-col li.pa-row:nth-child(even){background:rgba(255,255,255,.018)}
+.pl-acol.pa-col li.pa-row:hover{background:rgba(255,255,255,.05)}
+.pa-n{color:var(--tx2,#C4CAD6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-acol.pa-col li.pa-row.is-key{background:rgba(242,184,75,.07)}
+.pl-acol.pa-col li.pa-row.is-key .pa-n{color:var(--tx);font-weight:600}
+.pl-acol.pa-col li.pa-row.is-key::before{content:"";position:absolute;left:3px;top:50%;width:5px;height:5px;margin-top:-2.5px;border-radius:50%;background:var(--acc);bottom:auto}
+
+.pa-bar{position:relative;height:5px;border-radius:3px;background:var(--pa-track);overflow:hidden}
+.pa-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px}
+.pa-bar.is-r i{opacity:.55;background-image:repeating-linear-gradient(135deg,rgba(0,0,0,.35) 0 3px,transparent 3px 6px)}
+
+.pa-v{justify-self:end;min-width:30px;text-align:right;font-variant-numeric:tabular-nums;font-weight:700;font-size:15px;line-height:1}
+.pa-v--l1{color:var(--pa1)} .pa-v--l2{color:var(--pa2)} .pa-v--l3{color:var(--pa3)} .pa-v--l4{color:var(--pa4)} .pa-v--l5{color:var(--pa5)}
+.pa-v--r{font-size:12.5px;font-weight:600;opacity:.9}
+.pa-v--x{color:var(--mu);font-weight:500}
+
+/* Lejant */
+.pa-leg{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:var(--sp-4,16px);font-size:12px;color:var(--mu)}
+.pa-leg span{display:inline-flex;align-items:center;gap:6px}
+.pa-leg i{width:14px;height:5px;border-radius:3px;display:inline-block}
+.pa-leg i.pa-lr{background:repeating-linear-gradient(135deg,var(--pa3) 0 3px,transparent 3px 6px);opacity:.7}
+.pa-leg i.pa-lk{width:6px;height:6px;border-radius:50%;background:var(--acc)}
+
+@media (max-width:1279px){ .pl-acol.pa-col li.pa-row{grid-template-columns:minmax(0,1fr) 36px 36px;gap:8px} }
+@media (max-width:720px){ .pa-sum{grid-template-columns:1fr} .pl-acol.pa-col li.pa-row{grid-template-columns:minmax(0,1fr) 60px 40px;height:36px} }
