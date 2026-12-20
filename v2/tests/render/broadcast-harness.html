@@ -5,6 +5,7 @@
 <body><div id="app" class="mx-host on-dark"></div>
 <script type="module">
 // ?c=TR&mode=real|virtual&seed=1&tier=1&kind=league&key=TR1&date=2026-11-08&fid=3&wx=rain (force weather)&ko=21:00
+// &shape=glass|slab|pill|wedge|stack|tab|ribbon &pos=left|centre &clock=box|chip|plain|under (force the look) &render=2d|3d
 import { mountMatch } from '../../src/ui/screens/match.js';
 import * as engine from '../../src/match/engine.js';
 import { HOME, AWAY } from '../fixtures/teams.js';
@@ -12,6 +13,8 @@ import { broadcastFor, matchConditions, REAL_CODES } from '../../src/render/broa
 const Q = new URLSearchParams(location.search);
 const c = (Q.get('c') || 'TR').toUpperCase(); const tier = +(Q.get('tier') || 1); const kind = Q.get('kind') || 'league';
 const B = broadcastFor({ country: kind === 'continental' ? null : c, venueCountry: c, key: Q.get('key') || (kind === 'league' ? `${c}${tier}` : undefined), kind, tier, mode: Q.get('mode') || 'real', seed: +(Q.get('seed') || 1), countries: REAL_CODES, short: Q.get('short') || undefined });
+// layout checks (tests/ui-visual / scratch scripts): force one look, e.g. &shape=ribbon&pos=centre&clock=chip
+for (const k of ['shape', 'pos', 'clock', 'pal', 'badge', 'font']) if (Q.get(k)) B.look[k] = Q.get(k);
 const C = matchConditions(B, { date: Q.get('date') || '2026-11-08', seed: +(Q.get('seed') || 1), fid: +(Q.get('fid') || 3), pitch: 15, clubId: 1, kickoff: Q.get('ko') || undefined });
 if (Q.get('wx')) C.weather = { kind: Q.get('wx'), label: Q.get('wx') };
 const H0 = Object.assign({}, HOME, Q.get('hn') ? { name: Q.get('hn'), short: Q.get('hn'), abbr: Q.get('ha') || HOME.abbr } : {}, Q.get('hc') ? { colors: Q.get('hc').split(',').map((x) => '#' + x) } : {});
@@ -20,7 +23,7 @@ const ctl = mountMatch(document.getElementById('app'), {
   engine, home: H0, away: A0, seed: +(Q.get('mseed') || 3), userSide: 0,
   comp: { name: Q.get('cn') || 'Lig', round: '12. hafta', derby: !!Q.get('derby'), broadcast: B, conditions: C },
   venue: { stadium: Q.get('st') || 'Liman Stadyumu', city: Q.get('city') || 'Mersin', seats: 25000, attendance: 21400, night: C.night, atmo: 0.8 },
-  ceremony: false, assets: { sprites: '../../assets/sprites/', audio: '../../assets/audio/' }, mode: 'full', speed: 1, autoplay: !Q.get('still'), onHalfTime: () => {}, render: '2d',
+  ceremony: false, assets: { sprites: '../../assets/sprites/', audio: '../../assets/audio/' }, mode: 'full', speed: 1, autoplay: !Q.get('still'), onHalfTime: () => {}, render: Q.get('render') || '2d',
 });
 window.__ctl = ctl; window.__B = B; window.__C = C;
 </script></body></html>

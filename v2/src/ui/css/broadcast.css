@@ -25,7 +25,7 @@
 :is(.mx,.mh)[data-bc-shape] .mh-chip{background:var(--bc-bg);color:var(--bc-ink);font-family:var(--bc-f);box-shadow:inset 2px 0 0 var(--bc-acc)}
 /* desktop top bar: the channel's colour runs into the bar, accent rule underneath */
 .mx[data-bc-shape] .mx-top{background:linear-gradient(90deg,color-mix(in srgb,var(--bc-bg) 82%,#000) 0,color-mix(in srgb,var(--bc-bg) 55%,var(--mx-s1,#151D20)) 46%,var(--mx-s1,#151D20) 78%);border-bottom:2px solid var(--bc-acc)}
-.mx[data-bc-shape] .mx-top .mh-bug{position:relative;top:auto;left:auto;right:auto}
+.mx[data-bc-shape] .mx-top .mh-bug{position:relative;inset:auto;transform:none}
 /* the top bar's bug: no glass, the broadcast's own bar */
 .mx[data-bc-shape] .mx-top .mh-bug{background:var(--bc-bg)}
 /* lower thirds */
@@ -146,12 +146,19 @@
 :is(.mx,.mh)[data-bc-shape=ribbon] .mh-l3{border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.45),inset 0 -4px 0 var(--bc-acc)}
 :is(.mx,.mh)[data-bc-shape=ribbon] .mh-l3__k{clip-path:polygon(0 0,calc(100% - 14px) 0,100% 50%,calc(100% - 14px) 100%,0 100%);padding-right:30px}
 
-/* ---------- centre position (not on phone portrait, where the bug spans the width) ---------- */
-@media not all and (max-width:760px) and (orientation:portrait){
+/* ---------- centre position: only where the pitch is wide enough for a centred bug and the "Oyunun akışı" panel side
+   by side (phone portrait: the bug spans the width; phone landscape and tablets: the bug stays top left, the momentum
+   panel top right, so the two never meet) ---------- */
+@media (min-width:1000px){
   .mh[data-bc-pos=centre] .mh-bug{left:50%;transform:translateX(-50%)}
   .mh[data-bc-pos=centre] .mh-bugsub{left:50%;transform:translateX(-50%)}
-  .mx[data-bc-pos=centre] .mx-top .mh-bug{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
-  .mx[data-bc-shape=tab] .mx-top .mh-bug{top:0;transform:translateX(-50%)}
+}
+/* desktop top bar: a centre broadcast puts the bug in the middle cell, chips left, "Oyunun akışı" right (match.css grid);
+   the bar's cells never overlap, whatever the bug's shape and width */
+@media (min-width:1000px) and (min-height:521px){
+  .mx[data-bc-pos=centre] .mx-top{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-areas:"sub bug mom"}
+  .mx[data-bc-pos=centre] .mx-top .mh-mom{justify-self:end;width:100%;max-width:380px}
+  .mx[data-bc-shape=tab] .mx-top .mh-bug{align-self:start}
 }
 /* phone portrait: full-width bug; grid shapes keep their rows */
 @media (max-width:760px) and (orientation:portrait){
