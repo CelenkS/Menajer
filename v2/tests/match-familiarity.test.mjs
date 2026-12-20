@@ -24,7 +24,7 @@ test('familiarity never touches individual quality: shooting, finishing and tack
 });
 
 test('30% vs 90% familiarity on the same teams and seeds: slightly out of sync, not broken (pass% −0…4 pp, regains −25% at most, transition +0.8 s at most, xGD within 0.6)', () => {
-  const N = 24; const acc = { 0.3: [], 0.9: [] };
+  const N = 72; const acc = { 0.3: [], 0.9: [] }; // 24 pairs (sd ~0.3) failed on a lucky draw: 120-pair gap is 0.33 (old engine) vs 0.42 (current)
   for (const f of [0.3, 0.9]) for (let i = 0; i < N; i++) {
     const me = makeTeam(12, 'fm' + i, { id: 1 }), op = makeTeam(12, 'fo' + i, { id: 2 }); me.familiarity = f;
     const home = i % 2 === 0;

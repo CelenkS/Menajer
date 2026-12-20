@@ -22,7 +22,7 @@ const PERIOD_START = [0, 0, 2700, 5400, 6300];
 const PERIOD_LEN = [0, 2700, 2700, 900, 900];
 /** Home advantage on non-physical attributes (scaled by crowd). 0.05 ≈ 45% home wins (0.045 → 42–46%, 0.055 → 48%; was 0.015 → 38–39%). */
 const TAU = Math.PI * 2;
-const HOME_ADV = 0.075;
+const HOME_ADV = 0.065;
 
 /** Condition points lost per unit of drain per second (≈25–40 over 90 min for an outfield player). */
 const FATIGUE_K = 2.1;
@@ -32,7 +32,7 @@ const FATIGUE_K = 2.1;
  * DENS: chance-quality base for bodies in front of the shooter (×0.92 each). XGS: open-play xG scale inside 16 m.
  * PB: shot-block base probability. KSHOT: shot propensity in decisions.
  */
-export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.56, XGS: 0.6, PB: 1.2, LONG: 3.3, TKO: 0.55, KSHOT: K_SHOT, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 42, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.65, HOME: HOME_ADV };
+export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.56, XGS: 0.59, PB: 1.2, LONG: 2.9, TKO: 0.55, KSHOT: K_SHOT, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -382,7 +382,7 @@ export class Match {
       // off the ball urgency maps to a gait: shape shuffles are a walk/jog (~2-3.5 m/s), only urgent jobs (pressing, tracking,
       // chasing a ball, a run in behind) reach a sprint; a player far from his spot still runs to get back (the old linear map
       // had everyone cruising at 5+ m/s all match: ~200 m/min against ~120 in real football)
-      let vmax = this.ball.owner === pl ? pl.vmax * (0.32 + 0.68 * pl.urg) : pl.vmax * Math.max(0.12 + 0.88 * Math.pow(pl.urg, 2.2), Math.min(0.62, 0.15 + d / 50));
+      const u = pl.urg; let vmax = this.ball.owner === pl ? pl.vmax * (0.32 + 0.68 * u) : pl.vmax * Math.max(0.1 + 0.9 * u * u * Math.sqrt(u), Math.min(0.55, 0.1 + d / 60));
       if (this.ball.owner === pl) { const od = this.pressureOn(pl); vmax = Math.min(vmax, pl.vmax * (0.68 + 0.2 * pl.e.dri) * (pl.carry && pl.carry.fast ? 1.08 : 1) * (od < 3 ? 0.62 + 0.1 * od : 1)); }
       if (pl.knock) vmax *= 0.9;
       // body facing: off the ball a player near his spot keeps his eyes on the ball (side-steps, backpedals);
@@ -396,10 +396,11 @@ export class Match {
       let df = look - pl.face; if (df > Math.PI || df < -Math.PI) df -= TAU * Math.round(df / TAU);
       pl.face += Math.abs(df) <= turn ? df : Math.sign(df) * turn;
       const icp = pl.icpT > 0 && !(pl.lagUntil > this.clock); if (pl.icpT > 0) pl.icpT -= DT; if (icp) { vmax *= 1.12; pl.face = Math.atan2(dy, dx); }
-      if (d > 0.3 && !icp) { const k = (1 + (dx * Math.cos(pl.face) + dy * Math.sin(pl.face)) / d) / 2, sm = k * k * (3 - 2 * k); vmax *= pl.isGK ? 0.72 + 0.28 * sm : 0.55 + 0.45 * sm; }
+      const fc = Math.cos(pl.face), fs = Math.sin(pl.face);
+      if (d > 0.3 && !icp) { const k = (1 + (dx * fc + dy * fs) / d) / 2, sm = k * k * (3 - 2 * k); vmax *= pl.isGK ? 0.72 + 0.28 * sm : 0.55 + 0.45 * sm; }
       // dead zone: a player (off the ball, no urgent job) already on his spot stands rather than shuffling after every 1 m update
-      const settle = !own && pl.urg < 0.8 && d < 1.2 && hyp(pl.vx, pl.vy) < 1.5;
-      const want = settle ? 0 : Math.min(vmax, !own && pl.urg < 0.75 ? d * 0.9 + 0.2 : d * 1.8); // small adjustments are walked
+      const settle = !own && this.phase === 'play' && pl.urg < 0.8 && d < 1.2 && hyp(pl.vx, pl.vy) < 1.5; // set pieces: everyone goes exactly to his mark
+      const want = settle ? 0 : Math.min(vmax, !own && pl.urg < 0.75 && this.phase === 'play' ? d * 0.9 + 0.2 : d * 1.8); // small adjustments are walked
       let wx = d > 0.05 ? dx / d * want : 0, wy = d > 0.05 ? dy / d * want : 0;
       let ax = wx - pl.vx, ay = wy - pl.vy; const a = hyp(ax, ay), amax = pl.amax * DT * (want < hyp(pl.vx, pl.vy) ? 1.6 : 1) * (icp ? 1.5 : 1);
       if (a > amax) { ax = ax / a * amax; ay = ay / a * amax; }
@@ -533,7 +534,7 @@ export class Match {
       let rate = 0.85 * eager * (zone ? Math.max(1, P.pressRate) * (P.engageX < 58 ? 1.2 : 1) : P.pressRate) * P.tackleRate * (0.7 + 0.6 * d.e.agg) * (d.rp.tackle ? 1 + 0.25 * d.rp.tackle : 1) * (O.shout === 'demand' ? 1.1 : 1);
       if (this.isBehind(d, o)) rate *= 0.45;
       if (this.inOwnBoxP(d)) rate *= 0.8; // a little more careful in their own box
-      rate *= zone ? 0.2 : 0.16; // per 0.2 s window (outside our final third a jockeying defender dives in less often)
+      rate *= zone ? 0.2 : 0.15; // per 0.2 s window (outside our final third a jockeying defender dives in less often)
       if (this.rng() < rate) { this.tackle(d, o); return this.ball.owner !== o; }
     }
     return false;
@@ -751,9 +752,10 @@ export class Match {
     const lead = 0.5;
     const px = b.x + b.vx * lead, py = b.y + b.vy * lead;
     for (const s of [0, 1]) {
-      const act = this.teams[s].xi.filter((p) => !p.off);
-      act.sort((a, c) => hyp(a.x - px, a.y - py) - hyp(c.x - px, c.y - py));
-      for (let i = 0; i < Math.min(2, act.length); i++) { const p = act[i]; if (p.isGK && !this.gkCanCome(p, px, py)) continue; p.tx = clamp(px, 0, L); p.ty = clamp(py, 0, W); p.urg = 1; }
+      // the two nearest of each side go for it (the first flat out, the second backs him up); linear scan, no sort/alloc
+      let p1 = null, p2 = null, d1 = 1e9, d2 = 1e9;
+      for (const p of this.teams[s].xi) { if (p.off) continue; const dd = hyp(p.x - px, p.y - py); if (dd < d1) { p2 = p1; d2 = d1; p1 = p; d1 = dd; } else if (dd < d2) { p2 = p; d2 = dd; } }
+      for (const p of [p1, p2]) { if (!p || (p.isGK && !this.gkCanCome(p, px, py))) continue; p.tx = clamp(px, 0, L); p.ty = clamp(py, 0, W); p.urg = p === p1 ? 1 : 0.8; }
     }
     // control
     let best = null, bd = 1e9;
@@ -777,7 +779,7 @@ export class Match {
     }
   }
 
-  gkCanCome(gk, x, y) { const [ax, ay] = this.tf(gk.side, x, y); return ax < BOX_D + 2 && Math.abs(ay - CY) < BOX_HW + 2 || (gk.rp.keeper && ax < 30); }
+  gkCanCome(gk, x, y) { const [ax, ay] = this.tf(gk.side, x, y); return ax < BOX_D + 2 && Math.abs(ay - CY) < BOX_HW + 2 || (gk.rp.keeper && ax < 30) || (ax < 25 && Math.abs(ay - CY) < 18); } // any keeper sweeps a ball just outside his box
 
   /** Ball leaves the pitch? Sets the restart. */
   checkOut() {

@@ -48,7 +48,7 @@ export function planRestart(m, r) {
     const d = goalDist(rax, ray); const ang = Math.abs(ray - CY) / Math.max(1, L - rax);
     const fkT = pickTaker(m, { ...r, direct: true });
     const routine = A.tac.routines?.fk || 'auto';
-    const directOk = d < 33 && ang < 0.75 && rax > 70;
+    const directOk = d < 30 && ang < 0.75 && rax > 70; // 30 m+: worked short or crossed, not shot
     const pDirect = directOk ? clamp(0.25 + (fkT.e.fk - 0.5) * 1.2 + (d < 25 ? 0.25 : 0), 0.1, 0.85) : 0;
     if (directOk && (routine === 'direct' || (routine === 'auto' && m.rng() < pDirect))) r.direct = true;
     else if (rax > 66 && (routine === 'cross' || routine === 'auto') && !(Math.abs(ray - CY) < 12 && rax > 80)) {

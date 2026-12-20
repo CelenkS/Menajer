@@ -5,7 +5,7 @@ import { laneOf, zoneOf } from './roles2.js';
 import { xgBase, xT, goalDist } from './model.js';
 
 /** Shot appetite calibration (shots per match). */
-export const K_SHOT = 0.145; // 0.165 before carries and holds inside the box were valued on the shot scale; 0.14 before body facing/turn rate; 0.2 before close-range finishing (shots in front of goal taken early); 0.215 before the balance round (presets with team instructions, press-broken counters, home 0.045 lifted goals to 2.95); 0.27 before snappy restarts
+export const K_SHOT = 0.155; // 0.165 before carries and holds inside the box were valued on the shot scale; 0.14 before body facing/turn rate; 0.2 before close-range finishing (shots in front of goal taken early); 0.215 before the balance round (presets with team instructions, press-broken counters, home 0.045 lifted goals to 2.95); 0.27 before snappy restarts
 /** Global pass-error scale (calibrated: completion 80–84%). */
 export const PASS_SD = 0.88;
 /** Decision temperature base. */
@@ -192,17 +192,21 @@ function attackShape(m, T, c) {
         } else { ax = Math.min(L - 6, c.offL + 14); ay = p.run.ay; urg = 1; if (!p.run.go) { p.run.go = true; p.run.goT = m.clock; } }
       }
     }
+    // ball in the final third: the attackers (not the rest defence) get there at a run, not a jog
+    if (bax > 62 && sd.d > 0.45 && rest <= 0.5) urg = Math.max(urg, 0.68);
     // stay onside (non-runners)
     if (!(p.run && p.run.go)) ax = Math.min(ax, c.offL - onsideMargin(m, p));
     // support: nearest players offer a short option
     if (owner && !p.run && !boxSlots && nSupport < 3 && supSet.has(p)) {
       nSupport++;
-      const best = supportSpot(m, p, owner, ax, ay, rp.legacy ? 1 : 1 + clamp(rp.roam || 0, 0, 1), p.supSpot && p.supSpot.o === owner ? p.supSpot : null);
-      if (best) { ax = best[0]; ay = best[1]; urg = Math.max(urg, 0.75); p.supSpot = { o: owner, x: best[0], y: best[1] }; }
+      // the angle is re-read every ~0.8 s for the same carrier (it is sticky anyway; halves the cost of the search)
+      const ps0 = p.supSpot && p.supSpot.o === owner ? p.supSpot : null;
+      const best = ps0 && m.clock - ps0.t < 0.75 ? [ps0.x, ps0.y] : supportSpot(m, p, owner, ax, ay, rp.legacy ? 1 : 1 + clamp(rp.roam || 0, 0, 1), ps0);
+      if (best) { ax = best[0]; ay = best[1]; urg = Math.max(urg, 0.7); if (!ps0 || ps0.x !== best[0] || ps0.y !== best[1]) p.supSpot = { o: owner, x: best[0], y: best[1], t: m.clock }; }
     }
     if (!(p.run && p.run.go)) {
       const j = famJitter(m, p, p.famD?.ip, FAM_JIT); if (j && !p.ovl) { ax += j.dx; ay += j.dy; }
-      ax = Math.min(ax, c.offL - onsideMargin(m, p)); if (m.ax(p) > c.offL - 0.3 && r() < 0.35 + 0.6 * offTiming(p)) urg = Math.max(urg, 0.95);
+      ax = Math.min(ax, c.offL - onsideMargin(m, p)); if (m.ax(p) > c.offL - 0.3 && r() < 0.35 + 0.6 * offTiming(p)) urg = Math.max(urg, 0.8); // step back onside briskly (not a sprint)
     }
     // the block moves up with the ball: a player left far behind his spot (centre-backs after a quick break) steps up briskly
     { const gap = ax - m.ax(p); if (gap > 8 && !(p.run && p.run.go)) urg = Math.max(urg, clamp(0.45 + gap / 40, 0.45, 0.8)); }
@@ -369,7 +373,7 @@ function defendShape(m, T, c) {
     for (const [q, qa, qy] of threats) {
       let best = null, bdd = 1e9;
       for (const p of free) { if (boxMark.has(p)) continue; const dd = hyp(p.fx - qa, p.fy - qy) + (p.sd.g === 'CB' ? -3 : 0); if (dd < bdd) { bdd = dd; best = p; } }
-      if (best) boxMark.set(best, [qa, qy]);
+      if (best) boxMark.set(best, [qa, qy, q]);
     }
   }
   // man-marking: each marker is given an opponent at the start of the opponents' possession (team 'man' or a player's markPos)
@@ -437,15 +441,17 @@ function defendShape(m, T, c) {
       urg = (engage ? 0.95 : 0.7) * (1 - FAM_PURG * (p.famD?.press || 0));
       p.press = engage; p.contain = contain;
     } else if (pressers.has(p) && !carrier && m.phase === 'play') { // ball loose / in flight: go for it
-      ax = bd; ay = by; urg = 1;
+      // only the first presser sprints, the second backs him up
+      ax = bd; ay = by; urg = p === primary ? 1 : 0.8;
     } else if (boxMark.has(p)) {
-      const [qa, qy] = boxMark.get(p);
+      const [qa, qy, mq] = boxMark.get(p);
       // tight, goal-side and slightly ball-side
       const gx = -qa, gy = CY - qy; const gn = hyp(gx, gy) || 1;
       // late in the game tired / less focused markers leave more room (concentration and condition)
       const slack = (m.kSlack ?? 1) * 1.1 + (m.period === 2 ? clamp((m.clock - 4200) / 1200, 0, 1) : m.period >= 3 ? 1 : 0) * (2.2 - 1.2 * p.e.con) * (1.3 - clamp(p.cond / 100, 0, 1));
       ax = qa + gx / gn * slack + (bd - qa) * 0.04; ay = qy + gy / gn * slack + (by - qy) * 0.05;
-      urg = 1;
+      urg = 0.8; // box marking: stays with his man; a sprint only when the man is moving (urgency below follows the gap)
+      if (hyp(mq.vx, mq.vy) > 4) urg = 1;
     } else {
       // marking: goal-side of nearest dangerous opponent in my zone
       let tgt = null, td = ro ? ro.leash + (P.man || rp.tight ? 2 : 0) : P.man || rp.tight ? 13 : 11;
@@ -510,7 +516,7 @@ function defendShape(m, T, c) {
     if (dD <= 0.15 && meOwn > ax + 7 && !pressers.has(p)) urg = Math.max(urg, clamp(0.75 + (meOwn - ax) / 40, 0.75, 1) * (ro ? Math.max(0.85, ro.recover) : 1));
     if (ro && m.clock - m.lastPossChange < 4 && m.poss !== side && meOwn > bd - 5) urg = Math.max(urg, 0.85 * ro.recover); // just lost it: get back into shape
     // ball in our half and moving at us: the block is switched on (no jogging while the opponent runs at the back line)
-    if (bd < 48 && m.poss !== side && dD < 0.55) urg = Math.max(urg, 0.62 + 0.25 * clamp((48 - bd) / 25, 0, 1));
+    if (bd < 48 && m.poss !== side && dD < 0.55) urg = Math.max(urg, 0.55 + 0.25 * clamp((48 - bd) / 25, 0, 1));
     // late in the game tired, low-work-rate outfielders jog back instead of sprinting (space opens after 75')
     if (sd.g !== 'CB' && sd.g !== 'FB' && m.clock > 4200) {
       const tired = (m.period === 2 ? clamp((m.clock - 4200) / 1200, 0, 1) : 1) * clamp((78 - p.cond) / 38, 0, 1) * (1.25 - 0.5 * p.e.wor) * m.kLateRec;
@@ -527,15 +533,15 @@ function gkPos(m, p, c, line) {
   let depth = clamp(1 + dn * 0.06, 1, 5);
   if (p.rp.keeper && bd > 45) depth = clamp(line - 14, 4, 18);
   else if (bd > 60) depth = clamp(line - 18, 3, 12);
-  else if (bd > 35 && line > 26) depth = clamp(line - 17, 3, 11); // behind a high line the keeper stays ~16 m behind it to sweep
+  else if (bd > 35 && line > 26) depth = clamp(line - 15, 3, 13); // behind a high line the keeper stays ~16 m behind it to sweep
   const ax = clamp(dx / dn * depth, 0.5, 30), ay = CY + dy / dn * Math.min(depth, 4);
   // sweep: through ball beyond the line
   const fl = m.ball.flight;
   if (fl && fl.by && fl.by.side !== p.side && fl.kind === 'pass') {
     const [tOwn, tyOwn] = m.tf(p.side, fl.to.x, fl.to.y);
-    if (tOwn < 32 && Math.abs(tyOwn - CY) < 22 && tOwn < line - 3) { // a ball played in behind the line: the keeper reads it and sweeps
+    if (tOwn < 34 && Math.abs(tyOwn - CY) < 22 && tOwn < line - 3) { // a ball played in behind the line: the keeper reads it and sweeps
       const reach = hyp(tOwn - ax, tyOwn - ay) / p.vmax; const left = fl.T - fl.t;
-      if (reach < left + 0.55 * (p.rp.keeper ? 1.5 : 1) * (0.5 + p.e.ecc + p.e.one * 0.5)) { setT(m, p, tOwn, tyOwn, 1); p.sweep = true; return; }
+      if (reach < left + 0.7 * (p.rp.keeper ? 1.5 : 1) * (0.5 + p.e.ecc + p.e.one * 0.5)) { setT(m, p, tOwn, tyOwn, 1); p.sweep = true; return; }
     }
   }
   p.sweep = false;
@@ -573,7 +579,7 @@ export function decide(m, p, o = {}) {
   // ─ shooting
   if (!rs || restartType === 'fk') {
     const d = goalDist(ax, ay);
-    if (d < 36 && ax > 70) {
+    if (d < (rs ? 36 : p.e.lon > 0.75 || p.rp.long > 1.2 ? 32 : 29) && ax > 70) { // open play: nobody shoots from 30 m+ except a long-range specialist
       let xg = xgBase(ax, ay, false) * (press < 0.8 ? 0.5 : press < 1.6 ? 0.65 : press < 2.6 ? 0.8 : press < 4 ? 0.92 : 1);
       // blockers in the cone (perceived)
       let nb = 0; for (const dd of m.teams[1 - p.side].xi) { if (dd.off || dd.isGK) continue; const [bx, by] = m.tf(p.side, dd.x, dd.y); if (bx <= ax) continue; const [s] = segDist(bx, by, ax, ay, L, CY); if (s < 1.2 + 3.66 * (bx - ax) / (L - ax)) nb++; }
@@ -631,6 +637,8 @@ export function decide(m, p, o = {}) {
       // a deep block has few bodies ahead of the ball: once the first counter window is gone it looks for the outlet ball rather than recycling
       if (P.lineX < 30 && ax < 55 && fwd > 18) v += 0.002 + clamp(stall - 3, 0, 10) * 0.0006;
       if (fwd < -5 && press > 4) v -= 0.0015;
+      // from the back, a long ball forward over the first line is a normal option (real teams play ~10% of passes long)
+      if (lofted && fwd > 20 && ax < 45 && !throwIn) v += 0.005 + (q.rp.aerial > 0 || q.sd.g === 'ST' || q.sd.g === 'W' ? 0.0015 : 0);
       const plan = restartType === 'gk' ? rs.gkPlan : null; // the goal-kick shape the team set up for
       if (gkRestart && (P.playOut || plan === 'short')) v += d < 30 ? 0.006 : -0.004;
       if (gkRestart && !P.playOut && plan !== 'short' && d > 35) v += P.gkLong || plan === 'long' ? 0.008 : 0.003;
@@ -681,7 +689,7 @@ export function decide(m, p, o = {}) {
       // the defence shows us outside / inside: carries the other way run into the presser's body
       if (OP.force !== 'mixed' && OP.force && press < 4) { const inward = Math.abs(ny - CY) < Math.abs(ay - CY) - 0.5, outward = Math.abs(ny - CY) > Math.abs(ay - CY) + 0.5; if ((OP.force === 'outside' && inward) || (OP.force === 'inside' && outward)) pk *= 0.85; else if ((OP.force === 'outside' && outward) || (OP.force === 'inside' && inward)) pk = Math.min(0.97, pk * 1.03); }
       const nOpen = open(nx, nyA, p.side);
-      const vrec = shotZone ? xgBase(na, ny, false) * shotScale * (0.6 + 0.4 * clamp(nOpen / 7, 0, 1)) : xT(na, ny) * (0.55 + 0.45 * clamp(nOpen / 7, 0, 1));
+      const vrec = shotZone ? 0.65 * xgBase(na, ny, false) * shotScale * (0.6 + 0.4 * clamp(nOpen / 7, 0, 1)) /* walking it in gives the box time to close: ×0.65 */ : xT(na, ny) * (0.55 + 0.45 * clamp(nOpen / 7, 0, 1));
       let v = pk * vrec - (1 - pk) * lc(ax, ay);
       // take-ons follow the instruction and the role clearly: 'less' all but stops them, 'more' makes them a habit; a
       // plain carry into space only leans on it. Non-dribbling roles rarely try to beat a man.
