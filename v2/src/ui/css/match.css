@@ -438,3 +438,7 @@ button.mx-dl__r{cursor:pointer} button.mx-dl__r:hover{background:var(--mx-s2)} b
 .mx-dl__h{grid-template-columns:minmax(0,1fr) 40px 34px;gap:6px}
 .mx-dl__h span:nth-child(2){font-size:0} .mx-dl__h span:nth-child(2)::after{content:"Kon.";font-size:11.5px}
 .mx-dl__nm{gap:6px} .mx-dl__ps{min-width:34px}
+/* Bulanıklık hareketli sahanın üstünde her karede yeniden hesaplanıyor: maç sırasında kapalı, yerine koyu cam */
+.mx .mx-side,.mx .mx-w,.mx .mx-ctl,.mx .mh-bug,.mx .mh-l3,.mx .mh-intro{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.mx .mx-side{background:rgba(9,15,16,.74)!important}
+.mx .mx-w,.mx .mh-bug,.mx .mh-l3,.mx .mh-intro{background:rgba(9,15,16,.86)}
