@@ -190,7 +190,7 @@ export function createAnimTrack(ctx) {
       const amt = clamp(Math.abs(lat) - GK_REACH[style], style === 'block' ? 0.1 : 0.15, 2.1) * (o.beaten ? 0.8 : 1);
       const C = { pid: p, anim: GK_BASE[style], side, t0: T.push, dur: T.land - T.push, pre: t - T.push, contact: (t - T.push) / (T.land - T.push), face, hold: T.rise - T.land, after: 'gkup', afterDur: T.end - T.rise,
         afterSided: style !== 'block', loop: false, soft: false, pri: 2, catchLand: !!o.catch && style !== 'block', dv: ly, z: o.z,
-        move: { x0: pp[0], y0: pp[1], ly, amt, extra: style === 'block' ? 0 : style === 'low' ? 0.15 : 0.3, t0: T.push, t1: t, tl: style === 'block' ? t : T.land, t2: T.end } };
+        rch: GK_REACH[style], tgt: pp[1] + ly * Math.abs(lat), move: { x0: pp[0], y0: pp[1], ly, amt, extra: style === 'block' ? 0 : style === 'low' ? 0.15 : 0.3, t0: T.push, t1: t, tl: style === 'block' ? t : T.land, t2: T.end } };
       if (style === 'block') { C.after = null; C.afterDur = 0; C.hold = T.end - T.land; }
       add(C);
       if (o.catch) { const H = holds.get(p) || []; H.push({ t0: t, t1: t + 8 }); holds.set(p, H); clip(p, 'gkcatch', T.end, null, { t0: T.end, dur: 6, hold: 0, holdPose: true, pri: 0 }); }
@@ -301,7 +301,7 @@ export function createAnimTrack(ctx) {
         if (c.pre != null) ph = Math.min(0.999, lt <= c.pre ? 0.55 * lt / c.pre : 0.55 + 0.45 * (lt - c.pre) / Math.max(0.05, c.dur - c.pre));
         let anim = c.anim;
         if (c.catchLand && ph >= 4 / 6) { anim = 'gkdC'; ph = Math.min(0.999, (ph - 4 / 6) * 3); }   // ball pulled into the chest, curled up on landing
-        return { anim, side: c.side, phase: ph, face: c.face, soft: c.soft, dv: c.dv, z: c.z, at: mv && mv.at, w: mv ? mv.w : 0, lying: lt > c.pre + 0.08 && !!c.side && c.anim !== 'gkblk', lat: c.move ? [0, c.move.ly] : null, key: c.anim + (c.side || '') + c.t0 };   // one key per dive: the catch landing frames do not cross-fade
+        return { anim, side: c.side, phase: ph, face: c.face, soft: c.soft, dv: c.dv, z: c.z, at: mv && mv.at, w: mv ? mv.w : 0, lying: lt > c.pre + 0.08 && !!c.side && c.anim !== 'gkblk', lat: c.move ? [0, c.move.ly] : null, rch: c.rch || 0, tgt: c.tgt, y0: c.move ? c.move.y0 : null, cdt: c.pre != null && c.rch ? lt - c.pre : null, key: c.anim + (c.side || '') + c.t0 };   // one key per dive: the catch landing frames do not cross-fade
       }
       return { anim: c.after, side: c.afterSided ? c.side : undefined, phase: Math.min(0.999, (lt - c.dur - c.hold) / c.afterDur), face: c.face, soft: false, at: mv && mv.at, w: mv ? mv.w : 0, lying: false, key: c.after + c.t0 };
     },

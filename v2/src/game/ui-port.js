@@ -51,7 +51,7 @@ const emit = (topic, data) => { for (const f of listeners) { try { f(topic, data
 export function on(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 export const meta = { kind: 'game', name: 'Futbol Menajer 26' };
 
-async function getStore() { if (!store) store = await openStore(); return store; }
+async function getStore() { if (!store || (store.kind === 'memory' && G && G.store && G.store.kind !== 'memory')) store = G && G.store && G.store.kind !== 'memory' ? G.store : await openStore(); return store; }
 async function refreshCareers() {
   try {
     const st = await getStore();
@@ -557,8 +557,8 @@ export const act = {
     try {
       await G.save();
       const st = await getStore();
-      if (st.kind !== 'idb') return { ok: false, msg: 'Tarayıcı kalıcı kayda izin vermiyor (gizli pencere olabilir). Ayarlar > Kariyer yedeği ile dosyaya kaydet.' };
-      const back = await st.be.get('slots', G.slot); if (!back) return { ok: false, msg: 'Kayıt doğrulanamadı, tekrar dene.' };
+      if (st.kind === 'memory') return { ok: false, msg: 'Tarayıcı kalıcı kayda izin vermiyor (gizli pencere olabilir). Ayarlar > Kariyer yedeği ile dosyaya kaydet.' };
+      const back = await (G.store || st).be.get('slots', G.slot); if (!back) return { ok: false, msg: 'Kayıt doğrulanamadı, tekrar dene.' };
       return { ok: true, msg: 'Kariyer kaydedildi' };
     } catch (e) { console.warn('Kayıt başarısız', e); return { ok: false, msg: `Kayıt başarısız: ${e?.name === 'QuotaExceededError' ? 'diskte yer yok' : (e?.message || 'bilinmeyen hata')}` }; }
   },

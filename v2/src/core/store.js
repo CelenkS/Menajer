@@ -285,26 +285,38 @@ function memoryBackend() {
 }
 
 function idbBackend(idb) {
+  // one open attempt, bounded: a stalled open must never hold the game on its loading screen
   const open = () => new Promise((res, rej) => {
-    const req = idb.open(DB_NAME, DB_VERSION);
+    let req; try { req = idb.open(DB_NAME, DB_VERSION); } catch (e) { rej(e); return; }
+    const to = setTimeout(() => rej(new Error('IndexedDB open timed out')), 8000);
     req.onupgradeneeded = () => {
       const db = req.result;
       for (const s of ['slots', 'worlds', 'backups']) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
     };
-    req.onsuccess = () => res(req.result);
-    req.onerror = () => rej(req.error);
-    req.onblocked = () => rej(new Error('IndexedDB blocked'));
+    req.onsuccess = () => { clearTimeout(to); const d = req.result;
+      // another window asking for a newer version, or the browser closing the connection: let go and reopen on next use
+      d.onversionchange = () => { try { d.close(); } catch { /* closed */ } dbp = null; };
+      d.onclose = () => { dbp = null; };
+      res(d); };
+    req.onerror = () => { clearTimeout(to); rej(req.error); };
+    req.onblocked = () => { /* another window still holds an older connection: keep waiting (it is told to close) */ };
   });
   let dbp = null;
-  const db = () => (dbp ||= open());
-  const tx = async (store, mode, fn) => {
+  const db = () => (dbp ||= open().catch((e) => { dbp = null; throw e; }));
+  const tx1 = async (store, mode, fn) => {
     const d = await db();
     return new Promise((res, rej) => {
-      const t = d.transaction(store, mode); const s = t.objectStore(store);
+      let t; try { t = d.transaction(store, mode); } catch (e) { rej(e); return; }
+      const s = t.objectStore(store);
       let out; const r = fn(s);
       if (r) r.onsuccess = () => { out = r.result; };
       t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
     });
+  };
+  // a connection the browser closed underneath us (sleep, storage pressure): reconnect once and retry
+  const tx = async (store, mode, fn) => {
+    try { return await tx1(store, mode, fn); }
+    catch (e) { if (e && (e.name === 'QuotaExceededError')) throw e; dbp = null; await new Promise((r) => setTimeout(r, 150)); return tx1(store, mode, fn); }
   };
   return {
     kind: 'idb',
@@ -317,22 +329,70 @@ function idbBackend(idb) {
 }
 
 /**
+ * Fallback when IndexedDB will not open: the browser's Cache Storage, which is kept on disk separately from IndexedDB.
+ * Records are stored as responses (packed saves as binary, metadata as JSON) under a private path.
+ */
+const CACHE_NAME = 'menajer-kayit';
+function cacheBackend(cs) {
+  const base = (globalThis.location && globalThis.location.origin && globalThis.location.origin !== 'null' ? globalThis.location.origin : 'https://menajer.invalid') + '/__mjkayit/';
+  const url = (store, key) => base + store + '/' + encodeURIComponent(String(key));
+  const c = () => cs.open(CACHE_NAME);
+  const read = async (r) => {
+    if (!r) return undefined;
+    if (r.headers.get('x-mj-z') === '1') { const bytes = new Uint8Array(await r.arrayBuffer()); return { z: 1, bytes, size: bytes.length }; }
+    return JSON.parse(await r.text());
+  };
+  const keysOf = async (store) => { const pre = base + store + '/'; return (await (await c()).keys()).map((q) => q.url).filter((u) => u.startsWith(pre)).map((u) => decodeURIComponent(u.slice(pre.length))); };
+  return {
+    kind: 'cache',
+    async get(store, key) { return read(await (await c()).match(url(store, key))); },
+    async put(store, key, val) {
+      const bin = val && val.z === 1 && val.bytes;
+      const r = bin ? new Response(val.bytes, { headers: { 'x-mj-z': '1', 'content-type': 'application/octet-stream' } }) : new Response(JSON.stringify(val), { headers: { 'x-mj-z': '0', 'content-type': 'application/json' } });
+      await (await c()).put(url(store, key), r);
+    },
+    async del(store, key) { await (await c()).delete(url(store, key)); },
+    async all(store) { const C = await c(); const ks = await keysOf(store); const out = []; for (const k of ks) { const v = await read(await C.match(url(store, k))); if (v !== undefined) out.push(v); } return out; },
+    keys: keysOf
+  };
+}
+
+/**
  * @param {{backend?:'idb'|'memory'}} [opt]
  * @returns {Promise<Store>}
  */
 export async function openStore(opt = {}) {
   const idb = typeof indexedDB !== 'undefined' ? indexedDB : null;
-  let be = opt.backend === 'memory' || !idb ? memoryBackend() : idbBackend(idb);
-  if (be.kind === 'idb') {
-    try { await be.keys('slots'); } catch (e) { console.warn('[store] IndexedDB unavailable, using memory', e); be = memoryBackend(); be.failed = true; }
-    // ask the browser not to evict the saves when it frees space
-    try { await globalThis.navigator?.storage?.persist?.(); } catch { /* not offered */ }
+  const cs = typeof caches !== 'undefined' ? caches : null;
+  if (opt.backend === 'memory' || (!idb && !cs)) return new Store(Object.assign(memoryBackend(), { forced: opt.backend === 'memory' }));
+  let be = null;
+  if (idb) {
+    // a busy or briefly failing IndexedDB (second window, wake from sleep) is retried before giving up on it
+    for (const wait of [0, 400, 1200]) {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      const b = idbBackend(idb); try { await b.keys('slots'); be = b; break; } catch (e) { console.warn('[store] IndexedDB open failed', e); }
+    }
   }
+  if (be && cs) { try { await adoptCached(be, cacheBackend(cs)); } catch (e) { console.warn('[store] cached saves not moved', e); } }
+  if (!be && cs) { const b = cacheBackend(cs); try { await b.put('slots', '__probe', { probe: 1 }); await b.del('slots', '__probe'); be = b; } catch (e) { console.warn('[store] Cache Storage unavailable', e); } }
+  if (!be) { be = memoryBackend(); be.failed = true; }
+  // ask the browser not to evict the saves when it frees space
+  try { await globalThis.navigator?.storage?.persist?.(); } catch { /* not offered */ }
   return new Store(be);
+}
+/** Saves written to the Cache Storage fallback while IndexedDB was down: move them back (newer wins), then drop them. */
+async function adoptCached(idbBe, cb) {
+  const ks = await cb.keys('slots'); if (!ks.length) return;
+  for (const k of ks) {
+    const m = await cb.get('slots', k); const cur = await idbBe.get('slots', k);
+    if (m && (!cur || (m.savedAt || 0) > (cur.savedAt || 0))) { const w = await cb.get('worlds', k); if (w) { await idbBe.put('worlds', k, w); await idbBe.put('slots', k, m); } }
+    for (const st of ['worlds', 'slots']) await cb.del(st, k);
+    for (const bk of await cb.keys('backups')) if (bk.startsWith(k + ':')) await cb.del('backups', bk);
+  }
 }
 
 export class Store {
-  constructor(be) { this.be = be; this.kind = be.kind; this.failed = !!be.failed; }
+  constructor(be) { this.be = be; this.kind = be.kind; this.failed = !!be.failed; this.forced = !!be.forced; }
   /** @returns {Promise<Object[]>} slot metas, newest first */
   async list() { return (await this.be.all('slots')).sort((a, b) => b.savedAt - a.savedAt); }
   /** Save W into slotId. Keeps the previous save as a rolling backup. @returns {Promise<{ms:number, meta:Object}>} */

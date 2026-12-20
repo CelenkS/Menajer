@@ -507,8 +507,17 @@ export function createPitch(canvas, o) {
     if (key !== v.key) { if (v.key && v.last) { v.prev = v.last; v.fade = 0.09; } v.key = key; }
     if (v.fade > 0) v.fade -= dt;
     // keeper dives: drawn position travels along the goal line (blends back to the engine position as he gets up); set hop
-    let px = q.x, py = q.y; const w = clip && clip.at ? clip.w : 0; if (w > 0) { px += (clip.at[0] - q.x) * w; py += (clip.at[1] - q.y) * w; }
-    return { v, anim, phase, owner, sp, px, py, lift: (clip && clip.lift) || 0, lying: !!(clip && clip.lying), lat: clip && clip.lat };
+    let px = q.x, py = q.y; const w = clip && clip.at ? clip.w : 0;
+    if (w > 0) { let ay = clip.at[1];
+      // the sprite is drawn larger than life and its stretched arm reads in screen pixels, while the goal line runs into
+      // the depth of a broadcast camera (foreshortened): place the body so that the drawn glove meets the ball
+      if (clip.rch && clip.lat && clip.tgt != null && clip.y0 != null) { const ly = clip.lat[1]; const a0 = P(clip.at[0], clip.tgt, 0), a1 = P(clip.at[0], clip.tgt - ly, 0);
+        if (a0 && a1) { const dpx = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]) || 1; const reachW = Math.min(3.6, clip.rch / 1.85 * hm() * a0[2] / dpx);
+          const want = clip.tgt - ly * reachW; const lo = Math.min(clip.y0, clip.tgt), hi = Math.max(clip.y0, clip.tgt);
+          const full = Math.max(lo, Math.min(hi, want)); const base = clip.tgt - ly * clip.rch;   // the engine's own pelvis target at the contact
+          if (Math.abs(base - clip.y0) > 0.05) ay = clip.y0 + (clip.at[1] - clip.y0) * Math.max(0, Math.min(1.6, (full - clip.y0) / (base - clip.y0))); } }
+      px += (clip.at[0] - q.x) * w; py += (ay - q.y) * w; }
+    return { v, anim, phase, owner, sp, px, py, lift: (clip && clip.lift) || 0, lying: !!(clip && clip.lying), lat: clip && clip.lat, cdt: clip && clip.cdt != null ? clip.cdt : null };
   }
   /** Extra body motion for a drawn pose (screen px / radians), or null. Pure apart from reading ps. */
   function bodyMotion(ps, hpx, dx) {
@@ -607,8 +616,32 @@ export function createPitch(canvas, o) {
     }
     return [B.x, B.y, B.z];
   }
-  function drawBall(bx, by, bz, speed, held) {
-    const qg = P(bx, by, 0); const q = P(bx, by, bz); if (!q || !qg) return;
+  /**
+   * Diving save: around the contact the drawn ball is pulled onto the keeper's outstretched glove (the sprite is larger
+   * than life and the goal line is foreshortened, so the engine's contact point and the drawn glove do not coincide).
+   * Screen-space offset only: the ball's path in the engine is untouched. @returns {number[]|null} [dx, dy, ballScreen]
+   */
+  const ease01 = (u) => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x); };
+  function gloveOffset(poses) {
+    if (cam.mode === 'top') return null;
+    for (const ps of poses.values()) {
+      if (ps.cdt == null || !ps.info || !ps.info.gk || !ps.lat) continue; const c = ps.cdt; if (c < -0.16 || c > 0.14) continue;
+      const bq = P(ball.x, ball.y, ball.z); const p = P(ps.px, ps.py, 0); if (!bq || !p) continue;
+      if (Math.hypot(ball.x - ps.px, ball.y - ps.py) > 6) continue;
+      const hpx = p[2] * hm(); const [vx, vy] = CAM.screenDir(cam, ps.px, ps.py, Math.cos(ps.v.ang), Math.sin(ps.v.ang));
+      const B = SP.frameBox && SP.frameBox(ps.anim, ps.phase, vx, vy, hpx, ps.info.look); if (!B) continue;
+      // the glove: the frame's far edge in the dive direction on screen (along the goal line, lifted for a high ball)
+      const p1 = P(ps.px, ps.py + ps.lat[1], 0); if (!p1) continue; let ux = p1[0] - p[0], uy = p1[1] - p[1]; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+      const cx = (B.x0 + B.x1) / 2, cy = (B.y0 + B.y1) / 2, hw = (B.x1 - B.x0) / 2, hh = (B.y1 - B.y0) / 2;
+      const tt = Math.min(Math.abs(ux) > 1e-3 ? hw / Math.abs(ux) : 1e9, Math.abs(uy) > 1e-3 ? hh / Math.abs(uy) : 1e9) * 0.9;
+      const gx = p[0] + cx + ux * tt, gy = p[1] + cy + uy * tt;
+      const k = c < 0 ? 1 - ease01(-c / 0.16) : 1 - ease01(c / 0.14);
+      return [(gx - bq[0]) * k, (gy - bq[1]) * k];
+    }
+    return null;
+  }
+  function drawBall(bx, by, bz, speed, held, go) {
+    const qg = P(bx, by, 0); const q0 = P(bx, by, bz); if (!q0 || !qg) return; const q = go ? [q0[0] + go[0], q0[1] + go[1], q0[2]] : q0;
     const r = Math.max(2.6, 0.13 * q[2] * (cam.mode === 'top' ? 1.6 : 1.35)) * (1 + bz * 0.03);
     // shadow offset with height (same light as players)
     const sh = held ? null : P(bx + bz * 0.35, by + bz * 0.45, 0) || qg; if (sh) { g.fillStyle = `rgba(0,0,0,${Math.max(0.1, 0.32 - bz * 0.03)})`; g.beginPath(); g.ellipse(sh[0] + r * 0.3, sh[1] + r * 0.2, r * (1 + bz * 0.05), r * 0.55, 0, 0, TAU); g.fill(); }
@@ -806,7 +839,7 @@ export function createPitch(canvas, o) {
     const heads = [];
     for (const it of list) {
       if (it.k === 2) { if (cam.mode === 'top') drawGoalTop(it.side, netFor(it.side), view.t); else drawGoal3d(it.side, netFor(it.side), view.t); continue; }
-      if (it.k === 1) { drawBall(ball.x, ball.y, ball.z, bsp, !!(hp && !hp.lying)); continue; }
+      if (it.k === 1) { const go = gloveOffset(poses); drawBall(ball.x, ball.y, ball.z, bsp, !!(hp && !hp.lying), go); continue; }
       if (it.k === 3) { drawAR(it.i, view); continue; }
       if (it.k === 4) { drawBench(it.b); continue; }
       const q = it.q, ps = poses.get(q.id); const p = P(it.x, it.y, 0); if (!p) continue;

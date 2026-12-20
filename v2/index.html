@@ -26,5 +26,17 @@
 <div id="overlays"></div>
 <div id="toasts" aria-live="polite"></div>
 <script type="module" src="src/ui/app.js"></script>
+<script>
+// Açılış bekçisi: uygulama 15 sn içinde açılmazsa (takılan bağlantı, bozuk önbellek) yeniden deneme düğmesi göster
+(function(){var t0=Date.now();function stuck(){return !!document.querySelector('#app .sh-boot')}
+function offer(why){var b=document.querySelector('#app .sh-boot');if(!b||b.querySelector('.sh-boot__retry'))return;var s=b.querySelector('span');if(s)s.textContent=why||'Açılış uzun sürdü';
+var k=document.createElement('button');k.className='sh-boot__retry';k.type='button';k.textContent='Yeniden dene';k.style.cssText='margin-top:14px;padding:10px 18px;border-radius:8px;border:0;font:inherit;font-weight:700;cursor:pointer;background:#E9C24A;color:#10181A';
+k.onclick=function(){k.disabled=true;k.textContent='Yenileniyor';var p=[];try{if(navigator.serviceWorker&&navigator.serviceWorker.controller)navigator.serviceWorker.controller.postMessage('mj-reset')}catch(e){}
+try{if(window.caches)p.push(caches.keys().then(function(ks){return Promise.all(ks.filter(function(x){return x.indexOf('mj2-')===0}).map(function(x){return caches.delete(x)}))}))}catch(e){}
+try{if(navigator.serviceWorker)p.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}))}catch(e){}
+Promise.all(p).catch(function(){}).then(function(){location.reload()})};b.appendChild(k)}
+addEventListener('error',function(e){var f=e&&e.target;if(f&&f.tagName==='SCRIPT'&&stuck())offer('Oyun dosyaları yüklenemedi')},true);
+var iv=setInterval(function(){if(!stuck()){clearInterval(iv);return}if(Date.now()-t0>15000){clearInterval(iv);offer()}},1000)})();
+</script>
 </body>
 </html>

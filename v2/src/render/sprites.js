@@ -217,6 +217,16 @@ export function drawPlayer(g, x, y, h, vx, vy, anim, phase, kit, look, isGK) {
   drawFrame(g, x, y, hh, '1', fb[0], fb[1], kit, look, isGK);
   return true;
 }
+/**
+ * Screen box of a drawn frame relative to the feet anchor (same maths as drawFrame), or null while loading.
+ * Used to find the keeper's glove at a save, so the ball can meet it. @returns {{x0:number,y0:number,x1:number,y1:number}|null}
+ */
+export function frameBox(anim, phase, vx, vy, h, look) {
+  if (!S.ready) return null; const A = S.atlas.scales['1']; const [key, mir] = frameKey(S.atlas.anims, anim, phase, vx || 0, vy || 0);
+  const F = A.frames[key]; if (!F) return null; const s = h * ((look && look.tall) || 1) / A.refH * (ANIM_FIX[F.a] || 1); const b = F.b;
+  let x0 = -b[4] * s, x1 = x0 + b[2] * s; if (mir) { const t = -x1; x1 = -x0; x0 = t; }
+  return { x0, y0: -b[5] * s, x1, y1: -b[5] * s + b[3] * s };
+}
 /** Some keeper poses were baked at a larger body scale than the outfield set (head ~1.1–1.3× bigger): this brings them
  *  back to the same body size, so the keeper does not swell when he sets himself or claims a ball. Measured from head boxes. */
 const ANIM_FIX = { gkcatch: 1 / 1.24, gk_ready: 1 / 1.28, gk_punch: 1 / 1.22, gk_claim: 1 / 1.2, gk_roll: 1 / 1.2, gk_smother: 1 / 1.13, gkpar: 1 / 1.11, gkblkL: 1 / 1.07, gkblkR: 1 / 1.07, gkspread: 1 / 1.07 };

@@ -356,7 +356,7 @@ function revealTab() {
 // ------------------------------------------------------------------ boot
 async function boot() {
   const [meta] = await Promise.all([initPort(), loadSprite(), initI18n()]);
-  act.storageKind?.().then((k) => { if (k && k !== 'idb') toast('Bu tarayıcı kalıcı kayda izin vermiyor; kariyer kapatınca kaybolabilir. Gizli pencere kullanma ya da Ayarlar > Kariyer yedeği ile dosyaya kaydet.', { tone: 'neg', ms: 12000 }); }).catch(() => {});
+  act.storageKind?.().then((k) => { if (k === 'memory') toast('Bu tarayıcı kalıcı kayda izin vermiyor; kariyer kapatınca kaybolabilir. Gizli pencere kullanma ya da Ayarlar > Kariyer yedeği ile dosyaya kaydet.', { tone: 'neg', ms: 12000 }); }).catch(() => {});
   startDomTranslation();
   document.documentElement.dataset.port = meta.kind;
   applySettings();

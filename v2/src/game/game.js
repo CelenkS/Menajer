@@ -370,6 +370,8 @@ export class Game {
   save() {
     return this.exclusive(async () => {
       if (!this.store) this.store = await openStore();
+      // storage was unavailable when the career opened (busy or blocked): try again so this save lands on disk
+      if (this.store.kind === 'memory' && !this.store.forced) { try { const s2 = await openStore(); if (s2.kind !== 'memory') this.store = s2; } catch { /* keep memory */ } }
       if (!this.slot) { this.slot = await this.store.newSlotId(); this.W.me.slot = this.slot; }
       await this.store.save(this.slot, this.W);
       this.dirty = false;
