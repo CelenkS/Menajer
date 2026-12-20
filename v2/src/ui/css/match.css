@@ -360,3 +360,81 @@ button.mx-dk__p{cursor:pointer} button.mx-dk__p:hover{background:var(--mx-s3)} b
 @media (min-width:761px) and (max-width:1400px) and (min-height:521px){ .mx-sh,.mx-util{margin-left:0} .mx-ctl .mx-sep{display:none} }
 @media (max-width:1180px){ .mx--dock .mx-dock{grid-template-columns:1fr} .mx-dk__t:not(.is-me){display:none} }
 @media (max-height:760px){ .mx-dk__t{padding:6px 12px 8px} .mx-dk__p{height:26px;font-size:12px} .mx-dk__h{margin-bottom:4px} }
+
+/* ===== Desktop match screen, FM-style docked layout: top score bar, squad list left, numbers right, controls bottom.
+   Panels are solid and sit beside the pitch, never on it. ===== */
+.mx-top{display:none}
+@media (min-width:1000px) and (min-height:521px){
+  .mx,.mx.mx--dock{grid-template-columns:268px minmax(0,1fr) 300px;grid-template-rows:60px minmax(0,1fr) auto auto;grid-template-areas:"top top top" "dock stage side" "dock tk side" "ctl ctl ctl"}
+  .mx-top{grid-area:top;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--mx-s1);border-bottom:1px solid var(--mx-rule);min-width:0;position:relative;z-index:4}
+  .mx-top .mh-bug{position:static;height:44px;box-shadow:none;backdrop-filter:none;background:var(--mx-s2);border-radius:8px;flex:none}
+  .mx-top .mh-bugsub{position:static;display:flex;gap:6px;flex:none}
+  .mx-top .mh-mom{position:static;margin-left:auto;width:min(380px,32%);padding:2px 0;background:transparent;backdrop-filter:none;box-shadow:none;border:0}
+  .mx--side .mx-top .mh-mom{right:auto}
+  .mx-stage{grid-area:stage;border-left:0}
+  .mx-ctl{grid-area:ctl;align-self:stretch;justify-self:stretch;margin:0;max-width:none;border-radius:0;background:var(--mx-s1);backdrop-filter:none;box-shadow:none;border-top:1px solid var(--mx-rule);padding:8px 14px;flex-wrap:nowrap;overflow-x:auto;z-index:4}
+  .mx-ctl .mx-sh{margin-left:auto} .mx-ctl .mx-util{margin-left:0}
+  .mx-ctl .mx-wtabs,.mx-ctl .mx-dockbtn{display:none!important}
+  .mx-side,.mx--side .mx-side{grid-area:side;justify-self:stretch;align-self:stretch;position:relative;width:auto!important;margin:0!important;max-height:none;border-radius:0;background:var(--mx-s1);backdrop-filter:none;box-shadow:none;border-left:1px solid var(--mx-rule);opacity:1;transform:none;pointer-events:auto;display:flex;flex-direction:column;overflow:hidden;z-index:3}
+  .mx-side .mx-tabs{display:flex!important;padding:0 14px;border-bottom:1px solid var(--mx-rule)}
+  .mx-side .mx-pane{flex:1;min-height:0;overflow:auto;padding:12px 14px}
+  .mx-side .mx-w--ev{position:static;width:auto;margin:0;border-radius:0;background:transparent;box-shadow:none;backdrop-filter:none;border-top:1px solid var(--mx-rule);padding:10px 14px 12px;max-height:38%;overflow:auto}
+  .mx-w--tk{grid-area:tk;position:static;width:auto;left:auto;bottom:auto;border-radius:0;background:var(--mx-s1);backdrop-filter:none;box-shadow:none;border-top:1px solid var(--mx-rule);padding:6px 14px;min-height:62px;align-content:center}
+  .mx--dock .mx-dock,.mx-dock{grid-area:dock;display:flex;flex-direction:column;gap:0;background:var(--mx-s1);border:0;border-right:1px solid var(--mx-rule);overflow:auto;min-height:0}
+  .mx--cere .mx-top{opacity:.35}
+}
+@media (min-width:1000px) and (max-width:1279px) and (min-height:521px){
+  .mx,.mx.mx--dock{grid-template-columns:232px minmax(0,1fr);grid-template-areas:"top top" "dock stage" "dock tk" "ctl ctl"}
+  .mx-side,.mx--side .mx-side{position:fixed;right:0;top:60px;bottom:58px;width:300px!important;z-index:30;transform:translateX(100%);opacity:0;pointer-events:none;transition:transform .25s,opacity .25s;box-shadow:-12px 0 40px rgba(0,0,0,.5)}
+  .mx--side .mx-side{transform:none;opacity:1;pointer-events:auto}
+  .mx-ctl .mx-sidebtn{display:inline-flex!important}
+  .mx-top .mh-mom{width:min(300px,34%)}
+}
+/* squad list */
+.mx-dl__tabs{display:flex;gap:2px;padding:8px 10px;border-bottom:1px solid var(--mx-rule);position:sticky;top:0;background:var(--mx-s1);z-index:1}
+.mx-dl__tab{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:7px;height:32px;border:0;border-radius:5px;background:transparent;color:var(--mx-tx2);font-weight:var(--mx-bold);font-size:14px;cursor:pointer;white-space:nowrap}
+.mx-dl__tab i{width:9px;height:9px;border-radius:2px;box-shadow:0 0 0 1px rgba(255,255,255,.25)}
+.mx-dl__tab.is-on{background:var(--mx-s3);color:var(--mx-tx)} .mx-dl__tab:hover{color:var(--mx-tx)}
+.mx-dl__h{display:grid;grid-template-columns:minmax(0,1fr) 64px 38px;gap:8px;padding:10px 12px 4px;font-size:11.5px;color:var(--mx-mu)}
+.mx-dl__h span:nth-child(2),.mx-dl__h span:nth-child(3){text-align:right}
+.mx-dl__list{display:grid;padding:0 6px}
+.mx-dl__r{display:grid;grid-template-columns:22px minmax(0,1fr) 58px 38px;gap:8px;align-items:center;height:32px;padding:0 6px;border:0;border-bottom:1px solid var(--mx-rule);background:transparent;color:var(--mx-tx);text-align:left;font-size:13.5px}
+button.mx-dl__r{cursor:pointer} button.mx-dl__r:hover{background:var(--mx-s2)} button.mx-dl__r:focus-visible{outline:2px solid var(--mx-acc);outline-offset:-2px}
+.mx-dl__r.is-bench{color:var(--mx-tx2)} .mx-dl__r.is-q{box-shadow:inset 3px 0 0 var(--mx-yel)}
+.mx-dl__n{color:var(--mx-mu);font-size:12px;text-align:right}
+.mx-dl__nm{display:flex;align-items:center;gap:5px;min-width:0;font-weight:var(--mx-semi)} .mx-dl__nm>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mx-dl__pos{font-size:12px;color:var(--mx-mu);text-align:right}
+.mx-dl__c{display:block;height:5px;border-radius:3px;background:rgba(233,240,238,.1);overflow:hidden}
+.mx-dl__c>i{display:block;height:100%;background:#5FCB86} .mx-dl__c.mid>i{background:var(--mx-yel)} .mx-dl__c.lo>i{background:var(--mx-neg)}
+.mx-dl__rt{justify-self:end;font-size:12.5px;padding:1px 6px;border-radius:3px;background:var(--mx-s3)}
+.mx-dl__rt.hi{background:var(--mx-acc);color:var(--mx-acc-on)} .mx-dl__rt.lo{background:rgba(255,125,94,.2);color:var(--mx-neg-tx)}
+.mx-dl__f{padding:12px;margin-top:auto} .mx-dl__f .mx-btn{width:100%;justify-content:center}
+@media (min-width:1000px) and (min-height:521px){
+  .mx-top .mh-mom{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;height:44px;overflow:hidden}
+  .mx-top .mh-mom__h{display:grid;margin:0;font-size:11.5px;line-height:1.2;color:var(--mx-tx2);white-space:nowrap}
+  .mx-top .mh-mom__cv{height:36px;width:100%;display:block}
+  .mx-top .mh-mom__ax{display:none}
+}
+/* the pitch runs to the right edge; the numbers panel floats over it, see-through */
+@media (min-width:1000px) and (min-height:521px){
+  .mx,.mx.mx--dock{grid-template-columns:268px minmax(0,1fr);grid-template-areas:"top top" "dock stage" "dock tk" "ctl ctl"}
+  .mx-side,.mx--side .mx-side{grid-area:stage;position:relative;top:auto;bottom:auto;right:auto;justify-self:end;align-self:start;width:300px!important;max-height:calc(100% - 24px);margin:12px 12px 0 0!important;
+    border:0;border-radius:12px;background:rgba(9,15,16,.58);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 10px 30px rgba(0,0,0,.35),inset 0 0 0 1px rgba(233,240,238,.12);
+    z-index:8;transform:translateX(16px);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+  .mx--side .mx-side{transform:none;opacity:1;pointer-events:auto}
+  .mx-side .mx-tabs{background:transparent;border-bottom-color:rgba(233,240,238,.12)}
+  .mx-side .mx-pane{background:transparent}
+  .mx-side .mx-w--ev{border-top-color:rgba(233,240,238,.12)}
+  .mx-ctl .mx-sidebtn{display:inline-flex!important}
+}
+.mx-dl__r{grid-template-columns:20px 26px minmax(0,1fr) 52px 36px;gap:7px;height:36px}
+.mx-dl__h{grid-template-columns:minmax(0,1fr) 52px 36px}
+.mx-dl__face{display:block;width:26px;height:26px;border-radius:50%;overflow:hidden;background:var(--mx-s3);line-height:0}
+.mx-dl__face>*{width:26px!important;height:26px!important}
+.mx-dl__ps{flex:none;font-style:normal;font-size:10.5px;font-weight:var(--mx-bold);min-width:30px;text-align:center;padding:1px 4px;border-radius:3px;background:rgba(233,240,238,.08);color:var(--mx-tx2)}
+@media (min-width:1000px) and (min-height:521px){ .mx,.mx.mx--dock{grid-template-columns:330px minmax(0,1fr)} }
+@media (min-width:1000px) and (max-width:1279px) and (min-height:521px){ .mx,.mx.mx--dock{grid-template-columns:290px minmax(0,1fr)} }
+.mx-dl__r{grid-template-columns:18px 26px minmax(0,1fr) 40px 34px;gap:6px}
+.mx-dl__h{grid-template-columns:minmax(0,1fr) 40px 34px;gap:6px}
+.mx-dl__h span:nth-child(2){font-size:0} .mx-dl__h span:nth-child(2)::after{content:"Kon.";font-size:11.5px}
+.mx-dl__nm{gap:6px} .mx-dl__ps{min-width:34px}

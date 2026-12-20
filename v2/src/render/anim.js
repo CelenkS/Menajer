@@ -108,7 +108,7 @@ export function saveStyle(o) {
 export function gkTimeline(ts, tc, style) {
   const fl = Math.max(0.05, tc - ts); const react = fl < 0.3 ? 0.04 : 0.12;
   const push = Math.max(ts + react, tc - (style === 'block' ? 0.3 : style === 'low' ? 0.34 : 0.45));
-  const post = style === 'block' ? 0.25 : 0.36; const lie = style === 'block' ? 0.35 : 0.55; const up = style === 'block' ? 0.4 : 0.75;
+  const post = style === 'block' ? 0.25 : 0.36; const lie = style === 'block' ? 0.3 : 0.3; const up = style === 'block' ? 0.4 : 0.6;   // short time on the turf: up again with the ball
   return { hop0: ts - 0.26, hop1: ts, push, tc, land: tc + post, rise: tc + post + lie, end: tc + post + lie + up };
 }
 

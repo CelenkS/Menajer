@@ -799,7 +799,7 @@ export function createPitch(canvas, o) {
     list.push({ d: cam.mode === 'top' ? -1e3 : depth(side0x(0), 34) + (cam.mode === 'endL' ? -1 : 0), k: 2, side: 0 });
     list.push({ d: cam.mode === 'top' ? -1e3 : depth(side0x(1), 34) + (cam.mode === 'endR' ? 1 : 0), k: 2, side: 1 });
     const hp = view.holder != null ? poses.get(view.holder) : null;   // ball in the keeper's hands: always drawn over him, whichever way he faces
-    list.push({ d: hp && !hp.lying ? depth(ball.x, ball.y) + 0.01 : depth(ball.x, ball.y) + (ball.z > 1.2 ? 500 : 0.01), k: 1 });   // in the keeper's hands: sorted with him, hidden when he faces away
+    list.push({ d: hp ? depth(Math.max(-2.8, Math.min(107.8, hp.px)), Math.max(-2.8, Math.min(70.8, hp.py))) + 0.001 : depth(ball.x, ball.y) + (ball.z > 1.2 ? 500 : 0.01), k: 1 });   // in the keeper's hands: always drawn over him, so a catch reads as a catch   // in the keeper's hands: sorted with him, hidden when he faces away
     if (cam.mode !== 'top') for (const b of BENCHES) list.push({ d: depth(b.x + b.w / 2, b.y + 2.2), k: 4, b });
     if ((cam.mode !== 'top' || view.officials) && !view.cere) { updateARs(view, poses, dt); ars.forEach((a, i) => list.push({ d: depth(a.x, a.y), k: 3, i })); }
     list.sort((a, b) => a.d - b.d);
