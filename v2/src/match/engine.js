@@ -379,7 +379,10 @@ export class Match {
       if (pl.off) continue;
       if (pl.lockT > 0) { pl.lockT -= DT; pl.vx *= 0.7; pl.vy *= 0.7; pl.x += pl.vx * DT; pl.y += pl.vy * DT; continue; }
       let dx = pl.tx - pl.x, dy = pl.ty - pl.y; const d = hyp(dx, dy);
-      let vmax = pl.vmax * (0.32 + 0.68 * pl.urg);
+      // off the ball urgency maps to a gait: shape shuffles are a walk/jog (~2-3.5 m/s), only urgent jobs (pressing, tracking,
+      // chasing a ball, a run in behind) reach a sprint; a player far from his spot still runs to get back (the old linear map
+      // had everyone cruising at 5+ m/s all match: ~200 m/min against ~120 in real football)
+      let vmax = this.ball.owner === pl ? pl.vmax * (0.32 + 0.68 * pl.urg) : pl.vmax * Math.max(0.12 + 0.88 * Math.pow(pl.urg, 2.2), Math.min(0.62, 0.15 + d / 50));
       if (this.ball.owner === pl) { const od = this.pressureOn(pl); vmax = Math.min(vmax, pl.vmax * (0.68 + 0.2 * pl.e.dri) * (pl.carry && pl.carry.fast ? 1.08 : 1) * (od < 3 ? 0.62 + 0.1 * od : 1)); }
       if (pl.knock) vmax *= 0.9;
       // body facing: off the ball a player near his spot keeps his eyes on the ball (side-steps, backpedals);
@@ -394,7 +397,9 @@ export class Match {
       pl.face += Math.abs(df) <= turn ? df : Math.sign(df) * turn;
       const icp = pl.icpT > 0 && !(pl.lagUntil > this.clock); if (pl.icpT > 0) pl.icpT -= DT; if (icp) { vmax *= 1.12; pl.face = Math.atan2(dy, dx); }
       if (d > 0.3 && !icp) { const k = (1 + (dx * Math.cos(pl.face) + dy * Math.sin(pl.face)) / d) / 2, sm = k * k * (3 - 2 * k); vmax *= pl.isGK ? 0.72 + 0.28 * sm : 0.55 + 0.45 * sm; }
-      const want = Math.min(vmax, d * 1.8);
+      // dead zone: a player (off the ball, no urgent job) already on his spot stands rather than shuffling after every 1 m update
+      const settle = !own && pl.urg < 0.8 && d < 1.2 && hyp(pl.vx, pl.vy) < 1.5;
+      const want = settle ? 0 : Math.min(vmax, !own && pl.urg < 0.75 ? d * 0.9 + 0.2 : d * 1.8); // small adjustments are walked
       let wx = d > 0.05 ? dx / d * want : 0, wy = d > 0.05 ? dy / d * want : 0;
       let ax = wx - pl.vx, ay = wy - pl.vy; const a = hyp(ax, ay), amax = pl.amax * DT * (want < hyp(pl.vx, pl.vy) ? 1.6 : 1) * (icp ? 1.5 : 1);
       if (a > amax) { ax = ax / a * amax; ay = ay / a * amax; }
@@ -502,7 +507,7 @@ export class Match {
     // tackles / challenges from opponents
     if (this.tickN % 2 === 0 && this.challenge(o)) return;
     if (b.owner !== o) return;
-    if (o.carry) { o.tx = o.carry.x; o.ty = o.carry.y; o.urg = o.carry.fast ? 1 : 0.7; if (hyp(o.x - o.carry.x, o.y - o.carry.y) < 1.2) o.decT = Math.min(o.decT, 0.1); }
+    if (o.carry) { o.tx = o.carry.x; o.ty = o.carry.y; o.urg = o.carry.fast ? 1 : o.carry.slow ? 0.35 : 0.7; if (hyp(o.x - o.carry.x, o.y - o.carry.y) < 1.2) o.decT = Math.min(o.decT, 0.1); }
     else { o.tx = o.x + Math.cos(o.face) * 0.5; o.ty = o.y + Math.sin(o.face) * 0.5; o.urg = 0.2; }
     // stay inside the pitch while dribbling
     o.tx = clamp(o.tx, 1.5, L - 1.5); o.ty = clamp(o.ty, 1.5, W - 1.5);
@@ -528,7 +533,7 @@ export class Match {
       let rate = 0.85 * eager * (zone ? Math.max(1, P.pressRate) * (P.engageX < 58 ? 1.2 : 1) : P.pressRate) * P.tackleRate * (0.7 + 0.6 * d.e.agg) * (d.rp.tackle ? 1 + 0.25 * d.rp.tackle : 1) * (O.shout === 'demand' ? 1.1 : 1);
       if (this.isBehind(d, o)) rate *= 0.45;
       if (this.inOwnBoxP(d)) rate *= 0.8; // a little more careful in their own box
-      rate *= 0.2; // per 0.2 s window
+      rate *= zone ? 0.2 : 0.16; // per 0.2 s window (outside our final third a jockeying defender dives in less often)
       if (this.rng() < rate) { this.tackle(d, o); return this.ball.owner !== o; }
     }
     return false;

@@ -21,7 +21,7 @@ const BASIS = { tv: { F: [0, -1], R: [1, 0] }, endR: { F: [-1, 0], R: [0, -1] },
 export function createCamera(mode = 'top', zoom = 1) {
   return { mode, zoom, W: 800, H: 500, x: 52.5, y: 34, vx: 0, vy: 0, zf: zoomFactor(mode, zoom), zv: 0, px: 0, py: 0, pz: 0, th: 0.5, f: 800, cx0: 400, cy0: 250, k: 8, shake: 0, shT: 0, sin: 0, cos: 1, F: [0, -1], R: [1, 0], dist: 60 };
 }
-function zoomFactor(mode, z) { return mode === 'top' ? [1, 1.6, 2.4][z] : [1, 1.45, 2.05][z]; }
+function zoomFactor(mode, z) { return mode === 'top' ? [1, 1.6, 2.4][z] : [1.1, 1.6, 2.2][z]; }
 
 /** Spring a value toward a target (critically damped). Returns [pos, vel]. */
 export function spring(x, v, target, omega, dt) {
@@ -66,7 +66,7 @@ export function setup(c) {
   } else if (c.mode === 'tv') {
     const lx = Math.min(98, Math.max(7, c.x)); // look-at follows the ball across the pitch more closely the tighter the shot, so a zoomed-in subject never slides off the frame
     const fy = Math.min(0.9, Math.max(0.55, 0.55 + (c.zf - 1.45) * 0.3)); const ly = 34 + (Math.min(64, Math.max(4, c.y)) - 34) * fy;
-    c.px = lx; c.py = 68 + 24; c.pz = 26; c.lx = lx; c.ly = ly;
+    c.px = lx; c.py = 68 + 30; c.pz = 17; c.lx = lx; c.ly = ly;
     const dh = c.py - ly; c.th = Math.atan2(c.pz, dh); c.dist = Math.hypot(dh, c.pz);
     const visW = 78 / c.zf; c.f = W / visW * c.dist; c.cx0 = W / 2; c.cy0 = H * 0.54;
   } else {

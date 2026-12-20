@@ -10,6 +10,7 @@
  */
 import { createDirector, MODES } from '../../render/highlights.js';
 import { createPitch } from '../../render/pitch.js';
+import { createMatchView } from '../../render3d/view.js';
 import { resolveKits, lookFor, setFaceSource } from '../../render/sprites.js';
 import { createHud, hudFrame, momentumSeries, pendingReceiver, keyEvents, clubUi, statPairs, abbrOf } from '../../render/hud.js';
 export { statPairs };
@@ -140,6 +141,8 @@ export function mountMatch(root, o) {
   function setAn(next) {
     const was = st.an.on; st.an = next;
     // the 2D camera reads best for analysis; the saved camera choice is not changed
+    if (next.on && !was && pitch.kind === '3d') { st.an3d = true; pitch.setKind('2d'); }   // the analysis overlays are drawn by the 2D view
+    else if (!next.on && was && st.an3d) { st.an3d = false; pitch.setKind('3d'); }
     if (next.on && !was) { st.anView = [st.view, st.zoom]; st.view = 'top'; st.zoom = 0; pitch.setView('top'); pitch.setZoom(0); }
     else if (!next.on && was) { if (st.anView) { [st.view, st.zoom] = st.anView; pitch.setView(st.view); pitch.setZoom(st.zoom); } st.anView = null; }
     anPanel.hidden = !next.on; anT = 1; renderAn(); renderControls();
@@ -186,10 +189,11 @@ export function mountMatch(root, o) {
   D.paused = st.paused;
 
   // ---------- pitch ----------
-  const pitch = createPitch(cv, {
+  // 2D canvas view or the 3D view (setting menajer2_match_render '2d'|'3d'; 3D falls back to 2D without WebGL)
+  const pitch = createMatchView(cv, {
     base: (o.assets && o.assets.sprites) || 'assets/sprites/', kits, view: st.view, zoom: st.zoom, lite, night: venue.night !== false, big: seats > 30000, city: (venue.city || '').toLocaleUpperCase('tr'),
     crowd: { fill: Math.min(1, att / seats), awayFill: venue.awayFill ?? 0.6, hc: kits[0].main, hc2: kits[0].sec, ac: kits[1].main, ac2: kits[1].sec, atmo: venue.atmo ?? 0.7, name: teams[0].short },
-  });
+  }, { create2d: createPitch, kind: o.render || LS('match_render', '2d'), onCanvas: (c) => { try { if (ro) { ro.disconnect(); ro.observe(c); } } catch (e) { /* not mounted yet */ } }, onKind: () => { try { renderControls(); } catch (e) { /* first call */ } } });
 
   // ---------- pre-match: choreography (card mosaics) and the ceremony ----------
   // settings (T5): menajer2_match_cere 'on'|'off', menajer2_match_flares 'on'|'off'
@@ -519,6 +523,7 @@ export function mountMatch(root, o) {
       h('div', { class: 'mx-util' },
         ib('board', () => setBoard(!st.board), { on: st.board, title: st.board ? 'Sahaya dön (P)' : 'Pano görünümü (P)', aria: st.board ? 'Sahaya dön' : 'Pano görünümü', txt: 'Pano', cls: 'mx-boardbtn' }),
         ib('cam', () => setView(pitch.view === 'top' ? 'tv' : 'top'), { title: `Kamera: ${pitch.view === 'top' ? '2D' : 'TV'} (V)`, aria: 'Kamera' }),
+        btn('3D', () => setRender(pitch.kind === '3d' ? '2d' : '3d'), { on: pitch.kind === '3d', title: '3D maç görünümü (G)', aria: '3D maç görünümü', cls: 'mx-3d' }),
         ib('an', () => setAn(st.an.on ? Object.assign({}, AN_OFF) : anPreset()), { on: st.an.on, title: 'Analiz görünümü (A)', aria: 'Analiz görünümü', txt: 'Analiz', cls: 'mx-anbtn' }),
         ib('tag', () => setNames(nextNames(st.names)), { on: st.names !== 'none', title: `Oyuncu isimleri: ${NAMES_TR[st.names]} (N)`, aria: `Oyuncu isimleri: ${NAMES_TR[st.names]}`, cls: 'mx-opt' }),
         ib('zoom', () => setZoom((st.zoom + 1) % 3), { title: `Yakınlık: ${ZOOMS[st.zoom]} (Z)`, aria: 'Yakınlık', cls: 'mx-opt' }),
@@ -549,6 +554,7 @@ export function mountMatch(root, o) {
   function setNames(m) { st.names = m; LSset('match_names', m); renderControls(); }
   function setView(v) { st.view = v; pitch.setView(v); LSset('match_view', v); renderControls(); }
   function setZoom(z) { st.zoom = z; pitch.setZoom(z); LSset('match_zoom', z); renderControls(); }
+  function setRender(k) { st.an3d = false; LSset('match_render', k); pitch.setKind(k); renderControls(); }
   function openTactics(tab) {
     // T5 in-match panel (live-tactics.js): changes the running match; pauses while open
     if (o.openTactics) { o.openTactics(ctl$, { userSide, tab: typeof tab === 'string' ? tab : undefined, onChange: () => { renderControls(); renderPane(); } }); return; }
@@ -759,6 +765,7 @@ export function mountMatch(root, o) {
     else if (e.key === 'v' || e.key === 'V') setView(pitch.view === 'top' ? 'tv' : 'top');
     else if (e.key === 'n' || e.key === 'N') setNames(nextNames(st.names));
     else if (e.key === 'z' || e.key === 'Z') setZoom((st.zoom + 1) % 3);
+    else if (e.key === 'g' || e.key === 'G') setRender(pitch.kind === '3d' ? '2d' : '3d');
     else if ((e.key === 'e' || e.key === 'E') && D.replay) { D.extendReplay(); renderControls(); }
     else if (e.key === 'r' || e.key === 'R' || e.key === 'Escape') { const d = stage.querySelector('.mx-dlg'); if (d) d.remove(); else D.skipReplay(); }
   }
@@ -805,7 +812,7 @@ export function mountMatch(root, o) {
   let manT = performance.now();
   const ctl$ = {
     /** manual clock (frame-exact video capture): advance one frame of dt seconds */
-    advance(dtS) { manT += dtS * 1000; frame(manT); return { ready: assetsOk, skipping: !!D.skipping && !D.replay, replay: !!D.replay, ph: D.ph }; }, match, director: D, pitch, hud, destroy, setPaused, setSpeed, setMode, setView, setZoom, setTab, setNames, setBoard, state: st, sound: SFX, music: MUS };
+    advance(dtS) { manT += dtS * 1000; frame(manT); return { ready: assetsOk, skipping: !!D.skipping && !D.replay, replay: !!D.replay, ph: D.ph }; }, match, director: D, pitch, hud, destroy, setPaused, setSpeed, setMode, setView, setZoom, setRender, setTab, setNames, setBoard, state: st, sound: SFX, music: MUS };
   return ctl$;
 }
 
