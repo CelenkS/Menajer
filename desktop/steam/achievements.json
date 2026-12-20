@@ -1,0 +1,10 @@
+{
+  "_not": "Steamworks > Stats & Achievements sayfasına bu kimliklerle girilir. Oyun bu kimlikleri window.mjSteam.achieve(id) ile açar.",
+  "achievements": [
+    { "id": "FIRST_WIN", "tr": { "ad": "İlk Galibiyet", "aciklama": "Takımınla ilk maçını kazan." }, "en": { "name": "First Win", "desc": "Win your first match in charge." } },
+    { "id": "BIG_WIN", "tr": { "ad": "Gol Yağmuru", "aciklama": "Bir maçı 5 ya da daha fazla farkla kazan." }, "en": { "name": "Goal Rush", "desc": "Win a match by five goals or more." } },
+    { "id": "TITLE", "tr": { "ad": "Şampiyon", "aciklama": "Bir lig şampiyonluğu kazan." }, "en": { "name": "Champions", "desc": "Win a league title." } },
+    { "id": "CUP", "tr": { "ad": "Kupa Gecesi", "aciklama": "Bir ulusal kupa kazan." }, "en": { "name": "Cup Night", "desc": "Win a domestic cup." } },
+    { "id": "CONTINENTAL", "tr": { "ad": "Kıtanın Zirvesi", "aciklama": "Bir kıta kupası kazan." }, "en": { "name": "Top of the Continent", "desc": "Win a continental trophy." } }
+  ]
+}

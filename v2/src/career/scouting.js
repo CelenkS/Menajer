@@ -15,6 +15,8 @@ import { mail } from './events.js';
 import { STYLE_TR } from './jobs.js';
 import { rawStars, refLevel, scaleFor } from './stars.js';
 import { levelOfCA } from '../world/ability.js';
+import { IP_ROLES, OOP_ROLES, roleRatingPhase } from '../match/roles2.js';
+import { posFit } from '../match/roles1.js';
 /** Opposition report: a keeper below this (scale v2; was 11 on the old CA = 10 × M scale) is called weak. */
 const WEAK_GK = levelOfCA(110);
 /** Opposition-report threshold tuned on the old scale (CA = 10 × M), on scale v2 (same CA). */
@@ -56,6 +58,14 @@ export function attrRange(W, pid, key, kn = null) {
   if (hi - lo < w) lo = clamp(hi - w, 1, 20);
   return [lo, hi];
 }
+/** Rough first impression for a player nobody has watched (shown as a wide estimate, never used by filters):
+ * a 9-point window that contains the true value. @returns {[number,number]|null} */
+export function roughRange(W, pid, key) {
+  const p = W.players[pid]; if (!p || !p.at || p.at[key] == null) return null;
+  const w = 8, v = p.at[key], off = Math.floor(noise(pid, key, 'rough') * (w + 1));
+  let lo = clamp(v - off, 1, 20); const hi = clamp(lo + w, 1, 20); if (hi - lo < w) lo = clamp(hi - w, 1, 20);
+  return [lo, hi];
+}
 /** CA range (in CA units) for OVR badges; width = max(2, round((1−kn)·20))·… Never hidden. */
 export function caRange(W, pid, kn = null) {
   const p = W.players[pid]; kn = kn ?? knowledge(W, pid);
@@ -78,6 +88,41 @@ export function paRange(W, pid, kn = null) {
 /** 0–99 rating shown in lists (same mapping as T5's UI: 0.45·CA + 2). */
 export const ovrOf = (ca) => Math.max(25, Math.min(96, Math.round(ca * 0.45 + 2)));
 
+
+// ---------------- role scouting ----------------
+/** Name of a role target {phase:'ip'|'oop', role, g}. */
+export const roleName = (t) => (t ? ((t.phase === 'oop' ? OOP_ROLES : IP_ROLES)[t.role]?.name || '') : '');
+/** Suitability 0..20 of a world player for a role target. */
+export const roleFitOf = (p, t) => roleRatingPhase(p, t.g, t.role, t.phase === 'oop' ? 'oop' : 'ip');
+/**
+ * Players a role search can find, best fits first: a natural for the position group, within reach of the club
+ * (level band around the squad, young players with the potential to grow into it, price inside the budget, not at a
+ * club far above ours). Limits come from the user's club, so a third-tier side gets third-tier answers.
+ */
+export function roleCandidates(W, t, f = {}) {
+  const uc = userClub(W); const lvl = uc ? teamLevel(W, uc.id) : 120;
+  const budget = uc ? (uc.finance?.transferBudget || 0) : 0;
+  const maxV = f.maxValue || Math.max(budget * 1.25, 150000);
+  const out = [];
+  for (const id in W.players) {
+    const p = W.players[id];
+    if (!p || p.retired || (uc && p.clubId === uc.id)) continue;
+    if (posFit(p.pos, t.g) < 0.75) continue;
+    const age = ageOf(W, p);
+    if (f.ageMax && age > f.ageMax) continue;
+    if (f.ageMin && age < f.ageMin) continue;
+    const ca = caOf(p), pa = paOf(p);
+    const young = age <= 21 && pa >= lvl - 2 && ca >= lvl - 30;
+    if (!young && (ca < lvl - 12 || ca > lvl + 18)) continue;
+    if (p.clubId != null) {
+      if (playerValue(W, p) > maxV) continue;
+      const c = W.clubs[p.clubId]; if (c && teamLevel(W, c.id) > lvl + 24) continue;
+    }
+    out.push({ id: +id, r: roleFitOf(p, t) });
+  }
+  return out.sort((a, b) => b.r - a.r).slice(0, 140);
+}
+
 // ---------------- scouts & assignments ----------------
 /** Scout's daily knowledge gain multiplier: 0.5 + ja/20, times region familiarity 0.6 + 0.4·rk. */
 export function scoutSpeed(W, scout, country) {
@@ -93,6 +138,7 @@ export function assign(W, scoutId, kind, target = null, filters = {}, days = 21)
   if (scoutId == null) scoutId = pickScout(W, kind, target);
   const s = W.people[scoutId];
   if (!s || s.role !== 'scout' || !W.me || s.clubId !== W.me.clubId) return { ok: false, msg: 'Gözlemci kulübünüzde değil.' };
+  if (kind === 'role' && !(target && roleName(target))) return { ok: false, msg: 'Önce bir rol seç.' };
   if (kind === 'player') {
     if (!W.players[target]) return { ok: false, msg: 'Oyuncu yok.' };
     days = Math.min(days, 14);
@@ -102,7 +148,7 @@ export function assign(W, scoutId, kind, target = null, filters = {}, days = 21)
   const a = { id: sc.nextId++, scoutId, kind, target, filters, since: W.date, until: addDays(W.date, days), seen: [], done: false };
   if (kind === 'player') a.knFrom = +knowledge(W, target).toFixed(2);
   sc.assign.push(a);
-  const who = kind === 'player' ? W.players[target].name : kind === 'region' ? (W.countries?.[target]?.name || target) : kind === 'comp' ? (W.comps?.[target]?.name || 'lig') : kind === 'nextOpp' ? 'sıradaki rakip' : 'genel tarama';
+  const who = kind === 'role' ? `${roleName(target)} arayışı` : kind === 'player' ? W.players[target].name : kind === 'region' ? (W.countries?.[target]?.name || target) : kind === 'comp' ? (W.comps?.[target]?.name || 'lig') : kind === 'nextOpp' ? 'sıradaki rakip' : 'genel tarama';
   return { ok: true, assignment: a, scoutId, msg: `${s.name} göreve çıktı: ${who} (${days} gün).${prev ? ' Önceki görevi bırakıldı.' : ''}` };
 }
 /**
@@ -145,6 +191,14 @@ export function daily(W, ctx) {
     // region / comp / focus / nextOpp: look at several players a day
     let pool = [];
     if (a.kind === 'nextOpp') { const opp = nextOpponent(W, uc.id); if (opp != null) pool = (W.clubs[opp].squad || []).map((id) => W.players[id]); }
+    else if (a.kind === 'role') {
+      const key = a.id + ':' + W.date.slice(0, 7);
+      if (!a._c || a._c.key !== key) Object.defineProperty(a, '_c', { value: { key, list: roleCandidates(W, a.target, a.filters || {}) }, enumerable: false, configurable: true, writable: true });
+      const list = a._c.list; const n = list.length ? 3 + Math.round((s.sat.judgingAbility || 8) / 6) : 0;
+      // a good judge finds the right players sooner: picks lean to the best fits
+      const lean = 1.2 + (s.sat.judgingAbility || 8) / 12;
+      for (let i = 0; i < n * 3 && pool.length < n; i++) { const c = list[Math.floor(Math.pow(rng(), lean) * list.length)]; const p = c && W.players[c.id]; if (p && !pool.includes(p)) pool.push(p); }
+    }
     else {
       const ids = sc._regionCache && sc._regionCache.key === a.kind + a.target + W.date.slice(0, 7) ? sc._regionCache.ids : null;
       let list = ids;
@@ -161,9 +215,15 @@ export function daily(W, ctx) {
     if (a.until <= W.date) {
       a.done = true;
       const lvl = teamLevel(W, uc.id);
-      const recs = a.seen.map((id) => W.players[id]).filter(Boolean).map((p) => report(W, s.id, p.id)).filter((r) => r.stars.cur >= 3 || r.stars.pot >= 4).sort((x, y) => y.score - x.score).slice(0, 8);
+      let recs;
+      if (a.kind === 'role') {
+        const ja = s.sat.judgingAbility || 8;
+        recs = a.seen.map((id) => W.players[id]).filter(Boolean).map((p) => { const r = report(W, s.id, p.id); r.roleFit = +(roleFitOf(p, a.target) + snoise(s.id, p.id, 'role') * (21 - ja) * 0.12 * (1 - r.kn)).toFixed(1); return r; })
+          .filter((r) => r.stars.cur >= 2.5 || r.stars.pot >= 3.5).sort((x, y) => (y.roleFit * 0.3 + y.score) - (x.roleFit * 0.3 + x.score)).slice(0, 8);
+        a.fits = Object.fromEntries(recs.map((r) => [r.pid, r.roleFit]));
+      } else recs = a.seen.map((id) => W.players[id]).filter(Boolean).map((p) => report(W, s.id, p.id)).filter((r) => r.stars.cur >= 3 || r.stars.pot >= 4).sort((x, y) => y.score - x.score).slice(0, 8);
       a.recs = recs.map((r) => r.pid);
-      mail(W, ctx, { from: `Gözlemci ${s.name}`, subject: `Gözlem görevi tamamlandı: ${recs.length} öneri`, body: recs.length ? recs.map((r) => `• ${r.name} (${r.age}, ${r.pos}) — ${r.grade}: ${r.recText}`).join('\n') : `Takım seviyenize (${Math.round(lvl)}) uygun oyuncu bulunamadı.`, kind: 'scout', stop: false, refs: { assignmentId: a.id } });
+      mail(W, ctx, { from: `Gözlemci ${s.name}`, subject: a.kind === 'role' ? `${roleName(a.target)} arayışı bitti: ${recs.length} aday` : `Gözlem görevi tamamlandı: ${recs.length} öneri`, body: recs.length ? recs.map((r) => `• ${r.name} (${r.age}, ${r.pos}) — ${r.grade}: ${r.recText}`).join('\n') : `Takım seviyenize (${Math.round(lvl)}) uygun oyuncu bulunamadı.`, kind: 'scout', stop: false, refs: { assignmentId: a.id } });
     }
   }
   sc.assign = sc.assign.filter((a) => !a.done || daysBetween(a.until, W.date) < 30);
@@ -248,7 +308,16 @@ export function reportView(W, pid) {
     width: kn >= 0.999 ? 0 : kn < MIN_KN_ATTR ? null : Math.max(0, Math.round((1 - kn) * 8)), fog: { hidden, ranged, exact }, stale: !!(r && daysBetween(r.date, W.date) > 90) };
 }
 export const getReport = (W, pid) => S(W).reports[pid] || null;
-export const assignments = (W) => S(W).assign.map((a) => ({ ...a, scout: W.people[a.scoutId]?.name, recs: (a.recs || []).map((id) => S(W).reports[id]).filter(Boolean) }));
+export const assignments = (W) => S(W).assign.map((a) => {
+  const total = Math.max(1, daysBetween(a.since, a.until)), done = clamp(daysBetween(a.since, W.date), 0, total);
+  const x = { ...a, scout: W.people[a.scoutId]?.name, recs: (a.recs || []).map((id) => S(W).reports[id]).filter(Boolean), progress: a.done ? 1 : done / total, daysLeft: a.done ? 0 : total - done };
+  if (a.kind === 'role') {
+    x.roleName = roleName(a.target);
+    // while the job runs, the players the scout has liked so far (best fits among those seen)
+    if (!a.done) x.top = a.seen.map((id) => W.players[id]).filter(Boolean).map((p) => ({ pid: p.id, fit: roleFitOf(p, a.target) })).sort((p, q) => q.fit - p.fit).slice(0, 5);
+  }
+  return x;
+});
 export function scouts(W) {
   const uc = userClub(W); if (!uc) return [];
   return staffOf(W, uc.id, 'scout').map((s) => ({ id: s.id, name: s.name, eye: s.sat.judgingAbility, foresight: s.sat.judgingPotential, network: s.sat.adaptability, q: staffQuality(s), regions: s.regions || {}, busy: S(W).assign.some((a) => a.scoutId === s.id && !a.done) }));

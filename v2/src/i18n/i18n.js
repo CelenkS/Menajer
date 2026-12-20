@@ -1,7 +1,7 @@
 // Menajer 26 — interface language. Turkish is the source language: every screen is written in Turkish and,
 // when English is chosen, rendered text is translated on the way to the screen from a dictionary keyed by the
 // Turkish source string (exact strings, then templates with {0} {1} placeholders, then known fragments).
-// Career narrative (news, press conferences, inbox mail) is not in the dictionary yet and stays Turkish.
+// Career narrative (news, press conferences, dressing room, fans, negotiations) comes from src/text/script-en.js.
 
 const KEY = 'menajer2_settings';
 /** @returns {'tr'|'en'} */
@@ -19,7 +19,7 @@ let EXACT = new Map(); let TPL = []; let LOWER = new Map(); let RULES = [];
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Build lookups from a {turkish: english} dictionary. */
-export function setDictionary(dict) {
+export function setDictionary(dict) { MEMO?.clear?.();
   EXACT = new Map(); LOWER = new Map(); TPL = [];
   for (const [tr, en] of Object.entries(dict || {})) {
     if (!en || en === tr) continue;
@@ -38,8 +38,13 @@ export function setDictionary(dict) {
 }
 
 /** Translate one piece of rendered text (keeps surrounding white space). Unknown text comes back unchanged. */
+const MEMO = new Map();
 export function tx(s) {
   if (LANG !== 'en' || !s) return s;
+  const c = MEMO.get(s); if (c !== undefined) return c;
+  const out = tx0(s); if (MEMO.size > 20000) MEMO.clear(); MEMO.set(s, out); return out;
+}
+function tx0(s) {
   if (!/[A-Za-zÇĞİÖŞÜçğıöşü]/.test(s)) return /%\d|\d,\d/.test(s) ? numbers(s) : s;
   const hit = EXACT.get(s); if (hit != null) return hit;
   const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s); const core = m[2];

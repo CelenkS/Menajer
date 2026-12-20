@@ -275,7 +275,7 @@ function transitLayer(n) {
 }
 
 /** Role line under a disc. Geçiş shows "IP ▸ OOP" only for the runs that matter (15 m or more) to keep the board legible. */
-const discLabel = (u, phase, m = 99) => (phase === 'oop' ? R2.OOP_ROLES[u.oop]?.name : phase === 'ip' ? R2.IP_ROLES[u.ip]?.name : m >= 15 ? `${R2.IP_ROLES[u.ip]?.name || ''} ▸ ${R2.OOP_ROLES[u.oop]?.name || ''}` : '') || '';
+const discLabel = (u, phase, m = 99) => (phase === 'oop' ? R2.OOP_ROLES[u.oop]?.name : phase === 'ip' ? R2.IP_ROLES[u.ip]?.name : m >= 15 ? `${R2.IP_ROLES[u.ip]?.name || ''} ▸ ${R2.OOP_ROLES[u.oop]?.name || ''}` : R2.IP_ROLES[u.ip]?.name) || '';
 
 /**
  * The v2 pitch: discs at the phase's positions, animated between phases; lanes overlay; Geçiş arrows.
@@ -442,6 +442,7 @@ export function rolePicker(n, slot, o) {
         h('small', null, `${SIDE_WORD(D.oop[i].l)} ${GROUP_NAME[D.oop[i].g].toLocaleLowerCase('tr')}`.trim().replace(/^./, (c) => c.toLocaleUpperCase('tr')), D.ipOf[i].slot !== D.oop[i].slot || D.ipOf[i].g !== D.oop[i].g ? ` → (top bizde) ${`${SIDE_WORD(D.ipOf[i].l)} ${GROUP_NAME[D.ipOf[i].g].toLocaleLowerCase('tr')}`.trim()}` : '', ' · slot uyumu'),
         p ? starsRow(R2.ratingStars(slotR)) : null),
       p ? h('dl', { class: 'rk-h__k' }, h('div', null, h('dt', null, 'Güç'), h('dd', { class: 'num' }, String(p.ovr))), h('div', null, h('dt', null, 'Kond.'), h('dd', { class: ['num', p.cond < 75 && 'warn'] }, `%${p.cond}`))) : null,
+      p ? btn('Profil', { kind: 'sec', size: 's', icon: 'user', href: `#/oyuncu/${p.id}`, title: 'Oyuncunun profilini aç' }) : null,
       btn(null, { kind: 'ghost', icon: 'x', title: 'Seçimi kapat', onClick: o.onClose })),
     h('div', { class: 'pair' },
       h('button', { type: 'button', class: tab === 'ip' ? 'is-on' : '', onclick: () => setTab('ip') }, h('small', null, 'Top bizde'), h('b', null, R2.IP_ROLES[u.ip]?.name)),

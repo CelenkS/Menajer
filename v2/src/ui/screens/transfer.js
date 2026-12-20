@@ -15,6 +15,8 @@ import { natName } from './player.js';
 import { leagueChoices } from '../ds/leagues.js';
 import { flag, hasFlag } from '../ds/flags.js';
 import { cmpBtn, cmpTray } from './compare.js';
+import * as R2 from '../../match/roles2.js';
+import { v2 as tacV2, defsOf, GROUP_NAME } from './ipoop.js';
 
 /** Text library, loaded by the game port after this module: read lazily. */
 const Script = () => /** @type {any} */ (globalThis).Script || null;
@@ -448,18 +450,88 @@ function shortlist() {
         { k: 'act', l: '', cell: (p) => h('span', { class: 'row' }, btn('Teklif', { kind: 'sec', size: 's', onClick: () => openBid(p.id) }), cmpBtn(p), eyeBtn(p)) }],
       empty: empty('eye', 'Takip listen boş', 'Arama sonuçlarında ya da profilde göz simgesine bas; oyuncunun değer ve sözleşme değişimlerini buradan izlersin.', btn('Oyuncu ara', { kind: 'sec', href: '#/transfer/arama' })) })));
 }
+// ------------------------------------------------------------------ scouting (role-led)
+const SC_GROUPS = ['GK', 'CB', 'FB', 'WB', 'DM', 'CM', 'WM', 'W', 'AM', 'ST'];
+const SIDE = (l) => (l < -0.12 ? 'Sol ' : l > 0.12 ? 'Sağ ' : '');
+const rolesOfGroup = (phase, g) => Object.entries(phase === 'oop' ? R2.OOP_ROLES : R2.IP_ROLES).filter(([, R]) => (R.g || []).includes(g)).map(([id, R]) => ({ id, R }));
+const scForm = () => {
+  if (!ui.sc) ui.sc = { mode: 'role', g: 'ST', phase: 'ip', role: R2.DEFAULT_IP.ST, age: '0', money: '1', days: '21' };
+  const f = ui.sc; const list = rolesOfGroup(f.phase, f.g);
+  if (!list.some((x) => x.id === f.role)) f.role = list[0]?.id || '';
+  return f;
+};
+/** The user's own tactic, slot by slot: one click puts that slot's role into the search. */
+function myRoleChips(f) {
+  let n; try { n = tacV2(); } catch { return null; }
+  if (!n?.slots?.length) return null; const D = defsOf(n);
+  return h('div', { class: 'sc-mine' }, h('small', { class: 'mu' }, 'Taktiğindeki roller'),
+    h('div', { class: 'sc-mine__l' }, n.slots.map((u, i) => {
+      const g = D.ipOf[i].g; const R = R2.IP_ROLES[u.ip]; if (!R) return null;
+      const p = u.pid ? sel.player(u.pid) : null; const on = f.phase === 'ip' && f.role === u.ip && f.g === g;
+      return h('button', { type: 'button', class: ['sc-chip', on && 'is-on'], 'aria-pressed': String(on), 'data-tip': p ? `Şu an: ${p.name} (${p.ovr})` : 'Bu mevki boş',
+        onclick: () => { Object.assign(f, { g, phase: 'ip', role: u.ip }); refresh(); } },
+        p ? face(p, p.club, 22) : h('i', { class: 'sc-chip__e' }, icon('plus', { size: 12 })), h('span', null, h('b', null, R.name), h('small', null, `${SIDE(D.ipOf[i].l)}${GROUP_NAME[g].toLocaleLowerCase('tr')}`)));
+    })));
+}
+function roleTask(f, fin) {
+  const list = rolesOfGroup(f.phase, f.g); const R = list.find((x) => x.id === f.role)?.R;
+  const me = sel.me(); const cap = Math.max(fin.transferBudget * 1.25 * +f.money, 150000);
+  const send = () => {
+    const r = act.scout({ kind: 'role', target: { phase: f.phase, role: f.role, g: f.g }, ageMax: +f.age || undefined, maxValue: cap, days: +f.days });
+    toast(r?.msg || 'Gözlemci yola çıktı', { tone: r?.ok === false ? 'neg' : '' }); refresh();
+  };
+  return h('div', { class: 'sc-form' },
+    myRoleChips(f),
+    h('div', { class: 'sc-grid' },
+      select(SC_GROUPS.map((g) => ({ v: g, l: GROUP_NAME[g] })), f.g, (v) => { f.g = v; refresh(); }, { label: 'Mevki' }),
+      seg([{ v: 'ip', l: 'Top bizde' }, { v: 'oop', l: 'Top rakipte' }], f.phase, (v) => { f.phase = v; refresh(); }, { label: 'Faz', size: 's' }),
+      select(list.map((x) => ({ v: x.id, l: x.R.name })), f.role, (v) => { f.role = v; refresh(); }, { label: 'Rol', cls: 'sc-role' })),
+    R ? h('div', { class: 'sc-rdesc' }, h('b', null, R.name), h('p', null, R.desc), R.key && Object.keys(R.key).length ? h('div', { class: 'sc-keys' }, Object.keys(R.key).slice(0, 5).map((k) => h('span', null, ATTR[k] || k))) : null) : null,
+    h('div', { class: 'sc-grid' },
+      select([{ v: '0', l: 'Yaş fark etmez' }, { v: '21', l: '21 yaş ve altı' }, { v: '24', l: '24 yaş ve altı' }, { v: '28', l: '28 yaş ve altı' }, { v: '32', l: '32 yaş ve altı' }], f.age, (v) => { f.age = v; refresh(); }, { label: 'Yaş' }),
+      select([{ v: '0.5', l: 'Ucuz seçenekler' }, { v: '1', l: 'Bütçeme uygun' }, { v: '2', l: 'Biraz zorlarım' }], f.money, (v) => { f.money = v; refresh(); }, { label: 'Bedel' }),
+      select([{ v: '14', l: '2 hafta' }, { v: '21', l: '3 hafta' }, { v: '30', l: '1 ay' }], f.days, (v) => { f.days = v; refresh(); }, { label: 'Süre' })),
+    h('p', { class: 'sc-note' }, icon('scout', { size: 14 }), h('span', null, `${me.club ? me.club.name : 'Kulübün'}${me.comp ? ` (${me.comp.name})` : ''} seviyesine uygun, değeri en fazla ${fmt.money(cap)} olan ve gelmeye sıcak bakabilecek oyunculara bakılır. Gençlerde potansiyel de hesaba katılır.`)),
+    btn('Gözlemciyi gönder', { kind: 'pri', icon: 'scout', onClick: send }));
+}
+function leagueTask() {
+  return h('div', { class: 'sc-form' }, h('p', { class: 't-s mu' }, 'Bir lige gözlemci göndermek oradaki oyuncular hakkındaki bilgini artırır ve öne çıkanları raporlar.'),
+    h('div', { class: 'row' }, select(leagueChoices(sel.leagues(), { countries: sel.world?.()?.countries }), String(sel.leagues()[0]?.id ?? ''), () => {}, { label: 'Lig', cls: 'grow', showSub: true }), btn('Gönder', { kind: 'sec', icon: 'scout', onClick: (e) => { const v = e.target.closest('.row').querySelector('.k-pick').value; const r = act.scout({ kind: 'comp', target: +v, compId: +v }); toast(r?.msg || 'Gözlemci yola çıktı', { tone: r?.ok === false ? 'neg' : '' }); refresh(); } })));
+}
+const fitStars = (fit) => Math.max(0.5, Math.min(5, Math.round((fit - 6) / 2.2 * 2) / 2));
+function candCard(pid, extra) {
+  const p = sel.player(pid); if (!p) return null;
+  return h('a', { class: 'sc-cand', href: `#/oyuncu/${p.id}` }, face(p, p.club, 44),
+    h('span', { class: 'sc-cand__t' }, h('b', null, p.name), h('small', null, `${p.age} yaş, ${p.club ? clubShort(p.club) : 'serbest'}`), h('span', { class: 'sc-cand__m' }, posChip(p.pos[0]), ovr(p, { size: 's' }), starsEl(p, { size: 's' }))),
+    extra || null);
+}
+function jobCard(a) {
+  const title = a.kind === 'role' ? `${a.roleName || 'Rol'} arayışı` : a.kind === 'player' ? (sel.player(a.target)?.name || 'Oyuncu raporu') : a.kind === 'comp' ? (sel.leagues().find((l) => l.id === a.target)?.name || 'Lig taraması') : a.kind === 'nextOpp' ? 'Sıradaki rakip' : 'Genel tarama';
+  const list = a.done ? (a.recs || []).map((r) => ({ pid: r.pid, grade: r.grade, fit: a.fits?.[r.pid] })) : (a.top || []).map((x) => ({ pid: x.pid, fit: x.fit }));
+  return h('article', { class: ['sc-job', a.done && 'is-done'] },
+    h('header', null, h('span', { class: 'sc-job__i' }, icon(a.kind === 'role' ? 'scout' : a.kind === 'player' ? 'user' : 'globe', { size: 16 })),
+      h('div', { class: 'grow' }, h('b', null, title), h('small', null, `${a.scout || 'Gözlemci'}, ${a.done ? 'tamamlandı' : `${a.daysLeft} gün kaldı`}${a.seen?.length ? `, ${a.seen.length} oyuncu izlendi` : ''}`)),
+      a.done ? tag(`${list.length} aday`, list.length ? 'acc' : 'mu') : null),
+    h('div', { class: 'sc-bar' }, h('i', { style: { width: `${Math.round((a.progress ?? 0) * 100)}%` } })),
+    list.length ? h('div', { class: 'sc-cands' }, h('small', { class: 'mu' }, a.done ? 'Önerilen oyuncular' : 'Şimdiye kadar göze çarpanlar'),
+      list.map((x) => candCard(x.pid, h('span', { class: 'sc-cand__r' }, x.grade ? tag(x.grade, /A/.test(x.grade) ? 'acc' : '') : null, x.fit != null ? h('span', { class: 'sc-fit', 'data-tip': 'Role uygunluk (gözlemcinin tahmini)' }, '★'.repeat(Math.round(fitStars(x.fit))) || '★') : null))))
+      : h('p', { class: 'mu t-s' }, a.done ? 'Seviyene uygun aday bulunamadı. Bedel ya da yaş sınırını genişletip tekrar dene.' : 'Gözlemci izlemeye başladı; adaylar birkaç gün içinde burada görünür.'));
+}
 function scouting() {
-  const s = sel.scouting(); const scouts = sel.staff().filter((x) => x.role === 'scout');
+  const s = sel.scouting(); const scouts = sel.staff().filter((x) => x.role === 'scout'); const fin = sel.finance(); const f = scForm();
+  const jobs = (s.assignments || []).slice().sort((a, b) => (a.done - b.done) || String(b.since).localeCompare(String(a.since)));
   return h('div', null, transferHead('Gözlem ağı'),
-    h('div', { class: 'k-grid2' },
-      panel('Gözlemciler', { flush: true }, scouts.length ? h('ul', { class: 'tr-offers' }, scouts.map((x) => h('li', null, face(x.id, sel.me().club, 36), h('div', { class: 'grow' }, h('b', null, x.name), h('small', null, `Yetenek okuma ${x.sat?.judgingAbility ?? x.attrs?.judgingAbility ?? '–'}/20, potansiyel okuma ${x.sat?.judgingPotential ?? x.attrs?.judgingPotential ?? '–'}/20`)))))
-        : h('div', { class: 'k-pn__b' }, empty('scout', 'Gözlemcin yok', 'Ekip ekranından gözlemci işe alabilirsin.', btn('Ekip', { kind: 'sec', href: '#/ekip' })))),
-      panel('Yeni görev', {}, h('p', { class: 't-s mu' }, 'Bir ülkeye ya da lige gözlemci göndermek oradaki oyuncular hakkındaki bilgini artırır. Oyuncu bazlı rapor için profilden "Gözlemci gönder"i kullan.'),
-        h('div', { class: 'row' }, select(leagueChoices(sel.leagues(), { countries: sel.world?.()?.countries }), String(sel.leagues()[0]?.id ?? ''), () => {}, { label: 'Lig', cls: 'grow', showSub: true }), btn('Gönder', { kind: 'sec', icon: 'scout', onClick: (e) => { const v = e.target.closest('.row').querySelector('.k-pick').value; const r = act.scout({ kind: 'comp', target: +v, compId: +v }); toast(r?.msg || 'Gözlemci yola çıktı', { tone: r?.ok === false ? 'neg' : '' }); refresh(); } }))),
+    h('div', { class: 'sc-wrap' },
+      panel('Yeni görev', { cls: 'sc-new' }, seg([{ v: 'role', l: 'Role göre' }, { v: 'league', l: 'Lige göre' }], f.mode, (v) => { f.mode = v; refresh(); }, { label: 'Görev türü' }),
+        scouts.length ? (f.mode === 'role' ? roleTask(f, fin) : leagueTask()) : empty('scout', 'Gözlemcin yok', 'Ekip ekranından gözlemci işe alabilirsin.', btn('Ekip', { kind: 'sec', href: '#/ekip' }))),
+      h('div', { class: 'sc-side' },
+        panel('Görevler', { flush: true }, jobs.length ? h('div', { class: 'sc-jobs' }, jobs.map(jobCard)) : h('div', { class: 'k-pn__b' }, empty('scout', 'Aktif görev yok', 'Soldan bir rol seç, gözlemcin sana uygun oyuncuları bulsun.'))),
+        panel('Gözlemciler', { flush: true }, scouts.length ? h('ul', { class: 'tr-offers' }, scouts.map((x) => { const job = jobs.find((a) => a.scoutId === x.id && !a.done); return h('li', null, face(x.id, sel.me().club, 36), h('div', { class: 'grow' }, h('b', null, x.name), h('small', null, `Yetenek okuma ${x.sat?.judgingAbility ?? x.attrs?.judgingAbility ?? '–'}/20, potansiyel okuma ${x.sat?.judgingPotential ?? x.attrs?.judgingPotential ?? '–'}/20`)), tag(job ? 'Görevde' : 'Boşta', job ? '' : 'acc')); }))
+          : h('div', { class: 'k-pn__b' }, empty('scout', 'Gözlemcin yok', 'Ekip ekranından gözlemci işe alabilirsin.', btn('Ekip', { kind: 'sec', href: '#/ekip' }))))),
       panel('Raporlar', { flush: true, cls: 'k-span2' }, s.reports.length ? table({ id: 'reports', rows: s.reports, onRow: (r) => go(`#/oyuncu/${r.pid}`), cols: [
-        { k: 'd', l: 'Tarih', cell: (r) => fmt.dm(r.date) }, { k: 'p', l: 'Oyuncu', cell: (r) => { const p = sel.player(r.pid); return p ? playerCell(p) : '–'; } }, { k: 'by', l: 'Gözlemci', cell: (r) => r.by },
-        { k: 'g', l: 'Not', cell: (r) => tag({ A: 'A: Hemen al', B: 'B: İyi oyuncu', C: 'C: Takipte kal' }[r.grade] || r.grade, r.grade === 'A' ? 'acc' : r.grade === 'B' ? '' : 'mu') }, { k: 'o', l: 'Güç', num: true, cell: (r) => ovr(sel.player(r.pid)) }, { k: 'st', l: 'Yıldız', cell: (r) => { const p = sel.player(r.pid); return p ? starsEl(p, { size: 's' }) : '–'; } }] })
-        : h('div', { class: 'k-pn__b' }, empty('doc', 'Henüz rapor yok', 'Gözlemci gönderdiğin oyuncuların raporları burada toplanır.')))));
+        { k: 'd', l: 'Tarih', cell: (r) => fmt.dm(r.date) }, { k: 'p', l: 'Oyuncu', cell: (r) => { const p = sel.player(r.pid); return p ? playerCell(p) : '–'; } }, { k: 'by', l: 'Gözlemci', cell: (r) => r.scout || r.by || '–' },
+        { k: 'g', l: 'Not', cell: (r) => tag(r.grade ? `${r.grade}: ${r.recText || ''}` : '–', /A/.test(r.grade || '') ? 'acc' : /B/.test(r.grade || '') ? '' : 'mu') }, { k: 'o', l: 'Güç', num: true, cell: (r) => { const p = sel.player(r.pid); return p ? ovr(p) : '–'; } }, { k: 'st', l: 'Yıldız', cell: (r) => { const p = sel.player(r.pid); return p ? starsEl(p, { size: 's' }) : '–'; } }] })
+        : h('div', { class: 'k-pn__b' }, empty('doc', 'Henüz rapor yok', 'Gözlemcilerin izlediği oyuncuların raporları burada toplanır.')))));
 }
 function offers() {
   const all = sel.offers(); const tab = ui.offerTab;

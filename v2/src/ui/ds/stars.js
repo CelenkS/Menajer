@@ -69,3 +69,17 @@ export function leagueRef(compId) {
   const v = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
   lref.set(key, v); return v;
 }
+/**
+ * One row of five stars for a single value: kind 'ab' = current ability, 'pot' = potential (the scouted top end; a
+ * foggy range shows as a lighter tail).
+ */
+export function starRow(pv, kind = 'ab', o = {}) {
+  const s = starsOf(pv, o.ref ?? null);
+  const pc = (v, i) => `${Math.max(0, Math.min(1, v - i)) * 100}%`;
+  const v = kind === 'pot' ? (s.lo ?? s.hi ?? s.ab) : (s.abR ? s.abR[0] : s.ab);
+  const top = kind === 'pot' ? (s.hi ?? v) : (s.abR ? s.abR[1] : v);
+  const word = kind === 'pot' ? 'Potansiyel' : 'Yetenek';
+  const txt = `${word}: ${String(v).replace('.', ',')}${top !== v ? `–${String(top).replace('.', ',')}` : ''} yıldız`;
+  return h('span', { class: ['k-stars', 'k-stars--one', kind === 'pot' && 'k-stars--pot', o.size && `k-stars--${o.size}`, s.fog && 'is-fog', o.cls], role: 'img', 'aria-label': txt, 'data-tip': txt },
+    [0, 1, 2, 3, 4].map((i) => h('i', { style: { '--a': pc(v, i), '--p': pc(v, i), '--u': pc(top, i) } })));
+}

@@ -1,3 +1,4 @@
+import { achieve } from '../core/achieve.js';
 /**
  * Season history & records (T1). W.history.seasons[] keeps a compact archive per season:
  *   { season, label, leagues: {compKey: {compId, name, champion, runnerUp, rows:[[clubId,p,w,d,l,gf,ga,pts]]}},
@@ -48,6 +49,7 @@ export function recordHistory(W, finals, awards) {
 }
 function trophy(W, clubId, key, Y) {
   const c = W.clubs[clubId]; if (!c) return;
+  if (W.me && clubId === W.me.clubId) { const k = W.comps && Object.values(W.comps).find(x => x.key === key); achieve(k && k.kind === 'league' ? 'TITLE' : k && k.kind === 'continental' ? 'CONTINENTAL' : 'CUP'); }
   (c.trophies[key] ||= []).push(Y);
 }
 

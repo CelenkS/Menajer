@@ -329,3 +329,6 @@
 }
 .sh-tabs__in a.is-on::after{bottom:0}
 @media (max-width:1023px){ .sh-mast .sh-tabs__in{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);padding-right:24px} }
+/* Ayarlar: yan menü görünmediğinde üst çubukta */
+.sh-top .sh-gear{display:none}
+:root[data-nav=top] .sh-top .sh-gear{display:inline-grid}

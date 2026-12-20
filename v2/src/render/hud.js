@@ -120,7 +120,7 @@ export function createHud(host, o) {
   if (o.comp && o.comp.euro) intro.classList.add('mh-intro--euro');
   const iTop = el('div', 'mh-intro__c', [o.comp && o.comp.name, o.comp && o.comp.round].filter(Boolean).join(' · ') || 'Lig maçı');
   const iMid = el('div', 'mh-intro__m'); iMid.append(el('b', null, o.home.name), el('span', null, 'karşısında'), el('b', null, o.away.name));
-  const v = o.venue || {}; const iBot = el('div', 'mh-intro__v', [v.stadium, v.city, v.attendance ? `${v.attendance.toLocaleString('tr-TR')} seyirci` : null].filter(Boolean).join(' · '));
+  const v = o.venue || {}; const iBot = el('div', 'mh-intro__v', [v.stadium, v.city, v.attendance ? (globalThis.MJ_LANG === 'en' ? `${v.attendance.toLocaleString('en-GB')} spectators` : `${v.attendance.toLocaleString('tr-TR')} seyirci`) : null].filter(Boolean).join(' · '));
   intro.append(iTop, iMid, iBot); root.appendChild(intro);
 
   let l3Left = 0, whLeft = 0; const last = { s: '', c: '', l: null, p: null };

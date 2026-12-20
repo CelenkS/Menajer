@@ -1,8 +1,9 @@
 import { initI18n, startDomTranslation } from '../i18n/i18n.js'; // first: sets the language before any module formats text
+import '../text/script-lang.js'; // career narrative in the chosen language (before any screen builds text)
 // App shell: rail or top navigation, context tabs, always-visible Devam, global search, notifications, shortcuts, theming.
 import { h, mount, debounce } from './ds/dom.js';
 import { icon, loadSprite } from './ds/icons.js';
-import { crest, crestDiv, face, kbd, lum, contrast as hexContrast, shade, mixHex, kitPattern } from './ds/ui.js';
+import { crest, crestDiv, face, installProfileLinks, kbd, lum, contrast as hexContrast, shade, mixHex, kitPattern } from './ds/ui.js';
 import { sheet, toast, installTooltips, topSheet, closeAllSheets } from './ds/overlay.js';
 import { fmt, clubShort } from './ds/football.js';
 import { initPort, sel, act, on } from './port.js';
@@ -126,13 +127,14 @@ function renderShell(sc, hash) {
     h('button', { type: 'button', class: 'sh-search', onclick: openSearch, 'aria-label': 'Ara: oyuncu, kulüp, kişi' }, icon('search', { size: 18 }), h('span', null, 'Oyuncu, kulüp, kişi ara'), kbd('/')),
     h('button', { type: 'button', class: 'k-ibtn sh-search-i', onclick: openSearch, 'aria-label': 'Ara', 'data-tip': 'Ara (/)' }, icon('search')),
     h('button', { type: 'button', class: 'k-ibtn', onclick: openNotifications, 'aria-label': `Bildirimler${unread ? `: ${unread} okunmamış` : ''}`, 'data-tip': 'Bildirimler' }, icon('bell'), unread ? h('span', { class: 'k-badge k-badge--live' }, unread) : null),
+    h('a', { class: 'k-ibtn sh-gear', href: '#/ayarlar', 'aria-label': 'Ayarlar', 'data-tip': 'Ayarlar' }, icon('gear')),
     h('div', { class: 'sh-date' }, h('b', null, fmt.long(sel.date())), h('small', null, fmt.dayName(sel.date()))),
     devamButton(sc, 'top'));
 
   const tabs = sec ? h('nav', { class: 'sh-tabs', 'aria-label': `${sec.l} alt sayfaları` }, h('div', { class: 'sh-tabs__in' }, sec.tabs.map(([href, l, badge]) => {
     const on = hash.split('?')[0] === href || (href !== sec.href && hash.startsWith(href + '/'));
     return h('a', { href, class: on ? 'is-on' : '', 'aria-current': on ? 'page' : null }, l, badge === 'unread' && unread ? h('span', { class: 'sh-tabs__n' }, unread) : null);
-  })), h('button', { type: 'button', class: 'sh-save', onclick: () => { act.save(); toast('Kariyer kaydedildi'); } }, icon('save', { size: 16 }), h('span', null, 'Kaydet'))) : h('nav', { class: 'sh-tabs sh-tabs--empty' });
+  })), h('button', { type: 'button', class: 'sh-save', onclick: async () => { const r = await act.save(); toast(r?.msg || 'Kariyer kaydedildi', { tone: r && r.ok === false ? 'neg' : '' }); } }, icon('save', { size: 16 }), h('span', null, 'Kaydet'))) : h('nav', { class: 'sh-tabs sh-tabs--empty' });
 
   const MT = jobless() ? JOBLESS_TABS : MOBILE_TABS;
   const more = navSections().filter((s) => !MT.includes(s.k));
@@ -354,10 +356,15 @@ function revealTab() {
 // ------------------------------------------------------------------ boot
 async function boot() {
   const [meta] = await Promise.all([initPort(), loadSprite(), initI18n()]);
+  act.storageKind?.().then((k) => { if (k && k !== 'idb') toast('Bu tarayıcı kalıcı kayda izin vermiyor; kariyer kapatınca kaybolabilir. Gizli pencere kullanma ya da Ayarlar > Kariyer yedeği ile dosyaya kaydet.', { tone: 'neg', ms: 12000 }); }).catch(() => {});
   startDomTranslation();
   document.documentElement.dataset.port = meta.kind;
   applySettings();
-  installTooltips();
+  installTooltips(); installProfileLinks(go);
+  // never lose the days played since the last autosave: save when the app goes to the background or closes
+  const flush = () => { try { act.saveIfDirty?.(); } catch { /* ignore */ } };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+  window.addEventListener('pagehide', flush);
   installKeys();
   on((topic) => {
     if (topic === 'settings') { applySettings(); applyClub(); rerender(); }

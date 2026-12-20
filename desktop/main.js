@@ -1,13 +1,26 @@
 // Futbol Menajer 26 — desktop shell (Electron). The game is the same web build as the site (v2), served from a
 // private app:// origin so ES modules, fetch and IndexedDB work exactly as in the browser. Saves live in the
 // user's app data folder (IndexedDB of this origin); Steam Cloud can sync that folder later.
-const { app, BrowserWindow, protocol, net, shell, Menu } = require('electron');
+const { app, BrowserWindow, protocol, net, shell, Menu, ipcMain } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const fs = require('node:fs');
 
 // Packaged: resources/game. Development: ../v2 next to this folder.
 const GAME = app.isPackaged ? path.join(process.resourcesPath, 'game') : path.join(__dirname, '..', 'v2');
+
+// Steam: only when an App ID is given (steam_appid.txt next to the game or the STEAM_APPID variable) and Steam is
+// running; otherwise the game runs exactly the same without it. Achievements come from the game via window.mjSteam.
+let steam = null;
+function steamInit() {
+  try {
+    const f = [path.join(process.resourcesPath || '', 'steam_appid.txt'), path.join(__dirname, 'steam', 'steam_appid.txt')].find((x) => fs.existsSync(x));
+    const id = Number(process.env.STEAM_APPID || (f ? fs.readFileSync(f, 'utf8').trim() : 0));
+    if (!id) return;
+    const sw = require('steamworks.js'); steam = sw.init(id); sw.electronEnableSteamOverlay();
+  } catch (e) { steam = null; console.warn('Steam yok:', e && e.message); }
+}
+ipcMain.on('mj-achieve', (_e, id) => { try { if (steam && typeof id === 'string' && /^[A-Z0-9_]{2,40}$/.test(id)) steam.achievement.activate(id); } catch { /* ignore */ } });
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 
@@ -51,6 +64,7 @@ else {
   app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
   app.whenReady().then(() => {
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
+    steamInit();
     serve();
     createWindow();
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

@@ -103,8 +103,8 @@ export function createPitch(canvas, o) {
     (async () => { try { const gm = await (await fetch(base + 'goal.json')).json(); const sfx = lite ? '1x' : '2x';
       const [L, R] = await Promise.all(['L', 'R'].map(s => SP.loadImg(`${base}goal_${s}_${sfx}.png`))); goals = { L, R, meta: gm, scale: lite ? 0.5 : 1 }; } catch (e) { fail('kaleler (çizimle sürüyor)', e); } })();
     if (o.crowd) step('tribünler', () => {
-      const c = o.crowd; crowdFar = createCrowd(Object.assign({ base, lite, seed: 3, night }, c));
-      if (!lite) crowdNear = createCrowd(Object.assign({ base, lite: true, seed: 9, back: true, noAway: true, night }, c, { name: null }));
+      const c = o.crowd; crowdFar = createCrowd(Object.assign({ base, lite, seed: 3, night }, c, { noAway: true }));   // the far stand is one block: the whole stand carries the choreography
+      if (!lite) crowdNear = createCrowd(Object.assign({ base, lite: true, seed: 9, back: true, night }, c, { name: null }));   // away fans sit in the near stand
     });
     await loadSprites();
     // the first-seconds anims are tinted while the intro card shows (see warm()), so play starts without build hitches

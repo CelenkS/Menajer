@@ -32,7 +32,7 @@ const FATIGUE_K = 2.1;
  * DENS: chance-quality base for bodies in front of the shooter (×0.92 each). XGS: open-play xG scale inside 16 m.
  * PB: shot-block base probability. KSHOT: shot propensity in decisions.
  */
-export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.56, XGS: 0.645, PB: 1.0, KSHOT: K_SHOT, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 42, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.5, HOME: HOME_ADV };
+export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.56, XGS: 0.6, PB: 1.2, LONG: 3.3, TKO: 0.55, KSHOT: K_SHOT, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 42, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.65, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -542,7 +542,7 @@ export class Match {
     const att = 0.38 * o.e.dri + 0.18 * o.e.agi + 0.14 * o.e.bal + 0.14 * o.e.fir + 0.1 * o.e.tec + 0.06 * o.e.str;
     const def = 0.42 * d.e.tck + 0.18 * d.e.ant + 0.14 * d.e.pos + 0.14 * d.e.str + 0.12 * d.e.bal;
     const fromBehind = this.isBehind(d, o);
-    let pWin = sig(5.2 * (def - att) + 0.05 + P.tackleWin + (takeOn ? 0.26 + takeOn.bonus : 0) - (fromBehind ? 0.5 : 0));
+    let pWin = sig(5.2 * (def - att) + 0.05 + P.tackleWin + (takeOn ? (K.TKO ?? 0.26) + takeOn.bonus : 0) - (fromBehind ? 0.5 : 0));
     // foul: careless lunges more likely with aggression, poor technique, fatigue, hard tackling, from behind
     let pFoul = 0.83 * (d.rpO && !d.rpO.legacy && d.rpO.press >= 1.3 ? 1.15 : 1) * 0.08 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
     if (o.side === 0 && !this.neutral) pFoul *= 1 + 0.06 * this.crowd; else if (!this.neutral) pFoul *= 1 - 0.05 * this.crowd;
@@ -1008,7 +1008,7 @@ export class Match {
     const [, pd] = this.nearestOpp(p);
     if (ctx.kind !== 'fk' && ctx.kind !== 'pen') xg *= pressureMul(pd, header);
     if (ctx.volley) xg *= 0.75;
-    if (!header && d > 18) xg *= ctx.kind === 'fk' ? 1.05 : 2.2; // long-range finishing (calibrated: 10–15% of goals from outside the box)
+    if (!header && d > 18) xg *= ctx.kind === 'fk' ? 1.05 : (K.LONG ?? 2.2); // long-range finishing (calibrated: 10–15% of goals from outside the box)
     if (ctx.weak) xg *= 0.82;
     // blockers in the shooting cone
     const gx = L, gy1 = CY - GOAL_HW, gy2 = CY + GOAL_HW;
@@ -1072,7 +1072,7 @@ export class Match {
       if (r() < Math.min(0.95, pgU)) outcome = 'goal';
       else {
         // from close range a finisher hits the target far more often (the keeper saves, or it is blocked); a wild miss from 6 m is rare
-        let pOn = header ? clamp(0.34 + (d < 8 ? 0.03 * (8 - d) : 0), 0.3, 0.5) : clamp(0.33 + 0.3 * (s - 0.6) - 0.006 * (d - 14) + (d < 12 ? 0.024 * (12 - d) : 0) + (clearCh ? 0.05 : 0), 0.18, 0.7);
+        let pOn = header ? clamp(0.34 + (d < 8 ? 0.03 * (8 - d) : 0), 0.3, 0.5) : clamp((K.PON ?? 0.33) + 0.3 * (s - 0.6) - 0.006 * (d - 14) + (d < 12 ? 0.024 * (12 - d) + 0.33 - (K.PON ?? 0.33) : 0) + (clearCh ? 0.05 : 0), 0.18, 0.7);
         if (ctx.kind === 'fk') pOn = 0.42; if (ctx.kind === 'pen') pOn = 0.72;
         if (r() < pOn && gk) outcome = 'saved';
         else outcome = r() < (d < 20 ? 0.045 : 0.03) * (ctx.kind === 'pen' ? 1.5 : 1) ? (r() < 0.6 ? 'post' : 'bar') : 'off';

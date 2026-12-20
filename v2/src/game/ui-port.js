@@ -154,7 +154,7 @@ function pview(p) {
   const at = {};
   for (const a in p.at) {
     if (own || k >= 100) { at[a] = p.at[a]; continue; }
-    const r = scouting.attrRange(W, p.id, a, kn);
+    const r = scouting.attrRange(W, p.id, a, kn) ?? scouting.roughRange(W, p.id, a);   // unwatched: a wide first impression
     at[a] = r == null ? null : Array.isArray(r) ? (r[0] === r[1] ? r[0] : r) : r;
   }
   const potKnown = own || kn >= scouting.POT_KN;
@@ -551,7 +551,21 @@ export const act = {
     await st.importJSON(isGz ? u8 : new TextDecoder().decode(u8), slot);
     await refreshCareers(); return slot;
   },
-  async save() { if (G) { await G.save(); } },
+  /** Save now: {ok, msg}. ok is false when the browser gives no lasting storage or the write failed. */
+  async save() {
+    if (!G) return { ok: false, msg: 'Açık kariyer yok.' };
+    try {
+      await G.save();
+      const st = await getStore();
+      if (st.kind !== 'idb') return { ok: false, msg: 'Tarayıcı kalıcı kayda izin vermiyor (gizli pencere olabilir). Ayarlar > Kariyer yedeği ile dosyaya kaydet.' };
+      const back = await st.be.get('slots', G.slot); if (!back) return { ok: false, msg: 'Kayıt doğrulanamadı, tekrar dene.' };
+      return { ok: true, msg: 'Kariyer kaydedildi' };
+    } catch (e) { console.warn('Kayıt başarısız', e); return { ok: false, msg: `Kayıt başarısız: ${e?.name === 'QuotaExceededError' ? 'diskte yer yok' : (e?.message || 'bilinmeyen hata')}` }; }
+  },
+  /** 'idb' when saves last; 'memory' when the browser refused storage (private window, blocked). */
+  async storageKind() { return (await getStore()).kind; },
+  /** Save quietly if anything changed (app hidden / closing). */
+  saveIfDirty() { if (G && G.dirty) G.save().catch((e) => console.warn('Kayıt başarısız', e)); },
   async close() { if (G) await G.save(); G = null; W = null; emit('world'); },
   setSettings(patch) { const s = { ...settings(), ...patch }; try { globalThis.localStorage?.setItem('menajer2_settings', JSON.stringify(s)); } catch { /* private mode */ } emit('settings', s); return s; },
 
@@ -697,7 +711,7 @@ export const act = {
   scout(o = {}) {
     const sid = o.scoutId ?? null;
     const r = o.pid != null ? scouting.assign(W, sid, 'player', o.pid)
-      : scouting.assign(W, sid, o.kind || 'region', o.target ?? o.region ?? null, { slot: o.slot ?? o.pos, ageMax: o.ageMax ?? o.age, maxValue: o.maxValue }, o.days || 21);
+      : scouting.assign(W, sid, o.kind || 'region', o.target ?? o.region ?? null, { slot: o.slot ?? o.pos, ageMax: o.ageMax ?? o.age, ageMin: o.ageMin, maxValue: o.maxValue }, o.days || 21);
     touch(); return r;
   },
   /** Hire a free staff member for the user's club: {ok,msg,wage,years,until,gain} | {ok:false,code,msg}. */

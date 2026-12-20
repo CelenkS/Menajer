@@ -1,6 +1,7 @@
 // Maç günü: pre-match (one pane: both XIs, problems that block kick-off, assistant suggestion that never
 // auto-applies), dressing-room team talks (pre / half-time / full-time), match replay fallback when T3's live
 // screen is not registered, post-match data hub, week summary and press conference.
+import { achieve } from '../../core/achieve.js';
 import { vizOf, shotMap, heatMap, passNet } from '../ds/pitchviz.js';
 import { h, s, icon, btn, panel, pageHead, face, ovr, posChip, tag, empty, crest, formRow, duel, seg, clubName } from '../ds/ui.js';
 import { pitchSvg, xgTimeline } from '../ds/charts.js';
@@ -117,15 +118,16 @@ function duelPitch(f) {
   const oppSq = sel.squad(opp.id).filter((p) => !p.inj && !p.ban);
   const used = new Set();
   const oppXI = oppDefs.map((d) => { let best = null, bv = -1; for (const p of oppSq) { if (used.has(p.id)) continue; const v = (p.ovrR ? (p.ovrR[0] + p.ovrR[1]) / 2 : p.ovr) * sel.posFit(p.id, d.g); if (v > bv) { bv = v; best = p; } } if (best) used.add(best.id); return best; });
+  const pmFace = (p) => h('span', { class: 'pm-disc__f' }, h('span', { class: 'pm-disc__c' }, face(p, p.club, 40)), p.squadNo ? h('i', { class: 'pm-disc__no num' }, p.squadNo) : null);
   const probs = xiProblems();
   const wrap = h('div', { class: 'pm-pitch on-pitch' }, pitchSvg({ landscape: true, fit: 'none', cls: 'pm-pitch__svg' }));
   const pt = (d, side) => { const x = d.d === -1 ? 5 : 14 + d.d * 31; const y = 50 + d.l * (side ? -40 : 40); return { left: `${side ? 100 - x : x}%`, top: `${Math.max(9, Math.min(91, y))}%` }; };
   const edge = (d, side) => { const x = d.d === -1 ? 5 : 14 + d.d * 31; const lx = side ? 100 - x : x; return lx < 9 ? 'is-edge-l' : lx > 91 ? 'is-edge-r' : null; };
   t.slots.forEach((s, i) => { const p = s.pid ? sel.player(s.pid) : null; const pr = probs.find((x) => x.slot === s.slot);
     wrap.appendChild(h('a', { class: ['pm-disc', edge(defs[i], 0), !p && 'is-empty', pr && (pr.soft ? 'is-warn' : 'is-bad')], href: '#/taktik', style: pt(defs[i], 0), 'data-tip': pr?.text || (p ? `${p.name}, ${sel.roles()[s.role]?.name}` : 'Boş') },
-      h('b', null, p ? p.squadNo || '' : '?'), h('span', null, p ? lastName(p.name) : 'Boş'))); });
+      p ? pmFace(p) : h('b', null, '?'), h('span', null, p ? lastName(p.name) : 'Boş'))); });
   oppDefs.forEach((d, i) => { const p = oppXI[i]; if (!p) return;
-    wrap.appendChild(h('a', { class: ['pm-disc', 'is-opp', edge(d, 1)], href: `#/oyuncu/${p.id}`, style: pt(d, 1), 'data-tip': `${p.name}${p.kn < 40 ? ' (tahmini)' : ''}` }, h('b', null, p.squadNo || ''), h('span', null, lastName(p.name)))); });
+    wrap.appendChild(h('a', { class: ['pm-disc', 'is-opp', edge(d, 1)], href: `#/oyuncu/${p.id}`, style: pt(d, 1), 'data-tip': `${p.name}${p.kn < 40 ? ' (tahmini)' : ''}` }, pmFace(p), h('span', null, lastName(p.name)))); });
   wrap.appendChild(h('span', { class: 'pm-lab pm-lab--l' }, `${clubShort(sel.me().club)}, ${t.formation}`));
   wrap.appendChild(h('span', { class: 'pm-lab pm-lab--r' }, `${clubShort(opp)}, ${oppForm} (tahmini)`));
   return wrap;
@@ -348,6 +350,7 @@ function result(params) {
   const home = sel.club(f.home), away = sel.club(f.away); const s = f.events?.stats;
   const mine = f.home === meId() || f.away === meId();
   const us = mine ? usSide(f) : 0; const d = f.result[us] - f.result[1 - us];
+  if (mine && d > 0) { achieve('FIRST_WIN'); if (d >= 5) achieve('BIG_WIN'); }
   const ev = (f.events?.ev || []).slice().sort((a, b) => a.min - b.min);
   const goals = (side) => ev.filter((e) => e.t === 'goal' && e.side === side).map((e) => `${lastName(sel.player(e.by)?.name || '')} ${e.min}'`).join(', ');
   const rt = f.events?.ratings || {};
@@ -357,7 +360,7 @@ function result(params) {
   const shots = shotsOf(f);
   const week = mine ? sel.weekSummary() : null;
   return h('div', { class: 'rs' },
-    pageHead({ title: mine ? (d > 0 ? 'Galibiyet' : d < 0 ? 'Yenilgi' : 'Beraberlik') : 'Maç raporu', sub: `${compName(f)}, ${roundName(f)}, ${fmt.long(f.date)}${f.att ? `, ${fmt.int(f.att)} seyirci` : ''}`,
+    pageHead({ title: mine ? (d > 0 ? 'Galibiyet' : d < 0 ? 'Yenilgi' : 'Beraberlik') : 'Maç raporu', sub: `${compName(f)}, ${roundName(f)}, ${fmt.long(f.date)}${f.att ? (globalThis.MJ_LANG === 'en' ? `, ${f.att.toLocaleString('en-GB')} spectators` : `, ${fmt.int(f.att)} seyirci`) : ''}`,
       actions: mine && f.id === sel.lastMatch()?.id ? [btn('Basın toplantısı', { kind: 'ghost', icon: 'mic', href: `#/basin/${f.id}?k=post` }), btn('Soyunma odası', { kind: 'ghost', icon: 'door', onClick: () => openTeamTalk('ft', f.id) })] : null }),
     h('section', { class: ['rs-board', 'k-pn--stage', mine && (d > 0 ? 'is-w' : d < 0 ? 'is-l' : 'is-d')] },
       h('div', { class: 'rs-t' }, crest(home, 72), h('b', null, clubName(home)), h('small', null, goals(0))),
@@ -484,8 +487,10 @@ function press(params, ctx) {
 }
 
 /** Press-room crowd state from the answer's tone word: provocative answers make the room tense, light or measured ones calm it. */
-const PR_TENSE = new Set(['Kışkırtıcı', 'Sert', 'Suçlayıcı', 'Savunmacı', 'Kaçamak', 'Talepkâr', 'Eleştirel', 'İddialı', 'Açık sözlü', 'Tutkulu', 'Hırslı', 'Cesur']);
-const PR_CALM = new Set(['Esprili', 'Sakin', 'Dengeli', 'Sportmen', 'Diplomatik', 'Saygılı', 'Anlayışlı', 'Rahat', 'Mütevazı', 'Pozitif', 'Takımcı', 'Kurumsal', 'Profesyonel', 'Adil', 'Güvenli']);
+const PR_TENSE = new Set(['Kışkırtıcı', 'Sert', 'Suçlayıcı', 'Savunmacı', 'Kaçamak', 'Talepkâr', 'Eleştirel', 'İddialı', 'Açık sözlü', 'Tutkulu', 'Hırslı', 'Cesur',
+  'Provocative', 'Combative', 'Harsh', 'Stern', 'Tough', 'Accusatory', 'Defensive', 'Evasive', 'Demanding', 'Critical', 'Bold', 'Ambitious', 'Blunt', 'Outspoken', 'Passionate', 'Brave', 'Confrontational']);
+const PR_CALM = new Set(['Esprili', 'Sakin', 'Dengeli', 'Sportmen', 'Diplomatik', 'Saygılı', 'Anlayışlı', 'Rahat', 'Mütevazı', 'Pozitif', 'Takımcı', 'Kurumsal', 'Profesyonel', 'Adil', 'Güvenli',
+  'Witty', 'Humorous', 'Playful', 'Calm', 'Balanced', 'Measured', 'Sporting', 'Diplomatic', 'Respectful', 'Understanding', 'Relaxed', 'Modest', 'Humble', 'Positive', 'Team-first', 'Corporate', 'Professional', 'Fair', 'Confident', 'Reassuring']);
 function pressMood(tone) { return PR_TENSE.has(tone) ? 'tense' : PR_CALM.has(tone) ? 'calm' : 'talk'; }
 
 register({ id: 'prematch', path: 'mac/:id', section: 'comps', title: 'Maç önü', render: prematch,

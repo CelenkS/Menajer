@@ -5,7 +5,7 @@ import { positionMap } from '../ds/charts.js';
 import { fmt, GROUPS, ATTR, KEY_ATTR, POS, clubShort } from '../ds/football.js';
 import { sheet, toast } from '../ds/overlay.js';
 import { playerProgressPanel } from './progress.js';
-import { starsEl, starsOf, starsKey } from '../ds/stars.js';
+import { starsEl, starsOf, starsKey, starRow } from '../ds/stars.js';
 import { sel, act } from '../port.js';
 import { register, refresh } from '../router.js';
 import { devBar, statusTags, moraleWord, slotOf } from './squad.js';
@@ -98,11 +98,12 @@ function profile(params, ctx) {
       h('dl', { class: 'pl-kpi' },
         h('div', null, h('dt', null, 'Güç'), h('dd', { class: 'num' }, p.ovrR ? `${p.ovrR[0]}–${p.ovrR[1]}` : p.ovr), fog ? h('small', null, `Bilgi %${p.kn}`) : null),
         h('div', null, h('dt', null, 'Potansiyel'), h('dd', { class: 'num' }, p.pot ?? (p.potR ? `${p.potR[0]}–${p.potR[1]}` : '?')), h('small', null, p.pot != null ? (p.own ? 'Antrenör değerlendirmesi' : 'Gözlemci raporu') : 'Gözlemci gerekli')),
-        h('div', { class: 'pl-kpi__st' }, h('dt', null, 'Yıldız'), h('dd', null, starsEl(p, { size: 'l' })), h('small', null, starsOf(p).sure ? 'Kulübüne göre' : 'Potansiyel tahmini')),
+        h('div', { class: 'pl-kpi__st' }, h('dt', null, 'Yetenek'), h('dd', null, starRow(p, 'ab', { size: 'l' })), h('small', null, 'Kulübüne göre')),
+        h('div', { class: 'pl-kpi__st' }, h('dt', null, 'Potansiyel yıldızı'), h('dd', null, starRow(p, 'pot', { size: 'l' })), h('small', null, starsOf(p).sure ? 'Ulaşabileceği seviye' : 'Gözlemci tahmini')),
         h('div', null, h('dt', null, 'Değer'), h('dd', { class: 'num' }, fmt.money(p.value)), h('small', null, `Maaş ${fmt.wage(p.wage)}`)))),
     h('nav', { class: 'pl-tabs', 'aria-label': 'Profil bölümleri' }, [['gen', 'Genel'], ['car', 'Kariyer ve istatistik'], ['con', 'Sözleşme']].map(([k, l]) => h('button', { type: 'button', class: tab === k ? 'is-on' : '', 'aria-pressed': String(tab === k), onclick: () => { ui.tab = k; refresh(); } }, l))),
     tab === 'gen' ? h('div', { class: 'pl-grid' },
-      panel('Özellikler', { sub: fog ? (p.kn < 25 ? 'Bu oyuncuyu tanımıyoruz. Gözlemci gönder.' : 'Çizgili değerler tahmini aralık; gözlem arttıkça daralır.') : `Turkuaz işaret: ${POS[p.pos[0]]?.[1].toLocaleLowerCase('tr')} için kritik`, cls: 'pl-attrs' },
+      panel('Özellikler', { sub: fog ? (p.kn < 25 ? 'İlk izlenim: geniş tahmini aralıklar. Gözlemci gönder, aralıklar daralsın.' : 'Çizgili değerler tahmini aralık; gözlem arttıkça daralır.') : `Turkuaz işaret: ${POS[p.pos[0]]?.[1].toLocaleLowerCase('tr')} için kritik`, cls: 'pl-attrs' },
         h('div', { class: 'pl-acols' }, shownGroups.map((g) => attrColumn(g, p, key))),
         h('div', { class: 'k-legend pl-leg' }, [[4, '16–20'], [3, '11–15'], [2, '6–10'], [1, '1–5']].map(([b, l]) => h('span', null, h('i', { class: `k-at--b${b}` }), l)), h('span', null, h('i', { class: 'k-at--r' }), 'Tahmini'))),
       h('div', { class: 'pl-side' }, playerProgressPanel(p),

@@ -8,7 +8,7 @@
   "scripts": {
     "start": "electron .",
     "sync": "node sync-game.mjs",
-    "dist:win": "node sync-game.mjs && electron-builder --win dir",
+    "dist:win": "node sync-game.mjs && electron-builder --win zip --x64",
     "dist:linux": "node sync-game.mjs && electron-builder --linux dir",
     "dist:mac": "node sync-game.mjs && electron-builder --mac dir"
   },
@@ -19,12 +19,61 @@
   "build": {
     "appId": "games.menajer26.desktop",
     "productName": "Futbol Menajer 26",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "preload.js", "package.json"],
-    "extraResources": [{ "from": "game", "to": "game" }],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "game",
+        "to": "game"
+      },
+      {
+        "from": "steam",
+        "to": ".",
+        "filter": [
+          "steam_appid.txt"
+        ]
+      }
+    ],
     "asar": true,
-    "win": { "target": ["dir"], "icon": "build/icon.png" },
-    "mac": { "target": ["dir"], "category": "public.app-category.sports-games", "icon": "build/icon.png" },
-    "linux": { "target": ["dir"], "category": "Game", "icon": "build/icon.png" }
+    "win": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "signAndEditExecutable": false
+    },
+    "mac": {
+      "target": [
+        "dir"
+      ],
+      "category": "public.app-category.sports-games",
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "category": "Game",
+      "icon": "build/icon.png"
+    },
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "asarUnpack": [
+      "node_modules/steamworks.js/**"
+    ]
+  },
+  "dependencies": {
+    "steamworks.js": "^0.4.0"
   }
 }

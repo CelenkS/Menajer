@@ -149,13 +149,53 @@ function home() {
 }
 
 // ------------------------------------------------------------------ inbox
+// ------------------------------------------------------------------ visuals for mail and news
+/** The player or club a mail is about (refs), else the sender's club. */
+function mailSubject(m) {
+  const r = m.refs || {};
+  const pid = r.playerId ?? r.pid; const p = pid != null ? sel.player(pid) : null;
+  if (p) return { p };
+  let cid = r.clubId; if (cid == null && r.jobOfferId != null) cid = sel.jobOffer?.(r.jobOfferId)?.clubId;
+  const c = cid != null ? sel.club(cid) : null; if (c) return { c };
+  const me = sel.me?.(); return me && me.club ? { c: me.club, own: true } : {};
+}
+function mailArt(m, size = 36) {
+  const x = mailSubject(m);
+  if (x.p) return h('span', { class: 'ib-art ib-art--face' }, face(x.p, undefined, size));
+  if (x.c) return h('span', { class: 'ib-art' }, crest(x.c, size));
+  return h('span', { class: 'ib-art ib-art--ico' }, icon('mail', { size: 18 }));
+}
+/** Card at the top of an open mail: who or which club it is about, with a link to the page. */
+function mailCard(m) {
+  const x = mailSubject(m);
+  if (x.p) { const p = x.p;
+    return h('a', { class: 'ib-card', href: `#/oyuncu/${p.id}` }, face(p, undefined, 84),
+      h('span', { class: 'ib-card__t' }, h('b', null, p.name), h('span', { class: 'row' }, (p.pos || []).slice(0, 2).map((q) => posChip(q)), p.age ? h('small', null, `${p.age} yaş`) : null),
+        p.club ? h('span', { class: 'row ib-card__club' }, crest(p.club, 18), h('small', null, p.club.name)) : h('small', null, 'Serbest oyuncu')),
+      h('span', { class: 'ib-card__o' }, h('small', null, 'Güç'), h('b', { class: 'num' }, p.ovrR ? `${p.ovrR[0]}–${p.ovrR[1]}` : p.ovr ?? '–'))); }
+  if (x.c && !x.own) { const c = x.c;
+    return h('a', { class: 'ib-card', href: `#/kulupler/${c.id}`, style: clubVars ? clubVars(c) : null }, crest(c, 84),
+      h('span', { class: 'ib-card__t' }, h('b', null, c.name), c.city ? h('small', null, c.city) : null, c.stadium?.name || c.stadium ? h('small', null, c.stadium?.name || c.stadium) : null),
+      h('span', { class: 'ib-card__o' }, h('small', null, 'Kulüp sayfası'), icon('right', { size: 16 }))); }
+  return null;
+}
+/** Thumbnail for a news item: the players and clubs it mentions. */
+function newsArt(n, big) {
+  const cl = (n.clubIds || []).map((id) => sel.club(id)).filter(Boolean).slice(0, 2);
+  const pl = (n.playerIds || []).map((id) => sel.player(id)).filter(Boolean).slice(0, 1);
+  if (!cl.length && !pl.length) return null;
+  const sz = big ? 72 : 44;
+  return h('div', { class: ['nw-art', big && 'nw-art--big'] }, pl.length ? face(pl[0], undefined, sz) : null,
+    cl.length === 2 && n.kind === 'match' ? [crest(cl[0], sz), h('span', { class: 'nw-art__v' }, '–'), crest(cl[1], sz)] : cl.map((c) => crest(c, pl.length ? Math.round(sz * 0.6) : sz)));
+}
 function inbox(params) {
   const mails = sel.inbox();
   const cur = params.id ? mails.find((m) => String(m.id) === params.id) : null;
   if (cur && !cur.read) setTimeout(() => act.markRead(cur.id));
   const list = h('ul', { class: 'ib-list', role: 'list' }, mails.map((m) => h('li', { class: [!m.read && 'is-new', cur && cur.id === m.id && 'is-on'] },
-    h('a', { href: `#/gelen/${m.id}` }, h('span', { class: 'hm-mail__dot' }), h('span', { class: 'ell' }, h('small', { class: 'ell' }, `${m.from}`), h('b', { class: 'ell' }, m.subject)), h('span', { class: 'ib-list__d' }, m.important && !m.read ? tag('Yanıt', 'warn') : fmt.dm(m.date))))));
+    h('a', { href: `#/gelen/${m.id}`, class: 'ib-row' }, mailArt(m), h('span', { class: 'ell' }, h('small', { class: 'ell' }, `${m.from}`), h('b', { class: 'ell' }, m.subject)), h('span', { class: 'ib-list__d' }, m.important && !m.read ? tag('Yanıt', 'warn') : fmt.dm(m.date))))));
   const reader = cur ? h('article', { class: 'ib-read' },
+    mailCard(cur),
     h('header', null, h('p', { class: 't-s' }, `${cur.from}${cur.role ? `, ${cur.role}` : ''}, ${fmt.long(cur.date)}`), h('h1', { class: 't-d3' }, cur.subject)),
     h('div', { class: 't-prose' }, h('p', null, cur.body)),
     mailActions(cur)) : h('div', { class: 'ib-read' }, empty('mail', mails.length ? 'Bir mesaj seç' : 'Gelen kutusu boş', mails.length ? 'Soldaki listeden bir mesaj açabilirsin. Önemli mesajlar Devam düğmesini durdurur, diğerleri durdurmaz.' : 'Yönetim, ekip ve menajerlerden gelen mesajlar burada toplanır.'));
@@ -187,8 +227,8 @@ function news(params, ctx) {
   return h('div', null, pageHead({ title: 'Haberler', sub: 'Lig, transfer ve kulüp gündemi' }),
     h('div', { class: 'nw' },
       h('div', { class: 'nw-main' }, seg([{ v: 'all', l: 'Tümü' }, { v: 'mine', l: 'Kulübüm' }], tab === 'fans' ? 'all' : tab, (v) => { ui.newsTab = v; go(`#/haberler?t=${v}`); }, { label: 'Haber filtresi' }),
-        items.length ? h('div', { class: 'nw-list' }, items.map((n, i) => h('article', { class: ['nw-item', i === 0 && 'is-lead'] }, h('p', { class: 't-xs' }, `${fmt.long(n.date)}${n.kind === 'transfer' ? ', transfer' : n.kind === 'match' ? ', maç' : ''}`), h('h2', { class: i === 0 ? 't-d2' : 't-d3' }, n.title), h('p', { class: 't-prose' }, n.body),
-          n.fixtureId && sel.fixture(n.fixtureId)?.events ? h('a', { class: 'k-link', href: `#/mac/${n.fixtureId}/sonuc` }, 'Maç raporu', icon('right', { size: 14 })) : null)))
+        items.length ? h('div', { class: 'nw-list' }, items.map((n, i) => h('article', { class: ['nw-item', i === 0 && 'is-lead', (n.clubIds?.length || n.playerIds?.length) && 'has-art'] }, newsArt(n, i === 0), h('div', { class: 'nw-item__b' }, h('p', { class: 't-xs' }, `${fmt.long(n.date)}${n.kind === 'transfer' ? ', transfer' : n.kind === 'match' ? ', maç' : ''}`), h('h2', { class: i === 0 ? 't-d2' : 't-d3' }, n.title), h('p', { class: 't-prose' }, n.body),
+          n.fixtureId && sel.fixture(n.fixtureId)?.events ? h('a', { class: 'k-link', href: `#/mac/${n.fixtureId}/sonuc` }, 'Maç raporu', icon('right', { size: 14 })) : null))))
           : empty('news', 'Haber yok', 'Maçlar oynandıkça ve transferler yapıldıkça gündem dolacak.')),
       h('aside', { class: 'nw-fans', 'aria-label': 'Taraftar akışı' }, h('h2', { class: 't-h' }, 'Tribünden'), h('p', { class: 't-xs' }, 'Taraftarların ne düşündüğü maç sonuçları ve kararlarınla değişir.'),
         fans.length ? h('ul', { class: 'hm-fans' }, fans.slice(0, 20).map((p) => fanPost(p, { full: true }))) : empty('heart', 'Tribün sessiz', 'İlk maçtan sonra taraftarlar konuşmaya başlar.'))));

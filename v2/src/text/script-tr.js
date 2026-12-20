@@ -51,7 +51,9 @@ const ALIAS = {};
 [['I', 'ı i u ü yı yi yu yü nı ni nu nü'], ['A', 'a e ya ye na ne'], ['IN', 'ın in un ün nın nin nun nün'], ['DA', 'da de ta te nda nde'], ['DAN', 'dan den tan ten ndan nden'], ['LA', 'la le yla yle'],
  ['DAKI', 'daki deki taki teki'], ['LIK', 'lık lik luk lük'], ['LI', 'lı li lu lü'], ['SIZ', 'sız siz suz süz'], ['DIR', 'dır dir dur dür tır tir tur tür'], ['SI', 'sı si su sü'], ['CA', 'ca ce ça çe'], ['LAR', 'lar ler']]
   .forEach(([k, v]) => { ALIAS[k] = k; v.split(' ').forEach(x => { ALIAS[x] = k; ALIAS["'" + x] = k; }); });
+let EN = false;   // English career text: no Turkish suffixes, English money
 function ek(val, key) {
+  if (EN) return String(val);
   const { p, proper, kind } = pron(val);
   const k = ALIAS[key] || ALIAS[String(key).toLowerCase()]; if (!k) return String(val) + (proper ? "'" : '') + String(key).replace(/^'/, '');
   let lv = 'e'; for (let i = p.length - 1; i >= 0; i--) if (VOW.includes(p[i])) { lv = p[i]; break; }
@@ -71,6 +73,7 @@ function ek(val, key) {
 
 // para: 12500000 → "12,5 milyon euro"; 850000 → "850 bin euro"
 function para(v, unit) {
+  if (EN) { const a0 = Math.abs(+v || 0), g = x => String(Math.round(x * 10) / 10); return '€' + (a0 >= 1e9 ? g(v / 1e9) + 'bn' : a0 >= 1e6 ? g(v / 1e6) + 'm' : a0 >= 1e3 ? g(v / 1e3) + 'k' : String(Math.round(+v || 0))); }
   unit = unit || 'euro'; v = +v || 0; const a = Math.abs(v);
   const f = x => (Math.round(x * 10) / 10).toString().replace('.', ',');
   if (a >= 1e9) return f(v / 1e9) + ' milyar ' + unit;
@@ -1825,6 +1828,7 @@ function count() {
 }
 const Script = {
   version: '1.0.0', lang: 'tr', data: D,
+  setEnglish: on => { EN = !!on; Script.lang = on ? 'en' : 'tr'; },
   // dil
   ek, para, fill, cap: trUpper1, upper: trUpperAll, pron: (word, p) => { PRON[trLower(word)] = p; }, possessive: word => { POSS.add(trLower(word)); }, numWord,
   // bağlam ve etkiler

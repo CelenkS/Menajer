@@ -40,7 +40,7 @@ const isFlat = o => {
   return n > 0;
 };
 
-const CHUNK = 4000;
+const CHUNK = 1200;
 /** Column-major packing of an id → record map (generator: yields every CHUNK records so callers can stay responsive). */
 function* packMapGen(m, pre, maxDepth = 2) {
   const keys = Object.keys(m), n = keys.length, cols = new Map();
@@ -324,13 +324,15 @@ export async function openStore(opt = {}) {
   const idb = typeof indexedDB !== 'undefined' ? indexedDB : null;
   let be = opt.backend === 'memory' || !idb ? memoryBackend() : idbBackend(idb);
   if (be.kind === 'idb') {
-    try { await be.keys('slots'); } catch (e) { console.warn('[store] IndexedDB unavailable, using memory', e); be = memoryBackend(); }
+    try { await be.keys('slots'); } catch (e) { console.warn('[store] IndexedDB unavailable, using memory', e); be = memoryBackend(); be.failed = true; }
+    // ask the browser not to evict the saves when it frees space
+    try { await globalThis.navigator?.storage?.persist?.(); } catch { /* not offered */ }
   }
   return new Store(be);
 }
 
 export class Store {
-  constructor(be) { this.be = be; this.kind = be.kind; }
+  constructor(be) { this.be = be; this.kind = be.kind; this.failed = !!be.failed; }
   /** @returns {Promise<Object[]>} slot metas, newest first */
   async list() { return (await this.be.all('slots')).sort((a, b) => b.savedAt - a.savedAt); }
   /** Save W into slotId. Keeps the previous save as a rolling backup. @returns {Promise<{ms:number, meta:Object}>} */
@@ -345,7 +347,13 @@ export class Store {
       }
     }
     const rec = await packSave(W, { onTick });
-    await this.be.put('worlds', slotId, rec);
+    try { await this.be.put('worlds', slotId, rec); }
+    catch (e) {
+      // disk quota: drop this slot's backups and try once more, the career itself matters most
+      console.warn('[store] save failed, retrying without backups', e);
+      for (let i = 0; i < BACKUPS; i++) { try { await this.be.del('backups', `${slotId}:${i}`); } catch { /* ignore */ } }
+      await this.be.put('worlds', slotId, rec);
+    }
     const meta = { ...metaOf(W, slotId), bytes: rec.size };
     await this.be.put('slots', slotId, meta);
     return { ms: Date.now() - t0, meta };

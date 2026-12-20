@@ -230,8 +230,11 @@ export function face(seed, club, size = 40, o = {}) {
   if (seed && typeof seed === 'object') {
     // everyone gets the drawn face (the user preferred it to the painted portraits); ART_FACES brings the painted set back
     const pv = seed; const pf = ART_FACES ? portraitOf(pv) : null;
-    if (pf) return h('img', { class: ['k-face', 'k-face--art', pf.endsWith('|m') && 'is-flip', o.cls], src: `assets/yuz/${pf.split('|')[0]}.webp`, width: size, height: size, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
-    return face(pv.id, club === undefined ? pv.club : club, size, { ...lookOfF(pv), ...o });
+    const el = pf ? h('img', { class: ['k-face', 'k-face--art', pf.endsWith('|m') && 'is-flip', o.cls], src: `assets/yuz/${pf.split('|')[0]}.webp`, width: size, height: size, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' })
+      : face(pv.id, club === undefined ? pv.club : club, size, { ...lookOfF(pv), ...o });
+    // a player's face opens the profile (see installProfileLinks); staff faces are drawn from an id and stay inert
+    if (Array.isArray(pv.pos) && pv.id != null && el?.setAttribute) el.setAttribute('data-pid', String(pv.id));
+    return el;
   }
   return svgEl(faceSvg(seed, club, size, o));
 }
@@ -287,3 +290,16 @@ export const when = (iso, now) => `${fmt.day3(iso)} ${fmt.dm(iso)}${now ? `, ${f
 export function facts(pairs) { return h('dl', { class: 'k-facts' }, pairs.filter(Boolean).map(([l, v]) => h('div', null, h('dt', null, l), h('dd', null, v)))); }
 
 export { h, s, append, mount, icon };
+
+/**
+ * One click on a player's face anywhere opens the profile; inside a control (tactics discs, bench chips, pickers) a
+ * single click keeps the control's own job and a double click opens the profile.
+ */
+export function installProfileLinks(goTo) {
+  if (globalThis.__mjProfileLinks) return; globalThis.__mjProfileLinks = true;
+  const live = () => /^#\/mac\/[^/]+\/(izle|canli)/.test(location.hash); // never leave a live match
+  const pidOf = (e) => e.target?.closest?.('[data-pid]')?.getAttribute('data-pid');
+  const inControl = (e) => !!e.target.closest('button, a, input, select, textarea, label, [role=button], [draggable=true], [data-nolink]');
+  document.addEventListener('click', (e) => { const pid = pidOf(e); if (!pid || inControl(e) || e.defaultPrevented || live()) return; e.preventDefault(); goTo(`#/oyuncu/${pid}`); });
+  document.addEventListener('dblclick', (e) => { const el = e.target?.closest?.('[data-pid]') || e.target?.closest?.('.tc-disc')?.querySelector('[data-pid]'); const pid = el?.getAttribute('data-pid'); if (!pid || live()) return; e.preventDefault(); goTo(`#/oyuncu/${pid}`); });
+}

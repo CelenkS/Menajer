@@ -329,7 +329,7 @@ function tacticsMain() {
           h('span', { class: 't-s' }, ui.edit ? 'Bir oyuncuyu boş noktaya sürükle ya da önce oyuncuya, sonra boş noktaya dokun. Dörtlüyü üçlüye çevirmek için bir beki orta sahaya taşı.' : 'Oyuncuları sahada istediğin yere taşıyıp kendi dizilişini kur.')) : null,
         h('div', { class: 'tc3-pitch' }, ipPitch(n, { slot: ui.slot, onPick: pick, onDrop: drop, edit: !!ui.edit, onMove: move, problems: new Map(probs.map((x) => [x.slot, x])) })),
         ipui.phase === 'tr' ? gfoot(n) : validator(n, ls, { compact: true }),
-        h('p', { class: 'tc-hint t-xs mu' }, 'Oyuncuya tıkla: rolünü, görevini ve yerine girebilecekleri sağda görürsün. Yedekten sahaya sürükleyerek de değişiklik yaparsın.'),
+        h('p', { class: 'tc-hint t-xs mu' }, 'Oyuncuya tıkla: rolünü, görevini ve yerine girebilecekleri sağda görürsün. Yedekten sahaya sürükleyerek de değişiklik yaparsın. Çift tıklarsan profili açılır.'),
         h('section', { class: 'tc3-bench k-pn' }, benchList())),
       h('div', { class: 'tc3-r' }, view === 'pl' && si >= 0 ? right : planPanel(n, ls))));
 }

@@ -10,15 +10,12 @@ Sitedeki oyunun (`../v2`) Windows, macOS ve Linux için masaüstü sürümü. El
 
 ## Paket alma
 
-    npm run dist:win       # dist/win-unpacked
+    npm run dist:win       # dist/Futbol Menajer 26-<sürüm>-win-x64.zip (+ dist/win-unpacked)
     npm run dist:mac       # dist/mac (macOS üzerinde alınmalı)
     npm run dist:linux     # dist/linux-unpacked
 
 `sync-game.mjs` önce `../v2` içeriğini `game/` klasörüne kopyalar (testler ve belgeler hariç).
 
-## Steam'e çıkış için kalanlar
+## Steam
 
-- Steamworks hesabı ve uygulama numarası (App ID).
-- `steamworks.js` ile başarımlar ve Steam Cloud (kayıt klasörü: uygulama verisi / IndexedDB).
-- Mağaza görselleri, fragman, yaş derecelendirmesi anketi.
-- Windows için kod imzalama (önerilir), macOS için Apple imzası ve onayı.
+Steam bağlantısı, başarımlar, mağaza metinleri ve yapılacaklar listesi: `steam/README.md`.
