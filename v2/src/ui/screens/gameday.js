@@ -74,18 +74,32 @@ export function openTeamTalk(stage, fixtureId, o = {}) {
   const oppC = oppClub(f);
   const mor = players.map((p) => p.morale ?? 60); const avgM = mor.length ? Math.round(mor.reduce((a, b) => a + b, 0) / mor.length) : 60;
   const moodW = (m) => (m >= 75 ? 'Çok istekli' : m >= 60 ? 'İstekli' : m >= 45 ? 'Kararsız' : 'Morali bozuk');
-  const band = h('div', { class: 'tt2-band tt2-room', style: { 'background-image': `url(${roomUrl('soyunma')})` } },
-    h('div', { class: 'tt2-me' }, mgrFace(club, 64), h('span', null, h('b', null, sel.me().person?.name || 'Hoca'), h('small', null, 'Teknik direktör'))),
-    h('div', { class: 'tt2-vs' }, crest(club, 34), h('b', null, clubShort(club)),
-      h('strong', { class: 'tt2-sc' }, usTop ? `${usTop[0]}–${usTop[1]}` : 'vs'),
-      h('b', null, clubShort(oppC)), crest(oppC, 34)),
-    h('div', { class: 'tt2-mood' }, h('small', null, 'Soyunma odasının havası'), h('b', null, moodW(avgM)),
-      h('i', { class: 'tt2-meter', 'aria-hidden': 'true' }, h('b', { style: `width:${avgM}%` }))),
-    h('ul', { class: 'tt2-pl', 'aria-label': 'Oyuncuların morali' }, (players.length >= 6 ? players : sel.squad().filter((x) => !x.inj).sort((a, b) => b.ovr - a.ovr)).slice(0, 11).map((p) => { const m = p.morale ?? 60;
-      const pp = sel.player(p.id);
-      return h('li', { class: m >= 70 ? 'is-hi' : m < 45 ? 'is-lo' : '', title: `${p.name}: ${moodW(m)}` }, pp ? face(pp, club, 44) : null, h('span', null, h('i', { 'aria-hidden': 'true' }), lastName(p.name))); })));
+  // Menajer 1 dressing room: name plates and shirts in club colours on the lockers, the squad seated on two benches,
+  // a speech bubble over each player once he reacts, and the manager's dialogue box underneath
+  const cc = /^#[0-9a-f]{3,8}$/i.test(club.colors?.[0] || '') ? club.colors[0] : '#2D6BE4';
+  const room = (players.length >= 6 ? players : sel.squad().filter((x) => !x.inj).sort((a, b) => b.ovr - a.ovr)).slice(0, 14);
+  const jersey = (num) => { const e = h('span', { class: 'lr2-jr', 'aria-hidden': 'true' }); e.innerHTML = `<svg viewBox="0 0 60 56"><path d="M18 3l-14 7 5 13 6-3v33h30V20l6 3 5-13-14-7c-2 4-6 6-12 6S20 7 18 3z" fill="${cc}" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/><path d="M18 3c2 4 6 6 12 6s10-2 12-6" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1.5"/><text x="30" y="40" text-anchor="middle" font-size="17" font-weight="800" fill="rgba(255,255,255,.92)">${num == null ? '' : +num}</text></svg>`; return e; };
+  const bubbles = new Map();
+  const rateOf = (p) => stage === 'pre' ? null : (p.rating ?? null);
+  const seat = (p, i) => { const pp = sel.player(p.id); const m = p.morale ?? 60; const bub = h('span', { class: 'lr2-bub', hidden: true }); bubbles.set(p.id, bub); bubbles.set(p.name, bub);
+    const r = rateOf(p);
+    return h('div', { class: 'lr2-p', style: { '--d': `${(i % 8) * 40}ms` }, title: `${p.name}: ${moodW(m)}` }, bub,
+      h('span', { class: 'lr2-f' + (m >= 70 ? ' is-hi' : m < 45 ? ' is-lo' : '') }, pp ? face(pp, club, 60) : null),
+      h('b', null, lastName(p.name)),
+      r != null ? h('span', { class: 'lr2-rt' + (r >= 7.5 ? ' hi' : r < 6 ? ' lo' : '') }, (+r).toFixed(1).replace('.', ',')) : h('small', null, moodW(m))); };
+  const half = Math.ceil(room.length / 2);
+  const band = h('div', { class: 'lr2', style: { '--cc': cc } },
+    h('div', { class: 'lr2-top' },
+      h('div', { class: 'lr2-vs' }, crest(club, 30), h('b', null, clubShort(club)), h('strong', null, usTop ? `${usTop[0]}–${usTop[1]}` : 'vs'), h('b', null, clubShort(oppC)), crest(oppC, 30)),
+      h('div', { class: 'lr2-mood' }, h('small', null, 'Oda havası'), h('i', { class: 'lr2-meter', 'aria-hidden': 'true' }, h('b', { class: 'lr2-mv', style: { width: `${avgM}%` } })), h('em', null, moodW(avgM)))),
+    h('div', { class: 'lr2-scene' },
+      h('div', { class: 'lr2-wall' }, room.map((p) => { const pp = sel.player(p.id); return h('div', { class: 'lr2-lk' }, h('div', { class: 'lr2-plate' }, lastName(p.name)), jersey(pp?.squadNo), h('div', { class: 'lr2-hook' })); })),
+      h('div', { class: 'lr2-bench b1' }), h('div', { class: 'lr2-bench b2' }),
+      h('div', { class: 'lr2-seats' }, h('div', { class: 'lr2-row r1' }, room.slice(0, half).map(seat)), h('div', { class: 'lr2-row r2' }, room.slice(half).map((p, i) => seat(p, i + half))))));
+  const showBubbles = (res) => (res.reactions || []).forEach((r, i) => { const el = bubbles.get(r.id) || bubbles.get(r.name); if (!el) return;
+    setTimeout(() => { el.hidden = false; el.className = 'lr2-bub ' + (r.v >= 2 ? 'pos' : r.v <= -2 ? 'neg' : ''); el.textContent = r.v >= 2 ? 'Gaza geldi' : r.v <= -2 ? 'Kırgın' : 'Dinledi'; el.title = r.line || ''; }, 200 + i * 90); });
   const sh = sheet({ title: `Soyunma odası: ${stageName}`, size: 'l', cls: 'tt', onClose: () => { scene?.stop(); if (!done) { done = true; o.onDone?.(null); } } },
-    SCENES ? host : band, h('div', { class: 'tt-body' }, tip ? h('p', { class: 'tt-asst' }, icon('info', { size: 16 }), h('span', null, h('b', null, 'Yardımcın: '), tip)) : null, said, list), foot);
+    SCENES ? host : band, h('div', { class: 'tt-body lr2-dlg' }, h('div', { class: 'lr2-me' }, mgrFace(club, 96), h('b', null, sel.me().person?.name || 'Hoca')), h('div', { class: 'lr2-box' }, tip ? h('p', { class: 'tt-asst' }, icon('info', { size: 16 }), h('span', null, h('b', null, 'Yardımcın: '), tip)) : null, said, list)), foot);
   const us = o.score || (f.result ? [f.result[usSide(f)], f.result[1 - usSide(f)]] : [0, 0]);
   const mood0 = stage === 'pre' ? 'focused' : us[0] > us[1] ? (stage === 'ft' ? 'celebrate' : 'fired') : us[0] < us[1] ? 'dejected' : 'focused';
   // the 3D room froze on weaker devices: the talk runs without it (SCENES brings it back)
@@ -101,7 +115,8 @@ export function openTeamTalk(stage, fixtureId, o = {}) {
         res.repeated ? h('small', { class: 'mu' }, ' Aynı sözleri sık kullandın; etkisi azaldı.') : null),
       h('ul', null, (res.reactions || []).slice().sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 5).map((r) => h('li', null, h('b', null, r.name), h('span', { class: r.v >= 2 ? 'acc' : r.v <= -2 ? 'neg' : 'mu' }, r.line)))),
       res.captain ? h('p', { class: 'tt-cap' }, h('b', null, 'Kaptan: '), res.captain) : null));
-    said.replaceChildren(h('blockquote', { class: 't-prose' }, `“${res.said}”`));
+    said.replaceChildren(h('blockquote', { class: 't-prose' }, `“${res.said}”`)); showBubbles(res);
+    const mv = band.querySelector('.lr2-mv'); if (mv) mv.style.width = `${Math.max(0, Math.min(100, avgM + avg * 4))}%`;
     foot.replaceChildren(btn(stage === 'pre' ? 'Sahaya çık' : stage === 'ht' ? 'İkinci yarıya başla' : 'Tamam', { kind: 'pri', onClick: () => finish(res) }));
     if (!game) act.talkDone({ avg, stage });
   }
