@@ -35,11 +35,17 @@ export function neutral(P) {
   P.fill(0); P[CH.knL] = P[CH.knR] = 0.06; P[CH.thL] = P[CH.thR] = 0.03; P[CH.abL] = P[CH.abR] = 0.12; P[CH.elL] = P[CH.elR] = 0.18;
   P[CH.abtL] = P[CH.abtR] = 0.04; P[CH.lean] = 0.03; P[CH.y] = STAND_Y; return P;
 }
-/** Stride (metres per full two-step cycle) at a ground speed (m/s). Pure. */
-export function cycleLen(sp) {
-  if (sp <= 1.5) return 1.0 + 0.37 * sp;
-  if (sp <= 4) return 1.555 + (sp - 1.5) * 0.56;
-  return Math.min(4.0, 2.955 + (sp - 4) * 0.2);
+/**
+ * Stride (metres per full two-step cycle) at a ground speed (m/s). `dir` is the travel direction relative to the facing
+ * (0 forward, π backward, ±π/2 sideways): back-pedals and side-shuffles take shorter, quicker steps. Pure.
+ */
+export function cycleLen(sp, dir = 0) {
+  let c;
+  if (sp <= 1.5) c = 1.0 + 0.25 * sp;
+  else if (sp <= 4) c = 1.375 + (sp - 1.5) * 0.5;
+  else c = Math.min(4.0, 2.625 + (sp - 4) * 0.28);
+  if (dir) { const cx = Math.cos(dir); c *= 1 - 0.42 * Math.abs(Math.sin(dir)) - 0.3 * Math.max(0, -cx); }
+  return c;
 }
 /** Vertical drop hip joint → ankle for a thigh flexion th and knee flexion kn (sagittal plane). */
 export const legDrop = (th, kn) => LEG.LT * Math.cos(th) + LEG.LS * Math.cos(th - kn);
@@ -55,53 +61,129 @@ export function settle(P) {
   const w = clamp(P[CH.yw], 0, 1); P[CH.y] = fk + (P[CH.yA] - fk) * w + P[CH.lift]; return P;
 }
 
+// ---- two-bone leg IK (hip joint → ankle), results in module scratch (no allocation) ----
+const LL = LEG.LT + LEG.LS; let ikTh = 0, ikKn = 0, ikAb = 0;
+/** Thigh flexion / knee flexion that put the ankle dx forward and dy below the hip joint (sagittal). */
+function ik2(dx, dy) {
+  let d = Math.sqrt(dx * dx + dy * dy); if (d > LL * 0.997) d = LL * 0.997; if (d < 0.3) d = 0.3;
+  const T2 = LEG.LT * LEG.LT, S2 = LEG.LS * LEG.LS;
+  ikKn = Math.acos(clamp((d * d - T2 - S2) / (2 * LEG.LT * LEG.LS), -1, 1));
+  ikTh = Math.atan2(dx, dy) + Math.acos(clamp((T2 + d * d - S2) / (2 * LEG.LT * d), -1, 1));
+}
+/** 3D target: fwd (m, along the facing), out (m, away from the body's midline for that leg), down (m below the hip joint). */
+function ik3(fwd, out, down) { ikAb = Math.atan2(out, down); ik2(fwd, Math.sqrt(down * down + out * out)); }
+/** knee flexion → hip-joint height over the ankle with the ankle straight below the hip */
+const dropAt = (kn) => Math.sqrt(LEG.LT * LEG.LT + LEG.LS * LEG.LS + 2 * LEG.LT * LEG.LS * Math.cos(kn));
+const frac = (x) => x - Math.floor(x);
+/** smooth ease from a to b over u (0..1) */
+const ease = (a, b, u) => a + (b - a) * sstep(u);
+
 /**
- * Locomotion pose: idle (sp ≈ 0) through walk, jog and run to sprint. ph = cycle phase (radians, advanced by
- * odometer / cycleLen(sp) · 2π by the caller), sp = ground speed m/s.
+ * Locomotion pose: idle (sp ≈ 0) through walk, jog and run to sprint, plus back-pedal and side-shuffle.
+ * ph = cycle phase (radians, advanced by odometer / cycleLen(sp, dir) · 2π by the caller), sp = ground speed m/s.
+ * Built like a gait, not a sine wave: each foot is planted for the stance part of its cycle (the duty factor falls from
+ * 0.6 walking to ~0.27 sprinting, so a run has a real flight phase) and is placed by leg IK, so it stays on its spot
+ * while the body passes over it; the swing is a joint-space path (heel recovery under the hips, knee drive, the shin
+ * reaching out and pawing back before the strike). Arms swing from the shoulder against the legs with a ~90° elbow
+ * (more open behind, more closed in front at speed). Torso lean follows speed and acceleration (o.acc m/s², braking
+ * leans back and sits the hips down).
+ * o.dir: travel direction relative to the facing (0 forward, π back-pedal, +π/2 toward the figure's left).
  * Dribbling (o.dribble) adds a touch once a cycle with o.foot ('L'|'R', default 'R') at phase ≈ 3π/2 for the right foot
  * (π/2 for the left): the foot meets the ball as it reaches out (see dribbleOffset).
- * @param {Float32Array} P @param {number} ph @param {number} sp @param {{t?:number, dribble?:boolean, gk?:boolean, foot?:string}} [o]
+ * @param {Float32Array} P @param {number} ph @param {number} sp
+ * @param {{t?:number, dribble?:boolean, gk?:boolean, foot?:string, dir?:number, acc?:number}} [o]
  * @example const P = newPose(); locomotion(P, 1.2, 6.5); // a running frame
  */
 export function locomotion(P, ph, sp, o = {}) {
   neutral(P);
-  const t = o.t || 0; const w = sstep(sp / 1.4); const run = sstep((sp - 2.4) / 2.4); const spr = sstep((sp - 6.2) / 1.8);
-  const C = cycleLen(sp); const dr = o.dribble ? 1 : 0; const tf = o.foot === 'L' ? 0 : 1;   // touch foot (0 left, 1 right)
-  const A = clamp(C / (TAU * (LEG.LT + LEG.LS)), 0, 0.8) * w * (dr ? 0.85 : 1);
+  const t = o.t || 0; const dir = o.dir || 0; const cx = Math.cos(dir), cz = Math.sin(dir);
+  const w = sstep(sp / 1.2); const run = sstep((sp - 1.8) / 1.7); const spr = sstep((sp - 5.6) / 2.4);
+  const jw = sstep(cx * 1.4 - 0.2);             // forward gait share (joint-space swing, knee drive, big arm swing)
+  const lw = Math.abs(cz), bw = Math.max(0, -cx); const ath = Math.max(lw, bw);   // athletic (shuffle / back-pedal) share
+  const acc = clamp(o.acc || 0, -8, 6) * jw; const brake = sstep(-acc / 5);
+  const C = cycleLen(sp, dir); const dr = o.dribble ? 1 : 0; const tf = o.foot === 'L' ? 0 : 1;
+  // duty factor and contact length: walk ≈ 0.6 (double support), run → a flight phase
+  const Smax = (0.84 + 0.08 * spr) * (1 - 0.25 * ath);
+  let D = 0.6 + (clamp(Smax / C, 0.22, 0.6) - 0.6) * run; D = clamp(Math.min(D, Smax / C) + 0.06 * brake, 0.2, 0.62);
+  const S = D * C * sstep(sp / 0.7) * (dr ? 0.88 : 1);   // metres the body travels over a planted foot
+  const aTd = 0.42 - 0.04 * spr;                        // share of the contact ahead of the hip
+  const xTd = S * aTd, xTo = xTd - S;
+  // hip-joint height: mid-stance knee flexion sets it; walking vaults over the leg (highest mid-stance), running
+  // compresses (lowest mid-stance, highest in flight)
+  const km = 0.1 + 0.12 * w + run * (0.42 - 0.1 * spr) + 0.25 * ath * w + 0.2 * brake + (o.gk ? 0 : 0);
+  const amp = w * ((1 - run) * -0.018 + run * (0.034 - 0.01 * spr)) * (1 - 0.7 * ath);
+  const ftTo = (0.35 + 0.3 * run) * w * (1 - 0.5 * ath);   // toe-off plantar flexion (heel up, the ankle rises)
+  const liftTo = 0.12 * Math.sin(ftTo);
+  const Lm = LL * 0.985;
+  let hb = LEG.AH + dropAt(km) + amp;                    // hip height at mid-stance = hb − amp
+  const cD = Math.cos(TAU * D);                         // touchdown / toe-off sit at step phase 0 and 2D
+  hb = Math.min(hb, LEG.AH + Math.sqrt(Math.max(0.01, Lm * Lm - xTd * xTd)) + amp * cD, LEG.AH + liftTo + Math.sqrt(Math.max(0.01, Lm * Lm - xTo * xTo)) + amp * cD);
+  const uL = frac((ph - Math.PI / 2) / TAU);            // left foot's cycle position, 0 = its touchdown
+  const q = frac(uL * 2);                               // step phase (each foot's stance starts at 0)
+  const h = hb - amp * Math.cos(TAU * (q - D));
+  // pelvis: sways over the stance foot when walking (feet stay put: the IK targets compensate)
+  const lat = 0.016 * w * (1 - run) * Math.cos(TAU * (uL - D / 2));
+  // touchdown / toe-off joint angles (forward gait), the ends of the swing path
+  const hTd = hb - amp * cD;
+  ik2(xTd, hTd - LEG.AH); const thTd = ikTh, knTd = ikKn;
+  ik2(xTo, hTd - LEG.AH - liftTo); const thTo = ikTh, knTo = ikKn;
+  const thPk = thTd + (0.05 + 0.12 * run + 0.5 * spr) * w;           // knee drive
+  const knPk = (0.95 + 0.62 * run + 0.72 * spr) * w + 0.1;            // heel recovery (≈ 2.3 rad sprinting: heel to the seat)
+  const sk = 0.3 + 0.08 * run;                                         // swing share where the knee is most folded
+  const ftHs = (-0.22 * (1 - run) - 0.08 * run * (1 - spr) + 0.12 * spr) * w;   // heel strike (walk/jog) → forefoot (sprint)
   for (let s = 0; s < 2; s++) {
-    const f = ph + s * Math.PI; const sw = Math.max(0, Math.cos(f + 0.5 + 0.45 * run));   // swing: knee folds after toe-off, reaches out before the strike
-    let th = A * Math.sin(f) + run * 0.14; let kn = 0.07 + (0.1 * w + 0.28 * run) * Math.max(0, -Math.cos(f)) + (0.6 * w + 1.15 * run + 0.3 * spr) * Math.pow(sw, 1.2);
-    // ankle: toe-off push (plantar flexion behind the body), heel first at the strike (dorsiflexion as the foot reaches out)
-    let ft = (0.3 * w + 0.35 * run) * Math.max(0, Math.sin(-f)) * Math.max(0, Math.cos(f + 0.6));
-    const strike = Math.exp(-Math.pow(wrapPi(f - Math.PI / 2 + 0.25), 2) * 6); ft -= (0.22 * w - 0.08 * spr) * strike;
-    let abt = 0.04 - 0.02 * run;
-    // dribble touch: once a cycle the touch foot reaches a little further, ankle locked and toe down, inside of the foot
-    if (dr && s === tf) { const k = Math.exp(-Math.pow(wrapPi(f - Math.PI / 2), 2) * 5) * (0.6 + 0.4 * w);
-      th += 0.16 * k; kn = kn * (1 - 0.45 * k) + 0.12 * k; ft = ft * (1 - k) + 0.32 * k; abt -= 0.06 * k; }
-    const b = s ? 4 : 0; P[b] = th; P[b + 1] = kn; P[b + 2] = ft; P[b + 3] = abt;
-    // arms swing against the same-side leg from the shoulder; the elbow folds more on the forward swing; at speed the
-    // hands come across the body a little (never exaggerated)
-    const a = s ? 11 : 8; const armA = 0.24 * w + 0.32 * run + 0.22 * spr; const fwd = Math.max(0, -Math.sin(f));
-    P[a] = -armA * Math.sin(f) + 0.05 * run - 0.04 * w; P[a + 1] = 0.2 + 0.18 * w + 0.85 * run + 0.15 * spr + (0.1 * w + 0.3 * run) * fwd;
-    P[a + 2] = 0.1 + 0.07 * run - 0.07 * run * fwd + (dr ? 0.12 : 0);
+    const u = s ? frac(uL + 0.5) : uL; const side = s ? -1 : 1;   // side: +1 left (+X), −1 right
+    let th, kn, ab, ft;
+    const latOut = -lat * side;   // keep the foot under its spot while the pelvis sways
+    if (u < D) {   // stance: foot planted, the body passes over it
+      const v = u / D; const x = xTd - S * v;
+      ft = v < 0.18 ? ease(ftHs, 0, v / 0.18) : v > 0.55 ? ease(0, ftTo, (v - 0.55) / 0.45) : 0;
+      const lift = ft > 0 ? 0.12 * Math.sin(ft) : 0.05 * Math.sin(-ft);
+      const hh = h; ik3(x * cx, x * cz * side + latOut + 0.012 * ath, hh - LEG.AH - lift); th = ikTh; kn = ikKn; ab = ikAb;
+    } else {       // swing
+      const sw = (u - D) / (1 - D);
+      // joint-space path (forward running / walking)
+      const thJ = sw < 0.7 ? ease(thTo, thPk, sw / 0.7) : ease(thPk, thTd, (sw - 0.7) / 0.3);
+      const knJ = sw < sk ? knTo + (knPk - knTo) * Math.sin(Math.PI / 2 * sstep(sw / sk)) : ease(knPk, knTd, (sw - sk) / (0.92 - sk));
+      // foot-space path (back-pedal, shuffle): low step from the toe-off spot to the next touchdown spot
+      const xs = xTo + (xTd - xTo) * sstep(sw); const fl = (0.06 + 0.05 * run) * w * Math.sin(Math.PI * sw);
+      ik3(xs * cx, xs * cz * side + latOut + 0.012 * ath + (lw > 0.3 ? 0.03 * Math.sin(Math.PI * sw) : 0), h - LEG.AH - fl);
+      th = thJ * jw + ikTh * (1 - jw); kn = knJ * jw + ikKn * (1 - jw); ab = ikAb * (1 - jw);
+      ft = sw < 0.35 ? ease(ftTo, 0.28 * w, sw / 0.35) : ease(0.28 * w, ftHs, (sw - 0.35) / 0.65);
+      // never through the turf
+      const ah = h - legDrop(th, kn) * Math.cos(ab);
+      if (ah < LEG.AH + 0.01) { ik2(legReach(th, kn), h - LEG.AH - 0.01); th = ikTh; kn = ikKn; }
+    }
+    // dribble touch: late in the swing the touch foot reaches a little further, ankle locked, toe down
+    if (dr && s === tf) { const e = wrapPi(TAU * (u + 0.01)); const k = Math.exp(-e * e * 7) * (0.6 + 0.4 * w);
+      th += 0.12 * k; kn = kn * (1 - 0.35 * k) + 0.1 * k; ft = ft * (1 - k) + 0.32 * k; ab -= 0.05 * k; }
+    const b = s ? 4 : 0; P[b] = th; P[b + 1] = kn; P[b + 2] = ft; P[b + 3] = ab + 0.02;
+    // arms: swing against the same-side leg (forward-most as that leg leaves the ground); elbow ≈ 90° jogging, at a
+    // sprint more closed in front (hand to the chin) and open behind (hand past the hip)
+    const a = s ? 11 : 8; const sg = Math.cos(TAU * (u - D - 0.03));
+    const shF = (0.26 * (1 - run) + run * (0.42 + 0.5 * spr)) * w, shB = (0.3 * (1 - run) + run * (0.72 + 0.38 * spr)) * w;
+    const k2 = jw + (1 - jw) * 0.35;
+    P[a] = (sg > 0 ? shF * sg : shB * sg) * k2 + 0.04 * run + 0.25 * ath * w;
+    P[a + 1] = 0.22 + w * ((1 - run) * (0.2 + 0.12 * sg) + run * (1.18 + 0.12 * spr + (0.3 + 0.12 * spr) * sg)) * (1 - 0.3 * ath) + 0.25 * ath * w;
+    P[a + 2] = 0.11 + 0.05 * run - 0.04 * run * Math.max(0, sg) + (dr ? 0.1 : 0) + 0.22 * ath * w;
   }
-  P[CH.lean] = 0.04 + 0.08 * w + 0.1 * run + 0.12 * spr + (dr ? 0.07 : 0);
-  // pelvis turns with the forward leg, shoulders counter-rotate; the hip drops a touch on the swing side; a little sway
-  P[CH.yaw] = -(0.07 * w + 0.05 * run) * Math.sin(ph);
-  P[CH.tw] = (0.17 * w + 0.11 * run) * Math.sin(ph);
-  P[CH.roll] = 0.03 * w * Math.cos(ph) * (1 - 0.6 * run);
-  P[CH.lat] = 0.012 * w * (1 - run) * Math.cos(ph);
-  P[CH.hd] = -P[CH.lean] * 0.55 + (dr ? 0.22 : 0); P[CH.hy] = -(P[CH.yaw] + P[CH.tw]) * 0.8;
-  P[CH.lift] = run * 0.05 * Math.max(0, -Math.cos(2 * ph)) - 0.02 * run;
-  if (w < 1) {   // idle: breathing, a slow weight shift and a glance round
+  // torso and head: lean with speed and acceleration (back when braking); pelvis turns with the legs, shoulders against
+  P[CH.lean] = 0.03 + 0.06 * w + 0.06 * run + 0.1 * spr + acc * 0.04 + (dr ? 0.07 : 0) + 0.12 * ath * w - 0.05 * bw * w;
+  const swL = Math.cos(TAU * (uL - D - 0.03));
+  P[CH.yaw] = (0.06 * w + 0.03 * run) * swL * (1 - 0.6 * ath);
+  P[CH.tw] = -(0.12 * w + 0.08 * run) * swL * (1 - 0.6 * ath);
+  P[CH.roll] = 0.028 * w * (1 - 0.6 * run) * Math.cos(TAU * (uL - (D + 1) / 2));
+  P[CH.lat] = lat;
+  P[CH.side] = 0.08 * cz * w * ath;   // shuffling: shoulders lean a touch into the move
+  P[CH.hd] = -P[CH.lean] * 0.85 + (dr ? 0.24 : 0); P[CH.hy] = -(P[CH.yaw] + P[CH.tw]) * 0.8;
+  P[CH.y] = h + LEG.HJ;
+  if (w < 1) {   // idle: breathing, a slow weight shift and a glance round (blended in as the figure slows down)
     const k = 1 - w; P[CH.lean] += k * 0.015 * Math.sin(t * 1.7); P[CH.roll] += k * 0.025 * Math.sin(t * 0.45); P[CH.lat] += k * 0.02 * Math.sin(t * 0.45);
     P[CH.shL] += k * 0.03 * Math.sin(t * 1.7); P[CH.shR] += k * 0.03 * Math.sin(t * 1.7 + 0.4);
     P[CH.abtL] += k * 0.05; P[CH.abtR] += k * 0.05; P[CH.knL] += k * 0.05 * (1 + Math.sin(t * 0.45)); P[CH.knR] += k * 0.05 * (1 - Math.sin(t * 0.45));
     if (o.gk) { P[CH.knL] += k * 0.25; P[CH.knR] += k * 0.25; P[CH.thL] += k * 0.18; P[CH.thR] += k * 0.18; P[CH.lean] += k * 0.12; P[CH.abL] += k * 0.18; P[CH.abR] += k * 0.18; P[CH.elL] += k * 0.4; P[CH.elR] += k * 0.4; P[CH.shL] += k * 0.25; P[CH.shR] += k * 0.25; P[CH.abtL] += k * 0.08; P[CH.abtR] += k * 0.08; }
+    const y0 = P[CH.y]; settle(P); P[CH.y] = y0 * w + P[CH.y] * k;
   }
-  settle(P);
-  // flight phase of a run: both legs are folded, so the lower-foot rule would sink the body; it floats instead
-  if (run > 0) P[CH.y] = Math.max(P[CH.y], 0.9 - 0.03 * spr + P[CH.lift] * 0.5);
   return P;
 }
 
@@ -121,38 +203,93 @@ export function dribbleOffset(ph, sp, foot = 'R', out = [0, 0]) {
 }
 
 // ---------------- clips: keyframed channels (u = 0..1 over the clip; smoothstep between keys) ----------------
-/** Value of flat key list [u0, v0, u1, v1, ...] at u (smoothstep between neighbours, held at the ends). Pure. */
+/**
+ * Value of flat key list [u0, v0, u1, v1, ...] at u: a monotone cubic through the keys (Fritsch–Carlson tangents), so
+ * motion flows through a key that is not a turning point (a kick passes the contact at speed instead of stopping on
+ * it) and never overshoots a key; held at the ends. Pure.
+ */
 export function kf(k, u) {
   if (u <= k[0]) return k[1]; const n = k.length;
-  for (let i = 2; i < n; i += 2) if (u <= k[i]) { const u0 = k[i - 2]; return k[i - 1] + (k[i + 1] - k[i - 1]) * sstep((u - u0) / Math.max(1e-6, k[i] - u0)); }
+  for (let i = 2; i < n; i += 2) if (u <= k[i]) {
+    const u0 = k[i - 2], u1 = k[i], v0 = k[i - 1], v1 = k[i + 1]; const h = Math.max(1e-6, u1 - u0); const d = (v1 - v0) / h;
+    const m0 = i >= 4 ? slope(k[i - 4], k[i - 3], u0, v0, d) : 0, m1 = i + 2 < n ? slope(u1, v1, k[i + 2], k[i + 3], d) : 0;
+    const t = (u - u0) / h, t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * v0 + (t3 - 2 * t2 + t) * h * m0 + (-2 * t3 + 3 * t2) * v1 + (t3 - t2) * h * m1;
+  }
   return k[n - 1];
 }
+/** tangent at the shared key between a segment of slope d and its neighbour (zero at a turning point, limited). */
+function slope(ua, va, ub, vb, d) {
+  const e = (vb - va) / Math.max(1e-6, ub - ua); if (e * d <= 0) return 0;
+  const m = (e + d) / 2; const lim = 3 * Math.min(Math.abs(e), Math.abs(d)); return Math.sign(m) * Math.min(Math.abs(m), lim);
+}
 const both = (o, ch, keys) => { o[ch + 'L'] = keys; o[ch + 'R'] = keys; return o; };
-const ARMS_BAL = { abL: [0, 0.15, 0.5, 0.75, 1, 0.15], abR: [0, 0.15, 0.5, 0.45, 1, 0.15], elL: [0, 0.3, 1, 0.3], elR: [0, 0.3, 1, 0.3] };
 /** Clip channel keys. Missing channels keep the neutral value. `ground` false: the clip sets the height (yA/yw). */
 export const CLIPS = {
-  pass: Object.assign({ thR: [0, 0, 0.3, -0.45, 0.5, 0.35, 0.72, 0.62, 1, 0.05], knR: [0, 0.1, 0.3, 1.25, 0.5, 0.15, 0.72, 0.3, 1, 0.08], abtR: [0, 0, 0.45, 0.12, 1, 0],
-    thL: [0, 0.05, 0.5, 0.22, 1, 0.04], knL: [0, 0.1, 0.5, 0.32, 1, 0.08], shL: [0, 0, 0.5, 0.3, 1, 0], shR: [0, 0, 0.5, -0.3, 1, 0],
-    lean: [0, 0.08, 0.5, 0.04, 1, 0.06], tw: [0, 0, 0.35, -0.22, 0.6, 0.18, 1, 0], hd: [0, 0.2, 0.5, 0.35, 1, 0.12] }, ARMS_BAL),
-  shot: { thR: [0, 0, 0.35, -0.6, 0.55, 0.55, 0.78, 1.2, 1, 0.08], knR: [0, 0.1, 0.35, 1.55, 0.55, 0.12, 0.78, 0.25, 1, 0.08],
-    thL: [0, 0.05, 0.55, 0.32, 0.8, 0.18, 1, 0.04], knL: [0, 0.1, 0.55, 0.42, 1, 0.08], abL: [0, 0.2, 0.55, 1.05, 1, 0.15], shL: [0, 0, 0.55, 0.45, 1, 0],
-    shR: [0, 0, 0.4, 0.3, 0.55, -0.45, 1, 0], abR: [0, 0.2, 0.55, 0.55, 1, 0.15], elL: [0, 0.3, 1, 0.3], elR: [0, 0.3, 1, 0.3],
-    lean: [0, 0.1, 0.45, 0, 0.6, -0.1, 0.8, 0.14, 1, 0.06], tw: [0, 0, 0.4, -0.32, 0.62, 0.28, 1, 0], hd: [0, 0.2, 0.55, 0.38, 1, 0.1], fwd: [0, 0, 0.6, 0.18, 1, 0] },
-  header: both(both(both({ lift: [0, 0, 0.5, 0.36, 1, 0], lean: [0, 0.1, 0.42, -0.25, 0.55, 0.35, 1, 0.08], hd: [0, -0.2, 0.45, -0.4, 0.55, 0.55, 1, 0.1],
-    thL: [0, 0.1, 0.5, 0.55, 1, 0.05], knL: [0, 0.3, 0.5, 1.1, 1, 0.1], thR: [0, 0.1, 0.5, 0.3, 1, 0.05], knR: [0, 0.3, 0.5, 0.8, 1, 0.1] },
-  'sh', [0, 0.3, 0.5, 1.3, 1, 0.1]), 'ab', [0, 0.2, 0.5, 0.55, 1, 0.12]), 'el', [0, 0.4, 0.5, 0.9, 1, 0.2]),
-  tackle: { thR: [0, 0, 0.5, 0.95, 1, 0.15], knR: [0, 0.3, 0.5, 0.1, 1, 0.15], thL: [0, 0.1, 0.5, -0.2, 1, 0.05], knL: [0, 0.2, 0.5, 0.95, 1, 0.1],
-    lean: [0, 0.15, 0.5, 0.35, 1, 0.1], abL: [0, 0.2, 0.5, 0.6, 1, 0.15], abR: [0, 0.2, 0.5, 0.4, 1, 0.15], shL: [0, 0, 0.5, 0.35, 1, 0], fwd: [0, 0, 0.5, 0.25, 1, 0] },
-  slide: { pitch: [0, 0, 0.3, -1.05, 1, -1.2], roll: [0, 0, 0.35, 0.45, 1, 0.55], yw: [0, 0, 0.25, 1, 1, 1], yA: [0, 1, 0.3, 0.38, 0.5, 0.22, 1, 0.2],
-    thR: [0, 0, 0.45, 1.25, 1, 1.25], knR: [0, 0.2, 0.45, 0.05, 1, 0.08], thL: [0, 0, 0.45, 0.9, 1, 0.85], knL: [0, 0.3, 0.45, 1.4, 1, 1.4],
-    shL: [0, 0, 0.45, -0.55, 1, -0.45], abL: [0, 0.2, 0.45, 0.8, 1, 0.7], shR: [0, 0, 0.45, 0.6, 1, 0.4], abR: [0, 0.2, 0.45, 0.5, 1, 0.5],
-    lean: [0, 0.2, 0.45, 0.55, 1, 0.45], hd: [0, 0, 1, 0.3], fwd: [0, 0, 0.5, 1.2, 1, 1.5] },
-  fall: both(both({ pitch: [0, 0, 1, 1.42], yw: [0, 0, 0.3, 1, 1, 1], yA: [0, 1, 1, 0.17], thL: [0, 0, 1, -0.05], thR: [0, 0, 1, 0.1], knL: [0, 0.1, 1, 0.3], knR: [0, 0.1, 1, 0.5], hd: [0, 0, 1, -0.7] },
-    'sh', [0, 0.2, 1, 2.3]), 'el', [0, 0.3, 1, 0.7]),
-  getup: { pitch: [0, 0.5, 0.6, 0.25, 1, 0], yw: [0, 1, 0.7, 1, 1, 0], yA: [0, 0.35, 0.5, 0.6, 1, 1], thL: [0, 1.6, 0.6, 1.0, 1, 0.03], knL: [0, 1.9, 0.6, 1.4, 1, 0.06],
-    thR: [0, 1.2, 0.6, 0.6, 1, 0.03], knR: [0, 1.9, 0.6, 1.0, 1, 0.06], lean: [0, 0.6, 1, 0.04], shL: [0, 0.6, 1, 0], shR: [0, 0.4, 1, 0], abL: [0, 0.4, 1, 0.12], abR: [0, 0.4, 1, 0.12] },
-  stumble: { lean: [0, 0, 0.3, 0.45, 1, 0.05], abL: [0, 0.2, 0.3, 0.7, 1, 0.12], abR: [0, 0.2, 0.3, 0.7, 1, 0.12], shL: [0, 0, 0.3, 0.4, 1, 0], shR: [0, 0, 0.3, 0.4, 1, 0],
-    thL: [0, 0, 0.35, 0.45, 1, 0.03], knL: [0, 0.1, 0.35, 0.6, 1, 0.06], fwd: [0, 0, 0.5, 0.3, 1, 0] },
+  // inside-foot pass: plant beside the ball, short backswing, the leg swings across with the ankle locked (toe up),
+  // the hips open to the target
+  pass: { thL: [0, 0.18, 0.3, 0.26, 0.5, 0.18, 0.8, 0.06, 1, 0.04], knL: [0, 0.3, 0.3, 0.38, 0.5, 0.42, 1, 0.1],
+    thR: [0, -0.12, 0.3, -0.42, 0.5, 0.24, 0.72, 0.55, 1, 0.05], knR: [0, 0.35, 0.3, 0.9, 0.5, 0.26, 0.72, 0.32, 1, 0.1],
+    abtR: [0, 0.03, 0.3, 0.2, 0.5, -0.13, 0.72, -0.1, 1, 0.02], ftR: [0, 0.1, 0.3, 0.15, 0.5, -0.18, 0.8, -0.05, 1, 0],
+    yaw: [0, 0, 0.3, 0.08, 0.5, -0.17, 0.72, -0.12, 1, 0], roll: [0, 0, 0.5, 0.08, 1, 0], lean: [0, 0.1, 0.3, 0.05, 0.5, 0.14, 1, 0.06],
+    tw: [0, 0, 0.3, 0.12, 0.5, -0.1, 1, 0], abL: [0, 0.2, 0.5, 0.62, 1, 0.15], shL: [0, 0.1, 0.5, 0.28, 1, 0], elL: [0, 0.5, 1, 0.45],
+    shR: [0, 0, 0.3, -0.28, 0.5, -0.05, 0.72, 0.2, 1, 0], abR: [0, 0.15, 0.5, 0.36, 1, 0.15], elR: [0, 0.55, 1, 0.45], hd: [0, 0.25, 0.5, 0.45, 1, 0.15] },
+  // driven shot: last stride onto the plant foot beside the ball, long backswing (heel to the seat), the laces through
+  // the ball with the body over it, a high follow-through that carries him off the plant foot and lands him on the
+  // kicking foot
+  shot: { thL: [0, -0.25, 0.2, 0.45, 0.38, 0.3, 0.55, 0.15, 0.72, -0.18, 0.86, -0.38, 1, 0.04], knL: [0, 0.7, 0.2, 0.25, 0.38, 0.42, 0.55, 0.45, 0.72, 0.25, 0.86, 0.85, 1, 0.12],
+    thR: [0, 0.35, 0.2, -0.35, 0.38, -0.72, 0.55, 0.42, 0.63, 1.05, 0.72, 1.32, 0.86, 0.32, 1, 0.08], knR: [0, 0.3, 0.2, 1.3, 0.38, 1.95, 0.48, 1.05, 0.55, 0.3, 0.63, 0.12, 0.72, 0.3, 0.86, 0.32, 1, 0.12],
+    ftR: [0, 0, 0.38, 0.5, 0.55, 0.85, 0.72, 0.6, 0.86, 0.1, 1, 0], ftL: [0, 0, 0.2, -0.22, 0.38, 0, 0.72, 0.35, 1, 0], abtR: [0, 0.02, 0.38, 0.12, 0.55, 0, 1, 0.03],
+    lean: [0, 0.12, 0.2, -0.02, 0.38, -0.08, 0.55, 0.24, 0.72, 0.2, 1, 0.06], roll: [0, 0, 0.38, 0.12, 0.55, 0.16, 0.72, 0.05, 1, 0],
+    tw: [0, 0, 0.38, -0.35, 0.55, 0.1, 0.72, 0.38, 1, 0], yaw: [0, 0, 0.38, -0.3, 0.55, 0.12, 0.72, 0.35, 1, 0],
+    abL: [0, 0.2, 0.38, 1.25, 0.55, 1.05, 0.72, 0.7, 1, 0.15], shL: [0, -0.2, 0.38, 0.55, 0.55, 0.35, 0.72, 0.1, 1, 0], elL: [0, 0.5, 0.38, 0.35, 1, 0.4],
+    shR: [0, 0.3, 0.38, -0.5, 0.55, -0.15, 0.72, 0.45, 1, 0], abR: [0, 0.15, 0.38, 0.55, 0.55, 0.45, 1, 0.15], elR: [0, 0.6, 0.38, 0.5, 0.72, 0.9, 1, 0.4],
+    hd: [0, 0.2, 0.38, 0.45, 0.55, 0.55, 0.72, 0.25, 1, 0.1], lift: [0, 0.02, 0.2, 0.04, 0.38, 0, 0.55, 0, 0.66, 0.08, 0.76, 0.06, 0.86, 0, 1, 0],
+    fwd: [0, 0, 0.55, 0.1, 0.86, 0.2, 1, 0.08] },
+  // header: crouch and arm swing back, drive up (arms up and out, elbows as a guard), arch back at the top and snap the
+  // neck through the ball, land on both feet and absorb
+  header: both(both(both({ lift: [0, 0, 0.18, 0, 0.32, 0.14, 0.5, 0.44, 0.68, 0.2, 0.8, 0, 1, 0],
+    lean: [0, 0.1, 0.18, 0.3, 0.32, 0.05, 0.43, -0.32, 0.56, 0.38, 0.8, 0.22, 1, 0.06], hd: [0, -0.1, 0.18, 0.1, 0.43, -0.45, 0.56, 0.6, 0.8, 0.2, 1, 0.05],
+    thL: [0, 0.1, 0.18, 0.6, 0.32, 0.1, 0.5, 0.6, 0.8, 0.5, 1, 0.05], knL: [0, 0.3, 0.18, 0.95, 0.32, 0.2, 0.5, 1.25, 0.8, 0.75, 1, 0.1],
+    thR: [0, 0.1, 0.18, 0.55, 0.32, 0.05, 0.5, 0.25, 0.8, 0.45, 1, 0.05], knR: [0, 0.3, 0.18, 0.9, 0.32, 0.15, 0.5, 0.75, 0.8, 0.7, 1, 0.1],
+    ftL: [0, 0, 0.32, 0.5, 0.6, 0.4, 0.8, 0, 1, 0], ftR: [0, 0, 0.32, 0.5, 0.6, 0.4, 0.8, 0, 1, 0] },
+  'sh', [0, 0.2, 0.18, -0.6, 0.32, 1.15, 0.5, 1.3, 0.8, 0.45, 1, 0.1]), 'ab', [0, 0.2, 0.18, 0.3, 0.5, 0.8, 0.8, 0.4, 1, 0.12]), 'el', [0, 0.4, 0.18, 0.3, 0.32, 1.0, 0.5, 1.4, 0.8, 0.6, 1, 0.25]),
+  // standing tackle: plant, a low lunge with the leg reaching across (inside of the foot as a block), arms out
+  tackle: { thL: [0, 0.2, 0.25, 0.35, 0.5, 0.15, 0.75, 0.2, 1, 0.05], knL: [0, 0.3, 0.25, 0.55, 0.5, 1.05, 0.75, 0.6, 1, 0.1],
+    thR: [0, -0.1, 0.25, -0.2, 0.5, 0.9, 0.75, 0.45, 1, 0.08], knR: [0, 0.5, 0.25, 0.9, 0.5, 0.1, 0.75, 0.3, 1, 0.12], abtR: [0, 0.02, 0.5, -0.16, 1, 0.02], ftR: [0, 0, 0.5, -0.3, 1, 0],
+    lean: [0, 0.15, 0.25, 0.25, 0.5, 0.42, 0.75, 0.25, 1, 0.08], roll: [0, 0, 0.5, 0.12, 1, 0], yaw: [0, 0, 0.5, -0.22, 1, 0], tw: [0, 0, 0.5, 0.15, 1, 0],
+    abL: [0, 0.2, 0.5, 0.75, 1, 0.15], shL: [0, 0, 0.5, 0.35, 1, 0], elL: [0, 0.4, 0.5, 0.5, 1, 0.3], abR: [0, 0.2, 0.5, 0.5, 1, 0.15], shR: [0, 0, 0.5, -0.3, 1, 0], elR: [0, 0.4, 1, 0.35],
+    hd: [0, 0.2, 0.5, 0.45, 1, 0.1], fwd: [0, 0, 0.5, 0.25, 1, 0.05] },
+  // slide tackle: last stride, drop onto the left hip with the right leg shooting through, left leg folded under, left
+  // hand trailing on the turf, right arm up for balance; slides on, then lies there (getup_b follows)
+  slide: { pitch: [0, 0, 0.12, -0.18, 0.26, -0.7, 0.42, -1.0, 0.7, -1.1, 1, -1.12], roll: [0, 0, 0.12, 0.08, 0.26, 0.36, 0.42, 0.5, 1, 0.55],
+    yw: [0, 0, 0.1, 0.5, 0.22, 1, 1, 1], yA: [0, 0.97, 0.12, 0.84, 0.26, 0.5, 0.42, 0.27, 0.7, 0.2, 1, 0.2],
+    thL: [0, 0.3, 0.18, 0.2, 0.32, 0.6, 0.45, 0.85, 1, 0.85], knL: [0, 0.5, 0.18, 0.9, 0.32, 1.45, 0.45, 1.45, 1, 1.4], abtL: [0, 0.03, 0.32, 0.28, 1, 0.24],
+    thR: [0, -0.3, 0.18, 0.2, 0.32, 1.15, 0.45, 1.28, 1, 1.25], knR: [0, 0.9, 0.18, 0.9, 0.32, 0.12, 0.45, 0.05, 1, 0.08], ftR: [0, 0, 0.32, -0.25, 1, -0.15],
+    shL: [0, 0.2, 0.32, -0.55, 0.45, -0.62, 1, -0.45], abL: [0, 0.15, 0.32, 0.85, 1, 0.7], elL: [0, 0.6, 0.32, 0.25, 1, 0.3],
+    shR: [0, -0.2, 0.32, 0.7, 0.45, 0.65, 1, 0.4], abR: [0, 0.15, 0.32, 0.7, 1, 0.5], elR: [0, 0.6, 0.32, 0.7, 1, 0.6],
+    lean: [0, 0.2, 0.32, 0.5, 0.45, 0.55, 1, 0.45], hd: [0, 0.1, 0.45, 0.35, 1, 0.4], fwd: [0, 0, 0.32, 0.25, 0.45, 0.5, 0.7, 0.68, 1, 0.72] },
+  // fouled / brought down: knees buckle, the torso pitches, hands out to break the fall, face down
+  fall: { pitch: [0, 0, 0.35, 0.45, 0.7, 1.15, 1, 1.42], yw: [0, 0, 0.25, 1, 1, 1], yA: [0, 1, 0.35, 0.75, 0.7, 0.36, 1, 0.17],
+    thL: [0, 0.1, 0.35, 0.45, 0.7, 0.15, 1, -0.05], knL: [0, 0.2, 0.35, 0.9, 0.7, 0.5, 1, 0.3], thR: [0, -0.2, 0.35, 0.1, 1, 0.1], knR: [0, 0.4, 0.35, 0.7, 0.7, 0.9, 1, 0.55],
+    shL: [0, 0.2, 0.35, 1.2, 0.7, 2.0, 1, 2.3], shR: [0, 0.2, 0.35, 1.0, 0.7, 1.9, 1, 2.25], elL: [0, 0.3, 0.7, 0.35, 1, 0.75], elR: [0, 0.3, 0.7, 0.4, 1, 0.65],
+    abL: [0, 0.2, 0.5, 0.5, 1, 0.35], abR: [0, 0.2, 0.5, 0.5, 1, 0.35], lean: [0, 0.1, 0.5, 0.2, 1, 0], hd: [0, 0, 0.5, -0.3, 1, -0.7] },
+  // getting up from face down: push up on the hands, a knee under, up on one knee, stand
+  getup: { pitch: [0, 1.42, 0.28, 1.1, 0.58, 0.32, 0.85, 0.08, 1, 0], yw: [0, 1, 0.78, 1, 1, 0], yA: [0, 0.17, 0.28, 0.33, 0.58, 0.58, 0.85, 0.85, 1, 1],
+    thL: [0, -0.05, 0.28, 0.9, 0.58, 1.45, 0.85, 0.5, 1, 0.03], knL: [0, 0.3, 0.28, 1.7, 0.58, 1.75, 0.85, 0.5, 1, 0.06],
+    thR: [0, 0.1, 0.28, 0.7, 0.58, 0.1, 0.85, 0.15, 1, 0.03], knR: [0, 0.5, 0.28, 1.9, 0.58, 1.65, 0.85, 0.4, 1, 0.06],
+    shL: [0, 2.3, 0.28, 1.45, 0.58, 0.5, 1, 0], shR: [0, 2.25, 0.28, 1.45, 0.58, 0.3, 1, 0], elL: [0, 0.75, 0.28, 0.2, 0.58, 0.4, 1, 0.18], elR: [0, 0.65, 0.28, 0.2, 0.58, 0.4, 1, 0.18],
+    abL: [0, 0.35, 0.28, 0.4, 1, 0.12], abR: [0, 0.35, 0.28, 0.4, 1, 0.12], lean: [0, 0, 0.58, 0.45, 0.85, 0.15, 1, 0.04], hd: [0, -0.7, 0.28, -0.4, 0.58, 0, 1, 0] },
+  // getting up after a slide (on the back / hip): sit up with a hand pushing, feet under, rise
+  getup_b: { pitch: [0, -1.12, 0.35, -0.4, 0.65, 0.15, 1, 0], roll: [0, 0.55, 0.35, 0.25, 0.65, 0.05, 1, 0], yw: [0, 1, 0.75, 1, 1, 0],
+    yA: [0, 0.2, 0.35, 0.28, 0.65, 0.6, 1, 1], fwd: [0, 0.72, 0.5, 0.5, 1, 0],
+    thL: [0, 0.85, 0.35, 1.45, 0.65, 1.2, 1, 0.03], knL: [0, 1.4, 0.35, 2.05, 0.65, 1.6, 1, 0.06], thR: [0, 1.25, 0.35, 1.05, 0.65, 0.9, 1, 0.03], knR: [0, 0.08, 0.35, 1.6, 0.65, 1.25, 1, 0.06],
+    shL: [0, -0.45, 0.35, -0.5, 0.65, 0.2, 1, 0], abL: [0, 0.7, 0.35, 0.5, 1, 0.12], elL: [0, 0.3, 1, 0.18], shR: [0, 0.4, 0.35, 0.6, 1, 0], abR: [0, 0.5, 1, 0.12], elR: [0, 0.6, 1, 0.18],
+    lean: [0, 0.45, 0.35, 0.6, 0.65, 0.5, 1, 0.04], hd: [0, 0.4, 0.5, 0.2, 1, 0] },
+  // tripped: lurching catch step, arms flung forward, recovers
+  stumble: { lean: [0, 0.05, 0.3, 0.5, 0.65, 0.25, 1, 0.05], abL: [0, 0.2, 0.3, 0.8, 1, 0.12], abR: [0, 0.2, 0.3, 0.65, 1, 0.12], shL: [0, 0, 0.3, 0.7, 1, 0], shR: [0, 0, 0.3, 0.45, 1, 0],
+    elL: [0, 0.3, 0.3, 0.2, 1, 0.3], elR: [0, 0.3, 0.3, 0.3, 1, 0.3], hd: [0, 0, 0.3, -0.3, 1, 0],
+    thL: [0, 0, 0.35, 0.6, 0.65, 0.2, 1, 0.03], knL: [0, 0.1, 0.35, 0.55, 1, 0.06], thR: [0, 0, 0.3, -0.35, 0.65, 0.1, 1, 0.03], knR: [0, 0.2, 0.3, 0.9, 1, 0.06], fwd: [0, 0, 0.5, 0.3, 1, 0] },
   def_beaten: { yaw: [0, 0, 0.4, 0.85, 1, 0.3], lean: [0, 0.1, 0.3, -0.2, 1, 0.05], thL: [0, 0, 0.4, 0.3, 1, 0], knL: [0, 0.1, 0.4, 0.55, 1, 0.06],
     abL: [0, 0.15, 0.4, 0.55, 1, 0.12], abR: [0, 0.15, 0.4, 0.5, 1, 0.12] },
   throwin: both(both(both({ lean: [0, -0.15, 0.45, -0.32, 0.62, 0.25, 1, 0.08], thR: [0, 0, 0.62, 0.32, 1, 0.03], knR: [0, 0.1, 0.62, 0.2, 1, 0.06], hd: [0, -0.2, 0.62, 0.1, 1, 0] },
@@ -161,15 +298,21 @@ export const CLIPS = {
     shL: [0, 0.3, 0.5, 1.2, 1, 0.2], lean: [0, 0, 0.4, -0.2, 0.7, 0.35, 1, 0.08], tw: [0, 0, 0.4, 0.5, 0.7, -0.4, 1, 0], thL: [0, 0, 0.6, 0.5, 1, 0.1], knL: [0, 0.1, 0.6, 0.4, 1, 0.1] },
   gk_roll: { lean: [0, 0.1, 0.6, 0.85, 1, 0.15], thL: [0, 0.1, 0.6, 0.9, 1, 0.08], knL: [0, 0.2, 0.6, 1.1, 1, 0.1], thR: [0, 0, 0.6, -0.35, 1, 0], knR: [0, 0.2, 0.6, 0.6, 1, 0.1],
     shR: [0, 0.3, 0.35, -0.6, 0.62, 0.6, 1, 0.3], elR: [0, 0.2, 1, 0.2], shL: [0, 0.2, 0.6, 0.5, 1, 0.1] },
-  gkcatch: both(both(both(both(both({ lean: [0, 0.1, 0.55, 0.45, 1, 0.2] }, 'sh', [0, 0.4, 0.55, 1.1, 1, 0.75]), 'el', [0, 0.5, 0.55, 1.4, 1, 1.75]), 'ab', [0, 0.2, 0.55, 0.02, 1, -0.02]),
-    'kn', [0, 0.2, 0.55, 0.6, 1, 0.3]), 'th', [0, 0.1, 0.55, 0.5, 1, 0.2]),
+  // keeper gathers at the chest: knees give, hands low and forward (palms behind the ball), then pulled into the body
+  gkcatch: both(both(both(both(both({ lean: [0, 0.1, 0.4, 0.45, 0.55, 0.42, 0.8, 0.3, 1, 0.2], hd: [0, 0, 0.5, 0.35, 1, 0.15] },
+    'sh', [0, 0.4, 0.4, 0.95, 0.55, 1.05, 0.8, 0.75, 1, 0.65]), 'el', [0, 0.5, 0.4, 0.6, 0.55, 1.15, 0.8, 1.75, 1, 1.85]), 'ab', [0, 0.2, 0.4, 0.06, 0.55, 0.02, 1, -0.02]),
+    'kn', [0, 0.2, 0.4, 0.7, 0.55, 0.65, 1, 0.3]), 'th', [0, 0.1, 0.4, 0.55, 0.55, 0.5, 1, 0.2]),
   gk_hold: both(both(both({ lean: [0, 0.06, 1, 0.06], hd: [0, 0.1, 1, 0.1] }, 'sh', [0, 0.6, 1, 0.6]), 'el', [0, 1.9, 1, 1.9]), 'ab', [0, -0.04, 1, -0.04]),
   gk_ready: both(both(both(both(both(both({ lean: [0, 0.35, 1, 0.35], hd: [0, -0.25, 1, -0.25] }, 'kn', [0, 0.6, 1, 0.6]), 'th', [0, 0.45, 1, 0.45]), 'sh', [0, 0.45, 1, 0.45]),
     'ab', [0, 0.5, 1, 0.5]), 'el', [0, 0.55, 1, 0.55]), 'abt', [0, 0.16, 1, 0.16]),
-  gk_punch: both(both(both(both({ lift: [0, 0, 0.6, 0.42, 1, 0], lean: [0, 0.1, 0.6, -0.1, 1, 0.05] }, 'sh', [0, 0.5, 0.6, 2.9, 1, 0.4]), 'el', [0, 1.5, 0.6, 0, 1, 0.3]),
-    'th', [0, 0.1, 0.6, 0.4, 1, 0.05]), 'kn', [0, 0.2, 0.6, 0.8, 1, 0.08]),
-  gk_claim: both(both({ lift: [0, 0, 0.65, 0.48, 1, 0], thR: [0, 0.1, 0.65, 0.65, 1, 0.05], knR: [0, 0.2, 0.65, 1.05, 1, 0.08], thL: [0, 0.1, 0.65, 0.2, 1, 0.05], knL: [0, 0.2, 0.65, 0.35, 1, 0.08] },
-    'sh', [0, 0.4, 0.65, 2.75, 1, 0.9]), 'el', [0, 1, 0.65, 0.3, 1, 1.6]),
+  // punch: two-footed take-off with one knee driven up for protection, both fists through the ball at full stretch
+  gk_punch: both(both({ lift: [0, 0, 0.25, 0, 0.6, 0.46, 0.85, 0.1, 1, 0], lean: [0, 0.1, 0.25, 0.3, 0.6, -0.15, 1, 0.05], hd: [0, 0, 0.5, -0.45, 1, 0],
+    thR: [0, 0.1, 0.25, 0.5, 0.6, 1.05, 0.85, 0.4, 1, 0.05], knR: [0, 0.2, 0.25, 0.9, 0.6, 1.55, 0.85, 0.6, 1, 0.1], thL: [0, 0.1, 0.25, 0.55, 0.6, 0.15, 0.85, 0.4, 1, 0.05], knL: [0, 0.2, 0.25, 0.95, 0.6, 0.25, 0.85, 0.6, 1, 0.1] },
+    'sh', [0, 0.5, 0.25, -0.3, 0.45, 1.7, 0.6, 2.95, 1, 0.4]), 'el', [0, 1.4, 0.25, 0.6, 0.45, 1.9, 0.6, 0, 1, 0.3]),
+  // claim: up off one foot with the other knee driven up, hands high (the W behind the ball), pulled down into the chest
+  gk_claim: both(both({ lift: [0, 0, 0.3, 0.05, 0.65, 0.5, 0.88, 0.08, 1, 0], lean: [0, 0.1, 0.3, 0.25, 0.65, -0.1, 1, 0.1], hd: [0, 0, 0.65, -0.5, 1, 0.1],
+    thR: [0, 0.1, 0.3, 0.3, 0.65, 0.95, 0.88, 0.35, 1, 0.05], knR: [0, 0.2, 0.3, 0.6, 0.65, 1.5, 0.88, 0.6, 1, 0.08], thL: [0, 0.1, 0.3, 0.45, 0.65, 0.12, 0.88, 0.35, 1, 0.05], knL: [0, 0.2, 0.3, 0.8, 0.65, 0.2, 0.88, 0.55, 1, 0.08] },
+    'sh', [0, 0.4, 0.3, 0.2, 0.65, 2.75, 0.85, 1.2, 1, 0.75]), 'el', [0, 1, 0.3, 0.8, 0.65, 0.3, 0.85, 1.3, 1, 1.8]),
   gk_smother: both(both(both(both({ pitch: [0, 0, 0.45, 1.4, 1, 1.45], yw: [0, 0, 0.35, 1, 1, 1], yA: [0, 1, 0.45, 0.26, 1, 0.18], roll: [0, 0, 0.45, 0.35, 1, 0.4] },
     'sh', [0, 0.5, 0.45, 2.5, 1, 1.4]), 'el', [0, 0.3, 0.45, 0.6, 1, 1.6]), 'kn', [0, 0.2, 0.45, 1.2, 1, 1.25]), 'th', [0, 0.1, 0.45, 0.85, 1, 0.9]),
   gkspread: both(both(both(both(both({ lean: [0, 0.2, 0.4, 0.3, 1, 0.25] }, 'ab', [0, 0.3, 0.4, 1.35, 1, 1.25]), 'sh', [0, 0.3, 0.4, 0.45, 1, 0.4]), 'abt', [0, 0.05, 0.4, 0.48, 1, 0.42]),
@@ -196,14 +339,26 @@ function compiled(name) {
   c = []; for (const k of CH_NAMES) if (src[k]) c.push([CH[k], src[k]]); COMPILED.set(name, c); return c;
 }
 
-/** Dive styles: keeper flies along the goal line; contact at u = 0.55. */
+/**
+ * Dive styles: the keeper flies along the goal line (render/anim.js keeperAt moves the body); contact at u = 0.55.
+ * h: hip-height keys (a crouch to load, the push, the flight, the landing); r: body roll at full stretch (π/2 =
+ * horizontal); one: a one-handed tip.
+ */
 const DIVE = {
-  gkdM: { h: [0, STAND_Y, 0.3, 1.0, 0.55, 0.85, 0.85, 0.3, 1, 0.2], r: 1.4 },
-  gkdL: { h: [0, STAND_Y, 0.3, 0.7, 0.55, 0.36, 1, 0.18], r: 1.5 },
-  gkdH: { h: [0, STAND_Y, 0.3, 1.2, 0.55, 1.45, 0.85, 0.55, 1, 0.22], r: 1.3 },
-  gktip: { h: [0, STAND_Y, 0.3, 1.25, 0.55, 1.5, 0.85, 0.6, 1, 0.22], r: 1.25, one: true },
+  gkdM: { h: [0, STAND_Y, 0.15, 0.82, 0.3, 0.95, 0.55, 0.88, 0.85, 0.3, 1, 0.2], r: 1.42 },
+  gkdL: { h: [0, STAND_Y, 0.15, 0.78, 0.3, 0.7, 0.55, 0.36, 0.85, 0.2, 1, 0.18], r: 1.5 },
+  gkdH: { h: [0, STAND_Y, 0.15, 0.82, 0.3, 1.15, 0.55, 1.45, 0.85, 0.55, 1, 0.22], r: 1.3 },
+  gktip: { h: [0, STAND_Y, 0.15, 0.82, 0.3, 1.2, 0.55, 1.5, 0.85, 0.6, 1, 0.22], r: 1.22, one: true },
 };
 DIVE.dive = DIVE.gkdM; DIVE.tip = DIVE.gktip;
+// shared dive keys (u: 0 set, .15 load on the near leg, .3 push-off, .55 full stretch at the ball, .85 land, 1 settle)
+const DK = {
+  arm: [0, 0.45, 0.15, 0.25, 0.3, 1.5, 0.55, 3.02, 0.85, 2.9, 1, 2.75], el: [0, 0.6, 0.15, 0.5, 0.3, 0.45, 0.55, 0.04, 0.85, 0.15, 1, 0.3],
+  thN: [0, 0.2, 0.15, 0.62, 0.3, 0.12, 0.55, 0.02, 0.85, 0.2, 1, 0.35], knN: [0, 0.35, 0.15, 1.05, 0.3, 0.15, 0.55, 0.06, 0.85, 0.45, 1, 0.75],
+  thF: [0, 0.2, 0.15, 0.4, 0.3, 0.85, 0.55, 0.55, 0.85, 0.5, 1, 0.6], knF: [0, 0.35, 0.15, 0.75, 0.3, 1.25, 0.55, 0.85, 0.85, 0.95, 1, 1.05],
+  abtF: [0, 0.08, 0.3, 0.38, 0.55, 0.42, 1, 0.15], lean: [0, 0.3, 0.15, 0.42, 0.3, 0.15, 0.55, 0, 0.85, 0.15, 1, 0.25],
+  side: [0, 0, 0.3, 0.12, 0.55, 0.3, 1, 0.15], hd: [0, -0.2, 0.3, -0.05, 0.55, -0.12, 1, 0.1],
+};
 
 /**
  * One-shot clip pose. u = 0..1 phase of the clip (render/anim.js `phase`); o.side 'L'|'R' (keeper's own left/right),
@@ -215,20 +370,28 @@ export function clipPose(P, name, u, o = {}) {
   const D = DIVE[name];
   if (D) {
     const s = (o.side ? (o.side === 'L' ? 1 : -1) : (o.dv || 1) > 0 ? -1 : 1);
-    P[CH.roll] = s * kf([0, 0, 0.18, 0.25, 0.55, D.r, 1, 1.55], u);
-    P[CH.yw] = kf([0, 0, 0.12, 1, 1, 1], u); P[CH.yA] = kf(D.h, u);
-    const arm = kf([0, 0.4, 0.42, 2.9, 1, 2.75], u); const el = kf([0, 0.5, 0.5, 0.08, 1, 0.3], u);
-    // the arm on the dive side reaches furthest; a tip-over uses that arm only
-    if (s > 0) { P[CH.shL] = arm; P[CH.elL] = el; P[CH.shR] = D.one ? 0.6 : arm * 0.92; P[CH.elR] = D.one ? 0.4 : el + 0.1; P[CH.abL] = 0.25; P[CH.abR] = 0.1; }
-    else { P[CH.shR] = arm; P[CH.elR] = el; P[CH.shL] = D.one ? 0.6 : arm * 0.92; P[CH.elL] = D.one ? 0.4 : el + 0.1; P[CH.abR] = 0.25; P[CH.abL] = 0.1; }
-    const lead = s > 0 ? 0 : 4, trail = s > 0 ? 4 : 0;
-    P[lead] = kf([0, 0.1, 0.3, 0.5, 0.6, 0.15, 1, 0.2], u); P[lead + 1] = kf([0, 0.4, 0.3, 0.9, 0.6, 0.2, 1, 0.35], u);
-    P[trail] = kf([0, 0.1, 0.55, 0.35, 1, 0.5], u); P[trail + 1] = kf([0, 0.4, 0.55, 0.9, 1, 1.0], u);
-    P[CH.lean] = kf([0, 0.25, 0.55, 0.05, 1, 0.2], u); P[CH.side] = s * kf([0, 0, 0.55, 0.25, 1, 0.1], u); P[CH.hd] = -0.2;
+    P[CH.roll] = s * kf([0, 0, 0.15, 0.06, 0.3, 0.42, 0.55, D.r, 0.85, D.r + 0.08, 1, D.r + 0.14], u);
+    P[CH.yw] = kf([0, 0, 0.1, 1, 1, 1], u); P[CH.yA] = kf(D.h, u);
+    const arm = kf(DK.arm, u), el = kf(DK.el, u);
+    // the arm on the dive side leads at full stretch; the other comes over the top to the ball (a tip uses one hand)
+    const arm2 = D.one ? kf([0, 0.45, 0.3, 0.9, 0.55, 0.7, 1, 0.6], u) : arm * 0.9, el2 = D.one ? 0.45 : el + 0.18; const ab2 = D.one ? 0.3 : kf([0, 0.1, 0.3, 0.2, 0.55, 0.5, 1, 0.35], u);
+    if (s > 0) { P[CH.shL] = arm; P[CH.elL] = el; P[CH.shR] = arm2; P[CH.elR] = el2; P[CH.abL] = 0.22; P[CH.abR] = ab2; }
+    else { P[CH.shR] = arm; P[CH.elR] = el; P[CH.shL] = arm2; P[CH.elL] = el2; P[CH.abR] = 0.22; P[CH.abL] = ab2; }
+    // the near leg loads and pushes; the far leg drives up and over
+    const near = s > 0 ? 0 : 4, far = s > 0 ? 4 : 0;
+    P[near] = kf(DK.thN, u); P[near + 1] = kf(DK.knN, u); P[near + 2] = kf([0, 0, 0.3, 0.6, 0.55, 0.4, 1, 0.2], u);
+    P[far] = kf(DK.thF, u); P[far + 1] = kf(DK.knF, u); P[far + 3] = kf(DK.abtF, u); P[far + 2] = 0.3;
+    P[CH.lean] = kf(DK.lean, u); P[CH.side] = s * kf(DK.side, u); P[CH.hd] = kf(DK.hd, u); P[CH.hy] = s * 0.25 * sstep(u / 0.4);
     settle(P); return true;
   }
   if (name === 'celeb') {
-    const t = o.t || 0; const st = (o.seed || 0) % 5; const j = Math.max(0, Math.sin(t * 6.5));
+    const t = o.t || 0; const st = (o.seed || 0) % 7; const j = Math.max(0, Math.sin(t * 6.5));
+    if (st === 5 || st === 6) {   // 5: both arms up pointing to the sky, a slow jog; 6: a hand cupped to the ear at the crowd
+      const ph = t * 7; for (let s = 0; s < 2; s++) { const f = ph + s * Math.PI; P[s ? 4 : 0] = 0.32 * Math.sin(f) + 0.12; P[s ? 5 : 1] = 0.3 + 0.75 * Math.max(0, Math.cos(f + 0.6)); }
+      if (st === 5) { P[CH.shL] = P[CH.shR] = 2.85; P[CH.abL] = P[CH.abR] = 0.3 + 0.05 * Math.sin(t * 2); P[CH.elL] = P[CH.elR] = 0.15; P[CH.hd] = -0.6; P[CH.lean] = -0.12; }
+      else { P[CH.shR] = 1.55; P[CH.abR] = 1.25; P[CH.elR] = 2.35; P[CH.shL] = 0.5; P[CH.abL] = 0.9; P[CH.elL] = 0.5; P[CH.hy] = -0.45 + 0.15 * Math.sin(t * 1.3); P[CH.side] = -0.12; P[CH.lean] = -0.05; }
+      settle(P); P[CH.y] = Math.max(P[CH.y], 0.95); P[CH.lift] = 0.03 * j; P[CH.y] += P[CH.lift]; return true;
+    }
     if (st === 3) {   // aeroplane: arms out, banking from side to side as he runs off
       P[CH.abL] = P[CH.abR] = 1.45; P[CH.shL] = P[CH.shR] = 0.15; P[CH.elL] = P[CH.elR] = 0.1; P[CH.side] = 0.3 * Math.sin(t * 2.2); P[CH.roll] = 0.12 * Math.sin(t * 2.2);
       P[CH.lean] = 0.12; P[CH.hd] = -0.2; const ph = t * 9; for (let s = 0; s < 2; s++) { const f = ph + s * Math.PI; P[s ? 4 : 0] = 0.45 * Math.sin(f) + 0.1; P[s ? 5 : 1] = 0.25 + 0.9 * Math.max(0, Math.cos(f + 0.6)); }

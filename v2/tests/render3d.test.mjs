@@ -63,3 +63,64 @@ test('dribble: the ball is nearest the touch foot as it reaches out, then rolls 
   assert.ok(Math.abs(near - reach) < 0.2, `ball ${near.toFixed(2)} foot ${reach.toFixed(2)}`); assert.ok(far > near + 0.3, 'rolls ahead between touches');
   assert.ok(dribbleOffset(tp, sp, 'R')[1] < 0 && dribbleOffset(Math.PI / 2, sp, 'L')[1] > 0, 'on the touch foot side');
 });
+
+// ---- gait, clips and camera lead (animation pass 2) ----
+const ankle = (P, s) => { const th = P[s ? CH.thR : CH.thL], kn = P[s ? CH.knR : CH.knL], ab = P[s ? CH.abtR : CH.abtL];
+  return [legReach(th, kn), P[CH.y] - 0.05 - legDrop(th, kn) * Math.cos(ab)]; };
+/** share of a cycle with neither ankle on the turf, and the worst slide of a planted ankle (m) */
+function gait(sp, dir = 0) {
+  const P = newPose(); const C = cycleLen(sp, dir); const N = 360; let air = 0, slide = 0; let prev = null;
+  for (let i = 0; i <= N; i++) {
+    locomotion(P, i / N * 2 * Math.PI, sp, { dir }); const d = i / N * C; const a = [ankle(P, 0), ankle(P, 1)];
+    // lowest point of each boot (ball of the foot 12 cm ahead of the ankle, heel 5 cm behind) above the turf
+    const sole = (s) => { const f = P[s ? CH.ftR : CH.ftL]; return a[s][1] - 0.08 - Math.max(0.12 * Math.sin(f), -0.05 * Math.sin(f)); };
+    if (sole(0) > 0.012 && sole(1) > 0.012) air++;
+    if (prev) for (let s = 0; s < 2; s++) if (a[s][1] < 0.084 && prev[s][1] < 0.084) slide = Math.max(slide, Math.abs((a[s][0] + d * Math.cos(dir)) - prev[s][0]));
+    prev = a.map((x) => [x[0] + d * Math.cos(dir), x[1]]);
+  }
+  return { air: air / N, slide };
+}
+test('gait: walking keeps a foot down, a run has a flight phase that grows to a sprint; planted feet do not slide', () => {
+  const w = gait(1.4), j = gait(3.2), s = gait(8);
+  assert.equal(w.air, 0, 'walk: always a foot on the turf'); assert.ok(j.air > 0.08, `jog flight ${j.air}`); assert.ok(s.air > j.air + 0.15, `sprint flight ${s.air} vs jog ${j.air}`);
+  for (const g of [w, j, s]) assert.ok(g.slide < 0.004, `slide ${g.slide}`);
+  // cadence (steps per second) rises with speed; stride too
+  assert.ok(8 / cycleLen(8) > 3.2 / cycleLen(3.2) * 1.3 && cycleLen(8) > cycleLen(3.2) * 1.4);
+});
+test('gait: sprint arms pump from the shoulder with an elbow that closes in front and opens behind; heel comes up to the seat', () => {
+  const P = newPose(); const rng = (sp) => { let lo = 9, hi = -9, elF = 0, elB = 9, kn = 0;
+    for (let i = 0; i < 64; i++) { locomotion(P, i / 64 * 2 * Math.PI, sp); lo = Math.min(lo, P[CH.shL]); hi = Math.max(hi, P[CH.shL]); kn = Math.max(kn, P[CH.knL]);
+      if (P[CH.shL] > 0.3) elF = Math.max(elF, P[CH.elL]); if (P[CH.shL] < -0.3) elB = Math.min(elB, P[CH.elL]); }
+    return { amp: hi - lo, elF, elB, kn }; };
+  const j = rng(3.2), s = rng(8.2);
+  assert.ok(s.amp > j.amp * 1.4 && s.amp > 1.6, `arm swing sprint ${s.amp} jog ${j.amp}`);
+  assert.ok(s.elF > s.elB + 0.3 && s.elB > 0.8, `elbow front ${s.elF} back ${s.elB}`);
+  assert.ok(s.kn > 2.0 && j.kn < s.kn - 0.4, `heel recovery ${s.kn} vs ${j.kn}`);
+  // braking leans back, accelerating leans forward
+  locomotion(P, 1, 6, { acc: 4 }); const f = P[CH.lean]; locomotion(P, 1, 6, { acc: -6 }); assert.ok(P[CH.lean] < f - 0.3);
+});
+test('gait: back-pedal and side-shuffle take short quick steps with the feet planted', () => {
+  assert.ok(cycleLen(2.5, Math.PI) < cycleLen(2.5) * 0.8 && cycleLen(2.5, Math.PI / 2) < cycleLen(2.5) * 0.7);
+  assert.ok(gait(2.2, Math.PI).slide < 0.004);
+  const P = newPose(); let ab = 0;
+  for (let i = 0; i < 32; i++) { locomotion(P, i / 32 * 6.283, 2.2, { dir: Math.PI / 2 }); for (let k = 0; k < NCH; k++) assert.ok(Number.isFinite(P[k])); ab = Math.max(ab, Math.abs(P[CH.abtL])); }
+  assert.ok(ab > 0.15, `shuffle steps out to the side (${ab})`);
+});
+test('clip keys: motion flows through a key that is not a turning point and never overshoots', () => {
+  const k = [0, 0, 0.5, 1, 1, 3]; const v = (u) => kf(k, u);
+  assert.ok((v(0.52) - v(0.48)) / 0.04 > 1, 'still moving at the middle key');
+  const t = [0, 0, 0.5, 2, 1, 0]; for (let u = 0; u <= 1; u += 0.01) assert.ok(kf(t, u) <= 2 + 1e-9 && kf(t, u) >= -1e-9);
+  // the shot: the kicking foot is still travelling forward fast at the contact
+  const P = newPose(); clipPose(P, 'shot', 0.53, {}); const a = legReach(P[CH.thR], P[CH.knR]); clipPose(P, 'shot', 0.57, {}); const b = legReach(P[CH.thR], P[CH.knR]);
+  assert.ok((b - a) / (0.04 * 0.7) > 5, `foot speed at contact ${((b - a) / 0.028).toFixed(1)} m/s`);
+  // after a slide the get-up starts on the back; new celebrations are finite
+  clipPose(P, 'getup_b', 0, {}); assert.ok(P[CH.pitch] < -0.8); for (const seed of [5, 6]) { clipPose(P, 'celeb', 0.3, { seed, t: 1 }); for (let i = 0; i < NCH; i++) assert.ok(Number.isFinite(P[i])); }
+});
+test('near camera leads a fast ball: a 25 m/s pass stays in frame', () => {
+  const c = createCam3d('near', 1); let x = 20; follow3d(c, { x, y: 30, vx: 0, vy: 0 }, 1 / 60, { snap: true });
+  let worst = 0;
+  for (let i = 0; i < 90; i++) { x += 25 / 60; follow3d(c, { x, y: 30, vx: 25 * 0.3, vy: 0 }, 1 / 60); if (i > 30) worst = Math.max(worst, Math.abs(c.shot.lx - x)); }
+  assert.ok(worst < 6, `look-at ${worst.toFixed(1)} m off the ball (frame is ~18 m wide)`);
+  const t = createCam3d('near', 1); follow3d(t, { x: 50, y: 30, vx: 0, vy: 0 }, 1 / 60, { snap: true }); for (let i = 0; i < 120; i++) follow3d(t, { x: 50, y: 30, vx: 0, vy: 0 }, 1 / 60);
+  assert.ok(Math.abs(t.shot.lx - 50) < 0.5, 'settles on a still ball');
+});

@@ -9,12 +9,17 @@
  * Not thread-safe (plain objects, main thread only). Zero allocation per frame.
  * @module render3d/cam3d
  */
-import { spring, situZoom } from '../render/camera.js';
+import { situZoom } from '../render/camera.js';
 
 export const MODES3D = ['tv', 'near', 'top', 'endR', 'endL'];
 /** Horizontal metres visible at the focus for zoom 0..2, per mode. */
 const VIS = { tv: [44, 29, 20], near: [26, 18, 12.5], top: [128, 88, 60], endR: [56, 42, 30], endL: [56, 42, 30] };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+/** Critically damped spring step of c[k] (velocity c[kv]) toward target, in place (no allocation). */
+function springIn(c, k, kv, target, omega, dt) {
+  const e = Math.exp(-omega * dt), d = c[k] - target, v = c[kv];
+  c[k] = target + (d + (v + omega * d) * dt) * e; c[kv] = (v - omega * (v + omega * d) * dt) * e;
+}
 
 /**
  * Camera shot for a mode and focus (pure). aspect = width / height.
@@ -80,16 +85,21 @@ export function createCam3d(mode = 'tv', zoom = 1) {
  */
 export function follow3d(c, f, dt, o = {}) {
   const near = c.mode === 'near'; const lead = c.mode === 'top' ? 0.3 : 0.55;
-  // the focus velocity is low-passed first (a pass changes it in one frame; the frame should glide, not lurch)
-  const snap = o.snap || !c.init; const kv = snap ? 1 : 1 - Math.exp(-dt * 3.5);
+  // the focus velocity is low-passed first (a pass changes it in one frame; the frame should glide, not lurch); the
+  // near camera filters faster: it is tight, a long ball would leave the frame before a slow filter caught up
+  const snap = o.snap || !c.init; const kv = snap ? 1 : 1 - Math.exp(-dt * (near ? 6 : 3.5));
   c.fvx += ((f.vx || 0) - c.fvx) * kv; c.fvy += ((f.vy || 0) - c.fvy) * kv;
-  const tx = f.x + c.fvx * lead, ty = f.y + c.fvy * lead * 0.6; const tb = o.zoomBoost || 0;
+  let tx = f.x + c.fvx * lead, ty = f.y + c.fvy * lead * 0.6; const tb = o.zoomBoost || 0;
+  // near camera: a spring trailing a moving target lags by 2v/ω, so aim that far ahead along the ball's travel
+  // (focus velocity is ball velocity × 0.3) and stiffen the spring on a fast ball; capped so a stopped pass settles
+  const wx = near ? 2.7 + clamp((Math.hypot(c.fvx, c.fvy) / 0.3 - 8) * 0.12, 0, 2.3) : c.mode === 'top' ? 2.6 : 2.5, wy = near ? wx * 0.95 : 2.2;
+  if (near) { tx += clamp(c.fvx / 0.3 * 2 / wx * 0.85, -14, 14); ty += clamp(c.fvy / 0.3 * 2 / wy * 0.6, -8, 8); }
   // which way play runs (for the near camera's trailing angle): slow, and only from real movement
   const ldT = Math.abs(c.fvx) > 1.5 ? clamp(c.fvx / 6, -1, 1) : c.ld * 0.98; c.ld = snap ? ldT : c.ld + (ldT - c.ld) * Math.min(1, dt * 0.7);
   if (snap) { c.x = tx; c.y = ty; c.vx = c.vy = 0; c.z = c.zoom; c.zv = 0; c.b = tb; c.bv = 0; c.init = true; }
   else {
-    [c.x, c.vx] = spring(c.x, c.vx, tx, c.mode === 'top' ? 2.6 : near ? 2.7 : 2.5, dt); [c.y, c.vy] = spring(c.y, c.vy, ty, near ? 2.6 : 2.2, dt);
-    [c.z, c.zv] = spring(c.z, c.zv, c.zoom, 3, dt); [c.b, c.bv] = spring(c.b, c.bv, tb, 1.6, dt);
+    springIn(c, 'x', 'vx', tx, wx, dt); springIn(c, 'y', 'vy', ty, wy, dt);
+    springIn(c, 'z', 'zv', c.zoom, 3, dt); springIn(c, 'b', 'bv', tb, 1.6, dt);
   }
   // situational zoom (wider on a long ball, tighter by the box), low-passed so the frame breathes rather than pumps
   const sz = c.mode === 'tv' || near ? situZoom(f) : 1; c.sz = o.snap || c.sz == null ? sz : c.sz + (sz - c.sz) * Math.min(1, dt * 0.9);

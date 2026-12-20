@@ -91,7 +91,7 @@ export function createPitch3d(canvas, o) {
   // carrier ring under the player on the ball
   const ringM = new THREE.MeshBasicMaterial({ color: 0x38D3B7, transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.74, 40), ringM); ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring);
-  const ball = { x: 52.5, y: 34, z: 0, init: false, q: new THREE.Quaternion(), ax: new THREE.Vector3(), dq: new THREE.Quaternion() };
+  const ball = { x: 52.5, y: 34, z: 0, init: false, q: new THREE.Quaternion(), ax: new THREE.Vector3(), dq: new THREE.Quaternion(), air: false, spin: new THREE.Vector3(), rate: 0, kicker: null };
 
   // ---------- players ----------
   /** @type {Map<any, any>} */ const vis = new Map(); const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3();
@@ -102,10 +102,12 @@ export function createPitch3d(canvas, o) {
     const look = info.look || lookFor({ id });
     const fig = createFigure(THREE, { kit: info.kit || kits[info.side] || kits[0], gk: !!info.gk, num: info.num, name: info.name, look, shadow: true, hi: !lite });
     scene.add(fig.root);
-    v = { id, fig, side: info.side, gk: !!info.gk, P: newPose(), Pc: newPose(), Po: newPose(), Pf: newPose(), fade: 0, key: '', ph: Math.random() * TAU, odo: null, ang: 0, sp: 0, roll: 0, seen: 0, seed: (Number(id) * 2654435761 >>> 0) % 997, px: 0, py: 0, angInit: false, back: false };
+    v = { id, fig, side: info.side, gk: !!info.gk, P: newPose(), Pc: newPose(), Po: newPose(), Pf: newPose(), fade: 0, key: '', ph: Math.random() * TAU, odo: null, ang: 0, sp: 0, roll: 0, seen: 0, seed: (Number(id) * 2654435761 >>> 0) % 997, px: 0, py: 0, angInit: false, back: false, acc: 0, sp0: 0, dir: 0, lastClip: '', fadeD: 0.14 };
     vis.set(id, v); return v;
   }
-  const FADE = 0.14;
+  const FADE = 0.12, FADE_OUT = 0.22;   // cross-fade into an action (contact frames stay on time) / back to running
+  const LO = { t: 0, dribble: false, foot: 'R', gk: false, dir: 0, acc: 0 }, CO = { side: undefined, t: 0, seed: 0, dv: undefined }, NO = {};   // reused option bags (no per-frame garbage)
+  const loOpts = (t, dir, acc, dribble, foot, gk) => { LO.t = t; LO.dir = dir; LO.acc = acc; LO.dribble = dribble; LO.foot = foot; LO.gk = gk; return LO; };
   /**
    * Pose one player from his sample + clip; returns the state (position, facing) used for the ball and labels.
    * @param {any} q sampled player {id, side, x, y, vx, vy, odo} @param {any} v visual state @param {any} view @param {number} dt @param {any} info
@@ -120,33 +122,39 @@ export function createPitch3d(canvas, o) {
     let fx, fy; let back = false;
     if (useClip && clip.face && (clip.face[0] || clip.face[1])) { fx = clip.face[0]; fy = clip.face[1]; }
     else if (sp > 0.6) { fx = q.vx; fy = q.vy;
-      if (sp < 3.2 && Math.hypot(bx, by) > 1 && (q.vx * bx + q.vy * by) / (sp * Math.hypot(bx, by)) < -0.55) { fx = bx; fy = by; back = true; } }
+      const bd = Math.hypot(bx, by); const cosB = bd > 1 ? (q.vx * bx + q.vy * by) / (sp * bd) : 1;
+      if (sp < 3.2 && bd > 1 && cosB < -0.55) { fx = bx; fy = by; back = true; }
+      else if (sp < 3.0 && bd > 2 && bd < 24 && Math.abs(cosB) < 0.6 && frame.defSide === q.side) { fx = bx; fy = by; back = true; } }   // jockeying defender: side-shuffle, eyes on the ball
     else { fx = bx; fy = by; if (Math.hypot(fx, fy) < 0.3) { fx = Math.cos(v.ang); fy = Math.sin(v.ang); } }
     const ta = Math.atan2(fy, fx); const rate = useClip ? 14 : sp > 4 ? 5.5 : 8; const da = shortest(v.ang, ta); const step = Math.sign(da) * Math.min(Math.abs(da), rate * dt);
     v.ang += step; if (jumped) v.ang = ta;
     const turn = dt > 0 ? step / dt : 0; v.roll += (clamp(turn * v.sp * 0.035, -0.28, 0.28) - v.roll) * Math.min(1, dt * 6);
     // run cycle advanced by the odometer (ground distance), so feet do not slide
     const dOdo = v.odo == null ? 0 : q.odo - v.odo; v.odo = q.odo;
-    if (Math.abs(dOdo) < 3) v.ph += (back ? -1 : 1) * dOdo / cycleLen(Math.max(0.3, v.sp)) * TAU;
+    if (sp > 0.25) { const ca = Math.cos(v.ang), sa = Math.sin(v.ang); v.dir += (Math.atan2((q.vx * sa - q.vy * ca) / sp, (q.vx * ca + q.vy * sa) / sp) - v.dir) * (jumped ? 1 : Math.min(1, dt * 10)); }
+    else v.dir *= Math.max(0, 1 - dt * 4);
+    if (dt > 0) { v.acc += (clamp((v.sp - v.sp0) / dt, -9, 7) - v.acc) * Math.min(1, dt * 5); } v.sp0 = v.sp; if (jumped) v.acc = 0;
+    if (Math.abs(dOdo) < 3) v.ph += Math.abs(dOdo) / cycleLen(Math.max(0.3, v.sp), v.dir) * TAU;
     // pose
     let k;
     const owner = view.owner === q.id; const P = v.P;
     if (useClip) {
       let anim = clip.anim, side = clip.side; if (!side && /^(gkd[MLHC]|gktip|gkblk|gkup)([LR])$/.test(anim)) { side = anim.slice(-1); anim = anim.slice(0, -1); }
-      const ok = clipPose(P, anim, clip.phase, { side, t, seed: v.seed, dv: clip.dv }); if (!ok) locomotion(P, v.ph, v.sp, { t: t + v.seed });
+      if (anim !== 'getup') v.lastClip = anim; else if (v.lastClip === 'slide') anim = 'getup_b';
+      CO.side = side; CO.t = t; CO.seed = v.seed; CO.dv = clip.dv; const ok = clipPose(P, anim, clip.phase, CO); if (!ok) locomotion(P, v.ph, v.sp, loOpts(t + v.seed, v.dir, 0, false, 'R', false));
       if (clip.lift) P[CH.y] += clip.lift; k = 'c:' + (clip.key || anim);
-    } else if (view.holder === q.id && info.gk && sp < 2.4) { clipPose(P, 'gk_hold', 0.5, {}); k = 'hold'; }
-    else if (!useClip && frame.throwTaker === q.id && sp < 0.8) { clipPose(P, 'throwin', 0.22, {}); k = 'thr'; fx = 0; fy = q.y < 34 ? 1 : -1; v.ang = Math.atan2(fy, fx); }
+    } else if (view.holder === q.id && info.gk && sp < 2.4) { clipPose(P, 'gk_hold', 0.5, NO); k = 'hold'; }
+    else if (!useClip && frame.throwTaker === q.id && sp < 0.8) { clipPose(P, 'throwin', 0.22, NO); k = 'thr'; fx = 0; fy = q.y < 34 ? 1 : -1; v.ang = Math.atan2(fy, fx); }
     else {
-      locomotion(P, v.ph, v.sp, { t: t + v.seed, dribble: owner && view.ball.z < 0.4, foot: v.seed % 5 === 0 ? 'L' : 'R', gk: info.gk && Math.hypot(bx, by) < 26 });
+      locomotion(P, v.ph, v.sp, loOpts(t + v.seed, v.dir, v.acc, owner && view.ball.z < 0.4, v.seed % 5 === 0 ? 'L' : 'R', !!info.gk && Math.hypot(bx, by) < 26));
       P[CH.roll] += v.roll; k = 'loco';
-      if (info.gk && v.sp < 0.6 && (view.gkAlert === q.side || Math.hypot(bx, by) < 22)) { clipPose(v.Pc, 'gk_ready', 0.5, {}); blendPose(P, P, v.Pc, 0.85); k = 'gkr'; }
+      if (info.gk && v.sp < 0.6 && (view.gkAlert === q.side || Math.hypot(bx, by) < 22)) { clipPose(v.Pc, 'gk_ready', 0.5, NO); blendPose(P, P, v.Pc, 0.85); k = 'gkr'; }
     }
     // head follows the ball (within the neck's reach)
     if (!useClip || /^(pass|shot|gk_ready|gkcatch)$/.test(clip.anim)) { const la = shortest(v.ang, Math.atan2(by, bx)); P[CH.hy] = clamp(-la, -1.1, 1.1) * 0.7; }
     // cross-fade between different animations
-    if (k !== v.key) { if (v.key && !jumped) { v.Pf.set(v.Po); v.fade = (v.key === 'loco' && k === 'gkr') || (v.key === 'gkr' && k === 'loco') ? 0.3 : FADE; } v.key = k; }
-    if (v.fade > 0) { v.fade -= dt; blendPose(v.Po, v.Pf, P, 1 - Math.max(0, v.fade) / FADE); } else v.Po.set(P);
+    if (k !== v.key) { if (v.key && !jumped) { v.Pf.set(v.Po); v.fadeD = (v.key === 'loco' && k === 'gkr') || (v.key === 'gkr' && k === 'loco') ? 0.3 : k === 'loco' ? FADE_OUT : FADE; v.fade = v.fadeD; } v.key = k; }
+    if (v.fade > 0) { v.fade -= dt; const x = 1 - Math.max(0, v.fade) / v.fadeD; blendPose(v.Po, v.Pf, P, x * x * (3 - 2 * x)); } else v.Po.set(P);
     applyPose(v.fig, v.Po);
     // drawn position: keeper dives travel along the goal line (render/anim.js keeperAt)
     let px = q.x, py = q.y; const w = useClip && clip.at ? clip.w : 0;
@@ -175,14 +183,54 @@ export function createPitch3d(canvas, o) {
       if (view.jumped) { a.x = tx; a.y = ty; a.vx = a.vy = 0; }
       const k = Math.min(1, dt * 3); a.vx += (clamp((tx - a.x) * 1.8, -7, 7) - a.vx) * k; a.vy += (clamp((ty - a.y) * 1.2, -6, 6) - a.vy) * k;
       a.x += a.vx * Math.min(0.1, dt); a.y += a.vy * Math.min(0.1, dt); const sp = Math.hypot(a.vx, a.vy);
-      a.ph += sp * Math.min(0.1, dt) / cycleLen(Math.max(0.3, sp)) * TAU;
+      const ca = Math.cos(a.ang), sa = Math.sin(a.ang); const adir = sp > 0.25 ? Math.atan2((a.vx * sa - a.vy * ca) / sp, (a.vx * ca + a.vy * sa) / sp) : 0;
+      a.ph += sp * Math.min(0.1, dt) / cycleLen(Math.max(0.3, sp), adir) * TAU;
       const face = i < 2 && sp < 1.2 ? Math.atan2(34 - a.y, 0) : sp > 0.8 && !(i < 2) ? Math.atan2(a.vy, a.vx) : i < 2 ? Math.atan2(0, a.vx) : Math.atan2(ball.y - a.y, ball.x - a.x);
       a.ang += shortest(a.ang, face) * Math.min(1, dt * 6); if (view.jumped) a.ang = face;
-      locomotion(a.P, a.ph * (i < 2 && Math.cos(a.ang) * a.vx < 0 ? -1 : 1), sp, { t: view.t + i });
+      locomotion(a.P, a.ph, sp, loOpts(view.t + i, adir, 0, false, 'R', false));
       if (i < 2 && fl && arFor(fl.x) === i && fl.u < 3) { a.P[i ? CH.shR : CH.shL] = 2.9; a.P[i ? CH.elR : CH.elL] = 0.05; }
       applyPose(a.fig, a.P); a.fig.root.position.set(a.x, 0, a.y); a.fig.root.scale.setScalar(a.fig.scale * figK); if (!view.cere) footShadow(a.x, a.y, a.ang, false, figK); a.fig.root.rotation.y = Math.atan2(Math.cos(a.ang), Math.sin(a.ang));
       a.fig.root.visible = !view.cere;
     }
+  }
+
+  // ---------- ball spin: rolls on the turf; in the air it spins about an axis set by the kick ----------
+  // driven shot: topspin with a little sidespin; lofted pass / cross / goal kick: backspin with curl; header: a slow
+  // wobble. The axis is fixed at launch (world frame) and the rate decays slowly, so a flighted ball no longer "rolls".
+  function ballSpin(dx, dy, d, dt, view) {
+    if (view.holder != null) { ball.air = false; return; }
+    if (S0.ball && S0.ball.owner != null) ball.kicker = S0.ball.owner;
+    const air = ball.z > 0.12;
+    if (air && !ball.air && d > 1e-4) {   // launch: pick the spin from the kicker's clip
+      const kv = ball.kicker != null ? vis.get(ball.kicker) : null; const an = kv && kv.clip ? kv.clip.anim : '';
+      const hx = dx / d, hy = dy / d; const sgn = kv && kv.seed % 2 ? 1 : -1;   // roll axis (topspin) is (hy, 0, −hx)
+      let top = 0.35, side = 0.25, rate = 14;
+      if (an === 'shot') { top = 1; side = 0.35 * sgn; rate = 26; } else if (an === 'header') { top = 0.3; side = 0.6; rate = 6; }
+      else { top = -1; side = 0.55 * sgn; rate = 20; }   // lofted pass / cross / clearance: backspin and curl
+      ball.spin.set(hy * top, side, -hx * top).normalize(); ball.rate = rate;
+    }
+    ball.air = air;
+    if (air) { ball.rate *= Math.exp(-dt * 0.25); ball.dq.setFromAxisAngle(ball.spin, ball.rate * dt); ball.q.premultiply(ball.dq); }
+    else if (d > 1e-4) { ball.ax.set(dy, 0, -dx).normalize(); ball.dq.setFromAxisAngle(ball.ax, d / 0.11); ball.q.premultiply(ball.dq); }
+  }
+  let S0 = { ball: null };
+  // slide-tackle dust: a few soft puffs kicked up along the slide (one instanced draw, recycled)
+  const DUSTN = 24; const dustM = new THREE.MeshBasicMaterial({ map: blob, color: night ? 0x8a8f7a : 0xb9b08a, transparent: true, opacity: 0.5, depthWrite: false });
+  const dust = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), dustM, DUSTN); dust.frustumCulled = false; dust.count = 0; scene.add(dust);
+  const puffs = Array.from({ length: DUSTN }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, age: 9, life: 0.8 })); let puffI = 0;
+  const dQ = new THREE.Quaternion(), dS = new THREE.Vector3(), dP = new THREE.Vector3(), dM = new THREE.Matrix4();
+  function emitDust(v, dt) {
+    const c = v.clip; if (!c || c.anim !== 'slide' || c.phase < 0.28 || c.phase > 0.8) return;
+    v.dustT = (v.dustT || 0) - dt; if (v.dustT > 0) return; v.dustT = 0.05;
+    const p = puffs[puffI++ % DUSTN]; const fx = Math.cos(v.ang), fy = Math.sin(v.ang); const r = Math.sin(v.seed + c.phase * 37);
+    p.x = v.px + fx * 0.6 + fy * r * 0.25; p.y = v.py + fy * 0.6 - fx * r * 0.25; p.z = 0.08; p.vx = fx * 1.6 + fy * r; p.vy = fy * 1.6 - fx * r; p.age = 0; p.life = 0.7 + 0.3 * Math.abs(r);
+  }
+  function updateDust(dt) {
+    let n = 0; dQ.copy(camera.quaternion);
+    for (const p of puffs) { if (p.age >= p.life) continue; p.age += dt; const k = p.age / p.life; if (k >= 1) continue;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - dt * 3; p.vy *= 1 - dt * 3; p.z += dt * 0.35;
+      const sz = 0.35 + 0.9 * k; dP.set(p.x, p.z, p.y); dS.set(sz, sz * 0.7, 1); dM.compose(dP, dQ, dS); dust.setMatrixAt(n++, dM); }
+    dust.count = n; dustM.opacity = 0.45; dust.instanceMatrix.needsUpdate = true;
   }
 
   // ---------- ball placement (mirrors render/pitch.js ballTarget) ----------
@@ -243,7 +291,7 @@ export function createPitch3d(canvas, o) {
   resize();
 
   // ---------- render ----------
-  const stats = { avg: 0, cpu: 0, p95: [], frames: 0 }; const frame = { n: 0, throwTaker: null };
+  const stats = { avg: 0, cpu: 0, p95: [], frames: 0 }; const frame = { n: 0, throwTaker: null, defSide: -1 };
   const byId = new Map(); const live = []; let figK = 1;
   function render(view, dt) {
     if (destroyed) return; const t0 = performance.now(); adaptQuality();
@@ -251,7 +299,7 @@ export function createPitch3d(canvas, o) {
     // tactical camera: figures drawn larger than life (as the 2D view does) so shirts read from high up
     figK = view.cine ? 1 : cam.mode === 'top' ? 2.5 - 0.45 * cam.z : 1.1 + 0.12 * Math.max(0, 1 - cam.z);   // a touch larger than life so shirts read at broadcast distance
     byId.clear(); for (const q of S.players) byId.set(q.id, q);
-    view.ball = S.ball; view.owner = S.ball.owner;
+    view.ball = S.ball; view.owner = S.ball.owner; { const oq = S.ball.owner != null ? byId.get(S.ball.owner) : null; frame.defSide = oq ? 1 - oq.side : -1; }
     if (view.holder == null && view.track && S.ball.owner != null && view.track.holding && view.track.holding(S.ball.owner, view.t)) view.holder = S.ball.owner;
     if (view.holder == null && S.ball.held && S.ball.owner != null) view.holder = S.ball.owner;
     const rs = S.frame && S.frame.restart; frame.throwTaker = null;
@@ -260,19 +308,19 @@ export function createPitch3d(canvas, o) {
     for (const q of S.players) {
       const info = view.info(q.id) || { side: q.side, gk: !!q.gk, num: q.num, look: lookFor(q) };
       const v = figFor(q.id, { side: q.side ?? info.side, gk: info.gk, num: info.num ?? q.num, name: info.short || q.short || null, look: info.look });
-      v.info = info; posePlayer(q, v, view, dt, info, frame); live.push(v);
+      v.info = info; posePlayer(q, v, view, dt, info, frame); emitDust(v, dt); live.push(v);
     }
     for (const [id, v] of vis) if (v.seen !== frame.n) { if (frame.n - v.seen > 120) { v.fig.dispose(); vis.delete(id); } else v.fig.root.visible = false; }
     // ball
-    const b = ballTarget(view, byId, frame);
+    S0 = S; const b = ballTarget(view, byId, frame);
     if (!ball.init || view.jumped || Math.hypot(b[0] - ball.x, b[1] - ball.y) > 6) { ball.x = b[0]; ball.y = b[1]; ball.z = b[2]; ball.init = true; }
     else { const k = 1 - Math.exp(-dt / 0.035); const ox = ball.x, oy = ball.y; ball.x += (b[0] - ball.x) * k; ball.y += (b[1] - ball.y) * k; ball.z += (b[2] - ball.z) * k;
-      const dx = ball.x - ox, dy = ball.y - oy, d = Math.hypot(dx, dy); if (d > 1e-4 && view.holder == null) { ball.ax.set(dy, 0, -dx).normalize(); ball.dq.setFromAxisAngle(ball.ax, d / 0.11); ball.q.premultiply(ball.dq); } }
+      const dx = ball.x - ox, dy = ball.y - oy, d = Math.hypot(dx, dy); ballSpin(dx, dy, d, dt, view); }
     ballM.position.set(ball.x, ball.z + 0.11, ball.y); ballM.quaternion.copy(ball.q);
     ballBlob.position.set(ball.x, 0.012, ball.y); const bs = 1 + ball.z * 0.25; ballBlob.scale.set(bs, bs, bs); blobM.opacity = clamp(1 - ball.z * 0.22, 0.15, 1);
     const ov0 = view.owner != null ? vis.get(view.owner) : null;
     ring.visible = !!(ov0 && !view.cere && view.owner !== view.holder); if (ring.visible) ring.position.set(ov0.px, 0.015, ov0.py);
-    updateOfficials(view, dt, live);
+    updateOfficials(view, dt, live); updateDust(dt);
     feet.count = feetN; feet.instanceMatrix.needsUpdate = true;
     stadium.update(view.t, dt, { x: ball.x, y: ball.y, z: ball.z });
     // camera
@@ -332,7 +380,7 @@ export function createPitch3d(canvas, o) {
     destroy() {
       if (destroyed) return; destroyed = true;
       for (const v of vis.values()) v.fig.dispose(); vis.clear(); for (const a of offi) if (a) a.fig.dispose();
-      stadium.dispose(); ballM.geometry.dispose(); ballM.material.dispose(); ballTex.dispose(); blob.dispose(); blobM.dispose(); ring.geometry.dispose(); ringM.dispose(); feet.geometry.dispose(); footM.dispose(); feet.dispose(); ballBlob.geometry.dispose();
+      stadium.dispose(); ballM.geometry.dispose(); ballM.material.dispose(); ballTex.dispose(); blob.dispose(); blobM.dispose(); ring.geometry.dispose(); ringM.dispose(); feet.geometry.dispose(); footM.dispose(); feet.dispose(); ballBlob.geometry.dispose(); dust.geometry.dispose(); dustM.dispose(); dust.dispose();
       ov.remove(); renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) { /* already lost */ }
     },
   };
