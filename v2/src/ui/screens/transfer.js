@@ -16,11 +16,13 @@ import { leagueChoices } from '../ds/leagues.js';
 import { flag, hasFlag } from '../ds/flags.js';
 import { cmpBtn, cmpTray } from './compare.js';
 import * as R2 from '../../match/roles2.js';
+import { POS_GROUP } from '../../match/roles1.js';
 import { v2 as tacV2, defsOf, GROUP_NAME } from './ipoop.js';
+import { starRow } from '../ds/stars.js';
 
 /** Text library, loaded by the game port after this module: read lazily. */
 const Script = () => /** @type {any} */ (globalThis).Script || null;
-const ui = { f: { attrs: [], strict: false }, sort: null, filtOpen: undefined, offerTab: 'in' };
+const ui = { f: { attrs: [], strict: false }, sort: null, filtOpen: undefined, offerTab: 'in', seenOnly: false, picked: new Set() };
 const POS_CHIPS = ['GK', 'DR', 'DC', 'DL', 'DM', 'MC', 'MR', 'ML', 'AMC', 'AMR', 'AML', 'ST'];
 const PRESETS = [
   { n: 'Bitirici forvet', f: { pos: ['ST'], attrs: [{ k: 'fin', min: 15, max: 20 }, { k: 'otb', min: 13, max: 20 }] } },
@@ -277,24 +279,72 @@ function transferHead(sub) {
 function playerCell(p) { return h('span', { class: 'k-cellname' }, face(p, p.club, 28), h('span', { class: 'k-cellname__t' }, h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname__n' }, p.name), h('small', null, `${(p.club ? clubShort(p.club) : 'Serbest')}, ${natName(p.nat)}`))); }
 const eyeBtn = (p) => h('button', { type: 'button', class: ['k-ibtn', p.shortlisted && 'is-on'], 'aria-pressed': String(!!p.shortlisted), 'aria-label': p.shortlisted ? 'Takipten çıkar' : 'Takibe al', 'data-tip': p.shortlisted ? 'Takipten çıkar' : 'Takibe al', onclick: () => act.toggleShortlist(p.id) }, icon(p.shortlisted ? 'eyeOn' : 'eye', { size: 16 }));
 
+// ------------------------------------------------------------------ summary strip (search + centre)
+/** Grades a scout report counts as a recommendation. */
+const REC_GRADES = new Set(['A+', 'A', 'B+']);
+const gradeTone = (g) => (/^A/.test(g || '') ? 'acc' : /^B/.test(g || '') ? 'ok' : g === 'C' ? 'warn' : 'neg');
+/** Scout reports by player id (one read per render). */
+const reportMap = () => { const m = new Map(); for (const r of sel.scouting().reports || []) if (r && r.pid != null) m.set(r.pid, r); return m; };
+/**
+ * One summary card: a link to the tab it summarises. Head label, a big value, a sub line, and optional extra rows.
+ * @param {string} href @param {string} label @param {string} ic @param {any} value @param {any} [sub] @param {any} [extra]
+ */
+const sumCard = (href, label, ic, value, sub, extra, cls) => h('a', { class: ['trx-card', cls], href },
+  h('span', { class: 'trx-card__h' }, h('span', null, label), icon('right', { size: 14 })),
+  h('span', { class: 'trx-card__v' }, icon(ic, { size: 18 }), h('b', null, value)),
+  sub ? h('span', { class: 'trx-card__s' }, sub) : null, extra || null);
+/** Bottom strip: window, scouting reach, recommendations, shortlist, budgets, active scouting jobs. Only real port data. */
+function summaryStrip() {
+  const w = sel.window(); const fin = sel.finance(); const sc = sel.scouting();
+  const scouts = sc.scouts || []; const jobs = (sc.assignments || []).filter((a) => !a.done);
+  const reports = (sc.reports || []).filter(Boolean);
+  const recs = reports.filter((r) => REC_GRADES.has(r.grade)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const regions = new Set(); for (const s of scouts) for (const [k, v] of Object.entries(s.regions || {})) if (v > 0) regions.add(k);
+  const list = sel.shortlist(); const listed = list.filter((p) => p.listed).length;
+  const room = Math.max(0, (fin.wageBudget || 0) - (fin.wages || 0));
+  const scoutSpend = fin.spend ? fin.spend['Gözlem'] : null;
+  const next = jobs.slice().sort((a, b) => (a.daysLeft ?? 99) - (b.daysLeft ?? 99))[0];
+  const jobTitle = (a) => (a.kind === 'role' ? `${a.roleName || 'Rol'} arayışı` : a.kind === 'player' ? (sel.player(a.target)?.name || 'Oyuncu raporu') : a.kind === 'comp' ? (sel.leagues().find((l) => l.id === a.target)?.name || 'Lig taraması') : 'Genel tarama');
+  const budRow = (l, v, tone) => h('span', { class: 'trx-card__r' }, h('span', null, l), h('b', { class: tone || null }, v));
+  return h('nav', { class: 'trx-sum', 'aria-label': 'Transfer özeti' },
+    sumCard('#/transfer/son-gun', 'Transfer dönemi', w.open ? 'check' : 'clock', w.open ? 'Açık' : 'Kapalı',
+      w.open ? `${w.days} gün kaldı` : (w.opens ? `${fmt.long(w.opens)} açılıyor` : `${w.name} dönemi`),
+      w.open && w.closes ? h('span', { class: 'trx-card__f' }, `${w.name} dönemi, kapanış ${fmt.dm(w.closes)}`) : null, w.open ? 'is-open' : ''),
+    sumCard('#/transfer/gozlem', 'Gözlem menzili', 'globe', scouts.length ? `${scouts.length} gözlemci` : 'Gözlemci yok',
+      regions.size ? `${regions.size} ülkede bilgi ağı` : (scouts.length ? 'Henüz bölge taranmadı' : 'Ekip ekranından gözlemci al'),
+      scoutSpend != null ? h('span', { class: 'trx-card__f' }, `Gözlem gideri ${fmt.money(scoutSpend)}`) : null),
+    sumCard('#/transfer/gozlem', 'Oyuncu tavsiyeleri', 'user', `${recs.length} oyuncu`, recs.length ? 'En güncel' : 'Gözlemcilerin henüz önermedi',
+      recs[0] ? h('span', { class: 'trx-card__p' }, h('span', { class: 'ell' }, sel.player(recs[0].pid)?.name || recs[0].name || ''), h('i', { class: ['trx-gr', `is-${gradeTone(recs[0].grade)}`] }, recs[0].grade)) : null),
+    sumCard('#/transfer/takip', 'Takip listesi', 'eye', `${list.length} oyuncu`, list.length ? (listed ? `${listed} tanesi satış listesinde` : 'Değer ve sözleşmeleri izleniyor') : 'Henüz kimseyi takip etmiyorsun'),
+    sumCard('#/finans', 'Bütçeler', 'euro', fmt.money(fin.transferBudget), 'Transfer bütçesi',
+      h('span', { class: 'trx-card__rows' }, budRow('Maaş boşluğu', fmt.wage(room), room > 0 ? 'acc' : 'neg'), scoutSpend != null ? budRow('Gözlem gideri', fmt.money(scoutSpend)) : null), 'is-wide'),
+    sumCard('#/transfer/gozlem', 'Gözlem görevleri', 'scout', `${jobs.length} aktif`, next ? jobTitle(next) : 'Açık görev yok',
+      next ? h('span', { class: 'trx-card__bar', 'aria-hidden': 'true' }, h('i', { style: { width: `${Math.round((next.progress ?? 0) * 100)}%` } })) : null,
+      next ? '' : 'is-idle'));
+}
+
 // ------------------------------------------------------------------ centre
 function centre() {
-  const w = sel.window(); const offers = sel.offers();
+  const w = sel.window(); const offers = sel.offers(); const me = sel.me().club?.id;
   const incoming = offers.filter((o) => o.kind === 'in' && o.status === 'open');
   const mine = offers.filter((o) => o.kind === 'out').slice(-6).reverse();
-  const log = sel.transferLog().slice(0, 8);
+  const log = sel.transferLog().slice(0, 14);
   const dd = sel.deadline ? sel.deadline() : null; const deadline = (dd && dd.date === sel.date()) || (w.open && w.days <= 1);
-  return h('div', null, transferHead(),
+  const clubLink = (id) => { const c = id != null ? sel.club(id) : null; return c ? h('a', { class: 'trx-club', href: `#/kulupler/${c.id}` }, crest(c, 18), h('span', { class: 'ell' }, clubShort(c))) : h('span', { class: 'mu' }, 'Serbest'); };
+  return h('div', { class: 'trx' }, transferHead(),
     deadline ? h('section', { class: 'tr-dl k-pn--stage' }, h('div', null, h('small', null, 'Son gün'), h('h2', { class: 't-d2' }, 'Transfer dönemi bu gece kapanıyor')), h('p', null, 'Gece yarısına kadar imzalanmayan transferler geçersiz olur. Açık teklifleri ve görüşmeleri bitir.'), btn('Son gün ekranı', { kind: 'pri', icon: 'clock', href: '#/transfer/son-gun' })) : null,
-    h('div', { class: 'tr-quick' }, [['#/transfer/arama', 'search', 'Oyuncu ara', 'Özellik, yaş, değer ve sözleşmeye göre'], ['#/transfer/takip', 'eye', 'Takip listesi', `${sel.shortlist().length} oyuncu`], ['#/transfer/gozlem', 'scout', 'Gözlem', `${sel.scouting().assignments.filter((a) => a.status === 'active').length} aktif görev`], ['#/transfer/teklifler', 'swap', 'Teklifler', incoming.length ? `${incoming.length} yanıt bekliyor` : 'Bekleyen yok']].map(([href, ic, t, d]) =>
-      h('a', { class: 'tr-q', href }, h('span', { class: 'tr-q__i' }, icon(ic, { size: 20 })), h('span', null, h('b', null, t), h('small', null, d))))),
-    h('div', { class: 'k-grid2' },
-      panel('Gelen teklifler', { flush: true, action: h('a', { class: 'k-link', href: '#/transfer/teklifler' }, 'Tümü', icon('right', { size: 14 })) }, incoming.length ? offerList(incoming) : h('div', { class: 'k-pn__b' }, empty('swap', 'Bekleyen teklif yok', 'Oyuncularına teklif geldiğinde burada ve gelen kutusunda görünür.'))),
-      panel('Yaptığın teklifler', { flush: true }, mine.length ? offerList(mine) : h('div', { class: 'k-pn__b' }, empty('euro', 'Henüz teklif yapmadın', 'Oyuncu profilinden ya da arama sonuçlarından teklif yapabilirsin.', btn('Oyuncu ara', { kind: 'sec', href: '#/transfer/arama' })))),
-      panel('Son transferler', { flush: true, cls: 'k-span2' }, log.length ? table({ id: 'tr-log', dense: true, rows: log, cols: [
-        { k: 'd', l: 'Tarih', cell: (x) => fmt.dm(x.date) }, { k: 'p', l: 'Oyuncu', cell: (x) => { const p = sel.player(x.pid); return p ? h('a', { href: `#/oyuncu/${p.id}` }, p.name) : '–'; } },
-        { k: 'f', l: 'Nereden', cell: (x) => (x.from ? sel.club(x.from)?.name : 'Serbest') }, { k: 't', l: 'Nereye', cell: (x) => sel.club(x.to)?.name }, { k: 'fee', l: 'Bedel', num: true, cell: (x) => (x.fee ? fmt.money(x.fee) : 'Bonservissiz') }] })
-        : h('div', { class: 'k-pn__b' }, empty('swap', 'Bu dönem henüz transfer yok', 'Ligdeki tüm transferler burada listelenir.')))));
+    summaryStrip(),
+    h('div', { class: 'trx-grid' },
+      panel('Son hareketler', { flush: true, cls: 'trx-log', action: btn('Oyuncu ara', { kind: 'sec', size: 's', icon: 'search', href: '#/transfer/arama' }) }, log.length ? table({ id: 'tr-log', dense: true, rows: log, rowClass: (x) => (x.from === me || x.to === me ? 'is-me' : ''), cols: [
+        { k: 'd', l: 'Tarih', w: '64px', cell: (x) => fmt.dm(x.date) },
+        { k: 'p', l: 'Oyuncu', cell: (x) => { const p = sel.player(x.pid); return p ? h('span', { class: 'trx-who' }, face(p, p.club, 24), h('a', { href: `#/oyuncu/${p.id}`, class: 'ell' }, p.name)) : (x.name || '–'); } },
+        { k: 'f', l: 'Nereden', cell: (x) => clubLink(x.from) }, { k: 't', l: 'Nereye', cell: (x) => clubLink(x.to) },
+        { k: 'k', l: 'Tür', phone: false, cell: (x) => (x.kind === 'loan' ? tag('Kiralık', 'mu') : tag('Bonservis')) },
+        { k: 'fee', l: 'Bedel', num: true, cell: (x) => (x.fee ? fmt.money(x.fee) : 'Bonservissiz') }] })
+        : h('div', { class: 'k-pn__b' }, empty('swap', 'Bu dönem henüz transfer yok', 'Ligdeki tüm transferler burada listelenir.'))),
+      h('div', { class: 'trx-side' },
+        panel('Gelen teklifler', { flush: true, action: h('a', { class: 'k-link', href: '#/transfer/teklifler' }, 'Tümü', icon('right', { size: 14 })) }, incoming.length ? offerList(incoming) : h('div', { class: 'k-pn__b' }, empty('swap', 'Bekleyen teklif yok', 'Oyuncularına teklif geldiğinde burada ve gelen kutusunda görünür.'))),
+        panel('Yaptığın teklifler', { flush: true }, mine.length ? offerList(mine) : h('div', { class: 'k-pn__b' }, empty('euro', 'Henüz teklif yapmadın', 'Oyuncu profilinden ya da arama sonuçlarından teklif yapabilirsin.', btn('Oyuncu ara', { kind: 'sec', href: '#/transfer/arama' })))))));
 }
 function offerList(list) {
   const word = { open: ['Yanıt bekliyor', 'warn'], accepted: ['Kabul edildi', 'acc'], rejected: ['Reddedildi', 'neg'], countered: ['Karşı teklif', 'warn'], expired: ['Süresi doldu', 'mu'], done: ['Tamamlandı', 'acc'] };
@@ -359,7 +409,7 @@ function filterPanel() {
   const starSel = (k, label) => select([{ v: '', l: 'Hepsi' }, ...[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((v) => ({ v: String(v), l: `${String(v).replace('.', ',')} yıldız ve üstü` }))], f[k] != null ? String(f[k]) : '', (v) => set(k, v ? +v : null), { label });
   const nameIn = h('input', { class: 'k-in', value: f.q || '', placeholder: 'Oyuncu adı', 'aria-label': 'Oyuncu adı', id: 'srch-q', oninput: debounce((e) => { set('q', e.target.value.trim() || null); requestAnimationFrame(() => { const el = /** @type {HTMLInputElement} */ (document.getElementById('srch-q')); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }); }, 380) });
   const n = activeCount(f);
-  return h('details', { class: 'sr-f', open: (ui.filtOpen ?? !matchMedia('(max-width: 1100px)').matches) || null, ontoggle: (e) => { ui.filtOpen = e.target.open; } },
+  return h('details', { class: 'sr-f', open: (ui.filtOpen ?? false) || null, ontoggle: (e) => { ui.filtOpen = e.target.open; } },
     h('summary', null, icon('filter', { size: 16 }), h('b', null, `Filtreler${n ? ` (${n})` : ''}`)),
     h('div', { class: 'sr-f__b' },
       field('Ad', nameIn),
@@ -392,36 +442,110 @@ function saveSearchSheet(f) {
   const sh = sheet({ title: 'Aramayı kaydet', size: 's' }, field('Arama adı', inp), h('div', { class: 'k-sh__f' }, btn('Vazgeç', { kind: 'ghost', onClick: () => sh.close() }), btn('Kaydet', { kind: 'pri', onClick: save })));
   setTimeout(() => inp.focus(), 50);
 }
+/**
+ * "Observed": we know enough to read attributes (the knowledge cell's first step, 25%). Below that the scouts have not
+ * seen him, so ability, potential and role read "Bilinmiyor" and the "sadece gözlemlenenler" switch hides him.
+ */
+const SEEN_KN = 25;
+const seen = (p) => !!p.own || (p.kn ?? 100) >= SEEN_KN;
+const unknownCell = () => h('span', { class: 'trx-unk', 'data-tip': 'Gözlemci raporu gerekli' }, 'Bilinmiyor');
+const midAt = (v) => (v == null ? null : Array.isArray(v) ? (v[0] + v[1]) / 2 : v);
+/** Best in-possession role for the player's main position, read from what we know of his attributes (ranges → middle). */
+function bestRole(p) {
+  if (!seen(p)) return null;
+  const pos0 = Array.isArray(p.pos) ? p.pos[0] : String(p.pos || '').split(',')[0];
+  const g = Object.entries(POS_GROUP[pos0] || {}).find(([, v]) => v === 1)?.[0]; if (!g) return null;
+  const at = {}; for (const k in p.at || {}) { const v = midAt(p.at[k]); if (v != null) at[k] = v; }
+  let best = null, top = -1;
+  for (const { id, R } of rolesOfGroup('ip', g)) { const r = R2.roleRatingPhase({ at, pos: p.pos }, g, id, 'ip'); if (r > top) { top = r; best = R.name; } }
+  return best;
+}
+/** Status badges from the player view: free agent, on our/their list, on loan, contract running out, wants to leave. */
+function statusBadges(p) {
+  const out = [];
+  const lst = p.p?.ext?.career?.listed;
+  if (!p.club) out.push(['Srb', 'Serbest oyuncu', 'acc']);
+  if (p.p?.con?.loan) out.push(['Kir', 'Şu an kiralık oynuyor', 'mu']);
+  if (p.listed) out.push(lst && lst.loan && !lst.transfer ? ['Kir+', 'Kulübü kiralık vermeye açık', 'ok'] : ['Lst', 'Kulübü satış listesine koymuş', 'ok']);
+  if (p.club && p.until && fmt.diff(sel.date(), p.until) <= 183) out.push(['Biti', `Sözleşmesi ${fmt.until(p.until)} bitiyor`, 'warn']);
+  if (p.wantsAway) out.push(['Ayr', 'Ayrılmak istiyor', 'neg']);
+  return out;
+}
+const GRADE_ORD = { 'A+': 6, A: 5, 'B+': 4, B: 3, C: 2, D: 1 };
+const QUICK = [
+  { n: 'Sözleşmesi bitenler', k: 'contract', v: 'season' },
+  { n: 'Satış listesinde', k: 'status', v: 'sale' },
+  { n: 'Serbest', k: 'status', v: 'free' },
+  { n: '21 yaş altı', k: 'ageMax', v: 21 },
+  { n: 'Bütçeme uygun', k: 'budget', v: true },
+];
 function search() {
   const f = ui.f;
   const { starsAb, starsPot, ...portF } = f;
-  const all = sel.search({ ...portF, sort: ui.sort?.k, dir: ui.sort?.dir }).filter((p) => { if (starsAb == null && starsPot == null) return true; const st = starsOf(p); return (starsAb == null || st.ab >= starsAb) && (starsPot == null || (st.hi ?? 0) >= starsPot); });
-  const rows = all.slice(0, 200);
+  const reps = reportMap();
+  let all = sel.search({ ...portF, sort: ui.sort?.k, dir: ui.sort?.dir }).filter((p) => { if (starsAb == null && starsPot == null) return true; const st = starsOf(p); return (starsAb == null || st.ab >= starsAb) && (starsPot == null || (st.hi ?? 0) >= starsPot); });
+  const total = all.length;
+  if (ui.seenOnly) all = all.filter(seen);
   const saved = sel.searches();
+  const known = (p, fn) => (seen(p) ? fn(p) : -1);
   const attrCols = (f.attrs || []).map((a) => ({ k: `a:${a.k}`, l: ATTR[a.k].slice(0, 9), tip: ATTR[a.k], num: true, sort: (p) => (Array.isArray(p.at[a.k]) ? p.at[a.k][1] : p.at[a.k] || 0), cell: (p) => attr(p.at[a.k]) }));
+  const roles = new Map();
+  const roleOf = (p) => { if (!roles.has(p.id)) roles.set(p.id, bestRole(p)); return roles.get(p.id); };
   const cols = [
-    { k: 'pos', l: 'Mvk', w: '58px', cell: (p) => posChip(p.pos[0]) },
-    { k: 'name', l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => h('span', { class: 'row' }, playerCell(p), p.approx ? h('span', { class: 'sr-approx', 'data-tip': 'Tahmini aralık filtreyle kısmen örtüşüyor' }, '~') : null) },
-    { k: 'age', l: 'Yaş', num: true, sort: (p) => p.age, cell: (p) => p.age },
-    { k: 'ovr', l: 'Güç', num: true, sort: (p) => p.ovr, cell: (p) => ovr(p) },
-    { k: 'stars', l: 'Yıldız', w: '78px', tip: 'Yetenek ve potansiyel (5 yıldız, kulübüne göre). Açık renk: potansiyel; taralı: gözlemci emin değil', sort: starsKey, cell: (p) => starsEl(p, { size: 's' }) },
-    { k: 'pot', l: 'Pot.', num: true, sort: (p) => p.pot || 0, cell: (p) => pot(p) },
+    { k: 'pick', l: 'Seç', w: '34px', cls: 'trx-c-pick', cell: (p) => h('input', { type: 'checkbox', class: 'trx-pick', checked: ui.picked.has(p.id), 'aria-label': `${p.name}: seç`, onchange: (e) => { if (e.target.checked) ui.picked.add(p.id); else ui.picked.delete(p.id); refresh(); } }) },
+    { k: 'st', l: 'Durum', w: '46px', cls: 'trx-c-st', tip: 'Durum: listede, kiralık, sözleşmesi bitiyor', sort: (p) => statusBadges(p).length, cell: (p) => { const b = statusBadges(p); return b.length ? h('span', { class: 'trx-bdg' }, b.slice(0, 2).map(([t, tip, tone]) => h('i', { class: `is-${tone}`, 'data-tip': tip, 'aria-label': tip }, t))) : null; } },
+    { k: 'name', l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => h('span', { class: 'trx-who' }, face(p, p.club, 24), h('a', { href: `#/oyuncu/${p.id}`, class: 'ell' }, p.name), p.approx ? h('span', { class: 'sr-approx', 'data-tip': 'Tahmini aralık filtreyle kısmen örtüşüyor' }, '~') : null) },
+    { k: 'nat', l: 'Ülke', w: '72px', sort: (p) => natName(p.nat), cell: (p) => h('span', { class: 'trx-nat', 'data-tip': natName(p.nat) }, hasFlag(p.nat) ? flag(p.nat, 18) : null, h('span', null, String(p.nat || '').toUpperCase())) },
+    { k: 'club', l: 'Kulüp', sort: (p) => (p.club ? clubShort(p.club) : ''), cell: (p) => (p.club ? h('a', { class: 'trx-club', href: `#/kulupler/${p.club.id}` }, crest(p.club, 18), h('span', { class: 'ell' }, clubShort(p.club))) : h('span', { class: 'mu' }, 'Serbest')) },
+    { k: 'pos', l: 'Mevki', sort: (p) => p.pos?.[0] || '', cell: (p) => { const r = roleOf(p); return h('span', { class: 'trx-pos' }, h('b', { class: 'ell', 'data-tip': p.posText || null }, (p.pos || []).slice(0, 2).map((x) => POS[x]?.[0] || x).join(', ')), h('small', { class: ['ell', !r && 'mu'] }, r || 'Bilinmiyor')); } },
+    { k: 'age', l: 'Yaş', num: true, w: '48px', sort: (p) => p.age, cell: (p) => p.age },
+    { k: 'ab', l: 'Yetenek', tip: 'Kulübüne göre şu anki seviyesi (5 yıldız)', sort: (p) => known(p, (x) => { const s = starsOf(x); return s.ab; }), cell: (p) => (seen(p) ? starRow(p, 'ab', { size: 's' }) : unknownCell()) },
+    { k: 'potS', l: 'Potansiyel', tip: 'Gözlemcinin potansiyel tahmini (açık kuyruk: emin değil)', sort: (p) => known(p, (x) => { const s = starsOf(x); return s.hi ?? s.ab; }), cell: (p) => (seen(p) ? starRow(p, 'pot', { size: 's' }) : unknownCell()) },
+    { k: 'ovr', l: 'Güç', num: true, hide: true, sort: (p) => p.ovr ?? (p.ovrR ? p.ovrR[1] : 0), cell: (p) => ovr(p) },
+    { k: 'pot', l: 'Pot.', num: true, hide: true, sort: (p) => p.pot || 0, cell: (p) => pot(p) },
     ...attrCols,
+    { k: 'value', l: 'Piyasa değeri', num: true, sort: (p) => p.value, cell: (p) => h('span', { class: 'trx-val' }, fmt.money(p.value)) },
+    { k: 'wage', l: 'Maaş', num: true, phone: false, sort: (p) => p.wage, cell: (p) => (p.wage ? fmt.wage(p.wage) : '–') },
+    { k: 'until', l: 'Sözl.', num: true, phone: false, hide: true, sort: (p) => p.until || '', cell: (p) => h('span', { class: untilTone(p.until) }, p.until ? p.until.slice(0, 4) : '–') },
+    { k: 'rec', l: 'Tavsiye', tip: 'Gözlemci raporunun notu', sort: (p) => GRADE_ORD[reps.get(p.id)?.grade] || 0, cell: (p) => { const r = reps.get(p.id);
+      return r?.grade ? h('span', { class: 'trx-rec', 'data-tip': r.recText || '' }, h('i', { class: ['trx-gr', `is-${gradeTone(r.grade)}`] }, r.grade), h('span', { class: 'ell' }, r.recText || '')) : h('span', { class: 'trx-rec is-none' }, h('i', { class: 'trx-gr is-none', 'aria-hidden': 'true' }, '–'), h('span', { class: 'ell mu' }, seen(p) ? 'Rapor yok' : 'Gözlenmedi')); } },
     { k: 'kn', l: 'Bilgi', num: true, tip: 'Oyuncu hakkında ne kadar bilgimiz var', sort: (p) => p.kn ?? 100, cell: knCell },
-    { k: 'value', l: 'Değer', num: true, sort: (p) => p.value, cell: (p) => fmt.money(p.value) },
-    { k: 'wage', l: 'Maaş', num: true, phone: false, sort: (p) => p.wage, cell: (p) => fmt.wage(p.wage) },
-    { k: 'until', l: 'Sözl.', num: true, phone: false, sort: (p) => p.until || '', cell: (p) => h('span', { class: untilTone(p.until) }, p.until ? p.until.slice(0, 4) : '–') },
     { k: 'eye', l: '', cell: (p) => h('span', { class: 'row' }, cmpBtn(p), eyeBtn(p)) }];
-  return h('div', null, transferHead('Oyuncu arama'),
+  // sort the whole result set (not only the first 200) with the clicked column
+  const sc = ui.sort && cols.find((c) => c.k === ui.sort.k);
+  if (sc?.sort) { const fn = sc.sort, d = ui.sort.dir; all = all.slice().sort((a, b) => { const x = fn(a), y = fn(b); return (x < y ? -1 : x > y ? 1 : 0) * d; }); }
+  const rows = all.slice(0, 200);
+  const ids = new Set(all.map((p) => p.id)); for (const id of [...ui.picked]) if (!ids.has(id)) ui.picked.delete(id);
+  const picked = [...ui.picked];
+  const n = activeCount(f);
+  const quickOn = (q) => (q.k === 'budget' ? !!f.budget : f[q.k] === q.v);
+  const toggleQuick = (q) => { if (quickOn(q)) delete f[q.k]; else f[q.k] = q.v; refresh(); };
+  const clearAll = () => { ui.f = { attrs: [], strict: false }; ui.sort = null; ui.seenOnly = false; refresh(); };
+  const bulk = picked.length ? h('div', { class: 'trx-bulk', role: 'status' }, h('b', null, `${picked.length} oyuncu seçili`),
+    btn('Takibe al', { kind: 'sec', size: 's', icon: 'eye', onClick: () => { let k = 0; for (const id of picked) { const p = sel.player(id); if (p && !p.shortlisted) { act.toggleShortlist(id); k++; } } toast(k ? `${k} oyuncu takip listesine eklendi` : 'Seçilenler zaten takipte'); ui.picked.clear(); refresh(); } }),
+    picked.length >= 2 ? btn(picked.length > 3 ? 'İlk üçünü karşılaştır' : 'Karşılaştır', { kind: 'sec', size: 's', icon: 'columns', onClick: () => go(`#/karsilastir?p=${picked.slice(0, 3).join(',')}`) }) : null,
+    act.scout ? btn('Gözlemci gönder', { kind: 'ghost', size: 's', icon: 'scout', disabled: picked.length !== 1, title: picked.length !== 1 ? 'Tek oyuncu seç' : null, onClick: () => scoutPlayer(picked[0]) }) : null,
+    btn('Seçimi temizle', { kind: 'quiet', size: 's', icon: 'x', onClick: () => { ui.picked.clear(); refresh(); } })) : null;
+  return h('div', { class: 'trx' }, transferHead('Oyuncu arama'),
     h('div', { class: 'sr-presets' }, h('span', { class: 't-s mu' }, 'Hazır aramalar'), PRESETS.map((x) => chip(x.n, { onClick: () => { ui.f = JSON.parse(JSON.stringify({ strict: false, ...x.f })); ui.sort = x.f.attrs?.length ? { k: `a:${x.f.attrs[0].k}`, dir: -1 } : null; refresh(); } })),
       saved.length ? h('span', { class: 't-s mu sr-sep' }, 'Kayıtlı') : null, saved.map((s) => h('span', { class: 'sr-saved' }, chip(s.name, { icon: 'save', onClick: () => { ui.f = JSON.parse(JSON.stringify(s.f)); refresh(); } }), h('button', { type: 'button', class: 'k-ibtn', 'aria-label': `${s.name} aramasını sil`, onclick: () => act.deleteSearch(s.id) }, icon('x', { size: 12 })))),
-      activeCount(f) ? btn('Bu aramayı kaydet', { kind: 'ghost', size: 's', icon: 'plus', onClick: () => saveSearchSheet(f) }) : null),
+      n ? btn('Bu aramayı kaydet', { kind: 'ghost', size: 's', icon: 'plus', onClick: () => saveSearchSheet(f) }) : null),
     h('div', { class: 'sr-lay' }, filterPanel(),
       h('div', { class: 'sr-res' },
         cmpTray(),
-        h('div', { class: 'sr-count' }, h('b', { class: 'num' }, fmt.int(all.length)), h('span', null, all.length === 1 ? 'oyuncu' : 'oyuncu bulundu'), all.length > 200 ? h('small', { class: 'mu' }, 'İlk 200 gösteriliyor. Filtreyi daraltabilirsin.') : null),
-        panel(null, { flush: true }, table({ id: 'search', rows, cols, sort: ui.sort, onSort: (s) => { ui.sort = s; refresh(); }, onRow: (p) => go(`#/oyuncu/${p.id}`), rowClass: (p) => (p.approx ? 'is-dim' : ''),
-          empty: empty('search', 'Bu filtrelerle oyuncu yok', 'Bir filtreyi gevşet ya da tahmini aralıkları da göster.') })))));
+        panel(null, { flush: true, cls: 'trx-res' },
+          h('header', { class: 'trx-bar' },
+            h('div', { class: 'sr-count trx-count', 'aria-live': 'polite' }, h('b', { class: 'num' }, fmt.int(all.length)), h('span', null, 'oyuncu bulundu'),
+              n || ui.seenOnly ? h('small', { class: 'mu' }, ui.seenOnly && total !== all.length ? `(filtrelendi, ${fmt.int(total - all.length)} gözlenmemiş gizli)` : '(filtrelendi)') : null),
+            h('div', { class: 'trx-tools' },
+              toggle('Sadece gözlemlenenler', ui.seenOnly, (v) => { ui.seenOnly = v; refresh(); }),
+              btn('Temizle', { kind: 'ghost', size: 's', icon: 'x', disabled: !n && !ui.seenOnly, onClick: clearAll }))),
+          h('div', { class: 'trx-quick', role: 'group', 'aria-label': 'Hızlı filtreler' }, h('span', { class: 'mu t-s' }, 'Hızlı filtre'), QUICK.map((q) => chip(q.n, { on: quickOn(q), onClick: () => toggleQuick(q) }))),
+          bulk,
+          table({ id: 'search', rows, cols, dense: true, chooser: true, sort: ui.sort, onSort: (s) => { ui.sort = s; refresh(); }, onRow: (p) => go(`#/oyuncu/${p.id}`), rowClass: (p) => [p.approx && 'is-dim', !seen(p) && 'is-unseen', ui.picked.has(p.id) && 'is-picked'].filter(Boolean).join(' '),
+            empty: empty('search', 'Bu filtrelerle oyuncu yok', ui.seenOnly ? 'Gözlemlenmemiş oyuncuları da göster ya da bir filtreyi gevşet.' : 'Bir filtreyi gevşet ya da tahmini aralıkları da göster.') }),
+          all.length > 200 ? h('p', { class: 'trx-more mu t-s' }, `İlk 200 oyuncu gösteriliyor (toplam ${fmt.int(all.length)}). Filtreyi daraltabilirsin.`) : null))),
+    summaryStrip());
 }
 
 /** Send the best free scout to one player; the career answers with a Turkish message. */

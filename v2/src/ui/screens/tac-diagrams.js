@@ -79,8 +79,95 @@ function overlap(v, side) {
   return [[...base], `${side < 0 ? 'Sol' : 'Sağ'} bek duruma göre bindirir.`];
 }
 
+// ------------------------------------------------------------------ card-only diagrams (tactics card grid)
+// The instructions below had no diagram; they are drawn only for the card grid (cardDiagram), so the in-match panel that
+// uses diagram()/HAS_DIAGRAM keeps exactly what it showed before.
+const clock = (k) => { const a = -Math.PI / 2 + k * Math.PI * 2; const r = 7;
+  return [s('circle', { cx: 14, cy: 14, r: 9, class: 'dg-clk' }), s('path', { d: `M14 14L14 ${14 - r}A${r} ${r} 0 ${k > 0.5 ? 1 : 0} 1 ${(14 + r * Math.cos(a)).toFixed(1)} ${(14 + r * Math.sin(a)).toFixed(1)}Z`, class: 'dg-clk__f' }), s('line', { x1: 14, y1: 14, x2: 14, y2: 8, class: 'dg-clk__h' })]; };
+const D2 = {
+  mentality: (v) => { const k = Number(v) || 3; const dx = (k - 3) * 9;
+    const fw = k >= 4 ? [arr(54 + dx, 31, 78 + dx, 22), arr(54 + dx, 49, 78 + dx, 58), ...(k === 5 ? [arr(30 + dx, 14, 70 + dx, 8, { q: [52 + dx, 4] }), arr(30 + dx, 66, 70 + dx, 72, { q: [52 + dx, 76] })] : [])]
+      : k <= 2 ? [arr(76 + dx, 33, 62 + dx, 33, { cls: 'is-faint' }), ...(k === 1 ? [arr(76 + dx, 47, 62 + dx, 47, { cls: 'is-faint' })] : [])] : [];
+    return [[...team(dx), ...fw], ['', 'Takım kendi yarısında toplanır; ileriye çok az oyuncu çıkar.', 'Önce denge: hücuma sınırlı sayıda oyuncu katılır.', 'Hücum ile savunma arasında denge.', 'Bekler ve orta saha da ileri çıkar; ceza sahasına daha çok oyuncu girer.', 'Neredeyse herkes hücumda; arkada çok az oyuncu kalır.'][k] || '']; },
+  tempo: (v) => { const P = [[30, 49], [46, 36], [62, 46], [80, 34], [98, 40]]; const k = Number(v) || 2; const seg = k + 1;
+    const a = P.slice(0, seg).map((p, i) => arr(p[0] + 2, p[1], P[i + 1][0] - 3, P[i + 1][1], { cls: k === 1 ? 'is-faint' : 'is-ball' }));
+    return [[...P.slice(0, seg + 1).map(([x, y]) => us(x, y)), them(56, 24), them(72, 56), them(88, 46), ball(30, 49), ...a, ...(k === 3 ? [arr(84, 26, 104, 22)] : [])],
+      k === 1 ? 'Top sakin dolaşır; rakip yerleşir ama top kaybı az.' : k === 3 ? 'Az dokunuşla hızlı ilerleriz; rakip yerleşemez, hata payı artar.' : 'Tempo duruma göre ayarlanır.']; },
+  cross: (v) => { const k = Number(v); const box = [us(100, 36), us(105, 48), them(108, 40), them(111, 50)];
+    const a = k === 0 ? [arr(97, 12, 88, 30, { cls: 'is-run' }), arr(88, 31, 100, 37, { cls: 'is-ball' })]
+      : k === 2 ? [arr(97, 11, 101, 32, { q: [104, 18], cls: 'is-ball' }), arr(97, 11, 106, 44, { q: [112, 20], cls: 'is-ball' }), arr(97, 11, 103, 54, { q: [116, 30], cls: 'is-ball' })]
+        : [arr(97, 11, 105, 44, { q: [110, 22], cls: 'is-ball' })];
+    return [[us(96, 10), ball(96, 10), ...box, ...a], k === 0 ? 'Kanat oyuncusu orta yerine içeri girip pas arar.' : k === 2 ? 'Fırsat buldukça ceza sahasına orta açarız.' : 'Orta, uygun anda yapılır.']; },
+  shoot: (v) => { const k = Number(v); const g = [119, 40];
+    const a = k === 0 ? [arr(72, 40, 98, 40, { cls: 'is-run' }), arr(100, 40, ...g, { cls: 'is-ball' })]
+      : k === 2 ? [arr(72, 40, ...g, { cls: 'is-ball' }), arr(80, 24, 119, 36, { cls: 'is-ball' })] : [arr(88, 34, ...g, { cls: 'is-ball' })];
+    return [[us(72, 40), us(80, 24), us(88, 34), them(104, 34), them(104, 48), ball(72, 40), ...a], k === 0 ? 'Şut için ceza sahasına kadar sokulmaya çalışırız.' : k === 2 ? 'Fırsat görünce uzaktan da şut çekeriz.' : 'Şut kararını oyuncu verir.']; },
+  dribble: (v) => { const k = Number(v);
+    const a = k === 0 ? [arr(62, 40, 80, 24, { cls: 'is-ball' })] : k === 2 ? [arr(62, 40, 76, 30, { q: [68, 44], cls: 'is-run' }), arr(77, 30, 94, 48, { q: [90, 30], cls: 'is-run' })] : [arr(62, 40, 78, 32, { q: [70, 44], cls: 'is-run' }), arr(79, 31, 92, 22, { cls: 'is-ball' })];
+    return [[us(60, 40), us(82, 22), them(72, 36), them(86, 42), ball(60, 40), ...a], k === 0 ? 'Topu taşımak yerine pas veririz; top kaybı az.' : k === 2 ? 'Bire birde adam eksiltmeye çalışırız.' : 'Çalım, fırsat olunca denenir.']; },
+  playOut: (v) => v
+    ? [[us(6, 40, { cls: 'is-hi' }), us(20, 22), us(20, 58), us(34, 40), them(40, 26), them(40, 54), ball(6, 40), arr(8, 38, 18, 25, { cls: 'is-ball' }), arr(22, 24, 32, 37, { cls: 'is-ball' })], 'Kaleci topu kısa pasla stoperlere verir; oyunu geriden kurarız.']
+    : [[us(6, 40, { cls: 'is-hi' }), us(20, 22), us(20, 58), us(82, 40), them(84, 46), them(40, 40), ball(6, 40), arr(8, 39, 80, 39, { q: [44, 2], cls: 'is-ball' })], 'Kaleci topu ileriye uzun gönderir; kendi alanımızda risk almayız.'],
+  waste: (v) => { const k = Number(v);
+    if (!k) return [[...team(6), ball(58, 40), arr(60, 40, 90, 40, { cls: 'is-ball' })], 'Zaman geçirmeyiz; skor ne olursa olsun oynamaya devam ederiz.'];
+    return [[...clock(k === 2 ? 0.8 : 0.45), us(110, 72), them(100, 64), them(104, 76), ball(114, 75), us(86, 52), arr(98, 62, 106, 68, { cls: 'is-faint' }), ...(k === 2 ? [arr(84, 50, 72, 40, { cls: 'is-faint' })] : [])],
+      k === 2 ? 'Topu köşede saklar, her duran topu uzatırız.' : 'Uygun anlarda oyunu biraz yavaşlatırız.']; },
+  press: (v) => { const k = Number(v) || 2; const from = [[60, 30], [60, 50], [82, 26], [82, 54]];
+    return [[...team(12, 0.85), them(72, 40), ball(74, 40), ...from.slice(0, k === 3 ? 4 : k).map(([x, y]) => arr(x, y, 70 + (x > 70 ? 4 : -2), 40 + (y < 40 ? -3 : 3), { cls: k === 1 ? 'is-faint' : 'is-run' }))],
+      k === 1 ? 'Topa tek oyuncu çıkar, diğerleri yerini korur.' : k === 3 ? 'Topu taşıyana birden fazla oyuncu sertçe basar.' : 'Topa yakın oyuncu basar, yanındaki destek verir.']; },
+  tackle: (v) => { const k = Number(v) || 2;
+    const a = k === 1 ? [arr(54, 40, 62, 40, { cls: 'is-faint' })] : k === 3 ? [arr(54, 46, 72, 42, { q: [62, 52], cls: 'is-run' })] : [arr(54, 40, 67, 40)];
+    return [[us(52, 40, { cls: k === 3 ? 'is-hi' : '' }), them(74, 40), ball(77, 41), ...a, ...(k === 3 ? [s('text', { x: 60, y: 60, class: 'dg-t' }, 'kayarak')] : [])],
+      k === 1 ? 'Ayakta kalıp yolu kapatırız; faul az, top kazanma da az.' : k === 3 ? 'Topa sert gireriz; daha çok top kazanılır, kart riski artar.' : 'Müdahale sertliği duruma göre.']; },
+  marking: (v) => v === 'man'
+    ? [[...[[34, 20, 44, 18], [34, 40, 44, 42], [34, 60, 44, 62], [60, 30, 70, 28], [60, 50, 70, 52]].flatMap(([a, b, c, d]) => [s('line', { x1: a, y1: b, x2: c, y2: d, class: 'dg-pair' }), us(a, b), them(c, d)])], 'Herkes bir rakibi üstlenir ve onu takip eder.']
+    : [[...[[22, 6], [22, 30], [22, 54], [48, 6], [48, 30], [48, 54]].map(([x, y]) => s('rect', { x, y, width: 24, height: 22, class: 'dg-zone' })), ...[[34, 17], [34, 41], [34, 65], [60, 17], [60, 41], [60, 65]].map(([x, y]) => us(x, y)), them(50, 28), them(74, 52)], 'Herkes kendi bölgesini korur; bölgesine gireni alır.'],
+  creative: (v) => { const k = Number(v) || 2;
+    const a = k === 1 ? [arr(62, 40, 80, 40, { cls: 'is-ball' })] : k === 3 ? [arr(62, 40, 78, 22, { q: [64, 24], cls: 'is-run' }), arr(62, 40, 96, 52, { q: [76, 62], cls: 'is-ball' }), arr(62, 40, 84, 36, { q: [72, 30], cls: 'is-faint' })] : [arr(62, 40, 82, 30, { cls: 'is-ball' }), arr(62, 40, 80, 52, { cls: 'is-faint' })];
+    return [[...team(4), us(62, 40, { cls: 'is-hi' }), ball(62, 40), them(74, 30), them(74, 50), ...a], k === 1 ? 'Oyuncular plana sadık kalır; sürpriz az, hata da az.' : k === 3 ? 'Oyunculara serbestlik: beklenmedik paslar ve koşular, ama daha çok top kaybı.' : 'Plan ile serbestlik arasında denge.']; },
+  distTo: (v) => { const src = [12, 40]; const T = { cbs: [[24, 24], [24, 56]], fbs: [[34, 8], [34, 72]], playmaker: [[50, 40]], targetman: [[92, 40]] };
+    const tg = T[v] || [[24, 24], [50, 40], [92, 40]]; const cls = T[v] ? 'is-ball' : 'is-faint';
+    return [[us(12, 40, { cls: 'is-hi' }), ball(12, 40), ...tg.map(([x, y]) => us(x, y)), ...tg.map(([x, y]) => arr(src[0] + 2, src[1], x - 3, y, { cls, q: x > 80 ? [52, 8] : undefined })), them(66, 34), them(66, 48)],
+      { cbs: 'Kurulum stoperlerden başlar.', fbs: 'Top önce beklere, kanatlara açılır.', playmaker: 'Top ilk fırsatta oyun kurucuya verilir.', targetman: 'Top doğrudan hedef forvete gönderilir.' }[v] || 'Kurulumda hedef duruma göre seçilir.']; },
+  gkDist: (v) => { const a = v === 'short' ? [arr(8, 40, 20, 28, { cls: 'is-ball' })] : v === 'long' ? [arr(8, 40, 80, 32, { q: [44, 0], cls: 'is-ball' })] : [arr(8, 40, 20, 28, { cls: 'is-faint' }), arr(8, 40, 80, 32, { q: [44, 0], cls: 'is-faint' })];
+    return [[us(6, 40, { cls: 'is-hi' }), ball(6, 40), us(22, 26), us(22, 54), us(82, 32), them(84, 38), ...a], v === 'short' ? 'Kaleci topu yakındaki savunmacıya verir.' : v === 'long' ? 'Kaleci topu orta sahanın ilerisine uzun gönderir.' : 'Kaleci duruma göre kısa ya da uzun oynar.']; },
+  earlyCross: (v) => v
+    ? [[us(80, 10), ball(80, 10), us(100, 36), us(104, 48), them(106, 40), arr(80, 11, 104, 44, { q: [100, 14], cls: 'is-ball' })], 'Kanat oyuncusu çizgiye inmeden, savunma yerleşmeden orta açar.']
+    : [[us(80, 10), ball(80, 10), us(100, 36), us(104, 48), them(106, 40), arr(82, 9, 106, 9, { cls: 'is-run' }), arr(107, 11, 102, 40, { cls: 'is-ball' })], 'Kanat oyuncusu çizgiye kadar gidip ortayı oradan yapar.'],
+  workBox: (v) => v
+    ? [[us(78, 40), us(96, 30), us(100, 50), them(104, 38), them(104, 46), ball(78, 40), arr(80, 40, 94, 31, { cls: 'is-ball' }), arr(97, 32, 102, 48, { cls: 'is-ball' })], 'Şut için acele etmeyiz; topu paslarla ceza sahasına kadar taşırız.']
+    : [[us(78, 40), us(96, 30), them(104, 38), them(104, 46), ball(78, 40), arr(80, 40, 119, 40, { cls: 'is-ball' })], 'Fırsat çıkınca ceza sahası dışından da bitiririz.'],
+  gkSpeed: (v) => v === 'quick'
+    ? [[us(6, 40, { cls: 'is-hi' }), ball(6, 40), us(60, 12), them(40, 30), them(46, 52), arr(8, 39, 58, 13, { cls: 'is-ball' }), arr(62, 12, 86, 10)], 'Kaleci topu hemen oyuna sokar; rakip yerleşmeden kontra başlar.']
+    : v === 'slow' ? [[us(6, 40, { cls: 'is-hi' }), ball(6, 40), us(30, 24), us(30, 56), us(44, 40), arr(56, 24, 40, 24, { cls: 'is-faint' }), arr(56, 56, 40, 56, { cls: 'is-faint' }), ...clock(0.35)], 'Kaleci bekler; takım yerini alır, tempo düşer.']
+      : [[us(6, 40, { cls: 'is-hi' }), ball(6, 40), us(30, 24), us(30, 56), arr(8, 40, 28, 26, { cls: 'is-faint' })], 'Kaleci topu duruma göre oyuna sokar.'],
+  stepUp: (v) => { const k = Number(v) || 2; const x = 28;
+    return [[vline(x, 'dg-line'), ...team(0, 1, [8, 9]), them(60, 30), them(62, 50), ball(62, 50), ...(k === 3 ? [arr(26, 20, 38, 20), arr(26, 60, 38, 60)] : k === 1 ? [arr(30, 20, 18, 20), arr(30, 60, 18, 60)] : [])],
+      k === 3 ? 'Top geriye oynanınca savunma hattı hemen öne çıkar.' : k === 1 ? 'Savunma hattı geri çekilip arkayı korur.' : 'Savunma hattı duruma göre çıkar.']; },
+  trigger: (v) => { const k = Number(v) || 2; const hit = [[70, 20], [74, 40], [70, 60]].slice(0, k);
+    return [[...team(10, 0.85), ...[[70, 20], [74, 40], [70, 60]].map(([x, y]) => them(x, y)), ...hit.map(([x, y]) => arr(x - 12, y + (y < 40 ? 6 : y > 40 ? -6 : 0), x - 4, y, { cls: 'is-run' })), ball(76, 40)],
+      k === 1 ? 'Yalnızca belirgin fırsatlarda basarız.' : k === 3 ? 'Rakip topu her aldığında birisi hemen basar.' : 'Basma anı duruma göre seçilir.']; },
+  preventShort: (v) => v
+    ? [[them(114, 40), them(100, 24), them(100, 56), ball(112, 42), us(96, 24, { cls: 'is-hi' }), us(96, 56, { cls: 'is-hi' }), us(90, 40), arr(88, 24, 94, 24), arr(88, 56, 94, 56)], 'Kale vuruşunda stoperleri tutarız; rakibi uzun oynamaya zorlarız.']
+    : [[them(114, 40), them(100, 24), them(100, 56), ball(112, 42), us(76, 28), us(76, 52), us(72, 40), arr(112, 41, 102, 26, { cls: 'is-faint' })], 'Kale vuruşunda geri çekiliriz; rakip kısa oynayabilir.'],
+  tightMark: (v) => v
+    ? [[...[[40, 20], [40, 40], [40, 60]].flatMap(([x, y]) => [them(x + 6, y), us(x + 1, y)]), arr(30, 40, 38, 40, { cls: 'is-faint' })], 'Oyuncular rakibine yapışık durur; topu rahat alamaz.']
+    : [[...[[40, 20], [40, 40], [40, 60]].flatMap(([x, y]) => [them(x + 10, y), us(x - 6, y)])], 'Oyuncular rakibe mesafe bırakır; arkaya koşuya karşı güvenli.'],
+  force: (v) => [[...team(8), them(70, 34), ball(72, 34), arr(72, 31, 82, 12, { cls: 'is-faint' }), arr(72, 37, 82, 46, { cls: 'is-faint' })], 'Rakibi bir yöne zorlamayız; baskı topun yerine göre gelir.'],
+};
+
 /** Which instruction ids have a diagram. */
 export const HAS_DIAGRAM = new Set(Object.keys(D));
+/**
+ * Card diagram for the tactics instruction grid: the SVG and its one-line text. Uses the shared diagrams first, then the
+ * card-only ones; ids nobody drew get a quiet empty pitch so every card keeps the same height.
+ * @param {string} id @param {any} v @returns {{svg:Element, text:string}}
+ */
+export function cardDiagram(id, v) {
+  AH = `dg-ah-${++uid}`;
+  const r = (D[id] && D[id](v)) || (D2[id] && D2[id](v)) || null;
+  return r ? { svg: pitch(...r[0]), text: r[1] } : { svg: pitch(), text: '' };
+}
 /**
  * Diagram for an instruction value: <figure> with the SVG and its one-line explanation, or null.
  * @param {string} id @param {any} v

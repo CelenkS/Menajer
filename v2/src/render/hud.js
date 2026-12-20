@@ -5,7 +5,7 @@
  *    own-team underline in --club-ui; a sub-row of chips (possession, set piece) on desktop;
  *  - momentum panel ("Oyunun akışı") top right;
  *  - lower-third event card at the bottom centre, for events only (goal, red card, penalty, substitution...);
- *  - assistant whisper card (T2 advice events) with actions;
+ *  - assistant whisper card (short notes) with actions, and the suggestion bubble (T2 advice events: "Uygula" / close);
  *  - "TEKRAR" replay label, letterbox, skip note, pre-match presentation card, penalty shoot-out board.
  * Styles: src/ui/css/match.css (.mh-*). Pure helpers are exported for tests.
  * @module render/hud
@@ -110,6 +110,8 @@ export function createHud(host, o) {
   const l3 = el('div', 'mh-l3'); l3.setAttribute('aria-live', 'polite'); const l3k = el('div', 'mh-l3__k'); const l3c = el('div', 'mh-l3__c'); const l3t = el('div', 'mh-l3__t'); const l3b = el('b'), l3s = el('span'); l3t.append(l3b, l3s); l3.append(l3k, l3c, l3t); root.appendChild(l3);
   // assistant whisper / notes
   const wh = el('div', 'mh-wh'); root.appendChild(wh);
+  // assistant suggestion bubble (top left of the pitch): stays until applied or closed; styles in src/ui/css/fm-match.css
+  const tipEl = el('div', 'mh-tip'); tipEl.setAttribute('role', 'status'); tipEl.setAttribute('aria-live', 'polite'); root.appendChild(tipEl); let tipKey = null;
   // replay
   const rep = el('div', 'mh-replay'); rep.append(el('i'), el('b', null, 'TEKRAR')); root.appendChild(rep);
   const lbTop = el('div', 'mh-lb mh-lb--t'), lbBot = el('div', 'mh-lb mh-lb--b'); root.append(lbTop, lbBot);
@@ -154,6 +156,19 @@ export function createHud(host, o) {
       wh.classList.add('mh-wh--on'); whLeft = (w.ms || 12000) / 1000;
     },
     whisperOff() { wh.classList.remove('mh-wh--on'); whLeft = 0; },
+    /**
+     * Assistant suggestion bubble; null hides it. Rebuilt only when `key` changes, so a once-a-second refresh keeps focus.
+     * @param {{key:string, title?:string, meta?:string, text:string, applyLabel?:string, applyTitle?:string, onApply?:()=>void, onClose?:()=>void}|null} t
+     */
+    tip(t) {
+      if (!t) { if (tipKey !== null) { tipKey = null; tipEl.classList.remove('mh-tip--on'); tipEl.replaceChildren(); } return; }
+      if (t.key === tipKey) return; tipKey = t.key;
+      const hd = el('div', 'mh-tip__h'); hd.append(el('b', null, t.title || 'Yardımcı antrenör')); if (t.meta) hd.append(el('small', null, t.meta));
+      const a = el('div', 'mh-tip__a');
+      const ok = el('button', 'mx-btn mx-btn--pri mh-tip__ok', t.applyLabel || 'Uygula'); ok.type = 'button'; if (t.applyTitle) ok.title = t.applyTitle; ok.addEventListener('click', () => t.onApply && t.onApply());
+      const x = el('button', 'mx-btn mx-btn--ghost mh-tip__x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Öneriyi kapat'); x.title = 'Öneriyi kapat'; x.addEventListener('click', () => t.onClose && t.onClose());
+      a.append(ok, x); tipEl.replaceChildren(hd, el('p', 'mh-tip__t', t.text), a); tipEl.classList.add('mh-tip--on');
+    },
     /** advance card timers by the screen's frame time (follows the match screen's clock, so frame-exact capture and pause keep cards on screen for the same match time) */
     update(dt) { if (l3Left > 0 && (l3Left -= dt) <= 0) l3.classList.remove('mh-l3--on'); if (whLeft > 0 && (whLeft -= dt) <= 0) api.whisperOff(); },
     /** short status note (sub queued, etc.): a whisper without actions */

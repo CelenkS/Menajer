@@ -1,0 +1,104 @@
+/* Transfer: player search results table, summary card strip, transfer centre (screens/transfer.js).
+   Only design tokens; every class is namespaced trx-*. */
+
+/* ---------- results block ---------- */
+.trx-res{box-shadow:inset 0 0 0 1px var(--rule)}
+.trx-res>.k-pn__b{display:grid;min-width:0;padding:0}
+.trx-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3) var(--sp-5);flex-wrap:wrap;padding:var(--sp-3) var(--sp-4);border-bottom:1px solid var(--rule)}
+.trx-count{gap:var(--sp-2);align-items:baseline;flex-wrap:wrap;min-width:0}
+.trx-count b{font-size:var(--fs-d3)}
+.trx-count span{font-family:var(--f-head);font-weight:var(--fw-semi);font-size:var(--fs-h)}
+.trx-tools{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap}
+.trx-tools .k-tgl small{display:none}
+.trx-quick{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:var(--sp-2) var(--sp-4);border-bottom:1px solid var(--rule)}
+.trx-quick>span{margin-right:var(--sp-1)}
+.trx-bulk{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap;padding:var(--sp-2) var(--sp-4);background:var(--acc-soft);border-bottom:1px solid var(--acc-line)}
+.trx-bulk>b{margin-right:var(--sp-2);font-family:var(--f-head);color:var(--acc-tx)}
+.trx-res .k-tblw{min-width:0}
+.trx-res .k-tbls{max-height:min(62vh,640px);overflow:auto}
+.trx-more{padding:var(--sp-2) var(--sp-4);margin:0}
+
+/* dense cells */
+.trx .k-tbl td{font-family:var(--f-data);font-size:var(--fs-d)}
+.trx .k-tbl tr.is-picked td{background:var(--acc-soft)}
+.trx .k-tbl tr.is-unseen td{color:var(--tx2)}
+.trx-c-pick,.trx-c-st{padding-right:0!important}
+.trx th.trx-c-pick .k-th,.trx th.trx-c-st .k-th>span{font-size:0}
+.trx-pick{width:16px;height:16px;accent-color:var(--acc);cursor:pointer;vertical-align:middle}
+.trx-bdg{display:inline-flex;flex-direction:column;gap:2px;vertical-align:middle}
+.trx-bdg i{font:var(--fw-bold) 10px/14px var(--f-head);font-style:normal;padding:0 4px;border-radius:var(--r-s);text-align:center;min-width:28px;background:var(--s3);color:var(--tx2)}
+.trx-bdg i.is-acc{background:var(--acc-soft);color:var(--acc-tx)}
+.trx-bdg i.is-ok{background:color-mix(in srgb,var(--acc) 24%,transparent);color:var(--acc-tx)}
+.trx-bdg i.is-warn{background:var(--warn-soft);color:var(--warn-tx)}
+.trx-bdg i.is-neg{background:var(--neg-soft);color:var(--neg-tx)}
+.trx-bdg i.is-mu{background:transparent;color:var(--mu);box-shadow:inset 0 0 0 1px var(--rule2)}
+.trx-who{display:inline-flex;align-items:center;gap:var(--sp-2);max-width:210px;min-width:0;vertical-align:middle}
+.trx-who a{color:var(--tx);font-weight:var(--fw-semi);text-decoration:none;min-width:0}
+.trx-who a:hover,.trx-club:hover span{color:var(--acc-tx);text-decoration:underline}
+.trx-who .k-face{flex:none;border-radius:50%}
+.trx-nat{display:inline-flex;align-items:center;gap:6px;color:var(--tx2)}
+.trx-club{display:inline-flex;align-items:center;gap:6px;max-width:150px;min-width:0;color:var(--tx);text-decoration:none;vertical-align:middle}
+.trx-club .k-crest{flex:none}
+.trx-pos{display:grid;line-height:1.15;max-width:150px;min-width:0}
+.trx-pos b{font-weight:var(--fw-semi);font-size:var(--fs-s)}
+.trx-pos small{font-size:var(--fs-xs);color:var(--tx2)}
+.trx-pos small.mu{color:var(--mu)}
+.trx-unk{color:var(--mu);font-size:var(--fs-s)}
+.trx-val{display:inline-block;padding:1px 6px;border-radius:var(--r-s);background:var(--s2);box-shadow:inset 0 0 0 1px var(--rule)}
+.trx-rec{display:inline-flex;align-items:center;gap:6px;max-width:170px;min-width:0;vertical-align:middle}
+.trx-gr{flex:none;display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 3px;border-radius:50%;font:var(--fw-black) 11px/1 var(--f-head);font-style:normal;box-shadow:inset 0 0 0 1.5px currentColor}
+.trx-gr.is-acc{color:var(--acc-tx)} .trx-gr.is-ok{color:var(--tx)} .trx-gr.is-warn{color:var(--warn-tx)} .trx-gr.is-neg{color:var(--neg-tx)}
+.trx-gr.is-none{color:var(--mu);box-shadow:inset 0 0 0 1px var(--rule2)}
+
+/* ---------- summary strip ---------- */
+.trx-sum{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--sp-3);margin:var(--gutter,20px) 0}
+.trx>.k-ph+.trx-sum,.trx>.tr-dl+.trx-sum{margin-top:0}
+.trx-card{display:flex;flex-direction:column;gap:6px;min-width:0;padding:var(--sp-3) var(--sp-4);border-radius:var(--r-m);background:var(--s1);color:var(--tx);text-decoration:none;box-shadow:inset 0 0 0 1px var(--rule);transition:box-shadow .15s}
+.trx-card:hover,.trx-card:focus-visible{box-shadow:inset 0 0 0 1px var(--acc-line);outline:none}
+.trx-card__h{display:flex;align-items:center;justify-content:space-between;gap:6px;font:var(--fw-bold) var(--fs-xs)/1.2 var(--f-head);letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
+.trx-card__h svg{opacity:.5} .trx-card:hover .trx-card__h svg{opacity:1;color:var(--acc-tx)}
+.trx-card__v{display:flex;align-items:center;gap:var(--sp-2);min-width:0}
+.trx-card__v svg{flex:none;color:var(--acc-tx)}
+.trx-card__v b{font:var(--fw-black) var(--fs-d3)/1.1 var(--f-display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trx-card__s{color:var(--tx2);font-size:var(--fs-s)}
+.trx-card__f{margin-top:auto;padding-top:6px;border-top:1px solid var(--rule);color:var(--mu);font-size:var(--fs-xs)}
+.trx-card__p{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);margin-top:auto;font-weight:var(--fw-semi);min-width:0}
+.trx-card__rows{display:grid;gap:2px;margin-top:auto;padding-top:6px;border-top:1px solid var(--rule)}
+.trx-card__r{display:flex;justify-content:space-between;gap:var(--sp-2);font-size:var(--fs-s);color:var(--tx2)}
+.trx-card__r b{color:var(--tx);font-family:var(--f-data)} .trx-card__r b.acc{color:var(--acc-tx)} .trx-card__r b.neg{color:var(--neg-tx)}
+.trx-card__bar{display:block;height:4px;margin-top:auto;border-radius:2px;background:var(--s3);overflow:hidden}
+.trx-card__bar i{display:block;height:100%;background:var(--acc)}
+.trx-card.is-open .trx-card__v svg{color:var(--acc-tx)}
+.trx-card.is-idle .trx-card__v b{color:var(--tx2)}
+
+/* ---------- transfer centre ---------- */
+.trx-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:var(--gutter,20px);align-items:start}
+.trx-side{display:grid;gap:var(--gutter,20px);min-width:0}
+.trx-log .k-tbl tr.is-me td{background:var(--acc-soft)}
+
+/* ---------- responsive ---------- */
+@media (max-width:1280px){ .trx-sum{grid-template-columns:repeat(3,minmax(0,1fr))} }
+@media (max-width:1000px){ .trx-grid{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:760px){
+  .trx-sum{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .trx-bar{padding:var(--sp-3)} .trx-quick,.trx-bulk{padding:var(--sp-2) var(--sp-3)}
+  .trx-res .k-tbls{max-height:none}
+}
+@media (max-width:420px){ .trx-sum{grid-template-columns:minmax(0,1fr)} }
+@media (prefers-reduced-motion:reduce){ .trx-card{transition:none} }
+
+/* ---------- search layout: filters fold above the table so the table gets the full width ---------- */
+.trx .sr-lay{grid-template-columns:minmax(0,1fr);gap:var(--sp-3)}
+.trx .sr-f{position:static;max-height:none;overflow:visible;box-shadow:inset 0 0 0 1px var(--rule)}
+.trx .sr-f summary{position:static;padding:var(--sp-3) var(--sp-4);border-radius:var(--r-m)}
+.trx .sr-f summary::after{content:"";margin-left:auto;width:8px;height:8px;border:solid var(--mu);border-width:0 1.75px 1.75px 0;transform:rotate(45deg) translate(-2px,-2px);transition:transform .15s}
+.trx .sr-f[open] summary::after{transform:rotate(-135deg)}
+.trx .sr-f[open] summary{border-bottom:1px solid var(--rule);border-radius:var(--r-m) var(--r-m) 0 0}
+.trx .sr-f__b{padding:var(--sp-4);gap:var(--sp-4) var(--sp-5)}
+@media (min-width:761px){
+  .trx .sr-f__b{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));align-items:start}
+  .trx .sr-f__b>.k-field:has(.sr-pos),.trx .sr-f__b>.k-field:has(.sr-attrs){grid-column:span 2}
+}
+.trx-who{max-width:190px} .trx-club{max-width:132px} .trx-pos{max-width:130px;min-width:104px}
+@media (max-width:1599px){ .trx-rec>span{display:none} .trx-rec{max-width:none} }
+@media (prefers-reduced-motion:reduce){ .trx .sr-f summary::after{transition:none} }
