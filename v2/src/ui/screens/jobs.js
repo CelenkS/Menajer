@@ -2,7 +2,7 @@
 // Data: T4 career/jobs.js through the port (sel.unemployed, sel.jobMarket, act.applyJob/withdrawJob/acceptOffer/rejectOffer).
 import { h, icon, btn, panel, pageHead, crest, face, tag, empty, toggle, select, field } from '../ds/ui.js';
 import { table } from '../ds/table.js';
-import { toast, confirmBox } from '../ds/overlay.js';
+import { toast, confirmBox, sheet } from '../ds/overlay.js';
 import { fmt } from '../ds/football.js';
 import { flag, hasFlag } from '../ds/flags.js';
 import { COUNTRY } from '../mock/names.js';
@@ -28,14 +28,53 @@ export function isJobless() {
 }
 
 // ------------------------------------------------------------------ offer flow
-/** Accept a job offer: confirm the terms, sign, land on the new club's Merkez (T1 starts onboarding there). */
-export async function acceptOffer(o) {
-  const terms = [o.wageText && `Maaş ${o.wageText}`, o.years && `${o.years} yıllık sözleşme`, o.expectation && `Yönetimin beklentisi: ${o.expectation}`].filter(Boolean).join('. ');
-  if (!(await confirmBox({ title: `${o.name} teklifini kabul et?`, text: `${terms}${terms ? '. ' : ''}Kabul edince diğer başvuruların geri çekilir.`, ok: 'Kabul et ve imzala' }))) return;
-  const r = await act.acceptOffer(o.offerId);
-  if (!res(r)) return;
-  toast(`${o.name} teknik direktörü oldunuz. Hayırlı olsun!`);
-  go('#/merkez'); refresh();
+/** Accept a job offer: a contract talk with the board (wage, years, transfer budget), then sign. */
+export function acceptOffer(o0) {
+  const id = o0.offerId ?? o0.id;
+  const view = () => sel.jobOffer?.(id) || o0;
+  let o = view();
+  const ask = { wage: o.wage, years: o.years || 2, boost: o.boost || 0 };
+  const eur = (v) => (Math.abs(v) < 20000 ? `€${Math.round(v).toLocaleString(globalThis.MJ_LANG === 'en' ? 'en-GB' : 'tr-TR')}` : fmt.money(v));
+  const sh = sheet({ title: 'Sözleşme görüşmesi', size: 'l', cls: 'jn' });
+  const range = (label, v, min, max, step, show, on) => {
+    const out = h('b', { class: 'num' }, show(v));
+    const inp = h('input', { type: 'range', min, max, step, value: v, 'aria-label': label, oninput: (e) => { on(+e.target.value); out.textContent = show(+e.target.value); meter(); } });
+    return h('label', { class: 'jn-row' }, h('span', { class: 'jn-row__l' }, label), inp, out);
+  };
+  let meterEl;
+  const meter = () => {
+    if (!meterEl) return;
+    const j = act.judgeJob?.(id, ask); if (!j) return;
+    const tone = j.verdict === 'yes' ? 'is-yes' : j.verdict === 'counter' ? 'is-mid' : 'is-no';
+    const word = j.verdict === 'yes' ? 'Yönetim bunu kabul eder' : j.verdict === 'counter' ? 'Karşı teklif yapar' : 'Fazla istiyorsun, masadan kalkabilirler';
+    meterEl.className = `jn-meter ${tone}`;
+    meterEl.replaceChildren(h('span', { class: 'jn-meter__bar' }, h('i', { style: { width: `${Math.min(100, Math.round(j.strain / 1.6 * 100))}%` } })), h('b', null, word));
+  };
+  const draw = () => {
+    o = view(); if (!o || o.status !== 'open') { sh.close(); refresh(); return; }
+    const c = sel.club(o.clubId); const room = o.room || { maxWage: o.wage * 1.5, maxBoost: 0.3, minYears: 1, maxYears: 4 };
+    const left = Math.max(0, 3 - (o.rounds || 0));
+    meterEl = h('div', { class: 'jn-meter' });
+    sh.set(
+      h('header', { class: 'jn-h' }, c ? crest(c, 64) : null, h('div', null, h('small', null, o.viaText || 'İş teklifi'), h('h3', null, o.name), h('span', { class: 'mu' }, [o.comp, o.expectation && `Beklenti: ${o.expectation}`].filter(Boolean).join('. '))),
+        h('div', { class: 'jn-h__k' }, h('small', null, 'Transfer bütçesi'), h('b', { class: 'num' }, o.budget != null ? eur(o.budget) : '–'))),
+      h('div', { class: 'jn-cols' },
+        h('section', { class: 'jn-board' }, h('h4', null, o.final ? 'Yönetimin son teklifi' : o.agreed ? 'Anlaşılan şartlar' : 'Masadaki teklif'),
+          h('dl', null, [['Haftalık maaş', `${eur(o.wage)}/hf`], ['Süre', `${o.years} yıl`], ['Ek transfer bütçesi', o.boost ? `+%${Math.round(o.boost * 100)}` : 'Yok']].map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))),
+          h('p', { class: 'mu t-s' }, o.agreed ? 'Yönetim bu şartlara evet dedi.' : o.final ? 'Yönetim daha fazla pazarlık yapmayacak.' : `Kalan görüşme hakkı: ${left}. Aşırı istekler yönetimi masadan kaldırabilir.`)),
+        h('section', { class: 'jn-ask' }, h('h4', null, 'Senin talebin'),
+          o.final || o.agreed ? h('p', { class: 'mu' }, o.agreed ? 'Şartlar kesinleşti; imzalayabilirsin.' : 'Yeni talep iletemezsin; kabul et ya da reddet.') : h('div', { class: 'jn-rows' },
+            range('Haftalık maaş', ask.wage, Math.round(o.base?.wage * 0.8 || o.wage * 0.8), Math.round(room.maxWage * 1.35), Math.max(50, Math.round((o.base?.wage || o.wage) / 100) * 5), (v) => `${eur(v)}/hf`, (v) => { ask.wage = v; }),
+            range('Süre', ask.years, 1, 5, 1, (v) => `${v} yıl`, (v) => { ask.years = v; }),
+            range('Ek transfer bütçesi', Math.round(ask.boost * 100), 0, 50, 5, (v) => (v ? `+%${v}` : 'Yok'), (v) => { ask.boost = v / 100; }),
+            meterEl))),
+      h('div', { class: 'jn-acts' },
+        btn('Vazgeç', { kind: 'ghost', onClick: () => sh.close() }),
+        !o.final && !o.agreed ? btn('Talebi ilet', { kind: 'sec', icon: 'swap', onClick: () => { const r = act.negotiateJob(id, { ...ask }); toast(r?.msg || '', { tone: r?.verdict === 'yes' ? '' : r?.verdict === 'walk' ? 'neg' : 'warn' }); if (r?.verdict === 'walk') { sh.close(); refresh(); return; } o = view(); Object.assign(ask, { wage: o.wage, years: o.years, boost: o.boost || 0 }); draw(); } }) : null,
+        btn('Şartları kabul et ve imzala', { kind: 'pri', icon: 'check', onClick: async () => { const r = await act.acceptOffer(id); if (!res(r)) return; sh.close(); toast(`${o.name} teknik direktörü oldunuz. Hayırlı olsun!`); go('#/merkez'); refresh(); } })));
+    meter();
+  };
+  draw();
 }
 export async function rejectOffer(o) {
   if (!(await confirmBox({ title: `${o.name} teklifi reddedilsin mi?`, text: 'Kulüp başka adaylara yönelir. Bu kararı geri alamazsın.', ok: 'Reddet', danger: true }))) return;
@@ -55,7 +94,7 @@ function offerCard(o) {
         h('span', { class: 'jh-offer__m' }, o.comp, tierTag(o.tier), ctry(o.country))),
       h('span', { class: ['jh-left', o.daysLeft <= 2 && 'is-soon'] }, h('b', { class: 'num' }, o.daysLeft ?? '–'), h('small', null, 'gün'))),
     h('dl', { class: 'jh-terms' }, [['Maaş', o.wageText], ['Süre', o.years ? `${o.years} yıl` : null], ['Kulüp itibarı', o.repText], ['Beklenti', o.expectation]].filter(([, v]) => v).map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))),
-    h('div', { class: 'jh-offer__a' }, btn('Reddet', { kind: 'ghost', onClick: () => rejectOffer(o) }), btn('Kabul et', { kind: 'pri', icon: 'check', onClick: () => acceptOffer(o) })));
+    h('div', { class: 'jh-offer__a' }, btn('Reddet', { kind: 'ghost', onClick: () => rejectOffer(o) }), btn('Sözleşmeyi görüş', { kind: 'pri', icon: 'check', onClick: () => acceptOffer(o) })));
 }
 function appRow(r) {
   return h('li', null, crestOf(r, 32),

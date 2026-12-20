@@ -793,6 +793,10 @@ export const act = {
   applyJob(clubId) { const r = jobs.apply(W, ctx(), clubId); touch(); return r; },
   respondJob(offerId, accept) { const r = jobs.respondOffer(W, ctx(), offerId, accept); touch(); return r; },
   /** Accept a job offer (mail / approach). The 'hired' event starts onboarding at the new club; the world is saved. */
+  /** Job contract talks: {ok, verdict:'yes'|'counter'|'walk'|'final', msg, counter?}. */
+  negotiateJob(offerId, ask) { const r = jobs.negotiateJob(W, offerId, ask); touch(); return r; },
+  /** Live read of a request (no change): {verdict, strain}. */
+  judgeJob(offerId, ask) { const o = (W.career?.jobOffers || []).find((x) => x.id === offerId); return o ? jobs.judgeJobAsk(W, o, ask) : null; },
   acceptOffer(offerId) { const r = jobs.respondOffer(W, ctx(), offerId, true); touch(); if (r && r.ok) G.save().catch(e => console.warn('Kayıt başarısız', e)); return r; },
   /** Turn a job offer down. */
   rejectOffer(offerId) { const r = jobs.respondOffer(W, ctx(), offerId, false); touch(); return r; },

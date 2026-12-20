@@ -219,7 +219,11 @@ export function daily(W, ctx) {
       if (a.kind === 'role') {
         const ja = s.sat.judgingAbility || 8;
         recs = a.seen.map((id) => W.players[id]).filter(Boolean).map((p) => { const r = report(W, s.id, p.id); r.roleFit = +(roleFitOf(p, a.target) + snoise(s.id, p.id, 'role') * (21 - ja) * 0.12 * (1 - r.kn)).toFixed(1); return r; })
-          .filter((r) => r.stars.cur >= 2.5 || r.stars.pot >= 3.5).sort((x, y) => (y.roleFit * 0.3 + y.score) - (x.roleFit * 0.3 + x.score)).slice(0, 8);
+          .filter((r) => r.stars.cur >= 2.5 || r.stars.pot >= 3.5).sort((x, y) => (y.roleFit * 0.45 + y.stars.cur * 0.8 + y.score * 0.4) - (x.roleFit * 0.45 + x.stars.cur * 0.8 + x.score * 0.4));
+        // a mix: ready players first, at most half of the list for prospects (21 and under)
+        const ready = recs.filter((r) => r.age > 21), young = recs.filter((r) => r.age <= 21);
+        const nR = Math.min(ready.length, 8 - Math.min(4, young.length)); const nY = Math.min(young.length, 8 - nR);
+        recs = [...ready.slice(0, nR), ...young.slice(0, nY)];
         a.fits = Object.fromEntries(recs.map((r) => [r.pid, r.roleFit]));
       } else recs = a.seen.map((id) => W.players[id]).filter(Boolean).map((p) => report(W, s.id, p.id)).filter((r) => r.stars.cur >= 3 || r.stars.pot >= 4).sort((x, y) => y.score - x.score).slice(0, 8);
       a.recs = recs.map((r) => r.pid);

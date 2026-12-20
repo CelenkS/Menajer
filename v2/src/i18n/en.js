@@ -1,5 +1,6 @@
 // English interface text, keyed by the Turkish source string (see i18n.js). Generated from the UI sources; edit freely.
-export const EN = {" (rol gereği sabit)":" (fixed by role)",
+export const EN = {
+"Sözleşme görüşmesi":"Contract talks","Sözleşmeyi görüş":"Discuss the contract","Masadaki teklif":"Offer on the table","Senin talebin":"Your demands","Yönetimin son teklifi":"The board's final offer","Anlaşılan şartlar":"Agreed terms","Ek transfer bütçesi":"Extra transfer budget","Talebi ilet":"Put it to the board","Şartları kabul et ve imzala":"Accept the terms and sign","Yönetim bunu kabul eder":"The board will accept this","Karşı teklif yapar":"They will counter","Fazla istiyorsun, masadan kalkabilirler":"Too much: they may walk away","Role göre":"By role","Lige göre":"By league","Gözlemciyi gönder":"Send the scout","Taktiğindeki roller":"Roles in your tactic","Görevler":"Assignments","Pot. yıldızı":"Pot. stars","Potansiyel yıldızı":"Potential stars","Yetenek":"Ability","Profil":"Profile","Önerilen oyuncular":"Recommended players","Şimdiye kadar göze çarpanlar":"Standouts so far"," (rol gereği sabit)":" (fixed by role)",
 " (şu an %{0}).":" (currently {0}%).",
 " Birinci Lig":" First Division",
 " Hücum yönünü karışık yaparsak bu düzelir.":" Setting the attacking focus to mixed would fix this.",

@@ -4,6 +4,7 @@ import { table } from '../ds/table.js';
 import { fmt, addDays, styleOf, expText, teamMood, clubShort } from '../ds/football.js';
 import { sel, act } from '../port.js';
 import { register, go } from '../router.js';
+import { linkify } from '../ds/linkify.js';
 import { catalogue } from './training-data.js';
 import { jobHub, isJobless, acceptOffer as acceptJob, rejectOffer as rejectJob } from './jobs.js';
 
@@ -197,7 +198,7 @@ function inbox(params) {
   const reader = cur ? h('article', { class: 'ib-read' },
     mailCard(cur),
     h('header', null, h('p', { class: 't-s' }, `${cur.from}${cur.role ? `, ${cur.role}` : ''}, ${fmt.long(cur.date)}`), h('h1', { class: 't-d3' }, cur.subject)),
-    h('div', { class: 't-prose' }, h('p', null, cur.body)),
+    h('div', { class: 't-prose' }, String(cur.body || '').split(/\n{2,}/).map((para) => h('p', { class: 'ib-p' }, linkify(para, { players: [cur.refs?.playerId, cur.refs?.reportPid].filter((x) => x != null), clubs: [cur.refs?.clubId].filter((x) => x != null) })))),
     mailActions(cur)) : h('div', { class: 'ib-read' }, empty('mail', mails.length ? 'Bir mesaj seç' : 'Gelen kutusu boş', mails.length ? 'Soldaki listeden bir mesaj açabilirsin. Önemli mesajlar Devam düğmesini durdurur, diğerleri durdurmaz.' : 'Yönetim, ekip ve menajerlerden gelen mesajlar burada toplanır.'));
   return h('div', null, pageHead({ title: 'Gelen kutusu', sub: `${sel.unread()} okunmamış`, actions: btn('Tümünü okundu say', { kind: 'ghost', size: 's', onClick: () => act.markAllRead() }) }),
     h('div', { class: ['ib', cur && 'has-cur'] }, list, reader));
@@ -212,7 +213,7 @@ function mailActions(m) {
   const jid = m.refs?.jobOfferId;
   if (jid != null) {
     const o = sel.jobOffer?.(jid);
-    if (o && o.status === 'open') acts.push(btn('Kabul et', { kind: 'pri', icon: 'check', onClick: () => acceptJob(o) }), btn('Kulübü incele', { kind: 'sec', href: `#/kulupler/${o.clubId}` }), btn('Reddet', { kind: 'ghost', onClick: () => rejectJob(o) }));
+    if (o && o.status === 'open') acts.push(btn('Sözleşmeyi görüş', { kind: 'pri', icon: 'check', onClick: () => acceptJob(o) }), btn('Kulübü incele', { kind: 'sec', href: `#/kulupler/${o.clubId}` }), btn('Reddet', { kind: 'ghost', onClick: () => rejectJob(o) }));
     else if (o) acts.push(tag(o.status === 'accepted' ? 'Kabul edildi' : o.status === 'rejected' ? 'Reddedildi' : 'Süresi doldu', 'mu'));
   }
   if (m.link) acts.push(btn('İlgili ekrana git', { kind: 'ghost', iconRight: 'next', href: m.link }));
@@ -227,7 +228,7 @@ function news(params, ctx) {
   return h('div', null, pageHead({ title: 'Haberler', sub: 'Lig, transfer ve kulüp gündemi' }),
     h('div', { class: 'nw' },
       h('div', { class: 'nw-main' }, seg([{ v: 'all', l: 'Tümü' }, { v: 'mine', l: 'Kulübüm' }], tab === 'fans' ? 'all' : tab, (v) => { ui.newsTab = v; go(`#/haberler?t=${v}`); }, { label: 'Haber filtresi' }),
-        items.length ? h('div', { class: 'nw-list' }, items.map((n, i) => h('article', { class: ['nw-item', i === 0 && 'is-lead', (n.clubIds?.length || n.playerIds?.length) && 'has-art'] }, newsArt(n, i === 0), h('div', { class: 'nw-item__b' }, h('p', { class: 't-xs' }, `${fmt.long(n.date)}${n.kind === 'transfer' ? ', transfer' : n.kind === 'match' ? ', maç' : ''}`), h('h2', { class: i === 0 ? 't-d2' : 't-d3' }, n.title), h('p', { class: 't-prose' }, n.body),
+        items.length ? h('div', { class: 'nw-list' }, items.map((n, i) => h('article', { class: ['nw-item', i === 0 && 'is-lead', (n.clubIds?.length || n.playerIds?.length) && 'has-art'] }, newsArt(n, i === 0), h('div', { class: 'nw-item__b' }, h('p', { class: 't-xs' }, `${fmt.long(n.date)}${n.kind === 'transfer' ? ', transfer' : n.kind === 'match' ? ', maç' : ''}`), h('h2', { class: i === 0 ? 't-d2' : 't-d3' }, linkify(n.title, { players: n.playerIds, clubs: n.clubIds })), h('p', { class: 't-prose' }, linkify(n.body, { players: n.playerIds, clubs: n.clubIds })),
           n.fixtureId && sel.fixture(n.fixtureId)?.events ? h('a', { class: 'k-link', href: `#/mac/${n.fixtureId}/sonuc` }, 'Maç raporu', icon('right', { size: 14 })) : null))))
           : empty('news', 'Haber yok', 'Maçlar oynandıkça ve transferler yapıldıkça gündem dolacak.')),
       h('aside', { class: 'nw-fans', 'aria-label': 'Taraftar akışı' }, h('h2', { class: 't-h' }, 'Tribünden'), h('p', { class: 't-xs' }, 'Taraftarların ne düşündüğü maç sonuçları ve kararlarınla değişir.'),

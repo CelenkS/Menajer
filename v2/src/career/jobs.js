@@ -286,6 +286,8 @@ export function respondOffer(W, ctx, offerId, accept) {
     news(W, ctx, Object.assign({ kind: 'job', clubIds: [old.id], importance: 2 }, newsText('news.manager.poached', { kulup: old.name, yeniKulup: W.clubs[o.clubId].name, hoca: me.name }, `${me.name} ${old.name}'dan ayrıldı`)));
   }
   appoint(W, ctx, o.clubId, me.id, { wage: o.wage, years: o.years });
+  // terms won at the table: extra transfer budget the board promised
+  if (o.boost > 0 && tc.finance) tc.finance.transferBudget = money(Math.round((tc.finance.transferBudget || 0) * (1 + o.boost) + (tc.finance.transferBudget ? 0 : 50000 * o.boost * 10)));
   for (const x of W.career.jobOffers) if (x.status === 'open') x.status = 'void';
   return { ok: true, msg: `${W.clubs[o.clubId].name} ile anlaştınız.` };
 }
@@ -512,9 +514,55 @@ export function unemployedView(W) {
   };
 }
 /** One job offer for the mail reader (any status), or null. */
+
+// ---------------- job contract talks ----------------
+/** How far the board can go for this manager: wage ceiling, extra budget share, years they accept. */
+export function jobRoom(W, o) {
+  const me = W.people[W.me.personId]; const club = W.clubs[o.clubId];
+  const base = o.base || { wage: o.wage, years: o.years };
+  const lev = clamp(((me?.rep ?? 40) - needRep(W, club)) / 25 + 0.25, 0, 1); // how much they want you
+  return { lev, base, maxWage: Math.round(base.wage * (1.1 + 0.4 * lev)), maxBoost: +(0.06 + 0.24 * lev).toFixed(2), minYears: Math.max(1, base.years - 1), maxYears: base.years + (lev > 0.5 ? 2 : 1), rounds: 3 };
+}
+/** The board's read of a request: strain 0..; ≤1 accepted, ≤1.45 counter-offer, above that a refusal. */
+export function judgeJobAsk(W, o, ask) {
+  const R = jobRoom(W, o);
+  const wage = ask.wage ?? R.base.wage, boost = ask.boost ?? 0, years = ask.years ?? R.base.years;
+  const wr = Math.max(0, wage - R.base.wage) / Math.max(1, R.maxWage - R.base.wage);
+  const br = boost / Math.max(0.01, R.maxBoost);
+  const yr = years > R.maxYears || years < R.minYears ? 1.2 : Math.abs(years - R.base.years) * 0.15;
+  const strain = +(0.65 * wr + 0.45 * br + yr - 0.1 * (wr > 0 && br > 0 ? 0 : 0)).toFixed(2);
+  const verdict = strain <= 1 ? 'yes' : strain <= 1.45 ? 'counter' : 'no';
+  // counter: what they would sign today, inside the room
+  const k = Math.min(1, 1 / Math.max(1, strain));
+  const counter = { wage: Math.round(R.base.wage + (Math.min(wage, R.maxWage) - R.base.wage) * k), boost: +(Math.min(boost, R.maxBoost) * k).toFixed(2), years: clamp(years, R.minYears, R.maxYears) };
+  return { verdict, strain, counter, room: R };
+}
+/** Put a request to the board. Accepted terms become the offer; three refusals and they walk away. */
+export function negotiateJob(W, offerId, ask) {
+  const o = (W.career.jobOffers || []).find((x) => x.id === offerId);
+  if (!o || o.status !== 'open') return { ok: false, msg: 'Teklif artık geçerli değil.' };
+  if (!o.base) o.base = { wage: o.wage, years: o.years };
+  if (o.final) return { ok: false, verdict: 'final', msg: 'Yönetim son teklifini yaptı; kabul et ya da reddet.' };
+  const club = W.clubs[o.clubId]; const j = judgeJobAsk(W, o, ask);
+  o.rounds = (o.rounds || 0) + 1;
+  if (j.verdict === 'yes') {
+    Object.assign(o, { wage: Math.round(ask.wage ?? o.wage), years: ask.years ?? o.years, boost: ask.boost ?? 0, agreed: true });
+    return { ok: true, verdict: 'yes', msg: `${club.name} yönetimi şartlarını kabul etti. Şimdi imzalayabilirsin.` };
+  }
+  if (j.verdict === 'counter' || o.rounds < 3) {
+    const c = j.verdict === 'counter' ? j.counter : { wage: Math.round((o.wage + j.counter.wage) / 2), boost: +(j.counter.boost / 2).toFixed(2), years: j.counter.years };
+    Object.assign(o, { wage: c.wage, years: c.years, boost: c.boost });
+    if (o.rounds >= 3) o.final = true;
+    return { ok: true, verdict: 'counter', counter: c, msg: o.final ? `Son teklif: ${eurWk(c.wage)}, ${c.years} yıl${c.boost ? `, transfer bütçesine +%${Math.round(c.boost * 100)}` : ''}. Yönetim daha fazla görüşmeyecek.` : j.verdict === 'counter' ? `Yönetim karşı teklif yaptı: ${eurWk(c.wage)}, ${c.years} yıl${c.boost ? `, transfer bütçesine +%${Math.round(c.boost * 100)}` : ''}.` : 'İstediğin rakamlar yönetimi rahatsız etti. Bir kez daha aşırı istersen masadan kalkarlar.' };
+  }
+  o.status = 'void';
+  const v = W.career.vacancies?.[o.clubId]; if (v) v.applicants = (v.applicants || []).filter((x) => x !== 'me');
+  return { ok: false, verdict: 'walk', msg: `${club.name} yönetimi görüşmeyi bitirdi ve teklifini geri çekti.` };
+}
+
 export function jobOfferView(W, offerId) {
   const o = (W.career && W.career.jobOffers || []).find((x) => x.id === offerId);
   if (!o || !W.clubs[o.clubId]) return null;
-  return { ...offerRow(W, o), status: o.status };
+  return { ...offerRow(W, o), status: o.status, base: o.base || { wage: o.wage, years: o.years }, boost: o.boost || 0, rounds: o.rounds || 0, final: !!o.final, agreed: !!o.agreed, room: (() => { const r = jobRoom(W, o); return { maxWage: r.maxWage, maxBoost: r.maxBoost, minYears: r.minYears, maxYears: r.maxYears }; })(), budget: W.clubs[o.clubId]?.finance?.transferBudget ?? null };
 }
 export { teamLevel };

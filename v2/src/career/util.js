@@ -118,7 +118,7 @@ export function eur(v) {
   return `${sg}€${Math.round(a)}`;
 }
 /** Weekly wage, short form (fmt.wage): €45B/hf. */
-export const eurWk = (v) => `${eur(v)}${globalThis.MJ_LANG === 'en' ? ' p/w' : '/hf'}`;
+export const eurWk = (v) => `${v != null && Math.abs(v) < 2e4 ? `€${Math.round(v).toLocaleString(globalThis.MJ_LANG === 'en' ? 'en-GB' : 'tr-TR')}` : eur(v)}${globalThis.MJ_LANG === 'en' ? ' p/w' : '/hf'}`;
 export function money(v) {
   const a = Math.abs(v);
   const step = a < 10000 ? 100 : a < 100000 ? 1000 : a < 1e6 ? 5000 : a < 1e7 ? 25000 : a < 5e7 ? 100000 : 500000;

@@ -2249,3 +2249,28 @@ tr:hover .sq-put,tr:focus-within .sq-put,.sq-put:focus-visible,.sq-put[aria-expa
 .pm-disc:hover .pm-disc__f{transform:scale(1.06)}
 @media (max-width:760px){ .pm-disc__f,.pm-disc__c{width:30px;height:30px} }
 .pm-disc__no{z-index:1;box-shadow:0 0 0 1.5px rgba(9,15,16,.7)}
+/* İş sözleşmesi görüşmesi */
+.jn .k-sh__b{display:grid;gap:var(--sp-4)}
+.jn-h{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--sp-4);align-items:center;padding-bottom:var(--sp-3);border-bottom:1px solid var(--ln,rgba(255,255,255,.08))}
+.jn-h h3{margin:2px 0;font:var(--fw-black) 26px/1.05 var(--f-display)} .jn-h small{color:var(--mu)}
+.jn-h__k{display:grid;justify-items:end} .jn-h__k small{color:var(--mu);font-size:12px} .jn-h__k b{font:var(--fw-black) 24px/1 var(--f-display)}
+.jn-cols{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:var(--sp-4)}
+.jn-board,.jn-ask{padding:var(--sp-4);border-radius:var(--r-l,12px);background:var(--s2)}
+.jn-board{border-left:3px solid var(--acc)}
+.jn h4{margin:0 0 var(--sp-3);font:var(--fw-bold) 15px/1.2 var(--f-head)}
+.jn-board dl{display:grid;gap:10px;margin:0 0 var(--sp-3)} .jn-board dl div{display:flex;justify-content:space-between;gap:var(--sp-3)} .jn-board dt{color:var(--mu)} .jn-board dd{margin:0;font:var(--fw-bold) 17px/1 var(--f-display)}
+.jn-rows{display:grid;gap:var(--sp-3)}
+.jn-row{display:grid;grid-template-columns:130px minmax(0,1fr) 110px;gap:var(--sp-3);align-items:center}
+.jn-row__l{color:var(--mu);font-size:13px} .jn-row b{text-align:right;font:var(--fw-bold) 15px/1 var(--f-display)}
+.jn-row input[type=range]{width:100%;accent-color:var(--acc)}
+.jn-meter{display:grid;gap:6px;margin-top:var(--sp-2)} .jn-meter b{font-size:13px}
+.jn-meter__bar{height:6px;border-radius:3px;background:var(--s3);overflow:hidden} .jn-meter__bar i{display:block;height:100%;border-radius:3px;transition:width .15s}
+.jn-meter.is-yes i{background:var(--pos,#3BC98B)} .jn-meter.is-yes b{color:var(--pos,#3BC98B)}
+.jn-meter.is-mid i{background:var(--warn,#F4C744)} .jn-meter.is-mid b{color:var(--warn,#F4C744)}
+.jn-meter.is-no i{background:var(--neg,#EF6A5A)} .jn-meter.is-no b{color:var(--neg,#EF6A5A)}
+.jn-acts{display:flex;justify-content:flex-end;gap:var(--sp-2);flex-wrap:wrap}
+@media (max-width:760px){ .jn-cols{grid-template-columns:minmax(0,1fr)} .jn-row{grid-template-columns:minmax(0,1fr) auto} .jn-row input{grid-column:1/-1;grid-row:2} .jn-h{grid-template-columns:auto minmax(0,1fr)} .jn-h__k{grid-column:1/-1;justify-items:start} }
+/* Metin içindeki oyuncu/kulüp bağlantıları */
+.k-txtlink{color:inherit;font-weight:var(--fw-semi,600);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--acc) 60%,transparent);text-underline-offset:3px;text-decoration-thickness:1.5px}
+.k-txtlink:hover{color:var(--acc)}
+.ib-p{white-space:pre-line}
