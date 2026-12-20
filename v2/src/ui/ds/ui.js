@@ -6,6 +6,8 @@ import { picker } from './picker.js';
 import { flag } from './flags.js';
 export { picker, flag };
 import { POS, fmt, ATTR, ATTR3 } from './football.js';
+import { crestSvg, crestTier, crestDivKey } from './crest.js';
+export { crestSvg, crestSpec, CREST_OPTIONS } from './crest.js';
 
 /**
  * Button.
@@ -124,24 +126,15 @@ export function pot(pv) {
 export const posChip = (p, o = {}) => h('span', { class: ['k-pos', p === 'GK' && 'k-pos--gk', o.dim && 'k-pos--dim'], 'data-tip': POS[p] ? POS[p][1] : p }, POS[p] ? POS[p][0] : p);
 
 // ---- crest + portrait: ported from the visual director's reference kit (studio mockups kit.js) ----
-function hash(x) { let v = 2166136261; for (const c of String(x)) { v ^= c.charCodeAt(0); v = Math.imul(v, 16777619); } return v >>> 0; }
-function rng(seed) { let a = hash(seed); return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-const pick = (r, a) => a[Math.floor(r() * a.length)];
 /** relative luminance of a hex colour */
 export function lum(hex) { const c = String(hex).replace('#', '').match(/../g).map((x) => { const v = parseInt(x, 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
 /** WCAG contrast ratio of two hex colours. */
 export function contrast(a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
 /** Lighten (f>0) or darken (f<0) a hex colour. */
 export function shade(hx, f) { const c = String(hx).replace('#', '').match(/../g).map((x) => parseInt(x, 16)); return `#${c.map((v) => Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f).toString(16).padStart(2, '0')).join('')}`; }
-const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 /** Parse an SVG string into an element. */
 function svgEl(str) { const t = document.createElement('template'); t.innerHTML = str; return /** @type {SVGElement} */ (t.content.firstElementChild); }
 
-const SIL = {
-  kalkan: 'M6 4h88v42c0 26-20 42-44 52C26 88 6 72 6 46Z', fransiz: 'M6 4h88v54c0 18-14 30-44 40C20 88 6 76 6 58Z', yuvarlak: 'M50 2a48 48 0 1 0 .01 0Z',
-  rozet: 'M50 2 92 16v36c0 24-18 38-42 48C26 90 8 76 8 52V16Z', kesik: 'M22 4h56l16 16v52L50 98 6 72V20Z', oval: 'M50 2c26 0 44 20 44 48S76 98 50 98 6 78 6 50 24 2 50 2Z',
-};
-/** Procedural club crest: 6 silhouettes x 9 divisions x 6 charges, deterministic from the club name. Original shapes only. */
 /** Linear mix of two hex colours. @param {string} a @param {string} b @param {number} t */
 export const mixHex = (a, b, t) => { const A = a.replace('#', '').match(/../g).map((x) => parseInt(x, 16)), B = b.replace('#', '').match(/../g).map((x) => parseInt(x, 16)); return `#${A.map((v, i) => Math.round(v * (1 - t) + B[i] * t).toString(16).padStart(2, '0')).join('')}`; };
 /** A club's deep field colour (club-1 mixed into the night ink), as the masthead and posters use it. @param {any} club */
@@ -160,55 +153,28 @@ export function clubVars(club) {
   const deep = clubDeep(club);
   return { '--cd': deep, '--ci': contrast(deep, '#F2F5F3') >= 4.5 ? '#F2F5F3' : '#0E1416', '--ck': kitPattern(club?.colors?.[1] || '#E9F0EE', crestDiv(club)) };
 }
-/** The crest's division pattern (same draw as crest(), so the kit pattern matches the badge). @param {any} club */
-export function crestDiv(club) {
-  if (!club) return 'duz';
-  const r = rng(`${club.name || '?'}crest`);
-  if (!club.sil) pick(r, Object.keys(SIL));
-  return club.div || pick(r, ['duz', 'dikey', 'capraz', 'cizgi', 'kusak', 'sevron', 'dortlu', 'bant', 'cerceve']);
-}
+/** The crest's division pattern as the old kit-pattern key (so the shell's kit pattern matches the badge). @param {any} club */
+export function crestDiv(club) { return club ? crestDivKey(club) : 'duz'; }
 /** A club's name that opens its page (falls back to plain text when the club has no id). */
 export function clubName(club, o = {}) {
   if (!club) return null;
   return club.id != null ? h('a', { href: `#/kulupler/${club.id}`, class: ['k-link-strong', o.cls] }, o.text || club.name) : (o.text || club.name);
 }
+/**
+ * Procedural club crest element (ds/crest.js: original emblem from the club's name and colours, or its
+ * club.design.crest choices). Parsed once per club and size tier, cloned after that.
+ * @param {any} club @param {number} [size]
+ */
+const CREST_EL = new Map();
 export function crest(club, size = 28) {
   if (!club) return h('span', { class: 'k-crest', style: { width: `${size}px`, height: `${size}px` } });
-  const name = club.name || '?';
-  const r = rng(`${name}crest`);
-  const sil = club.sil || pick(r, Object.keys(SIL));
-  const div = club.div || pick(r, ['duz', 'dikey', 'capraz', 'cizgi', 'kusak', 'sevron', 'dortlu', 'bant', 'cerceve']);
-  const [c1, c2] = club.colors || ['#566664', '#E9F0EE'];
-  const c3 = club.colors?.[2] || (lum(c1) > 0.4 ? '#0E1416' : '#F2F5F3');
-  const id = `c${hash(name) % 1e6}`;
-  const R = (x, y, w, hh, fl) => `<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="${fl}"/>`;
-  const base = R(0, 0, 100, 100, c1);
-  const F = {
-    duz: base, dikey: base + R(50, 0, 50, 100, c2), capraz: `${base}<path d="M0 0H100L0 100Z" fill="${c2}"/>`,
-    cizgi: base + [14, 42, 70].map((x) => R(x, 0, 14, 100, c2)).join(''), kusak: base + [22, 50, 78].map((y) => R(0, y, 100, 12, c2)).join(''),
-    sevron: `${base}<path d="M0 40 50 70 100 40V58L50 88 0 58Z" fill="${c2}"/>`, dortlu: base + R(50, 0, 50, 50, c2) + R(0, 50, 50, 50, c2),
-    bant: `${base}<path d="M-10 18 18 -10 110 82 82 110Z" fill="${c2}"/>`, cerceve: `${R(0, 0, 100, 100, c2)}<path d="${SIL[sil]}" fill="${c1}" transform="translate(50 50) scale(.78) translate(-50 -50)"/>`,
-  }[div];
-  const ch = club.charge || pick(r, ['emblem', 'emblem', 'emblem', 'emblemyil', 'mono', 'top']);
-  const em = `assets/arma/e${String(club.emblem ?? Math.floor(r() * 16)).padStart(2, '0')}.png`;
-  // painted heraldic charge (lion, eagle, tower ...) shown through a mask in the crest's third colour
-  const emb = (x, y, w) => `<mask id="${id}m" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><image href="${em}" x="${x}" y="${y}" width="${w}" height="${w}"/></mask><rect x="${x - 2}" y="${y - 2}" width="${w + 4}" height="${w + 4}" fill="${c3}" mask="url(#${id}m)"/>`;
-  const ab = esc((club.abbr || name.split(/\s+/).map((w) => w[0]).join('')).slice(0, 3).toLocaleUpperCase('tr'));
-  const plate = contrast(c1, '#ffffff') > contrast(c1, '#0E1416') ? '#ffffff' : '#0E1416';
-  const fs = ab.length > 2 ? 24 : 30;
-  // fit: keep the monogram 2 px inside the 46 px roundel (textLength squeezes wide three-letter marks)
-  const T = (x, y, sz, fill, w = 850, fit = 0) => `<text x="${x}" y="${y}" text-anchor="middle" font-family="Sofia Sans Extra Condensed,Sofia Sans Condensed,sans-serif" font-weight="${Math.max(w, 800) === w ? 900 : w}" font-size="${sz}" fill="${fill}"${fit ? ` textLength="${fit}" lengthAdjust="spacingAndGlyphs"` : ''}>`;
-  const mono = (y = 58, bg = true) => (bg ? `<circle cx="50" cy="${y - 9}" r="23" fill="${c3}" stroke="${c1}" stroke-width="3"/>` : '') + `${T(50, y, fs, bg ? (contrast(c3, c1) > 2.4 ? c1 : plate) : plate, 850, ab.length > 2 ? (bg ? 40 : 52) : ab.length === 2 ? 36 : 0)}${ab}</text>`;
-  let c = '';
-  if (ch === 'mono') c = mono();
-  else if (ch === 'yil') c = `${mono(52)}${R(20, 70, 60, 12, c3)}${T(50, 79.5, 9.5, c1, 700)}${club.founded || 1923}</text>`;
-  else if (ch === 'emblem') c = `${emb(23, 16, 54)}${T(50, 88, 11, c3, 800)}${ab}</text>`;
-  else if (ch === 'emblemyil') {
-    c = `${emb(27, 14, 46)}${R(20, 68, 60, 13, c3)}${T(50, 78.5, 10, c1, 700)}${club.founded || 1923}</text>`;
-  } else if (ch === 'top') c = `${R(6, 4, 88, 22, c3)}${T(50, 20.5, 15, c1)}${ab}</text><circle cx="50" cy="58" r="13" fill="none" stroke="${c3}" stroke-width="4"/>`;
-  else c = mono(60, false);
-  return svgEl(`<svg class="k-crest" viewBox="-4 -4 108 108" width="${size}" height="${size}" role="img" aria-label="${esc(name)} arması"${club.id != null ? ` data-club="${club.id}"` : ''}><defs><clipPath id="${id}"><path d="${SIL[sil]}"/></clipPath></defs>
-<path d="${SIL[sil]}" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="8"/><g clip-path="url(#${id})">${F}${c}</g><path d="${SIL[sil]}" fill="none" stroke="${c3}" stroke-opacity=".9" stroke-width="3"/></svg>`);
+  const k = `${club.name}|${(club.colors || []).join(',')}|${club.abbr || ''}|${club.short || ''}|${club.founded || ''}|${club.design?.crest ? JSON.stringify(club.design.crest) : ''}|${crestTier(size)}`;
+  let tpl = CREST_EL.get(k);
+  if (!tpl) { tpl = svgEl(crestSvg(club, size)); if (CREST_EL.size > 3000) CREST_EL.clear(); CREST_EL.set(k, tpl); }
+  const el = /** @type {SVGElement} */ (tpl.cloneNode(true));
+  el.setAttribute('width', String(size)); el.setAttribute('height', String(size));
+  if (club.id != null) el.setAttribute('data-club', String(club.id));
+  return el;
 }
 
 /** Skin tones and hair colours offered in the new-career wizard (index = stored value). */

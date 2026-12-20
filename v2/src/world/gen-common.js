@@ -212,7 +212,7 @@ export function genPlayer(W, rng, s) {
   const at = makeAttributes(rng, { pos, ca: s.ca, age, height, arch: arch[2], tilt: s.tilt });
   const hid = makeHidden(rng, { age, caps: s.caps || 0, cards90: s.cards90 || 0, big: (s.value || 0) > 4e7, det: at.det });
   const id = nextId(W);
-  const nm = s.name || makeName(rng, s.pool, { used: s.used });
+  const nm = s.name || makeName(rng, s.pool, { used: s.used, avoid: s.avoid });
   const p = createPlayer({ id, first: nm.first, last: nm.last, name: nm.name, short: nm.short, born, nat: s.nat, nat2: s.nat2 ?? null,
     pos: naturalPositions(posR), posR, foot, height, weight, clubId: s.clubId ?? null, youth: !!s.youth, at, hid });
   p.feet = foot === 'B' ? { l: rng.int(15, 20), r: rng.int(15, 20) } : foot === 'R' ? { r: 20, l: clamp(Math.round(rng.normal(8, 3.5)), 1, 17) } : { l: 20, r: clamp(Math.round(rng.normal(7, 3.5)), 1, 17) };
@@ -472,9 +472,10 @@ export function initFinances(W, rng, club, lg) {
   // db.json has no finance data: big clubs (rep ≥ 70) start with positive cash (3–25 % of revenue); smaller clubs may be
   // slightly overdrawn (down to −5 %). Debt: 20–35 % of clubs, 10–60 % of revenue (big clubs at most 45 %), never above revenue.
   const big = club.rep >= 70;
-  const balance = Math.round((revenue * (big ? rng.float(0.03, 0.25) : rng.float(-0.05, 0.3))) / 1e5) * 1e5;
+  const unit = revenue < 1e7 ? 1e4 : 1e5; // small (lower-division) clubs: round to 10k so rounding cannot break the ratios below
+  const balance = Math.round((revenue * (big ? rng.float(0.03, 0.25) : rng.float(-0.05, 0.3))) / unit) * unit;
   // long-term (structural) debt lives in f.loan; f.debt is only the overdraft (−balance when negative), which career rewrites monthly
-  const debt = rng.chance(lg.money < 0.5 ? 0.35 : 0.2) ? Math.round(revenue * rng.float(0.1, big ? 0.45 : 0.6) / 1e5) * 1e5 : 0;
+  const debt = rng.chance(lg.money < 0.5 ? 0.35 : 0.2) ? Math.round(revenue * rng.float(0.1, big ? 0.45 : 0.6) / unit) * unit : 0;
   const loan = debt > 0 ? { principal: debt, rate: Math.round(rng.float(0.025, 0.06) * 1000) / 1000, until: `${2026 + rng.int(4, 12)}-06-30` } : null;
   const transferBudget = Math.max(0, Math.round((revenue * 0.12 + Math.max(0, balance) * 0.25 - debt * 0.1) * (0.6 + 0.4 * lg.money) / 5e4) * 5e4);
   club.finance = {

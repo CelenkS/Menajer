@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { shotFor, createCam3d, follow3d, cineShot } from '../src/render3d/cam3d.js';
 import { newPose, locomotion, clipPose, cycleLen, legDrop, CH, NCH, STAND_Y, CLIPS, kf, mirror } from '../src/render3d/pose.js';
 
-test('broadcast camera: low gantry, about 37 m wide at the default zoom, tighter with zoom', () => {
+test('broadcast camera: low gantry, about 31 m wide at the default zoom (TV-close), tighter with zoom', () => {
   const w = (z) => { const s = shotFor('tv', z, 52.5, 34, 16 / 9); const d = Math.hypot(s.px - s.lx, s.py - s.ly, s.pz - s.lz); return 2 * d * Math.tan(Math.atan(Math.tan(s.fov * Math.PI / 360) * 16 / 9)); };
   const s = shotFor('tv', 1, 52.5, 34, 16 / 9); assert.ok(s.pz >= 12 && s.pz <= 15, `height ${s.pz}`); assert.ok(s.py > 68, 'in the near stand');
-  assert.ok(Math.abs(w(1) - 37) < 1.5, `width ${w(1)}`); assert.ok(w(0) > w(1) && w(1) > w(2));
+  assert.ok(Math.abs(w(1) - 31) < 1.5, `width ${w(1)}`); assert.ok(w(0) > w(1) && w(1) > w(2));
 });
 test('every camera mode looks at the pitch from outside it and keeps a sane field of view', () => {
   for (const m of ['tv', 'top', 'endR', 'endL']) for (const z of [0, 1, 2]) for (const [x, y] of [[0, 0], [52.5, 34], [105, 68]]) {

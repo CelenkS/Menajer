@@ -3,6 +3,7 @@
 import { clamp, dow, day, month, money, addMonths, seasonOf, squadOf, loanOf } from './util.js';
 import { clubWealth, leagueWealth, leagueAvgRep } from './config.js';
 import { mail } from './events.js';
+import { ticketMult } from './attendance.js';
 
 export const INCOME = ['gate', 'tv', 'prize', 'sponsor', 'merch', 'transfers', 'loans', 'other'];
 export const SPEND = ['wages', 'staff', 'transfers', 'agents', 'bonuses', 'facilities', 'youth', 'scouting', 'interest', 'loanRepay', 'other'];
@@ -73,7 +74,8 @@ export function matchday(W, homeClub, opts = {}) {
   const mood = homeClub.fans?.mood ?? 60;
   let fill = clamp(0.3 + (homeClub.rep || 50) / 160 + (mood - 60) / 250 + (opts.derby ? 0.2 : 0) + (opts.big ? 0.1 : 0), 0.15, 1);
   const att = opts.att ?? Math.round(seats * fill);
-  const gate = Math.round(att * ticketPrice(W, homeClub) * (opts.cup ? 0.8 : 1));
+  // the ticket policy (career/attendance.js) moves the price; the attendance it costs is already in att
+  const gate = Math.round(att * ticketPrice(W, homeClub) * ticketMult(homeClub) * (opts.cup ? 0.8 : 1));
   add(f, 'in', 'gate', gate);
   // match-day costs (stewarding, ops): 12% of gate
   add(f, 'out', 'facilities', Math.round(gate * 0.12));
@@ -222,7 +224,7 @@ export function summary(W, clubId) {
     wageRatio: +(wb * 52 / Math.max(1, f.model.revenue)).toFixed(2), revenue: f.model.revenue,
     income: f.income, spend: f.spend, instalmentDebt: instalmentDebt(club), debt: f.debt, history: f.history,
     loan: f.loan ? { ...f.loan } : null, loanMonthly: loanMonthly(W, f), totalDebt: totalDebt(club), inRed: inRed(club),
-    ticket: ticketPrice(W, club),
+    ticket: Math.round(ticketPrice(W, club) * ticketMult(club)), ticketPolicy: club.finance.ticketPolicy || 'normal',
   };
 }
 /** Loan payments over the next 12 months (interest on the falling balance + repayments). */
@@ -237,7 +239,8 @@ export function forecast(W, clubId) {
   const club = W.clubs[clubId]; const f = init(W, club);
   const M = clubWealth(W, club);
   const homeGames = 17;
-  const gate = (club.stadium?.seats || 15000) * 0.65 * ticketPrice(W, club) * homeGames;
+  // price policy: dearer tickets, fewer people (attendance.js elasticity 0.75) → net ×m^0.25
+  const gate = (club.stadium?.seats || 15000) * 0.65 * ticketPrice(W, club) * Math.pow(ticketMult(club), 0.25) * homeGames;
   const income = f.model.sponsor + f.model.merch + tvEqualAnnual(W, club) + gate;
   const fac = club.facilities || { train: 10, youth: 10, recruit: 10 };
   const costs = (wageBill(W, clubId) + staffBill(W, clubId)) * 52 + 12 * Math.sqrt(M) * (((fac.train || 10) + (fac.youth || 10)) * 9000 + (fac.youth || 10) * 7000 + (fac.recruit || 10) * 3500) + instalmentDebt(club) + loanYear(W, f);

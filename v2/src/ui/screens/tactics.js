@@ -398,28 +398,76 @@ function openStyles() {
 function styleOn(p) { const t = tac(); return Object.entries(p.patch).every(([k, v]) => t[k] === v); }
 
 // ------------------------------------------------------------------ Takım yapısı
-/** Kit icon with the squad number in club colours (keepers in their own colour). */
-const SHIRT = 'M14 4L7 7L2 14L7.5 18.5L10.5 16V36H29.5V16L32.5 18.5L38 14L33 7L26 4Q20 9 14 4Z';
-function kit(p, gk) {
+/** Shirt-number badge in the club's kit colours (keepers in their own colour, set by CSS). */
+function kitColours(p) {
   const c = p.club?.colors || [];
-  let fill = gk ? '#E7C53B' : (c[0] || '#38D3B7'); let ink = gk ? '#1B1F24' : (c[1] || '#0E1416');
+  const fill = c[0] || '#38D3B7'; let ink = c[1] || '#0E1416';
   try { if (contrast(fill, ink) < 3) ink = contrast(fill, '#0E1416') > contrast(fill, '#F2F5F3') ? '#0E1416' : '#F2F5F3'; } catch { /* named colours */ }
-  return h('span', { class: 'tc-disc__f fmt-kit' }, s('svg', { viewBox: '0 0 40 40', width: 40, height: 40, 'aria-hidden': 'true' },
-    s('path', { d: SHIRT, fill, stroke: 'rgba(0,0,0,.45)', 'stroke-width': 1.1, 'stroke-linejoin': 'round' }),
-    s('text', { x: 20, y: 28, 'text-anchor': 'middle', fill: ink, class: 'fmt-kit__n' }, p.squadNo != null ? String(p.squadNo) : '')));
+  return { fill, ink };
 }
-/** Re-dress the shared v2 pitch for this screen: kit + number instead of the face, two role tags instead of one line. */
+/**
+ * Re-dress the shared v2 pitch for this screen: the player's face with the squad number in kit colours, and two role
+ * tags (in possession / out of possession) instead of one line. Labels are fitted to their neighbours (fitBoard).
+ */
 function dress(board, n) {
-  const D = defsOf(n);
   board.classList.add('fmt-pitch');
   board.querySelectorAll('.ipp-d').forEach((el) => {
     const i = +(/** @type {HTMLElement} */ (el).dataset.i || 0); const u = n.slots[i]; if (!u) return;
     const p = u.pid ? sel.player(u.pid) : null;
-    const f = el.querySelector('.tc-disc__f'); if (f && p) f.replaceWith(kit(p, D.oop[i].g === 'GK'));
-    const tagEl = (phase, id) => h('span', { class: ['fmt-rt__i', `is-${phase}`, ipui.phase === phase && 'is-on'], 'data-tip': `${phase === 'ip' ? 'Topa sahipken' : 'Top rakipteyken'}: ${roleOf2(phase, id)?.name || ''}` }, roleShort(phase, id));
+    const no = el.querySelector('.tc-disc__no');
+    if (p && no) { const k = kitColours(p); /** @type {HTMLElement} */ (no).style.setProperty('--kit', k.fill); /** @type {HTMLElement} */ (no).style.setProperty('--kit-tx', k.ink); }
+    const nm = el.querySelector('.tc-disc__n'); if (nm && p) nm.setAttribute('title', p.name);
+    const tagEl = (phase, id) => { const full = roleOf2(phase, id)?.name || '';
+      return h('span', { class: ['fmt-rt__i', `is-${phase}`, ipui.phase === phase && 'is-on'], title: `${phase === 'ip' ? 'Topa sahipken' : 'Top rakipteyken'}: ${full}` }, roleShort(phase, id)); };
     const tags = h('span', { class: 'fmt-rt' }, tagEl('ip', u.ip), tagEl('oop', u.oop));
     const em = el.querySelector('em'); if (em) em.replaceWith(tags); else el.appendChild(tags);
   });
+  fitBoard(board);
+  return board;
+}
+/**
+ * Keep every label on the board readable: a badge is as wide as the room to its side-by-side neighbours allows (long
+ * role names wrap to two lines, the full name is in the tooltip), a badge with a neighbour right under it drops the
+ * other phase's tag and the stars (is-tight), and every badge is nudged back inside the pitch, clear of the lane names
+ * along the top. Runs again whenever the board changes size.
+ * @param {HTMLElement} board
+ */
+export function fitBoard(board) {
+  const run = () => {
+    const W = board.clientWidth, H = board.clientHeight; if (!W || !H) return;
+    const ds = [...board.querySelectorAll('.ipp-d')].map((el) => ({ el: /** @type {HTMLElement} */ (el), x: parseFloat(el.style.left) / 100 * W, y: parseFloat(el.style.top) / 100 * H }));
+    const base = W < 380 ? 70 : W < 470 ? 84 : 100;
+    for (const d of ds) { d.el.classList.remove('is-tight', 'is-tight2'); d.el.style.removeProperty('--dx'); d.el.style.removeProperty('--dy'); }
+    // 1) width from the nearest neighbour on the same band
+    for (const a of ds) {
+      a.h = a.el.offsetHeight || 80; let gap = Infinity;
+      for (const b of ds) { if (a !== b && Math.abs(a.y - b.y) < 46) gap = Math.min(gap, Math.abs(a.x - b.x)); }
+      a.w = Math.max(54, Math.min(base, gap - 4)); a.el.style.setProperty('--dw', `${Math.round(a.w)}px`);
+    }
+    // 2) height: a team-mate close below or above in the same column makes both badges compact
+    for (const a of ds) a.h = a.el.offsetHeight || a.h;
+    for (const a of ds) {
+      for (const b of ds) {
+        if (a === b || Math.abs(a.x - b.x) >= (a.w + b.w) / 2) continue;
+        const room = Math.abs(a.y - b.y) - 2;
+        if (room < (a.h + b.h) / 2) { a.el.classList.add('is-tight'); b.el.classList.add('is-tight'); }
+      }
+    }
+    for (const a of ds) a.h = a.el.offsetHeight || a.h;
+    for (const a of ds) {
+      for (const b of ds) { if (a !== b && Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) - 2 < (a.h + b.h) / 2) { a.el.classList.add('is-tight2'); b.el.classList.add('is-tight2'); } }
+    }
+    // 3) inside the pitch (the lane names take the top strip)
+    const top = 20;
+    for (const a of ds) {
+      const h0 = a.el.offsetHeight || a.h, w0 = a.el.offsetWidth || a.w;
+      const dx = Math.max(2 - (a.x - w0 / 2), 0) + Math.min(W - 2 - (a.x + w0 / 2), 0);
+      const dy = Math.max(top - (a.y - h0 / 2), 0) + Math.min(H - 2 - (a.y + h0 / 2), 0);
+      if (dx) a.el.style.setProperty('--dx', `${Math.round(dx)}px`); if (dy) a.el.style.setProperty('--dy', `${Math.round(dy)}px`);
+    }
+  };
+  requestAnimationFrame(run);
+  if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(() => { if (!board.isConnected) { ro.disconnect(); return; } run(); }); ro.observe(board); }
   return board;
 }
 const BENCH_MAX = 9;
@@ -529,7 +577,9 @@ function tacticsMain() {
   installPhaseKeys();
   const n = v2(); const ls = laneStatic(n);
   const probs = xiProblems();
-  const pick = (slot) => { ui.slot = ui.slot === slot ? null : slot; ui.panel = ui.slot ? 'pl' : 'ti'; ipui.tab = null; ipui.open = null; refresh(); };
+  const pick = (slot) => { ui.slot = ui.slot === slot ? null : slot; ui.panel = ui.slot ? 'pl' : 'ti'; ipui.tab = null; ipui.open = null; refresh();
+    // one column (phone, narrow tablet): the role picker sits under the pitch and the bench, out of sight; bring it up
+    if (ui.slot && matchMedia('(max-width:1180px)').matches) setTimeout(() => document.querySelector('.fmt-ts__r')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 60); };
   const drop = (slot, d) => {
     if (d.from && ipui.phase === 'ip' && d.from !== slot) return swapIp(n, d.from, slot);
     if (d.pid) act.setSlot(slot, d.pid);

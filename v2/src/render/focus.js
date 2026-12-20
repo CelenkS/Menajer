@@ -28,6 +28,12 @@ export function actionFocus(S, out = {}) {
   if (sw > 0.5) { fx += (sx / sw - bx) * PULL; fy += (sy / sw - by) * PULL; }
   // lead along a moving ball (a long pass pans toward where it lands), capped so the ball stays in frame
   const sp = Math.hypot(vx, vy); const lead = Math.min(LEAD_MAX, sp * 0.45); if (sp > 0.5) { fx += vx / sp * lead; fy += vy / sp * lead * 0.6; }
+  // dead ball near a goal (corner, free kick in range): frame the taker AND the box where the players wait, not the flag
+  const rs = S.frame && S.frame.restart; const k = rs ? String(rs.kind || '') : '';
+  if (rs && (k === 'corner' || k === 'freekick' || k === 'fk') && sp < 3) {
+    const gx = bx > 52.5 ? 105 : 0, d = Math.hypot(gx - bx, 34 - by);
+    if (k === 'corner' || d < 38) { const w = k === 'corner' ? 0.6 : 0.4; const tx = gx === 105 ? 91 : 14; fx += (tx - fx) * w; fy += (34 - fy) * w; }
+  }
   out.x = Math.max(0, Math.min(105, fx)); out.y = Math.max(0, Math.min(68, fy)); out.vx = vx * 0.3; out.vy = vy * 0.3;
   return out;
 }

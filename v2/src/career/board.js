@@ -104,7 +104,7 @@ export function monthly(W, ctx, positions = {}) {
     }
     b.confidence += (55 - b.confidence) * 0.03;
     b.confidence = clamp(b.confidence, 0, 100);
-    if (club.fans) club.fans.mood = clamp(club.fans.mood + ((club.fans.base ?? 60) - club.fans.mood) * 0.08, 0, 100);
+    if (club.fans) club.fans.mood = clamp(club.fans.mood + (60 - club.fans.mood) * 0.08 /* drift to neutral; fans.base is an attendance figure, not a mood */, 0, 100);
     const user = (W.me && W.me.clubId != null && W.me.clubId === +cid);
     if (user && b.confidence < threshold(W, club) + 12 && !b.ultimatum && (b.played || 0) >= 6) {
       b.ultimatum = { since: W.date, matches: 6 };

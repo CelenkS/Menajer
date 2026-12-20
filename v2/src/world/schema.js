@@ -99,7 +99,7 @@ export const PHILOSOPHY_LABEL = {
 };
 
 /** Competition kinds. */
-export const COMP_KINDS = ['league', 'cup', 'continental', 'supercup', 'playoff'];
+export const COMP_KINDS = ['league', 'cup', 'continental', 'supercup', 'playoff', 'pool']; // pool: non-league clubs below the bottom division (no fixtures)
 /** Stage types. */
 export const STAGE_TYPES = ['league', 'groups', 'ko', 'leaguePhase'];
 
@@ -293,7 +293,7 @@ export const STOP_REASONS = ['match', 'press', 'offer', 'deadline', 'contract', 
  * @property {string} key        stable key across seasons: 'TR1','TR2','TR-CUP','TR-SC','ASK','AK','AFK','ESC'
  * @property {string} name       Turkish display name
  * @property {string} short
- * @property {'league'|'cup'|'continental'|'supercup'|'playoff'} kind
+ * @property {'league'|'cup'|'continental'|'supercup'|'playoff'|'pool'} kind
  * @property {string|null} country
  * @property {number} tier       1 = top
  * @property {number} season

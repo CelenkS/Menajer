@@ -12,6 +12,7 @@
  * @module render3d/body
  */
 import { CH, LEG, STAND_Y } from './pose.js';
+import { patternSlot2, numberInk } from '../render/kits.js';
 
 export const BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'armL', 'foreL', 'handL', 'armR', 'foreR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
 const B = Object.fromEntries(BONES.map((n, i) => [n, i]));
@@ -122,7 +123,19 @@ function atlas(o) {
   const S = o.hi ? 512 : 256; const c = document.createElement('canvas'); c.width = S; c.height = S; const g = c.getContext('2d'); g.scale(S / 256, S / 256);
   const k = o.kit; const shirt = o.gk ? k.gk : k.main; const sec = o.gk ? (k.gkSec || '#14181F') : (k.sec || '#FFFFFF');
   g.fillStyle = shirt; g.fillRect(0, 0, 256, 128);
-  if (k.stripes && !o.gk) { g.fillStyle = sec; for (let i = 0; i < 8; i++) g.fillRect(i * 32 + 4, 0, 12, 128); }
+  const pat = o.gk ? 'plain' : (k.pattern || (k.stripes ? 'stripes' : 'plain'));
+  if (pat === 'stripes') { g.fillStyle = sec; for (let i = 0; i < 8; i++) g.fillRect(i * 32 + 4, 0, 12, 128); }
+  else if (pat === 'gradient') { const gg = g.createLinearGradient(0, 30, 0, 128); gg.addColorStop(0, shirt); gg.addColorStop(1, sec); g.fillStyle = gg; g.fillRect(0, 0, 256, 128); }
+  else if (pat !== 'plain' && pat !== 'sleeves') {
+    // hoops / halves / sash / pinstripes from render/kits.js, wrapped round the torso (u = 0 front, 0.5 back; the
+    // figure's left is +X, so the viewer's left-to-right across the chest is 0.5 − sin(angle) / 2)
+    const pc = document.createElement('canvas'); pc.width = 256; pc.height = 64; const pg = pc.getContext('2d'); const im = pg.createImageData(256, 64);
+    const sc2 = parseInt(String(sec).slice(1, 7), 16); const R = sc2 >> 16, G = (sc2 >> 8) & 255, Bc = sc2 & 255;
+    for (let x = 0; x < 256; x++) { const u = 0.5 - Math.sin(x / 256 * Math.PI * 2) / 2; const front = Math.cos(x / 256 * Math.PI * 2) > 0;
+      for (let y = 0; y < 64; y++) { const v = y / 64; const on = pat === 'pinstripes' ? (x % 14) < 2 : patternSlot2(pat, front ? u : 1 - u, v);
+        if (on) { const i = (y * 256 + x) * 4; im.data[i] = R; im.data[i + 1] = G; im.data[i + 2] = Bc; im.data[i + 3] = 255; } } }
+    pg.putImageData(im, 0, 0); g.drawImage(pc, 0, 0, 256, 128);
+  }
   // subtle fabric shading: side seams darker, chest lighter
   const gr = g.createLinearGradient(0, 0, 256, 0); gr.addColorStop(0, 'rgba(255,255,255,.07)'); gr.addColorStop(0.25, 'rgba(0,0,0,.12)'); gr.addColorStop(0.5, 'rgba(0,0,0,0)'); gr.addColorStop(0.75, 'rgba(0,0,0,.12)'); gr.addColorStop(1, 'rgba(255,255,255,.07)');
   g.fillStyle = gr; g.fillRect(0, 0, 256, 128);
@@ -131,18 +144,40 @@ function atlas(o) {
   g.lineCap = 'round';
   for (let i = 0; i < 26; i++) { const x = r() * 256, y = 70 + r() * 52, l = 8 + r() * 22, a = -0.5 + r() * 1.0; g.strokeStyle = r() < 0.5 ? 'rgba(0,0,0,.10)' : 'rgba(255,255,255,.06)'; g.lineWidth = 1.5 + r() * 2.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l * 0.4); g.stroke(); }
   for (const x0 of [58, 186]) for (let i = 0; i < 5; i++) { g.strokeStyle = 'rgba(0,0,0,.09)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0 - 10 + i * 5, 8); g.quadraticCurveTo(x0 + (i - 2) * 6, 30, x0 - 6 + i * 4, 52); g.stroke(); }
-  g.fillStyle = sec; g.fillRect(0, 0, 256, 7); g.fillRect(0, 124, 256, 4);   // collar and hem trim
+  const trim = o.gk ? (k.gkTrim || sec) : (k.trim || sec);
+  g.fillStyle = trim; g.fillRect(0, 0, 256, k.collar === 'mandarin' && !o.gk ? 10 : 7); g.fillRect(0, 124, 256, 4);   // collar and hem trim
+  // the front of the wrap is at x = 0 / 256 (u = 0.5 − sin / 2): collars are drawn on both edges
+  const col = o.gk ? 'round' : k.collar;
+  if (col === 'v') { g.beginPath(); for (const cx of [0, 256]) { g.moveTo(cx - 22, 0); g.lineTo(cx, 22); g.lineTo(cx + 22, 0); } g.lineWidth = 5; g.strokeStyle = trim; g.stroke(); }
+  else if (col === 'wrap') { g.beginPath(); for (const cx of [0, 256]) { g.moveTo(cx - 20, 0); g.lineTo(cx + 6, 24); g.moveTo(cx + 20, 0); g.lineTo(cx - 6, 24); } g.lineWidth = 5; g.strokeStyle = trim; g.stroke(); }
+  else if (col === 'polo') { g.fillStyle = trim; for (const cx of [0, 256]) { g.beginPath(); g.moveTo(cx - 24, 0); g.lineTo(cx - 4, 16); g.lineTo(cx - 14, 20); g.closePath(); g.moveTo(cx + 24, 0); g.lineTo(cx + 4, 16); g.lineTo(cx + 14, 20); g.closePath(); g.fill(); g.fillRect(cx - 3, 8, 6, 22); } }
+  // club crest on the left chest (u ≈ 0.9, x ≈ 230), drawn from the crest's own paths (ui/ds/crest.js crestBadge)
+  if (!o.gk && k.badge && typeof Path2D !== 'undefined') {
+    try {
+      const b = k.badge; g.save(); g.translate(218, 22); g.scale(0.24, 0.24);
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.fill(new Path2D(b.shape)); g.translate(0, -2);
+      g.fillStyle = b.rim; g.fill(new Path2D(b.shape));
+      g.save(); g.translate(50, 50); g.scale(0.82, 0.82); g.translate(-50, -50); g.fillStyle = b.field; g.fill(new Path2D(b.shape));
+      if (b.division === 'pale' || b.division === 'perbend') { g.clip(new Path2D(b.shape)); g.fillStyle = b.field2; if (b.division === 'pale') g.fillRect(50, 0, 50, 100); else g.fill(new Path2D('M100 0V100H0Z')); }
+      g.restore();
+      if (b.sym) { g.save(); g.translate(50, 50); g.scale(0.6, 0.6); g.translate(-50, -50); g.fillStyle = b.ink; g.fill(new Path2D(b.sym)); if (b.symStrokes) { g.strokeStyle = b.ink; g.lineWidth = b.symStrokes.w; g.stroke(new Path2D(b.symStrokes.d)); } g.restore(); }
+      g.restore();
+    } catch (e) { /* no badge */ }
+  }
   g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 7, 256, 2);
   const lum = (h) => { const n = parseInt(String(h).slice(1, 7), 16); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255; };
-  const ink = k.stripes && !o.gk ? (lum(shirt) > 0.55 ? '#15181C' : '#F4F6F5') : (lum(shirt) > 0.55 ? (lum(sec) < 0.55 ? sec : '#15181C') : (lum(sec) > 0.55 ? sec : '#F4F6F5'));
+  const panel = !o.gk && (pat === 'stripes' || pat === 'hoops' || pat === 'halves' || pat === 'sash');
+  const ink = o.gk ? (lum(shirt) > 0.55 ? '#15181C' : '#F4F6F5') : panel ? (lum(shirt) > 0.55 ? '#15181C' : '#F4F6F5') : numberInk(k);
   if (o.num != null) {
     const t = String(o.num); g.font = `800 64px "Sofia Sans Condensed", "Arial Narrow", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    if (k.stripes && !o.gk) { g.fillStyle = shirt; g.fillRect(90, 20, 76, 70); }
+    if (panel) { g.fillStyle = shirt; g.fillRect(92, 18, 72, 74); }   // a plain number panel on patterned shirts
     g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = lum(ink) > 0.5 ? 'rgba(0,0,0,.35)' : 'rgba(255,255,255,.25)'; g.strokeText(t, 128, 56, 84); g.fillStyle = ink; g.fillText(t, 128, 56, 84);
     g.font = '800 18px "Sofia Sans Condensed", "Arial Narrow", sans-serif'; g.fillText(t, 26, 40);   // small front number (u≈0.1: right chest)
+    if (o.name && !o.gk) { g.font = '800 13px "Sofia Sans Condensed", "Arial Narrow", sans-serif'; g.lineWidth = 3; const nm = String(o.name).toLocaleUpperCase('tr'); g.strokeText(nm, 128, 18, 92); g.fillStyle = ink; g.fillText(nm, 128, 18, 92); }   // name across the shoulders
   }
   const row = (v, col, h = 14) => { g.fillStyle = col; g.fillRect(0, v * 256 - h / 2, 256, h); };
-  row(ROW.sleeve, o.gk ? shirt : (k.sleeve || shirt)); g.fillStyle = sec; g.fillRect(0, ROW.sleeve * 256 + 4, 256, 3);
+  row(ROW.sleeve, o.gk ? shirt : (k.sleeve || shirt)); g.fillStyle = trim; g.fillRect(0, ROW.sleeve * 256 + 4, 256, k.cuff === 'band' && !o.gk ? 4 : 3);
+  if (k.cuff === 'double' && !o.gk) g.fillRect(0, ROW.sleeve * 256 + 0.5, 256, 2);
   const shorts = o.gk ? (k.gkShorts || '#1B1F25') : (k.shorts || '#FFFFFF'); row(ROW.shorts, shorts, 16);
   g.fillStyle = o.gk ? sec : (k.sec !== k.shorts ? k.sec : k.main); g.fillRect(60, ROW.shorts * 256 - 8, 6, 16); g.fillRect(190, ROW.shorts * 256 - 8, 6, 16);   // side stripes
   const socks = o.gk ? shirt : (k.socks || k.main); row(ROW.socks, socks, 16); row(ROW.sockTop, o.gk ? sec : (k.sec || socks), 12);
@@ -157,7 +192,7 @@ function atlas(o) {
 }
 
 /**
- * Create one figure. @param {any} THREE @param {{kit:any, gk?:boolean, num?:number, look:any, boot?:string, shadow?:boolean}} o
+ * Create one figure. @param {any} THREE @param {{kit:any, gk?:boolean, num?:number, name?:string, look:any, boot?:string, shadow?:boolean}} o
  * @example const f = createFigure(THREE, { kit, gk: false, num: 9, look }); scene.add(f.root);
  */
 export function createFigure(THREE, o) {
@@ -170,7 +205,7 @@ export function createFigure(THREE, o) {
     geo.computeVertexNormals(); geo.computeBoundingSphere(); CACHE.set(key, geo); geo.userData.refs = 0;
   }
   geo.userData.refs++;
-  const tex = new THREE.CanvasTexture(atlas({ kit: o.kit, gk: o.gk, num: o.num, look, boot: o.boot, hi: o.hi })); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const tex = new THREE.CanvasTexture(atlas({ kit: o.kit, gk: o.gk, num: o.num, name: o.name, look, boot: o.boot, hi: o.hi })); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.78, metalness: 0 });
   const bones = BONES.map(() => new THREE.Bone());
   bones.forEach((b, i) => { const p = PARENT[i]; const P0 = POS[i]; const Q = p >= 0 ? POS[p] : [0, 0, 0]; b.position.set(P0[0] - Q[0], P0[1] - Q[1], P0[2] - Q[2]); if (p >= 0) bones[p].add(b); b.name = BONES[i]; });
@@ -182,7 +217,7 @@ export function createFigure(THREE, o) {
     root, mesh, bones, scale: sc,
     /** world position of a bone (e.g. 'handL') into v */
     bonePos(name, v) { return bones[B[name]].getWorldPosition(v); },
-    setNumber(num) { const c = atlas({ kit: o.kit, gk: o.gk, num, look, boot: o.boot, hi: o.hi }); tex.image = c; tex.needsUpdate = true; },
+    setNumber(num) { const c = atlas({ kit: o.kit, gk: o.gk, num, name: o.name, look, boot: o.boot, hi: o.hi }); tex.image = c; tex.needsUpdate = true; },
     dispose() { tex.dispose(); mat.dispose(); if (--geo.userData.refs <= 0) { geo.dispose(); CACHE.delete(key); } root.removeFromParent(); },
   };
 }

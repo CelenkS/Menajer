@@ -9,11 +9,11 @@
  * Not thread-safe (plain objects, main thread only). Zero allocation per frame.
  * @module render3d/cam3d
  */
-import { spring } from '../render/camera.js';
+import { spring, situZoom } from '../render/camera.js';
 
 export const MODES3D = ['tv', 'top', 'endR', 'endL'];
 /** Horizontal metres visible at the focus for zoom 0..2, per mode. */
-const VIS = { tv: [54, 37, 25], top: [128, 88, 60], endR: [56, 42, 30], endL: [56, 42, 30] };
+const VIS = { tv: [46, 31, 22], top: [128, 88, 60], endR: [56, 42, 30], endL: [56, 42, 30] };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 /**
@@ -80,7 +80,9 @@ export function follow3d(c, f, dt, o = {}) {
     [c.x, c.vx] = spring(c.x, c.vx, tx, c.mode === 'top' ? 2.6 : 2.5, dt); [c.y, c.vy] = spring(c.y, c.vy, ty, 2.2, dt);
     [c.z, c.zv] = spring(c.z, c.zv, c.zoom, 3, dt); [c.b, c.bv] = spring(c.b, c.bv, tb, 1.6, dt);
   }
-  shotFor(c.mode, c.z, c.x, c.y, c.aspect, Math.max(0, c.b), c.shot);
+  // situational zoom (wider on a long ball, tighter by the box), low-passed so the frame breathes rather than pumps
+  const sz = c.mode === 'tv' ? situZoom(f) : 1; c.sz = o.snap || c.sz == null ? sz : c.sz + (sz - c.sz) * Math.min(1, dt * 0.9);
+  shotFor(c.mode, c.z, c.x, c.y, c.aspect, Math.max(-0.3, (1 + Math.max(0, c.b)) * c.sz - 1), c.shot);
   if (c.shake > 0) { c.shake = Math.max(0, c.shake - dt * 1.8); c.shT += dt * 43; c.shot.pz += Math.sin(c.shT) * c.shake * 0.12; }
   return c.shot;
 }

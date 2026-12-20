@@ -11,10 +11,24 @@ import { sel, act } from '../port.js';
 import { register, go, allScreens, refresh } from '../router.js';
 import { xiProblems, candidates, lastName } from './tactics.js';
 import { compName, roundName } from './home.js';
+import { atmoWord } from '../../career/attendance.js';
+import { compLogo } from '../ds/complogo.js';
 import { mountScene } from '../../scenes/scenes.js';
 const SCENES = false; // press room and dressing room 3D scenes
 import { famData, famWord } from './familiarity.js';
 
+/** Competition logo + name above the page title. */
+/** Readiness problems as one sentence; many empty slots collapse to a count ("11 mevki boş") instead of eleven repeats. */
+function problemList(hard) {
+  const empty = hard.filter((x) => x.kind === 'empty'), rest = hard.filter((x) => x.kind !== 'empty');
+  return [...(empty.length > 2 ? [`${empty.length} mevki boş`] : empty.map((x) => x.text)), ...rest.map((x) => x.text)].join(', ');
+}
+function compEyebrow(f) { const c = sel.comp(f.compId); return c ? h('span', { class: 'k-cttl', style: { gap: '8px' } }, compLogo(c, 26), h('span', null, c.name)) : null; }
+/** Expected crowd line for the pre-match card (career/attendance.js through the port). */
+function expCrowd(f) {
+  const a = !f.result && sel.attendance ? sel.attendance(f.id) : null; if (!a || globalThis.MJ_LANG === 'en') return null;
+  return h('small', { class: 'pm-att' }, `Beklenen ${fmt.int(a.att)} seyirci${a.sellout ? ', kapalı gişe' : ''}, atmosfer ${atmoWord(a.atmo).toLocaleLowerCase('tr')}`);
+}
 /** Script (text library) is loaded by the game port after this module; read it when needed, never at import. */
 const Sc = () => /** @type {any} */ (globalThis).Script || null;
 const ui = { talked: {}, pressed: {}, watch: null };
@@ -162,10 +176,10 @@ function prematch(params) {
   const oppTop = sel.squad(opp.id).filter((p) => p.kn >= 25).sort((a, b) => b.ovr - a.ovr)[0];
   const talked = ui.talked[`pre:${f.id}`];
   return h('div', { class: 'pm' },
-    pageHead({ title: 'Maç önü', sub: `${compName(f)}, ${roundName(f)}, ${fmt.long(f.date)}` }),
+    pageHead({ title: 'Maç önü', eyebrow: compEyebrow(f), sub: `${compName(f)}, ${roundName(f)}, ${fmt.long(f.date)}` }),
     h('section', { class: 'pm-band k-pn--stage', 'aria-label': 'Eşleşme' },
       h('div', { class: 'pm-tm' }, crest(home, 64), h('div', null, h('h2', { class: 't-d2' }, clubName(home)), meta(home))),
-      h('div', { class: 'pm-mid' }, h('b', { class: 'num' }, isToday ? 'Bugün' : fmt.dm(f.date)), h('small', null, `${home.stadium?.name || ''}${home.stadium?.seats ? `, ${fmt.int(home.stadium.seats)} kişilik` : ''}`)),
+      h('div', { class: 'pm-mid' }, h('b', { class: 'num' }, isToday ? 'Bugün' : fmt.dm(f.date)), h('small', null, `${home.stadium?.name || ''}${home.stadium?.seats ? `, ${fmt.int(home.stadium.seats)} kişilik` : ''}`), expCrowd(f)),
       h('div', { class: 'pm-tm pm-tm--r' }, h('div', null, h('h2', { class: 't-d2' }, clubName(away)), meta(away)), crest(away, 64))),
     h('div', { class: 'pm-grid' },
       h('div', { class: 'pm-main' }, duelPitch(f),
@@ -180,7 +194,7 @@ function prematch(params) {
           h('dl', { class: 'pm-opp' }, h('div', null, h('dt', null, 'Oyun tarzı'), h('dd', null, styleOf(mgr) || 'Dengeli')), h('div', null, h('dt', null, 'Teknik direktör'), h('dd', null, mgr?.name || '–')), h('div', null, h('dt', null, 'Diziliş'), h('dd', null, opp.tactics?.formation || '4-4-2'))),
           oppTop ? h('a', { class: 'pm-star', href: `#/oyuncu/${oppTop.id}` }, face(oppTop, opp, 44), h('span', null, h('b', null, oppTop.name), h('small', null, `${oppTop.stats.g} gol, ${oppTop.stats.apps} maç`))) : null),
         h('section', { class: 'k-pn pm-go' }, h('h2', { class: 't-h' }, 'Hazır mısın?'),
-          h('p', { class: 'mu' }, hard.length ? `Başlamadan önce ${hard.length} sorunu çözmelisin: ${hard.map((x) => x.text).join(', ')}.` : `İlk 11 tamam. Taktik uyumu %${famData().overall ?? 0}, ${famWord(famData().overall ?? 0).toLocaleLowerCase('tr')}.${ui.pressed[f.id] ? ' Basın toplantısı bitti.' : ''}`),
+          h('p', { class: 'mu' }, hard.length ? `Başlamadan önce ${hard.length} sorunu çözmelisin: ${problemList(hard)}.` : `İlk 11 tamam. Taktik uyumu %${famData().overall ?? 0}, ${famWord(famData().overall ?? 0).toLocaleLowerCase('tr')}.${ui.pressed[f.id] ? ' Basın toplantısı bitti.' : ''}`),
           !isToday ? h('p', { class: 'warn t-s' }, `Maç ${fmt.rel(sel.date(), f.date)}. Devam ile maç gününe gelebilirsin.`) : null,
           hard.some((x) => x.kind === 'empty') ? btn('Boş yerleri yardımcım doldursun', { kind: 'sec', icon: 'squad', onClick: () => { act.fillXI(); toast('Yardımcın boş mevkilere oyuncu yerleştirdi'); refresh(); } }) : null,
           watchMode(),
@@ -375,7 +389,7 @@ function result(params) {
   const shots = shotsOf(f);
   const week = mine ? sel.weekSummary() : null;
   return h('div', { class: 'rs' },
-    pageHead({ title: mine ? (d > 0 ? 'Galibiyet' : d < 0 ? 'Yenilgi' : 'Beraberlik') : 'Maç raporu', sub: `${compName(f)}, ${roundName(f)}, ${fmt.long(f.date)}${f.att ? (globalThis.MJ_LANG === 'en' ? `, ${f.att.toLocaleString('en-GB')} spectators` : `, ${fmt.int(f.att)} seyirci`) : ''}`,
+    pageHead({ title: mine ? (d > 0 ? 'Galibiyet' : d < 0 ? 'Yenilgi' : 'Beraberlik') : 'Maç raporu', eyebrow: compEyebrow(f), sub: `${compName(f)}, ${roundName(f)}, ${fmt.long(f.date)}${f.att ? (globalThis.MJ_LANG === 'en' ? `, ${f.att.toLocaleString('en-GB')} spectators` : `, ${fmt.int(f.att)} seyirci`) : ''}${f.atmo != null && globalThis.MJ_LANG !== 'en' ? `, atmosfer: ${atmoWord(f.atmo).toLocaleLowerCase('tr')}` : ''}`,
       actions: mine && f.id === sel.lastMatch()?.id ? [btn('Basın toplantısı', { kind: 'ghost', icon: 'mic', href: `#/basin/${f.id}?k=post` }), btn('Soyunma odası', { kind: 'ghost', icon: 'door', onClick: () => openTeamTalk('ft', f.id) })] : null }),
     h('section', { class: ['rs-board', 'k-pn--stage', mine && (d > 0 ? 'is-w' : d < 0 ? 'is-l' : 'is-d')] },
       h('div', { class: 'rs-t' }, crest(home, 72), h('b', null, clubName(home)), h('small', null, goals(0))),

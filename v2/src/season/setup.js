@@ -27,8 +27,9 @@ export function setupWorldSeason(W, opt) {
   const rng = stream(W, 'season');
   if (opt.initial) {
     const lc = opt.data.countries.leagueCountries;
-    markBTeams(W);
-    createLeagues(W, opt.leagueDefs, lc);
+    markBTeams(W, opt.data);
+    createLeagues(W, opt.leagueDefs.filter(d => !d.pool), lc);
+    createPools(W, opt.leagueDefs.filter(d => d.pool), lc);
     for (const code in lc) if (W.countries[code].leagues.length) createCups(W, code, lc[code]);
     createContinental(W);
     initCoefficients(W, opt.data, rng);
@@ -38,15 +39,33 @@ export function setupWorldSeason(W, opt) {
   return W;
 }
 
-/** B / II teams: cannot be promoted to their parent's tier, no cup, no Europe. */
-function markBTeams(W) {
+/** B / II teams (and the data pack's other reserve sides, e.g. "Jong Ajax"): cannot be promoted to their parent's tier, no cup, no Europe. */
+function markBTeams(W, data) {
   const byName = {};
+  const named = (W.mode === 'real' && data && data.realclubs && data.realclubs.bTeams) || {};
   for (const c of Object.values(W.clubs)) byName[c.country + '|' + c.name] = c;
   for (const c of Object.values(W.clubs)) {
     const m = /^(.*\S)\s+(B|II)$/.exec(c.name);
-    if (!m) continue;
-    const parent = byName[c.country + '|' + m[1]];
+    const parentName = m ? m[1] : named[c.name];
+    if (!parentName) continue;
+    const parent = byName[c.country + '|' + parentName];
     c.bTeam = parent ? parent.id : true;
+  }
+}
+
+/**
+ * Non-league pools (England): an inactive competition below the bottom division. It has no fixtures or table; clubs
+ * relegated out of the bottom division wait here and pool clubs are promoted back in (season/run.js computeMoves).
+ */
+function createPools(W, defs, lc) {
+  for (const d of defs) {
+    const cfg = lc[d.country].nonLeague || {};
+    const comp = createCompetition({ id: nextId(W), key: d.key, name: cfg.name || `${W.countries[d.country].name} Lig Dışı`, short: cfg.short || 'LİG DIŞI',
+      kind: 'pool', country: d.country, tier: d.tier, teams: d.teams.slice(), format: {}, places: { promote: 0, promotePlayoff: 0, relegate: 0, relegatePlayoff: 0, continental: [] } });
+    comp.active = false;
+    W.comps[comp.id] = comp;
+    for (const id of d.teams) W.clubs[id].compId = comp.id;
+    W.countries[d.country].poolId = comp.id;
   }
 }
 
@@ -61,7 +80,7 @@ function createLeagues(W, defs, lc) {
       const base = (cfg.places && cfg.places[tier - 1]) || {};
       const comp = createCompetition({ id: nextId(W), key: `${code}${tier}`, name: cfg.names[tier - 1] || `${W.countries[code].name} ${tier}. Ligi`, short: (cfg.short && cfg.short[tier - 1]) || `${code} ${tier}`,
         kind: 'league', country: code, tier, teams: d.teams.slice(), format: { rr: d.teams.length > 24 ? 1 : 2 },
-        places: { promote: base.promote || 0, promotePlayoff: base.promotePlayoff || 0, relegate: base.relegate || 0, relegatePlayoff: base.relegatePlayoff || 0, continental: [] },
+        places: { promote: base.promote || 0, promotePlayoff: base.promotePlayoff || 0, relegate: base.relegate || 0, relegatePlayoff: base.relegatePlayoff || 0, exit: base.exit || 0, continental: [] },
         tiebreak: cfg.tiebreak === 'h2h' ? { h2h: 1 } : {}, prize: { tvPool: (cfg.tv && cfg.tv[tier - 1]) || 0 } });
       comp.ext = { srcKey: d.key };
       W.comps[comp.id] = comp;
@@ -73,7 +92,7 @@ function createLeagues(W, defs, lc) {
       const upper = comps[i - 1], lower = comps[i + 1];
       c.up = upper ? upper.id : null; c.down = lower ? lower.id : null;
       if (!upper) { c.places.promote = 0; c.places.promotePlayoff = 0; }
-      if (!lower) { c.places.relegate = 0; c.places.relegatePlayoff = 0; }
+      if (!lower) { c.places.relegate = 0; c.places.relegatePlayoff = 0; } else c.places.exit = 0; // only the bottom division drops clubs out of the league system
     });
     for (let i = 1; i < comps.length; i++) {
       const up = comps[i - 1].places, lo = comps[i].places;

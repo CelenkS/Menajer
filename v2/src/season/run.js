@@ -168,8 +168,31 @@ export function computeMoves(W) {
       for (const id of down) out.push({ club: id, from: up.id, to: low.id, dir: -1 });
       for (const id of ups.slice(0, down.length)) out.push({ club: id, from: low.id, to: up.id, dir: 1 });
     }
+    const pool = W.countries[code].poolId != null ? W.comps[W.countries[code].poolId] : null;
+    if (pool && ls.length) out.push(...exitMoves(W, ls[ls.length - 1], pool, out));
   }
   return out;
+}
+
+/**
+ * Bottom division ↔ non-league pool (England: League Two's last two drop out of the league system, two non-league
+ * clubs come up). Pool clubs that have sat out at least one season are eligible; reputation plus time waited decides
+ * (deterministic, so a just-relegated club rarely bounces straight back). A club managed by the player is never
+ * dropped out (it is re-elected, as clubs once were): the next club up goes instead.
+ */
+function exitMoves(W, last, pool, moves) {
+  const n = last.places.exit || 0; if (!n) return [];
+  const moving = new Set(moves.map(m => m.club));
+  const human = W.me && W.me.clubId != null ? W.me.clubId : null;
+  const rows = last.table.map(r => r.clubId);
+  const outs = [];
+  for (let i = rows.length - 1; i >= 0 && outs.length < n; i--) if (rows[i] !== human && !moving.has(rows[i])) outs.push(rows[i]);
+  const since = id => W.clubs[id].ext?.poolSince ?? W.season - 1;
+  const score = id => (W.clubs[id].rep || 0) + 8 * (W.season - since(id));
+  const ins = pool.teams.filter(id => W.clubs[id] && since(id) < W.season).sort((a, b) => score(b) - score(a) || a - b).slice(0, outs.length);
+  outs.length = ins.length;
+  return outs.map(id => ({ club: id, from: last.id, to: pool.id, dir: -1, out: true }))
+    .concat(ins.map(id => ({ club: id, from: pool.id, to: last.id, dir: 1, out: true })));
 }
 
 function applyMoves(W, moves) {
@@ -178,6 +201,12 @@ function applyMoves(W, moves) {
     from.teams = from.teams.filter(x => x !== m.club);
     if (!to.teams.includes(m.club)) to.teams.push(m.club);
     club.compId = to.id;
+    if (to.kind === 'pool') (club.ext ||= {}).poolSince = W.season;
+    else if (from.kind === 'pool') {
+      if (club.ext) delete club.ext.poolSince;
+      // a season without league income: the club comes back restructured, without an overdraft
+      if (club.finance && club.finance.balance < 0) { club.finance.balance = 0; club.finance.debt = 0; }
+    }
   }
 }
 export { contComp };

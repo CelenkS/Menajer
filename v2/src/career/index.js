@@ -28,6 +28,8 @@ import * as familiarity from './familiarity.js';
 import * as progress from './progress.js';
 import * as delegation from './delegation.js';
 import * as reports from './reports.js';
+import * as projects from './projects.js';
+import * as briefing from './briefing.js';
 import { refreshValues, refreshValuesSlice, marketWage, playerValue, teamLevel, caOf } from './valuation.js';
 import { seedText } from './text.js';
 import { stream } from '../core/rng.js';
@@ -51,12 +53,14 @@ export const DAILY = [
   ['career.contracts', contracts.daily, 50],
   ['career.scouting', scouting.daily, 60],
   ['career.finance', finance.daily, 70],
+  ['career.projects', projects.daily, 71],
   ['career.jobs', jobs.daily, 80],
   ['career.promises', promises.daily, 95],
   ['career.morale', morale.daily, 96],
   ['career.dynamics', dynamics.daily, 97],
   ['career.values', (W) => refreshValuesSlice(W), 99],
   ['career.fans', (W, ctx) => fans.daily(W, ctx), 99],
+  ['career.briefing', (W, ctx) => briefing.daily(W, ctx), 99],
   ['career.textHist', (W) => { if (dayShard(W) === 0) press.saveTextHistory(W); }, 100],
 ];
 export const WEEKLY = [

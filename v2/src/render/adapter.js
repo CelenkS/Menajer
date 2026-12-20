@@ -132,7 +132,7 @@ export function wrapEngine(api, o = {}) {
   const ctx = { t: 0, ball: m.ball, flight: null, lastShot: null, held: new Set(), gkHow: new Map(), chainStart: [0, 0], minute: 1, gkOf: (s) => S.players.find((p) => p.side === s && p.gk && p.on), posOf: (id) => byId.get(id) };
   const vizS = createVizSampler();   // heat + average positions for the post-match maps
   const byId = new Map(); let poss = -1; let evIdx = 0; let ratT = -99; let ratings = {};
-  const teamInfo = (T, i) => { const src = (i ? o.away : o.home) || {}; const inf = T.info || {}; return { name: src.name || inf.name, short: src.short || inf.short, abbr: src.abbr || inf.abbr, colors: src.colors || inf.colors, kit: src.kit, crest: src.crest, id: src.id ?? inf.id }; };
+  const teamInfo = (T, i) => { const src = (i ? o.away : o.home) || {}; const inf = T.info || {}; return { name: src.name || inf.name, short: src.short || inf.short, abbr: src.abbr || inf.abbr, colors: src.colors || inf.colors, kit: src.kit, crest: src.crest, design: src.design || inf.design, founded: src.founded || inf.founded, id: src.id ?? inf.id }; };
   const S = {
     t: 0, clock: 0, minute: 1, minLabel: '1', half: 1, phase: 'pre', brk: null, score: m.score, poss: 0, dir: [1, -1],
     ball: { x: 52.5, y: 34, z: 0, owner: null }, players: [], teams: [], restart: null, pens: null, possPct: [50, 50], added: 0, attendance: o.attendance ?? m.attendance,

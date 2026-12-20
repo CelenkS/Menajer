@@ -937,7 +937,15 @@ test('crest lettering is lifted out of the SVG so the canvas can draw it with th
   assert.ok(!/<text/.test(r.svg) && /<rect/.test(r.svg), 'shapes kept, lettering removed');
   assert.deepEqual(r.vb, [0, 0, 100, 100]);
   assert.equal(r.texts.length, 1);
-  assert.deepEqual({ ...r.texts[0], family: undefined }, { str: 'M&R', x: 50, y: 58, size: 24, weight: 900, fill: '#C8102E', anchor: 'middle', family: undefined, len: 40 });
+  assert.deepEqual({ ...r.texts[0], family: undefined }, { str: 'M&R', x: 50, y: 58, size: 24, weight: 900, fill: '#C8102E', anchor: 'middle', family: undefined, len: 40, rot: 0, baseline: 'alphabetic' });
+});
+test('ring lettering keeps each letter rotation and central baseline for the canvas', () => {
+  // Arrange: one letter of a roundel's ring text
+  const svg = '<svg viewBox="-4 -4 108 108"><text x="20.5" y="12" transform="rotate(-38.5 20.5 12)" text-anchor="middle" dominant-baseline="central" font-size="9.6" font-weight="800" fill="#F6F2E7">K</text></svg>';
+  // Act
+  const t = splitSvgText(svg).texts[0];
+  // Assert
+  assert.equal(t.rot, -38.5); assert.equal(t.baseline, 'middle'); assert.equal(t.str, 'K');
 });
 
 // ---------- dead-ball pacing (user bug: restarts wait far too long) ----------

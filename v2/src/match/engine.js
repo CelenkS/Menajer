@@ -3,6 +3,7 @@
 // Coordinates: absolute X 0..105 (length), Y 0..68 (width). Home attacks +X in periods 1 and 3.
 // Team logic works in a "team frame" (ax, ay) where the team always attacks toward ax = 105.
 import { L, W, CY, DT, GOAL_HW, BAR, BOX_D, BOX_HW, clamp, hyp, segDist, makeRng, sig } from './geom.js';
+import { STAFF_FX, staffDev, prepOf } from './staff-fx.js';
 import { xgBase, xT, goalDist, PEN_BASE } from './model.js';
 import { FORMATIONS, IP_FORMATIONS, IP_ROLES, OOP_ROLES, DEFAULT_IP, DEFAULT_OOP, ipParams, oopParams, laneStatic } from './roles.js';
 import { normTactics, teamParams, SHOUTS } from './tactics.js';
@@ -74,6 +75,7 @@ export class Match {
     this.teams = [this.mkTeam(o.home, o.tactics?.home, 0), this.mkTeam(o.away, o.tactics?.away, 1)];
     this.ps = [...this.teams[0].xi, ...this.teams[1].xi];
     this.compressAttrs();
+    this.scoutOpponents();
     this.gkHands = false; this.restartDone = null;
     this.ball = { x: L / 2, y: CY, z: 0, vx: 0, vy: 0, vz: 0, owner: null, flight: null, held: false, loose: false, looseBy: null, looseT: 0, last: null, lastSide: 0, prev: null };
     this.poss = 0; this.possT = [0, 0]; this.lastPossChange = 0; this.chain = []; this.lastPass = null;
@@ -165,6 +167,23 @@ export class Match {
     this.refreshEff(p);
   }
 
+  /**
+   * Analyst's pre-match report: the opponent's main goal threat and main playmaker (starting XI, by ability).
+   * T.prep = {a: 0..1, threat, hub} is read by brain.js defendShape (marking weight, press triggers). Pure, no rng.
+   */
+  scoutOpponents() {
+    for (const T of this.teams) {
+      const a = prepOf(T.staff?.analyst); T.prep = null; if (!(a > 0)) continue;
+      const O = this.teams[1 - T.side]; let threat = null, hub = null, tv = -1, hv = -1;
+      for (const q of O.xi) {
+        if (q.isGK) continue; const n = q.src.n;
+        const t = 1.4 * n.fin + n.otb + 0.6 * n.dri + 0.5 * n.cmp + 0.4 * n.pac; if (t > tv) { tv = t; threat = q.id; }
+        const hh = 1.2 * n.pas + n.vis + 0.6 * n.dec + 0.4 * n.fir; if (hh > hv) { hv = hh; hub = q.id; }
+      }
+      T.prep = { a, threat, hub };
+    }
+  }
+
   /** Effective normalized attributes with fatigue, home crowd, morale and knocks. */
   refreshEff(pl) {
     const n = pl.nb || pl.src.n, e = pl.e;
@@ -179,6 +198,8 @@ export class Match {
     const late = clamp((this.clock - 3300) / 2100, 0, 1) * (1.15 - n.con) * (1.3 - 0.6 * cf) * K.LATE;
     if (late > 0) for (const k of LATE_KEYS) e[k] *= 1 - late;
     if (pl.T.shout === 'focus') e.con *= 1.06; if (pl.T.shout === 'calm') e.cmp *= 1.05;
+    // goalkeeping coach: a well-coached keeper handles, positions himself and commands his area a little more reliably
+    if (pl.isGK && !pl.emergencyGK) { const g = STAFF_FX.GK * staffDev(pl.T.staff?.gk); if (g) { e.han *= 1 + g; e.pos *= 1 + g; e.cmd *= 1 + 0.6 * g; } }
     pl.vmax = 5.1 + 4.4 * e.pac; pl.amax = 2.2 + 5.0 * e.acc;   // pace/acceleration: a quick winger (18) reaches ~9 m/s, a slow centre-back (8) ~6.9
   }
 
@@ -333,10 +354,19 @@ export class Match {
 
   /** Resume after a break (HT, before ET, ET HT). */
   resume() {
-    if (this.phase === 'ht') { this.period = 2; this.clock = PERIOD_START[2]; this.breakRecover(6); aiManage(this, true); this.kickoff(1, true); this.emit({ type: 'whistle', k: 'start2' }); }
+    if (this.phase === 'ht') { this.period = 2; this.clock = PERIOD_START[2]; this.breakRecover(6); this.halfTimeTalk(); aiManage(this, true); this.kickoff(1, true); this.emit({ type: 'whistle', k: 'start2' }); }
     else if (this.phase === 'ftb') { this.period = 3; this.clock = PERIOD_START[3]; this.etPlayed = true; this.breakRecover(3); for (const T of this.teams) T.subsLeft += 1; aiManage(this, true); this.kickoff(1, true); this.emit({ type: 'whistle', k: 'et' }); }
     else if (this.phase === 'etb') { this.period = 4; this.clock = PERIOD_START[4]; this.breakRecover(1); this.kickoff(0, true); this.emit({ type: 'whistle', k: 'start4' }); }
     this.addShown = false; this.addAcc = 0; this.state.added = 0;
+  }
+  /** Assistant manager's half-time input: team morale ×(1 ± STAFF_FX.HT); a little more when chasing the game. */
+  halfTimeTalk() {
+    for (const T of this.teams) {
+      const d = staffDev(T.staff?.assistant); if (!d) continue;
+      const behind = this.score[T.side] < this.score[1 - T.side];
+      T.morale = clamp((T.morale ?? 0.6) * (1 + STAFF_FX.HT * d * (behind ? 1.25 : 1)), 0.05, 1.2);
+      for (const p of [...T.xi, ...T.bench]) this.refreshEff(p);
+    }
   }
   /** The clock restarts at each period (45:00, 90:00…), so timers set in the previous period's added time would freeze
    *  players into the next one (a back four stood still for ~25 s after the second-half kick-off). Clear them. */
@@ -378,7 +408,16 @@ export class Match {
     for (const pl of this.ps) {
       if (pl.off) continue;
       if (pl.lockT > 0) { pl.lockT -= DT; pl.vx *= 0.7; pl.vy *= 0.7; pl.x += pl.vx * DT; pl.y += pl.vy * DT; continue; }
-      let dx = pl.tx - pl.x, dy = pl.ty - pl.y; const d = hyp(dx, dy);
+      // visual pass: a low-urgency off-ball target (shape, cover, zonal marking) is low-pass filtered (~0.5 s) so a player
+      // drifts with the play instead of zig-zagging after every 0.2 s re-plan (target flip-flops read as jitter on screen);
+      // urgent jobs (press, run, chase, recovery) and big target jumps go straight through
+      let gx = pl.tx, gy = pl.ty;
+      if (this.ball.owner !== pl && this.phase === 'play' && pl.urg < 0.8 && !pl.isGK) {
+        if (pl.sgx == null || hyp(pl.tx - pl.sgx, pl.ty - pl.sgy) > 12) { pl.sgx = pl.tx; pl.sgy = pl.ty; }
+        else { pl.sgx += (pl.tx - pl.sgx) * 0.2; pl.sgy += (pl.ty - pl.sgy) * 0.2; }
+        gx = pl.sgx; gy = pl.sgy;
+      } else { pl.sgx = pl.tx; pl.sgy = pl.ty; }
+      let dx = gx - pl.x, dy = gy - pl.y; const d = hyp(dx, dy);
       // off the ball urgency maps to a gait: shape shuffles are a walk/jog (~2-3.5 m/s), only urgent jobs (pressing, tracking,
       // chasing a ball, a run in behind) reach a sprint; a player far from his spot still runs to get back (the old linear map
       // had everyone cruising at 5+ m/s all match: ~200 m/min against ~120 in real football)
@@ -1254,13 +1293,14 @@ export class Match {
         this.looseFrom(b.x, b.y, dirx * (8 + r() * 8), (r() - 0.5) * 12, 4, gk); return;
       }
     }
-    // contest: players within reach of the landing point
+    // contest: players within reach of the landing point (defenders' edge 0.15 → 0.23 since the visual pass sends 2–4 attackers
+    // at every cross: more contests, so the defender who is already there and facing the ball keeps a little more of them)
     const cand = [];
     for (const p of this.ps) {
       if (p.off || p.isGK) continue;
       const d = hyp(p.x - b.x, p.y - b.y);
       if (d > (low ? 2.2 : 3.2)) continue;
-      const sc = (low ? 0.5 * p.e.acc + 0.3 * p.e.ant + 0.2 * p.e.otb : this.aerialScore(p)) * 1.2 - d * 0.22 + (p.side === att ? (0.12 * p.e.otb + (p === f.target ? 0.04 : 0)) : 0.15 + 0.12 * p.e.mar + 0.08 * p.e.pos) + r() * 0.35;
+      const sc = (low ? 0.5 * p.e.acc + 0.3 * p.e.ant + 0.2 * p.e.otb : this.aerialScore(p)) * 1.2 - d * 0.22 + (p.side === att ? (0.12 * p.e.otb + (p === f.target ? 0.04 : 0)) : 0.23 + 0.12 * p.e.mar + 0.08 * p.e.pos) + r() * 0.35;
       cand.push([p, sc]);
     }
     if (!cand.length) {
@@ -1676,4 +1716,5 @@ export function restartTime(type, ax, u, afterGoal = false, waste = 1, chase = 1
 export function createMatch(o) { return new Match(o).api(); }
 
 /** Convenience: play a whole match headless and return {result, report, match}. */
+export { STAFF_FX, staffDev, prepOf };
 export function simulateMatch(o) { const m = new Match(o); m.runToEnd(); return { result: m.result(), report: m.report(), match: m }; }

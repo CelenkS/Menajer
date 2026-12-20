@@ -9,6 +9,8 @@ import './training.js';
 import './comps.js';
 import './transfer.js';
 import './club.js';
+import './season.js';
+import './nations.js';
 import './career.js';
 import './gameday.js';
 import './settings.js';

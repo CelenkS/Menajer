@@ -142,7 +142,7 @@ export function createDirector(match, o = {}) {
   function dispatch(upTo, info) {
     while (evIdx < events.length && events[evIdx].t <= upTo) {
       const e = events[evIdx++];
-      const skipped = D.mode !== 'full' && !inSeg(e.t) && info.skipping;
+      const skipped = !!info.all || (D.mode !== 'full' && !inSeg(e.t) && info.skipping);
       if (o.onDisplay) o.onDisplay(e, { skipped, replay: false });
       if (e.type === 'goal' && !skipped && D.replays) D.pendingReplay = { at: e.t + REPLAY_AFTER, e };
       if (e.type === 'goal') D.goals.push({ e, frames: null, t0: buildUpStart(tape, e, e.side), t1: e.t + 1.6 });
@@ -202,6 +202,27 @@ export function createDirector(match, o = {}) {
   D.resume = () => { if (D.state !== 'ht') return; if (match.resume) match.resume(); D.state = 'live'; stalled = false; D.jumped = true; };
   /** Snap the playhead to the live engine state (used before management actions in highlight modes). */
   D.syncLive = () => { if (tape.end - D.ph > 3) { dispatch(tape.end - 0.2, { skipping: true }); D.ph = tape.end - 0.2; D.jumped = true; } };
+  /**
+   * Fast-forward without drawing (resuming a saved match): step the engine one tick at a time until `done()` says stop,
+   * calling `before()` ahead of every tick (it applies the user's recorded commands, the half-time restart included).
+   * Events are dispatched as skipped (no cards, no replays); the playhead lands on the live edge. Stops at a break the
+   * log does not restart (the half-time flow then runs as usual) and at full time.
+   * `ph`: the playhead to land on (the screen is usually behind the engine); events after it play out live as usual.
+   * @param {()=>boolean} done @param {()=>void} [before] @param {number} [ph]
+   */
+  D.seek = (done, before, ph) => {
+    let guard = 0;
+    while (guard++ < 400000) {
+      if (before) before();
+      if (done()) break;
+      const ph = S.phase; if (ph === 'ft' || ph === 'ht') break;
+      match.step(TICK); const f = tape.push(S); f.dir = S.dir ? S.dir.slice() : null; D.run.push(f);
+    }
+    stalled = S.phase === 'ft' || S.phase === 'ht';
+    const to = ph != null && ph >= tape.start && ph < tape.end ? ph : tape.end;
+    D.skipping = true; dispatch(to, { skipping: true, all: true }); D.skipping = false;
+    D.ph = to; D.jumped = true; D.fade = 0.4; D.replay = null; D.pendingReplay = null; D.cut = null;
+  };
   /** Run the engine to the end (Sonuca git): no rendering, events still dispatched (skipped). */
   D.skipToEnd = () => { D.replay = null; D.pendingReplay = null; let n = 0; while (S.phase !== 'ft' && n++ < 200000) { if (S.phase === 'ht') { match.resume && match.resume(); } match.step(TICK); const f = tape.push(S); f.dir = S.dir ? S.dir.slice() : null; D.run.push(f); }
     dispatch(1e9, { skipping: true }); D.ph = tape.end; D.state = 'ft'; o.onPhase && o.onPhase('ft'); };

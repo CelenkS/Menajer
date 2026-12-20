@@ -3,6 +3,7 @@
 import { L, W, CY, clamp, hyp, segDist, BOX_D, BOX_HW } from './geom.js';
 import { laneOf, zoneOf } from './roles2.js';
 import { xgBase, xT, goalDist } from './model.js';
+import { STAFF_FX } from './staff-fx.js';
 
 /** Shot appetite calibration (shots per match). */
 export const K_SHOT = 0.155; // 0.165 before carries and holds inside the box were valued on the shot scale; 0.14 before body facing/turn rate; 0.2 before close-range finishing (shots in front of goal taken early); 0.215 before the balance round (presets with team instructions, press-broken counters, home 0.045 lifted goals to 2.95); 0.27 before snappy restarts
@@ -82,7 +83,9 @@ function attackShape(m, T, c) {
   // the back line follows the ball up at ~0.72 of its travel (a 1:1 follow made all ten outfielders chase every pass up and down
   // the pitch; real teams stretch to 40-50 m when the ball is high)
   const sbx = c.sbx, sby = c.sby;
-  const back = clamp(0.72 * sbx - 17 + push * 0.6, 12, 54);
+  // (visual pass: 0.72·x − 17 left the centre-backs 40+ m behind a ball in the final third — a split team on screen;
+  // real back lines hold ~28–35 m behind the ball once it is in the opponents' half)
+  const back = clamp(0.8 * sbx - 15 + push * 0.6, 12, 56);
   const front = clamp(Math.max(sbx + 12 + push * 0.4, back + 28), 30, c.offL - 0.8);
   const halfW = clamp(30 * P.width * (P.focus === 'centre' ? 0.88 : 1), 20, 33.5);
   const shift = clamp((sby - CY) * 0.18, -6, 6) + (P.focus === 'left' ? -3 : P.focus === 'right' ? 3 : 0);
@@ -98,6 +101,18 @@ function attackShape(m, T, c) {
   const capMul = nAhead >= 6 ? 0.5 : 1;
   const L2 = T.lanesStatic; const lm = laneTeamMods(m, T, c); const s3w = hasS(T, 'S3');
   const placed = [];
+  // a cross in the air: the box runners attack the landing area (near post, far post, spot, edge). The offside line no longer
+  // applies once the ball is played, so nobody hangs back on it while the ball is in the air
+  const flC = m.ball.flight && m.ball.flight.by && m.ball.flight.by.side === T.side && m.ball.flight.kind === 'cross' ? m.ball.flight : null;
+  const crossJob = new Map();
+  if (flC) {
+    const [lx, ly] = m.tf(T.side, flC.to.x, flC.to.y); const near = ly < CY ? -1 : 1;
+    const slots = [[lx, ly], [L - 5.5, CY + near * 3], [L - 7, CY - near * 5], [L - 11, CY], [L - 16, CY - near * 3]];
+    const cand = T.xi.filter((q) => !q.off && !q.isGK && q !== flC.target && q !== flC.by && m.ax(q) > L - 32 && ((q.sdI || q.sd).d > 0.45 || q.rp.runType === 'box' || q.rp.runType === 'late'));
+    cand.sort((a, b) => hyp(m.ax(a) - lx, m.ay(a) - ly) - hyp(m.ax(b) - lx, m.ay(b) - ly));
+    const free = slots.slice(flC.target ? 1 : 0);
+    for (const q of cand) { if (!free.length) break; let bk = 0, bd = 1e9; for (let k = 0; k < free.length; k++) { const d = hyp(m.ax(q) - free[k][0], m.ay(q) - free[k][1]); if (d < bd) { bd = d; bk = k; } } crossJob.set(q, free[bk]); free.splice(bk, 1); }
+  }
   // support: the three nearest outfielders (centre-backs only in build-up) offer the carrier a short angle
   const supSet = new Set();
   if (owner && owner.side === T.side) {
@@ -112,6 +127,8 @@ function attackShape(m, T, c) {
     if (p.off || p === owner) continue;
     if (m.ball.flight && (m.ball.flight.target === p)) continue;
     const sd = p.sdI || p.sd, rp = p.rp;
+    if (crossJob.has(p)) { const [cx, cy] = crossJob.get(p); placed.push([p, cx, cy, 1]); p.crossRun = true; continue; }
+    p.crossRun = false;
     if (p.isGK) { // GK: stays home, steps up behind a high line (the build-up keeper steps much higher)
       const ax = rp.gkHigh ? clamp(back - 14, 6, 30) : rp.keeper ? clamp(back - 22, 4, 22) : clamp(back - 28, 3, 12);
       setT(m, p, ax, CY + (bay - CY) * 0.15, 0.4); continue;
@@ -194,6 +211,8 @@ function attackShape(m, T, c) {
     }
     // ball in the final third: the attackers (not the rest defence) get there at a run, not a jog
     if (bax > 62 && sd.d > 0.45 && rest <= 0.5) urg = Math.max(urg, 0.68);
+    // centre-forwards play on the shoulder of the last defender once the ball is in the final third (they do not wait 15 m short of it)
+    if (sd.g === 'ST' && bax > 62 && !rp.drop && !(p.run && p.run.go) && !rp.box) { ax = Math.max(ax, c.offL - 1.5); urg = Math.max(urg, 0.8); }
     // stay onside (non-runners)
     if (!(p.run && p.run.go)) ax = Math.min(ax, c.offL - onsideMargin(m, p));
     // support: nearest players offer a short option
@@ -225,7 +244,7 @@ function laneResolve(placed, c) {
   const pr = (p) => (p.rp.lane === 'flank' || p.rp.lane === 'half' ? 2 : 0) + (p.rp.tuck ? 1 : 0);
   for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
     const A = placed[i], B = placed[j]; const pa = A[0], pb = B[0];
-    if (pa.rp.legacy || pb.rp.legacy || pa.isGK || pb.isGK || (pa.run && pa.run.go) || (pb.run && pb.run.go) || pa.ovl > 0 || pb.ovl > 0) continue;
+    if (pa.rp.legacy || pb.rp.legacy || pa.isGK || pb.isGK || (pa.run && pa.run.go) || (pb.run && pb.run.go) || pa.ovl > 0 || pb.ovl > 0 || pa.crossRun || pb.crossRun) continue;
     if (hyp(A[1] - B[1], A[2] - B[2]) >= 6) continue;
     const lo = pr(pa) > pr(pb) || (pr(pa) === pr(pb) && pa.si < pb.si) ? B : A, hi = lo === A ? B : A;
     lo[1] += lo[1] <= hi[1] ? -7 : 7; lo[1] = Math.min(lo[1], c.offL - 0.5);
@@ -280,6 +299,8 @@ export function buildQ(O) {
  * Role-trigger press success (§4 #6, press costs): a tiring presser (condition < 75) steps in less often, and a technical
  * opponent with a good kicking keeper plays through the trigger more often (counter-play); a poor build-up side is pressed more.
  */
+/** Analyst's preparation: the press is triggered a little more readily on the opponent's scouted playmaker. */
+function prepPress(T, carrier) { return T.prep && carrier && carrier.id === T.prep.hub ? 1 + STAFF_FX.PRESS * T.prep.a : 1; }
 function pressTrigMul(m, p, O) {
   const tired = clamp((75 - p.cond) / 40, 0, 0.5);
   const q = buildQ(O); // engine-scale squads: about 0.45 (poor) … 0.75 (elite)
@@ -315,6 +336,10 @@ function defendShape(m, T, c) {
   line = Math.max(line, P.lineMin);
   // never stand upfield of the ball when it is near our goal (wide balls: hold the six-yard line)
   line = clamp(Math.min(line, Math.abs(by - CY) > 18 ? Math.max(bd - 6, 6) : bd - 6), 3, 52);
+  // ball wide in our final third: the back line drops to protect the box (penalty-spot to box-edge depth) instead of
+  // standing level with the winger — which also held every attacker outside the box on the offside line
+  const wideDanger = bd < 34 && Math.abs(by - CY) > 14 && m.poss !== side;
+  if (wideDanger) line = Math.min(line, Math.max(6, 6 + 0.45 * bd));
   // compactness: the block shrinks as the ball gets closer to our goal
   const depth = clamp((sbd * 0.62 + 6) * (m.kDepth ?? 1), 13, 34);
   const front = clamp(Math.min(P.frontX + squeeze + laneFront, line + depth), line + 12, 80);
@@ -348,7 +373,7 @@ function defendShape(m, T, c) {
         : t === 'touch' ? m.clock - (carrier.gotAt ?? m.clock) > 1.0 : t === 'receive' ? m.clock - (carrier.gotAt ?? -9) < 0.8 && p._bd < 11 && ca > m.ax(p) - 1 : false);
       if (ok && p._bd < bdT) { bdT = p._bd; best = p; }
     }
-    if (best && m.rng() < (1 - 0.4 * (best.famD?.oop || 0)) * pressTrigMul(m, best, O)) { pressers.add(best); trig.add(best); if (!primary) primary = best; }
+    if (best && m.rng() < (1 - 0.4 * (best.famD?.oop || 0)) * pressTrigMul(m, best, O) * prepPress(T, carrier)) { pressers.add(best); trig.add(best); if (!primary) primary = best; }
   }
   // secondary pressers do not double-team: they cut the passing lane to the carrier's nearest options (cover shadow)
   const lanes = [];
@@ -482,7 +507,8 @@ function defendShape(m, T, c) {
         const qa = L - tgt.fx, qy = W - tgt.fy;
         const danger = qa < 22 && Math.abs(qy - CY) < 20;
         const oiT = P.opp && (P.opp[tgt.sd?.slot] || P.opp[tgt.sd?.g]);
-        const w = (rp.markPos && p.mark === tgt ? 0.85 : P.man && p.mark === tgt ? 0.72 : rp.tight || (oiT && oiT.tight) ? 0.75 : danger ? 0.7 : 0.45) * (0.55 + 0.45 * clamp((p.cond - 40) / 50, 0, 1)); // tired legs lose their man
+        let w = (rp.markPos && p.mark === tgt ? 0.85 : P.man && p.mark === tgt ? 0.72 : rp.tight || (oiT && oiT.tight) ? 0.75 : danger ? 0.7 : 0.45) * (0.55 + 0.45 * clamp((p.cond - 40) / 50, 0, 1)); // tired legs lose their man
+        if (T.prep && tgt.id === T.prep.threat) w = Math.min(0.9, w + STAFF_FX.MARK * T.prep.a); // analyst: their main threat is picked up a little tighter
         const gs = 1.6; const dx = -qa, dy = CY - qy; const dn = hyp(dx, dy) || 1;
         ax = ax * (1 - w) + (qa + dx / dn * gs) * w; ay = ay * (1 - w) + (qy + dy / dn * gs) * w;
       }
@@ -506,12 +532,15 @@ function defendShape(m, T, c) {
         const ca = L - carrier.fx, cy = W - carrier.fy;
         if (ca > ax - 1 && ca - ax < 12 && Math.abs(cy - ay) < 8 && m.rng() < ro.step * 0.75) { T.stepT = m.clock; ax = ca - 1.2; ay = cy + (CY - cy) * 0.05; urg = 1; p.press = true; }
       }
-      urg = Math.max(urg, clamp(hyp(m.ax(p) - ax, m.ay(p) - ay) / 16, 0.4, 1)); // 16 m adrift: full sprint; a few metres: a jog
+      urg = Math.max(urg, clamp(hyp(m.ax(p) - ax, m.ay(p) - ay) / 20, 0.4, 0.9)); // 20 m adrift: a hard run; a few metres: a jog (visual pass: /16 → 1 had the whole block sprinting to every re-shuffle)
     }
     // goal-side recovery: if I'm upfield of the ball, sprint back
     const meOwn = m.ax(p);
     // goal-side recovery: sprint when caught upfield in a transition or far from the spot, otherwise a brisk run
-    if (meOwn > bd + 3 && ax < meOwn) urg = Math.max(urg, (m.clock - m.lastPossChange < 6 || meOwn - ax > 10 ? 0.9 : 0.7) * (ro ? ro.recover : 1));
+    // (visual pass: only the back line and the men near the ball sprint; the rest run back hard but not flat out — before,
+    // all ten outfielders sprinted for six seconds after every lost ball: ~500 m of sprinting per player per match)
+    const keyMan = dD <= 0.15 || meOwn - bd < 18;
+    if (meOwn > bd + 3 && ax < meOwn) urg = Math.max(urg, (m.clock - m.lastPossChange < 6 || meOwn - ax > 10 ? (keyMan ? 0.9 : 0.8) : 0.7) * (ro ? ro.recover : 1));
     // a back-line player caught upfield of his spot sprints back into the line (no jogging back after a lost ball)
     if (dD <= 0.15 && meOwn > ax + 7 && !pressers.has(p)) urg = Math.max(urg, clamp(0.75 + (meOwn - ax) / 40, 0.75, 1) * (ro ? Math.max(0.85, ro.recover) : 1));
     if (ro && m.clock - m.lastPossChange < 4 && m.poss !== side && meOwn > bd - 5) urg = Math.max(urg, 0.85 * ro.recover); // just lost it: get back into shape
@@ -522,6 +551,9 @@ function defendShape(m, T, c) {
       const tired = (m.period === 2 ? clamp((m.clock - 4200) / 1200, 0, 1) : 1) * clamp((78 - p.cond) / 38, 0, 1) * (1.25 - 0.5 * p.e.wor) * m.kLateRec;
       if (tired > 0) urg *= 1 - clamp(tired, 0, 0.6);
     }
+    // back-line defenders do not follow their man out of the line while the ball is wide near our box (they mark goal-side
+    // from the line; a winger's cross is defended from the box, not from 22 m)
+    if (wideDanger && dD <= 0.15 && !pressers.has(p)) ax = Math.min(ax, line + 2.5);
     // set target: convert our-frame (own goal at 0) to attacking frame (ax' = L - ax)
     setT(m, p, clamp(ax, 1, L - 1), clamp(ay, 1.2, W - 1.2), urg);
   }
@@ -532,7 +564,7 @@ function gkPos(m, p, c, line) {
   const dx = bd, dy = by - CY; const dn = hyp(dx, dy) || 1;
   let depth = clamp(1 + dn * 0.06, 1, 5);
   if (p.rp.keeper && bd > 45) depth = clamp(line - 14, 4, 18);
-  else if (bd > 60) depth = clamp(line - 18, 3, 12);
+  else if (bd > 60) depth = clamp(line - 17, 4, 13); // ball in their half: the keeper stands well off his line behind the back four
   else if (bd > 35 && line > 26) depth = clamp(line - 15, 3, 13); // behind a high line the keeper stays ~16 m behind it to sweep
   const ax = clamp(dx / dn * depth, 0.5, 30), ay = CY + dy / dn * Math.min(depth, 4);
   // sweep: through ball beyond the line

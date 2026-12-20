@@ -2,6 +2,7 @@
 // (qualifying ties, league phase table, knockout bracket) and the country / club coefficient tables.
 import { h, icon, btn, panel, pageHead, crest, seg, select, empty, formRow, tag, clubName } from '../ds/ui.js';
 import { leagueChoices } from '../ds/leagues.js';
+import { compLogo, compTitle } from '../ds/complogo.js';
 import { table } from '../ds/table.js';
 import { fmt, clubShort } from '../ds/football.js';
 import { sel } from '../port.js';
@@ -47,7 +48,7 @@ function fxRow(f, isNext) {
   const o = sel.club(f.home === me().id ? f.away : f.home); const home = f.home === me().id; const comp = sel.comp(f.compId); const r = outcome(f);
   return h('li', { class: ['cp-fx__r', isNext && 'is-next'] }, h('a', { href: fxHref(f) },
     h('span', { class: 'cp-fx__d' }, h('b', null, fmt.dayNum(f.date)), h('small', null, fmt.day3(f.date))),
-    h('span', { class: 'cp-fx__c ell' }, h('small', { class: 'ell' }, [comp?.name, typeof f.round === 'number' ? `${f.round}. hafta` : (f.round || f.stageName)].filter(Boolean).join(', '))),
+    h('span', { class: 'cp-fx__c ell' }, comp ? compLogo(comp, 18) : null, h('small', { class: 'ell' }, [comp?.name, typeof f.round === 'number' ? `${f.round}. hafta` : (f.round || f.stageName)].filter(Boolean).join(', '))),
     h('span', { class: 'cp-fx__o ell' }, crest(o, 22), h('b', { class: 'ell' }, o.name), h('small', { class: 'mu' }, home ? 'İç saha' : 'Deplasman')),
     h('span', { class: 'cp-fx__s' }, f.result ? [h('i', { class: ['cp-res', `k-form--${r}`] }, r), h('b', { class: 'num' }, `${f.result[0]}–${f.result[1]}`)] : isNext ? tag('Sıradaki', 'acc') : h('span', { class: 'mu' }, f.time || ''))));
 }
@@ -107,7 +108,7 @@ function league() {
   const tbl = table({ id: 'league', rows: view, cols, rowClass: (r) => [r.clubId === me().id && 'is-me', r.clubId === nextOpp && 'is-next'].filter(Boolean).join(' '), onRow: (r) => go(`#/kulupler/${r.clubId}`) });
   const scorers = sel.topScorers ? sel.topScorers(comp.id, 10) : [];
   return h('div', null,
-    pageHead({ title: comp.name, sub: `${sel.seasonLabel ? sel.seasonLabel() : sel.season()}, ${n} takım`, kpis: mine ? [
+    pageHead({ title: compTitle(comp), sub: `${sel.seasonLabel ? sel.seasonLabel() : sel.season()}, ${n} takım`, kpis: mine ? [
       { l: 'Sıramız', v: `${mine.pos}.` }, { l: 'Lider farkı', v: `${(rows[0].pts || 0) - (mine.pts || 0)}`, sub: 'puan' }, { l: 'Gol ortalaması', v: games ? fmt.dec(goals / games, 1) : '–' }] : [{ l: 'Gol ortalaması', v: games ? fmt.dec(goals / games, 1) : '–' }] }),
     h('div', { class: 'cp' },
       h('section', { class: 'k-pn cp-main' },
@@ -173,8 +174,8 @@ function cup() {
   const cur = cups[0];
   const still = cur.stages ? !cur.stages.some((s) => s.ties?.some((t) => (t.a === me().id || t.b === me().id) && t.winner != null && t.winner !== me().id)) : true;
   return h('div', null,
-    pageHead({ title: cur.name, sub: still ? 'Kupada yoldayız' : 'Kupaya veda ettik', kpis: [{ l: 'Tur sayısı', v: String(cur.stages ? cur.stages.filter((s) => s.type === 'ko').length : '–') }] }),
-    cups.map((c) => panel(c.name, { flush: true, sub: kindWord[c.kind] }, h('div', { class: 'cp-scroll' }, bracket(c)))));
+    pageHead({ title: compTitle(cur), sub: still ? 'Kupada yoldayız' : 'Kupaya veda ettik', kpis: [{ l: 'Tur sayısı', v: String(cur.stages ? cur.stages.filter((s) => s.type === 'ko').length : '–') }] }),
+    cups.map((c) => panel(compTitle(c, c.name, 22), { flush: true, sub: kindWord[c.kind] }, h('div', { class: 'cp-scroll' }, bracket(c)))));
 }
 
 // ------------------------------------------------------------------ continental
@@ -199,7 +200,7 @@ function continental() {
       : h('div', { class: 'k-pn__b' }, empty('globe', 'Lig aşaması henüz başlamadı', `${lp.dates?.[0] ? `İlk maçlar ${fmt.long(lp.dates[0])}.` : ''} İlk 8 doğrudan son 16 turuna çıkar, 9–24 arası eleme play-off oynar.`));
   }
   return h('div', null,
-    pageHead({ title: comp.name, sub: mineC && mineC.id === comp.id ? 'Bu turnuvadayız' : 'Bu sezon bu turnuvada değiliz' }),
+    pageHead({ title: compTitle(comp), sub: mineC && mineC.id === comp.id ? 'Bu turnuvadayız' : 'Bu sezon bu turnuvada değiliz' }),
     h('div', { class: 'cp-bar' }, seg(cs.map((c) => ({ v: String(c.id), l: c.name })), ui.cont, (v) => { ui.cont = v; refresh(); }, { label: 'Turnuva' })),
     pre.length ? panel('Ön eleme', { flush: true }, h('div', { class: 'cp-scroll' }, h('div', { class: ['cp-br', pre.length === 1 && 'cp-br--one'] }, pre.map((st) => stageCol(comp, st))))) : null,
     lp ? panel(lp.name, { flush: true, sub: lp.teams?.length ? `${lp.teams.length} takım` : null }, lpTable) : null,

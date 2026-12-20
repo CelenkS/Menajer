@@ -37,7 +37,7 @@ function scoutPanel(p) {
 /** World position code → tactical slot group (roles.js). */
 export const POS_G = { GK: 'GK', DC: 'CB', DL: 'FB', DR: 'FB', WBL: 'WB', WBR: 'WB', DM: 'DM', MC: 'CM', ML: 'WM', MR: 'WM', AML: 'W', AMR: 'W', AMC: 'AM', ST: 'ST' };
 const NAT = { TR: 'Türkiye', EN: 'İngiltere', ES: 'İspanya', DE: 'Almanya', IT: 'İtalya', BR: 'Brezilya', FR: 'Fransa', NG: 'Nijerya', NL: 'Hollanda' };
-export const natName = (c) => NAT[c] || c;
+export const natName = (c) => NAT[c] || (() => { try { return sel.world?.()?.countries?.[c]?.name; } catch { return null; } })() || c;
 const PERS_TXT = { 'Örnek profesyonel': 'Antrenmandan en yüksek verimi alır, gençlere örnek olur.', Profesyonel: 'Antrenmandan fazla verim alır, nadiren disiplin sorunu çıkarır.', Hırslı: 'Daha büyük kulüp ve daha yüksek maaş ister; başarı onu motive eder.', Sadık: 'Kulübüne bağlıdır, ayrılık konusunu açmaz.', Asabi: 'Sinirli anlarında kart görebilir; sert konuşmalar ters tepebilir.', 'Baskıdan etkilenir': 'Büyük maçlarda performansı düşebilir; sakin konuşmalar iyi gelir.', Rahat: 'Antrenmanda kendini zorlamaz; gelişimi yavaş olabilir.', Dengeli: 'Belirgin bir uç özelliği yok, ortama uyum sağlar.' };
 
 /** Five-step colour level for a 1–20 attribute (ranges use the midpoint). */
@@ -116,7 +116,7 @@ function profile(params, ctx) {
         h('h1', { class: 'pl-name' }, p.name),
         h('dl', { class: 'pl-meta' },
           p.club ? h('div', null, h('dt', { class: 'sr' }, 'Kulüp'), h('dd', null, h('a', { href: `#/kulupler/${p.club.id}`, class: 'row' }, crest(p.club, 20), p.club.name))) : h('div', null, h('dd', null, 'Serbest oyuncu')),
-          h('div', null, h('dt', null, 'Yaş'), h('dd', null, p.age)), h('div', null, h('dt', null, 'Uyruk'), h('dd', null, natName(p.nat))),
+          h('div', null, h('dt', null, 'Yaş'), h('dd', null, p.age)), h('div', null, h('dt', null, 'Uyruk'), h('dd', null, natName(p.nat))), intlMeta(p),
           p.height ? h('div', null, h('dt', null, 'Boy'), h('dd', null, `${fmt.dec(p.height / 100, 2)} m`)) : null,
           h('div', null, h('dt', null, 'Ayak'), h('dd', null, { R: 'Sağ', L: 'Sol', B: 'İki ayak' }[p.foot] || 'Sağ')),
           p.own ? h('div', null, h('dt', null, 'Moral'), h('dd', null, moraleWord(p.morale))) : null,
@@ -154,19 +154,57 @@ function profile(params, ctx) {
             : panel('Transfer durumu', {}, h('p', { class: 't-s' }, p.listed ? 'Kulübü bu oyuncuyu satışa çıkardı; istenen bedel daha düşük.' : `Kulübü satmaya istekli değil. İstenen bedel yaklaşık ${fmt.money(act.askingPrice(p.id))}.`), btn('Teklif yap', { kind: 'pri', icon: 'euro', onClick: () => openBid(p.id) }))));
 }
 
-/** Private chat about morale, playing time or future. */
-function openTalk(p) {
-  const Sc = /** @type {any} */ (globalThis).Script;
-  const opts = [['praise', 'Performansını öv', 'Moral artar; formu düşükse inandırıcı olmaz'], ['time', 'Daha çok süre söz ver', 'Moral belirgin artar; sözü tutamazsan güven düşer'], ['demand', 'Daha fazlasını iste', 'Profesyoneller iyi karşılar, hassas oyuncular kırılır'], ['future', 'Geleceğini konuş', 'Ayrılmak isteyen oyuncuyu sakinleştirebilir']];
-  const body = h('div', { class: 'pl-talk' }, h('p', { class: 'k-sh__p' }, `${p.name} şu an ${moraleWord(p.morale).toLocaleLowerCase('tr')}. Ne konuşmak istersin?`),
-    h('div', { class: 'tt-opts' }, opts.map(([k, n, d]) => h('button', { type: 'button', class: 'tt-opt', onclick: () => {
-      const r = act.talkPlayer ? act.talkPlayer(p.id, k) : null;
-      const good = r ? r.v > 0 : (p.p.hid?.prof || 10) >= 11 || k !== 'demand';
-      body.replaceChildren(h('p', { class: 'k-sh__p' }, good ? `${p.name} konuşmayı olumlu karşıladı.` : `${p.name} söylediklerinden hoşlanmadı.`), h('div', { class: 'k-sh__f' }, btn('Tamam', { kind: 'pri', onClick: () => sh.close() })));
-      if (!act.talkPlayer) act.talkDone({ avg: good ? 0.4 : -0.4 });
-      void Sc;
-    } }, h('span', { class: 'tt-opt__n' }, n), h('span', { class: 'tt-opt__t' }, d)))));
+/**
+ * One-to-one talk: pick a topic (the nine of the career script, with hints where they fit the player's situation),
+ * then one of the manager's lines for it; the player's reply depends on his personality, the result moves morale.
+ */
+export function openTalk(p) {
+  const st = { topic: null };
+  const body = h('div', { class: 'pt' });
+  const head = () => h('div', { class: 'pt-who' }, face(p, p.club, 48), h('div', null, h('b', null, p.name), h('small', { class: 'mu' }, `${moraleWord(p.morale)}${p.wantsAway ? ' · ayrılmak istiyor' : ''}`)),
+    meter10(p.morale, { tone: p.morale < 40 ? 'neg' : 'acc', label: 'Moral' }));
+  const topics = () => {
+    const list = sel.talkTopics ? sel.talkTopics(p.id) : [];
+    const blocked = list.find((t) => !t.ok && /görüştünüz/.test(t.why || ''));
+    body.replaceChildren(head(), h('p', { class: 'k-sh__p' }, blocked ? blocked.why : 'Ne hakkında konuşmak istersin?'),
+      h('div', { class: 'tt-opts pt-topics' }, list.map((t) => h('button', { type: 'button', class: ['tt-opt', t.hint && 'is-hint'], disabled: !t.ok, 'data-topic': t.k, title: t.ok ? null : t.why, onclick: () => { st.topic = t; options(); } },
+        h('span', { class: 'tt-opt__n' }, t.n), h('span', { class: 'tt-opt__t' }, t.ok ? t.d : t.why), t.hint && t.ok ? tag(t.hint, 'warn') : null))));
+  };
+  const options = () => {
+    const opts = sel.talkOptions ? sel.talkOptions(p.id, st.topic.k) : [];
+    body.replaceChildren(head(),
+      h('div', { class: 'pt-bar' }, btn('Konular', { kind: 'ghost', size: 's', icon: 'left', onClick: topics }), h('b', null, st.topic.n)),
+      opts.length ? h('div', { class: 'pt-opts' }, opts.map((o) => h('button', { type: 'button', class: 'pt-opt', 'data-opt': o.k, onclick: () => say(o) },
+        h('span', { class: 'pt-opt__h' }, h('b', null, o.n), o.tone ? tag(o.tone, 'mu') : null, o.promise ? tag('Söz verirsin', 'warn') : null),
+        h('q', { class: 'pt-opt__q' }, o.t))))
+        : h('p', { class: 'mu' }, 'Bu konuda söyleyebileceğin bir şey kalmadı. Açık bir sözün varsa önce onu tutman gerekiyor.'));
+  };
+  const say = (o) => {
+    const r = act.talkPlayer(p.id, st.topic.k, o.k) || { ok: false, msg: 'Görüşme yapılamadı.' };
+    if (!r.ok) { toast(r.msg || 'Görüşme yapılamadı', { tone: 'neg' }); topics(); return; }
+    const tone = r.v > 2 ? 'pos' : r.v < -2 ? 'neg' : 'neu';
+    const d = r.morale ? r.morale.d : 0;
+    body.replaceChildren(...[head(),
+      h('div', { class: 'pt-chat', 'aria-live': 'polite' },
+        h('div', { class: 'pt-msg pt-msg--me' }, h('small', null, 'Sen'), h('p', null, r.said || o.t)),
+        h('div', { class: `pt-msg pt-msg--pl is-${tone}` }, h('small', null, p.name), h('p', null, r.reply || '…'))),
+      h('div', { class: `pt-res is-${tone}` }, h('b', null, r.label || (tone === 'pos' ? 'Olumlu karşıladı' : tone === 'neg' ? 'Hoşuna gitmedi' : 'Tepkisiz kaldı')),
+        h('span', { class: 'num' }, `Moral ${d > 0 ? '+' : ''}${d}`), r.morale ? h('small', { class: 'mu' }, `${moraleWord(r.morale.before)} → ${moraleWord(r.morale.after)}`) : null),
+      r.promise ? h('p', { class: 'pt-note' }, icon('alertTri', { size: 16 }), `Söz verdin: ${r.promise.n || 'söz'}${r.promise.until ? `, son tarih ${fmt.dm(r.promise.until)}` : ''}. Tutmazsan güveni sarsılır.`) : null,
+      r.roleName ? h('p', { class: 'pt-note' }, icon('check', { size: 16 }), `Takımdaki rolü artık: ${r.roleName}.`) : null,
+      h('div', { class: 'k-sh__f' }, r.next === 'renew' && p.own ? btn('Sözleşme görüşmesini aç', { kind: 'sec', icon: 'doc', onClick: () => { sh.close(); openBid(p.id, { renew: true }); } }) : null,
+        btn('Tamam', { kind: 'pri', onClick: () => { sh.close(); refresh(); } }))].filter(Boolean));
+  };
+  topics();
   const sh = sheet({ title: `${p.name} ile birebir`, size: 'm' }, body);
+  return sh;
+}
+
+/** National team line in the profile header: caps and goals, "in the squad" when called up; links to the nation. */
+function intlMeta(p) {
+  const x = sel.playerIntl ? sel.playerIntl(p.id) : null;
+  if (!x || (!x.caps && !x.inSquad)) return null;
+  return h('div', null, h('dt', null, 'Milli takım'), h('dd', null, h('a', { href: `#/maclar/milli/${x.code}`, class: 'pl-intl' }, `${x.caps} maç, ${x.goals} gol`), x.inSquad ? h('span', { class: 'pl-intl__in' }, ' · kadroda') : null));
 }
 
 /** Side-by-side comparison with any other player (search by name). */

@@ -390,3 +390,37 @@
 .k-stars--pot.is-fog{--st-a:color-mix(in srgb,var(--acc) 70%,var(--s3))}
 .k-starpair{display:inline-grid;grid-template-columns:auto auto;gap:2px 8px;align-items:center}
 .k-starpair small{font:600 11px/1 var(--f-head);color:var(--mu)}
+
+/* ==========================================================================
+   UI polish round (2026-12-20). See docs/qa/visual-bugs.md, section "Cila turu".
+   ========================================================================== */
+/* U-3: a long panel subtitle drops under the title instead of squeezing into a narrow 4-5 line column */
+.k-pn__h{flex-wrap:wrap;row-gap:2px}
+.k-pn__sub{flex:1 1 220px;min-width:0}
+.k-pn__h h2{min-width:0;overflow-wrap:break-word}
+/* U-4: the column chooser sits on its own backing so it never prints over the last column heading of a scrolled table;
+   the "more to the right" arrow moves below the heading row so the two never overlap */
+.k-colch summary{background:var(--s1);box-shadow:-12px 0 10px -4px var(--s1)}
+.k-colch summary:hover,.k-colch[open] summary{background:var(--s2)}
+.k-tblw:has(> .k-colch)::after{background-position:right 4px top 46px,0 0}
+/* U-5: consistent keyboard focus on the shared controls that had none of their own */
+.k-chip:focus-visible,.k-seg button:focus-visible,.k-btn:focus-visible,.k-ibtn:focus-visible,.k-link:focus-visible,.k-colch summary:focus-visible{box-shadow:var(--focus)}
+.k-tgl:has(input:focus-visible) i{box-shadow:var(--focus)}
+/* U-6: hover feedback for the chip-style toggles that only changed colour on the text */
+.k-seg button:not(.is-on):hover{background:color-mix(in srgb,var(--tx) 5%,transparent)}
+/* U-7: empty states that are a screen's only content get the panel surface, so the page does not read as broken */
+.sh-page > .k-empty{background:var(--s1);border-radius:var(--r-s);box-shadow:var(--edge);padding:var(--sp-6)}
+/* U-8: phone-only helpers stay hidden on wider screens even inside table cells (.k-cellname small is display:block,
+   which leaked the phone position chip next to every name on Bireysel gelişim) */
+@media (min-width:761px){ .k-onphone.k-onphone{display:none} }
+/* U-5b: one keyboard focus ring for every control. Many components set their own box-shadow (k-btn--ghost, pickers,
+   formation buttons, training cells, the search button), which silently replaced the token ring. An outline at the
+   same 2px gap/2px width draws the identical ring on top of whatever box-shadow the component uses. */
+a:focus-visible,button:focus-visible,summary:focus-visible,[role=button]:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+[data-theme=light] :is(a,button,summary,[role=button],[tabindex]):focus-visible{outline-color:var(--acc-tx)}
+/* inside horizontal scrollers the ring is drawn inward so the scroller does not clip it */
+:is(.sh-tabs__in,.k-tabs,.k-seg,.k-tbls,.sh-nav) :is(a,button):focus-visible{outline-offset:-2px}
+/* table rows: the selected-row bar marks the focused row too */
+.k-pick:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.k-tbl tr:focus-visible{outline:none}
+.k-tbl tr:focus-visible td:first-child{box-shadow:inset 3px 0 0 var(--acc)}

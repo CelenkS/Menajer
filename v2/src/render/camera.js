@@ -21,7 +21,18 @@ const BASIS = { tv: { F: [0, -1], R: [1, 0] }, endR: { F: [-1, 0], R: [0, -1] },
 export function createCamera(mode = 'top', zoom = 1) {
   return { mode, zoom, W: 800, H: 500, x: 52.5, y: 34, vx: 0, vy: 0, zf: zoomFactor(mode, zoom), zv: 0, px: 0, py: 0, pz: 0, th: 0.5, f: 800, cx0: 400, cy0: 250, k: 8, shake: 0, shT: 0, sin: 0, cos: 1, F: [0, -1], R: [1, 0], dist: 60 };
 }
-function zoomFactor(mode, z) { return mode === 'top' ? [1, 1.6, 2.4][z] : [1.1, 1.6, 2.2][z]; }
+function zoomFactor(mode, z) { return mode === 'top' ? [1, 1.6, 2.4][z] : mode === 'tv' ? [1.3, 1.9, 2.5][z] : [1.1, 1.6, 2.2][z]; }
+
+/**
+ * Broadcast zoom by situation (pure): the director widens on a long ball in flight and tightens when play is in or near
+ * a penalty box. focus = actionFocus() output (vx, vy are 0.3 × the ball's velocity). Returns a factor around 1.
+ * @param {{x:number,y:number,vx?:number,vy?:number}} f
+ */
+export function situZoom(f) {
+  const sp = Math.hypot(f.vx || 0, f.vy || 0) / 0.3; const wide = Math.max(0, Math.min(1, (sp - 11) / 13)) * 0.2;
+  const dx = Math.min(f.x, 105 - f.x), dy = Math.abs(f.y - 34); const box = dx < 24 && dy < 26 ? (1 - dx / 24) * (1 - Math.max(0, dy - 14) / 12) : 0;
+  return 1 + box * 0.16 - wide;
+}
 
 /** Spring a value toward a target (critically damped). Returns [pos, vel]. */
 export function spring(x, v, target, omega, dt) {
@@ -36,7 +47,9 @@ export function spring(x, v, target, omega, dt) {
 export function follow(c, focus, dt, o = {}) {
   const lead = c.mode === 'top' ? 0.35 : 0.5;
   let tx = focus.x + (focus.vx || 0) * lead, ty = focus.y + (focus.vy || 0) * lead * 0.6;
-  const zt = zoomFactor(c.mode, c.zoom) * (1 + (o.zoomBoost || 0));
+  // situational zoom, low-passed (seconds) so the frame breathes with play instead of pumping
+  const sz = c.mode === 'tv' ? situZoom(focus) : 1; c.sz = o.snap || c.sz == null ? sz : c.sz + (sz - c.sz) * Math.min(1, dt * 0.9);
+  const zt = zoomFactor(c.mode, c.zoom) * c.sz * (1 + (o.zoomBoost || 0));
   if (o.snap) { c.x = tx; c.y = ty; c.vx = c.vy = 0; c.zf = zt; c.zv = 0; }
   else { [c.x, c.vx] = spring(c.x, c.vx, tx, c.mode === 'top' ? 3.2 : 2.6, dt); [c.y, c.vy] = spring(c.y, c.vy, ty, 2.4, dt); [c.zf, c.zv] = spring(c.zf, c.zv, zt, 3, dt); }
   if (c.shake > 0) { c.shake = Math.max(0, c.shake - dt * 1.8); c.shT += dt * 43; }

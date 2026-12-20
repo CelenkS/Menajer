@@ -22,7 +22,7 @@ export function lstar(c) {
 
 const NIGHT = {
   conc: '#3C4446', lip: '#56605F', shadow: '#1E2629', seatBase: '#1C262A', seatAway: '#3E4A4D', seg: '#2A3437', net: 'rgba(233,240,238,.18)', rail: '#7E8A8C',
-  soffit: '#121A1C', fascia: '#1C262A', fasciaEdge: '#2F3E43', girder: '#0E1416', flood: '#F4F7F2', glow: 'rgba(234,246,242,.55)', sky: ['#0A1012', '#111B1E'], bg: '#0E1416',
+  soffit: '#121A1C', fascia: '#1C262A', fasciaEdge: '#2F3E43', girder: '#0E1416', flood: '#F4F7F2', glow: 'rgba(234,246,242,.55)', sky: ['#091421', '#1E3346'], bg: '#0E1416',   // night sky: deep blue with a floodlit haze at the horizon (never a black void past the stands)
   turfA: '#1B4A31', turfB: '#205338',
 };
 const DAY = {

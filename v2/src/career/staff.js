@@ -122,6 +122,7 @@ export function autoAssign(W, clubId) {
  *  youthDev        youth (≤19) development mult    0.78 + q/45
  *  negotiation     DoF fee discount (delegated)    (neg−10)·0.6 %
  *  assistantQ      quality of suggestions (1..20)  → lineup/sub advice accuracy
+ *  match.*         what reaches the match engine (1..20, 10 = neutral; see matchStaff / MATCH_FX)
  */
 const FX_CACHE = new WeakMap();
 /**
@@ -175,7 +176,42 @@ function computeEffects(W, clubId) {
     youthDev: 0.78 + yQ / 45,
     negotiation: dofQ ? (dofQ - 10) * 0.006 : 0,
     assistantQ: asstQ,
+    match: { setpiece: spQ, fitness: fitQ, gk: aq.gk, analyst: anQ, assistant: asstQ },
   };
+}
+
+/**
+ * One line per role: what the role changes INSIDE a match (staff screen). Roles without a match effect say so.
+ * Engine effects are deliberately small (best vs no/poor staff ≈ 0.1 xG difference per match; numbers in tests/staff-match.test.mjs).
+ */
+export const MATCH_FX = {
+  assistant: 'Maçta: devre arası konuşmasına küçük moral katkısı; oyuncu değişikliği önerileri daha erken ve isabetli gelir',
+  coach: 'Maçta doğrudan etkisi yok; oyuncuların gelişimiyle dolaylı',
+  gkcoach: 'Maçta: kalecilerin topu tutması, yer tutması ve çıkışları biraz daha istikrarlı olur',
+  setpiece: 'Maçta: korner ve serbest vuruşlarda daha isabetli orta, daha iyi adam paylaşımı',
+  fitness: 'Maçta: oyuncular daha geç yorulur',
+  physio: 'Maçta doğrudan etkisi yok; sakatlık sürelerini kısaltır',
+  scout: 'Maçta etkisi yok',
+  analyst: 'Maçta: rakibin en tehlikeli oyuncusu biraz daha sıkı markajlanır, oyun kurucusuna daha erken pres yapılır',
+  dof: 'Maçta etkisi yok',
+  youthcoach: 'Maçta etkisi yok',
+};
+
+/**
+ * Staff values the match engine reads (adapt.js `team.staff`), all 1..20 with 10 = neutral:
+ *  setpiece / fitness / physio  best staff member's main attribute (unchanged from before; set pieces and fatigue are tuned on it)
+ *  gk         effective goalkeeper coaching quality (areaQuality.gk: GK coach, else a coach covering it; none → 4)
+ *  analyst    best analyst's role quality (0 = no analyst → no opponent-specific preparation)
+ *  assistant  assistant manager's role quality (none → 5)
+ */
+export function matchStaff(W, clubId) {
+  const all = staffOf(W, clubId);
+  const top = (role, k) => all.filter((s) => s.role === role).reduce((b, s) => Math.max(b, s.sat?.[k] || 0), 0) || undefined;
+  const e = effects(W, clubId);
+  const out = { gk: Math.round(e.match.gk * 10) / 10, analyst: e.match.analyst, assistant: e.match.assistant };
+  const sp = top('setpiece', 'setPieces'), fit = top('fitness', 'fitness'), phy = top('physio', 'physio');
+  if (sp != null) out.setpiece = sp; if (fit != null) out.fitness = fit; if (phy != null) out.physio = phy;
+  return out;
 }
 
 /** Plain-Turkish "Personel etkisi" lines for the UI (each against an average staff member). */

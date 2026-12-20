@@ -127,6 +127,7 @@ export function talk(W, ctx, pid, topic, optionKey) {
   // manager's man-management helps (people[W.me.personId].sat.manMgmt)
   const mm = W.people[W.me.personId]?.sat?.manMgmt ?? 10;
   v += (mm - 10) * 0.15;
+  const before = p.morale ?? 60;
   p.morale = clamp((p.morale ?? 60) + v * 0.9, 0, 100);
   p.happy.rel = clamp((p.happy.rel || 0) + v * 0.25, -10, 10);
   p.happy.lastTalk = W.date;
@@ -136,12 +137,66 @@ export function talk(W, ctx, pid, topic, optionKey) {
   if (topic === 'transferRequest' && optionKey === 'keep' && v > 2) { p.happy.wantAway = false; p.happy.lowWeeks = 0; }
   if (topic === 'playingTime' && optionKey === 'loan') setListed(p, { transfer: false, loan: true, since: W.date });
   if (topic === 'contract' && (optionKey === 'offer' || optionKey === 'promiseRenew')) p.happy.renewOfferedAt = optionKey === 'offer' ? W.date : p.happy.renewOfferedAt;
+  // squad status changes said in the talk take effect (the manager's word is the decision)
+  let roleTo = null;
+  if (topic === 'role' && p.con && (optionKey === 'up' || optionKey === 'down')) {
+    const i = Math.max(0, ROLE_STEPS.indexOf(p.con.role));
+    const j = clamp(i + (optionKey === 'up' ? 1 : -1), 0, ROLE_STEPS.length - 1);
+    if (p.con.role === 'youth' && optionKey === 'down') roleTo = null; else { roleTo = ROLE_STEPS[j]; p.con.role = roleTo; }
+  }
+  if (topic === 'role' && optionKey === 'captain') { const club = W.clubs[p.clubId]; if (club) { club.captainId = p.id; if (club.tactics && club.tactics.takers) club.tactics.takers.captain = p.id; } }
   const reply = S().talk.reply(topic, v, sctx, ctx.rng);
-  return { ok: true, v: Math.round(v), label: S().talk.label(v, ctx.rng), reply, said: opt.t, promise, next: opt.next };
+  const after = Math.round(p.morale);
+  return { ok: true, v: Math.round(v), label: S().talk.label(v, ctx.rng), reply, said: opt.t, tone: opt.tone, promise, next: opt.next,
+    morale: { before: Math.round(before), after, d: after - Math.round(before) }, roleTo, roleName: roleTo ? ROLE_TR[roleTo] : null };
 }
+/** Squad status ladder for role talks (youth → backup when promoted). */
+const ROLE_STEPS = ['youth', 'backup', 'rotation', 'first', 'star'];
 export function talkOptions(W, pid, topic) {
-  const p = W.players[pid];
-  return S().talk.options(topic, { player: scriptPlayer(W, p), oyuncu: p.name, openPromise: !!(p.happy && p.happy.openPromise), wantAway: !!(p.happy && p.happy.wantAway) });
+  const p = W.players[pid]; if (!p) return [];
+  const h = p.happy || {};
+  const c = { player: scriptPlayer(W, p), oyuncu: p.name, age: ageOf(W, p), formAvg: p.form ?? 6.8, openPromise: !!h.openPromise, wantAway: !!h.wantAway, brokenPromises: h.broken || 0 };
+  let opts = S().talk.options(topic, c);
+  const club = W.clubs[p.clubId];
+  if (topic === 'role') opts = opts.filter((o) => !(o.k === 'captain' && club && club.captainId === p.id) && !(o.k === 'up' && p.con?.role === 'star') && !(o.k === 'down' && (p.con?.role === 'youth' || p.con?.role === 'backup')));
+  return opts;
+}
+
+export const TALK_TOPICS = [
+  ['praise', 'Performansını öv', 'Formu iyiyse moral verir'],
+  ['criticism', 'Performansını eleştir', 'Formu kötüyse uyandırabilir; asabi oyuncular tepki verir'],
+  ['playingTime', 'Forma süresi', 'Süre almadığından şikâyetçi oyuncular için'],
+  ['contract', 'Sözleşmesi', 'Sözleşmesinin geleceği'],
+  ['transferRequest', 'Geleceği ve transfer isteği', 'Ayrılmak isteyen oyuncuyu ikna et ya da önünü aç'],
+  ['discipline', 'Disiplin', 'Kural ihlalinden sonra ceza ya da uyarı'],
+  ['injuryReturn', 'Sakatlıktan dönüş', 'Sakat ya da yeni dönen oyuncu için'],
+  ['role', 'Takımdaki rolü', 'Statüsünü değiştir, kaptanlık ya da ağabeylik ver'],
+  ['mood', 'Nasıl olduğunu sor', 'Hiçbir şey vaat etmeden ilgilen'],
+];
+/**
+ * Topics of a one-to-one talk for the UI: [{k, n, d, ok, why, hint}]. ok=false greys a topic out (why says why);
+ * hint marks topics that fit the player's current situation (wants to leave, low playing time, contract running out…).
+ */
+export function talkTopics(W, pid) {
+  const p = W.players[pid]; if (!p) return [];
+  const h = p.happy || {}; const f = h.f || {};
+  const inj = isInjured(W, p); const back = p.returnedAt && daysBetween(p.returnedAt, W.date) < 30;
+  const left = p.con ? daysBetween(W.date, p.con.until) : 9999;
+  const form = p.form ?? null;
+  const cooldown = h.lastTalk && daysBetween(h.lastTalk, W.date) < 7 ? `Bu hafta zaten görüştünüz. Yeni görüşme ${addDays(h.lastTalk, 7)} tarihinden sonra.` : null;
+  return TALK_TOPICS.map(([k, n, d]) => {
+    let ok = true, why = null, hint = null;
+    if (k === 'injuryReturn' && !inj && !back) { ok = false; why = 'Sakat değil'; }
+    if (k === 'praise' && form != null && form >= 7.1) hint = 'Formu çok iyi';
+    if (k === 'criticism' && form != null && form < 6.4) hint = 'Formu düşük';
+    if (k === 'playingTime' && (f.playtime || 0) <= -3) hint = 'Süre almadığını düşünüyor';
+    if (k === 'contract' && left < 365) hint = left < 0 ? 'Sözleşmesi bitti' : `Sözleşmesi ${Math.max(1, Math.round(left / 30))} ay içinde bitiyor`;
+    if (k === 'transferRequest' && h.wantAway) hint = 'Ayrılmak istiyor';
+    if (k === 'injuryReturn' && inj) hint = 'Şu an sakat';
+    if (k === 'mood' && (p.morale ?? 60) < 40) hint = 'Morali düşük';
+    if (cooldown) { ok = false; why = cooldown; }
+    return { k, n, d, ok, why, hint };
+  });
 }
 export const avgMorale = (W, clubId) => avg(squadOf(W, clubId), (p) => p.morale ?? 60);
 export { ROLE_TR, addDays };

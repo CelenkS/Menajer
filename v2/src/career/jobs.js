@@ -88,6 +88,7 @@ export function candidateScore(W, club, m, rng = null, isUser = false) {
   if (m.rep < need - (isUser ? 3 : 6)) return -Infinity;
   if (licenceOf(W, m).maxClubRep < (club.rep || 50)) return -Infinity;
   if (isUser && (W.me.sackedFrom || []).includes(club.id)) return -Infinity;
+  if (isUser && W.comps && W.comps[club.compId] && W.comps[club.compId].kind === 'pool') return -Infinity; // non-league pool: no fixtures to manage
   if (m.sackedAt && daysBetween(m.sackedAt, W.date) < 20) return -Infinity;
   const a = m.achievements || {};
   let s = clamp((m.rep - need) / 8, -0.8, 2) + (a.recentScore || 0) * 0.25 + (m.nat === club.country ? (isUser ? 0.1 : 0.3) : 0);

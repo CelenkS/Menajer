@@ -38,6 +38,10 @@ import * as progM from '../career/progress.js';
 import * as delegM from '../career/delegation.js';
 import * as aiSquad from '../career/ai-squad.js';
 import { ctxFor } from '../career/index.js';
+import * as ownClub from './own-club.js';
+import { loadData } from '../world/data.js';
+import { attendance as attendanceModel } from '../career/attendance.js';
+import * as projectsM from '../career/projects.js';
 import { contComp } from '../season/continental.js';
 import { intlView } from '../season/nations.js';
 
@@ -297,6 +301,10 @@ export const sel = {
   scoutReport: pid => scouting.reportView(W, pid),
   /** Supporter posts, newest first: [{id,date,user,name,handle,text,type,tone,likes,rt,rival?}]. */
   fanFeed: (n = 20) => fans.feed(W, n),
+  /** Stadium expansion and facility upgrades: running projects, options with the board's answer, ticket policy (career/projects.js). */
+  projects: () => (W && W.me.clubId != null ? projectsM.view(W, myId()) : null),
+  /** Expected crowd for a fixture (career/attendance.js): {att, cap, seats, fill, atmo, awayFill, derby, sellout, factors}. */
+  attendance: fid => (W && W.fixtures[fid] ? attendanceModel(W, W.fixtures[fid]) : null),
   /** Each staff role's effect from T4's numbers (career/staff.js effects), in the mock's shape plus T4's own lines. */
   staffEffects(clubId = myId()) {
     if (clubId == null) return [];
@@ -408,7 +416,10 @@ export const sel = {
     const f = W.fixtures[fid]; if (!f) return null;
     const o = G.engineOptions(fid);
     const home = C(f.home);
-    return { ...o, userSide: f.away === myId() ? 1 : 0, venue: { attendance: o.attendance, seats: f.venue ? f.venue.seats : home.stadium.seats, name: f.venue ? f.venue.name : home.stadium.name } };
+    // crowd density (2D/3D), stadium sound and the intro card all read this one attendance model (career/attendance.js)
+    const A = attendanceModel(W, f);
+    return { ...o, userSide: f.away === myId() ? 1 : 0, venue: { attendance: o.attendance, seats: A.seats, cap: A.cap, atmo: A.atmo, awayFill: A.awayFill, sellout: A.sellout,
+      name: f.venue ? f.venue.name : home.stadium.name, stadium: f.venue ? f.venue.name : home.stadium.name, city: f.venue ? f.venue.city : home.city } };
   },
   /** National teams: current qualifiers/tournament, history ({name, kind, year, groups:[{conf,name,table,matches}], qualified, tour, history}). */
   intl: () => (W ? intlView(W) : null),
@@ -685,6 +696,9 @@ export const act = {
     return t;
   },
   /** Delegation of training, match prep, individual training, set pieces and opposition to staff (T4 career/delegation.js). */
+  /** Ask the board for a stadium expansion ({kind:'stadium', step}) or a facility upgrade ({kind:'facility', key}). → {ok, msg} */
+  requestProject(kind, keyOrStep) { if (myId() == null) return { ok: false, msg: 'Kulübün yok' }; const r = projectsM.request(W, ctxFor(G), myId(), kind, keyOrStep); touch(); return r; },
+  setTicketPolicy(v) { if (myId() == null || !['low', 'normal', 'high', 'premium'].includes(v)) return { ok: false }; const r = projectsM.setTicketPolicy(W, myId(), v); touch(); return r; },
   setDelegation(area, who) { const r = delegM.setDelegation(W, ctxFor(G), area, who); touch(); return r; },
   setPI(slot, k, v) { const s = tac().slots.find(x => x.slot === slot); if (!s) return; s.pi = { ...(s.pi || {}), [k]: v }; if (!v) delete s.pi[k]; touch(); },
   setTaker(k, pid) { tac().takers = { ...(tac().takers || {}), [k]: pid }; safe(() => delegM.tacticsEdited(W, { takers: { [k]: pid } })); touch(); },
@@ -836,3 +850,33 @@ function keepPlayers(oldT, newT) {
 
 /** Testing hook: attach an existing Game (node tests, harness). */
 export function attach(game) { bind(game); emit('world'); }
+
+// ------------------------------------------------------------------------------------------ "Kendi takımını kur"
+/** Wizard: found the user's own club in place of an existing one (game/own-club.js). */
+Object.assign(sel, {
+  ownClubVocab: () => ({ CREST: ownClub.CREST, KITS: ownClub.KITS, STADIUM_KINDS: ownClub.STADIUM_KINDS, STADIUM_ROOFS: ownClub.STADIUM_ROOFS,
+    PITCHES: ownClub.PITCHES, COLOR_PRESETS: ownClub.COLOR_PRESETS, SITUATIONS: ownClub.SITUATIONS, STRENGTH_LABEL: ownClub.STRENGTH_LABEL, EXPECT_TR: board.EXPECT_TR }),
+  ownClubLeagues: () => (W ? ownClub.ownClubLeagues(W) : []),
+  ownClubBounds: compId => (W ? ownClub.ownClubBounds(W, +compId) : null),
+  ownClubDefault: (compId, replaceId, situation) => (W ? ownClub.defaultSpec(W, +compId, +replaceId, situation) : null),
+  ownClubSituation: (compId, key) => { const b = W && ownClub.ownClubBounds(W, +compId); return b ? ownClub.situationValues(b, key) : null; },
+  ownClubCheck: spec => (W ? ownClub.normalizeSpec(W, spec) : { spec, errors: ['Dünya kurulmadı.'] }),
+});
+Object.assign(act, {
+  /** Found the club, sign the user as its manager and save. @returns {Promise<{ok:boolean, msg?:string, clubId?:number, notes?:string[]}>} */
+  async createOwnClub(spec, m = {}) {
+    if (!W || !G) return { ok: false, msg: 'Dünya kurulmadı.' };
+    if (W.me.clubId != null) return { ok: false, msg: 'Zaten bir kulübünüz var.' };
+    const person = W.people[W.me.personId]; if (!person) return { ok: false, msg: 'Teknik direktör bulunamadı.' };
+    const r = ownClub.createOwnClub(W, G.ctx, spec, await loadData());
+    if (!r.ok) return r;
+    applyManager(person, m);
+    gameTakeJob(W, G.ctx, person, r.clubId);
+    W.ui.onboarding = newOnboarding();
+    G.dirty = true;
+    await G.save();
+    await refreshCareers();
+    emit('world');
+    return { ok: true, clubId: r.clubId, notes: r.notes, removed: r.removed };
+  },
+});

@@ -13,6 +13,7 @@ import { blankStats } from '../world/schema.js';
 import { pickXI, unavailable } from './selectors.js';
 import { koContext } from '../season/ko.js';
 import { clamp } from '../core/util.js';
+import { attendance as attendanceModel } from '../career/attendance.js';
 import { abilityAt } from '../world/ability.js';
 import { FORMATIONS as ENGINE_FORMATIONS } from '../match/roles.js';
 
@@ -235,11 +236,11 @@ export function applyResult(W, f, sim) {
   const comp = W.comps[f.compId];
   const home = W.clubs[f.home];
   if (f.att == null) {
-    const big = (W.clubs[f.away].rep || 30) / 100, derby = (home.rivals || []).includes(f.away);
-    const fill = clamp(0.48 + home.rep / 220 + big * 0.18 + (derby ? 0.15 : 0) + (comp.kind === 'continental' ? 0.12 : 0), 0.3, 1);
-    const seats = f.neutral && f.venue ? f.venue.seats : home.stadium.seats;
-    f.att = Math.round(seats * fill / 10) * 10;
-    if (derby) f.derby = true;
+    // same model as the live match and the gate receipts (career/attendance.js)
+    const A = attendanceModel(W, f);
+    f.att = A.att;
+    if (W.me && W.me.clubId != null && (f.home === W.me.clubId || f.away === W.me.clubId)) f.atmo = A.atmo; // the user's report shows it
+    if (A.derby) f.derby = true;
   }
   // suspensions served: players of both clubs who were banned and did not play
   for (const cid of [f.home, f.away]) for (const id of W.clubs[cid].squad) { const p = W.players[id]; if (p && p.ban > 0 && !players[id] && (p.banComp == null || p.banComp === f.compId)) { p.ban--; if (!p.ban) delete p.banComp; } }

@@ -125,6 +125,21 @@ const CAREER_MAIL = {
   'Rakip kulüp daha iyi teklif verdi.': 'A rival club made a better offer.', 'Oyuncu artık bu kulüpte değil.': 'The player is no longer at this club.',
   'Karşı teklif kabul edildi': 'Counter-offer accepted', 'Kiralık şartları kabul edildi': 'Loan terms accepted', 'Kişisel şartlarda anlaşılamadı': 'Personal terms could not be agreed',
   'Satıcı kulüp bedeli düşürmeyi reddetti ve görüşmeleri kesti.': 'The selling club refused to lower the fee and broke off talks.',
+  // staff briefings (career/briefing.js): senders and subjects
+  'Analiz ekibi': 'Analysis team', 'Basın birimi': 'Press office', 'Taraftar dernekleri': "Supporters' groups",
+  'Antrenmanda öne çıkan: {0}': 'Training standout: {0}', '{0} antrenmanda parlıyor': '{0} is shining in training', 'Antrenman notu: {0}': 'Training note: {0}',
+  '{0} hakkında endişe': 'Concern about {0}', 'Antrenman: {0} geride kalıyor': 'Training: {0} is falling behind', '{0} ile konuşmanız gerekebilir': 'You may need a word with {0}',
+  '{0} gelişiyor': '{0} is improving', 'Gelişim raporu: {0}': 'Development report: {0}',
+  'Sağlık raporu: kadro tam': 'Medical report: full squad available', 'Haftalık sağlık raporu': 'Weekly medical report', 'Sağlık ekibinden güncelleme': 'Update from the medical team', 'Sağlık raporu: {0} sakat': 'Medical report: {0} injured',
+  'Bu hafta sakat oyuncumuz yok ve herkes antrenmanları tam olarak tamamladı. Yük takibini sürdürüyoruz.': 'We have no injuries this week and everyone completed full training. We keep monitoring the workload.',
+  '{0}: haftanın özeti': '{0}: the week in review', 'Ligde bu hafta ({0})': 'This week in the league ({0})', '{0} gündemi': '{0} round-up',
+  'Transfer gündemi: {0}': 'Transfer news: {0}', 'Haftanın büyük transferleri': "The week's big transfers", 'Dünyada haftanın transferi: {0}': 'Transfer of the week: {0}',
+  'Ayın oyuncusu bizden: {0}': 'Player of the month is one of ours: {0}', '{0}: {1} ayının oyuncusu': '{0}: player of the month for {1}',
+  'Aylık altyapı raporu': 'Monthly youth report', 'Altyapıdan haberler': 'News from the academy', 'Altyapı: {0} öne çıkıyor': 'Academy: {0} stands out',
+  'Tribünlerden ses var': 'Word from the stands', 'Taraftarın nabzı': 'The fans’ mood', 'Taraftar temsilcilerinden not': "A note from the supporters' groups",
+  'Rakip analizi: {0}': 'Opposition report: {0}', '{0} maçı öncesi rapor': 'Pre-match report: {0}', 'Sıradaki rakip: {0}': 'Next opponent: {0}',
+  '{0} galibiyeti üzerine': 'On the win over {0}', 'Maç sonrası: {0} {1}': 'Post-match: {0} {1}', '{0} beraberliği üzerine': 'On the draw with {0}',
+  '{0} maçından notlar': 'Notes from the {0} game', '{0} yenilgisi üzerine': 'On the defeat to {0}', '{0} maçından çıkarmamız gerekenler': 'Lessons from the {0} game',
 };
 export const EN_EXTRA = {
   'iç sahada': 'at home', 'deplasmanda': 'away', 'boş': 'empty', 'beklenti': 'expectation', 'ilk üç': 'top three', 'ilk beş': 'top five',
@@ -192,4 +207,6 @@ export const EN_RULES = [
   [/^(.+) teknik ekibinde$/, '$1: backroom staff appointment'],
   [/^(.+) (\d+) gün yok$/, '$1 out for $2 days'],
   [/^([\s\S]+?)\n\n"([\s\S]*)"$/, '$1\n\n"$2"'],
+  [/^(.+?) \((yardımcı antrenör|antrenör|analiz ekibi|sağlık ekibi|altyapı sorumlusu)\)$/, '$1 ($2)'],
+  [/^(\d+-\d+)'l[ıiuü]k zaferin ardından$/, 'After the $1 win'],
 ];

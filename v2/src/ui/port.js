@@ -37,6 +37,20 @@ async function bridgeCareer() {
   sel.unemployed ??= () => { const g = G(); return g ? api.sel.unemployed(g.W) : null; };
   sel.jobMarket ??= (o = {}) => { const g = G(); return g ? api.sel.jobMarket(g.W, o) : { rows: [], total: 0, reachable: 0 }; };
   sel.startReputation ??= (lic, past) => api.sel.startReputation(String(lic || 'a').toLowerCase(), past);
+  // One-to-one talks (topics and the options of a topic), season review and national teams.
+  sel.talkTopics ??= (pid) => { const g = G(); return g ? api.sel.talkTopics(g.W, pid) : []; };
+  sel.talkOptions ??= (pid, topic) => { const g = G(); return g ? api.sel.talkOptions(g.W, pid, topic) : []; };
+  try {
+    const [rv, iv] = await Promise.all([import('../career/season-review.js'), import('../season/intl-view.js')]);
+    const W = () => G()?.W || null;
+    sel.seasonReview ??= (season = null) => (W() ? rv.seasonReview(W(), season) : null);
+    sel.reviewSeasons ??= () => (W() ? rv.reviewSeasons(W()) : []);
+    sel.reviewPending ??= () => (W() ? rv.pendingReview(W()) : null);
+    sel.clubHonours ??= (clubId) => (W() ? rv.clubHonours(W(), clubId ?? W().me?.clubId) : null);
+    act.reviewSeen ??= (season) => { const w = W(); if (!w) return { ok: false }; const r = rv.markReviewSeen(w, season); G().dirty = true; return r; };
+    sel.intlScreen ??= (code = null) => (W() ? iv.intlScreen(W(), code) : null);
+    sel.playerIntl ??= (pid) => (W() ? iv.playerIntl(W(), pid) : null);
+  } catch (e) { console.warn('Sezon ve milli takım görünümleri yüklenemedi', e); }
   act.acceptOffer ??= (offerId) => run('job.accept', { offerId });
   act.rejectOffer ??= (offerId) => run('job.reject', { offerId });
   act.withdrawJob ??= (clubId) => run('job.withdraw', { clubId });

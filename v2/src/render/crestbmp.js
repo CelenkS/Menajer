@@ -15,15 +15,17 @@ const attr = (s, k) => { const m = new RegExp(`\\s${k}="([^"]*)"`).exec(s); retu
 /**
  * Pull the <text> elements out of an SVG string. Pure.
  * @param {string} svg
- * @returns {{svg:string, texts:{str:string, x:number, y:number, size:number, weight:number, fill:string, anchor:string, family:string, len:number|null}[], vb:number[]}}
+ * @returns {{svg:string, texts:{str:string, x:number, y:number, size:number, weight:number, fill:string, anchor:string, family:string, len:number|null, rot:number, baseline:string}[], vb:number[]}}
  */
 export function splitSvgText(svg) {
   const texts = [];
   const out = svg.replace(/<text\b([^>]*)>([\s\S]*?)<\/text>/g, (_, a, body) => {
     const str = body.replace(/<[^>]+>/g, '').replace(/&(amp|lt|gt|quot|#39|apos);/g, (m) => UNESC[m]);
     const len = attr(a, 'textLength');
+    const rot = /rotate\(\s*([-\d.]+)(?:[\s,]+([-\d.]+)[\s,]+([-\d.]+))?\s*\)/.exec(attr(a, 'transform') || '');
     texts.push({ str, x: +(attr(a, 'x') || 0), y: +(attr(a, 'y') || 0), size: +(attr(a, 'font-size') || 16), weight: +(attr(a, 'font-weight') || 400),
-      fill: attr(a, 'fill') || '#000', anchor: attr(a, 'text-anchor') || 'start', family: attr(a, 'font-family') || 'sans-serif', len: len != null ? +len : null });
+      fill: attr(a, 'fill') || '#000', anchor: attr(a, 'text-anchor') || 'start', family: attr(a, 'font-family') || 'sans-serif', len: len != null ? +len : null,
+      rot: rot ? +rot[1] : 0, baseline: attr(a, 'dominant-baseline') === 'central' ? 'middle' : 'alphabetic' });
     return '';
   });
   const vbS = attr(svg.slice(0, svg.indexOf('>') + 1), 'viewBox');
@@ -56,10 +58,13 @@ export async function crestBitmap(svgStr, size = 256) {
     const font = `${t.weight} ${t.size * k}px ${famList(t.family)}`;
     try { if (document.fonts && document.fonts.load) await Promise.race([document.fonts.load(font, t.str), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { /* draw with what is there */ }
     // a thin outline in the opposite tone: on the striped crests the monogram otherwise vanishes into a stripe of its own colour
-    g.font = font; g.fillStyle = t.fill; g.strokeStyle = lumOf(t.fill) > 0.4 ? 'rgba(14,20,22,.85)' : 'rgba(242,245,243,.85)'; g.lineWidth = Math.max(1, t.size * k * 0.09); g.lineJoin = 'round'; g.textAlign = t.anchor === 'middle' ? 'center' : t.anchor === 'end' ? 'right' : 'left'; g.textBaseline = 'alphabetic';
-    const x = (t.x - vb[0]) * k, y = (t.y - vb[1]) * k;
+    g.font = font; g.fillStyle = t.fill; g.strokeStyle = lumOf(t.fill) > 0.4 ? 'rgba(14,20,22,.85)' : 'rgba(242,245,243,.85)'; g.lineWidth = Math.max(1, t.size * k * 0.09); g.lineJoin = 'round'; g.textAlign = t.anchor === 'middle' ? 'center' : t.anchor === 'end' ? 'right' : 'left'; g.textBaseline = /** @type {CanvasTextBaseline} */ (t.baseline || 'alphabetic');
+    let x = (t.x - vb[0]) * k, y = (t.y - vb[1]) * k;
+    // ring lettering: each letter rotated about its own anchor
+    if (t.rot) { g.save(); g.translate(x, y); g.rotate(t.rot * Math.PI / 180); x = 0; y = 0; }
     if (t.len) { const w = g.measureText(t.str).width, L = t.len * k; if (w > L) { g.strokeText(t.str, x, y, L); g.fillText(t.str, x, y, L); } else { g.save(); g.translate(x, y); g.scale(Math.min(1.25, L / Math.max(1, w)), 1); g.strokeText(t.str, 0, 0); g.fillText(t.str, 0, 0); g.restore(); } }
     else { g.strokeText(t.str, x, y); g.fillText(t.str, x, y); }
+    if (t.rot) g.restore();
   }
   return cv;
 }

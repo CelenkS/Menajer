@@ -11,6 +11,9 @@
  * @module render/sprites
  */
 
+import { kitDesign, awayDesign, kitSet, patternSlot2, numberInk } from './kits.js';
+import { crestBadge } from '../ui/ds/crest.js';
+
 export const DIRS = ['r', 'dr', 'd', 'ur', 'u'];
 const BOOT = [27, 28, 32];
 const HAIRMAP = { short: 'short', side: 'short', afro: 'afro', long: 'long', locks: 'long', bun: 'long', buzz: 'buzz', bald: null };
@@ -144,23 +147,58 @@ function compose(D, y0, h, w, fn) {
   h = Math.max(1, h); w = Math.max(1, Math.min(D.W, w || D.W)); const c = mkCanvas(w, h), g = c.getContext('2d'); const im = g.createImageData(w, h);
   fn(im.data, y0, w, h, D.W); applyGrade(im.data); g.putImageData(im, 0, 0); return c;
 }
+/** Shirt bounds of one frame (frame-local px, from the shirt plane), cached: anchors kit patterns and the back number. */
+const TORSO = new Map();
+function torsoBox(sc, key, D) {
+  const k = sc + key; if (TORSO.has(k)) return TORSO.get(k);
+  const F = S.atlas.scales[sc].frames[key]; if (!F || !D) return null;
+  const b = F.b, SH = D.ch[2], W = D.W; let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+  for (let y = 0; y < b[3]; y++) for (let x = 0, p = (b[1] + y) * W + b[0]; x < b[2]; x++, p++) if (SH[p] > 60) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const t = x1 < 0 ? null : { x0, y0, x1, y1 }; TORSO.set(k, t); return t;
+}
+/** Per-pixel pattern slot (1 = second colour) over an animation region, for hoops / halves / sash / sleeves / pinstripes. */
+const PMAPS = new Map();
+function patternMap(sc, an, pattern, D, w, h) {
+  const k = sc + an + pattern; if (PMAPS.has(k)) return PMAPS.get(k);
+  const A = S.atlas.scales[sc], P = A.regions[an]; const M = new Uint8Array(w * h);
+  for (const key in A.frames) { const F = A.frames[key]; if (F.a !== an) continue; const tb = torsoBox(sc, key, D); if (!tb) continue;
+    const dir = key.split('_').slice(-2, -1)[0], back = dir === 'u' || dir === 'ur', side = dir === 'r'; const b = F.b; const tw = tb.x1 - tb.x0 + 1, th = tb.y1 - tb.y0 + 1;
+    for (let yy = 0; yy < b[3]; yy++) { const py = b[1] + yy - P.bodyY; if (py < 0 || py >= h) continue;
+      for (let xx = 0; xx < b[2]; xx++) { const px = b[0] + xx; if (px >= w) continue;
+        let u = (xx - tb.x0) / tw; const v = (yy - tb.y0) / th; if (back) u = 1 - u;
+        M[py * w + px] = pattern === 'sleeves' ? (!side && Math.abs(u - 0.5) > 0.33 && v < 0.62 ? 1 : 0) : patternSlot2(pattern, u, v); } } }
+  PMAPS.set(k, M); return M;
+}
+const MAPPED = { hoops: 1, halves: 1, sash: 1, sleeves: 1, pinstripes: 1, chevron: 1, quarters: 1, gradient: 1, sidepanels: 1, band: 1, thinhoops: 1 };
 function kitSheet(sc, an, kit, gk) {
   const P = S.atlas.scales[sc].regions[an];
-  const main = rgb(gk ? kit.gk : kit.main), sec = rgb(gk ? kit.gkSec : kit.sec);
-  const shorts = gk ? rgb(kit.gk).map(v => Math.round(v * 0.75)) : rgb(kit.shorts), socks = rgb(gk ? kit.gk : kit.socks);
-  const stripes = !gk && kit.stripes, glove = gk ? rgb(kit.gkSec) : [0, 0, 0];
-  return cacheGet(`k${sc}${an}|${main}|${sec}|${shorts}|${socks}|${stripes ? 1 : 0}|${gk ? 1 : 0}`, D => compose(D, P.bodyY, P.bodyH, P.w, (o, y0, w, h, DW) => {
+  const pat = gk ? 'plain' : (kit.pattern || (kit.stripes ? 'stripes' : 'plain'));
+  const main = rgb(gk ? kit.gk : kit.main), sec = rgb(gk ? kit.gkSec : pat === 'sleeves' ? (kit.sleeve || kit.sec) : kit.sec), trim = rgb(gk ? (kit.gkTrim || kit.gkSec) : (kit.trim || kit.sec));
+  const shorts = gk ? (kit.gkShorts ? rgb(kit.gkShorts) : rgb(kit.gk).map(v => Math.round(v * 0.75))) : rgb(kit.shorts), socks = rgb(gk ? kit.gk : kit.socks);
+  const stripes = !gk && pat === 'stripes', glove = gk ? rgb(kit.gkSec) : [0, 0, 0];
+  return cacheGet(`k${sc}${an}|${main}|${sec}|${trim}|${shorts}|${socks}|${pat}|${gk ? 1 : 0}`, D => compose(D, P.bodyY, P.bodyH, P.w, (o, y0, w, h, DW) => {
     const [L, , SH, ST, TR, SO, SK, BT, HD] = D.ch;
+    const PM = MAPPED[pat] ? patternMap(sc, an, pat, D, w, h) : null;
     for (let y = 0, j = 0; y < h; y++) for (let x = 0, p = (y0 + y) * DW; x < w; x++, p++, j += 4) {
       const s = SH[p], t = TR[p], hh = SO[p], q = SK[p], b = BT[p], gl = gk ? HD[p] : 0;
       const A = s + t + hh + q + b + gl; if (!A) continue;
-      const st = stripes ? Math.min(ST[p], s) : 0, sm = s - st, l = L[p] / 255 / A;
-      o[j] = (sm * main[0] + (st + t) * sec[0] + hh * shorts[0] + q * socks[0] + b * BOOT[0] + gl * glove[0]) * l;
-      o[j + 1] = (sm * main[1] + (st + t) * sec[1] + hh * shorts[1] + q * socks[1] + b * BOOT[1] + gl * glove[1]) * l;
-      o[j + 2] = (sm * main[2] + (st + t) * sec[2] + hh * shorts[2] + q * socks[2] + b * BOOT[2] + gl * glove[2]) * l;
+      const st = stripes ? Math.min(ST[p], s) : PM && PM[j >> 2] ? s : 0, sm = s - st, l = L[p] / 255 / A;
+      o[j] = (sm * main[0] + st * sec[0] + t * trim[0] + hh * shorts[0] + q * socks[0] + b * BOOT[0] + gl * glove[0]) * l;
+      o[j + 1] = (sm * main[1] + st * sec[1] + t * trim[1] + hh * shorts[1] + q * socks[1] + b * BOOT[1] + gl * glove[1]) * l;
+      o[j + 2] = (sm * main[2] + st * sec[2] + t * trim[2] + hh * shorts[2] + q * socks[2] + b * BOOT[2] + gl * glove[2]) * l;
       o[j + 3] = A > 255 ? 255 : A;
     }
   }), sc, P.page);
+}
+/** Shirt number on a player seen from behind (canvas text over the torso; skipped while it would be under ~6 px). */
+function drawNumber(g, x, y, s, sc, key, mir, kit, isGK, num) {
+  const A = S.atlas.scales[sc], F = A.frames[key]; if (!F) return; const D = S.data[sc + ':' + A.regions[F.a].page]; const tb = torsoBox(sc, key, D); if (!tb) return;
+  const th = (tb.y1 - tb.y0) * s; const fs = th * 0.4; if (fs < 6) return;
+  let cx = (-F.b[4] + (tb.x0 + tb.x1) / 2) * s; if (mir) cx = -cx; const cy = (-F.b[5] + tb.y0) * s + th * 0.36;
+  const ink = isGK ? (lum(kit.gk) > 0.3 ? '#14181F' : '#EEF0F0') : numberInk(kit);
+  g.save(); g.font = `800 ${fs.toFixed(1)}px "Sofia Sans Condensed","Arial Narrow",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = Math.max(1, fs * 0.12); g.strokeStyle = lum(ink) > 0.3 ? 'rgba(0,0,0,.35)' : 'rgba(255,255,255,.3)'; g.strokeText(String(num), x + cx, y + cy);
+  g.fillStyle = ink; g.fillText(String(num), x + cx, y + cy); g.restore();
 }
 function baseSheet(sc, an, skin) {
   const P = S.atlas.scales[sc].regions[an]; const c0 = rgb(skin);
@@ -192,7 +230,7 @@ function hairSheet(sc, an, style, col) {
  */
 /** Device pixels per drawing unit (canvas transform), so the 2x sheets kick in on high-DPI screens and close zoom. */
 function devScale(g) { try { const m = g.getTransform(); return Math.hypot(m.a, m.b) || 1; } catch (e) { return 1; } }
-export function drawPlayer(g, x, y, h, vx, vy, anim, phase, kit, look, isGK) {
+export function drawPlayer(g, x, y, h, vx, vy, anim, phase, kit, look, isGK, num) {
   if (!S.ready) return false; look = look || {}; const tall = look.tall || 1; const hh = h * tall;
   const A1 = S.atlas.scales['1'];
   let sc = '1';
@@ -200,6 +238,7 @@ export function drawPlayer(g, x, y, h, vx, vy, anim, phase, kit, look, isGK) {
   if (S.hi && hh * devScale(g) > A1.refH * 1.02 && a0 && S.atlas.scales['2'] && S.atlas.scales['2'].regions[a0] && S.atlas.scales['2'].regions[a0].page === 'core' && pageData('2', 'core')) sc = '2';
   const [key, mir] = frameKey(S.atlas.anims, anim, phase, vx || 0, vy || 0);
   if (drawFrame(g, x, y, hh, sc, key, mir, kit, look, isGK)) {
+    if (num != null && /_(u|ur)_/.test(key)) drawNumber(g, x, y, hh / S.atlas.scales[sc].refH * (ANIM_FIX[S.atlas.scales[sc].frames[key]?.a] || 1), sc, key, mir, kit, isGK, num);
     // short one-shot kicks/headers have only 3–4 baked frames: blend towards the next one so the leg swings instead of jumping
     const AN = S.atlas.anims[ALIAS[anim] || anim];
     if (AN && BLEND[ALIAS[anim] || anim] && phase > 0 && phase < 1) {
@@ -317,7 +356,7 @@ function hs(c) { const [r, g, b] = rgb(c).map(v => v / 255); const mx = Math.max
 /** Shirts clash when close in colour, or when both are saturated in the same hue family (claret vs red reads as one team on a small sprite). */
 function clash(x, y) { if (cdist(x, y) < 160) return true; const [h1, s1] = hs(x), [h2, s2] = hs(y); const dh = Math.min(Math.abs(h1 - h2), 360 - Math.abs(h1 - h2));
   return s1 > 0.45 && s2 > 0.45 && dh < 28 && cdist(x, y) < 240; }
-const GKPAL = ['#D8DC4A', '#2A2F36', '#E06A9A', '#3FBF8E'];
+const GKPAL = ['#D8DC4A', '#2A2F36', '#E06A9A', '#3FBF8E', '#F08A2E', '#6B5BD6'];
 /**
  * Resolve both kits with clash logic: if the away shirt is too close to the home shirt, the away side wears its
  * second colour (or a neutral change kit); goalkeepers get distinct colours from both outfields.
@@ -328,15 +367,29 @@ export function resolveKits(home, away) {
     const c = (t && t.colors) || (i ? ['#1D4ED8', '#FFFFFF'] : ['#C8102E', '#FFFFFF']);
     return Object.assign({ main: c[0], sec: c[1] || '#FFFFFF', shorts: c[2] || c[1] || '#FFFFFF', socks: c[0], stripes: false }, (t && t.kit) || {});
   };
-  const h = base(home, 0); let a = base(away, 1);
-  if (clash(h.main, a.main)) {
-    const alt = a.sec && cdist(h.main, a.sec) > 200 && !clash(h.main, a.sec) ? a.sec : (lum(h.main) > 0.5 ? '#1A1C20' : '#F2F0EB');
-    a = Object.assign({}, a, { main: alt, sec: a.main, socks: alt, shorts: cdist(alt, a.shorts) < 90 ? a.main : a.shorts, stripes: false, alt: true });
+  const h = kitDesign(home, base(home, 0)); let a = kitDesign(away, base(away, 1));
+  // a striped / hooped / halved shirt reads as both its colours: either one close to the other side's shirt is a clash
+  const two = (k) => (k.pattern === 'stripes' || k.pattern === 'hoops' || k.pattern === 'halves' || k.pattern === 'quarters' || k.pattern === 'thinhoops' ? [k.main, k.sec] : [k.main]);
+  const clashes = (k) => two(h).some((x) => two(k).some((y) => clash(x, y)));
+  if (clashes(a)) {
+    // the club's own change strips first (render/kits.js kitSet), then a neutral one
+    let set = null; try { set = away && away.colors ? kitSet(away) : null; } catch (e) { set = null; }
+    const own = set && [set.away, set.third].find((k) => !clashes(k));
+    if (own) a = Object.assign({}, a, own, { gk: a.gk, gkSec: a.gkSec });
+  }
+  if (clashes(a)) {
+    const alt = a.sec && cdist(h.main, a.sec) > 200 && !clash(h.main, a.sec) && !two(h).some((x) => clash(x, a.sec)) ? a.sec : (lum(h.main) > 0.5 ? '#1A1C20' : '#F2F0EB');
+    a = awayDesign(away, a, alt);
   }
   const pickGK = (avoid) => GKPAL.find(c => avoid.every(x => cdist(c, x) > 170)) || '#3FBF8E';
   h.gk = h.gk && [h.main, a.main].every(x => cdist(h.gk, x) > 170) ? h.gk : pickGK([h.main, a.main]);
   a.gk = a.gk && [h.main, a.main, h.gk].every(x => cdist(a.gk, x) > 170) ? a.gk : pickGK([h.main, a.main, h.gk]);
   h.gkSec = h.gkSec || '#14181F'; a.gkSec = a.gkSec || '#14181F';
+  // keepers: their own strip (shirt, darker shorts, contrast trim), never one of the outfield colours
+  // chest badge for the 3D shirts (render3d/body.js draws it with Path2D)
+  for (const [k, t] of [[h, home], [a, away]]) if (t && t.name && !k.badge) { try { k.badge = crestBadge(t); } catch (e) { /* no badge */ } }
+  for (const k of [h, a]) { k.gkShorts = k.gkShorts || (lum(k.gk) > 0.4 ? '#1B1F25' : '#2B3038'); k.gkTrim = k.gkTrim || (lum(k.gk) > 0.45 ? '#14181F' : '#E9ECEF'); }
   return [h, a];
 }
 export { lum as luminance, cdist as colorDistance };
+export { refereeKit } from './kits.js';

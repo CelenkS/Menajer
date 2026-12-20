@@ -32,6 +32,7 @@ import { ZOOMS } from '../../render/camera.js';
 import { IP_ROLES } from '../../match/roles.js';
 import * as SFX from '../../audio/sfx.js';
 import * as MUS from '../../audio/music.js';
+import { recordCommands, fastForward, tickOf, captureInputs, applyInputs, saveLive, loadLive, clearLive, matchesSetup } from './match-resume.js';
 
 const SPEEDS = [1, 2, 4, 8];
 const SHOUT_TR = { encourage: 'Cesaretlendir', demand: 'Daha fazlasını iste', calm: 'Sakinleş', focus: 'Konsantre ol', press: 'Bastırın', tighten: 'Kapanın', attack: 'Hücuma çıkın', waste: 'Oyunu yavaşlat' };
@@ -94,6 +95,7 @@ export function liveTable(rows, homeId, awayId, score) {
  * @param {{ match?:any, engine?:{createMatch:Function}, home:any, away:any, seed?:number, comp?:{name?:string, euro?:boolean, round?:string, ko?:boolean, pens?:boolean, et?:boolean, derby?:boolean},
  *   venue?:{stadium?:string, city?:string, seats?:number, attendance?:number, night?:boolean, atmo?:number, awayFill?:number}, userSide?:number, fav?:number,
  *   assets?:{sprites?:string, audio?:string}, director?:{fixedSegs?:number[][], compactReplay?:boolean}, mode?:string, speed?:number, autoplay?:boolean, lite?:boolean,
+ *   resume?:{tick:number, cmds:any[]}, onCommand?:(log:any[])=>void,
  *   ceremony?:boolean, onHalfTime?:(ctl:any)=>Promise<void|false>|void|false, onFullTime?:(result:any, report:any)=>void, onLeave?:()=>void, openSheet?:(hash:string)=>void }} o
  */
 export function mountMatch(root, o) {
@@ -122,7 +124,7 @@ export function mountMatch(root, o) {
   const topbar = h('div', { class: 'mx-top' });
   root.append(topbar, stage, ctl, dock, side);
   const desk = matchMedia('(min-width:1000px) and (min-height:521px)');
-  const hud = createHud(stage, { home: teams[0], away: teams[1], comp, userSide, clubUi: cUi, crest: (T, size) => crest({ name: T.name, colors: T.colors, abbr: T.abbr }, size), venue: { stadium: venue.stadium, city: venue.city, attendance: att } });
+  const hud = createHud(stage, { home: teams[0], away: teams[1], comp, userSide, clubUi: cUi, crest: (T, size) => crest({ name: T.name, colors: T.colors, abbr: T.abbr, short: T.short, design: T.design, founded: T.founded }, size), venue: { stadium: venue.stadium, city: venue.city, attendance: att } });
   function placeHud() {
     const parts = ['.mh-bug', '.mh-bugsub', '.mh-mom'].map((q) => hud.root.querySelector(q) || topbar.querySelector(q)).filter(Boolean);
     if (desk.matches) topbar.append(...parts); else hud.root.prepend(...parts);
@@ -131,9 +133,10 @@ export function mountMatch(root, o) {
 
   // ---------- state ----------
   const st = { speed: +(o.speed || LS('match_speed', 1)) || 1, mode: o.mode || LS('match_hl', 'full'), paused: o.autoplay === false, view: LS('match_view', 'tv'), zoom: +LS('match_zoom', 1), names: NAMES_MODES.includes(LS('match_names', 'carrier')) ? LS('match_names', 'carrier') : 'carrier', tab: 'stats', side: false, subQ: [], ended: false, ht: false, destroyed: false, lastStatT: 0, feedN: 0, pickOut: null };
-  st.side = !phone && LS('match_panel', '1') === '1'; root.classList.toggle('mx--side', st.side);
+  // the numbers panel floats over the pitch: closed unless the user opened it (the pitch keeps the whole stage)
+  st.side = !phone && LS('match_panel2', '0') === '1'; root.classList.toggle('mx--side', st.side);
   st.dock = !phone && (desk.matches || LS('match_dock', '1') === '1'); root.classList.toggle('mx--dock', st.dock);
-  if (desk.matches) { st.side = innerWidth >= 1280; root.classList.toggle('mx--side', st.side); }
+  if (desk.matches) { st.side = innerWidth >= 1280 && LS('match_panel2', '0') === '1'; root.classList.toggle('mx--side', st.side); }
   desk.addEventListener?.('change', () => { placeHud(); if (desk.matches) { st.dock = true; root.classList.add('mx--dock'); } renderDock(); renderControls(); });
   st.an = Object.assign({}, AN_OFF); st.anView = null; st.lastOwner = null; st.anHeat = null; let anT = 0;
   // ---------- analysis view ("Analiz"): overlays on the pitch + a numbers panel; off by default, one tap on ----------
@@ -197,7 +200,7 @@ export function mountMatch(root, o) {
 
   // ---------- pre-match: choreography (card mosaics) and the ceremony ----------
   // settings (T5): menajer2_match_cere 'on'|'off', menajer2_match_flares 'on'|'off'
-  const cereOn = o.ceremony !== false && LS('match_cere', 'on') !== 'off' && !(o.match && o.match.state && o.match.state.t > 1);
+  const cereOn = o.ceremony !== false && !(o.resume && o.resume.tick > 0) && LS('match_cere', 'on') !== 'off' && !(o.match && o.match.state && o.match.state.t > 1);
   const tLevel = tifoLevel({ fill: Math.min(1, att / seats), seats, atmo: venue.atmo ?? 0.7, derby: !!comp.derby, final: /final/i.test(comp.round || ''), decider: !!comp.decider, ko: !!comp.ko });
   const clubWord = (T) => [T.short, T.name].filter(Boolean).sort((a, b) => a.length - b.length)[0] || '';
   const tPlan = planTifo({ level: tLevel, seed: o.seed ?? 1, home: { name: clubWord(teams[0]), city: venue.city }, derby: !!comp.derby });
@@ -208,7 +211,7 @@ export function mountMatch(root, o) {
   (function loadCrest() {
     const done = () => { pitch.setTifo(tPlan, { home: acc3(kits[0]), away: acc3(kits[1]), crest: crestImg, t0: cer ? -cer.dur + 0.5 : 0.5, mainDelay: cer ? 4.2 : 0.8 }); if (!cer) pitch.dropTifo(24); };
     try {
-      const n = crest({ name: teams[0].name, colors: teams[0].colors, abbr: teams[0].abbr }, 256); const sv = n && (n.tagName === 'svg' ? n : n.querySelector && n.querySelector('svg'));
+      const n = crest({ name: teams[0].name, colors: teams[0].colors, abbr: teams[0].abbr, short: teams[0].short, design: teams[0].design, founded: teams[0].founded }, 256); const sv = n && (n.tagName === 'svg' ? n : n.querySelector && n.querySelector('svg'));
       if (!sv) { done(); return; } if (!sv.getAttribute('xmlns')) sv.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); sv.setAttribute('width', '256'); sv.setAttribute('height', '256');   // twice the largest on-screen size, so the flag's crest stays sharp
       crestBitmap(new XMLSerializer().serializeToString(sv), 256).then((cv) => { crestImg = cv; done(); }, () => done());   // lettering drawn with the page fonts (an <img> SVG cannot use them)
     } catch (e) { done(); }
@@ -219,9 +222,19 @@ export function mountMatch(root, o) {
     if (!st.cer) return; st.cer = null; skipCere.remove(); root.classList.remove('mx--cere'); SFX.ceremony('end'); introT = 0.9; pitch.dropTifo(22);
     crowdReact('kickoff', 52.5); if (tPlan.confetti) pitch.burst('confetti', 52.5, [kits[0].main, kits[0].sec]);
   }
-  /** the cutaway camera: high over the near side, looking at the stands behind the goal end, a slow drift */
-  function cutShot(c) { const side = c.x > 52.5 ? 1 : -1; const lx = 52.5 + side * 34, u = c.t / c.dur;
-    return { mode: 'tv', px: lx - side * (6 - u * 8), py: 104, pz: 30, lx, ly: -4, lz: 10, visW: 62 - u * 8, cy: 0.5 }; }
+  /** the reaction close-up after a goal or a big chance: a low touchline camera on the players by the box (stands only
+   *  as the backdrop behind them), a slow push in and drift; never a shot of the empty stands */
+  function cutShot(c, smp) { const side = c.x > 52.5 ? 1 : -1; const u = c.t / c.dur; const e = u * u * (3 - 2 * u);
+    // aim at the players gathered near the moment (celebrating, reacting), locked when the cut starts so it does not wander
+    const ps0 = (smp && smp.players) || []; const sc0 = c.by != null ? ps0.find((q) => q.id === c.by) : null;
+    const dk = 1 - Math.exp(-Math.max(0, c.t - (c.lt ?? c.t)) * 2.2); c.lt = c.t;   // time-based, so slow devices follow just as well
+    if (c.ax != null && sc0) { c.ax += (sc0.x - c.ax) * dk; c.ay += (sc0.y - c.ay) * dk; }   // drift after the scorer's celebration run
+    if (c.ax == null) { const ps = ps0; const sc = sc0;   // a goal: around the scorer
+      const ox = sc ? sc.x : c.x, oy = sc ? sc.y : (c.y ?? 34); let n = 0, sx = 0, sy = 0;
+      for (const q of ps) { if (Math.hypot(q.x - ox, q.y - oy) < (sc ? 14 : 26)) { n++; sx += q.x; sy += q.y; } }
+      c.ax = sc ? (ox * 2 + (n ? sx / n : ox)) / 3 : n >= 2 ? sx / n : c.x - side * 9; c.ay = sc ? (oy * 2 + (n ? sy / n : oy)) / 3 : n >= 2 ? sy / n : oy; }
+    const lx = Math.max(6, Math.min(99, c.ax)), ly = Math.max(3, Math.min(64, c.ay));   // celebrations end at the corner flag: follow them there
+    return { mode: 'tv', px: lx - side * (5 - e * 7), py: ly + 27, pz: 8.5, lx, ly, lz: 1.2, visW: 23 - e * 4, cy: 0.5 }; }
   /** one ceremony frame: the scripted line-up and camera; the match clock waits */
   function cereStep(dt) {
     const C = st.cer; C.t += dt; const t = C.t, cr = C.c;
@@ -252,7 +265,7 @@ export function mountMatch(root, o) {
     const ck = crowdKindOf(e, { sideOf: (pid) => { const i = info(pid); return i ? i.side : 0; } });
     if (ck && !inf.skipped) crowdReact(ck, e.x != null ? e.x : S.ball.x);
     // crowd cutaway: a goal (2.6 s) or a big chance (1.4 s) cuts to the stand behind that goal, at normal speed only
-    if (!quiet && !D.replay && (e.type === 'goal' || ((ck === 'save' || ck === 'miss') && (e.xg || 0) > 0.3))) st.cut = { t: e.type === 'goal' ? -0.9 : -0.5, dur: e.type === 'goal' ? 2.6 : 1.4, x: e.x != null ? e.x : S.ball.x };
+    if (!quiet && !D.replay && (e.type === 'goal' || ((ck === 'save' || ck === 'miss') && (e.xg || 0) > 0.3))) st.cut = { t: e.type === 'goal' ? -0.9 : -0.5, dur: e.type === 'goal' ? 2.6 : 1.4, x: e.x != null ? e.x : S.ball.x, y: e.y != null ? e.y : S.ball.y, by: e.by };
     // lower-third event cards, assistant whispers & camera
     // assistant advice: kept even when the moment itself is skipped (highlight modes); shown as a bubble and on the board
     if (e.type === 'advice' && e.side === userSide && !st.ended && ADVICE[e.reason]) addTip(e);
@@ -535,7 +548,7 @@ export function mountMatch(root, o) {
     ].filter(Boolean));
   }
   /** phone landscape: the side panel slides in over the pitch on demand */
-  function openSide(on) { st.side = !!on; root.classList.toggle('mx--side', st.side); if (!phone) LSset('match_panel', st.side ? '1' : '0'); renderControls(); }
+  function openSide(on) { st.side = !!on; root.classList.toggle('mx--side', st.side); if (!phone) LSset('match_panel2', st.side ? '1' : '0'); renderControls(); }
   function setPaused(p) { D.paused = p; st.paused = p; renderControls(); }
   function setSpeed(s) { st.speed = s; D.setSpeed(s); LSset('match_speed', s); SFX.setQuiet(s >= 4); renderControls(); }
   function openModeMenu(anchor) {
@@ -699,6 +712,17 @@ export function mountMatch(root, o) {
     renderPlayers();
   }
 
+  // ---------- resume ----------
+  // a saved match (reload, crash, left and came back): rebuild it to the saved tick from the seed and the command log
+  // (everything the event handlers use is set up by now), then record every command from here on; the save point
+  // itself is the route's job (o.onCommand, ctl.snapshot())
+  if (o.resume && o.resume.tick > 0) {
+    try { fastForward(match, o.resume, D); st.resumed = true; } catch (err) { console.error(err); }
+    // score and clock of the saved moment at once (not 0-0, 00:00 while the sprites load), and no presentation card
+    const fr = D.tape.frameAt(D.ph); if (fr) { hud.score(fr.score || S.score); hud.clock(fr.clock, fr.ml || String(fr.min), fr.added || 0); }
+  }
+  const cmdLog = recordCommands(match, { log: (o.resume && o.resume.cmds) || [], onCmd: (l) => { if (o.onCommand) o.onCommand(l); } });
+
   // ---------- loop ----------
   let last = performance.now(), raf = 0, sndT = 0, statT = 0, introT = 3.5;
   setFaceSource((id) => (pvOf(id) || {}).face || null);   // figures wear the player's own skin and hair
@@ -723,14 +747,14 @@ export function mountMatch(root, o) {
     if (assetsOk && pitch.diag) { const bad = pitch.diag.sprites !== 'ok';   // the match runs on the simple figures while the sprites retry: say so
       if (bad && !st.gfxNote) { st.gfxNote = h('div', { class: 'mx-gfxnote', role: 'status' }, 'Oyuncu çizimleri yüklenemedi, yeniden deneniyor. Maç sürüyor.'); stage.appendChild(st.gfxNote); }
       else if (!bad && st.gfxNote) { st.gfxNote.remove(); st.gfxNote = null; } }
-    if (!assetsOk) { const cr = pitch.crowd(); if (cr) cr.urgent = true; assetsOk = (spritesOk && (!cr || cr.done || now - t0Mount > 1500)) || now - t0Mount > 3500; /* the crowd fills in while play runs; never hold a black screen long */ if (cr && cr.done && !st.crowdMark) { st.crowdMark = 1; performance.mark('mx-crowd'); } if (assetsOk) { performance.mark('mx-play'); if (cr) cr.urgent = false; } if (!assetsOk) { hud.intro(true); if (baseOk && s0) pitch.render({ s: s0, t: D.viewTime(), track: D.track, info, jumped: true, emphasis: null, replay: false, names: st.names }, dt); return; } }
+    if (!assetsOk) { const cr = pitch.crowd(); if (cr) cr.urgent = true; assetsOk = (spritesOk && (!cr || cr.done || now - t0Mount > 1500)) || now - t0Mount > 3500; /* the crowd fills in while play runs; never hold a black screen long */ if (cr && cr.done && !st.crowdMark) { st.crowdMark = 1; performance.mark('mx-crowd'); } if (assetsOk) { performance.mark('mx-play'); if (cr) cr.urgent = false; } if (!assetsOk) { hud.intro(!st.resumed); if (baseOk && s0) pitch.render({ s: s0, t: D.viewTime(), track: D.track, info, jumped: true, emphasis: null, replay: false, names: st.names }, dt); return; } }
     if (st.cer) { cereStep(dt); return; }
     if (introT > 0) { if (D.ph > 5) introT = 0; introT -= dt; hud.intro(introT > 0.4); }
     if (st.reel) { const r = reelStep(dt); if (r && r.s) { pitch.setView('tv'); pitch.setZoom(1); pitch.render({ s: r.s, t: r.t, track: D.track, info, jumped: r.jumped, replay: true, names: st.names, an: anOpts(), tape: st.reel && st.reel.tape }, dt); } return; }
     const s = D.update(introT > 0 ? 0 : dt);
     const ov = D.cameraOverride(); if (ov) { if (pitch.view !== ov.cam) pitch.setView(ov.cam); pitch.setZoom(ov.zoom); } else if (pitch.view !== st.view || pitch.zoom !== st.zoom) { pitch.setView(st.view); pitch.setZoom(st.zoom); }
     if (s && s.ball.owner != null) st.lastOwner = s.ball.owner;
-    let cine = null; if (st.cut) { st.cut.t += dt; if (st.cut.t > st.cut.dur || D.replay || D.skipping) st.cut = null; else if (st.cut.t > 0) cine = cutShot(st.cut); }
+    let cine = null; if (st.cut) { st.cut.t += dt; if (st.cut.t > st.cut.dur || D.replay || D.skipping) st.cut = null; else if (st.cut.t > 0) cine = cutShot(st.cut, s); }
     if (st.an.on) { anT += dt; if (anT > 0.5) { anT = 0; st.anHeat = anHeat(); renderAn(); } }
     // the board covers the pitch: no drawing at all while it is open (the match itself keeps running above)
     if (s && !st.board) { pitch.render({ s, t: D.viewTime(), track: D.track, info, jumped: D.jumped || st.boardJump, names: st.names, an: anOpts(), tape: D.tape, cine, receiver: pendingReceiver(D.events, D.viewTime(), s.ball.owner), emphasis: D.emphasis, replay: !!D.replay, fade: D.fade, focus: celebFocus(s, D.viewTime()), zoomBoost: D.replay ? 0 : D.emphasis ? 0.8 : D.track.shotAt(D.viewTime()) ? 0.5 : 0 }, dt); st.boardJump = false; }
@@ -773,7 +797,7 @@ export function mountMatch(root, o) {
 
   // ---------- end ----------
   /** full-time card team: crest + full short name, or crest + abbreviation on a phone (CSS picks one; never cut mid-word) */
-  const endTeam = (i) => h('b', { class: 'mx-end__t', title: teams[i].name }, crest({ name: teams[i].name, colors: teams[i].colors, abbr: teams[i].abbr }, 26),
+  const endTeam = (i) => h('b', { class: 'mx-end__t', title: teams[i].name }, crest({ name: teams[i].name, colors: teams[i].colors, abbr: teams[i].abbr, short: teams[i].short, design: teams[i].design, founded: teams[i].founded }, 26),
     h('span', { class: 'mx-end__nm' }, teams[i].short), h('span', { class: 'mx-end__ab' }, abbrOf(teams[i])));
   function endMatch() {
     if (st.ended) return; st.ended = true; if (st.board) setBoard(false, true); renderControls(); renderPane(); hud.ended(true); renderTip();
@@ -801,6 +825,19 @@ export function mountMatch(root, o) {
     const s = R.tape.sample(R.t); const j = !!R.jump; R.jump = false; return { s, t: R.t, jumped: j };
   }
   function leave() { destroy(); if (o.onLeave) o.onLeave(); }
+  /** Left the screen with the match unfinished (another route is shown): stop drawing, sound and keys; the match waits. */
+  function suspend() {
+    if (st.destroyed || st.suspended) return; st.suspended = true; st.wasPaused = D.paused;
+    D.paused = true; cancelAnimationFrame(raf); raf = 0; removeEventListener('keydown', onKey); removeEventListener('resize', resize);
+    root.querySelector('.mx-hlpop')?.remove(); SFX.stop(); MUS.duck(false);
+  }
+  /** Back on the screen: the same match carries on from where it was (no ceremony, no restart). */
+  function wake() {
+    if (st.destroyed || !st.suspended) return; st.suspended = false;
+    addEventListener('keydown', onKey); addEventListener('resize', resize); MUS.duck(true);
+    D.paused = !!st.wasPaused; st.paused = D.paused; last = performance.now(); D.jumped = true; resize(); renderControls();
+    if (!o.manualClock) raf = requestAnimationFrame(frame);
+  }
   function destroy() {
     if (st.destroyed) return; st.destroyed = true; cancelAnimationFrame(raf); removeEventListener('keydown', onKey); removeEventListener('resize', resize); if (ro) ro.disconnect();
     SFX.stop(); MUS.duck(false); pitch.destroy(); hud.destroy();
@@ -812,19 +849,36 @@ export function mountMatch(root, o) {
   let manT = performance.now();
   const ctl$ = {
     /** manual clock (frame-exact video capture): advance one frame of dt seconds */
-    advance(dtS) { manT += dtS * 1000; frame(manT); return { ready: assetsOk, skipping: !!D.skipping && !D.replay, replay: !!D.replay, ph: D.ph }; }, match, director: D, pitch, hud, destroy, setPaused, setSpeed, setMode, setView, setZoom, setRender, setTab, setNames, setBoard, state: st, sound: SFX, music: MUS };
+    advance(dtS) { manT += dtS * 1000; frame(manT); return { ready: assetsOk, skipping: !!D.skipping && !D.replay, replay: !!D.replay, ph: D.ph }; }, match, director: D, pitch, hud, destroy, suspend, wake,
+    /** save point: the engine tick reached and every command given so far (see match-resume.js) */
+    snapshot: () => ({ tick: tickOf(match), ph: D.ph, cmds: cmdLog.slice(), ended: st.ended }), setPaused, setSpeed, setMode, setView, setZoom, setRender, setTab, setNames, setBoard, state: st, sound: SFX, music: MUS };
   return ctl$;
 }
 
 // ---------- route ----------
 /**
  * The live route. The app re-renders the current screen on every world change (finishMatch is one), so the live screen is
- * kept: a re-render returns the same mounted element and the match keeps running. It is destroyed when the route is left.
+ * kept: a re-render returns the same mounted element and the match keeps running. Leaving the route (back button, a
+ * link, the shell) does NOT end the match: it is suspended in memory and carries on from the same moment when the route
+ * is opened again ("Maça çık" on the pre-match screen, Devam). It is also saved (seed + kick-off inputs + command log +
+ * tick, see match-resume.js) every few seconds, on every command and when the page is hidden, so a reload or a crash
+ * resumes at the same minute with the same result. The save is cleared when the result is committed.
  * A fixture that already has a result goes to the result screen instead of being played again.
  */
-let live = null;   // { fid, wrap, ctl }
-function leaveLive() { if (live) { try { live.ctl && live.ctl.destroy(); } catch (e) { console.error(e); } live = null; } }
-addEventListener('hashchange', () => { if (live && !location.hash.startsWith(`#/mac/${live.fid}/canli`)) leaveLive(); });
+let live = null;   // { fid, wrap, ctl, save }
+function leaveLive() { if (live) { try { live.ctl && live.ctl.destroy(); } catch (e) { console.error(e); } if (live.timer) clearInterval(live.timer); live = null; } }
+function persistLive() { if (live && live.save) try { live.save(); } catch (e) { console.error(e); } }
+addEventListener('hashchange', () => {
+  if (!live || location.hash.startsWith(`#/mac/${live.fid}/canli`)) return;
+  persistLive(); try { live.ctl && live.ctl.suspend && live.ctl.suspend(); } catch (e) { console.error(e); }
+});
+addEventListener('pagehide', persistLive);
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persistLive(); });
+/** Is a live match of this fixture in progress (in memory or saved)? The pre-match screen can say "Maça dön". */
+export function liveInProgress(fid) {
+  if (live && live.fid === String(fid) && live.ctl && !live.ctl.state.ended) return true;
+  const s = loadLive(); return !!(s && String(s.fid) === String(fid) && (s.tick | 0) > 0);
+}
 
 /** Board data from the game: the league table with our live score counted in; nothing for cups (the panel stays hidden). */
 function boardSource(sel, fx) {
@@ -840,15 +894,25 @@ async function routeRender(params, ctx, wrap) {
   try {
     const port = await import('../port.js'); const sel = port.sel, act = port.act;
     const fx = sel && sel.fixture ? sel.fixture(+params.id) : null;
-    if (fx && fx.result) { leaveLive(); ctx.nav(`#/mac/${params.id}/sonuc`); return; }
-    const setup = sel && sel.matchSetup ? sel.matchSetup(+params.id) : null;
+    if (fx && fx.result) { leaveLive(); clearLive(); ctx.nav(`#/mac/${params.id}/sonuc`); return; }
+    const setup0 = sel && sel.matchSetup ? sel.matchSetup(+params.id) : null;
+    // a saved match of this fixture: rebuild it at the saved minute with the kick-off inputs it had (no ceremony)
+    const date = sel && sel.date ? sel.date() : undefined;
+    const saved = loadLive(); const resume = setup0 && matchesSetup(saved, params.id, setup0, date) ? saved : null;
+    if (saved && !resume) clearLive();
+    const inputs = resume ? resume.inputs : setup0 ? captureInputs(setup0) : null;
+    const setup = resume ? applyInputs(setup0, resume.inputs) : setup0;
     if (!setup) { wrap.append(h('div', { class: 'k-empty' }, h('p', { class: 'k-empty__t' }, 'Canlı maç hazırlanamadı'), h('p', { class: 'k-empty__x' }, 'Maç kurulumu bulunamadı.'))); return; }
     const engine = await import('../../match/engine.js');
     let openTeamTalk = null; try { ({ openTeamTalk } = await import('./gameday.js')); } catch (e) { /* T5 scene not present */ }
     let openScreenSheet = null; try { ({ openScreenSheet } = await import('./sheet.js')); } catch (e) { /* optional */ }
     let openLiveTactics = null; try { ({ openLiveTactics } = await import('./live-tactics.js')); } catch (e) { console.warn(e); }
     const root = h('div', { class: 'mx-host on-dark' }); wrap.append(root);
-    const ctl = mountMatch(root, Object.assign({ engine }, setup, {
+    let ctl = null;
+    const save = () => { if (!ctl || ctl.state.destroyed) return; const sn = ctl.snapshot(); if (sn.ended) return; saveLive({ fid: String(params.id), seed: setup.seed, date, tick: sn.tick, ph: sn.ph, cmds: sn.cmds, inputs }); };
+    ctl = mountMatch(root, Object.assign({ engine }, setup, {
+      resume: resume ? { tick: resume.tick, ph: resume.ph, cmds: resume.cmds } : undefined,
+      onCommand: () => save(),
       // the dressing-room scene (T5) holds the second half until the talk is done
       onHalfTime: openTeamTalk ? (c) => new Promise((res) => { const sc = c && c.match ? c.match.state.score : null; const us = setup.userSide || 0;
         let r = null; try { r = openTeamTalk('ht', params.id, { score: sc ? [sc[us], sc[1 - us]] : undefined, onDone: () => res() }); } catch (e) { console.error(e); } if (!r) res(false); }) : undefined,   // false: no scene, the screen's own resume button
@@ -856,18 +920,29 @@ async function routeRender(params, ctx, wrap) {
       openTactics: openLiveTactics || undefined,
       pview: sel && sel.player ? (id) => sel.player(id) : undefined,   // faces, overall and stars in the player list
       board: boardSource(sel, fx),   // "Pano": live league table (other matches of the day are simulated after ours, so no live scores)
-      onFullTime: (result, report) => { try { if (act && act.finishMatch) act.finishMatch(+params.id, result, report); } catch (e) { console.error(e); } },
+      onFullTime: (result, report) => { clearLive(); if (live) { clearInterval(live.timer); live.save = null; } try { if (act && act.finishMatch) act.finishMatch(+params.id, result, report); } catch (e) { console.error(e); } },
       onLeave: () => { leaveLive(); ctx.nav(`#/mac/${params.id}/sonuc`); },
     }));
-    if (live && live.wrap === wrap) live.ctl = ctl;
+    if (live && live.wrap === wrap) {
+      live.ctl = ctl; live.save = save; live.sel = sel; save();
+      live.timer = setInterval(() => { if (live && live.ctl === ctl && !ctl.state.suspended) save(); }, 4000);
+      // left while the screen was still loading: hold it like any other suspended match
+      if (!location.hash.startsWith(`#/mac/${live.fid}/canli`)) ctl.suspend();
+    } else ctl.destroy();
   } catch (err) { console.error(err); wrap.append(h('p', { class: 'k-empty__x' }, String(err && err.message || err))); }
 }
 try {
   const { register } = await import('../router.js');
   register({ id: 'live', path: 'mac/:id/canli', section: 'comps', title: 'Canlı maç', noShell: true, render: (params, ctx) => {
-    if (live && live.fid === String(params.id)) return live.wrap;     // re-render while playing: keep the running match
+    if (live && live.fid === String(params.id)) {   // re-render while playing, or back on the route: the same match carries on
+      const done = (() => { try { const f = live.sel && live.sel.fixture(+params.id); return !!(f && f.result); } catch (e) { return false; } })();
+      if (done && !(live.ctl && live.ctl.state.ended)) { leaveLive(); clearLive(); setTimeout(() => ctx.nav(`#/mac/${params.id}/sonuc`), 0); return h('div', { class: 'mx-wrap' }); }
+      try { live.ctl && live.ctl.wake && live.ctl.wake(); } catch (e) { console.error(e); }
+      return live.wrap;
+    }
     leaveLive();
     const wrap = h('div', { class: 'mx-wrap' }); live = { fid: String(params.id), wrap, ctl: null };
+    globalThis.__mxLive = live;   // QA/test hook (Playwright reads ctl.snapshot() and the director)
     routeRender(params, ctx, wrap); return wrap;
   } });
 } catch (e) { /* loaded outside the app (harness/tests) */ }

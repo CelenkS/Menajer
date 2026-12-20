@@ -107,9 +107,9 @@ export function paintDesign(spec, w, h, c, crest, mk) {
     // field: club colour, the line in the second colour; textBand adds stripes above and below
     g.fillStyle = c[0]; g.fillRect(0, 0, w, h);
     if (p === 'textBand') { g.fillStyle = c[1]; for (let i = 0; i < 24; i += 2) g.fillRect(i * w / 24, 0, w / 24, h * 0.18); for (let i = 1; i < 24; i += 2) g.fillRect(i * w / 24, h * 0.82, w / 24, h * 0.18); }
-    const txt = spec.text || ''; let fs = h * (p === 'text' ? 0.8 : 0.56);
+    const txt = spec.text || ''; let fs = h * (p === 'text' ? 0.62 : 0.5);   // lettering a card-mosaic can hold legibly
     const font = (s) => `900 ${s}px "Sofia Sans Extra Condensed","Sofia Sans Condensed",sans-serif`;
-    g.font = font(fs); const mw = g.measureText(txt).width; if (mw > w * 0.94) { fs *= w * 0.94 / mw; g.font = font(fs); }
+    g.font = font(fs); const mw = g.measureText(txt).width; if (mw > w * 0.86) { fs *= w * 0.86 / mw; g.font = font(fs); }
     g.fillStyle = c[1]; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, w / 2, h * 0.53);
     return cv;
   }

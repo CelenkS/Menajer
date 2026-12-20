@@ -43,7 +43,7 @@ test('staff market: each role hired through the action changes its real effect; 
   assert.equal(rel.ok, true);
   assert.ok(rel.paid > 0 && club.finance.balance === bal - rel.paid);
   // money in the game's short form (as the UI's fmt.money), never a raw '616.857 €'
-  assert.match(rel.msg, /Sözleşme tazminatı: €[\d.,]+[BM]?\./); assert.doesNotMatch(rel.msg, /\d \u20ac/);
+  assert.match(rel.msg, /Sözleşme tazminatı: €[\d.,]+(?:M| bin|K)?\./); assert.doesNotMatch(rel.msg, /\d \u20ac/);
   assert.equal(W.people[someone.id].clubId, null);
   assert.ok(run(g, 'staff.release', { personId: someone.id }).error, 'releasing someone not on the staff is refused');
 });

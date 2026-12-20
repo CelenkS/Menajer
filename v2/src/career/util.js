@@ -114,7 +114,7 @@ export function eur(v) {
   const a = Math.abs(v), sg = v < 0 ? '−' : '';
   const en = globalThis.MJ_LANG === 'en';
   if (a >= 1e6) return `${sg}€${(a / 1e6).toLocaleString(en ? 'en-GB' : 'tr-TR', { maximumFractionDigits: a >= 1e8 ? 0 : 1 })}M`;
-  if (a >= 1e3) return `${sg}€${Math.round(a / 1e3).toLocaleString(en ? 'en-GB' : 'tr-TR')}${en ? 'K' : 'B'}`;
+  if (a >= 1e3) return `${sg}€${Math.round(a / 1e3).toLocaleString(en ? 'en-GB' : 'tr-TR')}${en ? 'K' : ' bin'}`;
   return `${sg}€${Math.round(a)}`;
 }
 /** Weekly wage, short form (fmt.wage): €45B/hf. */

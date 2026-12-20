@@ -53,7 +53,7 @@ export function adaptPlayer(p, scale = AT_SCALE_DEFAULT) {
 
 /**
  * Adapt a team input. Accepts either a ready team ({players, xi, bench, tactics}) or a Club + players map.
- * @param {any} team {id,name,short,abbr,colors,players:Player[],xi?:id[],bench?:id[],tactics?,staff?:{setpiece?:number,coach?:number}}
+ * @param {any} team {id,name,short,abbr,colors,players:Player[],xi?:id[],bench?:id[],tactics?,staff?:{setpiece?:number,coach?:number,fitness?:number,physio?:number,gk?:number,analyst?:number,assistant?:number}}
  * @param {any} [tactics]
  */
 export function adaptTeam(team, tactics) {
@@ -73,7 +73,9 @@ export function adaptTeam(team, tactics) {
   return {
     id: team.id, name: team.name || 'Takım', short: team.short || team.name || 'TKM', abbr: team.abbr || (team.short || team.name || 'TKM').slice(0, 3).toUpperCase(),
     colors: team.colors || ['#c00', '#fff', '#000'], rep: team.rep ?? 50, tactics: t, xi, bench: bench.slice(0, 9),
-    staff: { setpiece: team.staff?.setpiece ?? 10, coach: team.staff?.coach ?? 10, fitness: team.staff?.fitness ?? 10, physio: team.staff?.physio ?? 10 },
+    // backroom staff 1..20 (10 = neutral; analyst 0 = none → no preparation): see engine STAFF_FX
+    staff: { setpiece: team.staff?.setpiece ?? 10, coach: team.staff?.coach ?? 10, fitness: team.staff?.fitness ?? 10, physio: team.staff?.physio ?? 10,
+      gk: team.staff?.gk ?? 10, analyst: team.staff?.analyst ?? 0, assistant: team.staff?.assistant ?? 10 },
     familiarity: team.familiarity ?? 0.9, /* not passed = settled tactic (no familiarity effect) */ morale: team.morale ?? 0.6, ai: team.ai !== false, style: team.style,
   };
 }

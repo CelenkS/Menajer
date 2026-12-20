@@ -332,3 +332,100 @@
 /* Ayarlar: yan menü görünmediğinde üst çubukta */
 .sh-top .sh-gear{display:none}
 :root[data-nav=top] .sh-top .sh-gear{display:inline-grid}
+
+/* ==========================================================================
+   Devam panel (src/ui/advance.js): calendar strip ticking forward, today's line, new mail, next fixtures.
+   ========================================================================== */
+.adv{position:fixed;inset:0;z-index:var(--z-sheet);display:grid;place-items:start center;padding:clamp(20px,14vh,140px) var(--sp-5) var(--sp-5);background:var(--scrim);animation:adv-in var(--t-3) var(--ease-out) 80ms both}
+@keyframes adv-in{from{opacity:0}}
+.adv-card{width:min(820px,100%);max-height:calc(100dvh - clamp(20px,14vh,140px) - 20px);overflow:auto;background:var(--s1);border-radius:var(--korner);box-shadow:var(--e-sheet);border:1px solid var(--rule);color:var(--tx);animation:adv-up var(--t-4) var(--ease-out) 80ms both}
+@keyframes adv-up{from{transform:translateY(12px);opacity:.4}}
+.adv-h{padding:var(--sp-5) var(--sp-6) var(--sp-4);border-bottom:1px solid var(--rule);background:linear-gradient(180deg,var(--acc-soft),transparent 85%)}
+.adv-h__k{display:flex;align-items:center;gap:var(--sp-2);font:var(--ty-label);color:var(--acc-tx);text-transform:none}
+.adv-h__n{margin-left:auto;color:var(--mu);font:500 12.5px/1 var(--f-data)}
+.adv-sp{width:12px;height:12px;border-radius:50%;border:2px solid var(--acc-line);border-top-color:var(--acc);animation:sh-spin .8s linear infinite}
+.adv-h__date{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:6px 0 var(--sp-3);font:var(--ty-d2)}
+.adv-h__d{color:var(--tx)} .adv-h__t{color:var(--tx2);font:600 18px/1 var(--f-head)}
+.adv-bar{display:flex;align-items:center;gap:var(--sp-3)}
+.adv-bar__t{position:relative;flex:1;height:4px;border-radius:2px;background:var(--rule2);overflow:hidden}
+.adv-bar__f{position:absolute;inset:0;transform-origin:left;transform:scaleX(var(--p,0));background:var(--acc);transition:transform .25s linear}
+.adv-bar__l{color:var(--mu);font:500 12.5px/1 var(--f-data);white-space:nowrap}
+.adv-body{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+.adv-col{padding:var(--sp-4) var(--sp-6) var(--sp-5);min-width:0}
+.adv-col--r{border-left:1px solid var(--rule)}
+.adv-cal__h{font:var(--ty-h2);margin-bottom:var(--sp-2)}
+.adv-wd,.adv-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.adv-wd span{font:var(--ty-label);color:var(--mu);text-align:center;padding-bottom:2px}
+.adv-d{position:relative;display:grid;grid-template-rows:auto 1fr;justify-items:center;min-height:58px;padding:5px 2px 4px;border-radius:var(--r-s);background:var(--s2);border:1px solid transparent}
+.adv-d__n{font:700 14px/1 var(--f-data);color:var(--tx2)}
+.adv-d__m{display:grid;justify-items:center;gap:1px;margin-top:3px}
+.adv-d__m b{font:800 11px/1 var(--f-head);letter-spacing:var(--ls-caps)} .adv-d__m small{font:600 10.5px/1 var(--f-head);color:var(--mu)}
+.adv-d__e{display:grid;place-items:center;margin-top:6px;color:var(--warn-tx)}
+.adv-d__tr{display:flex;gap:3px;align-self:end;margin-bottom:3px}
+.adv-d__tr i{width:6px;height:6px;border-radius:50%;background:var(--cat,var(--rule2))}
+.adv-d__ok{position:absolute;top:3px;right:3px;display:none;color:var(--acc-tx)}
+.adv-d.has-m{background:var(--s3)}
+.adv-d.is-done{opacity:.45}
+.adv-d.is-done .adv-d__ok{display:block}
+.adv-d.is-now{opacity:1;border-color:var(--acc);background:var(--acc-soft);box-shadow:0 0 0 1px var(--acc) inset}
+.adv-d.is-now .adv-d__n{color:var(--acc-tx)}
+.adv-today{margin:var(--sp-3) 0 0;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--s2);font:500 13.5px/1.35 var(--f-sans);color:var(--tx2);border-left:3px solid var(--acc)}
+.adv-res{list-style:none;margin:var(--sp-3) 0 0;padding:0;display:grid;gap:2px;font:500 13px/1.3 var(--f-data)}
+.adv-res li{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:var(--sp-2);align-items:center;padding:3px 0;border-bottom:1px solid var(--rule)}
+.adv-res li>span:first-child{text-align:right}
+.adv-res b{min-width:36px;text-align:center;padding:1px 6px;border-radius:var(--r-xs);background:var(--s3);font-weight:700}
+.adv-res .adv-res__h{display:block;border:0;font:var(--ty-label);color:var(--mu);padding:0 0 2px}
+.adv-res .adv-res__more{display:block;border:0;color:var(--mu);text-align:center;font-size:var(--fs-s)}
+.adv-sec{display:flex;align-items:center;gap:var(--sp-2);margin:0 0 var(--sp-2);font:var(--ty-h2);color:var(--tx)}
+.adv-sec .k-ico,.adv-sec svg{color:var(--mu)}
+.adv-sec__n{margin-left:auto;padding:1px 7px;border-radius:10px;background:var(--acc);color:var(--acc-on);font:700 12px/1.4 var(--f-data)}
+.adv-sec__n:empty{display:none}
+.adv-feed{list-style:none;margin:0 0 var(--sp-5);padding:0;display:grid;gap:4px;min-height:60px}
+.adv-feed li{display:flex;align-items:center;gap:var(--sp-2);min-width:0;padding:6px 8px;border-radius:var(--r-s);background:var(--s2)}
+.adv-feed li.is-imp{box-shadow:inset 3px 0 0 var(--warn)}
+.adv-feed__c{flex:none;font:700 11px/1.5 var(--f-head);padding:0 6px;border-radius:var(--r-xs);background:var(--s3);color:var(--tx2)}
+.adv-feed__s{font:500 13px/1.3 var(--f-sans);min-width:0}
+.adv-feed li.adv-feed__empty{background:none;color:var(--mu);font-size:var(--fs-s);padding-left:0}
+.adv-fx{list-style:none;margin:0;padding:0;display:grid}
+.adv-fx li{display:grid;grid-template-columns:52px 22px 24px minmax(0,1fr) auto;align-items:center;gap:var(--sp-2);padding:6px 0;border-bottom:1px solid var(--rule)}
+.adv-fx li:last-child{border-bottom:0}
+.adv-fx__d{display:grid;line-height:1.1} .adv-fx__d b{font:700 13px/1.1 var(--f-head)} .adv-fx__d small{color:var(--mu);font:500 12px/1.1 var(--f-data)}
+.adv-fx__ha{display:grid;place-items:center;width:20px;height:20px;border-radius:var(--r-xs);font:800 11px/1 var(--f-head)}
+.adv-fx__ha.is-h{background:var(--acc-soft);color:var(--acc-tx)} .adv-fx__ha.is-a{background:var(--s3);color:var(--tx2)}
+.adv-fx__o{font:600 14px/1.2 var(--f-sans)} .adv-fx__c{color:var(--mu);font-size:var(--fs-s);max-width:120px}
+.adv-mu{color:var(--mu);font-size:var(--fs-s);margin:0}
+@media (max-width:760px){
+  .adv{place-items:end center;padding:8px 8px calc(var(--botnav-h) + env(safe-area-inset-bottom,0px) + 8px)}
+  .adv-card{max-height:calc(100dvh - var(--botnav-h) - 24px);border-radius:var(--r-l)}
+  .adv-h{padding:var(--sp-4) var(--sp-4) var(--sp-3)}
+  .adv-h__date{font:800 26px/1 var(--f-display)} .adv-h__t{font-size:15px}
+  .adv-body{grid-template-columns:1fr}
+  .adv-col{padding:var(--sp-3) var(--sp-4)}
+  .adv-col--r{border-left:0;border-top:1px solid var(--rule)}
+  .adv-d{min-height:50px;padding:4px 1px 3px}
+  .adv-d__m .k-crest{width:18px;height:18px}
+  .adv-res{display:none}
+  .adv-feed{margin-bottom:var(--sp-3);min-height:0}
+  .adv-fx li{grid-template-columns:46px 22px 24px minmax(0,1fr)}
+  .adv-fx__c{display:none}
+}
+@media (prefers-reduced-motion:reduce){.adv,.adv-card{animation:none}.adv-bar__f{transition:none}}
+/* ==========================================================================
+   UI polish round (2026-12-20). See docs/qa/visual-bugs.md, section "Cila turu".
+   ========================================================================== */
+/* U-1: the rail club card shows the whole club name (two lines at most) instead of "Skelmout…" */
+.sh-club__in>span>b{font-size:21px;line-height:.98;white-space:normal;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere;text-wrap:balance}
+/* U-2: masthead titles wrap to a second line rather than ending in "…" (Avrupa Şampiyonlar Kupası, Yapımcılar ve lisanslar,
+   a long club name next to the KPIs). Two lines at most; the size steps down so a wrapped title still fits the band. */
+.sh-mast__h{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-wrap:balance;overflow-wrap:break-word;padding-bottom:.04em}
+.sh-mast__row{align-items:center}
+.sh-mast .k-kpis{align-self:center}
+@media (max-width:1500px){ .sh-mast__h{font-size:clamp(44px,4.1vw,64px)} }
+@media (max-width:760px){ .sh-mast__h{font-size:clamp(26px,7.6vw,32px);line-height:.98} }
+@media (max-height:520px) and (orientation:landscape){ .sh-mast__h{-webkit-line-clamp:1;white-space:nowrap;display:block;text-overflow:ellipsis} }
+/* titles with a competition logo (compTitle): the clamp goes on the text span, the logo stays beside it */
+.sh-mast__h:has(> .k-cttl){display:block}
+.sh-mast__h > .k-cttl{display:flex;max-width:100%}
+.sh-mast__h > .k-cttl > span:last-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-width:0;text-wrap:balance}
+@media (max-width:760px){ .sh-mast__h > .k-cttl{gap:8px} .sh-mast__h > .k-cttl > .k-clogo{width:28px;height:28px} }
+@media (max-height:520px) and (orientation:landscape){ .sh-mast__h > .k-cttl > span:last-child{-webkit-line-clamp:1} }

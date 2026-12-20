@@ -10,6 +10,7 @@ import { initPort, sel, act, on } from './port.js';
 import { match, go, back, allScreens } from './router.js';
 import './screens/index.js';
 import { wizardPending } from './screens/start.js';
+import { advancePanel } from './advance.js';
 
 /** Sections: rail/top order, icon, landing hash, context tabs. */
 export const SECTIONS = [
@@ -17,7 +18,7 @@ export const SECTIONS = [
   { k: 'squad', l: 'Kadro', i: 'squad', href: '#/kadro', tabs: [['#/kadro', 'Oyuncular'], ['#/kadro/dinamik', 'Takım dinamikleri'], ['#/altyapi', 'Altyapı']] },
   { k: 'tactics', l: 'Taktik', i: 'tactic', href: '#/taktik', tabs: [['#/taktik', 'Diziliş ve roller'], ['#/taktik/hucum', 'Top bizdeyken'], ['#/taktik/gecis', 'Geçişler'], ['#/taktik/savunma', 'Top rakipteyken'], ['#/taktik/oyuncu', 'Oyuncu talimatları'], ['#/taktik/duran', 'Duran toplar'], ['#/taktik/rakip', 'Rakip'], ['#/taktik/analiz', 'Analiz'], ['#/taktik/kayitli', 'Kayıtlı']] },
   { k: 'training', l: 'Antrenman', i: 'train', href: '#/antrenman', tabs: [['#/antrenman', 'Haftalık plan'], ['#/antrenman/bireysel', 'Bireysel'], ['#/antrenman/gelisim', 'Gelişim'], ['#/altyapi', 'Altyapı']] },
-  { k: 'comps', l: 'Maçlar', i: 'comps', href: '#/maclar', tabs: [['#/maclar', 'Fikstür'], ['#/maclar/lig', 'Puan durumu'], ['#/maclar/kupa', 'Kupa'], ['#/maclar/avrupa', 'Avrupa'], ['#/maclar/katsayi', 'Katsayılar']] },
+  { k: 'comps', l: 'Maçlar', i: 'comps', href: '#/maclar', tabs: [['#/maclar', 'Fikstür'], ['#/maclar/lig', 'Puan durumu'], ['#/maclar/kupa', 'Kupa'], ['#/maclar/avrupa', 'Avrupa'], ['#/maclar/katsayi', 'Katsayılar'], ['#/maclar/milli', 'Milli takımlar']] },
   { k: 'transfer', l: 'Transfer', i: 'transfer', href: '#/transfer', tabs: [['#/transfer', 'Transfer merkezi'], ['#/transfer/arama', 'Oyuncu arama'], ['#/transfer/takip', 'Takip listesi'], ['#/transfer/gozlem', 'Gözlem'], ['#/transfer/teklifler', 'Teklifler'], ['#/transfer/son-gun', 'Son gün'], ['#/karsilastir', 'Karşılaştır']] },
   { k: 'club', l: 'Kulüp', i: 'club', href: '#/kulup', tabs: [['#/kulup', 'Genel'], ['#/finans', 'Finans'], ['#/ekip', 'Teknik ekip'], ['#/kulup/tarih', 'Tarih kitabı']] },
   { k: 'career', l: 'Kariyer', i: 'briefcase', href: '#/kariyer', tabs: [['#/kariyer', 'Menajer profili'], ['#/kariyer/isler', 'İş piyasası']] },
@@ -166,6 +167,7 @@ function devamButton(sc, where) {
 
 /** Run a heavy synchronous step after the busy indicator has painted. */
 export async function busy(label, fn, o = {}) {
+  if (o.progress && o.panel !== false && sel.active?.() !== false) return busyPanel(label, fn);
   const txt = h('span', null, label);
   const bar = o.progress ? h('i', { class: 'sh-busy__bar', 'aria-hidden': 'true' }) : null;
   const el = h('div', { class: ['sh-busy', bar && 'has-bar'], role: 'status', 'aria-live': 'polite' }, h('span', { class: 'sh-busy__sp', 'aria-hidden': 'true' }), txt, bar);
@@ -187,6 +189,24 @@ export async function busy(label, fn, o = {}) {
     btns.forEach((b) => { b.classList.remove('is-running'); b.removeAttribute('aria-busy'); b.style.removeProperty('--p'); });
   }
 }
+/** Devam with the calendar panel (src/ui/advance.js): the strip ticks forward as the port reports progress. */
+async function busyPanel(label, fn) {
+  const pnl = advancePanel(label);
+  document.documentElement.dataset.busy = '1';
+  const btns = [...document.querySelectorAll('.sh-devam')];
+  btns.forEach((b) => { b.classList.add('is-running'); b.setAttribute('aria-busy', 'true'); b.style.setProperty('--p', '0'); });
+  const off = on((topic, d) => {
+    if (topic !== 'progress' || !d || (d.kind && d.kind !== 'days')) return;
+    pnl.update(d);
+    const p = d.maxDays ? Math.min(1, (d.days || 0) / d.maxDays) : 0;
+    btns.forEach((b) => b.style.setProperty('--p', String(p)));
+  });
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0))));
+  try { return await fn(); } finally {
+    off(); pnl.close(); delete document.documentElement.dataset.busy;
+    btns.forEach((b) => { b.classList.remove('is-running'); b.removeAttribute('aria-busy'); b.style.removeProperty('--p'); });
+  }
+}
 /** Continue loop. Stops only for things that need the user. */
 export async function devam(o = {}) {
   if (state.devamBusy) return;
@@ -201,6 +221,8 @@ export async function devam(o = {}) {
     // Deadline day stops Devam: the day is played hour by hour on its own screen.
     const dd = sel.deadline?.(); if (dd && dd.date === sel.date() && !dd.closed && r.stop !== 'match') { if (r.mail?.id) act.markRead?.(r.mail.id); return go('#/transfer/son-gun'); }
     if (r.stop === 'match' && r.fixture) return go(`#/mac/${r.fixture.id}`);
+    // The league season closed while days ran: the season review comes first (awards, board verdict, new season).
+    if (r.stop !== 'match' && sel.reviewPending?.() != null) return go('#/sezon-sonu');
     if (r.stop === 'offer' && r.offer) { const m = sel.inbox().find((x) => x.offerId === r.offer.id || x.refs?.offerId === r.offer.id); toast('Transfer teklifine yanıt bekleniyor', { tone: 'warn' }); return go(m ? `#/gelen/${m.id}` : '#/transfer/teklifler'); }
     if (r.mail) return go(`#/gelen/${r.mail.id}`);
     toast(`${fmt.long(sel.date())}`);
@@ -366,6 +388,7 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
   window.addEventListener('pagehide', flush);
   installKeys();
+  import('../audio/director.js').then((m) => m.installAudio({ sel, act, on })).catch((e) => console.warn('Ses yüklenemedi', e)); // music + settings → audio
   on((topic) => {
     if (topic === 'settings') { applySettings(); applyClub(); rerender(); }
     else if (topic === 'world' || topic === 'careers') { applyClub(); scheduleRender(); }

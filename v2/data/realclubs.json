@@ -2045,6 +2045,566 @@
 "#E30613",
 "#000000",
 "Sidney"
+],
+"Cardiff City": [
+"#0070B5",
+"#FFFFFF",
+"Cardiff"
+],
+"Luton Town": [
+"#F78F1E",
+"#1E2B5E",
+"Luton"
+],
+"Plymouth Argyle": [
+"#00573F",
+"#FFFFFF",
+"Plymouth"
+],
+"Huddersfield Town": [
+"#0E63AD",
+"#FFFFFF",
+"Huddersfield"
+],
+"Bolton Wanderers": [
+"#FFFFFF",
+"#1B1F4B",
+"Bolton"
+],
+"Stockport County": [
+"#1C3F94",
+"#FFFFFF",
+"Stockport"
+],
+"Wigan Athletic": [
+"#1D59AF",
+"#FFFFFF",
+"Wigan"
+],
+"Reading": [
+"#004494",
+"#FFFFFF",
+"Reading"
+],
+"Barnsley": [
+"#D71920",
+"#FFFFFF",
+"Barnsley"
+],
+"Blackpool": [
+"#F68712",
+"#FFFFFF",
+"Blackpool"
+],
+"Wycombe Wanderers": [
+"#7DC4EA",
+"#002A5C",
+"Wycombe"
+],
+"Peterborough United": [
+"#0055A5",
+"#FFFFFF",
+"Peterborough"
+],
+"Bradford City": [
+"#8A1538",
+"#F5B800",
+"Bradford"
+],
+"Lincoln City": [
+"#E31B23",
+"#FFFFFF",
+"Lincoln"
+],
+"Leyton Orient": [
+"#E2231A",
+"#FFFFFF",
+"Londra"
+],
+"Rotherham United": [
+"#E2231A",
+"#FFFFFF",
+"Rotherham"
+],
+"Doncaster Rovers": [
+"#E2231A",
+"#FFFFFF",
+"Doncaster"
+],
+"Mansfield Town": [
+"#F5B800",
+"#1C3F94",
+"Mansfield"
+],
+"Port Vale": [
+"#FFFFFF",
+"#000000",
+"Stoke"
+],
+"AFC Wimbledon": [
+"#1C3F94",
+"#F5B800",
+"Londra"
+],
+"Northampton Town": [
+"#7A1F3D",
+"#FFFFFF",
+"Northampton"
+],
+"Exeter City": [
+"#E2231A",
+"#FFFFFF",
+"Exeter"
+],
+"Burton Albion": [
+"#F5B800",
+"#000000",
+"Burton"
+],
+"Stevenage": [
+"#E2231A",
+"#FFFFFF",
+"Stevenage"
+],
+"Milton Keynes Dons": [
+"#FFFFFF",
+"#000000",
+"Milton Keynes"
+],
+"Notts County": [
+"#000000",
+"#FFFFFF",
+"Nottingham"
+],
+"Salford City": [
+"#E2231A",
+"#FFFFFF",
+"Salford"
+],
+"Bristol Rovers": [
+"#1C3F94",
+"#FFFFFF",
+"Bristol"
+],
+"Chesterfield": [
+"#1C3F94",
+"#FFFFFF",
+"Chesterfield"
+],
+"Cambridge United": [
+"#F5B800",
+"#000000",
+"Cambridge"
+],
+"Swindon Town": [
+"#E2231A",
+"#FFFFFF",
+"Swindon"
+],
+"Walsall": [
+"#E2231A",
+"#FFFFFF",
+"Walsall"
+],
+"Shrewsbury Town": [
+"#1C3F94",
+"#F5B800",
+"Shrewsbury"
+],
+"Crawley Town": [
+"#C8102E",
+"#FFFFFF",
+"Crawley"
+],
+"Gillingham": [
+"#1C3F94",
+"#FFFFFF",
+"Gillingham"
+],
+"Grimsby Town": [
+"#000000",
+"#FFFFFF",
+"Grimsby"
+],
+"Crewe Alexandra": [
+"#E2231A",
+"#FFFFFF",
+"Crewe"
+],
+"Fleetwood Town": [
+"#E2231A",
+"#FFFFFF",
+"Fleetwood"
+],
+"Oldham Athletic": [
+"#1C3F94",
+"#FFFFFF",
+"Oldham"
+],
+"Colchester United": [
+"#1C3F94",
+"#FFFFFF",
+"Colchester"
+],
+"Tranmere Rovers": [
+"#FFFFFF",
+"#1C3F94",
+"Birkenhead"
+],
+"Bromley": [
+"#FFFFFF",
+"#000000",
+"Bromley"
+],
+"Accrington Stanley": [
+"#E2231A",
+"#FFFFFF",
+"Accrington"
+],
+"Barrow": [
+"#1C3F94",
+"#FFFFFF",
+"Barrow"
+],
+"Cheltenham Town": [
+"#E2231A",
+"#FFFFFF",
+"Cheltenham"
+],
+"Newport County": [
+"#F5B800",
+"#000000",
+"Newport"
+],
+"Barnet": [
+"#F5B800",
+"#000000",
+"Barnet"
+],
+"Harrogate Town": [
+"#F5B800",
+"#000000",
+"Harrogate"
+],
+"Willem II": [
+"#E2231A",
+"#1C3F94",
+"Tilburg"
+],
+"ADO Den Haag": [
+"#00A859",
+"#F5D300",
+"Lahey"
+],
+"Almere City": [
+"#E2231A",
+"#000000",
+"Almere"
+],
+"SC Cambuur": [
+"#F5D300",
+"#1C3F94",
+"Leeuwarden"
+],
+"RKC Waalwijk": [
+"#F5D300",
+"#1C3F94",
+"Waalwijk"
+],
+"Roda JC": [
+"#F5D300",
+"#000000",
+"Kerkrade"
+],
+"Vitesse": [
+"#F5D300",
+"#000000",
+"Arnhem"
+],
+"De Graafschap": [
+"#1C3F94",
+"#FFFFFF",
+"Doetinchem"
+],
+"FC Emmen": [
+"#E2231A",
+"#FFFFFF",
+"Emmen"
+],
+"FC Den Bosch": [
+"#1C3F94",
+"#FFFFFF",
+"Den Bosch"
+],
+"FC Dordrecht": [
+"#E2231A",
+"#FFFFFF",
+"Dordrecht"
+],
+"VVV-Venlo": [
+"#F5D300",
+"#000000",
+"Venlo"
+],
+"Helmond Sport": [
+"#E2231A",
+"#000000",
+"Helmond"
+],
+"MVV Maastricht": [
+"#E2231A",
+"#FFFFFF",
+"Maastricht"
+],
+"TOP Oss": [
+"#E2231A",
+"#FFFFFF",
+"Oss"
+],
+"FC Eindhoven": [
+"#1C3F94",
+"#FFFFFF",
+"Eindhoven"
+],
+"Jong Ajax": [
+"#FFFFFF",
+"#D2122E",
+"Amsterdam"
+],
+"Jong PSV": [
+"#E2231A",
+"#FFFFFF",
+"Eindhoven"
+],
+"Jong AZ": [
+"#E2231A",
+"#FFFFFF",
+"Alkmaar"
+],
+"Jong FC Utrecht": [
+"#E2231A",
+"#FFFFFF",
+"Utrecht"
+],
+"Marítimo": [
+"#E2231A",
+"#00843D",
+"Funchal"
+],
+"Paços de Ferreira": [
+"#F5D300",
+"#000000",
+"Paços de Ferreira"
+],
+"Vizela": [
+"#1C3F94",
+"#FFFFFF",
+"Vizela"
+],
+"Portimonense": [
+"#000000",
+"#FFFFFF",
+"Portimão"
+],
+"Farense": [
+"#000000",
+"#FFFFFF",
+"Faro"
+],
+"Chaves": [
+"#1C3F94",
+"#E2231A",
+"Chaves"
+],
+"Feirense": [
+"#1C3F94",
+"#FFFFFF",
+"Santa Maria da Feira"
+],
+"Leixões": [
+"#E2231A",
+"#FFFFFF",
+"Matosinhos"
+],
+"Académico de Viseu": [
+"#000000",
+"#FFFFFF",
+"Viseu"
+],
+"União de Leiria": [
+"#000000",
+"#FFFFFF",
+"Leiria"
+],
+"Penafiel": [
+"#E2231A",
+"#000000",
+"Penafiel"
+],
+"Torreense": [
+"#1C3F94",
+"#FFFFFF",
+"Torres Vedras"
+],
+"Oliveirense": [
+"#E2231A",
+"#000000",
+"Oliveira de Azeméis"
+],
+"Felgueiras": [
+"#E2231A",
+"#1C3F94",
+"Felgueiras"
+],
+"Lusitânia Lourosa": [
+"#00843D",
+"#FFFFFF",
+"Lourosa"
+],
+"Benfica B": [
+"#E83030",
+"#FFFFFF",
+"Seixal"
+],
+"Porto B": [
+"#003893",
+"#FFFFFF",
+"Vila Nova de Gaia"
+],
+"Sporting CP B": [
+"#00843D",
+"#FFFFFF",
+"Alcochete"
+],
+"Beerschot": [
+"#5B2C83",
+"#FFFFFF",
+"Anvers"
+],
+"KV Kortrijk": [
+"#E2231A",
+"#FFFFFF",
+"Kortrijk"
+],
+"Lommel SK": [
+"#00843D",
+"#FFFFFF",
+"Lommel"
+],
+"KAS Eupen": [
+"#FFFFFF",
+"#000000",
+"Eupen"
+],
+"RWDM Brussels": [
+"#E2231A",
+"#FFFFFF",
+"Brüksel"
+],
+"Lierse SK": [
+"#F5D300",
+"#000000",
+"Lier"
+],
+"SK Beveren": [
+"#F5D300",
+"#1C3F94",
+"Beveren"
+],
+"Patro Eisden Maasmechelen": [
+"#F5D300",
+"#1C3F94",
+"Maasmechelen"
+],
+"RFC Liège": [
+"#E2231A",
+"#1C3F94",
+"Liège"
+],
+"Francs Borains": [
+"#E2231A",
+"#000000",
+"Boussu"
+],
+"Sporting Lokeren-Temse": [
+"#FFFFFF",
+"#000000",
+"Lokeren"
+],
+"RFC Seraing": [
+"#E2231A",
+"#000000",
+"Seraing"
+],
+"Olympic Charleroi": [
+"#1C3F94",
+"#FFFFFF",
+"Charleroi"
+],
+"Jong Genk": [
+"#005CA9",
+"#FFFFFF",
+"Genk"
+],
+"Club NXT": [
+"#0057B8",
+"#000000",
+"Roeselare"
+],
+"RSCA Futures": [
+"#5B2C83",
+"#FFFFFF",
+"Brüksel"
+],
+"St Johnstone": [
+"#1C3F94",
+"#FFFFFF",
+"Perth"
+],
+"Ross County": [
+"#1C3F94",
+"#FFFFFF",
+"Dingwall"
+],
+"Partick Thistle": [
+"#E2231A",
+"#F5D300",
+"Glasgow"
+],
+"Dunfermline Athletic": [
+"#000000",
+"#FFFFFF",
+"Dunfermline"
+],
+"Ayr United": [
+"#FFFFFF",
+"#000000",
+"Ayr"
+],
+"Raith Rovers": [
+"#1C3F94",
+"#FFFFFF",
+"Kirkcaldy"
+],
+"Greenock Morton": [
+"#1C3F94",
+"#FFFFFF",
+"Greenock"
+],
+"Queen's Park": [
+"#000000",
+"#FFFFFF",
+"Glasgow"
+],
+"Airdrieonians": [
+"#FFFFFF",
+"#E2231A",
+"Airdrie"
+],
+"Arbroath": [
+"#8A1538",
+"#FFFFFF",
+"Arbroath"
 ]
 },
 "derbies": [
@@ -2592,6 +3152,140 @@
 "Sydney",
 "Western Sydney Wanderers",
 3
+],
+[
+"Bristol Rovers",
+"Bristol City",
+2
+],
+[
+"Port Vale",
+"Stoke City",
+2
+],
+[
+"Cardiff City",
+"Swansea City",
+3
+],
+[
+"Plymouth Argyle",
+"Exeter City",
+2
+],
+[
+"Bolton Wanderers",
+"Wigan Athletic",
+2
+],
+[
+"Blackpool",
+"Preston North End",
+2
+],
+[
+"Luton Town",
+"Watford",
+2
+],
+[
+"Huddersfield Town",
+"Bradford City",
+1
+],
+[
+"Lincoln City",
+"Grimsby Town",
+1
+],
+[
+"Doncaster Rovers",
+"Rotherham United",
+1
+],
+[
+"Milton Keynes Dons",
+"AFC Wimbledon",
+2
+],
+[
+"Notts County",
+"Nottingham Forest",
+1
+],
+[
+"Peterborough United",
+"Northampton Town",
+1
+],
+[
+"Reading",
+"Wycombe Wanderers",
+1
+],
+[
+"Oldham Athletic",
+"Stockport County",
+1
+],
+[
+"ADO Den Haag",
+"Sparta Rotterdam",
+1
+],
+[
+"Willem II",
+"NAC Breda",
+2
+],
+[
+"Roda JC",
+"MVV Maastricht",
+2
+],
+[
+"Vitesse",
+"NEC Nijmegen",
+2
+],
+[
+"SC Cambuur",
+"Heerenveen",
+2
+],
+[
+"Beerschot",
+"Royal Antwerp",
+3
+],
+[
+"RFC Liège",
+"Standard Liège",
+2
+],
+[
+"Partick Thistle",
+"Queen's Park",
+1
+],
+[
+"St Johnstone",
+"Dundee United",
+1
+],
+[
+"Ayr United",
+"Kilmarnock",
+2
 ]
-]
+],
+"bTeams": {
+"Jong Ajax": "Ajax",
+"Jong PSV": "PSV Eindhoven",
+"Jong AZ": "AZ Alkmaar",
+"Jong FC Utrecht": "Utrecht",
+"Jong Genk": "Genk",
+"Club NXT": "Club Brugge",
+"RSCA Futures": "Anderlecht"
+}
 }

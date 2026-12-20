@@ -89,7 +89,7 @@ export function pitchSvg(o = {}) {
 
 /** Position map: natural (filled), accomplished (ring), others (dim dot). Pitch attacks upwards. */
 export function positionMap(posList, o = {}) {
-  const wrap = h('div', { class: ['k-posmap', o.stars && 'has-stars'], role: 'img', 'aria-label': `Mevkiler: ${posList.map((p) => `${POS[p]?.[1]}${o.stars?.[p] ? ` ${o.stars[p].n} yıldız` : ''}`).join(', ')}` }, pitchSvg());
+  const wrap = h('div', { class: ['k-posmap', o.stars && 'has-stars'], role: 'img', 'aria-label': `Mevkiler: ${posList.map((p) => `${POS[p]?.[1]}${o.stars?.[p] ? ` ${String(o.stars[p].n).replace('.', ',')} yıldız` : ''}`).join(', ')}` }, pitchSvg());
   for (const k in POS_XY) {
     const [x, y] = POS_XY[k];
     const i = posList.indexOf(k); const st = o.stars?.[k];

@@ -70,7 +70,7 @@ export function createPitch(canvas, o) {
   const carrierL = createCarrierLabel(); const tagPos = { x: 0, y: 0, pid: null };
   // assistant referees: x along their touchline, smoothed; charcoal kit with lime trim (neutral, not a club colour)
   const ars = AR.map((a, i) => ({ x: a.half === 'R' ? 78 : 27, vx: 0, y: a.y, half: a.half, ph: 0, look: SP.lookFor({ id: 9001 + i * 7 }) }));
-  const REFKIT = { main: '#1E2328', sec: '#C9E34A', shorts: '#15181B', socks: '#1E2328', stripes: false, gk: '#1E2328', gkSec: '#C9E34A' };
+  const REFKIT = SP.refereeKit(o.kits);   // charcoal, or another strip when a team or keeper wears something close to it
   const ball = { x: 52.5, y: 34, z: 0, rot: 0, init: false, trail: [] };
   const stats = { ms: 0, n: 0, avg: 0, p95: [], frames: 0 };
   // adaptive quality: a Retina laptop asks for 4x the pixels. Start under a pixel budget, then step down while frames
@@ -554,7 +554,7 @@ export function createPitch(canvas, o) {
     // and a shot's wind-up (weight back) and follow-through (weight over the ball)
     const bm = bodyMotion(ps, hpx, dx);
     if (bm) { g.save(); g.translate(sx + bm.x, sy - bm.y); g.rotate(bm.r); g.translate(-sx, -sy); }
-    let ok = SP.drawPlayer(g, sx, sy, hpx, dx, dy, ps.anim, ps.phase, kit, look, info.gk);
+    let ok = SP.drawPlayer(g, sx, sy, hpx, dx, dy, ps.anim, ps.phase, kit, look, info.gk, info.num);
     if (ps.v.fade > 0 && ps.v.prev) { g.globalAlpha = Math.max(0, ps.v.fade / 0.09) * 0.85; const p = ps.v.prev; SP.drawPlayer(g, sx, sy, hpx, p.dx, p.dy, p.anim, p.phase, kit, look, info.gk); g.globalAlpha = 1; }
     if (bm) g.restore();
     ps.v.last = { anim: ps.anim, phase: ps.phase, dx, dy };

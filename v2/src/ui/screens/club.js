@@ -10,7 +10,17 @@ import { sel, act } from '../port.js';
 import { responsibilities } from './delegation.js';
 import { register, go, refresh } from '../router.js';
 import { posChip, ovr } from '../ds/ui.js';
+import './facilities.js'; // Stadyum ve tesisler (kulup/stadyum)
+import { MATCH_FX } from '../../career/staff.js';
 import { starsEl, starsOf, leagueRef } from '../ds/stars.js';
+import { kitSetSvg } from '../ds/kitsvg.js';
+
+/** The club's home, away and third kits (procedural designs, crest on the chest). */
+function kitsPanel(c) {
+  const t = document.createElement('template'); t.innerHTML = kitSetSvg(c, 480); const sv = /** @type {SVGElement} */ (t.content.firstElementChild);
+  sv.style.width = '100%'; sv.style.height = 'auto'; sv.style.maxWidth = '560px'; sv.style.display = 'block'; sv.style.margin = '0 auto';
+  return panel('Formalar', { sub: 'İç saha, deplasman, üçüncü' }, sv);
+}
 
 const ROLE_TR = { manager: 'Teknik direktör', assistant: 'Yardımcı antrenör', coach: 'Antrenör', gkcoach: 'Kaleci antrenörü', setpiece: 'Duran top antrenörü', fitness: 'Kondisyoner', physio: 'Fizyoterapist',
   scout: 'Gözlemci', analyst: 'Performans analisti', dof: 'Sportif direktör', youthcoach: 'Altyapı sorumlusu', chairman: 'Başkan', agent: 'Oyuncu menajeri' };
@@ -44,16 +54,19 @@ function clubHome() {
       panel('Yönetim', { sub: chair ? `Başkan ${chair.name}` : null },
         meter('Yönetim güveni', c.board?.confidence ?? 60),
         facts([['Sezon beklentisi', expText(exp)], exp?.cup && ['Kupa hedefi', typeof exp.cup === 'string' ? ({ R16: 'Son 16', QF: 'Çeyrek final', SF: 'Yarı final', F: 'Final', W: 'Şampiyonluk' }[exp.cup] || exp.cup) : String(exp.cup)],
-          (c.board?.vision || []).length ? ['Vizyon', c.board.vision.map((v) => (typeof v === 'string' ? v : v.text || v.k)).join(', ')] : null])),
+          null]),
+        // the vision is a list of goals: one per line across the panel (it was squeezed into a 150 px fact column)
+        (c.board?.vision || []).length ? h('div', { class: 'cl-vis' }, h('small', null, 'Vizyon'), h('ul', null, c.board.vision.map((v) => h('li', null, typeof v === 'string' ? v : v.text || v.k)))) : null),
       panel('Taraftar', { sub: c.fans?.base ? `${fmt.int(c.fans.base)} kişilik çekirdek` : null },
         meter('Taraftar memnuniyeti', c.fans?.mood ?? 60),
         rivals.length ? h('div', { class: 'cl-riv' }, h('span', { class: 't-s mu' }, 'Ezeli rakipler'), rivals.map((r) => h('a', { href: `#/kulupler/${r.id}`, class: 'cl-chip' }, crest(r, 18), clubShort(r)))) : null),
-      panel('Stadyum', { sub: st.name },
+      panel('Stadyum', { sub: st.name, action: h('a', { class: 'k-link', href: '#/kulup/stadyum' }, 'Genişlet', icon('right', { size: 14 })) },
         facts([['Kapasite', `${fmt.int(st.seats || 0)} koltuk`], st.pitch != null ? ['Zemin', of20(st.pitch)] : null, st.age != null ? ['Yaş', `${st.age} yıl`] : null, ['Bilet fiyatı', fin.ticket != null ? `€${fin.ticket}` : '–'], ['Mülkiyet', st.owned === false ? 'Belediyeden kiralık' : 'Kulübün']])),
-      panel('Tesisler', {}, h('ul', { class: 'cl-fac' }, Object.entries(c.facilities || {}).map(([k, v]) => h('li', null, h('span', null, FAC_TR[k] || k), h('span', { class: 'cl-fac__b' }, Array.from({ length: 20 }, (_, i) => h('i', { class: i < v ? 'is-on' : '' }))), h('b', null, of20(v)))))),
+      panel('Tesisler', { action: h('a', { class: 'k-link', href: '#/kulup/stadyum' }, 'Yatırım yap', icon('right', { size: 14 })) }, h('ul', { class: 'cl-fac' }, Object.entries(c.facilities || {}).map(([k, v]) => h('li', null, h('span', null, FAC_TR[k] || k), h('span', { class: 'cl-fac__b' }, Array.from({ length: 20 }, (_, i) => h('i', { class: i < v ? 'is-on' : '' }))), h('b', null, of20(v)))))),
       panel('Kupalar', { action: h('a', { class: 'k-link', href: '#/kulup/tarih' }, 'Tarih kitabı', icon('right', { size: 14 })) },
         tro.length ? h('ul', { class: 'cl-tro' }, tro.map(([k, v]) => { const n = Array.isArray(v) ? v.length : v; const nm = sel.comp(+k)?.name || k; return h('li', null, icon('comps', { size: 18 }), h('span', null, nm), h('b', { class: 'num' }, `${n}`)); }))
-          : empty('comps', 'Müzede yer var', 'Kulübün bu dünyada henüz kupası yok. İlki senin döneminde gelebilir.'))));
+          : empty('comps', 'Müzede yer var', 'Kulübün bu dünyada henüz kupası yok. İlki senin döneminde gelebilir.')),
+      kitsPanel(c)));
 }
 
 // ------------------------------------------------------------------ any club
@@ -81,6 +94,7 @@ function clubProfile({ id }) {
         { k: 'ovr', l: 'Güç', num: true, sort: (p) => p.ovr ?? (p.ovrR ? p.ovrR[1] : 0), cell: (p) => ovr(p) },
         { k: 'value', l: 'Değer', num: true, sort: (p) => p.value, cell: (p) => fmt.money(p.value) }] })),
       h('div', { class: 'cl-side' },
+        kitsPanel(c),
         panel('Teknik direktör', {}, mgr ? h('div', { class: 'cl-mgr' }, face(mgr.id, c, 56, mgr.ext?.look || {}), h('div', null, h('b', null, mgr.name), h('small', null, styleOf(mgr) || 'Dengeli oyun'))) : h('p', { class: 'mu' }, 'Koltuk boş')),
         panel('Son maçlar', { flush: true }, res.length ? h('ol', { class: 'cp-rd' }, res.slice().reverse().map((f) => { const a = sel.club(f.home), b = sel.club(f.away);
           return h('li', null, h('span', { class: 'ell ra' }, clubShort(a)), crest(a, 16), h('b', { class: 'num' }, `${f.result[0]}–${f.result[1]}`), crest(b, 16), h('span', { class: 'ell' }, clubShort(b))); }))
@@ -117,7 +131,7 @@ function finance() {
 const sui = { role: 'all' };
 const STAFF_ROLES = ['assistant', 'coach', 'gkcoach', 'setpiece', 'fitness', 'physio', 'scout', 'analyst', 'dof', 'youthcoach'];
 const staffScore = (p) => { const ks = ROLE_KEY[p.role] || []; return ks.length ? Math.round(ks.reduce((s, k) => s + (p.sat?.[k] || 0), 0) / ks.length) : 0; };
-const stars = (n) => h('span', { class: 'cl-stars', 'aria-label': `${n} yıldız` }, Array.from({ length: 5 }, (_, i) => h('i', { class: i < Math.round(n || 0) ? 'is-on' : '' })));
+const stars = (n) => h('span', { class: 'cl-stars', 'aria-label': `${String(n).replace('.', ',')} yıldız` }, Array.from({ length: 5 }, (_, i) => h('i', { class: i < Math.round(n || 0) ? 'is-on' : '' })));
 const roleName = (r) => ROLE_TR[r] || r;
 
 /** Release with a confirmation: half of the remaining contract is paid out (the career says how much). */
@@ -180,6 +194,7 @@ function staff() {
     pageHead({ title: 'Teknik ekip', sub: 'Her görev bir şeyi iyileştirir; ana özellikleri yüksek olanlar daha çok etki eder', kpis: [{ l: 'Ekip', v: String(list.length) }, { l: 'Haftalık maaş', v: fmt.money(bill) }, { l: 'Boş görev', v: String(missing.length), tone: missing.length ? 'warn' : null }] }),
     responsibilities() ? panel('Sorumluluklar', { sub: 'Hangi işi kim yapıyor; ekibe bıraktığın işlerde planı onlar yapar, notlarını bırakır', cls: 'dl-pn' }, responsibilities()) : null,
     h('div', { class: 'cl-staff' }, STAFF_ROLES.map((r) => panel(ROLE_TR[r], { sub: ROLE_FX[r] },
+      MATCH_FX[r] ? h('p', { class: 'cl-st__m mu' }, h('small', null, MATCH_FX[r])) : null,
       byRole[r] ? h('ul', { class: 'cl-st' }, byRole[r].map(member))
         : h('p', { class: 'cl-st__e' }, icon('alert', { size: 16 }), 'Bu görevde kimse yok. Etkisi en düşük seviyede kalır.')))),
     canHire ? panel('İş arayan teknik adamlar', { flush: true, cls: 'cl-mk', sub: 'Teklif vermeden önce şartları ve yönetimin sınırını görürsün' },
@@ -199,42 +214,10 @@ const STAFF_TR = { attacking: 'Hücum', defending: 'Savunma', technical: 'Teknik
   judgingAbility: 'Yetenek ölçme', judgingPotential: 'Potansiyel ölçme', motivation: 'Motivasyon', manMgmt: 'İnsan yönetimi', youth: 'Gençlerle çalışma', discipline: 'Disiplin', negotiation: 'Pazarlık',
   physio: 'Fizyoterapi', sportsScience: 'Spor bilimi', analysis: 'Analiz', adaptability: 'Uyum', determination: 'Kararlılık' };
 
-// ------------------------------------------------------------------ history book
-/** The book's opening spread before any season is played: founding, ground, a serif introduction with a drop cap. */
-function bookSpread(c) {
-  const comp = sel.comp(c.compId); const tro = Object.values(c.trophies || {}).reduce((a, v) => a + (Array.isArray(v) ? v.length : +v || 0), 0);
-  const city = c.city || c.town || '';
-  const intro = `${c.founded ? `${c.founded} yılında ` : ''}${city ? `${city}'da ` : ''}kurulan ${c.name}, ${c.stadium?.name ? `maçlarını ${fmt.int(c.stadium.seats || 0)} kişilik ${c.stadium.name}'nda oynuyor` : 'yeni bir sayfa açıyor'}. ${comp ? `Bu sezon ${comp.name} sahnesinde. ` : ''}${tro ? `Müzede ${tro} kupa var; ` : 'Müze henüz boş; '}buradan sonrası senin yazacağın hikâye. Her sezonun sonunda şampiyonlar, küme düşenler, gol kralları ve bu kulübün yolculuğu bu kitaba bir sayfa olarak eklenecek.`;
-  return h('div', { class: 'hb-book' },
-    h('div', { class: 'hb-page hb-page--l' }, crest(c, 72), h('h2', { class: 't-d3' }, c.name),
-      h('dl', { class: 'hb-facts' }, c.founded ? h('div', null, h('dt', null, 'Kuruluş'), h('dd', { class: 'num' }, String(c.founded))) : null,
-        c.stadium?.name ? h('div', null, h('dt', null, 'Stat'), h('dd', null, c.stadium.name)) : null,
-        c.stadium?.seats ? h('div', null, h('dt', null, 'Kapasite'), h('dd', { class: 'num' }, fmt.int(c.stadium.seats))) : null,
-        city ? h('div', null, h('dt', null, 'Şehir'), h('dd', null, city)) : null)),
-    h('div', { class: 'hb-page hb-page--r' }, h('p', { class: 'hb-intro t-prose' }, intro)));
-}
+// The history book (kulup/tarih) lives in screens/season.js with the season review.
 
-function history() {
-  const hs = sel.history();
-  const seasons = (hs.seasons || []).slice().reverse();
-  const me = sel.me().club;
-  const recs = Object.entries(hs.records || {});
-  return h('div', null,
-    pageHead({ title: 'Tarih kitabı', sub: 'Şampiyonlar, sezon özetleri ve rekorlar; her sezon sonunda yeni bir sayfa eklenir' }),
-    h('div', { class: 'cl-two' },
-      panel('Sezonlar', { flush: true }, seasons.length ? h('ol', { class: 'hb-list' }, seasons.map((s) => h('li', null,
-        h('b', { class: 'hb-y num' }, `${s.season}/${String(s.season + 1).slice(2)}`),
-        h('div', { class: 'hb-b' }, (s.champions || s.winners || []).length ? (s.champions || s.winners).map((w) => { const c = sel.club(w.clubId ?? w.club); const cp = sel.comp(w.compId ?? w.comp);
-          return h('p', null, c ? crest(c, 18) : null, h('span', null, `${c?.name || '?'}`), h('small', { class: 'mu' }, cp?.name || w.name || '')); }) : h('p', { class: 'mu' }, s.note || 'Sezon tamamlandı'),
-          s.me ? h('p', { class: 'hb-me' }, `${clubShort(me)}: ${s.me.pos ? `${s.me.pos}. sıra` : ''}${s.me.note ? `, ${s.me.note}` : ''}`) : null))))
-        : bookSpread(me)),
-      panel('Rekorlar', {}, recs.length ? facts(recs.map(([k, v]) => [REC_TR[k] || k, typeof v === 'object' ? [v.value ?? v.v, v.name || (v.clubId != null ? sel.club(v.clubId)?.name : ''), v.season ? `(${v.season})` : ''].filter(Boolean).join(' ') : String(v)]))
-        : empty('book', 'Rekor yok', 'İlk sezon oynandığında rekorlar tutulmaya başlar.'))));
-}
-const REC_TR = { biggestWin: 'En farklı galibiyet', mostGoals: 'En gollü maç', topScorer: 'Sezonda en çok gol', attendance: 'Seyirci rekoru', transferIn: 'En pahalı transfer', transferOut: 'En pahalı satış', unbeaten: 'En uzun yenilmezlik' };
 
 register({ id: 'club', path: 'kulup', section: 'club', title: 'Kulüp', render: clubHome });
 register({ id: 'club-profile', path: 'kulupler/:id', section: 'comps', title: 'Kulüp profili', render: clubProfile });
 register({ id: 'finance', path: 'finans', section: 'club', title: 'Finans', render: finance });
 register({ id: 'staff', path: 'ekip', section: 'club', title: 'Teknik ekip', render: staff });
-register({ id: 'history', path: 'kulup/tarih', section: 'club', title: 'Tarih kitabı', render: history });

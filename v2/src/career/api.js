@@ -23,6 +23,7 @@ import * as morale from './morale.js';
 import * as promises from './promises.js';
 import * as board from './board.js';
 import * as finance from './finance.js';
+import * as projects from './projects.js';
 import * as youth from './youth.js';
 import * as dynamics from './dynamics.js';
 import * as injuries from './injuries.js';
@@ -92,6 +93,9 @@ export const ACTIONS = {
   'youth.mentor': { label: 'Ağabey ata', validate: needClub, run: (g, p) => R(youth.setMentor(g.W, me(g), p.youngId, p.seniorId)) },
   // ---- board / finance ----
   'board.meeting': { label: 'Yönetimle toplantı', validate: needClub, run: (g, p) => R(board.meeting(g.W, ctx(g), me(g), p.request)) },
+  // stadium expansion / facility upgrade (career/projects.js): p = {kind:'stadium', step} | {kind:'facility', key}
+  'club.project': { label: 'Yatırım talebi', validate: needClub, run: (g, p) => R(projects.request(g.W, ctx(g), me(g), p.kind, p.kind === 'stadium' ? p.step : p.key)) },
+  'club.ticketPolicy': { label: 'Bilet fiyatı', validate: (g, p) => needClub(g) || (['low', 'normal', 'high', 'premium'].includes(p.policy) ? null : 'Geçersiz fiyat.'), run: (g, p) => R(projects.setTicketPolicy(g.W, me(g), p.policy)) },
   'finance.shiftBudget': { label: 'Bütçe dengesi', validate: needClub, run: (g, p) => R(board.shiftBudget(g.W, me(g), p.toWagesWeekly)) },
   // ---- jobs ----
   'job.apply': { label: 'İşe başvur', run: (g, p) => R(jobs.apply(g.W, ctx(g), p.clubId)) },
@@ -169,6 +173,7 @@ export const sel = {
   suggestXI: (W) => dynamics.suggestXI(W, W.me.clubId),
   happiness: (W, pid) => morale.happiness(W, W.players[pid]),
   talkOptions: (W, pid, topic) => morale.talkOptions(W, pid, topic),
+  talkTopics: (W, pid) => morale.talkTopics(W, pid),
   promises: (W) => promises.list(W, W.me.clubId),
   promiseCatalogue: () => promises.catalogue(),
   // board / finance / jobs

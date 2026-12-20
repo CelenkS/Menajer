@@ -8,6 +8,7 @@ import { register, go, refresh } from '../router.js';
 import { linkify } from '../ds/linkify.js';
 import { catalogue } from './training-data.js';
 import { jobHub, isJobless, acceptOffer as acceptJob, rejectOffer as rejectJob } from './jobs.js';
+import { compLogo } from '../ds/complogo.js';
 
 // mailF: message filter shared by the portal list and the inbox; folded: rail cards the user closed this session
 const ui = { newsTab: 'all', calMonth: null, mailF: 'all', folded: new Set() };
@@ -24,9 +25,9 @@ const fanFeed = () => { const x = sel.fanFeed ? sel.fanFeed() : sel.fans(); retu
 const MAIL_CAT = {
   transfer: ['Transfer', 'c1'], transferReply: ['Transfer', 'c1'], transferOffer: ['Transfer', 'c1'], termsReply: ['Transfer', 'c1'], shortlist: ['Transfer', 'c1'], agent: ['Menajerler', 'c1'],
   board: ['Yönetim', 'c3'], review: ['Yönetim', 'c3'], sackedUser: ['Yönetim', 'c3'], promise: ['Sözler', 'c3'], promiseDue: ['Sözler', 'c3'],
-  medical: ['Sağlık', 'c4'], injury: ['Sağlık', 'c4'], contractExpiry: ['Sözleşme', 'c4'],
-  scout: ['Gözlem', 'c2'], staff: ['Teknik ekip', 'c2'], youth: ['Altyapı', 'c2'], training: ['Antrenman', 'c2'],
-  competition: ['Turnuva', 'c5'], deadline: ['Takvim', 'c5'], squad: ['Kadro', 'c5'], player: ['Oyuncular', 'c5'],
+  medical: ['Sağlık', 'c4'], injury: ['Sağlık', 'c4'], health: ['Sağlık', 'c4'], contractExpiry: ['Sözleşme', 'c4'],
+  scout: ['Gözlem', 'c2'], staff: ['Teknik ekip', 'c2'], youth: ['Altyapı', 'c2'], training: ['Antrenman', 'c2'], trainingNote: ['Antrenman', 'c2'], preview: ['Rakip analizi', 'c2'], matchReport: ['Maç', 'c5'],
+  competition: ['Turnuva', 'c5'], deadline: ['Takvim', 'c5'], squad: ['Kadro', 'c5'], league: ['Lig', 'c5'], fans: ['Taraftar', 'c3'], player: ['Oyuncular', 'c5'],
   job: ['Kariyer', 'mu'], jobOffer: ['Kariyer', 'mu'], career: ['Kariyer', 'mu'], interview: ['Basın', 'mu'], info: ['Kulüp', 'mu'],
 };
 const mailCat = (m) => MAIL_CAT[m.kind] || ['Kulüp', 'mu'];
@@ -126,7 +127,7 @@ function pFixtures() {
         { k: 'o', l: 'Rakip', cell: (f) => { const o = oppOf(f); return h('span', { class: 'k-cellname' }, crest(o, 18), h('a', { href: `#/kulupler/${o.id}`, class: 'ell' }, clubShort(o))); } },
         { k: 'v', l: 'Yer', cell: (f) => h('span', { 'data-tip': isHome(f) ? 'İç saha' : 'Deplasman' }, isHome(f) ? 'İ' : 'D') },
         { k: 'r', l: 'Sonuç', cell: res },
-        { k: 'c', l: 'Turnuva', cell: (f) => h('span', { class: 'ell fp-fx__c' }, compName(f)) }] })));
+        { k: 'c', l: 'Turnuva', cell: (f) => h('span', { class: 'ell fp-fx__c' }, sel.comp(f.compId) ? compLogo(sel.comp(f.compId), 18) : null, ' ', compName(f)) }] })));
 }
 /** Position change since each club's previous league match (rebuilt from the played fixtures: points, goal difference, goals). */
 function prevPositions(compId, rows) {

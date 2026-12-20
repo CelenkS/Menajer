@@ -2,6 +2,7 @@
 // Only acts for teams with ai=true. Never changes anything for the human side.
 import { FORMATIONS, SUGGEST_IP, IP_EXTRA } from './roles.js';
 import { posFit } from './roles.js';
+import { clamp } from './geom.js';
 
 /**
  * @param {any} m Match
@@ -67,17 +68,23 @@ export function aiManage(m, atBreak = false, stoppage = false) {
  * Assistant advice for the human side (no automatic action): emits {type:'advice', side, k:'sub', pid, reason}
  * at most once per player per reason. Reasons: 'tired' (condition < 62), 'booked' (booked defender after 60'),
  * 'injured' (carrying a knock), 'duel' (lost 4+ duels/tackles more than won after 30').
+ * Thresholds follow the assistant (T.staff.assistant): q20 flags fatigue at condition 66 from minute 20 and duels at 3;
+ * q10 = the defaults above; q1 flags fatigue only below 58, from minute ~30, and never reads cards (q<6) or duels (q<8).
  */
 function humanAdvice(m, T) {
-  const min = m.clock / 60; if (min < 25 || T.subsLeft <= 0) return;
+  // the assistant's quality (team.staff.assistant 1..20, 10 = average) decides how early and how much he sees:
+  // a good one flags fatigue a few points of condition earlier and reads losing duels sooner; a poor one only sees the obvious
+  const q = T.staff?.assistant ?? 10, d = clamp((q - 10) / 10, -1, 1);
+  const min = m.clock / 60; if (min < 25 - 5 * d || T.subsLeft <= 0) return;
+  const tiredAt = 62 + 4 * d, duelAt = d >= 0.5 ? 3 : 4;
   T.advised = T.advised || new Set();
   for (const p of T.xi) {
     if (p.off || p.isGK) continue;
     let reason = null;
     if (p.knock) reason = 'injured';
-    else if (p.cond < 62) reason = 'tired';
-    else if (p.yel && min > 60 && ['CB', 'FB', 'DM', 'WB'].includes(p.sd.g)) reason = 'booked';
-    else if (min > 30 && (p.st.aerialL + p.st.tackles - p.st.tackleOk) - (p.st.aerialW + p.st.tackleOk) >= 4) reason = 'duel';
+    else if (p.cond < tiredAt) reason = 'tired';
+    else if (q >= 6 && p.yel && min > 60 - 8 * Math.max(0, d) && ['CB', 'FB', 'DM', 'WB'].includes(p.sd.g)) reason = 'booked';
+    else if (q >= 8 && min > 30 && (p.st.aerialL + p.st.tackles - p.st.tackleOk) - (p.st.aerialW + p.st.tackleOk) >= duelAt) reason = 'duel';
     if (!reason || T.advised.has(p.id + reason)) continue;
     T.advised.add(p.id + reason);
     m.emit({ type: 'advice', side: T.side, k: 'sub', pid: p.id, reason, cond: Math.round(p.cond) });

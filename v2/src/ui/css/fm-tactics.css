@@ -49,29 +49,41 @@ button.fmt-pick:hover{background:var(--s3)}
 .fmt-rec__f b{font:700 15px/1 var(--f-data);color:var(--tx)}
 
 /* ---------------------------------------------------------------- Takım yapısı */
-.fmt-ts{display:grid;grid-template-columns:minmax(300px,350px) minmax(0,1fr);gap:var(--gutter);align-items:start;min-width:0}
+.fmt-ts{display:grid;grid-template-columns:minmax(440px,5fr) minmax(0,6fr);gap:var(--gutter);align-items:start;min-width:0}
 .fmt-ts__l{display:grid;gap:var(--sp-3);padding:var(--sp-3);min-width:0}
 .fmt-ts__r{min-width:0;container-type:inline-size}
 .fmt-ts__tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2)}
 .fmt-ts__tools .phs-row{margin:0;flex:1 1 auto}
-.fmt-ts__pitch{width:100%;max-width:400px;margin:0 auto}
+.fmt-ts__pitch{width:min(100%,max(440px,calc((100dvh - 96px) * .648)));margin:0 auto}
 .fmt-hint{color:var(--tx2);margin:0}
 
-/* saha rozetleri: forma + numara, iki rol etiketi, yıldız, isim */
-.fmt-pitch .tc-disc{width:88px;gap:1px}
-.fmt-pitch .fmt-kit{width:30px;height:30px;margin-bottom:0;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
-.fmt-pitch .fmt-kit svg{width:30px;height:30px;display:block}
-.fmt-kit__n{font:900 13px/1 var(--f-display);font-style:italic}
-.fmt-pitch .tc-disc.is-sel .fmt-kit{filter:drop-shadow(0 0 0 #F2F7F5) drop-shadow(0 0 4px var(--acc))}
-.fmt-pitch .tc-disc.is-warn .fmt-kit{filter:drop-shadow(0 0 3px var(--ev-yellow))}
-.fmt-pitch .tc-disc.is-bad .fmt-kit{filter:drop-shadow(0 0 3px var(--ev-red))}
-.fmt-pitch .tc-disc .tc-disc__n{order:4;font-size:11.5px;padding:2px 5px;max-width:86px}
+/* saha rozetleri: oyuncu yüzü + forma numarası, iki rol etiketi, yıldız, isim. Genişlik/kaydırma JS'ten (fitBoard):
+   --dw yan komşuya kalan yer, --dx/--dy sahanın içinde tutma; is-tight alttaki komşu yakınsa öbür fazın etiketini ve
+   yıldızları gizler. Uzun rol adı iki satıra iner, tam adı title'da. */
+.fmt-pitch .tc-disc{width:var(--dw,100px);gap:2px;transform:translate(calc(-50% + var(--dx,0px)),calc(-50% + var(--dy,0px)))}
+.fmt-pitch .tc-disc__f{width:44px;height:44px;margin-bottom:1px}
+.fmt-pitch .tc-disc__img{width:44px;height:44px}
+.fmt-pitch .tc-disc__no{left:-9px;top:-5px;min-width:20px;height:20px;background:var(--kit,var(--club-disc,var(--club-1)));color:var(--kit-tx,var(--club-disc-tx,var(--club-2)));box-shadow:0 0 0 1.5px rgba(6,11,12,.85)}
+.fmt-pitch .tc-disc.is-gk .tc-disc__no{background:#E7C53B;color:#1B1F24}
+.fmt-pitch .tc-disc__f .k-ovr{right:-12px;bottom:-4px;min-width:24px;height:18px;font-size:13px}
+.fmt-pitch .tc-disc .tc-disc__n{order:4;font-size:12px;padding:2px 5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fmt-pitch .tc-disc .ipp-st{order:3}
-.fmt-rt{order:2;display:grid;justify-items:center;gap:1px;max-width:100%}
-.fmt-rt__i{font:700 9.5px/1 var(--f-head);padding:2px 5px;border-radius:2px;background:rgba(6,11,12,.66);color:rgba(242,246,244,.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:86px}
+.fmt-rt{order:2;display:grid;justify-items:center;gap:1px;max-width:100%;min-width:0}
+.fmt-rt__i{font:700 10px/1.12 var(--f-head);padding:2px 5px;border-radius:2px;background:rgba(6,11,12,.72);color:rgba(242,246,244,.8);max-width:100%;text-align:center;
+  white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .fmt-rt__i.is-ip.is-on{background:var(--acc);color:var(--acc-on)}
 .fmt-rt__i.is-oop.is-on{background:#E9F0EE;color:#101A1D}
 .ipp.is-tr .fmt-rt__i{color:#F2F6F4}
+.fmt-pitch .tc-disc.is-tight .fmt-rt__i:not(.is-on){display:none}
+.ipp.is-tr .tc-disc.is-tight .fmt-rt__i.is-oop{display:none}
+.fmt-pitch .tc-disc.is-tight2 .ipp-st{display:none}
+.fmt-pitch .tc-disc.is-tight2 .fmt-rt__i{-webkit-line-clamp:1;white-space:nowrap;text-overflow:ellipsis;display:block}
+.fmt-pitch .tc-disc:hover,.fmt-pitch .tc-disc:focus-visible,.fmt-pitch .tc-disc.is-sel{z-index:12}
+/* koridor ve bölge adları: çizgilerin üstünde okunur bir şerit (sahanın üst kenarı rozetlere kapalı) */
+.fmt-pitch .ipp-lanes__t{top:3px;padding:2px 5px;border-radius:3px;background:rgba(6,11,12,.62);font:650 10.5px/1 var(--f-head);color:rgba(242,247,245,.9);max-width:19%;overflow:hidden;text-overflow:ellipsis}
+.fmt-pitch .ipp-lanes__b{right:2px;padding:5px 2px;border-radius:3px;background:rgba(6,11,12,.62);font:650 10.5px/1 var(--f-head);color:rgba(242,247,245,.85)}
+.fmt-ts__pitch{container-type:inline-size}
+@container (max-width:400px){ .fmt-pitch .ipp-lanes__t{font-size:9px;padding:2px 3px} .fmt-pitch .ipp-lanes__b{font-size:9px} }
 
 /* yedekler (N/9) ve kadro dışı */
 .fmt-benches{display:grid;gap:var(--sp-3)}
@@ -213,7 +225,7 @@ button.fmt-pos:hover{background:var(--acc);color:var(--acc-on)}
 @media (max-width:1180px){
   .fmt-gs{margin-left:0;justify-content:flex-start}
   .fmt-ts{grid-template-columns:minmax(0,1fr)}
-  .fmt-ts__l{grid-template-columns:minmax(0,440px) minmax(0,1fr);align-items:start}
+  .fmt-ts__l{grid-template-columns:minmax(0,520px) minmax(0,1fr);align-items:start}
   .fmt-ts__l>*{grid-column:1/-1} .fmt-ts__l>.fmt-ts__pitch{grid-column:1;grid-row:span 3} .fmt-ts__l>.fmt-benches{grid-column:2}
 }
 @media (max-width:900px){
@@ -229,8 +241,12 @@ button.fmt-pos:hover{background:var(--acc);color:var(--acc-on)}
   .fmt-g{padding:0 6px;height:30px}
   .fmt-strip__b{padding:0 var(--sp-2)}
   .fmt-strip__sub{display:none}
-  .fmt-pitch .tc-disc{width:72px}
-  .fmt-rt__i{max-width:34px;font-size:9px}
+  .fmt-ts__l{padding:var(--sp-2)} .fmt-ts__l>.fmt-ts__pitch{width:calc(100% + var(--sp-2) * 2);max-width:none;margin-inline:calc(var(--sp-2) * -1)}
+  .fmt-pitch .tc-disc__f,.fmt-pitch .tc-disc__img{width:32px;height:32px}
+  .fmt-pitch .tc-disc__no{min-width:16px;height:16px;font-size:10px;left:-7px;top:-4px}
+  .fmt-pitch .tc-disc__f .k-ovr{min-width:20px;height:15px;font-size:11px;right:-10px}
+  .fmt-pitch .tc-disc .tc-disc__n{font-size:11px;padding:1px 4px}
+  .fmt-rt__i{font-size:9px;padding:1px 3px}
   .fmt-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
   .fmt-opt__v{grid-template-columns:minmax(0,1fr)}
   .fmt-tb__r{max-width:70px} .fmt-tb__n{max-width:64px}

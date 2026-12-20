@@ -1,0 +1,26 @@
+/* Stadyum ve tesisler (screens/facilities.js) and competition logos (ds/complogo.js). Loaded by those modules. */
+.fc-run{display:grid;gap:14px} .fc-run li{display:grid;gap:6px}
+.fc-run__t{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline} .fc-run__t small,.fc-run__m{color:var(--tx2)}
+.fc-opts{display:grid;gap:10px;margin-top:var(--sp-4)}
+.fc-opt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 14px;border:1px solid var(--ln, rgba(255,255,255,.1));border-radius:var(--r-2, 8px);background:var(--s2)}
+.fc-opt__h{display:flex;gap:8px;align-items:baseline} .fc-opt__h b{font-family:var(--f-display);font-size:var(--fs-d3);font-weight:var(--fw-black)} .fc-opt__h span{color:var(--tx2);font-size:var(--fs-s)}
+.fc-opt__f{display:flex;gap:18px;flex-wrap:wrap;grid-column:1;font-size:var(--fs-s);margin:0} .fc-opt__f dt{color:var(--tx2);font-size:var(--fs-xs, 12px)} .fc-opt__f dd{margin:0;font-weight:var(--fw-semi)}
+.fc-opt .k-btn{grid-column:2;grid-row:1/span 2}
+.fc-opt__why{grid-column:1/-1;color:var(--warn, #e0a030);font-size:var(--fs-s)}
+.fc-opt.is-no{opacity:.86}
+.fc-next{display:grid;gap:6px;margin-top:var(--sp-4)} .fc-next__n{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap} .fc-next__n b{font-family:var(--f-display);font-size:var(--fs-d2, 34px);font-weight:var(--fw-black)} .fc-next__n span{color:var(--tx2)}
+.fc-fac{display:grid;gap:16px}
+.fc-fac li{display:grid;grid-template-columns:minmax(0,1fr) 70px;gap:6px 12px;align-items:center}
+.fc-fac__t{display:grid} .fc-fac__t small{color:var(--tx2);font-size:var(--fs-s)}
+.fc-fac .cl-fac__b{grid-column:1} .fc-fac__l{grid-column:2;grid-row:1/span 2;display:grid;text-align:right} .fc-fac__l small{color:var(--tx2);font-size:var(--fs-xs, 12px)}
+.fc-fac__a{grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap} .fc-fac__a > small:first-child{color:var(--tx2);margin-right:auto}
+.fc-fac li > .k-tag{grid-column:1/-1;justify-self:start}
+.fc-done{display:grid;gap:8px} .fc-done li{display:flex;justify-content:space-between;gap:10px}
+@media (max-width:600px){ .fc-opt{grid-template-columns:1fr} .fc-opt .k-btn{grid-column:1;grid-row:auto;justify-self:start} }
+/* competition logos */
+.k-clogo{display:inline-block;flex:none;object-fit:contain;vertical-align:middle;border-radius:4px}
+.k-clogo--fb{display:inline-grid;place-items:center;font-family:var(--f-display);font-weight:var(--fw-black);color:#fff;border-radius:50%;letter-spacing:-.02em;line-height:1}
+.k-cttl{display:inline-flex;align-items:center;gap:12px;min-width:0}
+.cp-fx__c .k-clogo{margin-right:6px}
+.fc-run .k-bar,.fc-next .k-bar{display:block;width:100%;height:7px}
+.fc-busy{margin-top:var(--sp-4);color:var(--tx2)}

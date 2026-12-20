@@ -17,6 +17,7 @@ import { generateWorld } from '../world/generate.js';
 import { shortName } from '../world/gen-common.js';
 import { migrateAttributeScale } from '../world/ability.js';
 import * as famM from '../career/familiarity.js';
+import * as staffM from '../career/staff.js';
 const safe = fn => { try { return fn(); } catch { return null; } };
 import { createPerson, validate } from '../world/schema.js';
 import { stream, rngFrom, seedFor } from '../core/rng.js';
@@ -37,6 +38,7 @@ import { loadData } from '../world/data.js';
 import { ek } from '../core/text.js';
 import * as career from '../career/index.js';
 import { teamModifiers } from '../career/dynamics.js';
+import { attendance as attendanceModel } from '../career/attendance.js';
 import { mail as careerMail, news as careerNews } from '../career/events.js';
 
 setTeamModifiers(teamModifiers);
@@ -287,16 +289,18 @@ export class Game {
       const human = cid === W.me.clubId && c.tactics;
       const tactics = human ? c.tactics : aiMatchTactics(W, cid, rel / 8, f);
       const players = c.squad.concat(c.squad.length < 18 ? c.youthSquad : []).map(id => W.players[id]).filter(Boolean);
-      const staff = {}; for (const sid of c.staffIds) { const s = W.people[sid]; if (s && s.role === 'setpiece') staff.setpiece = s.sat.setPieces; if (s && s.role === 'fitness') staff.fitness = s.sat.fitness; if (s && s.role === 'physio') staff.physio = s.sat.physio; }
+      // backroom staff the engine reads (set pieces, fatigue, goalkeeping, opponent analysis, assistant): T4 staff.matchStaff
+      const staff = safe(() => staffM.matchStaff(W, cid)) || {};
       const familiarity = safe(() => famM.engineFamiliarity(W, cid, human ? tactics : null)) || undefined;
       // T2: the engine re-reads familiarity on mid-match tactic changes; T4's engineFamiliarity is pure (no writes into W)
       const familiarityFor = human ? (t) => famM.engineFamiliarity(W, cid, t) : undefined;
-      return { id: c.id, name: c.name, short: c.short, abbr: c.abbr, colors: c.colors, rep: c.rep, players, tactics, staff, familiarity, familiarityFor,
+      return { id: c.id, name: c.name, short: c.short, abbr: c.abbr, colors: c.colors, founded: c.founded, design: c.design, rep: c.rep, players, tactics, staff, familiarity, familiarityFor,
         xi: human ? c.tactics.slots.map(s => s.pid).filter(x => x != null) : undefined, bench: human ? c.tactics.bench : undefined, ai: !human };
     };
     return {
       home: team(f.home, sH - sA), away: team(f.away, sA - sH), seed: seedFor(W, 'engine', f.id) >>> 0, neutral: !!f.neutral,
-      attendance: Math.round(W.clubs[f.home].stadium.seats * 0.85),
+      // one attendance model for the live match, the result and the gate (career/attendance.js)
+      attendance: attendanceModel(W, f).att,
       comp: { ko: ko.ko, et: ko.et, pens: ko.pens, agg: ko.agg, name: ko.name, derby: (W.clubs[f.home].rivals || []).includes(f.away) }
     };
   }
@@ -338,7 +342,7 @@ export class Game {
     const payloads = [[f, pl]];
     for (const x of others) payloads.push([x, applyResult(W, x, quickSim(W, x))]);
     this.finishBatch(payloads);
-    W.ext.game.lastMatchId = f.id;
+    ((W.ext ||= {}).game ||= {}).lastMatchId = f.id;
     this.dirty = true;
     this.bus.emit('match', f);
   }

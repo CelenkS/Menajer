@@ -24,11 +24,12 @@ import { createCarrierLabel } from '../render/carrier.js';
 import { AR, offsideLine, arFor } from '../render/officials.js';
 import { INK, FONT, fontsReady } from '../render/palette.js';
 import { lookFor } from '../render/sprites.js';
+import { refereeKit } from '../render/kits.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const shortest = (a, b) => { let d = b - a; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; };
-const REFKIT = { main: '#1E2328', sec: '#C9E34A', shorts: '#15181B', socks: '#1E2328', stripes: false, gk: '#1E2328', gkSec: '#C9E34A' };
+
 /** Device-pixel caps per quality level (0 best). */
 const QL = [2, 1.7, 1.4, 1.15, 1, 0.8];
 
@@ -37,11 +38,11 @@ const QL = [2, 1.7, 1.4, 1.15, 1, 0.8];
  * @param {{kits:any[], teams?:any[], crowd?:any, night?:boolean, lite?:boolean, view?:string, zoom?:number, city?:string}} o
  */
 export function createPitch3d(canvas, o) {
-  const lite = !!o.lite; const night = o.night !== false; const kits = o.kits;
+  const lite = !!o.lite; const night = o.night !== false; const kits = o.kits; const REFKIT = refereeKit(kits);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lite, powerPreference: 'high-performance', alpha: false, stencil: false });
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = night ? 1.05 : 1.0;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  const scene = new THREE.Scene(); scene.background = new THREE.Color(night ? 0x0b1118 : 0x9cc0e0);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(night ? 0x0d1a2a : 0x9cc0e0);
   scene.fog = new THREE.Fog(night ? 0x141c26 : 0xb4cde4, 160, 520);
   const camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.5, 1200);
   const cam = createCam3d(o.view || 'tv', o.zoom != null ? o.zoom : 1);
@@ -91,7 +92,7 @@ export function createPitch3d(canvas, o) {
     if (v && (v.side !== info.side || v.gk !== !!info.gk)) { v.fig.dispose(); vis.delete(id); v = null; }
     if (v) return v;
     const look = info.look || lookFor({ id });
-    const fig = createFigure(THREE, { kit: info.kit || kits[info.side] || kits[0], gk: !!info.gk, num: info.num, look, shadow: true, hi: !lite });
+    const fig = createFigure(THREE, { kit: info.kit || kits[info.side] || kits[0], gk: !!info.gk, num: info.num, name: info.name, look, shadow: true, hi: !lite });
     scene.add(fig.root);
     v = { id, fig, side: info.side, gk: !!info.gk, P: newPose(), Pc: newPose(), Po: newPose(), Pf: newPose(), fade: 0, key: '', ph: Math.random() * TAU, odo: null, ang: 0, sp: 0, roll: 0, seen: 0, seed: (Number(id) * 2654435761 >>> 0) % 997, px: 0, py: 0, angInit: false, back: false };
     vis.set(id, v); return v;
@@ -240,7 +241,7 @@ export function createPitch3d(canvas, o) {
     if (destroyed) return; const t0 = performance.now(); adaptQuality();
     const S = view.s; if (!S) return; dt = Math.min(0.1, Math.max(0, dt || 0)); frame.n++;
     // tactical camera: figures drawn larger than life (as the 2D view does) so shirts read from high up
-    figK = view.cine ? 1 : cam.mode === 'top' ? 2.5 - 0.45 * cam.z : 1 + 0.12 * Math.max(0, 1 - cam.z);
+    figK = view.cine ? 1 : cam.mode === 'top' ? 2.5 - 0.45 * cam.z : 1.1 + 0.12 * Math.max(0, 1 - cam.z);   // a touch larger than life so shirts read at broadcast distance
     byId.clear(); for (const q of S.players) byId.set(q.id, q);
     view.ball = S.ball; view.owner = S.ball.owner;
     if (view.holder == null && view.track && S.ball.owner != null && view.track.holding && view.track.holding(S.ball.owner, view.t)) view.holder = S.ball.owner;
@@ -250,7 +251,7 @@ export function createPitch3d(canvas, o) {
     live.length = 0; feetN = 0;
     for (const q of S.players) {
       const info = view.info(q.id) || { side: q.side, gk: !!q.gk, num: q.num, look: lookFor(q) };
-      const v = figFor(q.id, { side: q.side ?? info.side, gk: info.gk, num: info.num ?? q.num, look: info.look });
+      const v = figFor(q.id, { side: q.side ?? info.side, gk: info.gk, num: info.num ?? q.num, name: info.short || q.short || null, look: info.look });
       v.info = info; posePlayer(q, v, view, dt, info, frame); live.push(v);
     }
     for (const [id, v] of vis) if (v.seen !== frame.n) { if (frame.n - v.seen > 120) { v.fig.dispose(); vis.delete(id); } else v.fig.root.visible = false; }

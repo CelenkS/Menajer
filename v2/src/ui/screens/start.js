@@ -10,6 +10,7 @@ import { LANG, setLang } from '../../i18n/i18n.js';
 const VERSION = '0.1';
 import { CLUBS, LEAGUE_META, COUNTRY } from '../mock/names.js';
 import { flag } from '../ds/flags.js';
+import { canCreateClub, openCreateClub, resetCreateClub } from './create-club.js';
 
 /** Night corner-flag scene (pure SVG, original art; mirrors the director's start mockup). */
 function cornerScene(light) {
@@ -140,6 +141,7 @@ async function buildWorld() {
   await busy('Dünya kuruluyor', async () => {
     const slot = await act.newCareer({ mode: W8.mode, manager: managerOf() });
     W8.built = { mode: W8.mode, slot };
+    resetCreateClub();
     if (old && old.slot && old.slot !== slot) await act.del(old.slot);
   });
   W8.club = null; W8.league = '';
@@ -234,7 +236,13 @@ function stepBody(draw) {
       h('span', { class: 'wz-free__i' }, icon('briefcase', { size: 22 })),
       h('span', { class: 'wz-free__t' }, h('b', null, 'Boşta başla'), h('small', null, 'Kulüpsüz başla; ilk işini iş piyasasından bul. İlk teklifler genelde alt liglerden ve küçük kulüplerden gelir.')),
       h('span', { class: 'wz-free__r' }, h('small', null, 'Başlangıç itibarı'), h('b', { class: 'num' }, String(Math.round(sel.startReputation?.(W8.lic, W8.past) ?? rep))))) : null;
-    return [h('h1', { class: 't-d2' }, 'Kulübünü seç'), h('p', { class: 'wz-lede' }, `İtibarın ${rep}. Kilitli kulüpler daha yüksek itibar istiyor; bir sezon başarıyla ilerleyince kapılar açılır.`), free,
+    // "Kendi takımını kur": found a club of your own in place of one of the league's clubs (create-club.js)
+    const own = canCreateClub() ? h('button', { type: 'button', class: 'wz-free wz-own', 'data-test': 'wz-own', onclick: () => openCreateClub({ manager: managerOf, country: lg.comp.country,
+      onDone: () => { W8.step = 0; W8.built = null; W8.free = false; W8.club = null; } }) },
+      h('span', { class: 'wz-free__i' }, icon('shield', { size: 22 })),
+      h('span', { class: 'wz-free__t' }, h('b', null, 'Kendi takımını kur'), h('small', null, 'Adını, armasını, formasını, stadyumunu ve mali durumunu sen belirle; istediğin ligde bir kulübün yerini alsın.')),
+      icon('ileri', { size: 20 })) : null;
+    return [h('h1', { class: 't-d2' }, 'Kulübünü seç'), h('p', { class: 'wz-lede' }, `İtibarın ${rep}. Kilitli kulüpler daha yüksek itibar istiyor; bir sezon başarıyla ilerleyince kapılar açılır.`), own, free,
       src.leagues.length > 6 ? leaguePicker(src, lg, pickLeague)
         : h('div', { class: 'wz-leagues' }, seg(src.leagues.map((l) => ({ v: l.k, l: l.label })), W8.league, pickLeague, { label: 'Lig' })),
       h('div', { class: 'wz-clubs' }, clubs.map((c) => { const need = needRep(c.rep); const ok = rep >= need; const on = W8.club?.key === c.key;

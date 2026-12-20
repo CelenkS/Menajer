@@ -6,6 +6,7 @@ import { toast } from '../ds/overlay.js';
 import { sel, act } from '../port.js';
 import { register } from '../router.js';
 import { LANG, setLang } from '../../i18n/i18n.js';
+import * as MUS from '../../audio/music.js';
 
 function row(label, hint, control) {
   return h('div', { class: 'st-row' }, h('div', { class: 'st-row__l' }, h('b', null, label), hint && h('small', null, hint)), h('div', { class: 'st-row__c' }, control));
@@ -36,7 +37,8 @@ function settingsScreen() {
         row('Hareket', 'Azaltılmış hareket geçişleri ve sahne animasyonlarını durdurur', seg([{ v: 'auto', l: 'Cihaza göre' }, { v: 'off', l: 'Azalt' }], s.motion, (v) => set({ motion: v }), { label: 'Hareket' }))),
       panel('Ses', {},
         row('Müzik', 'Menü ve maç öncesi müziği', h('div', { class: 'st-snd' }, toggle('Müzik', !!s.music, (v) => set({ music: v })), range('Müzik sesi', s.musicVol ?? 0.6, (v) => set({ musicVol: v })))),
-        row('Efektler', 'Tribün, düdük, gol sesi ve arayüz sesleri', h('div', { class: 'st-snd' }, toggle('Efektler', !!s.sfx, (v) => set({ sfx: v })), range('Efekt sesi', s.sfxVol ?? 0.8, (v) => set({ sfxVol: v }))))),
+        row('Efektler', 'Tribün, düdük ve gol sesleri', h('div', { class: 'st-snd' }, toggle('Efektler', !!s.sfx, (v) => set({ sfx: v })), range('Efekt sesi', s.sfxVol ?? 0.8, (v) => set({ sfxVol: v })))),
+        inGame && sel.me()?.club ? row('Kulüp marşı', 'Her kulübün kendi marşı var; iç saha maçında takımlar sahaya çıkarken çalar', btn('Dinle', { kind: 'ghost', icon: 'play', onClick: () => { if (!s.music) { toast('Önce müziği aç'); return; } MUS.anthem(sel.me().club.name); } })) : null),
       panel('Oyun akışı', {},
         row('Otomatik kayıt', 'Kariyer bu sıklıkla kaydedilir; elle kayıt her zaman açık', seg([{ v: 'daily', l: 'Her gün' }, { v: 'weekly', l: 'Her hafta' }, { v: 'monthly', l: 'Her ay' }], s.autosave, (v) => set({ autosave: v }), { label: 'Otomatik kayıt' })),
         row('Devam şu durumlarda dursun: e-posta', 'Önemli: yalnız karar isteyen e-postalar', seg([{ v: 'important', l: 'Önemli' }, { v: 'all', l: 'Hepsi' }, { v: 'none', l: 'Hiçbiri' }], stops.mail || 'important', (v) => set({ continueStops: { ...stops, mail: v } }), { label: 'E-postada dur' })),

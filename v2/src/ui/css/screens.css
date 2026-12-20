@@ -834,6 +834,7 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
 .cal-d.has-m{background:color-mix(in srgb,var(--s1) 85%,var(--club-ui,var(--acc)) 15%)}
 .cal-m{display:flex;align-items:center;gap:8px;padding:6px;background:transparent}
 .cal-m__t{display:grid;line-height:1.15} .cal-m__t b{font-weight:var(--fw-black);font-family:var(--f-display);font-size:var(--fs-b)} .cal-m__t small{color:var(--tx2);font-size:var(--fs-xs)}
+.cal-m .k-crest{flex:none} .cal-m__t{min-width:0;grid-template-columns:minmax(0,1fr)} .cal-m__t>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:0;max-width:100%} .cal-e{min-width:0;overflow-wrap:anywhere}
 .cal-tr{display:flex;gap:4px;margin-top:auto} .cal-tr i{width:8px;height:8px;border-radius:50%;background:var(--cat)}
 @media (max-width:760px){ .cal-m{padding:2px;gap:0} .cal-m .k-crest,.cal-m svg{width:22px;height:22px} .cal-m__t{display:none} .cal-tr i{width:6px;height:6px} }
 /* History book opening spread (P3) */
@@ -1269,7 +1270,7 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
 .rk-best{display:flex;align-items:center;gap:12px;min-width:0} .rk-best ul{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
 .rk-best button{display:grid;justify-items:center;gap:2px;width:62px;padding:4px 2px;border-radius:var(--r-s)} .rk-best button:hover{background:var(--s2)} .rk-best button.is-cur{box-shadow:inset 0 0 0 1px var(--acc-line)}
 .rk-best small{max-width:58px;font:600 11px/1.1 var(--f-head)} .rk-best .tc-stars i{width:7px;height:7px}
-@media (max-width:760px){ .rk-h{grid-template-columns:48px minmax(0,1fr) auto} .rk-h__k{grid-column:2/-1;justify-content:flex-start} .rk-row__n{display:grid;gap:2px} .rk-row__n small{white-space:normal} .rk-list{max-height:none} .phs button{padding:0 10px;font-size:13.5px} }
+@media (max-width:760px){ .rk-h{grid-template-columns:48px minmax(0,1fr) auto} .rk-h__k{grid-column:2/-1;justify-content:flex-start} .rk-row__n{display:grid;gap:2px} .rk-row__n b{white-space:normal;overflow-wrap:anywhere} .rk-row__n small{white-space:normal} .rk-list{max-height:none} .phs button{padding:0 10px;font-size:13.5px} }
 /* desktop: pitch | picker | aside 300px */
 @media (min-width:1280px) and (min-height:521px){
   .tc.tc--v2{grid-template-columns:minmax(300px,380px) minmax(0,1fr) 300px}
@@ -2315,3 +2316,34 @@ tr:hover .sq-put,tr:focus-within .sq-put,.sq-put:focus-visible,.sq-put[aria-expa
 @keyframes lr2Bub{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}
 @media (max-width:760px){ .lr2-scene{min-height:330px} .lr2-plate{display:none} .lr2-p>b{font-size:11px;max-width:60px} .lr2-p>small{display:none} .lr2-f .k-face{width:40px!important;height:40px!important} .tt-body.lr2-dlg{grid-template-columns:1fr} .lr2-me{display:none} .lr2-mood{grid-template-columns:auto 1fr auto;width:100%} }
 @media (prefers-reduced-motion:reduce){ .lr2-p,.lr2-bub{animation:none} }
+
+/* ==========================================================================
+   UI polish round (2026-12-20). See docs/qa/visual-bugs.md, section "Cila turu".
+   ========================================================================== */
+/* U-9: morale meters fill their 70 px column; the 120 px meter ran under the "İyi" word (Takım dinamikleri, kadro) */
+.sq-m .k-m10{width:100%;min-width:0}
+/* U-10: player hero. With five KPIs beside it, the name column shrank to 28 px at 1280 (chips under "Güç") and the name
+   broke over two lines at 1440. The KPI strip moves under the name below 1640 px of viewport (hero under ~1340 px). */
+@media (min-width:761px) and (max-width:1640px){
+  .pl-hero{grid-template-columns:auto minmax(0,1fr)}
+  .pl-hero .pl-kpi{grid-column:1/-1;align-self:start;padding-top:var(--sp-4);border-top:1px solid var(--rule)}
+  .pl-hero .pl-kpi>div:first-child{padding-left:0}
+}
+.pl-hero__face{align-self:start}
+/* U-11: formation buttons never break "4-2-3-1" over two lines; on phone they use the short label as in landscape */
+.fsel__v,.fsel small{white-space:nowrap}
+@media (max-width:760px){
+  .fsel-row{flex-wrap:nowrap;width:100%} .fsel{flex:1 1 0;min-width:0;justify-content:space-between} .fsel__l{display:none} .fsel__s{display:inline}
+}
+/* U-12: board vision as a list across the Yönetim panel */
+.cl-vis{display:grid;gap:6px;margin-top:var(--sp-4)}
+.cl-vis small{color:var(--mu);font-size:var(--fs-s)}
+.cl-vis ul{margin:0;padding:0 0 0 18px;list-style:disc;display:grid;gap:4px;font-weight:var(--fw-semi)}
+/* U-13: phone squad cards show the whole name (two lines at most) instead of "Joaquín Zapa…", "Marcus Fletc…" */
+@media (max-width:599px){
+  .sq-card{gap:8px;padding:8px 10px}
+  .sq-card__t b{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.15;overflow-wrap:anywhere}
+}
+/* U-14: bracket columns share the panel width (min 180 px) so a five-round row fits at 1440 instead of cutting the
+   Final box at the panel edge; narrower screens still scroll sideways as before */
+.cp-br:not(.cp-br--one) > .cp-col{flex:1 0 180px;width:auto;max-width:280px}

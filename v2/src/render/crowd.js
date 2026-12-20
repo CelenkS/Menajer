@@ -161,12 +161,14 @@ export function createCrowd(o) {
       const work = (dl) => {
         // out.urgent: the intro card is up and the main thread is ours, so build in larger timer slices
         const tEnd = performance.now() + (out.urgent ? 16 : Math.max(4, Math.min(12, dl.timeRemaining ? dl.timeRemaining() : 8)));
-        while (fi < fans.length && performance.now() < tEnd) {
-          const f = fans[fi++];
-          for (let k = 0; k < bufs.length; k++) { const standing = k >= 4 || (k < 2 ? f.stand : true); paint(bufs[k], f, animFor(f, k), yOf(f, standing)); }
+        // two passes: the idle frames for every fan first (the stands fill three times sooner), then the cheer/standing frames
+        while (fi < fans.length * 2 && performance.now() < tEnd) {
+          const pass = fi >= fans.length ? 1 : 0; const f = fans[fi - pass * fans.length]; fi++;
+          for (let k = pass ? 2 : 0; k < (pass ? bufs.length : 2); k++) { const standing = k >= 4 || (k < 2 ? f.stand : true); paint(bufs[k], f, animFor(f, k), yOf(f, standing)); }
         }
-        if (fi % 600 < 60 || fi >= fans.length) flush();
-        if (fi < fans.length) { if (out.urgent) setTimeout(() => work({}), 0); else idle(work); } else { flush(); out.done = true; out.buildMs = +(performance.now() - t0).toFixed(1); makeSlices(); res(out); }
+        if (fi === fans.length || fi % 600 < 60 || fi >= fans.length * 2) flush();
+        out.full = fi >= fans.length * 2;
+        if (fi < fans.length * 2) { if (out.urgent) setTimeout(() => work({}), 0); else idle(work); } else { flush(); out.done = true; out.buildMs = +(performance.now() - t0).toFixed(1); makeSlices(); res(out); }
       };
       makeSlices(); idle(work);
     });
@@ -231,7 +233,7 @@ export function createCrowd(o) {
       } else {
         if (awayAge < 9) { mode = 2; rate = 3.4; } else if (goalAge < 8) { mode = 0; rate = 0.1; } else { mode = R.ten < 0.1 ? 0 : 0; rate = 0.9; }
       }
-      if (mode >= FR.length) mode = 0;
+      if (mode >= FR.length || (mode >= 2 && !out.full)) mode = 0;
       const k = ((t * rate + s.ph) % 1) < 0.5 ? 0 : 1; const fr = FR[mode + k] || FR[0];
       g.drawImage(fr, s.x0, 0, s.x1 - s.x0, Hn, s.x0, 0, s.x1 - s.x0, Hn);
     }
@@ -261,7 +263,7 @@ export function createCrowd(o) {
   };
 
   // ---------------- choreography: cards held up over the fans ----------------
-  /** @type {any} */ let tifoS = null; let cvEnd = null;
+  /** @type {any} */ let tifoS = null; let cvEnd = null; let dropAt = 1e9;   // a drop asked for before the crowd was built is kept
   const CW = 4, CH = 4;                    // one card per 4 × 4 texture px (0.25 m): finer than the baked rows, as in a real stand
   /**
    * Prepare the card mosaics of a plan (see render/tifo.js planTifo). Cards sample the design once each; two shimmer
@@ -286,15 +288,16 @@ export function createCrowd(o) {
       return { x0, y0, cols, rows, v, back, reveal: spec.reveal || 'rise', d };
     };
     const H3 = o2.home, A3 = o2.away;
-    const main = mkStand(plan.main, H3, Math.round(Wn * 0.04), xA0 - Math.round(Wn * 0.03), o2.mainDelay || 0);
+    // the main-stand mosaic is a block behind halfway (about 55 m of the 133 m stand), not a stand-wide billboard
+    const main = mkStand(plan.main, H3, Math.round(Wn * 0.29), Math.min(xA0 - Math.round(Wn * 0.03), Math.round(Wn * 0.71)), o2.mainDelay || 0);
     const away = A0 < 1 ? mkStand(plan.away, A3, xA0 + Math.round(Wn * 0.012), Math.min(Wn, xA1) - 4, o2.mainDelay || 0) : null;
     const endSpec = plan.end; const ex0 = Math.round(Wn * (133 - 84) / 2 / 133), ex1 = Wn - ex0;
     const end = mkStand(endSpec, H3, ex0 + 6, ex1 - 6);
-    tifoS = { t0: o2.t0, main, away, end, flares: !!plan.flares, up: true, drop: 1e9 };
+    tifoS = { t0: o2.t0, main, away, end, flares: !!plan.flares, up: true, drop: dropAt };
     if (end && !lite) cvEnd = cvEnd || mkCanvas(Wn, Hn);
   };
   /** Lower the cards (from time t, over a second). */
-  out.dropTifo = (t) => { if (tifoS) tifoS.drop = Math.min(tifoS.drop, t); };
+  out.dropTifo = (t) => { dropAt = Math.min(dropAt, t); if (tifoS) tifoS.drop = Math.min(tifoS.drop, t); };
   out.tifo = () => tifoS;
   function drawStand(g, S, t) {
     if (!S) return; const age = t - tifoS.t0 - S.d; if (age < 0) return;
