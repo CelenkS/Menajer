@@ -27,6 +27,7 @@ import * as fans from './fans.js';
 import * as familiarity from './familiarity.js';
 import * as progress from './progress.js';
 import * as delegation from './delegation.js';
+import * as reports from './reports.js';
 import { refreshValues, refreshValuesSlice, marketWage, playerValue, teamLevel, caOf } from './valuation.js';
 import { seedText } from './text.js';
 import { stream } from '../core/rng.js';
@@ -40,6 +41,7 @@ export const DAILY = [
   ['career.training', training.daily, 30],
   ['career.development', development.daily, 32],
   ['career.progress', (W) => progress.weekly(W), 33],
+  ['career.reports.training', (W, ctx) => reports.weeklyTraining(W, ctx), 34],
   ['career.morale.weekly', (W, ctx) => morale.weekly(W, ctx, dayShard(W)), 94],
   ['career.dynamics.weekly', (W, ctx) => dynamics.weekly(W, ctx, dayShard(W)), 98],
   ['career.freeAgents', (W, ctx) => aiSquad.weeklyFreeAgents(W, ctx, dayShard(W)), 42],
@@ -62,6 +64,7 @@ export const WEEKLY = [
 ];
 export const MONTHLY = [
   ['career.board', (W, ctx) => board.monthly(W, ctx, positions(W)), 10],
+  ['career.reports.review', (W, ctx) => reports.monthlyReview(W, ctx, positions(W)), 11],
   ['career.staff', staff.monthly, 20],
   ['career.agents', agents.monthly, 30],
   ['career.scouting.monthly', scouting.monthly, 40],
@@ -317,4 +320,4 @@ export function onMatch(W, ctx, result) {
   const ta = W.clubs[fx.away].training; if (ta && ta.prep) ta.prep = null;
 }
 
-export { familiarity, progress, delegation, injuries, training, development, youth, transfers, aiSquad, contracts, scouting, finance, board, jobs, staff, agents, morale, dynamics, promises, news, teamLevel, caOf, playerValue, slotOf, ageOf };
+export { reports, familiarity, progress, delegation, injuries, training, development, youth, transfers, aiSquad, contracts, scouting, finance, board, jobs, staff, agents, morale, dynamics, promises, news, teamLevel, caOf, playerValue, slotOf, ageOf };

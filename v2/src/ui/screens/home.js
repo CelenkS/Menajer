@@ -23,7 +23,7 @@ const fanFeed = () => { const x = sel.fanFeed ? sel.fanFeed() : sel.fans(); retu
 /** Mail kind → [label, tone]. Tones are categorical chart colours (c1..c5) or muted; the label always carries the meaning. */
 const MAIL_CAT = {
   transfer: ['Transfer', 'c1'], transferReply: ['Transfer', 'c1'], transferOffer: ['Transfer', 'c1'], termsReply: ['Transfer', 'c1'], shortlist: ['Transfer', 'c1'], agent: ['Menajerler', 'c1'],
-  board: ['Yönetim', 'c3'], sackedUser: ['Yönetim', 'c3'], promise: ['Sözler', 'c3'], promiseDue: ['Sözler', 'c3'],
+  board: ['Yönetim', 'c3'], review: ['Yönetim', 'c3'], sackedUser: ['Yönetim', 'c3'], promise: ['Sözler', 'c3'], promiseDue: ['Sözler', 'c3'],
   medical: ['Sağlık', 'c4'], injury: ['Sağlık', 'c4'], contractExpiry: ['Sözleşme', 'c4'],
   scout: ['Gözlem', 'c2'], staff: ['Teknik ekip', 'c2'], youth: ['Altyapı', 'c2'], training: ['Antrenman', 'c2'],
   competition: ['Turnuva', 'c5'], deadline: ['Takvim', 'c5'], squad: ['Kadro', 'c5'], player: ['Oyuncular', 'c5'],
@@ -344,8 +344,8 @@ function trainingBlock(m) {
   const list = (title, arr, tone) => h('section', { class: ['fp-tr__l', `is-${tone}`], 'aria-label': title }, h('h3', null, title),
     h('ul', { role: 'list' }, arr.map(({ p, r }) => h('li', null, face(p, undefined, 40),
       h('span', { class: 'fp-tr__t' }, h('a', { href: `#/oyuncu/${p.id}`, class: 'ell' }, p.name), h('small', null, `${p.age ? `${p.age} yaş, ` : ''}${(p.pos || []).map((q) => POS[q]?.[1] || q)[0] || ''}`)),
-      r != null ? h('b', { class: ['fp-tr__r', 'num', `is-${tone}`] }, typeof r === 'number' ? fmt.dec(r) : r) : null))));
-  return h('div', { class: 'fp-tr' }, tr.avg != null ? h('p', { class: 'fp-tr__avg' }, 'Ortalama antrenman puanı ', h('b', { class: 'num' }, typeof tr.avg === 'number' ? fmt.dec(tr.avg) : tr.avg)) : null,
+      r != null ? h('b', { class: ['fp-tr__r', 'num', `is-${tone}`] }, typeof r === 'number' ? fmt.dec(r, 1) : r) : null))));
+  return h('div', { class: 'fp-tr' }, tr.avg != null ? h('p', { class: 'fp-tr__avg' }, 'Ortalama antrenman puanı ', h('b', { class: 'num' }, typeof tr.avg === 'number' ? fmt.dec(tr.avg, 1) : tr.avg)) : null,
     h('div', { class: 'fp-tr__cols' }, best.length ? list('En iyi performans gösterenler', best, 'good') : null, worst.length ? list('En kötü performans gösterenler', worst, 'bad') : null));
 }
 function inbox(params) {
