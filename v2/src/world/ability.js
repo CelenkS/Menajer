@@ -101,7 +101,7 @@ export function fitAttributes(shape, pos, target, fixed) {
   const top = x => (x > SOFT_TOP ? SOFT_TOP + (x - SOFT_TOP) * SOFT_K : x);
   const apply = off => { for (const k of ATTRS) { if (fixed && fixed.has(k)) { at[k] = Math.max(1, Math.min(20, Math.round(shape[k]))); continue; } const v = Math.round(top(shape[k] + off)); at[k] = v < 1 ? 1 : v > 20 ? 20 : v; } return rawAbility(at, pos); };
   let lo = -20, hi = 20;
-  for (let i = 0; i < 16; i++) { const mid = (lo + hi) / 2; if (apply(mid) < target) lo = mid; else hi = mid; }
+  for (let i = 0; i < 11; i++) { const mid = (lo + hi) / 2; if (apply(mid) < target) lo = mid; else hi = mid; }
   apply(hi);
   return at;
 }

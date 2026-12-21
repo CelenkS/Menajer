@@ -246,8 +246,9 @@ export async function busy(label, fn, o = {}) {
   // Game port: 'progress' {days, maxDays, label}; the text keeps the screen-reader update to the date only.
   const off = o.progress ? on((topic, d) => {
     if (topic !== 'progress' || !d) return;
-    const p = d.maxDays ? Math.min(1, (d.days || 0) / d.maxDays) : 0;
-    txt.textContent = d.label ? `${label}: ${d.label}` : label;
+    // world building ('world' {f 0..1, label}) shows the percentage, so a slow machine never looks stuck
+    const p = d.kind === 'world' ? Math.min(1, Math.max(0, d.f || 0)) : d.maxDays ? Math.min(1, (d.days || 0) / d.maxDays) : 0;
+    txt.textContent = d.kind === 'world' ? `${label}: ${d.label || ''} %${Math.round(p * 100)}` : d.label ? `${label}: ${d.label}` : label;
     bar?.style.setProperty('--p', String(p));
     btns.forEach((b) => b.style.setProperty('--p', String(p)));
   }) : () => {};

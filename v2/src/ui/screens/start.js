@@ -143,7 +143,7 @@ async function buildWorld() {
     W8.built = { mode: W8.mode, slot };
     resetCreateClub();
     if (old && old.slot && old.slot !== slot) await act.del(old.slot);
-  });
+  }, { progress: true });
   W8.club = null; W8.league = '';
 }
 async function signCareer() {
