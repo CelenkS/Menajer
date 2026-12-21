@@ -58,18 +58,54 @@ export function shotFor(mode, zoom, fx, fy, aspect, boost = 0, out = {}, lead = 
   return out;
 }
 
+/** A middling stadium's stands (render3d/stadium.js standShell(bowlPlan(25000))) for callers without a built stadium. */
+const SHELL0 = { x0: -11, x1: 116, y0: -9, y1: 77, r0: 9, back: 28.7, top: 22, roof: 'partial', roofIn: 12.8, roofH: 26.2,
+  tiers: [{ d0: 0, h0: 1.3, depth: 0.8, rise: 0.42, rows: 20, fb: 0 }, { d0: 12.8, h0: 15.4, depth: 0.82, rise: 0.6, rows: 10, fb: 12.6 }] };
+/** Signed distance (m) of a point behind the stands' inner edge (a rounded rectangle): < 0 pitch side, > 0 in the stands. Pure. */
+export function standDepth(B, x, y) {
+  const r = B.r0, hx = (B.x1 - B.x0) / 2 - r, hy = (B.y1 - B.y0) / 2 - r;
+  const qx = Math.abs(x - (B.x0 + B.x1) / 2) - hx, qy = Math.abs(y - (B.y0 + B.y1) / 2) - hy;
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+}
+/** Height of the stands' solid at depth d behind the edge (treads, plus 1.3 m of seated fans); Infinity behind the back wall. */
+export function standTop(B, d) {
+  if (d < 0) return 0; if (d > B.back) return Infinity;
+  let h = 0; for (const T of B.tiers) { if (d < T.d0) continue; const k = Math.min(T.rows - 1, Math.max(0, (d - T.d0) / T.depth)); h = Math.max(h, T.h0 + k * T.rise + 1.3); }
+  return h;
+}
+/** Is a camera at (x, y, z) clear of the stands by m metres (pitch side, or above the seats and under the roof)? Pure. */
+export function standClear(B, x, y, z, m = 1.2) {
+  const d = standDepth(B, x, y); if (d < -m) return z > 0.4;
+  if (z < standTop(B, d + m) + m) return false;
+  return !(B.roof !== 'none' && d + m > B.roofIn && z > B.roofH - 1.5);
+}
+/** Clear line of sight from the camera to its look-at (no tread or fan in between): samples along the view line. */
+function sightClear(B, s) {
+  for (let i = 1; i < 24; i++) { const t = i / 24; const x = s.px + (s.lx - s.px) * t, y = s.py + (s.ly - s.py) * t, z = s.pz + (s.lz - s.pz) * t;
+    const d = standDepth(B, x, y); if (d >= -0.3 && z < standTop(B, Math.max(0, d)) + 0.3) return false; }
+  return true;
+}
+/**
+ * Keep a free camera out of the stands: when it (or its view of the look-at) is inside the seating bowl, slide it along
+ * its own view line toward the look-at until it is clear: the composition stays, only the distance (and so the
+ * field of view the caller derives) changes. In place; returns the fraction moved. Pure maths. @param {any} s shot @param {any} [B] standShell
+ */
+export function keepInBowl(s, B = SHELL0) {
+  const px = s.px, py = s.py, pz = s.pz;
+  for (let i = 0; i <= 48; i++) { const t = i / 50;
+    s.px = px + (s.lx - px) * t; s.py = py + (s.ly - py) * t; s.pz = pz + (s.lz - pz) * t;
+    if (standClear(B, s.px, s.py, s.pz) && sightClear(B, s)) return t; }
+  return 0.96;
+}
+
 /**
  * Cinematic shot from the 2D ceremony/cutaway format {px,py,pz,lx,ly,lz,visW}: same position and look-at, the field of
- * view from the metres visible at the look-at point. Pure.
+ * view from the metres visible at the look-at point. The 2D shots sit where the 3D stands are: the camera slides along
+ * its view line until it is clear of this stadium's stands (B = stadium.shell; tiers vary with style and capacity). Pure.
  */
-export function cineShot(q, aspect, out = {}) {
+export function cineShot(q, aspect, out = {}, B = SHELL0) {
   out.px = q.px; out.py = q.py; out.pz = q.pz; out.lx = q.lx; out.ly = q.ly; out.lz = q.lz || 0;
-  // the 2D shots sit where the 3D stands are: slide the camera along its view line to the front of the bowl
-  const X0 = -8.5, X1 = 113.5, Y0 = -6.5, Y1 = 89; let k = 0;
-  const need = (p, l, lo, hi) => (p > hi ? (p - hi) / Math.max(1e-6, p - l) : p < lo ? (lo - p) / Math.max(1e-6, l - p) : 0);
-  k = Math.max(need(q.px, q.lx, X0, X1), need(q.py, q.ly, Y0, Y1)); if (k > 0) { k = Math.min(0.85, k);
-    out.px += (q.lx - q.px) * k; out.py += (q.ly - q.py) * k; out.pz += ((q.lz || 0) - q.pz) * k * 0.5; }
-  if ((out.py > 72 || out.px < -4 || out.px > 109) && out.pz > 20) out.pz = 20;   // under the roofs, never above them
+  keepInBowl(out, B || SHELL0);
   const d = Math.hypot(out.px - out.lx, out.py - out.ly, out.pz - out.lz); const hfov = 2 * Math.atan((q.visW || 60) / 2 / d);
   out.fov = clamp(2 * Math.atan(Math.tan(hfov / 2) / Math.max(0.3, aspect)) * 180 / Math.PI, 6, 75); return out;
 }

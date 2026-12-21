@@ -156,6 +156,16 @@ const SKY = {
  * @param {any} country  W.countries entry ({code, cult|nameStyle, climate?, region?}) or a code string
  * @param {any} [club]   {id?, name?, short?, colors?, stadium?:{kind?, roof?}, design?:{stadium?:{roof?, pitch?}}}
  */
+/**
+ * The stands as a solid for camera checks (pure, plain numbers): the bowl's inner edge (rounded rectangle in match
+ * metres x, y), the tiers' tread profile by depth behind that edge, the back wall and the roof. render3d/cam3d.js
+ * keeps cinematic cameras out of it. @param {any} plan bowlPlan() @param {any} [g] inner edge {x0,x1,z0,z1,r0}
+ * @example standShell(bowlPlan(25000)).x1 // 116
+ */
+export function standShell(plan, g = GEO) {
+  return { x0: g.x0, x1: g.x1, y0: g.z0, y1: g.z1, r0: g.r0, back: plan.back, top: plan.top, roof: plan.roof, roofIn: plan.roofIn, roofH: plan.roofH,
+    tiers: plan.tiers.map((T) => ({ d0: T.d0, h0: T.h0, depth: T.depth, rise: T.rise, rows: T.rows, fb: T.fb })) };
+}
 export function stadiumStyleFor(country, club) {
   const C = typeof country === 'string' ? { code: country } : country || {};
   const code = String(C.code || '').toUpperCase();
@@ -671,7 +681,7 @@ export function buildStadium(THREE, o) {
 
   const hype = { base: 0.08, v: 0.08, side: [0, 0], wave: -1, waveT: 0 };
   return {
-    group, crowdMeshes, plan, views, style: sty, stats: { seats: seatsL.length, fans: fans.length, seatInst: nSeat },
+    group, crowdMeshes, plan, views, style: sty, shell: standShell(plan, G), stats: { seats: seatsL.length, fans: fans.length, seatInst: nSeat },
     /** The air for the scene (fog colour and range, exposure), from the national weather: callers apply it to their scene. */
     env: { fog: SK[3], near: sty.weather === 'mist' ? 110 : sty.weather === 'haze' ? 140 : sty.weather === 'snow' ? 120 : 170, far: sty.weather === 'mist' ? 420 : 560, exposure: sty.weather === 'haze' ? 1.08 : sty.weather === 'snow' ? 1.0 : 1.05 },
     /** Per-frame cosmetic motion: crowd, flags, net bulge where the ball meets the net. */

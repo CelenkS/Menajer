@@ -124,3 +124,62 @@ test('near camera leads a fast ball: a 25 m/s pass stays in frame', () => {
   const t = createCam3d('near', 1); follow3d(t, { x: 50, y: 30, vx: 0, vy: 0 }, 1 / 60, { snap: true }); for (let i = 0; i < 120; i++) follow3d(t, { x: 50, y: 30, vx: 0, vy: 0 }, 1 / 60);
   assert.ok(Math.abs(t.shot.lx - 50) < 0.5, 'settles on a still ball');
 });
+
+// ---------- post-goal cinematic camera stays out of the stands; visual ball curl ----------
+import { standShell, bowlPlan, stadiumStyleFor } from '../src/render3d/stadium.js';
+import { standDepth, standTop, standClear } from '../src/render3d/cam3d.js';
+import { curlFlight, curlAt, curlShape, footOf } from '../src/render3d/curl.js';
+import { createTape } from '../src/render/tape.js';
+
+test('cinematic shots: the camera is never inside the stands, for every stadium style and size', () => {
+  const shots = [];   // the post-goal close-ups (screens/match.js cutShot) along the near touchline, plus the ceremony's
+  for (let lx = 6; lx <= 99; lx += 7) for (const ly of [3, 20, 40, 52, 64]) for (const e of [0, 0.5, 1]) for (const side of [1, -1])
+    shots.push({ px: lx - side * (5 - e * 7), py: ly + 27, pz: 8.5, lx, ly, lz: 1.2, visW: 23 - e * 4 });
+  shots.push({ px: 131, py: 34, pz: 24, lx: 10, ly: 34, lz: 6, visW: 86 }, { px: 22, py: 112, pz: 38, lx: 26, ly: 8, lz: 6, visW: 92 }, { px: 52.5, py: 94, pz: 13, lx: 52.5, ly: 51, lz: 1.2, visW: 40 });
+  let n = 0;
+  for (const cc of ['GB', 'SE', 'DE', 'IT', 'ES', 'TR', 'AR', 'AU', 'RU', 'US', 'FR', 'NO']) for (const id of [1, 2, 3]) for (const kind of [undefined, 'small', 'athletics']) for (const cap of [5000, 15000, 28000, 45000, 85000]) {
+    const st = stadiumStyleFor(cc, { id, stadium: kind ? { kind } : null });
+    const B = standShell(bowlPlan(cap, { geo: st.geo, steep: st.steep, tierBias: st.tierBias, roof: st.roof }), st.geo);
+    for (const q of shots) { const s = cineShot(q, 16 / 9, {}, B); n++;
+      assert.ok(standClear(B, s.px, s.py, s.pz, 1), `${cc}/${kind}/${cap}: camera in the stands at ${s.px.toFixed(1)},${s.py.toFixed(1)},${s.pz.toFixed(1)}`);
+      // and nothing of the stands between the camera and what it looks at
+      for (let i = 1; i < 20; i++) { const t = i / 20; const x = s.px + (s.lx - s.px) * t, y = s.py + (s.ly - s.py) * t, z = s.pz + (s.lz - s.pz) * t; const d = standDepth(B, x, y);
+        if (d >= 0) assert.ok(z >= standTop(B, d), `${cc}/${cap}: view blocked`); }
+      assert.ok(s.fov >= 6 && s.fov <= 75 && Number.isFinite(s.px + s.py + s.pz));
+      // same view line: the look-at is kept and the camera only moved toward it
+      const a = [q.px - q.lx, q.py - q.ly, q.pz - (q.lz || 0)], b = [s.px - s.lx, s.py - s.ly, s.pz - s.lz]; const cr = Math.hypot(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]) / Math.hypot(...a) / Math.hypot(...b);
+      assert.ok(cr < 1e-6 && s.lx === q.lx && s.ly === q.ly, 'composition kept');
+    } }
+  assert.ok(n > 10000);
+  // the old failure: a boxy stand right behind the near touchline and the cut's camera at py 91, 8.5 m up
+  const st = stadiumStyleFor('SE', { id: 1, stadium: { kind: 'small' } }); const B = standShell(bowlPlan(6000, { geo: st.geo, steep: st.steep, tierBias: st.tierBias }), st.geo);
+  assert.ok(!standClear(B, 60, 91, 8.5), 'that position is inside the seats'); const s = cineShot({ px: 60, py: 91, pz: 8.5, lx: 62, ly: 64, lz: 1.2, visW: 23 }, 16 / 9, {}, B);
+  assert.ok(standDepth(B, s.px, s.py) < 0 || s.pz > standTop(B, standDepth(B, s.px, s.py)) + 1);
+});
+
+test('ball curl: drawn path bends sideways but meets the engine at the strike and at the end of every flight', () => {
+  // a synthetic tape: player 7 strikes from (80, 40) toward goal; then a lofted cross; the engine flies straight
+  const tape = createTape(400); let t = 0; const push = (x, y, z, owner) => { tape.push({ t, players: [], ball: { x, y, z, owner } }); t += 0.1; };
+  for (let i = 0; i < 5; i++) push(78 + i * 0.4, 40, 0, 7);
+  for (let i = 1; i <= 10; i++) push(80 + i * 2.6, 40 - i * 0.5, 0.4 + i * 0.05, null);   // a shot: crosses x = 105 between frames 9 and 10
+  for (let i = 0; i < 4; i++) push(106.5, 35, 0.5, null);
+  push(30, 10, 0, 12); for (let i = 1; i <= 20; i++) push(30 + i * 1.5, 10 + i * 1.2, Math.sin(i / 20 * Math.PI) * 6, null); push(60, 34, 0.3, 5);
+  const F = tape.frames; const seen = [];
+  for (let i = 0; i < F.length - 1; i++) { const fl = curlFlight(F, i); if (fl && !seen.some((s) => s.ts === fl.ts)) seen.push(fl); }
+  assert.equal(seen.length, 2, 'the shot and the cross curl');
+  const [shot, cross] = seen; assert.equal(shot.kind, 'shot'); assert.equal(cross.kind, 'lofted');
+  for (const fl of seen) {
+    assert.deepEqual(curlAt(fl, fl.ts).map((v) => Math.abs(v)), [0, 0], 'strike point exact');
+    assert.deepEqual(curlAt(fl, fl.te).map((v) => Math.abs(v)), [0, 0], 'arrival exact');
+    assert.ok(Math.abs(curlAt(fl, fl.ts + (fl.te - fl.ts) / 3)[0]) + Math.abs(curlAt(fl, fl.ts + (fl.te - fl.ts) / 3)[1]) > 0.2, 'bends in between');
+    // continuous: no jump at any frame boundary
+    let prev = curlAt(fl, fl.ts).slice(); for (let tt = fl.ts; tt <= fl.te + 0.2; tt += 0.01) { const o = curlAt(fl, tt); assert.ok(Math.hypot(o[0] - prev[0], o[1] - prev[1]) < 0.08); prev = o.slice(); }
+  }
+  // the shot ends exactly where it crosses the goal line, so in/out is the engine's
+  assert.ok(shot.te > F[13].t && shot.te < F[14].t, `ends at the line ${shot.te}`);
+  // sideways only: the offset is perpendicular to the flight; right-footers bend it left of travel (inside of the foot)
+  const o = curlAt(cross, cross.ts + 0.5); const hx = 1.5, hy = 1.2; assert.ok(Math.abs(o[0] * hx + o[1] * hy) < 1e-9);
+  assert.equal(footOf(12), footOf(12)); assert.ok([0, 0.3, 0.5, 0.9, 1].every((u) => curlShape(u) >= 0 && curlShape(u) <= 1.0001));
+  // the ball the view draws while a player owns it, or a short pass, never bends
+  assert.equal(curlFlight(F, 2), null);
+});

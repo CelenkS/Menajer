@@ -66,6 +66,8 @@ export function createMatchView(canvas, opts, s) {
     analysis() { return cur && cur.analysis ? cur.analysis() : null; },
     setTifo(...a) { tifo = a; call('setTifo', ...a); }, dropTifo(t) { call('dropTifo', t); },
     react(k, e) { call('react', k, e); }, burst(...a) { call('burst', ...a); },
+    /** test hook: the 3D view's scene/camera/drawn ball (null in 2D) */
+    debug3d() { return cur && cur.debug3d ? cur.debug3d() : null; },
     stats() { const r = call('stats'); return r ? Object.assign({ kind }, r) : { kind }; },
     destroy() { destroyed = true; gen++; call('destroy'); },
   };

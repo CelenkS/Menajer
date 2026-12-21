@@ -17,6 +17,7 @@ import { createCam3d, follow3d, cineShot, MODES3D } from './cam3d.js';
 import { newPose, locomotion, clipPose, blendPose, cycleLen, dribbleOffset, CH } from './pose.js';
 import { createFigure, applyPose } from './body.js';
 import { buildStadium, rng } from './stadium.js';
+import { curlFlight, curlAt } from './curl.js';
 import { boardPanels, labelFont } from '../render/pitch.js';
 import { actionFocus } from '../render/focus.js';
 const FOC = { x: 52.5, y: 34, vx: 0, vy: 0 };
@@ -203,7 +204,7 @@ export function createPitch3d(canvas, o) {
     const air = ball.z > 0.12;
     if (air && !ball.air && d > 1e-4) {   // launch: pick the spin from the kicker's clip
       const kv = ball.kicker != null ? vis.get(ball.kicker) : null; const an = kv && kv.clip ? kv.clip.anim : '';
-      const hx = dx / d, hy = dy / d; const sgn = kv && kv.seed % 2 ? 1 : -1;   // roll axis (topspin) is (hy, 0, −hx)
+      const hx = dx / d, hy = dy / d; const sgn = curl.fl ? Math.sign(curl.fl.A) : kv && kv.seed % 2 ? 1 : -1;   // roll axis (topspin) is (hy, 0, −hx); side spin about +y bends the ball left of travel (render3d/curl.js)
       let top = 0.35, side = 0.25, rate = 14;
       if (an === 'shot') { top = 1; side = 0.35 * sgn; rate = 26; } else if (an === 'header') { top = 0.3; side = 0.6; rate = 6; }
       else { top = -1; side = 0.55 * sgn; rate = 20; }   // lofted pass / cross / clearance: backspin and curl
@@ -248,7 +249,20 @@ export function createPitch3d(canvas, o) {
         bt[0] = q.x + Math.cos(a) * off + Math.sin(a) * lat; bt[1] = q.y + Math.sin(a) * off - Math.cos(a) * lat; bt[2] = 0; return bt;
       }
     }
-    bt[0] = B.x; bt[1] = B.y; bt[2] = B.z; return bt;
+    bt[0] = B.x; bt[1] = B.y; bt[2] = B.z;
+    // a free ball in flight: the drawn path bends (curl), anchored to the engine's strike and arrival points
+    const fl = curlFor(view); if (fl) { curlAt(fl, view.t, curl.o); bt[0] += curl.o[0]; bt[1] += curl.o[1]; }
+    return bt;
+  }
+  /** the curl flight at the view time (cached per tape frame), only when the tape matches the sample being drawn */
+  const curl = { tape: null, i: -2, fl: null, o: [0, 0] };
+  function curlFor(view) {
+    const T = view.tape; if (!T || !T.frames || view.cere || view.t == null) { curl.fl = null; return null; }
+    const i = T.index(view.t); if (T === curl.tape && i === curl.i) return curl.fl;
+    curl.tape = T; curl.i = i; curl.fl = null; const F = T.frames; const a = F[i], b = F[i + 1]; const B = view.ball;
+    if (!a || !b || view.t < a.t || view.t > b.t) return null;
+    const u = (view.t - a.t) / (b.t - a.t || 0.1); if (Math.hypot(a.ball[0] + (b.ball[0] - a.ball[0]) * u - B.x, a.ball[1] + (b.ball[1] - a.ball[1]) * u - B.y) > 0.3) return null;
+    curl.fl = curlFlight(F, i); return curl.fl;
   }
 
   // ---------- overlay (name tags, skill label, replay bars) ----------
@@ -325,7 +339,7 @@ export function createPitch3d(canvas, o) {
     stadium.update(view.t, dt, { x: ball.x, y: ball.y, z: ball.z });
     // camera
     if (view.cine) {
-      const sh = cineShot(view.cine, W / H, cam.shot); cam.init = false;
+      const sh = cineShot(view.cine, W / H, cam.shot, stadium.shell); cam.init = false;
       if (view.cere && S.players.length) {   // ceremony: the 3D camera sits in front of the stands, so it aims at the line-up itself
         let cx = 0, cy = 0; for (const q of S.players) { cx += q.x; cy += q.y; } cx /= S.players.length; cy /= S.players.length;
         sh.lx += (cx - sh.lx) * 0.55; sh.ly += (cy - sh.ly) * 0.7; sh.lz = 0.9;
@@ -376,6 +390,8 @@ export function createPitch3d(canvas, o) {
     burst() {},
     /** stadium mood from the match screen: 0..1 tension near goal */
     setTension(v) { stadium.react('tension', null, v); },
+    /** test hook (lab pages): the scene, camera and the drawn ball; not used by the game */
+    debug3d: () => ({ THREE, scene, camera, ball }),
     stats() { const s = stats.p95.slice().sort((a, b) => a - b); const I = renderer.info.render; return { cpu: +(stats.cpu || 0).toFixed(2), avg: +stats.avg.toFixed(2), p95: +(s[Math.floor(s.length * 0.95)] || 0).toFixed(2), frames: stats.frames, quality: ql, dpr, calls: I.calls, tris: I.triangles, mem: null }; },
     destroy() {
       if (destroyed) return; destroyed = true;

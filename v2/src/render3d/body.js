@@ -112,9 +112,13 @@ function buildArrays(o) {
       [1.15, 0.038, A[1], A[0], 0.5, sk], [1.12, 0.041, A[1], A[0], 0.15, sk], [1.06, 0.04, A[1], null, 0, sk], [1.0, 0.034, A[1], null, 0, sk], [0.935, 0.027, A[1], null, 0, sk], [0.905, 0.025, A[1], A[2], 0.3, sk]];
     const ar = arm.map(([y, r, b, b2, w2, row]) => ring(y, r, r * (y > 1.3 ? 1.02 : 0.96), b, { cx: x0 + s * (1.47 - y) * 0.06, cz: -0.02, b2: b2 ?? undefined, w2, row }));
     loft(out, ar, 10, 'y', null);
-    const hr = o.gk ? ROW.glove : ROW.skin; const hx = x0 + s * 0.035; const g = o.gk ? 1.3 : 1;
-    loft(out, [ring(0.905, 0.022 * g, 0.03 * g, A[2], { cx: hx, row: hr, cz: -0.012 }), ring(0.875, 0.026 * g, 0.044 * g, A[2], { cx: hx, row: hr, cz: -0.006 }), ring(0.835, 0.024 * g, 0.043 * g, A[2], { cx: hx, row: hr, cz: 0 }),
-      ring(0.8, 0.019 * g, 0.032 * g, A[2], { cx: hx, row: hr, cz: 0.004 }), ring(0.78, 0.008, 0.012, A[2], { cx: hx, row: hr, cz: 0.004 })], 8, 'y', [[4, false]]);
+    // hand: palm (thick at the heel, flat across the knuckles), fingers that curl in toward the thigh, a thumb in front;
+    // keepers' gloves bigger, fingers straighter, with a cuff. ~90 triangles a hand.
+    const hr = o.gk ? ROW.glove : ROW.skin; const hx = x0 + s * 0.035; const g = o.gk ? 1.32 : 1; const cu = o.gk ? 0.4 : 1;   // curl
+    const H = (y, rx, rr, dx, cz) => ring(0.905 - (0.905 - y) * g, rx * g, rr * g, A[2], { cx: hx - s * dx * cu, row: hr, cz: cz * g });
+    loft(out, [H(0.905, o.gk ? 0.028 : 0.021, o.gk ? 0.036 : 0.03, 0, -0.012), H(0.885, 0.022, 0.04, 0, -0.008), H(0.85, 0.018, 0.045, -0.002, -0.002),
+      H(0.828, 0.017, 0.043, 0.002, 0.002), H(0.8, 0.014, 0.037, 0.012, 0.0), H(0.782, 0.01, 0.028, 0.022, -0.006)], 6, 'y', [[5, false]]);
+    loft(out, [H(0.892, 0.013, 0.016, -0.006, 0.022), H(0.865, 0.011, 0.012, 0.0, 0.036), H(0.845, 0.008, 0.008, 0.008, 0.04)], 5, 'y', [[2, false]]);
   }
   // legs: shorts over the thigh (a hem step), quads, kneecap, calves in the socks, ankles; boots
   const KN = STAND_Y - LEG.HJ - LEG.LT;   // knee joint height (0.51)
