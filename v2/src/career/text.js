@@ -39,3 +39,12 @@ export function negoText(cat, ctx, fallback = '') {
 /** Money in career text: the game's short form (€12,5M), shared with the UI. */
 export const para = (v) => eur(v);
 export const ek = (w, s) => S().ek(w, s);
+
+/** Career text language, read when the text is written (saves keep the language they were written in). */
+export const isEn = () => globalThis.MJ_LANG === 'en';
+/** Pick the Turkish or English form. */
+export const L = (tr, en) => (isEn() ? en : tr);
+/** Fill {name} placeholders: fill('{a} → {b}', {a, b}). Unknown names stay empty. */
+export const fill = (t, v) => String(t).replace(/\{(\w+)\}/g, (_, k) => (v[k] != null ? String(v[k]) : ''));
+/** A Turkish data name (league, competition) in the interface language when the UI's dictionary is loaded. */
+export const dataName = (s) => (isEn() && typeof globalThis.MJ_TX === 'function' && s ? globalThis.MJ_TX(s) : s);

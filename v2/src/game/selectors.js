@@ -208,9 +208,9 @@ export function transferWindow(W, code = null) {
   return windowState(W.cal, code, W.date);
 }
 /** Upcoming key dates for the calendar strip: [{date, kind, label}] */
-export function keyDates(W, days = 60) {
-  const cal = W.cal, out = [], to = addD(W.date, days);
-  const add = (date, kind, label) => { if (date >= W.date && date <= to) out.push({ date, kind, label }); };
+export function keyDates(W, days = 60, from = W.date) {
+  const cal = W.cal, out = [], to = addD(from, days);
+  const add = (date, kind, label) => { if (date && date >= from && date <= to) out.push({ date, kind, label }); };
   const code = myClub(W) ? myClub(W).country : 'TR';
   const w = cal.windows[code] || cal.windows['*'];
   add(w.summer.close, 'deadline', 'Yaz transfer dönemi son gün'); add(w.winter.open, 'window', 'Ara transfer dönemi açılıyor'); add(w.winter.close, 'deadline', 'Ara transfer dönemi son gün');

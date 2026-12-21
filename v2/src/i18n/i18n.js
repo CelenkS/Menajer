@@ -14,6 +14,12 @@ export function savedLang() {
 export let LANG = savedLang();
 globalThis.MJ_LANG = LANG;
 export const isEn = () => LANG === 'en';
+/**
+ * A sentence built from parts, in the interface language: both forms are written out with named slots, so English
+ * never depends on matching the Turkish result afterwards. tl('{n}. gün', 'Day {n}', { n: 3 }).
+ * Values are inserted as given (format dates and money with fmt, which already follows the language).
+ */
+export function tl(tr, en, v = {}) { return String(LANG === 'en' ? en : tr).replace(/\{(\w+)\}/g, (_, k) => (v[k] != null ? String(v[k]) : '')); }
 
 let EXACT = new Map(); let TPL = []; let LOWER = new Map(); let RULES = [];
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -120,6 +126,10 @@ export function startDomTranslation(root = document.body) {
   obs.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
   const t = document.querySelector('title'); if (t) new MutationObserver(() => { const o = tx(document.title); if (o !== document.title) document.title = o; }).observe(t, { childList: true });
 }
+
+// Career code (no DOM, no import of this module) writes English mail at the moment it happens: data names built in
+// Turkish (league names such as "İngiltere Ligi") go through the same dictionary via this hook. Identity in node.
+globalThis.MJ_TX = (s) => tx(s);
 
 /** Load the dictionary for the saved language (no-op for Turkish). */
 export async function initI18n() {

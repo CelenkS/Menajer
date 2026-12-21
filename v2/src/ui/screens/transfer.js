@@ -62,7 +62,8 @@ export function openBid(pid, o = {}) {
   let L = typeof act.liveState === 'function' ? (o.offerId != null ? act.liveState(o.offerId) : act.liveFor(pid)) : null;
   if (L && ['agreed', 'terms', 'medical'].includes(L.status)) return openDeal(L.offerId);
   if (L && !['countered', 'pending', 'outbid'].includes(L.status)) L = null;
-  let fin = sel.finance(); const ask = act.askingPrice(pid);
+  // the club's demand as its live answer reads it (career/live-nego.js sellerStance), else the plain asking price
+  let fin = sel.finance(); const ask = (() => { const a = act.bidOutlook?.(pid, { fee: 0 })?.ask; return a ? Math.max(25000, Math.round(a / 25000) * 25000) : act.askingPrice(pid); })();
   const st = { fee: Math.round(ask * 0.9 / feeStep(ask)) * feeStep(ask), parts: 0, upfront: 0.5, sellOn: 0, adds: { apps: 0, goals: 0, trophy: 0, promotion: 0 }, addN: { apps: 25, goals: 10 }, swap: null };
   const ADD = [['apps', 'Maç sayısı bonusu', 'Oyuncu bizde şu kadar maça çıkarsa'], ['goals', 'Gol bonusu', 'Oyuncu bizde şu kadar gol atarsa'], ['trophy', 'Lig şampiyonluğu', 'Lig şampiyonu olursak'], ['promotion', 'Üst lige çıkma', 'Bir üst lige çıkarsak']];
   /** Put a terms object (our last bid or the club's counter) into the form. */
@@ -120,15 +121,22 @@ export function openBid(pid, o = {}) {
   const top = () => requestAnimationFrame(() => { const b = sh.body; if (b && b.scrollTo) b.scrollTo({ top: 0, behavior: 'smooth' }); });
   const draw = () => {
     fin = sel.finance();
-    const T0 = termsOf(); const ch = typeof act.bidChanceFull === 'function' ? act.bidChanceFull(pid, T0) : act.bidChance(pid, st.fee);
+    const T0 = termsOf(); const LO = act.bidOutlook?.(pid, T0) || null;
+    const ch = LO ? LO.chance : typeof act.bidChanceFull === 'function' ? act.bidChanceFull(pid, T0) : act.bidChance(pid, st.fee);
     const payNow = st.parts ? Math.round(st.fee * st.upfront) : st.fee; const over = payNow > fin.transferBudget;
     const later = st.parts ? (st.fee - payNow) / st.parts : 0; const addTotal = T0.addons.reduce((a, x) => a + x.amount, 0);
     const relPaid = info.release && st.fee >= info.release && !st.parts;
     const it = info.interest; const itW = !it ? null : it.refuses ? 'Gelmek istemiyor' : it.v > 0.72 ? 'Çok istekli' : it.v > 0.48 ? 'İlgili' : it.v > 0.26 ? 'Kararsız' : 'İsteksiz';
     const balance = h('div', { class: 'bd2-bal' }, h('div', { class: 'bd2-bal__h' }, h('b', null, 'Bütçe dengesi'), h('small', null, over ? `Bu teklif için transfer bütçesine ${fmt.money(payNow - fin.transferBudget)} daha lazım: maaş bütçesinden kaydırabilirsin` : 'Transfer ve maaş bütçesini buradan dengele')), budgetSlider({ compact: true, onChange: draw }));
-    const ratio = st.fee / Math.max(1, ask);
-    const chWord = info.notForSale ? 'Satılık değil' : ch >= 0.85 ? 'Çok yüksek' : ch >= 0.6 ? 'Yüksek' : ch >= 0.35 ? 'Pazarlık gerekir' : ch > 0.1 ? 'Düşük' : 'Reddedilir';
-    const chTone = info.notForSale ? 'neg' : ch >= 0.7 ? 'acc' : ch >= 0.35 ? 'warn' : 'neg';
+    const askNow = LO ? LO.ask : ask; const ratio = st.fee / Math.max(1, askNow);
+    // the meter reads the club's live answer: accept now, may settle (late in talks), counter, reject with its figure, or end
+    const OUT = { release: ['Kulüp reddedemez', 'acc'], accept: ['Kabul eder', 'acc'], maybe: ['Kabul edebilir', 'warn'], counter: ['Karşı teklif gelir', 'warn'], reject: ['Reddeder, rakamını söyler', 'neg'], end: ['Görüşmeyi bitirir', 'neg'] };
+    const [chWord, chTone] = LO ? OUT[LO.outcome] || OUT.counter : [info.notForSale ? 'Satılık değil' : ch >= 0.85 ? 'Çok yüksek' : ch >= 0.6 ? 'Yüksek' : ch >= 0.35 ? 'Pazarlık gerekir' : ch > 0.1 ? 'Düşük' : 'Reddedilir', info.notForSale ? 'neg' : ch >= 0.7 ? 'acc' : ch >= 0.35 ? 'warn' : 'neg'];
+    const fill = LO && !LO.chance ? (LO.near || 0) * 0.5 : ch;
+    const patW = (v) => (v > 0.6 ? 'sakin' : v > 0.3 ? 'sabırsızlanıyor' : v > 0 ? 'masadan kalkmak üzere' : 'tükendi');
+    const meterNote = relPaid ? 'Serbest kalma bedeli karşılandı: kulüp kabul etmek zorunda.' : LO
+      ? `Kulübün şu anki isteği ${fmt.money(LO.ask)} · tur ${LO.round}/${LO.maxRounds} · sabır ${patW(LO.patience)}${LO.outcome === 'maybe' ? ` · alt sınırın (${fmt.money(LO.floor)}) üstündesin; uzatmak istemezlerse kabul ederler` : LO.outcome === 'end' && LO.ending ? ' · bu tur da anlaşılmazsa kulüp görüşmeleri bitirir' : LO.outcome === 'end' ? ' · bu kadar düşük teklif görüşmeyi bitirir' : ''}.`
+      : 'Kulüp anında yanıt verir. Her tur sabrını azaltır; çok düşük teklif görüşmeyi bitirebilir.';
     const step = feeStep(st.fee || ask);
     const closed = L && !['countered', 'pending', 'outbid'].includes(L.status);
     const sendLabel = !L ? 'Teklif yap' : `Yeni teklifi gönder (tur ${(L.round || 0) + 1}/${L.maxRounds || 4})`;
@@ -154,11 +162,11 @@ export function openBid(pid, o = {}) {
               h('button', { type: 'button', 'aria-label': 'Teklifi artır', onclick: () => { st.fee += step; draw(); } }, '+')),
             h('div', { class: 'ng2-num__q' }, [['%80', 0.8], ['%90', 0.9], ['İstenen', 1], ['%110', 1.1], ['%125', 1.25]].map(([l, m]) => h('button', { type: 'button', class: st.fee === q(m) ? 'is-on' : '', onclick: () => { st.fee = q(m); draw(); } }, l))))),
         h('section', { class: 'bd2-card is-them' }, h('small', null, L?.status === 'countered' ? 'Kulübün son istediği' : 'Kulübün beklentisi'),
-          h('strong', { class: 'bd2-ask' }, fmt.money(L?.status === 'countered' && L.counterTerms?.fee != null ? L.counterTerms.fee : ask)),
+          h('strong', { class: 'bd2-ask' }, fmt.money(L?.status === 'countered' && L.counterTerms?.fee != null ? L.counterTerms.fee : askNow)),
           h('ul', { class: 'bd2-facts' },
             h('li', null, h('span', null, 'Teklifin'), h('b', { class: ratio >= 1 ? 'acc' : ratio >= 0.85 ? 'warn' : 'neg' }, `%${Math.round(ratio * 100)}`)),
             info.release ? h('li', null, h('span', null, 'Serbest kalma bedeli'), h('b', null, fmt.money(info.release))) : null,
-            h('li', null, h('span', null, 'Fark'), h('b', null, st.fee >= ask ? `+${fmt.money(st.fee - ask)}` : `−${fmt.money(ask - st.fee)}`))))),
+            h('li', null, h('span', null, 'Fark'), h('b', null, st.fee >= askNow ? `+${fmt.money(st.fee - askNow)}` : `−${fmt.money(askNow - st.fee)}`))))),
       h('div', { class: 'bd2-gap', 'aria-hidden': 'true' }, h('i', { style: { width: `${Math.min(100, ratio / 1.4 * 100)}%` }, class: ratio >= 1 ? 'is-ok' : '' }), h('span', { class: 'bd2-gap__ask', style: { left: `${100 / 1.4}%` } }, 'İstenen')),
       h('section', { class: 'bd2-terms' }, h('h3', null, 'Ödeme planı'),
         h('div', { class: 'bd2-terms__row' },
@@ -174,10 +182,10 @@ export function openBid(pid, o = {}) {
           h('div', { class: 'bd2-add__l' }, h('b', null, l), h('small', null, k === 'apps' || k === 'goals' ? `${hint}: ${st.addN[k]}` : hint)),
           k === 'apps' || k === 'goals' ? seg((k === 'apps' ? [15, 25, 50] : [5, 10, 20]).map((v) => ({ v, l: String(v) })), st.addN[k], (v) => { st.addN[k] = v; draw(); }, { size: 's', label: `${l} eşiği` }) : h('span'),
           seg([0, 5, 10, 20].map((v) => ({ v, l: v ? `+${fmt.money(Math.round(st.fee * v / 100 / 25000) * 25000)}` : 'Yok' })), st.adds[k], (v) => { st.adds[k] = v; draw(); }, { size: 's', label: `${l} tutarı` })))),
-      h('div', { class: 'bd2-meter', role: 'meter', 'aria-valuenow': Math.round(ch * 100), 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': 'Kabul ihtimali' },
+      h('div', { class: 'bd2-meter', role: 'meter', 'aria-valuenow': Math.round(ch * 100), 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': 'Kabul ihtimali', 'data-outcome': LO ? LO.outcome : null },
         h('div', { class: 'bd2-meter__h' }, h('strong', { class: 'bd2-meter__pc' }, `%${Math.round(ch * 100)}`), h('span', null, 'Kabul ihtimali'), h('b', { class: chTone }, chWord)),
-        h('div', { class: 'bd2-meter__t' }, h('i', { class: `is-${chTone}`, style: { width: `${Math.round(ch * 100)}%` } })),
-        h('small', { class: 'mu' }, relPaid ? 'Serbest kalma bedeli karşılandı: kulüp kabul etmek zorunda.' : 'Kulüp anında yanıt verir. Her tur sabrını azaltır; çok düşük teklif görüşmeyi bitirebilir.')),
+        h('div', { class: 'bd2-meter__t' }, h('i', { class: `is-${chTone}`, style: { width: `${Math.round(fill * 100)}%` } })),
+        h('small', { class: 'mu' }, meterNote)),
       h('div', { class: 'bd2-side' }, h('div', { class: 'bd2-bud' },
         h('div', null, h('small', null, 'Transfer bütçesi'), h('b', null, fmt.money(fin.transferBudget))),
         h('div', null, h('small', null, st.parts ? 'Şimdi ödenecek' : 'Bu teklif'), h('b', null, fmt.money(payNow))),
@@ -200,7 +208,7 @@ export function openBid(pid, o = {}) {
   const sh = sheet({ title: 'Transfer görüşmesi', size: 'page', cls: 'bd2-sh', onClose: () => {
     if (!L) return;
     if (L.status === 'countered' && !leaving) { const x = act.liveLeave?.(L.offerId); if (x?.ok) toast(`Karşı teklif 3 gün masada kalacak; Teklifler ekranından dönebilirsin`); }
-    if (L.status === 'agreed' && !leaving) { if (L.mailId) go(`#/gelen/${L.mailId}`); toast('Sözleşme görüşmesi seni bekliyor: bitirmeden Devam edemezsin', { tone: 'warn' }); }
+    if (L.status === 'agreed' && !leaving) { if (L.mailId) go(`#/gelen/${L.mailId}`); toast('Sözleşme görüşmesi seni bekliyor: bitirmeden Devam edemezsin', { tone: 'warn', key: 'blocking' }); }
     refresh();
   } }, body);
   draw();
@@ -359,7 +367,7 @@ function openContract(p, offer) {
       foot.replaceChildren(h('div', { class: 'ng2-deal is-fail' }, h('b', null, 'Menajer masadan kalktı'), h('small', null, offer ? 'Transfer bozuldu; haberi çıktı. Devam artık serbest.' : 'Oyuncu bir süre yeniden görüşmek istemeyecek.'))); bar.replaceChildren(h('div', { class: 'k-sh__f' }, btn('Kapat', { kind: 'ghost', onClick: () => sh.close() })));
     } else { say(r.text || 'Biraz daha yaklaşmamız lazım.'); draw(); }
   };
-  const sh = sheet({ title: offer ? `Sözleşme görüşmesi: ${p.name}` : `${p.name}: sözleşme yenileme`, size: 'page', cls: 'ng2', onClose: () => { if (offer && !st.done) { const b = sel.blocking?.(); if (b && b.offerId === offer.id) toast('Görüşme açık kaldı: sonuçlanmadan Devam edemezsin', { tone: 'warn' }); } if (offer) refresh(); } },
+  const sh = sheet({ title: offer ? `Sözleşme görüşmesi: ${p.name}` : `${p.name}: sözleşme yenileme`, size: 'page', cls: 'ng2', onClose: () => { if (offer && !st.done) { const b = sel.blocking?.(); if (b && b.offerId === offer.id) toast('Görüşme açık kaldı: sonuçlanmadan Devam edemezsin', { tone: 'warn', key: 'blocking' }); } if (offer) refresh(); } },
     h('div', { class: 'ng2-who' }, face(p, p.club, 64), h('div', null, h('b', null, p.name), h('small', null, `${p.age} yaş, ${POS[p.pos[0]]?.[1] || p.pos[0]}, değer ${fmt.money(p.value)}`)), ovr(p)),
     blockNote, said, table, foot, bar);
   draw();
@@ -499,6 +507,14 @@ export function openIncoming(offerId) {
 const HOURS = 12;
 const hourLabel = (hr) => (hr >= HOURS ? '23:59' : `${String(10 + Math.floor(hr * 14 / HOURS)).padStart(2, '0')}:00`);
 const dl = { running: false };
+/** Deadline day clock pressed while contract talks block: one note (shared with Devam's) and back to the talks. */
+function holdForTalks(r) {
+  const b = sel.blocking?.() || (r ? { mailId: r.mailId, offerId: r.offerId } : null);
+  toast('Sözleşme görüşmesi sonuçlanmadan devam edemezsin', { tone: 'warn', key: 'blocking' });
+  if (!b) return;
+  if (b.offerId == null) { if (b.mailId) go(`#/gelen/${b.mailId}`); return; }
+  openDealAt(b.mailId, b.offerId);
+}
 /** Hour-by-hour deadline day: the clock (10:00 → 23:59), the deals feed of the league's country, our open bids. */
 function deadlineDay() {
   const D = sel.deadline ? sel.deadline() : null; const w = sel.window(); const me = sel.me().club.id;
@@ -506,7 +522,7 @@ function deadlineDay() {
   if (!today) {
     return h('div', null, transferHead('Son gün'), panel(null, {}, empty('clock', 'Bugün son gün değil', w.open ? `${w.name} transfer dönemi ${fmt.long(w.closes)} gece yarısı kapanıyor. O gün bu ekran saat saat canlı oynanır; Devam seni buraya getirir.` : `${w.name} dönemi ${fmt.long(w.opens)} tarihinde açılıyor.`, btn('Transfer merkezi', { kind: 'sec', href: '#/transfer' }))));
   }
-  const hr = Math.min(HOURS, D.hour || 0); const closed = !!D.closed || hr >= HOURS;
+  const hr = Math.min(HOURS, D.hour || 0); const closed = !!D.closed || hr >= HOURS; const blk = sel.blocking?.() || null;
   const feed = (D.feed || []).slice().reverse();
   const offers = sel.offers(); const mine = offers.filter((o) => o.kind === 'out' && ['open', 'countered', 'accepted'].includes(o.status));
   const inc = offers.filter((o) => o.kind === 'in' && o.status === 'open');
@@ -514,7 +530,9 @@ function deadlineDay() {
   const spent = feed.reduce((a, t) => a + (t.fee || 0), 0);
   const step = async (all) => {
     if (dl.running) return; dl.running = true;
-    try { do { const r = act.deadlineHour(); if (r?.ok === false) { toast(r.msg || 'Saat ilerletilemedi', { tone: 'neg' }); break; } refresh(); await new Promise((res) => setTimeout(res, all ? 260 : 0)); } while (all && !(sel.deadline()?.closed)); } finally { dl.running = false; refresh(); }
+    // open contract talks hold the clock like Devam: the same note, and the desk opens on the message
+    if (sel.blocking?.()) { dl.running = false; holdForTalks(); return; }
+    try { do { const r = act.deadlineHour(); if (r?.blocked) { holdForTalks(r); break; } if (r?.ok === false) { toast(r.msg || 'Saat ilerletilemedi', { tone: 'neg' }); break; } refresh(); await new Promise((res) => setTimeout(res, all ? 260 : 0)); } while (all && !(sel.deadline()?.closed)); } finally { dl.running = false; refresh(); }
   };
   const ticks = Array.from({ length: HOURS }, (_, i) => h('li', { class: [i < hr && 'is-past', i === hr && !closed && 'is-now'] }, h('span', { class: 'num' }, hourLabel(i).slice(0, 2))));
   const dealRow = (t) => { const p = sel.player(t.pid); const from = t.from != null ? sel.club(t.from) : null, to = sel.club(t.to);
@@ -526,8 +544,10 @@ function deadlineDay() {
     h('section', { class: ['dd-clock', 'k-pn--stage', closed && 'is-closed'] },
       h('div', { class: 'dd-time' }, h('small', null, closed ? 'Transfer dönemi kapandı' : 'Transfer döneminin son günü'), h('b', { class: 'num', 'aria-live': 'polite' }, closed ? '00:00' : hourLabel(hr)), h('span', { class: 'mu' }, closed ? 'Yeni transferler bir sonraki döneme kaldı.' : `Kapanışa ${HOURS - hr} saat dilimi`)),
       h('ol', { class: 'dd-ticks', 'aria-label': 'Saatler' }, ticks),
+      !closed && blk ? h('p', { class: 'lv-block dd-block', role: 'note' }, icon('info', { size: 16 }), h('span', null, h('b', null, 'Saat ilerlemiyor: '), `${blk.subject || 'sözleşme görüşmesi'} sonuçlanmadan devam edemezsin.`)) : null,
       h('div', { class: 'dd-acts' }, closed ? btn('Transfer merkezi', { kind: 'sec', href: '#/transfer' }) : [
-        btn('Bir saat ilerle', { kind: 'pri', icon: 'clock', disabled: dl.running, onClick: () => step(false) }),
+        blk ? btn('Görüşmeye dön', { kind: 'pri', icon: 'next', onClick: () => holdForTalks() }) : null,
+        btn('Bir saat ilerle', { kind: blk ? 'sec' : 'pri', icon: 'clock', disabled: dl.running, onClick: () => step(false) }),
         btn('Gece yarısına kadar', { kind: 'ghost', icon: 'next', disabled: dl.running, onClick: () => step(true) })])),
     h('div', { class: 'dd-kpis' }, [['Bugünkü transfer', String(feed.length)], ['Harcanan toplam', fmt.money(spent)], ['Bizim işlemler', String(ours.length)], ['Açık tekliflerimiz', String(mine.length)]].map(([l, v]) => h('div', null, h('small', null, l), h('b', { class: 'num' }, v)))),
     h('div', { class: 'dd-grid' },

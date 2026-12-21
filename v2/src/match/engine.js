@@ -309,7 +309,8 @@ export class Match {
       const ramp = this.period === 2 || this.period === 4 ? clamp((this.clock - (this.period === 2 ? 4200 : 6600)) / 900, 0, 1) : 0;
       T.urgency = diff < 0 ? ramp : diff > 0 ? -0.6 * ramp : 0;
     }
-    const tot = this.possT[0] + this.possT[1] || 1; this.state.possPct[0] = Math.round(100 * this.possT[0] / tot); this.state.possPct[1] = 100 - this.state.possPct[0];
+    // before anyone has had the ball (kick-off), possession is an even 50/50, not 0/100; possN = seconds sampled
+    const tot = this.possT[0] + this.possT[1]; this.state.possN = tot; this.state.possPct[0] = tot > 0 ? Math.round(100 * this.possT[0] / tot) : 50; this.state.possPct[1] = 100 - this.state.possPct[0];
     const m = Math.floor(this.clock / 60);
     // momentum timeline: territorial value accumulated per minute
     if (this.ball.owner && this.phase === 'play') { const o = this.ball.owner; this.minAcc[o.side] += xT(this.ax(o), this.ay(o)); }

@@ -18,6 +18,15 @@ for (const mode of ['real', 'virtual']) {
     assert.ok(clubs.length >= 600, 'clubs ' + clubs.length);
     assert.ok(leagues.length >= 38, 'leagues ' + leagues.length);
     if (mode === 'real') assert.ok(Object.values(W.players).filter(p => p.srcId != null).length >= 19000, 'real players kept');
+    // every country plays all its divisions in both modes; a 2nd tier without data (Denmark...) is invented in real mode:
+    // invented clubs, generated players, never a real club name or a real player's full name
+    const lc = data.countries.leagueCountries; const realNames = new Set(data.db.players.map(p => p[1]));
+    for (const code in lc) for (let t = 1; t <= lc[code].virtual.length; t++) assert.ok(leagues.some(c => c.country === code && c.tier === t), `${mode}: ${code} tier ${t}`);
+    if (mode === 'real') {
+      const dk2 = leagues.find(c => c.country === 'DK' && c.tier === 2);
+      assert.equal(dk2.teams.length, lc.DK.virtual[1]);
+      for (const id of dk2.teams) { const c = W.clubs[id]; assert.ok(!data.realclubs.clubs[c.name], 'real club name ' + c.name); for (const pid of c.squad) { const p = W.players[pid]; assert.ok(p.srcId == null && !realNames.has(p.name), 'real player ' + p.name); } }
+    }
     // every active club: squad 20..40 with ≥2 goalkeepers, a manager, staff, finances
     for (const c of clubs) {
       if (c.compId == null) continue;

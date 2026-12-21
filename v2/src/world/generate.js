@@ -216,12 +216,14 @@ function* buildReal(ctx) {
     }
     yield { f: 0.04 + 0.66 * (++ctx.built / data.db.clubs.length), label: 'Kulüpler ve kadrolar' };
   }
-  // Real mode keeps to the divisions of the data pack (cfg.realDepth can ask for more). Divisions without data, and the
-  // non-league pool below the bottom division, get invented clubs in invented towns, as in virtual mode.
+  // Real mode plays every division virtual mode has (cfg.realDepth can cap it): divisions in the data pack keep their
+  // real clubs; divisions without data (the 2nd tier of Denmark, Austria, Sweden...) and the non-league pool below the
+  // bottom division get invented clubs in invented towns with generated players, as in virtual mode, at the level the
+  // lower-league system gives that tier (tierBase: a share of the country's real top-division level).
   ctx.banned = realPlaceNames(data); ctx.clubNames = new Set(data.db.clubs.map(c => normPlace(c[1])));
   for (const code in lc) {
     const cfg = lc[code];
-    const depth = Math.min(cfg.virtual.length, cfg.realDepth ?? cfg.real.length);
+    const depth = Math.min(cfg.virtual.length, cfg.realDepth ?? cfg.virtual.length);
     const builtTiers = ctx.leagueDefs.filter(d => d.country === code).length;
     if (depth <= builtTiers && !cfg.nonLeague) continue;
     const town = townNamer(code, rng, ctx.banned);

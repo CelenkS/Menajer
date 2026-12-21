@@ -1,4 +1,4 @@
-import { initI18n, startDomTranslation } from '../i18n/i18n.js'; // first: sets the language before any module formats text
+import { initI18n, startDomTranslation, tl, tx } from '../i18n/i18n.js'; // first: sets the language before any module formats text
 import '../text/script-lang.js'; // career narrative in the chosen language (before any screen builds text)
 // App shell: rail or top navigation, context tabs, always-visible Devam, global search, notifications, shortcuts, theming.
 import { h, mount, debounce } from './ds/dom.js';
@@ -41,7 +41,13 @@ export function jobless() {
 }
 const navSections = () => (jobless() ? SECTIONS.filter((s) => !CLUB_SECTIONS.has(s.k)) : SECTIONS);
 
-const state = { current: null, scrollKey: '', devamBusy: false, scrollMem: {}, adv: null, renderDue: false };
+const state = { current: null, scrollKey: '', devamBusy: false, scrollMem: {}, adv: null, renderDue: false, goal: null };
+/** A "Şu güne git" target that a match (or a decision) interrupted: Devam carries on to it. Null when none is pending. */
+function pendingGoal() {
+  const g = state.goal; if (!g) return null;
+  if (!sel.active?.() || !g.until || g.until <= sel.date()) { state.goal = null; return null; }
+  return g;
+}
 
 // ------------------------------------------------------------------ theming
 export function applySettings(st = sel.settings()) {
@@ -160,17 +166,18 @@ function devamButton(sc, where) {
   const matchToday = ne.kind === 'match' && ne.fixture.date === sel.date();
   let sub = '';
   if (custom) sub = custom.sub || '';
-  else if (ne.kind === 'match') { const f = ne.fixture; const meId = sel.me().club.id; const opp = sel.club(f.home === meId ? f.away : f.home); sub = f.date === sel.date() ? `Bugün: ${clubShort(opp)}` : `${fmt.day3(f.date)} ${fmt.dm(f.date)}, ${clubShort(opp)} (${f.home === meId ? 'İ' : 'D'})`; }
+  else if (ne.kind === 'match') { const f = ne.fixture; const meId = sel.me().club.id; const opp = sel.club(f.home === meId ? f.away : f.home); sub = f.date === sel.date() ? tl('Bugün: {o}', 'Today: {o}', { o: clubShort(opp) }) : tl('{w} {d}, {o} ({ha})', '{w} {d}, {o} ({ha})', { w: fmt.day3(f.date), d: fmt.dm(f.date), o: clubShort(opp), ha: f.home === meId ? tl('İ', 'H') : tl('D', 'A') }); }
   else if (ne.kind === 'offer') sub = 'Bekleyen teklif';
   else if (ne.kind === 'block') sub = 'Önce sözleşme görüşmesi';
   else sub = fmt.dm(ne.date);
-  if (!custom && !matchToday && ne.kind !== 'offer' && ne.kind !== 'block') sub = mode === 'day' ? `1 gün · ${sub}` : mode === 'event' ? `Olaya kadar · ${sub}` : sub;
-  const label = custom ? custom.label : matchToday ? 'Maç günü' : mode === 'match' && ne.kind === 'match' ? 'Maça git' : 'Devam';
+  const goal = custom ? null : pendingGoal();
+  if (!custom && !matchToday && ne.kind !== 'offer' && ne.kind !== 'block') sub = goal ? tl('Hedefe devam: {d}', 'Continue to target: {d}', { d: fmt.dm(goal.until) }) : mode === 'day' ? tl('1 gün · {s}', '1 day · {s}', { s: sub }) : mode === 'event' ? tl('Olaya kadar · {s}', 'To event · {s}', { s: sub }) : sub;
+  const label = custom ? custom.label : matchToday ? 'Maç günü' : !goal && mode === 'match' && ne.kind === 'match' ? 'Maça git' : 'Devam';
   // Phone bar: a short date only, never truncated ("9 Ağu", "Bugün").
   const nd = ne.kind === 'match' ? ne.fixture.date : ne.date;
-  const botSub = custom ? '' : ne.kind === 'block' ? 'Görüşme' : mode === 'day' && !matchToday ? '1 gün' : nd ? (nd === sel.date() ? 'Bugün' : fmt.dm(nd)) : '';
-  const main = h('button', { type: 'button', class: ['sh-devam', `sh-devam--${where}`, matchToday && 'is-match'], 'aria-keyshortcuts': 'Space', 'data-tip': where === 'bot' ? null : `${label} (Boşluk)`,
-    onclick: () => (custom ? custom.run() : devam()), id: where === 'top' ? 'devam' : null, 'aria-label': `${label}${sub ? `, ${sub}` : ''}`,
+  const botSub = custom ? '' : ne.kind === 'block' ? 'Görüşme' : goal && !matchToday && ne.kind !== 'offer' ? tl('Hedef {d}', 'Target {d}', { d: fmt.dm(goal.until) }) : mode === 'day' && !matchToday ? '1 gün' : nd ? (nd === sel.date() ? 'Bugün' : fmt.dm(nd)) : '';
+  const main = h('button', { type: 'button', class: ['sh-devam', `sh-devam--${where}`, matchToday && 'is-match', goal && 'is-goal'], 'data-goal': goal ? goal.until : null, 'aria-keyshortcuts': 'Space', 'data-tip': where === 'bot' ? null : tl('{l} (Boşluk)', '{l} (Space)', { l: tx(label) }),
+    onclick: () => (custom ? custom.run() : devam()), id: where === 'top' ? 'devam' : null, 'aria-label': `${tx(label)}${sub ? `, ${sub}` : ''}`,
     oncontextmenu: custom ? null : (e) => { e.preventDefault(); openAdvMenu(e.currentTarget); } },
   h('span', { class: 'sh-devam__l' }, label, where === 'bot' ? null : icon('next', { size: 18 })), h('small', { class: where === 'bot' ? null : 'ell' }, where === 'bot' ? botSub : sub));
   if (custom || !sel.me()?.club && !jobless()) return main;
@@ -190,7 +197,7 @@ function openAdvMenu(anchor) {
   const nf = meId != null ? sel.nextFixture() : null;
   const opp = nf ? sel.club(nf.home === meId ? nf.away : nf.home) : null;
   const key = nextKeyDate(today);
-  const def = advMode();
+  const def = advMode(); const goal = pendingGoal();
   const close = () => { menu.remove(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', onKey, true); anchor.focus?.(); };
   const pick = (f) => () => { close(); f(); };
   const item = (mode, ic, title, sub, f, o = {}) => h('button', { type: 'button', role: 'menuitem', class: ['sh-advm__i', def === mode && 'is-def'], disabled: o.disabled || null, 'data-mode': mode, onclick: pick(f) },
@@ -199,9 +206,10 @@ function openAdvMenu(anchor) {
   const segRow = (title, opts, val, onPick) => h('div', { class: 'sh-advm__row' }, h('span', null, title),
     h('span', { class: 'sh-advm__seg', role: 'radiogroup', 'aria-label': title }, opts.map(([v, l]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(v === val), class: v === val ? 'is-on' : '', onclick: () => { onPick(v); close(); } }, l))));
   const menu = h('div', { class: 'sh-advm', role: 'menu', 'aria-label': 'İlerleme seçenekleri' },
-    item('day', 'next', '1 gün', `Yarın, ${fmt.dayName(addD(today, 1))} ${fmt.dm(addD(today, 1))}: günün mesajlarını gör`, () => devam({ mode: 'day' }), { kbd: def === 'day' ? 'Boşluk' : null }),
-    nf ? item('match', 'whistle', 'Maça git', nf.date === today ? `Bugün: ${opp ? opp.name : ''}` : `${opp ? clubShort(opp) : ''}, ${fmt.day3(nf.date)} ${fmt.dm(nf.date)} · ${fmt.diff(today, nf.date)} gün`, () => devam({ mode: 'match' }), { kbd: def === 'match' ? 'Boşluk' : null }) : null,
-    item('event', 'flag', 'Sonraki olaya kadar', key ? `${key.label}, ${fmt.dm(key.date)}; karar ya da maç çıkarsa durur` : 'Karar, maç ya da önemli tarih çıkana kadar', () => devam({ mode: 'event' }), { kbd: def === 'event' ? 'Boşluk' : null }),
+    goal ? item('goal', 'calendar', 'Hedefe devam', tl('{w} {d} · {n} gün; karar ya da maç çıkarsa yine durur', '{w} {d} · {n} days; stops again on a decision or a match', { w: fmt.dayName(goal.until), d: fmt.dm(goal.until), n: fmt.diff(today, goal.until) }), () => devam({ mode: 'date', until: goal.until }), { kbd: 'Boşluk' }) : null,
+    item('day', 'next', '1 gün', tl('Yarın, {w} {d}: günün mesajlarını gör', 'Tomorrow, {w} {d}: see the day\'s messages', { w: fmt.dayName(addD(today, 1)), d: fmt.dm(addD(today, 1)) }), () => devam({ mode: 'day' }), { kbd: !goal && def === 'day' ? 'Boşluk' : null }),
+    nf ? item('match', 'whistle', 'Maça git', nf.date === today ? tl('Bugün: {o}', 'Today: {o}', { o: opp ? opp.name : '' }) : tl('{o}, {w} {d} · {n} gün', '{o}, {w} {d} · {n} days', { o: opp ? clubShort(opp) : '', w: fmt.day3(nf.date), d: fmt.dm(nf.date), n: fmt.diff(today, nf.date) }), () => devam({ mode: 'match' }), { kbd: !goal && def === 'match' ? 'Boşluk' : null }) : null,
+    item('event', 'flag', 'Sonraki olaya kadar', key ? tl('{l}, {d}; karar ya da maç çıkarsa durur', '{l}, {d}; stops on a decision or a match', { l: tx(key.label), d: fmt.dm(key.date) }) : 'Karar, maç ya da önemli tarih çıkana kadar', () => devam({ mode: 'event' }), { kbd: !goal && def === 'event' ? 'Boşluk' : null }),
     item('date', 'calendar', 'Şu güne git…', 'Takvimden bir gün seç', () => openCalendar({ title: 'Şu güne git', intro: 'Bir gün seç ve "Bu güne git" de. Bir karar ya da maç çıkarsa ilerleme orada durur.' })),
     h('div', { class: 'sh-advm__sep', role: 'separator' }),
     segRow('Devam düğmesi', [['day', '1 gün'], ['match', 'Maça'], ['event', 'Olaya']], def, (v) => act.setSettings({ advMode: v })),
@@ -257,8 +265,12 @@ export async function busy(label, fn, o = {}) {
  */
 export async function devam(o = {}) {
   if (state.devamBusy) { if (state.adv) state.adv.pace = 0; return; }   // a second press while days run: skip the waiting
+  // a date target that a match interrupted is resumed by the plain Devam; any other explicit choice drops it
+  const goal = pendingGoal();
+  if (!o.mode && goal) o = { ...o, mode: 'date', until: goal.until };
   const mode = o.mode || advMode();
   if (mode === 'date' && (!o.until || o.until <= sel.date())) return;
+  state.goal = mode === 'date' ? { until: o.until } : null;
   const st = sel.settings?.() || {};
   const ctl = { mode, until: o.until || null, pace: ADV_PACE[st.advPace] ?? ADV_PACE.normal, cancel: false, paused: null };
   // a run that cannot be longer than one day (today is match day, a pending offer) skips the panel
@@ -269,14 +281,19 @@ export async function devam(o = {}) {
   let r;
   try {
     r = await advanceRun(ctl, short, o);
-  } finally { state.devamBusy = false; state.adv = null; act.flushAutosave?.(); if (state.renderDue) { state.renderDue = false; applyClub(); render(false); } }
+  } finally {
+    state.devamBusy = false; state.adv = null; act.flushAutosave?.();
+    // keep the date target only when something stopped the run on the way (a match, a decision); not after Durdur
+    state.goal = ctl.mode === 'date' && ctl.until && ctl.until > sel.date() && r && r.reason !== 'cancel' && r.reason !== 'target' ? { until: ctl.until } : null;
+    if (state.renderDue) { state.renderDue = false; applyClub(); render(false); }
+  }
   // A transfer that completed while days ran gets its signing reveal (youth promotions are not signings).
   const arrived = (sel.me()?.club?.squad || []).map(Number).filter((id) => !before.has(id) && sel.playerRaw?.(id)?.youth !== true);
   if (before.size && arrived.length) import('./screens/transfer.js').then((m) => m.reveal?.(arrived[0])).catch(() => {});
   if (r.stop === 'onboarding') return onboardingSheet();
   // contract talks after an agreed transfer hold Devam: back to the message, and the desk opens
   if (r.blocked && r.mail) {
-    toast('Sözleşme görüşmesi sonuçlanmadan devam edemezsin', { tone: 'warn' });
+    toast('Sözleşme görüşmesi sonuçlanmadan devam edemezsin', { tone: 'warn', key: 'blocking' });
     const oid = r.mail.refs?.offerId;
     if (oid == null) return go(`#/gelen/${r.mail.id}`);
     import('./screens/transfer.js').then((m) => m.openDealAt(r.mail.id, oid)).catch(() => go(`#/gelen/${r.mail.id}`));
@@ -291,9 +308,10 @@ export async function devam(o = {}) {
   if (r.mail) return go(`#/gelen/${r.mail.id}`);
   // a plain stop: the new day, with what it brought
   const fresh = Math.max(0, (sel.inbox?.().length || 0) - inbox0);
-  const why = r.reason === 'cancel' ? 'Durduruldu: ' : r.reason === 'target' && mode === 'event' ? 'Önemli tarih: ' : '';
-  const today = (sel.calendar?.(sel.date(), 1)?.[0]?.items || []).filter((x) => x.kind !== 'match').map((x) => x.label)[0];
-  toast(`${why}${fmt.dayName(sel.date())}, ${fmt.long(sel.date())}${today ? ` · ${today}` : ''}${fresh ? ` · ${fresh} yeni mesaj` : ''}`, fresh ? { action: { l: 'Gelen kutusu', f: () => go('#/gelen') } } : {});
+  const why = r.reason === 'cancel' ? tl('Durduruldu: ', 'Stopped: ') : r.reason === 'target' && mode === 'event' ? tl('Önemli tarih: ', 'Key date: ') : '';
+  const today = (sel.calendar?.(sel.date(), 1)?.[0]?.items || []).filter((x) => x.kind !== 'match').map((x) => tx(x.label))[0];
+  const dayTxt = `${fmt.dayName(sel.date())}, ${fmt.long(sel.date())}`;
+  toast(`${why}${dayTxt}${today ? ` · ${today}` : ''}${fresh ? tl(' · {n} yeni mesaj', fresh === 1 ? ' · {n} new message' : ' · {n} new messages', { n: fresh }) : ''}`, fresh ? { action: { l: 'Gelen kutusu', f: () => go('#/gelen') } } : {});
 }
 /** One Devam run: the busy line for a single day, the advance panel for more. Returns the run's StopInfo. */
 async function advanceRun(ctl, short, o = {}) {

@@ -262,7 +262,8 @@ export const sel = {
   },
   calendar(from = W.date, days = 14) {
     const out = [], me = myId();
-    const keys = S.keyDates(W, 400);
+    // key dates of the whole span, past days included (the calendar shows what happened too)
+    const keys = S.keyDates(W, days, from);
     for (let i = 0; i < days; i++) {
       const d = addDays(from, i), items = [];
       if (me != null) for (const f of G.fixturesOn(d)) if (f.home === me || f.away === me) items.push({ kind: 'match', f: fx(f) });
@@ -273,7 +274,7 @@ export const sel = {
     }
     return out;
   },
-  keyDates: (days = 60) => S.keyDates(W, days),
+  keyDates: (days = 60, from) => S.keyDates(W, days, from || W.date),
   /** International breaks of the season (month calendar shades their days). */
   intlBreaks: () => (W && W.cal && W.cal.intl ? W.cal.intl.map(b => ({ name: b.name, start: b.start, end: b.end })) : []),
   inbox: () => W.inbox.slice().reverse(),
@@ -813,8 +814,14 @@ export const act = {
   // selling: counter an AI club's bid in-screen
   incoming(offerId) { const o = W.transfers.offers[offerId]; return o ? live.incomingView(W, o) : null; },
   incomingCounter(offerId, fee) { const r = live.liveSellerCounter(W, ctx(), offerId, fee); touch(); return r; },
+  /**
+   * How the selling club would answer these terms right now, with the live-talk rules (its current demand, floor,
+   * patience, round): {chance, outcome, ask, floor, patience, round, maxRounds, near?, ending?} (career/live-nego.js).
+   */
+  bidOutlook(pid, terms = {}) { if (terms.loan) return null; const t = offerTerms(pid, terms); return live.bidOutlook(W, t); },
   /** Chance with the whole structure (upfront/instalments/add-ons/sell-on valued as the seller sees them). */
   bidChanceFull(pid, terms = {}) {
+    const lo = terms.loan ? null : live.bidOutlook(W, offerTerms(pid, terms)); if (lo) return lo.chance;
     const p = P(pid); const a = transfers.askingPrice(W, p, myId()); if (a.notForSale && !(p.con?.release && terms.fee >= p.con.release)) return 0;
     if (p.con?.release && terms.fee >= p.con.release) return 1;
     const inst = terms.parts ? { n: terms.parts * 12, upfront: terms.upfront ?? 0.5 } : null;
@@ -898,6 +905,9 @@ export const act = {
   deadlineHour() {
     const d = W.career && W.career.deadline;
     if (!d || d.closed || d.date !== W.date) return { ok: false, msg: 'Bugün transfer döneminin son günü değil.' };
+    // the clock is held like Devam while contract talks after an agreed transfer are open
+    const bm = transfers.blockingMail(W);
+    if (bm) return { ok: false, blocked: true, msg: 'Sözleşme görüşmesi sonuçlanmadan devam edemezsin', mailId: bm.id, offerId: bm.refs?.offerId ?? null };
     const r = aiSquad.deadlineHour(W, ctxFor(G)); touch(); return r ?? { ok: true };
   },
   async simulateDays(n) { const end = addDays(W.date, n); W.ui.onboarding.done = true; while (W.date < end) { const r = await G.continueAsync({ ignoreOnboarding: true, autoMatch: true, maxDays: Math.max(1, Math.round((Date.parse(end) - Date.parse(W.date)) / 864e5)) }); if (r.stop === 'gameOver') break; if (r.mail) r.mail.read = true; } touch(); autosaveIfDue(); }

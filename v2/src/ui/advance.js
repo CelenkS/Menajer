@@ -14,8 +14,8 @@ import { fmt, clubShort, addDays } from './ds/football.js';
 import { sel } from './port.js';
 import { catalogue } from './screens/training-data.js';
 import { ADV_PACE } from './advance-run.js';
+import { tl, tx } from '../i18n/i18n.js';
 
-const DAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
 const WD = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 const MAIL_CAT = { training: 'Antrenman', trainingNote: 'Antrenman', preview: 'Rakip analizi', matchReport: 'Maç', health: 'Sağlık', injury: 'Sağlık', medical: 'Sağlık', league: 'Lig', fans: 'Taraftar', youth: 'Altyapı',
   review: 'Yönetim', board: 'Yönetim', transfer: 'Transfer', transferOffer: 'Transfer', transferReply: 'Transfer', agent: 'Menajerler', scout: 'Gözlem', staff: 'Teknik ekip', competition: 'Turnuva', squad: 'Kadro' };
@@ -49,7 +49,7 @@ export function advancePanel(label, ctl = { mode: 'match', pace: 0 }, hooks = {}
   const oppOf = (f) => tryv(() => sel.club(f.home === meId ? f.away : f.home));
 
   // ---- header
-  const dayName = h('span', { class: 'adv-h__d' }, DAYS[new Date(start + 'T12:00:00Z').getUTCDay()]);
+  const dayName = h('span', { class: 'adv-h__d' }, fmt.dayName(start));
   const dateTxt = h('span', { class: 'adv-h__t' }, fmt.long(start));
   const dateBox = h('h2', { class: 'adv-h__date' }, dayName, dateTxt);
   const count = h('span', { class: 'adv-h__n num' }, '');
@@ -80,7 +80,7 @@ export function advancePanel(label, ctl = { mode: 'match', pace: 0 }, hooks = {}
         onclick: () => { if (d.date > cur) setTarget(d.date); },
         'aria-label': `${fmt.day3(d.date)} ${fmt.dm(d.date)}${opp ? `, ${opp.name} ${home ? 'iç saha' : 'deplasman'}` : ''}${ev.length ? `, ${ev.map((x) => x.label).join(', ')}` : ''}` },
         h('span', { class: 'adv-d__n num' }, fmt.dayNum(d.date)),
-        m && opp ? h('span', { class: 'adv-d__m' }, crest(opp, 22), h('b', null, (opp.abbr || clubShort(opp).slice(0, 3)).toLocaleUpperCase('tr')), h('small', null, home ? 'İ' : 'D'))
+        m && opp ? h('span', { class: 'adv-d__m' }, crest(opp, 22), h('b', null, (opp.abbr || clubShort(opp).slice(0, 3)).toLocaleUpperCase('tr')), h('small', null, home ? tl('İ', 'H') : tl('D', 'A')))
           : ev.length ? h('span', { class: 'adv-d__e', 'data-tip': ev.map((x) => x.label).join(', ') }, icon(EV_ICON[ev[0].kind] || 'flag', { size: 14 }))
             : ss.length ? h('span', { class: 'adv-d__tr', 'aria-hidden': 'true' }, ss.map((k) => h('i', { class: `tn-c--${cat[k].cat}` }))) : null,
         h('i', { class: 'adv-d__ok', 'aria-hidden': 'true' }, icon('check', { size: 12 })));
@@ -99,7 +99,7 @@ export function advancePanel(label, ctl = { mode: 'match', pace: 0 }, hooks = {}
   const fixtures = next.length ? h('ul', { class: 'adv-fx', role: 'list' }, next.map((f) => {
     const opp = oppOf(f); const home = f.home === meId; const comp = tryv(() => sel.comp(f.compId));
     return h('li', null, h('span', { class: 'adv-fx__d' }, h('b', null, fmt.day3(f.date)), h('small', { class: 'num' }, fmt.dm(f.date))),
-      h('span', { class: ['adv-fx__ha', home ? 'is-h' : 'is-a'], 'aria-label': home ? 'İç saha' : 'Deplasman' }, home ? 'İ' : 'D'),
+      h('span', { class: ['adv-fx__ha', home ? 'is-h' : 'is-a'], 'aria-label': home ? 'İç saha' : 'Deplasman' }, home ? tl('İ', 'H') : tl('D', 'A')),
       crest(opp, 24), h('span', { class: 'adv-fx__o ell' }, opp ? opp.name : ''), h('small', { class: 'adv-fx__c ell' }, comp?.short || comp?.name || ''));
   })) : h('p', { class: 'adv-mu' }, meId != null ? 'Takvimde yaklaşan maç yok.' : 'Bir kulübün başında değilsin; iş ilanlarını takip et.');
 
@@ -135,9 +135,9 @@ export function advancePanel(label, ctl = { mode: 'match', pace: 0 }, hooks = {}
     for (const b of modes.querySelectorAll('[data-m]')) b.setAttribute('aria-pressed', String(b.dataset.m === ctl.mode));
     const left = t ? Math.max(0, fmt.diff(cur || start, t)) : null;
     if (ctl.cancel) goal.textContent = 'Bu günün sonunda duruluyor';
-    else if (ctl.mode === 'match' && next[0]) { const o = oppOf(next[0]); goal.textContent = `Maça ${left} gün${o ? `: ${clubShort(o)}` : ''}`; }
-    else if (ctl.mode === 'event') { const k = nextKeyDate(cur || start); goal.textContent = k ? `${k.label}: ${left} gün` : 'Sonraki olaya kadar'; }
-    else if (ctl.mode === 'date' && t) goal.textContent = `Hedef ${fmt.dm(t)}: ${left} gün`;
+    else if (ctl.mode === 'match' && next[0]) { const o = oppOf(next[0]); goal.textContent = o ? tl('Maça {n} gün: {o}', 'Match in {n} days: {o}', { n: left, o: clubShort(o) }) : tl('Maça {n} gün', 'Match in {n} days', { n: left }); }
+    else if (ctl.mode === 'event') { const k = nextKeyDate(cur || start); goal.textContent = k ? tl('{l}: {n} gün', '{l}: {n} days', { l: tx(k.label), n: left }) : 'Sonraki olaya kadar'; }
+    else if (ctl.mode === 'date' && t) goal.textContent = tl('Hedef {d}: {n} gün', 'Target {d}: {n} days', { d: fmt.dm(t), n: left });
     else goal.textContent = 'Bu günün sonunda durulacak';
     const total = t ? Math.max(1, fmt.diff(start, t)) : 0;
     bar.style.setProperty('--p', String(total ? Math.min(1, fmt.diff(start, cur || start) / total) : 0));
@@ -162,17 +162,17 @@ export function advancePanel(label, ctl = { mode: 'match', pace: 0 }, hooks = {}
     // the strip shows the current week and the next one: it moves on when a new week starts
     if (!gridFrom || date < gridFrom || date >= addDays(gridFrom, 7)) buildGrid(date);
     for (const [d, c] of cells) { c.el.classList.toggle('is-done', d < date); c.el.classList.toggle('is-now', d === date); c.el.setAttribute('data-tip', d > date ? 'Bu güne kadar ilerle' : ''); }
-    dayName.textContent = DAYS[new Date(date + 'T12:00:00Z').getUTCDay()];
+    dayName.textContent = fmt.dayName(date);
     dateTxt.textContent = fmt.long(date);
     if (prev) { dateBox.classList.remove('is-tick'); void dateBox.offsetWidth; dateBox.classList.add('is-tick'); }
-    const n = fmt.diff(start, date); count.textContent = n > 0 ? `${n}. gün` : '';
+    const n = fmt.diff(start, date); count.textContent = n > 0 ? tl('{n}. gün', 'Day {n}', { n }) : '';
     // today's line: match, key dates, else the planned training
     const c = cells.get(date)?.d; const parts = [];
     if (c) {
       const m = c.items.find((x) => x.kind === 'match');
-      if (m) { const o = oppOf(m.f); parts.push(`Maç günü: ${o ? o.name : ''}`); }
-      for (const x of c.items) if (x.kind !== 'match') parts.push(x.label);
-      if (!m && Array.isArray(c.training)) { const s = c.training.filter((k) => k && k !== 'match' && cat[k]).map((k) => (k === 'rest' ? 'Dinlenme' : cat[k].n)); if (s.length) parts.push(`Antrenman: ${[...new Set(s)].join(', ')}`); }
+      if (m) { const o = oppOf(m.f); parts.push(tl('Maç günü: {o}', 'Match day: {o}', { o: o ? o.name : '' })); }
+      for (const x of c.items) if (x.kind !== 'match') parts.push(tx(x.label));
+      if (!m && Array.isArray(c.training)) { const s = c.training.filter((k) => k && k !== 'match' && cat[k]).map((k) => tx(k === 'rest' ? 'Dinlenme' : cat[k].n)); if (s.length) parts.push(tl('Antrenman: {l}', 'Training: {l}', { l: [...new Set(s)].join(', ') })); }
     }
     todayEl.textContent = parts.length ? parts.join(' · ') : 'Sakin bir gün';
     // our league's latest results: the last week's at the start, then each day's as it is played (one query per date)
@@ -180,9 +180,9 @@ export function advancePanel(label, ctl = { mode: 'match', pace: 0 }, hooks = {}
       const rs0 = tryv(() => sel.fixtures({ compId: leagueId, played: true, from: prev || addDays(date, -7), to: prev || addDays(date, -1) }), []) || [];
       const last = rs0.length ? rs0[rs0.length - 1].date : null;
       const rs = rs0.filter((f) => f.date === last);
-      if (rs.length) mount(resEl, [h('li', { class: 'adv-res__h' }, `Ligde ${fmt.dm(last)}`), ...rs.slice(0, 5).map((f) => h('li', null,
+      if (rs.length) mount(resEl, [h('li', { class: 'adv-res__h' }, tl('Ligde {d}', 'League, {d}', { d: fmt.dm(last) })), ...rs.slice(0, 5).map((f) => h('li', null,
         h('span', { class: 'ell' }, clubShort(sel.club(f.home))), h('b', { class: 'num' }, `${f.result[0]}–${f.result[1]}`), h('span', { class: 'ell' }, clubShort(sel.club(f.away))))),
-        rs.length > 5 ? h('li', { class: 'adv-res__more' }, `+${rs.length - 5} maç`) : null]);
+        rs.length > 5 ? h('li', { class: 'adv-res__more' }, tl('+{n} maç', '+{n} more', { n: rs.length - 5 })) : null]);
     }
     // messages that arrived during this jump (newest first; the newest day's are lit)
     const box = tryv(() => sel.inbox(), []) || [];

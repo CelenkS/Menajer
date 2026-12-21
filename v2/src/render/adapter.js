@@ -20,6 +20,8 @@ import { computeRatings } from '../match/ratings.js';
 import { createVizSampler } from './viz.js';
 
 const DT = 0.1;
+/** Seconds of ball possession sampled before the possession share is shown (before that it reads 0/100 or 100/0). */
+const POSS_MIN_S = 20;
 const SKILL_MAP = { dragback: 'feint', croqueta: 'elastico' };
 const SKILL_TR = { stepover: 'Makas', roulette: 'Ruleta', elastico: 'Elastico', nutmeg: 'Bacak arası', heel: 'Topuk pası', rabona: 'Rabona', feint: 'Vücut çalımı', dragback: 'Geri çekme', croqueta: 'Kroket' };
 const PHASE = { pre: 'pre', play: 'live', dead: 'restart', ht: 'ht', ftb: 'ht', etb: 'ht', pens: 'pens', end: 'ft' };
@@ -152,7 +154,7 @@ export function wrapEngine(api, o = {}) {
     const b = m.ball; S.ball.x = b.x; S.ball.y = b.y; S.ball.z = b.z || 0; S.ball.owner = b.owner ? b.owner.id : null; S.ball.held = !!(b.held && b.owner && b.owner.isGK);
     if (S.t - ratT > 5) { ratT = S.t; try { ratings = computeRatings(m) || ratings; } catch (e) { /* cosmetic */ } }
     S.players = m.ps.filter((p) => !p.off).map(mkP);
-    S.teams = m.teams.map((T, i) => Object.assign(S.teams[i] || {}, teamInfo(T, i), { stats: Object.assign({}, T.stats, { poss: S.possPct[i] }), tactics: T.tac, subsLeft: T.subsLeft, windows: T.windows, shout: T.shout,
+    S.teams = m.teams.map((T, i) => Object.assign(S.teams[i] || {}, teamInfo(T, i), { stats: Object.assign({}, T.stats, { poss: st.possN == null || st.possN >= POSS_MIN_S ? S.possPct[i] : null }), tactics: T.tac, subsLeft: T.subsLeft, windows: T.windows, shout: T.shout,
       bench: T.bench.filter((p) => !p.used && !(T.used || []).includes(p.id)).map(mkP), xiIds: T.xi.map((p) => p.id) }));
     if (m.pens) { S.pens = { score: m.pens.score, kicks: m.pens.kicks, n: m.pens.n }; stagePens(); }
     if (celeb) stageCelebration();

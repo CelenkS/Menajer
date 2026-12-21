@@ -14,7 +14,7 @@ import { playerValue, teamLevel, caOf, rankAtSlot } from './valuation.js';
 import * as T from './transfers.js';
 import { agentOf } from './agents.js';
 import { mail, news } from './events.js';
-import { para, negoText } from './text.js';
+import { para, negoText, L, fill } from './text.js';
 
 /** Rounds a selling club sits through before it stands up. */
 export const MAX_ROUNDS = 4;
@@ -71,7 +71,7 @@ export function clubAnswer(W, o) {
   if (worth >= ask) return { action: 'accept', reason: 'Teklif beklentiyi karşılıyor', ask, patience };
   // late in talks, a bid above the floor can be enough (the club wants it done)
   if (worth >= floor && round >= 2 && r.next() < 0.3 + 0.15 * (round - 2)) return { action: 'accept', reason: 'Uzatmak istemiyorlar; bu rakama razı oldular', ask, patience };
-  if (ratio < (st.notForSale ? 0.75 : 0.5)) return { action: 'end', reason: st.notForSale ? `${st.reason || 'Oyuncu satılık değil'}; bu rakamla masaya bile oturmuyorlar` : 'Teklifi hakaret olarak gördüler ve görüşmeleri kestiler', ask, patience: 0, insult: true };
+  if (ratio < (st.notForSale ? 0.75 : 0.5)) return { action: 'end', reason: st.notForSale ? `${st.reason || 'Oyuncu satılık değil'}; bu rakamla masaya bile oturmuyorlar` : 'Teklifi hakaret olarak gördüler ve görüşmeleri kestiler', ask, patience: 0, insult: true, nfs: st.notForSale };
   // patience: every round costs some, a big gap costs more
   const left = patience - (0.16 + Math.max(0, 0.9 - worth / ask) * 0.9) - r.next() * 0.06;
   if (left <= 0 || round >= MAX_ROUNDS) return { action: 'end', reason: round >= MAX_ROUNDS ? 'Son turda da anlaşamadık; kulüp görüşmeleri bitirdi' : 'Kulübün sabrı tükendi', ask, patience: 0 };
@@ -80,25 +80,25 @@ export function clubAnswer(W, o) {
   const newAsk = money(Math.max(floor, ask - (ask - worth) * conc));
   const counter = buildCounter(W, o, p, seller, newAsk, worth, r);
   const far = worth < floor * 0.9;
-  return { action: far ? 'reject' : 'counter', reason: far ? `${st.reason || 'Teklif yetersiz'}; en az ${para(counter.terms.fee)} bekliyorlar` : counter.why.join('; '), counter: counter.terms, ask: newAsk, patience: left };
+  return { action: far ? 'reject' : 'counter', reason: far ? `${st.reason || 'Teklif yetersiz'}; en az ${para(counter.terms.fee)} bekliyorlar` : counter.why.join('; '), counter: counter.terms, chg: counter.chg, ask: newAsk, patience: left };
 }
 
 /** Turn the club's new demand (a value) into concrete terms: fee, payment plan, add-ons, sell-on, player-plus-cash. */
 function buildCounter(W, o, p, seller, target, worth, r) {
-  const why = [];
+  const why = []; const chg = [];
   const c = { fee: o.fee, instalments: o.instalments ? { ...o.instalments } : null, addons: (o.addons || []).map((a) => ({ ...a })), sellOn: o.sellOn ? { ...o.sellOn } : null, swap: o.swap ? { ...o.swap } : null };
   const poor = (seller.finance?.balance || 0) < (seller.finance?.model?.revenue || 1e7) * 0.05;
   // instalments: a club short of cash wants more up front
-  if (c.instalments && c.instalments.n && (c.instalments.upfront ?? 0.4) < 0.5 && (poor || r.next() < 0.45)) { c.instalments.upfront = 0.5; c.instalments.n = Math.min(c.instalments.n, 24); why.push('Peşinatı %50\'ye çıkarın, taksitler en çok 2 yıl'); }
+  if (c.instalments && c.instalments.n && (c.instalments.upfront ?? 0.4) < 0.5 && (poor || r.next() < 0.45)) { c.instalments.upfront = 0.5; c.instalments.n = Math.min(c.instalments.n, 24); why.push('Peşinatı %50\'ye çıkarın, taksitler en çok 2 yıl'); chg.push('upfront'); }
   // add-ons: too much of the deal is conditional → half of it becomes guaranteed money
   const addTotal = c.addons.reduce((s, a) => s + a.amount, 0);
-  if (addTotal > o.fee * 0.25 && r.next() < 0.6) { c.addons = c.addons.map((a) => ({ ...a, amount: money(a.amount / 2) })); why.push('Koşullu ödemelerin yarısını garanti bedele ekleyin'); }
+  if (addTotal > o.fee * 0.25 && r.next() < 0.6) { c.addons = c.addons.map((a) => ({ ...a, amount: money(a.amount / 2) })); why.push('Koşullu ödemelerin yarısını garanti bedele ekleyin'); chg.push('addons'); }
   // sell-on and player-plus-cash are decided once per talk; once asked for, the club keeps asking
   const X = (o.live = o.live || {}).extras || (o.live.extras = {});
   const age = ageOf(W, p);
   if (X.sellOn === undefined) X.sellOn = age <= 23 && (p.youthIntake || r.next() < 0.35) ? (p.youthIntake ? 0.2 : 0.15) : 0;
-  if (!c.sellOn && X.sellOn) { c.sellOn = { pct: X.sellOn, profitOnly: false }; why.push(`Sonraki satıştan %${Math.round(c.sellOn.pct * 100)} pay istiyorlar`); }
-  if (X.swap && !c.swap && W.players[X.swap.pid] && W.players[X.swap.pid].clubId === o.to) { c.swap = { ...X.swap }; why.push(`${W.players[X.swap.pid].name} pazarlığa dahil edilirse nakit kısmı azalır`); }
+  if (!c.sellOn && X.sellOn) { c.sellOn = { pct: X.sellOn, profitOnly: false }; why.push(`Sonraki satıştan %${Math.round(c.sellOn.pct * 100)} pay istiyorlar`); chg.push('sellOn'); }
+  if (X.swap && !c.swap && W.players[X.swap.pid] && W.players[X.swap.pid].clubId === o.to) { c.swap = { ...X.swap }; why.push(`${W.players[X.swap.pid].name} pazarlığa dahil edilirse nakit kısmı azalır`); chg.push('swap'); }
   // player-plus-cash: the seller is thin at this position and we have a spare one there
   if (X.swap === undefined && !c.swap && o.buyerUser && o.fee >= 1e6) {
     X.swap = null;
@@ -108,7 +108,7 @@ function buildCounter(W, o, p, seller, target, worth, r) {
       const lvl = teamLevel(W, seller.id);
       const mine = squadOf(W, o.to).filter((x) => x.pos && x.pos[0] === pos && !(x.con && x.con.loan) && rankAtSlot(W, o.to, x) >= 2 && caOf(x) >= lvl - 12 && playerValue(W, x) >= o.fee * 0.12 && playerValue(W, x) <= o.fee * 0.6);
       mine.sort((a, b) => caOf(b) - caOf(a));
-      if (mine[0] && r.next() < 0.7) { c.swap = { pid: mine[0].id, value: money(playerValue(W, mine[0]) * 0.9) }; X.swap = { ...c.swap }; why.push(`${mine[0].name} pazarlığa dahil edilirse nakit kısmı azalır`); }
+      if (mine[0] && r.next() < 0.7) { c.swap = { pid: mine[0].id, value: money(playerValue(W, mine[0]) * 0.9) }; X.swap = { ...c.swap }; why.push(`${mine[0].name} pazarlığa dahil edilirse nakit kısmı azalır`); chg.push('swap'); }
     }
   }
   // the fee that brings the package's worth to the target
@@ -116,16 +116,75 @@ function buildCounter(W, o, p, seller, target, worth, r) {
   const per = (T.offerWorth(W, Object.assign({}, probe, { fee: 1e6 }), p) - base) / 1e6 || 1;
   c.fee = Math.max(ceilFee((target - base) / per), 0);
   why.unshift(`Bonservis ${para(c.fee)}`);
+  if (c.fee > (o.fee || 0)) chg.unshift('fee');
   if (!c.swap) delete c.swap;
-  return { terms: c, why };
+  return { terms: c, why, chg };
 }
 
-/** Opening line of the selling club's director for an answer. */
+/**
+ * The selling club's director, in words that match the answer: an accepted bid, the end of talks (insulting bid,
+ * not for sale, patience gone) or a counter that names exactly what changed (fee, upfront share, add-ons made
+ * guaranteed, sell-on clause, a player of ours in the deal). Never a line about something the counter does not ask.
+ */
+const DIR = {
+  open: [['Teklifinizi inceledik.', 'We have looked at your offer.'], ['Yaklaşıyoruz ama henüz orada değiliz.', 'We are getting closer, but we are not there yet.'], ['Masada kalmak istiyoruz; şartlarımız şunlar.', 'We want to stay at the table; these are our terms.']],
+  fee: [['Bonservis için rakamımız {ucret}.', 'Our figure for the fee is {ucret}.'], ['{ucret} altında bu oyuncuyu bırakmayız.', 'We will not let him go for less than {ucret}.']],
+  feeOk: [['Bonservis rakamı bizim için tamam.', 'The fee itself works for us.']],
+  upfront: [['Ama ödeme planı önemli: peşinat artmalı, taksitler kısalmalı.', 'But the payment plan matters: more has to be paid up front, over a shorter period.']],
+  addons: [['Koşullu ödemeler çok fazla; bir kısmı garanti bedele eklenmeli.', 'Too much of it is conditional; part of that has to become guaranteed money.']],
+  sellOn: [['Gelecekteki satıştan da pay istiyoruz.', 'We also want a sell-on clause.']],
+  swap: [['{oyuncu2} pazarlığa dahil olursa nakitte esneyebiliriz.', 'If {oyuncu2} is part of the deal, we can be flexible on the cash.']],
+  reject: [['Bu teklif oyuncunun değerinin çok altında. Ciddi konuşmak için en az {ucret} görmemiz gerek.', 'This offer is well below his value. To talk seriously we need to see at least {ucret}.'], ['Teklifiniz yetersiz. Bizim için alt sınır {ucret}.', 'Your offer falls short. Our bottom line is {ucret}.']],
+  nfs: [['{oyuncu} satılık değil. Bu rakamlarla masaya oturmayız.', '{oyuncu} is not for sale. We will not sit down at these numbers.']],
+  insult: [['Bu teklif oyuncunun değerini yansıtmıyor. Görüşmeleri burada kesiyoruz.', 'This offer does not reflect his value. We are ending the talks here.'], ['Bu teklifi ciddiye alamayız. Masadan kalkıyoruz.', 'We cannot take this offer seriously. We are leaving the table.']],
+  patience: [['Uzlaşamıyoruz; görüşmeleri burada bitiriyoruz.', 'We cannot find common ground; the talks end here.'], ['Bu kadar yeter. Oyuncu bizde kalıyor.', 'That is enough. The player stays with us.']],
+};
 function dirLine(W, o, d) {
   const p = W.players[o.pid]; const seller = W.clubs[o.from];
   const ctx = { kulup: seller ? seller.name : '', oyuncu: p.name, ucret: para(d.counter && d.counter.fee ? d.counter.fee : o.fee), karsiTeklif: d.counter && d.counter.fee ? para(d.counter.fee) : '' };
-  const key = d.action === 'accept' ? 'directorAccept' : d.action === 'counter' ? 'directorCounter' : 'directorReject';
-  try { return negoText(key, ctx, ''); } catch (e) { return ''; }
+  if (d.action === 'accept') { try { return negoText('directorAccept', ctx, ''); } catch (e) { return ''; } }
+  const r = rollFor(W, o, 'line');
+  const one = (k) => { const a = DIR[k]; const x = a[Math.floor(r.next() * a.length) % a.length]; return fill(L(x[0], x[1]), ctx); };
+  if (d.action === 'end') return one(d.nfs ? 'nfs' : d.insult ? 'insult' : 'patience');
+  if (d.action === 'reject') return one('reject');
+  const chg = d.chg || []; const parts = [];
+  if (d.counter && d.counter.swap && W.players[d.counter.swap.pid]) ctx.oyuncu2 = W.players[d.counter.swap.pid].name;
+  if (chg.includes('fee')) parts.push(one('fee')); else if (chg.length) parts.push(one('feeOk'));
+  for (const k of ['upfront', 'addons', 'sellOn', 'swap']) if (chg.includes(k)) parts.push(one(k));
+  if (!parts.length) parts.push(one('fee'));
+  return `${chg.includes('fee') && chg.length === 1 ? one('open') + ' ' : ''}${parts.join(' ')}`;
+}
+
+/**
+ * The offer screen's "Kabul ihtimali" for terms being edited (no state change), read with the same rules the club
+ * answers with (clubAnswer): its current demand (the live ask once talks are open), the floor it may settle for late
+ * in talks, its patience and the round. Returns { chance 0..1, outcome, ask, floor, patience, round, maxRounds, worth }:
+ * outcome 'accept' | 'maybe' (above the floor late in talks: a coin the club throws) | 'counter' | 'reject' (club states
+ * its demand) | 'end' (insult, patience or the last round) | 'release' (release clause paid in full).
+ */
+export function bidOutlook(W, terms) {
+  const p = W.players[terms.pid]; if (!p) return null;
+  const o = Object.values(W.transfers.offers || {}).find((x) => x.pid === terms.pid && x.to === terms.to && ['pending', 'countered', 'outbid'].includes(x.status)) || null;
+  const st = sellerStance(W, p, terms.to);
+  const Lv = (o && o.live) || {};
+  const ask = Lv.ask ?? st.ask, floor = Lv.floor ?? st.floor, patience = Lv.patience ?? st.patience;
+  const round = ((o && o.round) || 0) + 1;
+  const base = { ask, floor, patience, round, maxRounds: MAX_ROUNDS };
+  if (st.release && terms.fee >= st.release && !(terms.instalments && terms.instalments.n)) return { ...base, chance: 1, outcome: 'release', worth: terms.fee };
+  // the offer the club would weigh: the open talk's other fields (swap asked earlier) with the edited terms on top
+  const worth = T.offerWorth(W, Object.assign({}, o || {}, terms), p);
+  if (worth >= ask) return { ...base, chance: 1, outcome: 'accept', worth };
+  const ratio = worth / Math.max(1, st.ask);
+  if (ratio < (st.notForSale ? 0.75 : 0.5)) return { ...base, chance: 0, outcome: 'end', worth };
+  // above the floor from the second round on, the club may settle (the roll clubAnswer makes)
+  const settle = worth >= floor && round >= 2 ? Math.min(0.95, 0.3 + 0.15 * (round - 2)) : 0;
+  // patience after this round without the random part; the last round ends talks unless accepted
+  const left = patience - (0.16 + Math.max(0, 0.9 - worth / ask) * 0.9) - 0.03;
+  const ending = left <= 0 || round >= MAX_ROUNDS;
+  if (settle) return { ...base, chance: settle, outcome: 'maybe', worth, ending };
+  // otherwise: how close the bid is to the demand (no acceptance this round), shown on the meter's lower part
+  const near = Math.max(0, Math.min(1, (worth - floor * 0.9) / Math.max(1, ask - floor * 0.9)));
+  return { ...base, chance: 0, near, outcome: ending ? 'end' : worth < floor * 0.9 ? 'reject' : 'counter', worth, ending };
 }
 
 /** Live view of an offer for the screen (no state change). */

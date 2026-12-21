@@ -15,7 +15,9 @@ else if (Q.get('demo')) { demo = findDemoSegs(engine.createMatch, HOME, AWAY, +(
 const segsQ = demo ? demo.segs.map((x) => x.join('-')).join(',') : Q.get('segs');
 const euro = !!Q.get('euro');
 // long=1: long club names (phone end-card and bug checks)
-const LONG = !!Q.get('long'); const H0 = LONG ? Object.assign({}, HOME, { name: 'Ormborough Argyle Athletic', short: 'Ormborough Argyle', abbr: 'ORM' }) : HOME; const A0 = LONG ? Object.assign({}, AWAY, { name: 'Holmford Albion Kulübü', short: 'Holmford Albion', abbr: 'HOL' }) : AWAY;
+const LONG = !!Q.get('long'); let H0 = LONG ? Object.assign({}, HOME, { name: 'Ormborough Argyle Athletic', short: 'Ormborough Argyle', abbr: 'ORM' }) : HOME;
+if (Q.get('country') || Q.get('kind')) H0 = Object.assign({}, H0, Q.get('country') ? { country: Q.get('country') } : {}, Q.get('kind') ? { design: { stadium: { kind: Q.get('kind') } } } : {});   // stadium style checks: ?country=SE&kind=small
+const A0 = LONG ? Object.assign({}, AWAY, { name: 'Holmford Albion Kulübü', short: 'Holmford Albion', abbr: 'HOL' }) : AWAY;
 if (Q.get('pv')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '../../src/ui/css/ds.css'; document.head.appendChild(l); }
 const ctl = mountMatch(document.getElementById('app'), {
   engine, home: H0, away: A0, seed: +(Q.get('seed') || 3), userSide: 0,

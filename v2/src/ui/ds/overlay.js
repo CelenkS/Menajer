@@ -62,7 +62,9 @@ export function confirmBox(o) {
 /** Toast. @param {string} msg @param {{tone?:'acc'|'neg'|'warn', action?:{l:string,f:()=>void}, ms?:number}} [o] */
 export function toast(msg, o = {}) {
   const host = document.getElementById('toasts');
-  const t = h('div', { class: ['k-toast', o.tone && `k-toast--${o.tone}`], role: 'status' }, h('span', null, msg), o.action && h('button', { type: 'button', class: 'k-toast__a', onclick: () => { o.action.f(); t.remove(); } }, o.action.l));
+  // one note per subject: a toast with the same key (or the same text) replaces the one on screen instead of stacking
+  for (const x of host.querySelectorAll('.k-toast')) if ((o.key && x.dataset.key === o.key) || (typeof msg === 'string' && x.dataset.msg === msg)) x.remove();
+  const t = h('div', { class: ['k-toast', o.tone && `k-toast--${o.tone}`], role: 'status', 'data-key': o.key || null, 'data-msg': typeof msg === 'string' ? msg : null }, h('span', null, msg), o.action && h('button', { type: 'button', class: 'k-toast__a', onclick: () => { o.action.f(); t.remove(); } }, o.action.l));
   host.appendChild(t);
   setTimeout(() => { t.classList.add('is-out'); setTimeout(() => t.remove(), 250); }, o.ms || 3600);
 }
