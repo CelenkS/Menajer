@@ -213,7 +213,7 @@ export function fromEngine(r, f) {
     ratings[a.pid] = Math.round((+a.rating || 6.5) * 10);
   }
   for (const g of r.goals || []) ev.push({ t: g.og ? 'og' : g.pen ? 'pen' : 'g', ...mins(g.min), side: S(g.side), p: g.by, ...(g.assist != null ? { a: g.assist } : {}) });
-  for (const c of r.cards || []) ev.push({ t: c.color === 'red' || c.color === 'r' ? 'rc' : 'yc', ...mins(c.min), side: S(c.side), p: c.by });
+  for (const c of r.cards || []) ev.push({ t: /^r/i.test(String(c.color)) ? 'rc' : 'yc', ...mins(c.min), side: S(c.side), p: c.by });
   for (const i of r.injuries || []) { ev.push({ t: 'inj', ...mins(i.min), side: S(i.side), p: i.pid }); if (players[i.pid]) players[i.pid].inj = { engineType: i.type || null, days: i.days }; /* T4 picks its own injury type */ }
   ev.sort((a, b) => a.m - b.m || (a.ad || 0) - (b.ad || 0));
   const st = Array.isArray(r.stats) ? { h: r.stats[0], a: r.stats[1] } : r.stats || null;

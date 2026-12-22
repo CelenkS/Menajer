@@ -33,7 +33,7 @@ const FATIGUE_K = 2.1;
  * DENS: chance-quality base for bodies in front of the shooter (×0.92 each). XGS: open-play xG scale inside 16 m.
  * PB: shot-block base probability. KSHOT: shot propensity in decisions.
  */
-export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.56, XGS: 0.59, PB: 1.2, LONG: 2.9, TKO: 0.55, KSHOT: 0.125, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.008, BOXR: 1.2, RUN: 1, OFFX: 1, LPEN: 0.02, HOME: HOME_ADV };
+export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.56, XGS: 0.59, PB: 1.2, LONG: 2.9, TKO: 0.55, KSHOT: 0.125, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.008, BOXR: 1.2, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.75, CDEF: 0.3, OFFS: 0, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -60,7 +60,7 @@ let EV_ID = 0;
 export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
-    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN;
+    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS;
     this.seed = o.seed ?? 1;
     this.rng = makeRng(this.seed);
     this.neutral = !!o.neutral;
@@ -490,6 +490,7 @@ export class Match {
     if (how !== 'restart') {
       if (O.P.cpress) O.cpressUntil = this.clock + 5;
       if (T.P.counter) T.counterUntil = this.clock + (T.P.lineX < 30 ? 9 : 7); // a deep block has further to go: a longer counter window
+      else if (O.P.m > 0.4) T.counterUntil = Math.max(T.counterUntil, this.clock + 12 * O.P.m); // a very attacking side that loses the ball leaves space to break into
       // K6: the side that lost the ball had both full-backs high with no width cover → a counter window down the wings
       if (O.lanesStatic?.conflicts.some((c) => c.id === 'K6')) {
         const bx = this.tf(O.side, this.ball.x, this.ball.y)[0];
@@ -590,7 +591,7 @@ export class Match {
     const fromBehind = this.isBehind(d, o);
     let pWin = sig(5.2 * (def - att) + 0.05 + P.tackleWin + (takeOn ? (K.TKO ?? 0.26) + takeOn.bonus : 0) - (fromBehind ? 0.5 : 0));
     // foul: careless lunges more likely with aggression, poor technique, fatigue, hard tackling, from behind
-    let pFoul = 0.83 * (d.rpO && !d.rpO.legacy && d.rpO.press >= 1.3 ? 1.15 : 1) * 0.08 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
+    let pFoul = 0.83 * (d.rpO && !d.rpO.legacy && d.rpO.press >= 1.3 ? 1.15 : 1) * 0.064 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
     if (o.side === 0 && !this.neutral) pFoul *= 1 + 0.06 * this.crowd; else if (!this.neutral) pFoul *= 1 - 0.05 * this.crowd;
     if (d.yel) pFoul *= 0.6; // booked players are careful
     const oi = P.opp && (P.opp[o.sd?.slot] || P.opp[o.sd?.g]); if (oi && oi.tackle) { pFoul *= oi.tackle > 0 ? 1.4 : 0.6; pWin += oi.tackle > 0 ? 0.03 : -0.04; }
@@ -1190,7 +1191,7 @@ export class Match {
         this.emit({ type: 'block', side: bl.side, by: bl.id, shooter: p.id, x: b.x, y: b.y });
         const [, sgn] = [0, Math.sign(b.y - CY) || 1];
         const toCorner = r() < 0.6;
-        if (toCorner && r() < 0.75) { this.setRestart({ type: 'corner', side: p.side, x: this.dirOf(p.side) > 0 ? L : 0, y: b.y < CY ? 0 : W }); return; }
+        if (toCorner && r() < (K.BLKC ?? 0.5)) { this.setRestart({ type: 'corner', side: p.side, x: this.dirOf(p.side) > 0 ? L : 0, y: b.y < CY ? 0 : W }); return; }
         // rebound velocity: back out toward the shooter (a direction, so only the sign flips with the attacking end)
         const ds = this.dirOf(p.side), dx = ds * (-4 - r() * 10), dy = (r() - 0.5) * 14 + sgn * 2;
         const dirx = ds * (toCorner ? 1 : -1);
@@ -1319,7 +1320,7 @@ export class Match {
       if (p.off || p.isGK) continue;
       const d = hyp(p.x - b.x, p.y - b.y);
       if (d > (low ? 2.2 : 3.2)) continue;
-      const sc = (low ? 0.5 * p.e.acc + 0.3 * p.e.ant + 0.2 * p.e.otb : this.aerialScore(p)) * 1.2 - d * 0.22 + (p.side === att ? (0.12 * p.e.otb + (p === f.target ? 0.04 : 0)) : 0.23 + 0.12 * p.e.mar + 0.08 * p.e.pos) + r() * 0.35;
+      const sc = (low ? 0.5 * p.e.acc + 0.3 * p.e.ant + 0.2 * p.e.otb : this.aerialScore(p)) * 1.2 - d * 0.22 + (p.side === att ? (0.12 * p.e.otb + (p === f.target ? 0.04 : 0)) : (K.CDEF ?? 0.23) + 0.12 * p.e.mar + 0.08 * p.e.pos) + r() * 0.35;
       cand.push([p, sc]);
     }
     if (!cand.length) {
@@ -1346,7 +1347,7 @@ export class Match {
       const wa = this.ax(w), wy = this.ay(w);
       const d = goalDist(wa, wy);
       const contested = rival ? clamp(1 - (cand[0][1] - rival[1]) * 2.5, 0, 1) : 0;
-      if (d < (low ? 18 : 13.5) && Math.abs(wy - CY) < 14 && (low || r() < 0.72 + 0.25 * w.e.hea)) {
+      if (d < (low ? 18 : 13.5) && Math.abs(wy - CY) < 14 && (low || r() < (K.HSH ?? 0.72) + 0.25 * w.e.hea)) {
         b.x = w.x; b.y = w.y;
         this.doShotFrom(w, { header: !low, kind: f.sp || 'open', weak: contested > 0.6, volley: false, contested });
         return;
@@ -1362,7 +1363,7 @@ export class Match {
     this.emit({ type: 'clearance', side: w.side, by: w.id, head: !low, x: b.x, y: b.y });
     const dirx = this.dirOf(w.side);
     const quality = 0.5 * (low ? w.e.tec : w.e.hea) + 0.5 * w.e.str;
-    if (r() < 0.62 * (1.2 - quality)) { // sliced behind for a corner
+    if (r() < (K.SLICE ?? 0.36) * (1.2 - quality)) { // sliced behind for a corner
       this.setRestart({ type: 'corner', side: att, x: this.dirOf(att) > 0 ? L : 0, y: b.y < CY ? 0 : W }); return;
     }
     const sp = 9 + quality * 12;

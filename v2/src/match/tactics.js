@@ -133,7 +133,7 @@ export function teamParams(t) {
     risk: 1 + (m > 0 ? 0.22 : 0.12) * m,
     loseCost: 1 - 0.32 * m,
     // Bodies forward in possession (m). Cost: fewer players behind the ball on turnovers.
-    push: 10 * m, restBias: -0.35 * m,
+    push: 10 * m, restBias: (m > 0 ? -0.8 : -0.35) * m,
     // Tempo: decision speed and hold time. Cost: lower pass accuracy, more stamina drain.
     hold: 1 - 0.28 * tp, passErr: 1 + 0.22 * tp + (m > 0 ? 0.05 * m : 0), rush: 1 + 0.25 * tp, staminaT: 1 + 0.08 * tp + 0.06 * Math.max(0, en) + 0.05 * Math.max(0, ln) + 0.05 * Math.max(0, m) + (t.cpress ? 0.04 : 0) + 0.06 * Math.max(0, pr) - 0.03 * Math.max(0, -pr), // aggressive set-ups tire the whole team (pressing: every player covers more ground)
     // Width in possession. Cost: longer passes between lines, more vulnerable to central counters.
@@ -153,9 +153,9 @@ export function teamParams(t) {
     cross: [0.45, 1, 1.75][t.cross], crossType: t.crossType,
     waste: t.waste, trap: t.trap,
     // Tackling: win rate vs foul/card rate.
-    tackleRate: [0.75, 1, 1.25][t.tackle - 1], foulMul: [0.62, 1, 1.5][t.tackle - 1], tackleWin: [-0.12, 0, 0.1][t.tackle - 1],
+    tackleRate: [0.75, 1, 1.25][t.tackle - 1], foulMul: [0.62, 1, 1.3][t.tackle - 1], tackleWin: [-0.12, 0, 0.1][t.tackle - 1],
     man: t.marking === 'man',
-    shoot: [0.68, 1, 1.4][t.shoot] * (1 + 0.12 * m), dribble: [0.55, 1, 1.4][t.dribble], // attacking mentality: shots are taken more readily
+    shoot: [0.68, 1, 1.4][t.shoot] * (1 + 0.2 * m), dribble: [0.55, 1, 1.4][t.dribble], // attacking mentality: shots are taken more readily
     focus: t.focus,
     // ─ round 3: detailed instructions (each has a benefit and a cost in the simulation)
     // into space: more through balls and runs in behind, passes led further ahead. Cost: lower completion. To feet: the reverse.
