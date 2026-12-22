@@ -66,10 +66,19 @@ test('finance: a new club\'s running costs are budgeted from its revenue, and fa
   for (const c of Object.values(W.clubs)) {
     const R = c.finance.model.revenue;
     const fx = finance.fixedCosts(W, c);
-    assert.ok(fx.total >= R * 0.059 && fx.total <= R * 0.401, `${c.name}: running costs ${Math.round(fx.total / R * 100)}% of revenue`);
+    assert.ok(fx.total >= R * 0.059 && fx.total <= R * 0.551, `${c.name}: running costs ${Math.round(fx.total / R * 100)}% of revenue`);
     const plan = finance.wageBill(W, c.id) * 52 + finance.staffBill(W, c.id) * 52 + fx.total + 0.12 * finance.expectedGate(W, c);
-    if (fx.total > R * 0.061 && fx.total < R * 0.399) assert.ok(Math.abs(plan / R - 0.85) < 0.02, `${c.name}: planned costs ${Math.round(plan / R * 100)}% of revenue`);
+    if (fx.total > R * 0.061 && fx.total < R * 0.549) assert.ok(Math.abs(plan / R - 0.85) < 0.02, `${c.name}: planned costs ${Math.round(plan / R * 100)}% of revenue`);
   }
+  // a low-wage club (wages + staff 30% of revenue) still spends to its plan instead of banking +25% a season
+  const lw = Object.values(W.clubs)[5], R5 = lw.finance.model.revenue;
+  const k = 0.3 * R5 / 52 / (finance.wageBill(W, lw.id) + finance.staffBill(W, lw.id));
+  for (const pid of lw.squad) if (W.players[pid].con) W.players[pid].con.wage *= k;
+  for (const sid of lw.staffIds) if (W.people[sid] && W.people[sid].contract) W.people[sid].contract.wage *= k;
+  for (const id of lw.youthSquad || []) if (W.players[id] && W.players[id].con) W.players[id].con.wage *= k;
+  lw.finance.model.fixedShare = null;
+  const plan5 = (finance.wageBill(W, lw.id) + finance.staffBill(W, lw.id)) * 52 + finance.fixedCosts(W, lw).total + 0.12 * finance.expectedGate(W, lw);
+  assert.ok(plan5 / R5 > 0.8, `low-wage club plans ${Math.round(plan5 / R5 * 100)}% of revenue`);
   const c = Object.values(W.clubs)[0]; const t0 = finance.fixedCosts(W, c).total;
   c.facilities.train += 3;
   assert.ok(finance.fixedCosts(W, c).total > t0);

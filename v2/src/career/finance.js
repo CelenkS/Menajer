@@ -200,7 +200,7 @@ function fixedWeights(W, club) {
 /**
  * Annual running costs {facilities, youth, scouting}. New worlds (model.fv 2): a share of revenue fixed once, when the club's
  * first month is booked (wages and staff known): what the budget leaves after wages, staff, agents/bonuses and match-day costs
- * leaving an 11% margin for signings, raises and bonuses, kept to 6–40% of revenue; later it follows revenue and grows with facility upgrades and extra scouts.
+ * leaving an 11% margin for signings, raises and bonuses, kept to 6–55% of revenue; later it follows revenue and grows with facility upgrades and extra scouts.
  * Older saves keep the league-wealth formula (seed 33 audit: lower leagues paid 25–50% of revenue for it, the rich ones 9%).
  */
 export function fixedCosts(W, club) {
@@ -210,7 +210,7 @@ export function fixedCosts(W, club) {
   if (m.fv === 2) {
     if (m.fixedShare == null) {
       const R = m.revenue, pay = (wageBill(W, club.id) + staffBill(W, club.id)) * 52;
-      m.fixedShare = +clamp((R * 0.85 - pay - 0.12 * expectedGate(W, club)) / R, 0.06, 0.4).toFixed(3);
+      m.fixedShare = +clamp((R * 0.85 - pay - 0.12 * expectedGate(W, club)) / R, 0.06, 0.55).toFixed(3); // cap 0.4 left low-wage leagues +22–32% a season (seed 33)
       m.fixedW = sumW;
     }
     total = m.revenue * m.fixedShare * sumW / Math.max(1, m.fixedW || sumW);
