@@ -15,6 +15,7 @@ import * as R2 from '../../match/roles2.js';
 import { diagram, cardDiagram } from './tac-diagrams.js';
 import { squadList, sqUi, applyOp } from './tactics-squad.js';
 import { openWizard } from './tactic-wizard.js';
+import { planFits, vsFormation } from '../../game/tactic-plan.js';
 import { delegBar, guard, delegated } from './delegation.js';
 import { ipui, v2, defsOf, ipPitch, fitKey, phaseToggle, setPhase, formationPills, validator, laneHeat, gfoot, rolePicker, piTags, swapIp, installPhaseKeys, applyPreset, presetTacText, applyV2 } from './ipoop.js';
 
@@ -664,6 +665,35 @@ export function oiSuggest(p) {
   if (g === 'ST' && a('hea') >= 15) return { k: 'tight', v: 1, why: `hava topunda güçlü (kafa ${Math.round(a('hea'))})` };
   return null;
 }
+/** Plans ranked for our squad, cached per squad (planFits rates every player in every slot of every plan). */
+let vsCache = { key: null, plans: [] };
+/**
+ * "Dizilişine karşı": the opponent's likely formation, how our current shape answers it (the same rules as the
+ * wizard's formation step, game/tactic-plan.js vsFormation) and, when another plan this squad plays well answers it
+ * better, that plan with one button to set it up.
+ */
+function oppShapePanel(opp) {
+  let r = null; try { r = sel.oppTactics(opp.id); } catch (e) { r = null; }
+  const of = r?.formation || opp.tactics?.formation; if (!of) return null;
+  const t = tac(); const curF = t.formation;
+  const now = vsFormation(of, [{ id: 'cur', oop: curF, fit: 100 }])?.byId.cur; if (!now) return null;
+  const ps = sel.squad(); const key = ps.map((p) => `${p.id}${p.inj ? 'i' : ''}${p.ban ? 'b' : ''}`).join(',');
+  if (vsCache.key !== key) vsCache = { key, plans: planFits(ps) };
+  const vf = vsFormation(of, vsCache.plans); const P = vf?.pick ? vsCache.plans.find((x) => x.id === vf.pick) : null;
+  const better = P && vf.byId[P.id].score > now.score && P.oop !== curF;
+  const tone = now.score > 0 ? 'acc' : now.score < 0 ? 'warn' : 'mid';
+  return panel('Dizilişine karşı', { cls: 'k-span2', sub: `${opp.short || opp.name} muhtemelen ${of} oynayacak: ${vf?.read || ''}` },
+    h('div', { class: 'op-vs' },
+      h('div', { class: ['op-vs__now', `is-${tone}`] }, h('small', null, `Bizim dizilişimiz, ${curF}`),
+        h('b', null, now.score > 0 ? 'Bu dizilişe karşı avantajlı' : now.score < 0 ? 'Bu dizilişe karşı dezavantajlı' : 'Bu dizilişe karşı dengede'),
+        now.why.length ? h('ul', null, now.why.map((w) => h('li', null, w))) : null),
+      better ? h('div', { class: 'op-vs__alt' }, h('small', null, 'Yardımcının önerisi'),
+        h('b', null, `${P.name} (${P.oop}${P.ip !== P.oop ? `, top bizde ${P.ip}` : ''})`),
+        h('ul', null, vf.byId[P.id].why.map((w) => h('li', null, w))),
+        h('p', { class: 'mu t-s' }, `Bu kadroyla ilk 11 gücü %${P.fit}. Yeni diziliş taktik uyumunu bir süre düşürür.`),
+        btn('Bu planı kur', { kind: 'sec', size: 's', icon: 'tactic', onClick: () => { applyPreset(P.id); toast(`${P.name} planı kuruldu; oyuncular yerinde kaldı`); refresh(); } }))
+        : h('div', { class: 'op-vs__alt' }, h('small', null, 'Yardımcının önerisi'), h('p', { class: 't-s' }, now.score >= 0 ? 'Dizilişini koru; kadroya uyan planlar arasında bundan iyi bir cevap yok.' : 'Kadroya uyan planlar arasında belirgin şekilde daha iyi bir cevap yok; talimatlarla dengele.'))));
+}
 /** Opponent's likely XI on a pitch (the AI's tactic for this fixture), with each player's threat. */
 function oppXIBoard(opp) {
   let r = null; try { r = sel.oppTactics(opp.id); } catch (e) { r = null; } if (!r || !r.slots?.length) return null;
@@ -831,6 +861,7 @@ function opposition() {
         : empty('scout', 'Belirgin bir açık bulunmadı', kn < 40 ? 'Rakip hakkında bilgimiz az. Analist ya da gözlemci göndererek raporu netleştirebilirsin.' : 'Dengeli bir takım. Kendi oyununa odaklan.', kn < 40 ? btn('Gözlemci gönder', { kind: 'sec', size: 's', onClick: () => { const r = act.scout({ kind: 'nextOpp', target: opp.id, clubId: opp.id }); toast(r?.msg || 'Gözlemci yola çıktı', { tone: r?.ok === false ? 'neg' : '' }); } }) : null)),
       panel('Dikkat edilecek oyuncular', { flush: true }, known.length ? h('ul', { class: 'op-key' }, known.slice(0, 5).map((p) => h('li', null, h('a', { href: `#/oyuncu/${p.id}` }, face(p, opp, 36), h('span', { class: 'grow ell' }, h('b', null, p.name), h('small', null, `${p.age} yaş, ${p.stats.g} gol`)), posChip(p.pos[0]), ovr(p)))))
         : h('div', { class: 'k-pn__b' }, empty('eye', 'Oyuncuları tanımıyoruz', 'Gözlemci raporu gelince en tehlikeli oyuncular burada listelenir.')))),
+      oppShapePanel(opp),
       oppXIBoard(opp),
       oppInstrPanel(opp, ps),
       panel('Kadrosu', { flush: true, cls: 'k-span2', sub: `${ps.length} oyuncu; bir isme dokun, profili açılır` }, h('div', { class: 'op-sq' }, [['gk', 'Kaleciler'], ['def', 'Savunma'], ['mid', 'Orta saha'], ['att', 'Hücum']].map(([k, l]) => {

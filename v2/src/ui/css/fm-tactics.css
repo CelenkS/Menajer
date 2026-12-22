@@ -368,3 +368,15 @@ button.fmt-pos:hover{background:var(--acc);color:var(--acc-on)}
 .lt-shape .ipp .tc-disc.is-empty>b{width:30px;height:30px}
 .lt-shape .fmt-key{margin-top:0}
 @media (max-width:760px){.lt-shape .ipp .tc-disc.is-empty>b{width:24px;height:24px}}
+
+/* rakip ekranı, "Dizilişine karşı": bizim dizilişimizin bu rakibe cevabı ve yardımcının plan önerisi yan yana */
+.op-vs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3)}
+.op-vs>div{display:grid;gap:6px;align-content:start;justify-items:start;padding:12px 14px;border-radius:var(--r-m);background:var(--s2)}
+.op-vs small{font:600 12px/1.2 var(--f-head);color:var(--tx2)}
+.op-vs b{font:700 16px/1.2 var(--f-head)}
+.op-vs ul{margin:0;padding-left:18px;display:grid;gap:3px;font-size:13.5px;line-height:1.4}
+.op-vs p{margin:0}
+.op-vs__now{box-shadow:inset 3px 0 0 var(--c,var(--rule2))}
+.op-vs__now.is-acc{--c:#46D490} .op-vs__now.is-warn{--c:var(--warn)} .op-vs__now.is-mid{--c:#A9D8CB}
+.op-vs__now.is-acc b{color:#46D490} .op-vs__now.is-warn b{color:var(--warn-tx)}
+@media (max-width:760px){.op-vs{grid-template-columns:minmax(0,1fr)}}
