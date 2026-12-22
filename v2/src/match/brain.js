@@ -682,13 +682,14 @@ export function decide(m, p, o = {}) {
       let v = ps * vrec - (1 - ps) * lc(la, ly);
       const fwd = ta - ax;
       // style: directness, tempo, risk, counters
-      v += P.longBias * 0.004 * (d > 26 ? 1 : 0) * (fwd > 0 ? 1 : 0) + P.shortBias * 0.003 * (d > 26 ? 1 : 0);
+      // directness graded by length: direct sides value the long forward ball, short-passing sides the short one (and recycle)
+      v += P.direct * 0.0042 * clamp((d - 18) / 16, -0.6, 1) * (fwd > 0 ? 1 : 0.3) - 0.0018 * P.m * (d > 26 && fwd > 0 ? 1 : 0);
       if (fwd > 8) v += 0.004 * (T.urgency || 0) + 0.018 * (P.risk - 1) * (P.risk < 1 ? 0.35 : 1) * (thr ? 1.5 : 1) * p.rp.risk + (counter ? 0.004 : 0) + stallBonus;
       // a deep block has few bodies ahead of the ball: once the first counter window is gone it looks for the outlet ball rather than recycling
       if (P.lineX < 30 && ax < 55 && fwd > 18) v += 0.002 + clamp(stall - 3, 0, 10) * 0.0006;
       if (fwd < -5 && press > 4) v -= 0.0015;
       // tempo: a sideways or backward ball that gains nothing costs a little more the longer the move has stalled (fewer aimless passes)
-      if (fwd < 4 && !gkRestart && !throwIn && restartType !== 'corner') v -= (m.kPside ?? 0) * (1 + clamp(stall - 6, 0, 20) * 0.08);
+      if (fwd < 4 && !gkRestart && !throwIn && restartType !== 'corner') v -= (m.kPside ?? 0) * (1 + clamp(stall - 6, 0, 20) * 0.08) * (P.direct < 0 ? 0.5 : 1);
       // from the back, a long ball forward over the first line is a normal option (real teams play ~10% of passes long)
       if (lofted && fwd > 20 && ax < 45 && !throwIn) v += 0.005 + (q.rp.aerial > 0 || q.sd.g === 'ST' || q.sd.g === 'W' ? 0.0015 : 0);
       const plan = restartType === 'gk' ? rs.gkPlan : null; // the goal-kick shape the team set up for
@@ -704,6 +705,9 @@ export function decide(m, p, o = {}) {
       if (q.rp.aerial > 0.5 && lofted && fwd > 10 && !gkRestart) v += 0.007 * q.rp.aerial; // a target man is the outlet for the long ball
       if (P.focus === 'left' || P.focus === 'right') { if (Math.sign(tyy - CY) === (P.focus === 'left' ? -1 : 1) && Math.abs(tyy - CY) > 12) v += 0.0012; }
       else if (P.focus === 'centre' && Math.abs(tyy - CY) < 12 && fwd > 0) v += 0.0012;
+      if (P.wideBias && ta > 55 && Math.abs(tyy - CY) > 16 && fwd > -4 && !gkRestart) v += 0.0035 * P.wideBias;
+      // the overlapping full-back on the outside is the natural ball for the wide carrier
+      if (q.ovl > m.clock && !gkRestart && fwd > 0) v += 0.002;
       const kind = throwIn ? 'throw' : thr ? 'through' : lofted ? (Math.abs(tyy - ay) > 30 ? 'switch' : 'long') : fwd < -3 ? 'back' : 'short';
       opts.push({ k: 'pass', v, to: q, x: tx, y: ty, lofted, kind, ps, gk: gkRestart, noOff: throwIn || gkRestart || restartType === 'corner' });
     }
@@ -753,7 +757,7 @@ export function decide(m, p, o = {}) {
       opts.push({ k: 'carry', v, x: nx, y: nyA, def, len, fast: !def && press > 5 });
     }
     // crossing
-    if (ax > (P.crossX ?? 68) && Math.abs(ay - CY) > 12) {
+    if (ax > (P.crossX ?? 68) - (p.rp.high && (p.sd.g === 'FB' || p.sd.g === 'WB') ? 6 : 0) && Math.abs(ay - CY) > 12) { // attacking full-backs cross from deeper
       const inBox = countBox(m, p.side);
       if (inBox.att > 0) {
         const share = inBox.att / (inBox.att + inBox.def * 0.9 + 0.8);

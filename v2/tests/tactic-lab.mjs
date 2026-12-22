@@ -2,7 +2,7 @@
 // Ölçülen: topa sahip olma, pas uzunluğu/isabeti, seri başına pas, PPDA, yüksek top kazanma, savunma hattı yüksekliği,
 // hücum genişliği, şut sayısı/mesafesi, orta, çalım, faul, xG (atılan/yenen), kontra golleri, yorgunluk ve odak mevkinin
 // (rol denemelerinde) ortalama konumu, şutu, pas alma sayısı, hava topu.
-// Kullanım: node tests/tactic-lab.mjs [N=24] [workers=4] [filtre,virgülle] [--json out.json]
+// Kullanım: node tests/tactic-lab.mjs [N=24] [workers=4] [filtre,virgülle] [--json out.json] [--log sonuclar.jsonl]
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 const SELF = fileURLToPath(import.meta.url);
@@ -98,17 +98,17 @@ export async function labMatch(name, i, variants = LAB) {
   return { v: name, gf, ga, xf: S[s].xg, xa: S[o].xg, sf: S[s].shots, sa: S[o].shots, poss: S[s].poss, pass: S[s].passes, pacc: S[s].passOk / Math.max(1, S[s].passes),
     pLen: A.pLen / Math.max(1, A.pN), pps: S[s].passes / Math.max(1, Sm.seq), ppda: A.oppPassOwn / Math.max(1, A.defAct), regHigh: S[s].regHigh || 0,
     line: Sm.lineOOP / Math.max(1, Sm.nO), block: Sm.blockOOP / Math.max(1, Sm.nO), width: Sm.widthIP / Math.max(1, Sm.nI), height: Sm.heightIP / Math.max(1, Sm.nI),
-    shotD: A.shotD / Math.max(1, A.shotN), cross: S[s].crosses, drib: S[s].dribbles, fouls: S[s].fouls, ctrG: A.ctrG, ctrS: A.ctrS, cond,
+    shotD: A.shotD / Math.max(1, A.shotN), cross: S[s].crosses, drib: S[s].dribbles, fouls: S[s].fouls, yel: S[s].yel, red: S[s].red, ctrG: A.ctrG, ctrS: A.ctrS, cond,
     fAx: Sm.fN ? Sm.fAx / Sm.fN : 0, fY: Sm.fN ? Sm.fY / Sm.fN : 0, fRecv: A.fRecv, fShot: A.fShot, fAer: A.fAer, fDrib: A.fDrib, fCross: A.fCross,
     pts: gf > ga ? 3 : gf === ga ? 1 : 0, focus: _focus ? 1 : 0 };
 }
 
 export const COLS = [['xf', 'xG+', 2], ['xa', 'xG-', 2], ['sf', 'Şut+', 1], ['sa', 'Şut-', 1], ['poss', 'Topa sah.%', 1], ['pass', 'Pas', 0], ['pacc', 'Pas%', 3], ['pLen', 'Pas boyu m', 1],
   ['pps', 'Pas/seri', 2], ['ppda', 'PPDA', 1], ['regHigh', 'Yüks. kazanma', 1], ['line', 'Sav. hattı m', 1], ['block', 'Blok boyu m', 1], ['width', 'Hücum gen. m', 1], ['height', 'Hücum yüks. m', 1],
-  ['shotD', 'Şut mes. m', 1], ['cross', 'Orta', 1], ['drib', 'Çalım', 1], ['fouls', 'Faul', 1], ['ctrS', 'Kontra şut', 1], ['ctrG', 'Kontra gol', 2], ['cond', 'Kondisyon', 0], ['pts', 'Puan', 2]];
+  ['shotD', 'Şut mes. m', 1], ['cross', 'Orta', 1], ['drib', 'Çalım', 1], ['fouls', 'Faul', 1], ['yel', 'Sarı', 2], ['red', 'Kırmızı', 2], ['ctrS', 'Kontra şut', 1], ['ctrG', 'Kontra gol', 2], ['cond', 'Kondisyon', 0], ['pts', 'Puan', 2]];
 export const FCOLS = [['fAx', 'Odak x', 1], ['fY', 'Odak |y-orta|', 1], ['fRecv', 'Odak pas al.', 1], ['fShot', 'Odak şut', 2], ['fAer', 'Odak hava', 2], ['fDrib', 'Odak çalım', 2], ['fCross', 'Odak orta', 2]];
 
-export function aggregate(rows) { const agg = {}; for (const r of rows) { const a = agg[r.v] || (agg[r.v] = { n: 0 }); a.n++; for (const k in r) if (k !== 'v') a[k] = (a[k] || 0) + r[k]; } for (const a of Object.values(agg)) for (const k in a) if (k !== 'n') a[k] /= a.n; return agg; }
+export function aggregate(rows) { const agg = {}; for (const r of rows) { const a = agg[r.v] || (agg[r.v] = { n: 0 }); a.n++; for (const k in r) if (k !== 'v' && k !== 'i') a[k] = (a[k] || 0) + r[k]; } for (const a of Object.values(agg)) for (const k in a) if (k !== 'n') a[k] /= a.n; return agg; }
 
 export async function runPool(jobs, NW, fn) {
   const out = []; let next = 0;
@@ -124,10 +124,16 @@ export async function runPool(jobs, NW, fn) {
 }
 
 if (isMainThread && process.argv[1] === SELF) {
-  const N = Number(process.argv[2] || 24), NW = Number(process.argv[3] || 4), filt = process.argv[4] && !process.argv[4].startsWith('--') ? process.argv[4] : null;
+  const N = Number(process.argv[2] || 24), NW = Number(process.argv[3] || 4), filt = process.argv[4] && !process.argv[4].startsWith('--') && process.argv[4] !== 'all' ? process.argv[4] : null;
   const names = Object.keys(LAB).filter((k) => !filt || k === 'base' || k === 'v2 base' || filt.split(',').some((f) => k.includes(f)));
-  const jobs = []; for (const v of names) for (let i = 0; i < N; i++) jobs.push({ v, i });
-  const agg = aggregate(await runPool(jobs, NW));
+  // --log f.jsonl: her maç sonucu satır satır yazılır; aynı dosyayla yeniden çalıştırınca biten maçlar atlanır (kesintiye dayanıklı)
+  const fs = await import('node:fs');
+  const logF = process.argv.includes('--log') ? process.argv[process.argv.indexOf('--log') + 1] : null;
+  const prev = logF && fs.existsSync(logF) ? fs.readFileSync(logF, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+  const done = new Set(prev.map((r) => r.v + '#' + r.i));
+  const jobs = []; for (let i = 0; i < N; i++) for (const v of names) if (!done.has(v + '#' + i)) jobs.push({ v, i });
+  const rows = prev.filter((r) => names.includes(r.v) && r.i < N).concat(await runPool(jobs, NW, (r) => { if (logF) fs.appendFileSync(logF, JSON.stringify(r) + '\n'); }));
+  const agg = aggregate(rows);
   const fmt = (x, f) => (f === 3 ? (100 * x).toFixed(1) : x.toFixed(f));
   console.log(`\nTaktik laboratuvarı (n=${N}/varyant; parantez: base'e göre fark; rol satırları 'v2 base'e göre)\n`);
   console.log('| Varyant | ' + COLS.map((c) => c[1]).join(' | ') + ' |\n|' + '---|'.repeat(COLS.length + 1));
@@ -141,5 +147,5 @@ if (isMainThread && process.argv[1] === SELF) {
     console.log('| Varyant | ' + FCOLS.map((c) => c[1]).join(' | ') + ' |\n|' + '---|'.repeat(FCOLS.length + 1));
     for (const v of fr) console.log(`| ${v} | ` + FCOLS.map(([k, , f]) => agg[v][k].toFixed(f)).join(' | ') + ' |');
   }
-  if (process.argv.includes('--json')) { const fs = await import('node:fs'); fs.writeFileSync(process.argv[process.argv.indexOf('--json') + 1], JSON.stringify(agg)); }
-} else if (!isMainThread) parentPort.on('message', async (j) => parentPort.postMessage(await labMatch(j.v, j.i)));
+  if (process.argv.includes('--json')) { fs.writeFileSync(process.argv[process.argv.indexOf('--json') + 1], JSON.stringify(agg)); }
+} else if (!isMainThread) parentPort.on('message', async (j) => parentPort.postMessage({ ...(await labMatch(j.v, j.i)), i: j.i }));

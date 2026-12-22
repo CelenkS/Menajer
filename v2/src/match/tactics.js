@@ -130,22 +130,23 @@ export function teamParams(t) {
   return {
     m,
     // Risk appetite in decisions: forward value vs turnover cost. Cost: more turnovers, exposed rest-defence.
-    risk: 1 + (m > 0 ? 0.32 : 0.12) * m,
+    risk: 1 + (m > 0 ? 0.22 : 0.12) * m,
     loseCost: 1 - 0.32 * m,
     // Bodies forward in possession (m). Cost: fewer players behind the ball on turnovers.
-    push: 7 * m, restBias: -0.35 * m,
+    push: 10 * m, restBias: -0.35 * m,
     // Tempo: decision speed and hold time. Cost: lower pass accuracy, more stamina drain.
-    hold: 1 - 0.28 * tp, passErr: 1 + 0.22 * tp + (m > 0 ? 0.05 * m : 0), rush: 1 + 0.25 * tp, staminaT: 1 + 0.08 * tp + 0.06 * Math.max(0, en) + 0.05 * Math.max(0, ln) + 0.05 * Math.max(0, m) + (t.cpress ? 0.04 : 0), // aggressive set-ups tire the whole team
+    hold: 1 - 0.28 * tp, passErr: 1 + 0.22 * tp + (m > 0 ? 0.05 * m : 0), rush: 1 + 0.25 * tp, staminaT: 1 + 0.08 * tp + 0.06 * Math.max(0, en) + 0.05 * Math.max(0, ln) + 0.05 * Math.max(0, m) + (t.cpress ? 0.04 : 0) + 0.06 * Math.max(0, pr) - 0.03 * Math.max(0, -pr), // aggressive set-ups tire the whole team (pressing: every player covers more ground)
     // Width in possession. Cost: longer passes between lines, more vulnerable to central counters.
     width: 1 + 0.13 * wd,
     // Directness: longer, more vertical passing. Cost: lower completion, less control.
     direct: dr, longBias: 0.55 * dr - 0.45 * m, shortBias: -0.35 * dr,
     // Line of engagement: where pressing starts (defending-frame x of the ball beyond which we press).
-    engageX: 62 + 10 * en, frontX: 62 + 10 * en,
+    // mentality also moves the block: attacking sides engage ~4 m higher, defensive ones sit off
+    engageX: 62 + 10 * en + 4 * m, frontX: 62 + 10 * en + 4 * m,
     // Defensive line height (defending-frame x of back line when ball is in midfield). Cost (high): space behind; (low): concede territory.
-    lineX: 33 + 8 * ln, lineMin: 12 + 3 * ln,
+    lineX: 33 + 8 * ln + 2.5 * m, lineMin: 12 + 3 * ln,
     // Pressing intensity: closing-down distance & tackle eagerness & pressers. Cost: stamina, fouls, gaps when bypassed.
-    pressDist: 3.5 - 0.55 * pr, pressRate: 1 + 0.22 * pr, pressers: 1 + (pr > 0 ? 1 : 0), staminaP: 1 + 0.3 * pr,
+    pressDist: 3.5 - 0.55 * pr, pressRate: 1 + 0.22 * pr, pressers: 1 + (pr > 0 ? 1 : 0), staminaP: 1 + 0.4 * pr,
     // Defensive width (compactness). Narrow: protects centre, concedes crosses. Wide: the opposite.
     dwidth: 0.62 + 0.08 * dw,
     counter: t.counter, cpress: t.cpress, playOut: t.playOut,
@@ -154,7 +155,7 @@ export function teamParams(t) {
     // Tackling: win rate vs foul/card rate.
     tackleRate: [0.75, 1, 1.25][t.tackle - 1], foulMul: [0.62, 1, 1.5][t.tackle - 1], tackleWin: [-0.12, 0, 0.1][t.tackle - 1],
     man: t.marking === 'man',
-    shoot: [0.68, 1, 1.4][t.shoot], dribble: [0.55, 1, 1.4][t.dribble],
+    shoot: [0.68, 1, 1.4][t.shoot] * (1 + 0.12 * m), dribble: [0.55, 1, 1.4][t.dribble], // attacking mentality: shots are taken more readily
     focus: t.focus,
     // ─ round 3: detailed instructions (each has a benefit and a cost in the simulation)
     // into space: more through balls and runs in behind, passes led further ahead. Cost: lower completion. To feet: the reverse.
@@ -167,7 +168,9 @@ export function teamParams(t) {
     // creative freedom: expressive = more varied choices, dribbles, skills and roaming; disciplined = predictable, keeps shape.
     creative: t.creative, tauMul: [0.8, 1, 1.3][t.creative - 1], noiseMul: [0.8, 1, 1.25][t.creative - 1], flairMul: [0.88, 1, 1.12][t.creative - 1], roamAdd: [-0.4, 0, 0.4][t.creative - 1],
     // early crosses from deeper (before the defence is set). Cost: lower accuracy over the longer distance.
-    earlyCross: t.earlyCross, crossX: t.earlyCross ? 56 : 68,
+    earlyCross: t.earlyCross, crossX: t.earlyCross ? 56 : t.cross === 2 ? 64 : 68,
+    // wide play: 'cross more' and wide width pull the ball to the flanks in the final third (so crosses actually happen)
+    wideBias: 0.6 * (t.cross - 1) + 0.5 * wd,
     // distribution target from the back / goalkeeper
     distTo: t.distTo, gkLong: t.gkDist === 'long',
     // keeper release in transition: quick launches counters (less accurate), slow lets the team reset (no counter).
