@@ -62,7 +62,10 @@ export function monthCalendar(o = {}) {
       m && opp ? h('span', { class: 'mc-m' }, crest(opp, o.compact ? 22 : 28), h('span', { class: 'mc-m__t' }, h('b', null, (opp.abbr || clubShort(opp).slice(0, 3)).toLocaleUpperCase('tr')), h('small', null, res || (home ? 'İç saha' : 'Deplasman')))) : null,
       ev.length ? h('span', { class: 'mc-e' }, icon(EV_ICON[ev[0].kind] || 'flag', { size: 12 }), h('span', { class: 'mc-e__t' }, ev[0].label)) : null,
       !ev.length && b && b.start === d.date ? h('span', { class: 'mc-e mc-e--b' }, icon('flag', { size: 12 }), h('span', { class: 'mc-e__t' }, b.name)) : null,
-      ss.length ? h('span', { class: 'mc-tr', 'aria-hidden': 'true' }, ss.map((k) => h('i', { class: `tn-c--${cat[k].cat}` }))) : null);
+      // full page: the day's sessions in words (dots alone say nothing without a key); compact sheet keeps the dots
+      !o.compact && ss.length ? h('span', { class: 'mc-trt', 'aria-hidden': 'true' }, [...new Set(ss.map((k) => cat[k].n))].map((n) => h('span', { class: `tn-c--${cat[ss.find((k) => cat[k].n === n)].cat}` }, h('i'), n))) : null,
+      !o.compact && !m && !ss.length && d.date >= today && Array.isArray(d.training) && d.training.length && d.training.every((k) => !k || k === 'rest') ? h('span', { class: 'mc-trt is-rest', 'aria-hidden': 'true' }, 'Dinlenme') : null,
+      ss.length ? h('span', { class: ['mc-tr', !o.compact && 'mc-tr--alt'], 'aria-hidden': 'true' }, ss.map((k) => h('i', { class: `tn-c--${cat[k].cat}` }))) : null);
     });
     // the selected day's line and its actions
     const sd = st.sel && days.find((d) => d.date === st.sel);
