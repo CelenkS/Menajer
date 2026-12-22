@@ -62,10 +62,7 @@ async function refreshCareers() {
   try {
     const st = await getStore();
     careerList = await st.list();
-    // clean up club-less saves an earlier wizard left behind (never played, no club, not the open game)
-    const orphan = careerList.filter(m => m.clubId == null && !m.playDays && (!G || G.slot !== m.id));
-    for (const m of orphan) await st.remove(m.id);
-    if (orphan.length) careerList = careerList.filter(m => !orphan.includes(m));
+    // no save is ever removed on its own: a club-less save is a career started out of work ('Boşta başla') or one the user was sacked in
   } catch { careerList = []; }
   emit('careers'); return careerList;
 }

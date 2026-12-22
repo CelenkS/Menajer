@@ -35,17 +35,18 @@ function cornerScene(light) {
 }
 
 /** Saved careers list (used in the load sheet). */
-/** Careers that can be played: a world built in the wizard but never signed has no club and is hidden. */
-const playable = () => sel.careers().filter((sv) => meta.kind !== 'game' || sv.club != null);
+/** Every saved career, club-less ones too (started out of work or sacked): none is hidden. */
+const playable = () => sel.careers();
+const clubOf = (sv) => sv.club || 'Kulüpsüz: iş arıyor';
 function savesList(onChange) {
   const saves = playable();
   if (!saves.length) return h('p', { class: 'st-saves__e' }, 'Henüz kayıtlı kariyer yok. İlk kariyerin birkaç dakikada hazır.');
   return h('div', { class: 'st-saves' }, saves.map((sv) => h('div', { class: 'st-save' },
     h('button', { type: 'button', class: 'st-save__open', onclick: async () => { closeAllSheets(); if (await busy('Kariyer yükleniyor', () => act.load(sv.id))) go('#/merkez'); } },
       crest({ id: sv.clubId || 0, name: sv.club, abbr: sv.club?.slice(0, 3), colors: sv.colors || ['#566664', '#E9F0EE'] }, 36),
-      h('span', { class: 'ell' }, h('b', { class: 'ell' }, sv.club), h('small', null, [sv.manager || sv.name, sv.date && fmt.long(sv.date)].filter(Boolean).join(', '))),
+      h('span', { class: 'ell' }, h('b', { class: 'ell' }, clubOf(sv)), h('small', null, [sv.manager || sv.name, sv.date && fmt.long(sv.date)].filter(Boolean).join(', '))),
       tag(sv.mode === 'real' ? 'Gerçek takımlar' : 'Sanal dünya', 'mu')),
-    h('button', { type: 'button', class: 'k-ibtn', 'aria-label': `${sv.club} kariyerini sil`, 'data-tip': 'Kariyeri sil', onclick: async () => {
+    h('button', { type: 'button', class: 'k-ibtn', 'aria-label': `${clubOf(sv)} kariyerini sil`, 'data-tip': 'Kariyeri sil', onclick: async () => {
       if (await confirmBox({ title: 'Kariyer silinsin mi?', text: `${sv.club || sv.name}. Bu işlem geri alınamaz.`, ok: 'Sil', danger: true })) { await act.del(sv.id); toast('Kariyer silindi'); onChange(); }
     } }, icon('trash')))));
 }
@@ -69,7 +70,7 @@ function startScreen() {
       h('p', { class: 'st-lede' }, 'Kulübünü seç, kadronu kur, sezonu sahada kazan. Gerçek kadrolarla ya da her kariyerde yeniden kurulan sanal bir futbol dünyasıyla.'),
       last && h('button', { type: 'button', class: 'st-save-card', 'data-test': 'continue', onclick: async () => { if (await busy('Kariyer yükleniyor', () => act.load(last.id))) go('#/merkez'); } },
         crest({ id: last.clubId || 0, name: last.club, abbr: last.club?.slice(0, 3), colors: last.colors || ['#566664', '#E9F0EE'] }, 48),
-        h('span', { class: 'st-save-card__t' }, h('small', null, 'Kaldığın yerden devam et'), h('b', { class: 'ell' }, last.club), h('span', null, [last.manager || last.name, last.date && fmt.long(last.date)].filter(Boolean).join(', '))),
+        h('span', { class: 'st-save-card__t' }, h('small', null, 'Kaldığın yerden devam et'), h('b', { class: 'ell' }, clubOf(last)), h('span', null, [last.manager || last.name, last.date && fmt.long(last.date)].filter(Boolean).join(', '))),
         h('span', { class: 'st-save-card__go' }, icon('devam', { size: 24 }))),
       h('nav', { class: 'st-menu', 'aria-label': 'Ana menü' },
         item('arti', 'Yeni kariyer', 'Gerçek takımlar ya da sanal dünya', { href: '#/yeni', test: 'new-career' }),
