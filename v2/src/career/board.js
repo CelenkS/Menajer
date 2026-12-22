@@ -129,17 +129,29 @@ export function tablePos(W, club) {
   if (t && t.length) { const r = t.find((x) => x.clubId === club.id); if (r) return r.pos; }
   return null;
 }
+/** League rounds still to play from the latest T1 table (played count p); Infinity when unknown. */
+export function roundsLeft(W, club) {
+  const rows = W.career && W.career.lastTable && W.career.lastTable[club.compId];
+  const r = rows && rows.find((x) => x.id === club.id);
+  const comp = W.comps && W.comps[club.compId];
+  if (!r || r.p == null || !comp || !comp.teams || comp.teams.length < 2) return Infinity;
+  return (comp.teams.length - 1) * ((comp.format && comp.format.rr) || 2) - r.p;
+}
+/** In the relegation places (relegation + play-off spot) of the club's league. */
+export function inDropZone(W, club, pos) {
+  if (pos == null) return false;
+  const comp = W.comps && W.comps[club.compId];
+  const n = comp && comp.teams ? comp.teams.length : 20;
+  const drop = comp && comp.places ? (comp.places.relegate || 0) + (comp.places.relegatePlayoff ? 1 : 0) : 3;
+  return drop > 0 && pos > n - drop;
+}
 /**
  * Fair-board rule: a club within one place of its expected finish and outside the relegation places is on course.
  * Such a manager is not warned or sacked mid-season (user and AI alike); at season end only other failures count.
  */
 export function onCourseAt(W, club, pos) {
   const e = club.board && club.board.expectation;
-  if (pos == null || !e) return false;
-  const comp = W.comps && W.comps[club.compId];
-  const n = e.n || (comp && comp.teams ? comp.teams.length : 20);
-  const drop = comp && comp.places ? (comp.places.relegate || 0) + (comp.places.relegatePlayoff ? 1 : 0) : 3;
-  if (drop > 0 && pos > n - drop) return false;
+  if (pos == null || !e || inDropZone(W, club, pos)) return false;
   return pos <= e.pos + 1;
 }
 /**
@@ -177,7 +189,10 @@ export function checkSack(W, ctx, clubId, when = 'match') {
     if (b.ultimatum.playedAt == null) b.ultimatum.playedAt = b.played || 0; // older saves: the grace starts now
     if ((b.played || 0) - b.ultimatum.playedAt < (b.ultimatum.matches || 6)) return false;
   }
-  if (onCourseAt(W, club, tablePos(W, club))) return false;
+  const pos = tablePos(W, club);
+  if (onCourseAt(W, club, pos)) return false;
+  // the last two league rounds: the board waits for its season review, unless relegation looms
+  if (when === 'match' && roundsLeft(W, club) <= 2 && !inDropZone(W, club, pos)) return false;
   const th = threshold(W, club);
   // a terrible run (5 defeats in the last 6) can end it even above the line, more so at impatient clubs
   const losses = ((b.form || '').match(/M/g) || []).length;

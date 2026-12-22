@@ -100,3 +100,15 @@ test('season end: finishing far below the target still gets the sack', () => {
   board.seasonReview(W, sure, { [id]: { pos: 8, n } });
   assert.equal(W.me.clubId, null);
 });
+
+test('no sacking in the last two league rounds, unless the club sits in the drop zone', () => {
+  const { W, id, club, b, n, sure } = titleFavourite();
+  const total = (n - 1) * 2;
+  tableWith(W, club.compId, id, 6);
+  for (const r of W.career.lastTable[club.compId]) r.p = total - 2;
+  assert.equal(board.checkSack(W, sure, id, 'match'), false, 'two rounds left: the board waits for the season review');
+  b.expectation = { k: 'avoidRel', pos: n - 3, rank: n, n, text: 'Ligde kalmak' };
+  tableWith(W, club.compId, id, n - 1);
+  for (const r of W.career.lastTable[club.compId]) r.p = total - 2;
+  assert.equal(board.checkSack(W, sure, id, 'match'), true, 'relegation looming: the board can still act');
+});
