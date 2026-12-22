@@ -129,17 +129,25 @@ function buildArrays(o) {
   for (const s of [1, -1]) LF([ring(1.64, 0.008, 0.014, B.head, { cx: s * 0.084, cz: -0.012, row: ROW.skin }), ring(1.67, 0.014, 0.024, B.head, { cx: s * 0.088, cz: -0.014, row: ROW.skin }), ring(1.705, 0.008, 0.014, B.head, { cx: s * 0.085, cz: -0.016, row: ROW.skin })], 6, 'y', [[0, true], [2, false]]);
   const st = o.style || 'short';
   if (st !== 'bald') {
-    const big = st === 'afro' ? 1.3 : st === 'locks' ? 1.12 : st === 'buzz' ? 1.0 : st === 'long' ? 1.08 : 1.06; const lo = st === 'long' || st === 'locks' ? 1.6 : st === 'buzz' ? 1.7 : 1.665;
+    const big = st === 'afro' ? 1.3 : st === 'locks' ? 1.12 : st === 'buzz' ? 1.0 : st === 'long' ? 1.08 : 1.06; const flow = st === 'long' || st === 'locks'; const lo = st === 'buzz' ? 1.7 : 1.665;
     const top = st === 'side' || st === 'short' ? 0.012 : st === 'afro' ? 0.02 : 0;   // a little volume on top
     // hair: a shell over the crown, set back so the forehead and face stay skin (no cap: the head closes it)
     const hr = [[lo, 0.09, 0.07, 0.106, -0.02], [1.705, 0.094, 0.09, 0.112, -0.012], [1.75, 0.09, 0.09, 0.108, -0.008], [1.785, 0.075, 0.072, 0.092, -0.008], [1.812 + top * 0.6, 0.05, 0.045, 0.062, -0.01], [1.83 + top, 0.012, 0.01, 0.014, -0.01]];
-    const tuck = !(st === 'long' || st === 'locks');   // short styles: the edge ring sits just inside the skull, so the hair grows out of the head instead of ending in a helmet rim
+    const tuck = true;   // every shell: the edge ring sits just inside the skull, so the hair grows out of the head instead of ending in a helmet rim
     if (tuck) { hr[0] = [lo, 0.081, 0.07, 0.095, -0.016]; hr[1][1] = 0.09; hr[1][2] = 0.074; hr[1][3] = 0.108; hr[2][2] = 0.07; hr[3][2] = 0.068; }
     LF(hr.map(([y, rx, rf, rb, cz], i) => { const k = i || !tuck ? big : 1; return ring(y + (i ? (big - 1) * 0.06 : 0), rx * k, rf * (i ? big : 1), B.head, { rb: rb * k, px: 382 - i * 12, cz: cz - (i || !tuck ? (big - 1) * 0.03 : 0), sq: i > 0 && i < 4 ? 2.3 : 2 }); }), 14, 'y', null);
+    // long hair and locks: a fall behind the head, from the crown down past the nape to the shoulders, framing the face
+    // from behind (the shell alone reads as a bowl cut); strands of the hair band run down it
+    if (flow) {
+      const lk = st === 'locks' ? 1.08 : 1; const fl = [[1.775, 0.07, 0.03, 0.07, -0.03], [1.72, 0.1, 0.045, 0.1, -0.035], [1.66, 0.104, 0.045, 0.1, -0.045], [1.6, 0.1, 0.035, 0.09, -0.055], [1.535, 0.092, 0.028, 0.072, -0.066], [1.49, 0.084, 0.022, 0.056, -0.072]];
+      LF(fl.map(([y, rx, rf, rb, cz], i) => ring(y, rx * lk, rf, B.head, { rb: rb * lk, cz, px: 336 + i * 9, sq: 2.2 })), 14, 'y', [[fl.length - 1, false]]);
+    }
     if (st === 'bun') LF([ring(1.735, 0.012, 0.012, B.head, { cz: -0.1, row: ROW.hair }), ring(1.76, 0.034, 0.034, B.head, { cz: -0.108, row: ROW.hair }), ring(1.79, 0.03, 0.03, B.head, { cz: -0.1, row: ROW.hair }), ring(1.8, 0.008, 0.008, B.head, { cz: -0.096, row: ROW.hair })], 8, 'y', [[0, true], [3, false]]);
   }
   // nose (a small wedge), so the head reads which way it faces
-  LF([ring(1.636, 0.016, 0.008, B.head, { px: headPx(1.64), cz: 0.097 }), ring(1.648, 0.012, 0.012, B.head, { px: headPx(1.65), cz: 0.099 }), ring(1.684, 0.006, 0.006, B.head, { px: headPx(1.665), cz: 0.098 })], 6, 'y', [[0, true], [2, false]]);
+  // (rounded: nostril wings, a soft tip, the bridge running up between the eyes)
+  LF([ring(1.631, 0.014, 0.005, B.head, { px: headPx(1.64), cz: 0.095 }), ring(1.64, 0.016, 0.011, B.head, { px: headPx(1.645), cz: 0.096 }), ring(1.652, 0.012, 0.012, B.head, { px: headPx(1.652), cz: 0.098 }),
+    ring(1.668, 0.008, 0.006, B.head, { px: headPx(1.665), cz: 0.097 }), ring(1.688, 0.006, 0.003, B.head, { px: headPx(1.68), cz: 0.094 })], 8, 'y', [[0, true], [4, false]]);
   // arms: deltoid cap, sleeve, biceps, elbow, forearm taper; hands flattened like a relaxed palm (gloves for keepers)
   for (const s of [1, -1]) {
     const A = s > 0 ? [B.armL, B.foreL, B.handL] : [B.armR, B.foreR, B.handR]; const x0 = s * SH;
@@ -148,7 +156,7 @@ function buildArrays(o) {
       [1.27, 0.052, A[0], null, 0, ROW.sleeve], [1.262, o.gk ? 0.05 : 0.045, A[0], null, 0, sk], [1.22, o.gk ? 0.049 : 0.044, A[0], null, 0, sk], [1.175, 0.04, A[0], A[1], 0.25, sk],
       [1.15, 0.038, A[1], A[0], 0.5, sk], [1.12, 0.041, A[1], A[0], 0.15, sk], [1.06, 0.04, A[1], null, 0, sk], [1.0, 0.034, A[1], null, 0, sk], [0.935, 0.027, A[1], null, 0, sk], [0.905, 0.025, A[1], A[2], 0.3, sk]];
     const ar = arm.map(([y, r, b, b2, w2, row]) => ring(y, r, r * (y > 1.3 ? 1.02 : 0.96), b, { cx: x0 + s * (1.47 - y) * 0.06, cz: -0.02, b2: b2 ?? undefined, w2, row }));
-    LF(ar, 10, 'y', null);
+    LF(ar, 10, 'y', [[0, true]]);   // capped at the shoulder (no hole into the sleeve)
     // hand: palm (thick at the heel, flat across the knuckles), fingers that curl in toward the thigh, a thumb in front;
     // keepers' gloves bigger, fingers straighter, with a cuff. ~90 triangles a hand.
     const hr = o.gk ? ROW.glove : ROW.skin; const hx = x0 + s * 0.035; const g = o.gk ? 1.32 : 1; const cu = o.gk ? 0.4 : 1;   // curl
