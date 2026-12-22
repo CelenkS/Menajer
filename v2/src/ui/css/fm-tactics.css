@@ -314,18 +314,18 @@ button.fmt-pos:hover{background:var(--acc);color:var(--acc-on)}
 .tc-oi__fx small{display:block;font:500 11.5px/1.3 var(--f-body)} .tc-oi__fx .is-up{color:var(--pos,var(--acc-tx))} .tc-oi__fx .is-down{color:var(--neg)}
 
 /* rol uyumu halkası: yüzün çevresi oyuncunun o roldeki uyumunu gösterir (ipoop.js FIT_TIER); sorunlu mevki (is-warn/is-bad)
-   kendi rengini korur. Boş mevki kesik çizgili, nefes alan bir halka. */
-.fmt-pitch{--fit-a:#46D490;--fit-b:#A9D8CB;--fit-c:var(--warn);--fit-d:var(--neg)}
-.fmt-pitch .tc-disc.fit-a:not(.is-warn):not(.is-bad):not(.is-sel) .tc-disc__img{box-shadow:0 0 0 3px var(--fit-a),0 3px 8px rgba(0,0,0,.4)}
-.fmt-pitch .tc-disc.fit-b:not(.is-warn):not(.is-bad):not(.is-sel) .tc-disc__img{box-shadow:0 0 0 3px var(--fit-b),0 3px 8px rgba(0,0,0,.4)}
-.fmt-pitch .tc-disc.fit-c:not(.is-warn):not(.is-bad):not(.is-sel) .tc-disc__img{box-shadow:0 0 0 3px var(--fit-c),0 3px 8px rgba(0,0,0,.4)}
-.fmt-pitch .tc-disc.fit-d:not(.is-warn):not(.is-bad):not(.is-sel) .tc-disc__img{box-shadow:0 0 0 3px var(--fit-d),0 0 12px color-mix(in srgb,var(--neg) 70%,transparent)}
-.fmt-pitch .tc-disc.fit-c .ipp-st i.on,.fmt-pitch .tc-disc.fit-c .ipp-st i.half{background:var(--fit-c)}
-.fmt-pitch .tc-disc.fit-d .ipp-st i.on,.fmt-pitch .tc-disc.fit-d .ipp-st i.half{background:var(--fit-d)}
-.fmt-pitch .tc-disc.is-empty>b{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;border:2px dashed var(--warn);background:rgba(6,11,12,.55);color:var(--warn);box-shadow:none;animation:fmt-empty 2.4s ease-in-out infinite}
-.fmt-pitch .tc-disc.is-empty .tc-disc__n{color:var(--warn-on);background:var(--warn)}
+   kendi rengini korur. Maç içi şekil tahtası (lt-shape) da aynı halkaları kullanır. Boş mevki kesik çizgili, nefes alan bir halka. */
+.fmt-pitch,.lt-shape .ipp{--fit-a:#46D490;--fit-b:#A9D8CB;--fit-c:var(--warn);--fit-d:var(--neg)}
+:is(.fmt-pitch,.lt-shape .ipp) .tc-disc.fit-a:not(.is-warn):not(.is-bad):not(.is-sel) .tc-disc__img{box-shadow:0 0 0 3px var(--fit-a),0 3px 8px rgba(0,0,0,.4)}
+:is(.fmt-pitch,.lt-shape .ipp) .tc-disc.fit-b:not(.is-warn):not(.is-bad):not(.is-sel) .tc-disc__img{box-shadow:0 0 0 3px var(--fit-b),0 3px 8px rgba(0,0,0,.4)}
+:is(.fmt-pitch,.lt-shape .ipp) .tc-disc.fit-c:not(.is-warn):not(.is-bad):not(.is-sel) .tc-disc__img{box-shadow:0 0 0 3px var(--fit-c),0 3px 8px rgba(0,0,0,.4)}
+:is(.fmt-pitch,.lt-shape .ipp) .tc-disc.fit-d:not(.is-warn):not(.is-bad):not(.is-sel) .tc-disc__img{box-shadow:0 0 0 3px var(--fit-d),0 0 12px color-mix(in srgb,var(--neg) 70%,transparent)}
+:is(.fmt-pitch,.lt-shape .ipp) .tc-disc.fit-c .ipp-st i.on,:is(.fmt-pitch,.lt-shape .ipp) .tc-disc.fit-c .ipp-st i.half{background:var(--fit-c)}
+:is(.fmt-pitch,.lt-shape .ipp) .tc-disc.fit-d .ipp-st i.on,:is(.fmt-pitch,.lt-shape .ipp) .tc-disc.fit-d .ipp-st i.half{background:var(--fit-d)}
+:is(.fmt-pitch,.lt-shape .ipp) .tc-disc.is-empty>b{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;border:2px dashed var(--warn);background:rgba(6,11,12,.55);color:var(--warn);box-shadow:none;animation:fmt-empty 2.4s ease-in-out infinite}
+:is(.fmt-pitch,.lt-shape .ipp) .tc-disc.is-empty .tc-disc__n{color:var(--warn-on);background:var(--warn)}
 @keyframes fmt-empty{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--warn) 25%,transparent)}}
-@media (prefers-reduced-motion:reduce){.fmt-pitch .tc-disc.is-empty>b{animation:none}}
+@media (prefers-reduced-motion:reduce){:is(.fmt-pitch,.lt-shape .ipp) .tc-disc.is-empty>b{animation:none}}
 
 /* sahanın altı: rol uyumu bantları (halka renkleriyle aynı) ve gösterilen fazın alan uyumu */
 .fmt-key{display:grid;gap:var(--sp-2);margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--s2)}
@@ -363,3 +363,8 @@ button.fmt-pos:hover{background:var(--acc);color:var(--acc-on)}
   .tc-oi__d .tc-oi__c{margin-top:8px}
 }
 @media (max-width:760px) and (prefers-reduced-motion:reduce){.tc-oi__d>summary svg{transition:none}}
+
+/* maç içi şekil tahtası: halkalar küçük yüzde de seçilsin, boş mevki küçük; uyum satırı tahtanın altında */
+.lt-shape .ipp .tc-disc.is-empty>b{width:30px;height:30px}
+.lt-shape .fmt-key{margin-top:0}
+@media (max-width:760px){.lt-shape .ipp .tc-disc.is-empty>b{width:24px;height:24px}}

@@ -324,6 +324,24 @@ export function ipPitch(n, o) {
 }
 /** Role fit band of a slot from its stars (0..5): colours the face ring on the board (fm-tactics.css .fit-a…d). */
 export const FIT_TIER = (v) => (v >= 4 ? { k: 'a', l: 'Çok iyi' } : v >= 3 ? { k: 'b', l: 'İyi' } : v >= 2 ? { k: 'c', l: 'Zayıf' } : { k: 'd', l: 'Uygunsuz' });
+/**
+ * Role-fit legend for a board built by ipPitch: how many slots sit in each band (the ring colours) and how many are
+ * empty, with a link to the first empty or weak slot. Used under the tactics board and the in-match shape board.
+ * @param {HTMLElement} board
+ */
+export function fitKey(board) {
+  const discs = [...board.querySelectorAll('.ipp-d')];
+  const count = (k) => discs.filter((d) => d.classList.contains(k)).length;
+  const empty = count('is-empty');
+  const bands = [['a', 'Çok iyi'], ['b', 'İyi'], ['c', 'Zayıf'], ['d', 'Uygunsuz']].map(([k, l]) => ({ k, l, n: count(`fit-${k}`) }));
+  const weak = bands[2].n + bands[3].n;
+  const goWeak = () => { const d = /** @type {HTMLElement|null} */ (board.querySelector('.ipp-d.is-empty, .ipp-d.fit-d, .ipp-d.fit-c')); if (d) d.click(); };
+  return h('div', { class: 'fmt-key__fit', role: 'group', 'aria-label': 'Rol uyumu' },
+    h('span', { class: 'fmt-key__t' }, 'Rol uyumu'),
+    bands.map((b) => h('span', { class: ['fmt-key__b', `fit-${b.k}`, !b.n && 'is-zero'] }, h('i', { 'aria-hidden': 'true' }), b.l, h('b', { class: 'num' }, b.n))),
+    empty ? h('span', { class: 'fmt-key__b is-empty' }, h('i', { 'aria-hidden': 'true' }), 'Boş', h('b', { class: 'num' }, empty)) : null,
+    empty || weak ? h('button', { type: 'button', class: 'fmt-key__go', onclick: goWeak }, empty ? 'Boş mevkiyi doldur' : 'Zayıf mevkiye bak') : null);
+}
 const miniStars = (v) => h('span', { class: 'tc-stars ipp-st', role: 'img', 'aria-label': `Rol uyumu ${v}/5` }, [1, 2, 3, 4, 5].map((i) => h('i', { class: v >= i ? 'on' : v >= i - 0.5 ? 'half' : '' })));
 const starsRow = miniStars;
 

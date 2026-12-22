@@ -16,7 +16,7 @@ import { diagram, cardDiagram } from './tac-diagrams.js';
 import { squadList, sqUi, applyOp } from './tactics-squad.js';
 import { openWizard } from './tactic-wizard.js';
 import { delegBar, guard, delegated } from './delegation.js';
-import { ipui, v2, defsOf, ipPitch, FIT_TIER, phaseToggle, setPhase, formationPills, validator, laneHeat, gfoot, rolePicker, piTags, swapIp, installPhaseKeys, applyPreset, presetTacText, applyV2 } from './ipoop.js';
+import { ipui, v2, defsOf, ipPitch, fitKey, phaseToggle, setPhase, formationPills, validator, laneHeat, gfoot, rolePicker, piTags, swapIp, installPhaseKeys, applyPreset, presetTacText, applyV2 } from './ipoop.js';
 
 const { laneStatic, PRESETS: R2PRESETS } = R2;
 const ui = { slot: null, panel: 'ti', pick: null, tiOpen: null };
@@ -483,20 +483,10 @@ const FAM_BY_PHASE = { ip: ['shapeIn', 'buildup', 'tempo', 'chances'], oop: ['sh
  * @param {HTMLElement} board
  */
 function boardKey(board) {
-  const discs = [...board.querySelectorAll('.ipp-d')];
-  const count = (k) => discs.filter((d) => d.classList.contains(k)).length;
-  const empty = count('is-empty');
-  const bands = [['a', 'Çok iyi'], ['b', 'İyi'], ['c', 'Zayıf'], ['d', 'Uygunsuz']].map(([k, l]) => ({ k, l, n: count(`fit-${k}`) }));
-  const weak = bands[2].n + bands[3].n;
-  const goWeak = () => { const d = /** @type {HTMLElement|null} */ (board.querySelector('.ipp-d.is-empty, .ipp-d.fit-d, .ipp-d.fit-c')); if (d) d.click(); };
   const FA = famAreas(); const areas = (FAM_BY_PHASE[ipui.phase] || FAM_BY_PHASE.ip).map((id) => FA[id]).filter(Boolean);
   const phaseWord = ipui.phase === 'oop' ? 'top rakipteyken' : ipui.phase === 'tr' ? 'geçişlerde' : 'top bizdeyken';
   return h('div', { class: 'fmt-key' },
-    h('div', { class: 'fmt-key__fit', role: 'group', 'aria-label': 'Rol uyumu' },
-      h('span', { class: 'fmt-key__t' }, 'Rol uyumu'),
-      bands.map((b) => h('span', { class: ['fmt-key__b', `fit-${b.k}`, !b.n && 'is-zero'] }, h('i', { 'aria-hidden': 'true' }), b.l, h('b', { class: 'num' }, b.n))),
-      empty ? h('span', { class: 'fmt-key__b is-empty' }, h('i', { 'aria-hidden': 'true' }), 'Boş', h('b', { class: 'num' }, empty)) : null,
-      empty || weak ? h('button', { type: 'button', class: 'fmt-key__go', onclick: goWeak }, empty ? 'Boş mevkiyi doldur' : 'Zayıf mevkiye bak') : null),
+    fitKey(board),
     areas.length ? h('div', { class: 'fmt-key__fam', role: 'group', 'aria-label': `Uyum, ${phaseWord}` },
       h('span', { class: 'fmt-key__t' }, `Uyum, ${phaseWord}`),
       areas.map((a) => h('button', { type: 'button', class: ['fmt-key__a', `is-${famTone(a.v)}`], onclick: openFamiliarity, 'aria-label': `${a.l} uyumu yüzde ${a.v}, ${famWord(a.v)}. Ayrıntılar`, 'data-tip': `${a.l}: ${famWord(a.v)}. Antrenman ve maçlarla artar.` },

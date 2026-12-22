@@ -12,7 +12,7 @@ import { TACTIC_META, PI_META, OI_META, SHOUTS, piFor, normTactics } from '../..
 import * as R2 from '../../match/roles2.js';
 import { diagram } from './tac-diagrams.js';
 import { famWord } from './familiarity.js';
-import { useSource, v2, defsOf, ipui, formationPills, phaseToggle, ipPitch, rolePicker, setPhase, GROUP_NAME } from './ipoop.js';
+import { useSource, v2, defsOf, ipui, formationPills, phaseToggle, ipPitch, fitKey, rolePicker, setPhase, GROUP_NAME } from './ipoop.js';
 
 const TABS = [['subs', 'Değişiklik'], ['shape', 'Diziliş ve roller'], ['team', 'Talimatlar'], ['pi', 'Oyuncu'], ['opp', 'Rakip'], ['shout', 'Bağırış'], ['saved', 'Kayıtlı']];
 /** The instructions a manager reaches for during a match, in this order. */
@@ -200,6 +200,7 @@ export function openLiveTactics(ctl, o = {}) {
         h('div', { class: 'lt-tools' }, formationPills(n)),
         phaseToggle((v) => { setPhase(v); setTimeout(draw, 700); }),
         board,
+        h('div', { class: 'fmt-key' }, fitKey(board)),
         h('p', { class: 'lt-hint' }, icon('info', { size: 14 }), 'Oyuncuya dokun: iki rolünü de seç. İki oyuncuyu sürükleyip bırakırsan yerleri değişir. Yeni diziliş ve roller uyumu düşürür', preview != null ? ` (şu an %${preview}).` : '.')),
       ui.slot ? h('div', { class: 'lt-shape__r' }, rolePicker(n, ui.slot, { onClose: () => { ui.slot = null; draw(); } })) : null);
   }
