@@ -39,7 +39,10 @@ export function init(W, club) {
   if (!f.model) {
     const formula = formulaRevenue(W, club);
     const wb = wageBill(W, club.id) * 52;
-    const R = wb > 0 ? Math.sqrt(formula * (wb / 0.6)) : formula;
+    // geometric mean of the formula and a 60% wage ratio, with the wage bill at most 75% of it: a big-wage league
+    // (wages 120% of revenue) no longer starts broke. Not capped from above: fixed costs (facilities, academy, scouting,
+    // stadium) follow league wealth, so a smaller revenue would sink the low-wage leagues instead
+    const R = wb > 0 ? Math.max(Math.sqrt(formula * (wb / 0.6)), wb / 0.75) : formula;
     f.model = { revenue: money(R), repAtSign: club.rep };
     calibrate(W, club);
   }
@@ -55,13 +58,22 @@ export function expectedGate(W, club) {
 /** Split model revenue into lines: TV and gate are structural; merch 10%; commercial/sponsor fills the rest (≥12%). */
 export function calibrate(W, club) {
   const m = club.finance.model, R = m.revenue, M = clubWealth(W, club);
-  const tvExp = tvEqualAnnual(W, club) + 0.1 * 40e6 * M + 4e6 * M / 3;
+  const tvFull = 0.3 * 40e6 * M + 0.1 * 40e6 * M + 4e6 * M / 3;
   m.merch = money(R * 0.1);
-  m.sponsor = money(Math.max(R * 0.12, R - tvExp - expectedGate(W, club) - m.merch));
+  const gate = expectedGate(W, club);
+  // league money (TV + merit + prize) is at most what the rest of the budget leaves (and never above 60% of revenue):
+  // the club's real income then adds up to its revenue instead of TV alone paying 1.5× it
+  m.tvScale = +clamp(Math.min(R * 0.6, R * 0.78 - gate) / Math.max(1, tvFull), 0.05, 1).toFixed(3);
+  m.sponsor = money(Math.max(R * 0.12, R - tvFull * m.tvScale - gate - m.merch));
 }
-/** League TV: equal share paid monthly = 30% of an average club's formula revenue; merit 10% paid at season end. */
+/** Share of the league's TV/merit/prize money this club's deals give it (1 = full; older saves keep 1 until their next season-end calibration). */
+export function tvScaleOf(W, club) {
+  const m = club.finance && club.finance.model;
+  return (m && m.tvScale) ?? 1;
+}
+/** League TV: equal share paid monthly = 30% of an average club's formula revenue (× tvScaleOf); merit 10% paid at season end. */
 export function tvEqualAnnual(W, club) {
-  return 0.3 * 40e6 * clubWealth(W, club);
+  return 0.3 * 40e6 * clubWealth(W, club) * tvScaleOf(W, club);
 }
 function add(f, kind, line, v) { if (kind === 'in') { f.income[line] = (f.income[line] || 0) + v; f.balance += v; } else { f.spend[line] = (f.spend[line] || 0) + v; f.balance -= v; } }
 export const credit = (club, line, v) => add(club.finance, 'in', line, v);
@@ -178,8 +190,9 @@ export function seasonEnd(W, ctx, standings = {}) {
     if (st) {
       const share = (st.n - st.pos) / Math.max(1, st.n - 1); // 1 for champion, 0 for last
       const M = clubWealth(W, club);
-      add(f, 'in', 'tv', Math.round(0.1 * 40e6 * M * st.n * share / (st.n / 2)));
-      add(f, 'in', 'prize', Math.round(4e6 * M * Math.pow(share, 2)));
+      const ts = tvScaleOf(W, club);
+      add(f, 'in', 'tv', Math.round(0.1 * 40e6 * M * ts * st.n * share / (st.n / 2)));
+      add(f, 'in', 'prize', Math.round(4e6 * M * ts * Math.pow(share, 2)));
     }
     const inc = Object.assign({}, f.income), sp = Object.assign({}, f.spend);
     const totIn = Object.values(inc).reduce((s, x) => s + x, 0), totOut = Object.values(sp).reduce((s, x) => s + x, 0);

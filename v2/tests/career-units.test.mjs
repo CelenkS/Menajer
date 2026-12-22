@@ -9,6 +9,7 @@ import * as staff from '../src/career/staff.js';
 import { applyCaDelta, GROW, DECLINE } from '../src/career/development.js';
 import { playerValue } from '../src/career/valuation.js';
 import { computeCA } from '../src/world/ability.js';
+import { clubWealth } from '../src/career/config.js';
 
 const world = (o = {}) => createWorld(Object.assign({ seed: 3 }, o));
 
@@ -37,6 +38,25 @@ test('finance: no income line is derived from wages, and income lines are known'
   const r0 = finance.formulaRevenue(W, c);
   for (const pid of c.squad) if (W.players[pid].con) W.players[pid].con.wage *= 2;
   assert.equal(finance.formulaRevenue(W, c), r0);
+});
+
+// seed 33 audit (Dec 2026): Argentine top-flight clubs earned 158% of their revenue from TV alone (TV follows league
+// wealth, revenue was anchored to a tiny wage bill), Saudi clubs paid 123% of revenue in wages; median club +47%/season
+test('finance: a new club\'s planned income matches its revenue and its wage bill is at most 75% of it', () => {
+  const { W } = world();
+  const meritAvg = (c) => { const M = clubWealth(W, c); return finance.tvScaleOf(W, c) * (0.1 * 40e6 * M + 4e6 * M / 3); };
+  for (const [k, wageMul] of [['low wages', 0.1], ['high wages', 6], ['as generated', 1]]) {
+    for (const c of Object.values(W.clubs).slice(0, 12)) {
+      for (const pid of c.squad) if (W.players[pid].con) W.players[pid].con.wage = Math.round(W.players[pid].con.wage * wageMul);
+      c.finance.model = null; finance.init(W, c);
+      const m = c.finance.model, R = m.revenue;
+      const planned = finance.tvEqualAnnual(W, c) + meritAvg(c) + m.sponsor + m.merch + finance.expectedGate(W, c);
+      assert.ok(planned <= R * 1.25 && planned >= R * 0.8, `${k} ${c.name}: planned ${Math.round(planned / 1e3)}k vs revenue ${Math.round(R / 1e3)}k`);
+      const wr = finance.wageBill(W, c.id) * 52 / R;
+      assert.ok(wr <= 0.76, `${k} ${c.name}: wage ratio ${wr.toFixed(2)}`);
+      for (const pid of c.squad) if (W.players[pid].con) W.players[pid].con.wage = Math.round(W.players[pid].con.wage / wageMul);
+    }
+  }
 });
 
 test('jobs: a low-reputation manager is never offered or given an elite club', () => {

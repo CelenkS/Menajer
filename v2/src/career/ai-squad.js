@@ -174,7 +174,7 @@ export function clubStep(W, ctx, clubId, idx, opts = {}) {
   // surplus: list; deadline/late window: accept smaller fees
   for (const p of pl.surplus) if (!p.listed) setListed(p, { transfer: true, loan: ageOf(W, p) <= 24, fee: null, since: W.date, ai: true });
   for (const p of pl.loanOut) if (!p.listed) setListed(p, { transfer: false, loan: true, fee: null, since: W.date, ai: true });
-  // deadline day: unsold surplus beyond 26 senior players is released by mutual consent (50% of the remaining contract)
+  // deadline day: unsold surplus beyond 28 senior players (the registration limit) is released by mutual consent (50% of the remaining contract)
   // (only cheap terminations: ≤ 1 season left or a small wage; expensive dead weight stays and is loaned/sold later)
   if ((opts.forceDeadline || isDeadlineDay(W, club.country)) && pl.size > 28) {
     const cheap = (p) => p.con && (daysBetween(W.date, p.con.until) <= 365 || p.con.wage * 52 < (club.finance?.model?.revenue || 1e7) * 0.004);
