@@ -294,9 +294,11 @@ export function ipPitch(n, o) {
     const at = P(ipui.phase === 'oop' ? D.oop[i] : D.ipOf[i]); // Geçiş: disc at the IP spot, ghost at the OOP spot
     const g = ipui.phase === 'oop' ? D.oop[i].g : D.ipOf[i].g; const roleId = ipui.phase === 'oop' ? u.oop : u.ip;
     const r = p ? rate(p, g, roleId, ipui.phase === 'oop' ? 'oop' : 'ip') : 0;
-    const el = h('button', { type: 'button', class: ['tc-disc', 'ipp-d', !p && 'is-empty', pr && (pr.soft ? 'is-warn' : 'is-bad'), o.slot === u.slot && 'is-sel', D.oop[i].g === 'GK' && 'is-gk', at.x < 28 && 'is-edge-l', at.x > 72 && 'is-edge-r'],
+    const sv = p ? R2.ratingStars(r) : 0; const ft = p ? FIT_TIER(sv) : null;
+    const el = h('button', { type: 'button', class: ['tc-disc', 'ipp-d', !p && 'is-empty', ft && `fit-${ft.k}`, pr && (pr.soft ? 'is-warn' : 'is-bad'), o.slot === u.slot && 'is-sel', D.oop[i].g === 'GK' && 'is-gk', at.x < 28 && 'is-edge-l', at.x > 72 && 'is-edge-r'],
       style: { left: `${at.x}%`, top: `${at.y}%`, '--dl': `${order.indexOf(i) * 15}ms` }, draggable: 'true', 'data-i': String(i),
-      'aria-label': `${GROUP_NAME[D.oop[i].g]}: ${p ? p.name : 'boş'}, ${discLabel(u, ipui.phase)}`, 'aria-pressed': String(o.slot === u.slot), 'data-tip': pr ? pr.text : null,
+      'aria-label': `${GROUP_NAME[D.oop[i].g]}: ${p ? `${p.name}, rol uyumu ${ft.l.toLocaleLowerCase('tr')}` : 'boş'}, ${discLabel(u, ipui.phase)}`, 'aria-pressed': String(o.slot === u.slot),
+      'data-tip': pr ? pr.text : !p ? 'Bu mevki boş: dokun, oyuncu seç' : ft.k === 'd' || ft.k === 'c' ? `${p.name} bu rolde ${ft.l.toLocaleLowerCase('tr')} (${String(sv).replace('.', ',')}/5). Dokun, daha uygun rol ya da oyuncu seç.` : null,
       onclick: () => o.onPick(u.slot),
       ondragstart: (e) => e.dataTransfer.setData('text/plain', JSON.stringify({ pid: u.pid, from: u.slot, i })),
       ondragover: (e) => e.preventDefault(), ondrop: (e) => { e.preventDefault(); try { o.onDrop(u.slot, JSON.parse(e.dataTransfer.getData('text/plain'))); } catch { /* foreign drag */ } } },
@@ -320,6 +322,8 @@ export function ipPitch(n, o) {
   }
   return root;
 }
+/** Role fit band of a slot from its stars (0..5): colours the face ring on the board (fm-tactics.css .fit-a…d). */
+export const FIT_TIER = (v) => (v >= 4 ? { k: 'a', l: 'Çok iyi' } : v >= 3 ? { k: 'b', l: 'İyi' } : v >= 2 ? { k: 'c', l: 'Zayıf' } : { k: 'd', l: 'Uygunsuz' });
 const miniStars = (v) => h('span', { class: 'tc-stars ipp-st', role: 'img', 'aria-label': `Rol uyumu ${v}/5` }, [1, 2, 3, 4, 5].map((i) => h('i', { class: v >= i ? 'on' : v >= i - 0.5 ? 'half' : '' })));
 const starsRow = miniStars;
 
