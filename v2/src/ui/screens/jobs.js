@@ -18,6 +18,11 @@ const clubOf = (r) => sel.club(r.clubId);
 const crestOf = (r, size) => { const c = clubOf(r); return c ? h('a', { href: `#/kulupler/${c.id}`, class: 'jm-crest', 'aria-label': `${c.name} kulüp sayfası` }, crest(c, size)) : h('span', { class: 'jm-nocrest' }); };
 const clubLink = (r) => r.clubId != null ? h('a', { href: `#/kulupler/${r.clubId}`, class: 'k-link-strong' }, r.name) : r.name;
 const tierTag = (t) => tag(`${t || 1}. seviye`, t > 1 ? 'mu' : '');
+const eurS = (v) => (v == null ? '–' : v <= 0 ? 'Yok' : fmt.money(v));
+/** "5./18": the club's squad strength rank in its league. */
+const rankTip = (b) => (b && b.squadRank ? `Ligin ${b.squadRank}. güçlü kadrosu (${b.squadOf} takım)` : '');
+/** One-line summary of a job ad: what the board wants, the money and how good the squad is. */
+const briefLine = (b) => (b ? [b.expectation && `Beklenti: ${b.expectation.toLocaleLowerCase('tr')}`, b.budget != null && `bütçe ${eurS(b.budget)}`, b.squadRank && `kadro ${b.squadRank}./${b.squadOf}`, b.pos && `ligde ${b.pos}.`].filter(Boolean).join(', ') : '');
 const res = (r, ok) => { if (r && r.ok === false) { toast(r.msg || 'İşlem yapılamadı', { tone: 'warn' }); return false; } if (ok) toast(ok); return true; };
 
 /** True when the manager has no club and T4's view says he is looking for work. */
@@ -93,12 +98,12 @@ function offerCard(o) {
       h('div', { class: 'jh-offer__t' }, h('small', null, o.viaText || 'İş teklifi'), c ? h('a', { href: `#/kulupler/${o.clubId}` }, h('b', null, o.name)) : h('b', null, o.name),
         h('span', { class: 'jh-offer__m' }, o.comp, tierTag(o.tier), ctry(o.country))),
       h('span', { class: ['jh-left', o.daysLeft <= 2 && 'is-soon'] }, h('b', { class: 'num' }, o.daysLeft ?? '–'), h('small', null, 'gün'))),
-    h('dl', { class: 'jh-terms' }, [['Maaş', o.wageText], ['Süre', o.years ? `${o.years} yıl` : null], ['Kulüp itibarı', o.repText], ['Beklenti', o.expectation]].filter(([, v]) => v).map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))),
+    h('dl', { class: 'jh-terms' }, [['Maaş', o.wageText], ['Süre', o.years ? `${o.years} yıl` : null], ['Beklenti', o.expectation], ['Transfer bütçesi', o.brief?.budget != null ? eurS(o.brief.budget) : null], ['Kadro gücü', o.brief?.squadRank ? `Ligde ${o.brief.squadRank}. (${o.brief.squadOf} takım)` : null], ['Lig sırası', o.brief?.pos ? `${o.brief.pos}. sırada` : null], ['Kulüp itibarı', o.repText]].filter(([, v]) => v).map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))),
     h('div', { class: 'jh-offer__a' }, btn('Reddet', { kind: 'ghost', onClick: () => rejectOffer(o) }), btn('Sözleşmeyi görüş', { kind: 'pri', icon: 'check', onClick: () => acceptOffer(o) })));
 }
 function appRow(r) {
   return h('li', null, crestOf(r, 32),
-    h('div', { class: 'ell' }, h('b', { class: 'ell' }, clubLink(r)), h('small', { class: 'ell' }, [r.comp, r.chance?.text && `şans: ${r.chance.text.toLocaleLowerCase('tr')}`].filter(Boolean).join(', '))),
+    h('div', { class: 'ell' }, h('b', { class: 'ell' }, clubLink(r)), h('small', { class: 'ell' }, [r.comp, briefLine(r.brief), r.chance?.text && `şans: ${r.chance.text.toLocaleLowerCase('tr')}`].filter(Boolean).join(' · '))),
     h('span', { class: 'jh-dec' }, h('small', null, 'Karar'), h('b', null, `${r.daysLeft} gün`)),
     btn('Geri çek', { kind: 'ghost', size: 's', onClick: () => withdraw(r) }));
 }
@@ -131,7 +136,7 @@ export function jobHub() {
     stage = panel('İş piyasası', { stage: true }, h('div', { class: 'jh-open' }, h('b', { class: 'jh-open__n num' }, String(u.market.reachable)),
       h('div', null, h('p', { class: 't-d3' }, `Size uygun ${u.market.reachable} iş ilanı var`), h('p', { class: 'mu' }, 'Başvurduğun kulüpler kararını ilan süresi bitince verir. Ne kadar çok başvuru, o kadar çok şans.'))),
       top.length ? h('ul', { class: 'jh-apps jh-apps--m' }, top.map((r) => h('li', null, crestOf(r, 32),
-        h('div', { class: 'ell' }, h('b', { class: 'ell' }, clubLink(r)), h('small', { class: 'ell' }, [r.comp, r.reasonText].filter(Boolean).join(', '))),
+        h('div', { class: 'ell' }, h('b', { class: 'ell' }, clubLink(r)), h('small', { class: 'ell' }, [r.comp, briefLine(r.brief)].filter(Boolean).join(' · '))),
         h('span', { class: ['jm-ch', `is-${r.chance.k}`] }, h('i'), r.chance.text),
         btn('Başvur', { kind: 'sec', size: 's', onClick: () => apply(r) })))) : null,
       h('div', { class: 'jh-foot' }, h('small', { class: 'mu' }, 'Tüm ilanlar ülke ve uygunluk filtresiyle iş piyasasında.'), btn('Tüm ilanlar', { kind: 'ghost', size: 's', iconRight: 'next', href: '#/kariyer/isler' })));
@@ -174,15 +179,18 @@ export function jobMarketScreen() {
   };
   const status = (r) => (r.status === 'offer' ? tag('Teklif', 'acc') : r.applied ? tag('Başvuruldu', 'warn') : r.shortlisted ? tag('Kısa liste', '') : null);
   const cols = [
-    { k: 'club', l: 'Kulüp', sticky: true, sort: (r) => r.name, cell: (r) => h('span', { class: 'jm-club' }, crestOf(r, 24), h('span', { class: 'ell' }, h('a', { href: `#/kulupler/${r.clubId}` }, r.name), h('small', { class: 'jm-sub' }, [r.comp, `${r.daysLeft} gün`].filter(Boolean).join(' · '), ' · ', h('span', { class: ['jm-ch', `is-${r.chance.k}`] }, r.chance.text)))) },
-    { k: 'comp', l: 'Lig', phone: false, sort: (r) => r.tier * 1000 - r.rep, cell: (r) => h('span', { class: 'jm-comp' }, h('span', { class: 'ell' }, r.comp || '–'), tierTag(r.tier)) },
-    { k: 'country', l: 'Ülke', phone: false, cls: 'jm-lo', sort: (r) => countryName(r.country), cell: (r) => ctry(r.country) },
+    { k: 'club', l: 'Kulüp', sticky: true, sort: (r) => r.name, cell: (r) => h('span', { class: 'jm-club' }, crestOf(r, 28), h('span', { class: 'ell' }, h('a', { href: `#/kulupler/${r.clubId}` }, r.name),
+      h('small', { class: 'jm-sub ell' }, [r.comp, `${r.tier || 1}. seviye`].filter(Boolean).join(' · '), ' · ', ctry(r.country), h('span', { class: 'jm-lo' }, ` · ${r.reasonText}`)),
+      h('small', { class: 'jm-ph' }, [briefLine(r.brief), `${r.daysLeft} gün`].filter(Boolean).join(' · '), ' · ', h('span', { class: ['jm-ch', `is-${r.chance.k}`] }, r.chance.text)))) },
+    { k: 'exp', l: 'Beklenti', phone: false, sort: (r) => r.brief?.expectation || '', cell: (r) => h('span', { class: 'jm-exp' }, r.brief?.expectation || '–') },
+    { k: 'sq', l: 'Kadro', num: true, phone: false, sort: (r) => -(r.brief?.squadRank ? r.brief.squadRank / r.brief.squadOf : 1), cell: (r) => (r.brief?.squadRank ? h('span', { class: 'num jm-rk', 'data-tip': rankTip(r.brief) }, `${r.brief.squadRank}.`, h('small', null, ` / ${r.brief.squadOf}`)) : '–') },
+    !all.rows.some((r) => r.brief?.pos) ? null : { k: 'pos', l: 'Sıra', num: true, phone: false, cls: 'jm-lo', sort: (r) => -(r.brief?.pos || 99), cell: (r) => h('span', { class: 'num', 'data-tip': r.brief?.pos ? `${r.brief.played} maçta ${r.brief.pos}. sırada` : 'Lig henüz başlamadı' }, r.brief?.pos ? `${r.brief.pos}.` : '–') },
+    { k: 'bud', l: 'Bütçe', num: true, phone: false, sort: (r) => r.brief?.budget ?? -1, cell: (r) => h('span', { class: 'num', 'data-tip': r.brief?.wageBudget ? `Transfer bütçesi. Haftalık maaş bütçesi ${fmt.money(r.brief.wageBudget)}` : 'Transfer bütçesi' }, eurS(r.brief?.budget)) },
     { k: 'rep', l: 'İtibar', num: true, phone: false, sort: (r) => r.rep, cell: (r) => h('span', { class: 'jm-rep', 'data-tip': `Kulüp itibarı ${r.rep}` }, r.repText) },
-    { k: 'reason', l: 'Durum', phone: false, cls: 'jm-lo', cell: (r) => h('span', { class: 'jm-why' }, r.reasonText) },
     { k: 'left', l: 'Karar', num: true, phone: false, sort: (r) => r.daysLeft, cell: (r) => h('span', { class: ['num', r.daysLeft <= 3 && 'is-soon'] }, `${r.daysLeft} gün`) },
     { k: 'chance', l: 'Şansınız', phone: false, sort: (r) => ({ high: 3, mid: 2, low: 1, none: 0 }[r.chance.k] ?? 0), cell: (r) => h('span', { class: ['jm-ch', `is-${r.chance.k}`] }, h('i'), r.chance.text) },
     { k: 'st', l: '', cell: (r) => h('span', { class: 'jm-act' }, status(r), action(r)) },
-  ];
+  ].filter(Boolean);
   const sub = `İtibarın ${meRep}. ${data.total ? `${all.total} açık ilan, ${all.reachable} tanesi sana uygun.` : ''}`;
   return h('div', { class: 'jm' },
     pageHead({ title: 'İş piyasası', sub: jobless ? sub : `${sub} Kendi kulübün listede yok.` }),
@@ -191,5 +199,5 @@ export function jobMarketScreen() {
     panel(null, { flush: true }, data.rows.length
       ? table({ id: 'jobmarket', cols, rows: data.rows, rowKey: (r) => r.clubId, rowClass: (r) => [r.status === 'offer' && 'is-offer', r.chance.k === 'none' && 'is-out'].filter(Boolean).join(' ') })
       : h('div', { class: 'k-pn__b' }, empty('briefcase', ui.reachable || ui.country ? 'Bu filtreye uyan ilan yok' : 'Açık pozisyon yok', ui.reachable || ui.country ? 'Filtreyi gevşet ya da günleri ilerlet; yeni ilanlar haberlere ve gelen kutusuna düşer.' : 'Bir kulüp teknik direktörüyle yollarını ayırdığında ilan burada görünür.'))),
-    h('p', { class: 't-s mu jm-note' }, 'Şansın kulübün itibarı, lisansın ve geçmişinle hesaplanır. "İtibarınız yetersiz" ya da "Lisansınız yetersiz" yazan ilanlara başvuramazsın.'));
+    h('p', { class: 't-s mu jm-note' }, 'Şansın kulübün itibarı, lisansın ve geçmişinle hesaplanır; "Yok" yazan ilanlara başvuramazsın. Kadro, kulübün ligindeki kadro gücü sırasıdır (1. en güçlü); bütçe yönetimin şu anki transfer bütçesi.'));
 }

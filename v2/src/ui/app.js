@@ -115,7 +115,9 @@ function sectionOf(sc) { return SECTIONS.find((s) => s.k === sc.section); }
 
 function renderShell(sc, hash) {
   const me = sel.me(); const club = me.club;
-  const sec = sectionOf(sc);
+  // jobless on a free route inside a club section (a player profile): no club tabs or crumb to dead pages
+  const sec0 = sectionOf(sc);
+  const sec = sec0 && jobless() && CLUB_SECTIONS.has(sec0.k) ? { ...sec0, l: '', tabs: [] } : sec0;
   const unread = sel.unread();
   const navItem = (s) => h('a', { class: ['sh-nav__i', sec && sec.k === s.k && 'is-on'], href: s.href, 'aria-current': sec && sec.k === s.k ? 'page' : null, 'data-tip': s.l }, icon(s.i), h('span', null, s.l), s.k === 'home' && unread ? h('span', { class: 'sh-nav__n' }, unread) : null);
   const rail = h('aside', { class: 'sh-rail grain', 'aria-label': 'Ana menü' },
@@ -132,7 +134,7 @@ function renderShell(sc, hash) {
     h('button', { type: 'button', class: 'k-ibtn sh-back', 'aria-label': 'Geri', 'data-tip': 'Geri (Alt+←)', onclick: back }, icon('back')),
     h('a', { class: 'sh-topbrand', href: '#/merkez', 'aria-label': 'Merkez' }, h('img', { src: 'assets/brand/mark.svg', alt: '', width: 28, height: 28 }), club && crest(club, 26)),
     topSections,
-    h('div', { class: 'sh-crumb ell' }, sec && sec.l !== title ? h('span', null, sec.l) : null, h('b', { class: 'ell' }, title)),
+    h('div', { class: 'sh-crumb ell' }, sec && sec.l && sec.l !== title ? h('span', null, sec.l) : null, h('b', { class: 'ell' }, title)),
     h('button', { type: 'button', class: 'sh-search', onclick: openSearch, 'aria-label': 'Ara: oyuncu, kulüp, kişi' }, icon('search', { size: 18 }), h('span', null, 'Oyuncu, kulüp, kişi ara'), kbd('/')),
     h('button', { type: 'button', class: 'k-ibtn sh-search-i', onclick: openSearch, 'aria-label': 'Ara', 'data-tip': 'Ara (/)' }, icon('search')),
     h('button', { type: 'button', class: 'k-ibtn', onclick: openNotifications, 'aria-label': `Bildirimler${unread ? `: ${unread} okunmamış` : ''}`, 'data-tip': 'Bildirimler' }, icon('bell'), unread ? h('span', { class: 'k-badge k-badge--live' }, unread) : null),

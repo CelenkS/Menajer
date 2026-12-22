@@ -8,7 +8,7 @@ import { LICENCES, repText, clubWealth } from './config.js';
 import { teamLevel } from './valuation.js';
 import { mail, news } from './events.js';
 import { newsText } from './text.js';
-import { setExpectation, setBudgets, ensure as ensureBoard } from './board.js';
+import { setExpectation, setBudgets, strengthRanks, ensure as ensureBoard } from './board.js';
 import { nameFor } from './playergen.js';
 import { sack } from './board.js';
 import * as fam from './familiarity.js';
@@ -459,24 +459,40 @@ function reachOf(W, me) {
   const cap = Math.min(100, lic.maxClubRep);
   return { maxRep: Math.min(cap, lower), maxRepTop: Math.min(cap, top), byLicence: lic.maxClubRep <= lower, licence: { k: lic.k, n: lic.n, maxClubRep: cap } };
 }
-const offerRow = (W, o) => { const c = W.clubs[o.clubId]; return { offerId: o.id, ...clubRow(W, c), via: o.via, viaText: VIA_TR[o.via] || '', wage: o.wage, wageText: eurWk(o.wage), years: o.years, expectation: o.expectation ? o.expectation.text : null, until: o.until, daysLeft: Math.max(0, daysBetween(W.date, o.until)) }; };
+/**
+ * What a job ad tells a candidate about the club: board expectation, transfer/wage budget, squad strength rank in its league
+ * and the current league position (null before the first match). `ranks` caches strengthRanks per competition.
+ */
+function clubBrief(W, c, ranks = {}) {
+  const b = c.board || {}; const f = c.finance || {};
+  let rank = null, of = null;
+  if (c.compId != null && W.comps[c.compId]) {
+    const r = ranks[c.compId] || (ranks[c.compId] = strengthRanks(W, c.compId));
+    if (r[c.id] != null) { rank = r[c.id] + 1; of = Object.keys(r).length; }
+  }
+  const row = W.career.lastTable && W.career.lastTable[c.compId] ? W.career.lastTable[c.compId].find((x) => x.id === c.id) : null;
+  return { expectation: b.expectation ? b.expectation.text || null : null, budget: f.transferBudget ?? null, wageBudget: f.wageBudget ?? null,
+    squadRank: rank, squadOf: of, pos: row && row.p ? row.pos : null, played: row ? row.p : 0 };
+}
+const offerRow = (W, o) => { const c = W.clubs[o.clubId]; return { offerId: o.id, ...clubRow(W, c), brief: clubBrief(W, c), via: o.via, viaText: VIA_TR[o.via] || '', wage: o.wage, wageText: eurWk(o.wage), years: o.years, expectation: o.expectation ? o.expectation.text : null, until: o.until, daysLeft: Math.max(0, daysBetween(W.date, o.until)) }; };
 
 /**
  * Job market list for the user: every open vacancy with the user's chance and what he can do.
  * @param {{reachable?:boolean, country?:string}} [o]
  * @returns {{rows:Array, total:number, reachable:number}} rows: {clubId, name, short, country, comp, tier, rep, repText,
  *   since, reason, reasonText, decideOn, daysLeft, need, needText, chance:{k,text}, canApply, applied, status:'open'|'applied'|'offer',
- *   offerId, shortlisted, home}
+ *   offerId, shortlisted, home, brief:{expectation, budget, wageBudget, squadRank, squadOf, pos, played}}
  */
 export function jobMarket(W, o = {}) {
   const me = W.me && W.me.personId != null ? W.people[W.me.personId] : null;
   const offers = (W.career.jobOffers || []).filter((x) => x.status === 'open');
+  const ranks = {};
   let rows = Object.values(W.career.vacancies || {}).filter((v) => W.clubs[v.clubId] && W.me.clubId !== v.clubId).map((v) => {
     const c = W.clubs[v.clubId]; const ch = me ? userChance(W, c.id) : { k: 'none', text: '' };
     const offer = offers.find((x) => x.clubId === c.id); const applied = v.applicants.includes('me');
     return { ...clubRow(W, c), since: v.since, reason: v.reason, reasonText: REASON_TR[v.reason] || 'Teknik direktör arıyor', decideOn: v.decideOn, daysLeft: Math.max(0, daysBetween(W.date, v.decideOn)),
       need: v.need, needText: repText(v.need), chance: ch, canApply: ch.k !== 'none' && !applied && !offer, applied, status: offer ? 'offer' : applied ? 'applied' : 'open',
-      offerId: offer ? offer.id : null, shortlisted: !!(me && (v.shortlist || []).includes(me.id)), home: !!(me && c.country === me.nat) };
+      offerId: offer ? offer.id : null, brief: clubBrief(W, c, ranks), shortlisted: !!(me && (v.shortlist || []).includes(me.id)), home: !!(me && c.country === me.nat) };
   });
   const total = rows.length, reachable = rows.filter((r) => r.chance.k !== 'none').length;
   if (o.reachable) rows = rows.filter((r) => r.chance.k !== 'none');

@@ -22,7 +22,7 @@ function scoutPanel(p) {
   const from = r?.knFrom != null ? Math.round(r.knFrom * 100) : null;
   const fog = r?.fog; const tot = fog ? (fog.exact + fog.ranged + fog.hidden) || 1 : 1;
   const stored = !!(r && (r.date || r.by || r.grade || r.knFrom != null));
-  const again = btn(stored ? 'Yeniden gözlemle' : 'Gözlemci gönder', { kind: 'sec', size: 's', icon: 'scout', onClick: () => scoutPlayer(p.id) });
+  const again = !sel.me()?.club ? null : btn(stored ? 'Yeniden gözlemle' : 'Gözlemci gönder', { kind: 'sec', size: 's', icon: 'scout', onClick: () => scoutPlayer(p.id) });
   if (!r) return panel('Gözlem raporu', { sub: 'Henüz rapor yok' }, h('p', { class: 't-prose pl-sc__p' }, kn < 25 ? 'Bu oyuncuyu tanımıyoruz. Özellikleri gizli; bir gözlemci gönderirsen her gün biraz daha netleşir.' : `Bilgimiz %${kn}. Özellikler tahmini aralık olarak görünüyor; bir gözlemci aralıkları daraltır.`), again);
   return panel('Gözlem raporu', { sub: r.stale ? null : (r.date ? fmt.dm(r.date) : 'Rapor yok, mevcut bilgiyle tahmin'), action: r.stale ? tag('Rapor eski', 'warn') : null },
     h('div', { class: 'pl-sc' },
@@ -103,7 +103,9 @@ function profile(params, ctx) {
   const pers = sel.personality(p.id);
   const sl = slotOf(p.id);
   const stats = p.stats;
-  const actions = p.own
+  const jobless = !sel.me()?.club; // no club: nothing to bid with, no scouts to send, no shortlist to keep
+  const actions = jobless ? [btn('Karşılaştır', { kind: 'ghost', icon: 'columns', onClick: () => cmpAdd(p.id, { open: true }) })]
+    : p.own
     ? [btn('Konuş', { kind: 'sec', icon: 'mic', onClick: () => openTalk(p) }), btn(p.listed ? 'Listeden çıkar' : 'Transfer listesine koy', { kind: 'ghost', icon: 'swap', onClick: () => { act.setListed?.(p.id, !p.listed); toast(p.listed ? 'Transfer listesinden çıkarıldı' : 'Transfer listesine konuldu'); } }), btn('Karşılaştır', { kind: 'ghost', icon: 'columns', onClick: () => cmpAdd(p.id, { open: true }) })]
     : [btn('Teklif yap', { kind: 'pri', icon: 'euro', onClick: () => openBid(p.id), attrs: { 'data-test': 'bid' } }), btn(p.shortlisted ? 'Takipten çıkar' : 'Takibe al', { kind: 'sec', icon: p.shortlisted ? 'check' : 'eye', onClick: () => { const on = act.toggleShortlist(p.id); toast(on ? 'Takip listesine eklendi' : 'Takip listesinden çıkarıldı'); } }),
       btn('Gözlemci gönder', { kind: 'ghost', icon: 'scout', onClick: () => scoutPlayer(p.id) }), btn('Karşılaştır', { kind: 'ghost', icon: 'columns', onClick: () => cmpAdd(p.id, { open: true }) })];
@@ -152,7 +154,7 @@ function profile(params, ctx) {
           panel('Sözleşme', {}, facts([['Kulüp', p.club?.name || 'Serbest'], ['Bitiş', fmt.until(p.until)], ['Haftalık maaş', fmt.wage(p.wage)], ['Statü', { star: 'Yıldız', first: 'Düzenli ilk 11', rotation: 'Rotasyon', backup: 'Yedek', youth: 'Genç' }[p.role] || '–'], ['Serbest kalma bedeli', p.release ? fmt.money(p.release) : 'Yok'], ['Piyasa değeri', fmt.money(p.value)]])),
           p.own ? panel('Sözleşmeyi yenile', {}, h('p', { class: 't-s mu' }, fmt.diff(sel.date(), p.until) < 400 ? 'Sözleşmesinin bitmesine bir yıldan az kaldı. Bitmeden altı ay önce başka kulüplerle konuşabilir.' : 'Sözleşmesi uzun süre devam ediyor. Erken yenileme maaş beklentisini artırabilir.'),
             btn('Görüşmeye başla', { kind: 'sec', icon: 'doc', onClick: () => openBid(p.id, { renew: true }) }))
-            : panel('Transfer durumu', {}, h('p', { class: 't-s' }, p.listed ? 'Kulübü bu oyuncuyu satışa çıkardı; istenen bedel daha düşük.' : `Kulübü satmaya istekli değil. İstenen bedel yaklaşık ${fmt.money(act.askingPrice(p.id))}.`), btn('Teklif yap', { kind: 'pri', icon: 'euro', onClick: () => openBid(p.id) }))));
+            : panel('Transfer durumu', {}, h('p', { class: 't-s' }, p.listed ? 'Kulübü bu oyuncuyu satışa çıkardı; istenen bedel daha düşük.' : `Kulübü satmaya istekli değil. İstenen bedel yaklaşık ${fmt.money(act.askingPrice(p.id))}.`), jobless ? h('p', { class: 'mu t-s' }, 'Bir kulübe imza attığında teklif yapabilir, gözlemci gönderebilirsin.') : btn('Teklif yap', { kind: 'pri', icon: 'euro', onClick: () => openBid(p.id) }))));
 }
 
 /**

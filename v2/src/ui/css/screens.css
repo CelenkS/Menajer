@@ -1655,7 +1655,7 @@ li > button > .grow.ell > small{color:var(--tx2)}
 }
 .jm-bar{display:flex;flex-wrap:wrap;gap:var(--sp-3) var(--sp-5);align-items:end;margin-bottom:var(--sp-4)}
 .jm-club{display:flex;gap:10px;align-items:center;min-width:0} .jm-club>span{display:grid;min-width:0} .jm-club a{color:var(--tx);font-weight:600;text-decoration:none}
-.jm-sub{display:none;color:var(--tx2);font-size:11px}
+.jm-sub{display:block;color:var(--tx2);font-size:var(--fs-s);white-space:nowrap} .jm-sub .jm-ctry{display:inline-flex;vertical-align:-3px;gap:5px} .jm-rk small{color:var(--tx2);font-weight:400} .jm-ph{display:none;color:var(--tx2);font-size:11px;white-space:normal;line-height:1.35} .jm-exp{white-space:nowrap;font-weight:600}
 .jm-comp{display:flex;gap:8px;align-items:center;min-width:0}
 .jm-ctry{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
 .jm-rep,.jm-why{white-space:nowrap;color:var(--tx2)}
@@ -1666,7 +1666,7 @@ li > button > .grow.ell > small{color:var(--tx2)}
 .k-tbl tr.is-offer td{background:color-mix(in srgb,var(--acc) 8%,transparent)}
 .is-soon{color:var(--warn)}
 .jm-note{margin-top:var(--sp-3)}
-@media (max-width:760px){ .jm-sub{display:block} }
+@media (max-width:760px){ .jm-ph{display:block} .jm-sub{font-size:11px} .jm-sub .jm-flag,.jm-sub .jm-ctry img{display:none} }
 
 .jh-apps--m{margin:var(--sp-4) calc(-1 * var(--sp-5)) 0;border-top:1px solid var(--rule)}
 .jh-apps--m+.jh-foot{margin:0 calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5))}
