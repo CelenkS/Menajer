@@ -324,7 +324,7 @@ export function genPerson(W, rng, s) {
   const age = s.age ?? clamp(Math.round(rng.normal(s.role === 'chairman' ? 58 : s.role === 'agent' ? 45 : 47, 8)), 30, 75);
   const nm = s.name || makeName(rng, s.pool, { nickChance: 0 });
   const q = createPerson({ id, first: nm.first, last: nm.last, name: nm.name, born: bornFor(rng, age), nat: s.nat, role: s.role, sat,
-    rep: clamp(Math.round(s.level * 4.2 + rng.normal(0, 6)), 1, 100), clubId: s.clubId ?? null });
+    rep: clamp(Math.round((s.level + (s.payShift || 0)) * 4.2 + rng.normal(0, 6)), 1, 100), clubId: s.clubId ?? null });
   if (s.role === 'manager' || s.role === 'assistant') {
     const cult = W.countries[s.nat]?.cult;
     const philosophy = rng.pick(PHILO_BY_CULT[cult] || ['balanced', 'counter', 'possession', 'direct', 'wing', 'gegenpress']);
@@ -334,7 +334,7 @@ export function genPerson(W, rng, s) {
   if (s.role === 'chairman') q.chair = { wealth: clamp(Math.round(s.level + rng.normal(0, 3)), 1, 20), patience: rng.int(3, 18), ambition: clamp(Math.round(s.level + rng.normal(0, 3)), 1, 20), meddling: rng.int(2, 18) };
   if (s.role === 'agent') q.agent = { greed: rng.int(4, 19), clients: [] };
   if (s.clubId != null && s.role !== 'chairman') {
-    const yearly = staffWage(s.role, s.level, s.wageMul ?? 0.5);
+    const yearly = staffWage(s.role, s.level + (s.payShift || 0), s.wageMul ?? 0.5);
     q.contract = { wage: Math.round(yearly / 52 / 50) * 50, until: `${2027 + rng.int(0, 2)}-06-30` };
   }
   W.people[id] = q;
@@ -352,20 +352,30 @@ export function staffPlan(rep) {
   return { assistant: 1, coach: big ? 5 : mid ? 3 : 2, gkcoach: big ? 2 : 1, setpiece: big ? 1 : mid && rep >= 65 ? 1 : 0, fitness: big ? 2 : 1, physio: big ? 3 : mid ? 2 : 1, scout: big ? 6 : mid ? 3 : 1, analyst: big ? 2 : mid ? 1 : 0, dof: big || rep >= 68 ? 1 : 0, youthcoach: 1 };
 }
 
+/**
+ * Typical staff attribute level for a club's reputation. Curved, not linear: a straight rep/5.2 put every club of a
+ * strong league (rep 82-99) at level 17-19, where even a coach's unrelated attributes (physio, goalkeeping) hit 18-20
+ * and the whole backroom read "Seçkin". Now rep 99 ≈ 16.3, 90 ≈ 14.1, 82 ≈ 12.4, 60 ≈ 8.5, 30 ≈ 5.1 (key attributes sit about 3 above).
+ */
+export const staffLevel = (rep) => clamp(4 + 12.5 * Math.pow(clamp(rep, 0, 100) / 100, 2), 3, 19);
+
 /** Fill a club's people: chairman, manager (unless given), staff. */
 export function staffClub(W, rng, club, { pool, nat, managerName = null, managerNat = null, wageMul }) {
-  const lvl = clamp(club.rep / 5.2 + 1, 3, 19);
-  const ch = genPerson(W, rng, { role: 'chairman', nat, level: clamp(lvl + rng.normal(0, 2), 2, 20), clubId: club.id, pool });
+  const lvl = staffLevel(club.rep);
+  // wages and reputation keep the old linear scale so club finances are unchanged by the attribute curve; head coaches
+  // keep it for their attributes too, since AI managers' quality feeds their match decisions
+  const payShift = clamp(club.rep / 5.2 + 1, 3, 19) - lvl;
+  const ch = genPerson(W, rng, { role: 'chairman', nat, level: clamp(lvl + rng.normal(0, 2), 2, 20), clubId: club.id, payShift, pool });
   club.chairmanId = ch.id;
   if (club.managerId == null) {
     const mpool = managerNat ? pool : pool;
-    const m = genPerson(W, rng, { role: 'manager', nat: managerNat || (rng.chance(0.75) ? nat : nat), level: clamp(lvl + rng.normal(0.5, 1.5), 3, 20), clubId: club.id, pool: mpool, name: managerName, wageMul });
+    const m = genPerson(W, rng, { role: 'manager', nat: managerNat || (rng.chance(0.75) ? nat : nat), level: clamp(lvl + payShift + rng.normal(0.5, 1.5), 3, 20), clubId: club.id, payShift, pool: mpool, name: managerName, wageMul });
     club.managerId = m.id;
     m.history.push({ season: 2026, clubId: club.id, role: 'manager' });
   }
   const plan = staffPlan(club.rep);
   for (const role in plan) for (let i = 0; i < plan[role]; i++) {
-    const q = genPerson(W, rng, { role, nat, level: clamp(lvl + rng.normal(-0.5, 2), 2, 20), clubId: club.id, pool, wageMul });
+    const q = genPerson(W, rng, { role, nat, level: clamp(lvl + rng.normal(-0.5, 2), 2, 20), clubId: club.id, payShift, pool, wageMul });
     club.staffIds.push(q.id);
   }
 }

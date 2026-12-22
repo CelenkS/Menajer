@@ -21,7 +21,7 @@ import { createClub } from '../world/schema.js';
 import { stream } from '../core/rng.js';
 import { clamp } from '../core/util.js';
 import { makeName } from '../world/names.js';
-import { genPlayer, genPerson, ageAt, assignSquadRoles, assignNumbers, staffPlan, repFor, shortName, lum } from '../world/gen-common.js';
+import { genPlayer, genPerson, ageAt, assignSquadRoles, assignNumbers, staffPlan, staffLevel, repFor, shortName, lum } from '../world/gen-common.js';
 import { teamLevel, refreshValues } from '../career/valuation.js';
 import { autoRoles } from '../career/contracts.js';
 import { init as initFinance, wageBill } from '../career/finance.js';
@@ -418,13 +418,13 @@ export function createOwnClub(W, ctx, spec, data) {
   assignNumbers(W, c, rng);
   // people: chairman and backroom staff (fictional names as well)
   const nm = () => makeName(rng, pool(code), { nickChance: 0, avoid });
-  const lvl = clamp(c.rep / 5.2 + 1, 3, 19);
-  const ch = genPerson(W, rng, { role: 'chairman', nat: code, level: clamp(lvl, 2, 20), clubId: id, pool: pool(code), name: nm() });
+  const lvl = staffLevel(c.rep); const payShift = clamp(c.rep / 5.2 + 1, 3, 19) - lvl;
+  const ch = genPerson(W, rng, { role: 'chairman', nat: code, level: clamp(lvl, 2, 20), clubId: id, payShift, pool: pool(code), name: nm() });
   ch.chair = { wealth: s.wealth, patience: s.patience, ambition: s.expect === expectKeys(b.tier)[0] || s.expect === expectKeys(b.tier)[1] ? 17 : s.expect === 'avoidRel' ? 6 : 11, meddling: rng.int(3, 14) };
   c.chairmanId = ch.id;
   const plan = staffPlan(c.rep);
   for (const role in plan) for (let i = 0; i < plan[role]; i++) {
-    const q = genPerson(W, rng, { role, nat: code, level: clamp(lvl + rng.normal(-0.5, 2), 2, 20), clubId: id, pool: pool(code), wageMul: lc.wage, name: nm() });
+    const q = genPerson(W, rng, { role, nat: code, level: clamp(lvl + rng.normal(-0.5, 2), 2, 20), clubId: id, payShift, pool: pool(code), wageMul: lc.wage, name: nm() });
     q.contract.since = W.date;
     c.staffIds.push(q.id);
   }
