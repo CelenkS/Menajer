@@ -157,7 +157,7 @@ function renderShell(sc, hash) {
 
 /** Devam modes (src/ui/advance-run.js): label, phone label, menu hint. The default is a setting (advMode). */
 const ADV_LABEL = { day: '1 gün', match: 'Maça git', event: 'Sonraki olaya kadar', date: 'Şu güne git…' };
-const advMode = () => { const m = sel.settings?.()?.advMode; return m === 'match' || m === 'event' ? m : 'day'; };
+const advMode = () => { const m = sel.settings?.()?.advMode; return m === 'match' || m === 'day' ? m : 'event'; };
 /** The Devam button: always visible, says what comes next; the arrow beside it opens the advance options. */
 function devamButton(sc, where) {
   const custom = sc.devam ? sc.devam(state.current?.params || {}) : null;

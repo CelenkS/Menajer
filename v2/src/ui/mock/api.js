@@ -29,7 +29,7 @@ function persist() {
 }
 
 // ---------------------------------------------------------------- settings (global)
-const DEF_SETTINGS = { skin: 'gece', theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly', advMode: 'day', advPace: 'normal',
+const DEF_SETTINGS = { skin: 'gece', theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly', advMode: 'event', advPace: 'normal',
   continueStops: { mail: 'important', scout: true, deadline: true }, matchHighlights: 'key', currency: 'EUR', pinned: ['#/kadro', '#/taktik', '#/transfer/arama'] };
 export function settings() { try { return { ...DEF_SETTINGS, ...JSON.parse(localStorage.getItem('menajer2_settings') || '{}') }; } catch { return { ...DEF_SETTINGS }; } }
 
