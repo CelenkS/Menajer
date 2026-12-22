@@ -31,7 +31,7 @@ function scoutPanel(p) {
       fog ? h('div', { class: 'pl-sc__bar', role: 'img', 'aria-label': `${fog.exact} kesin, ${fog.ranged} aralık, ${fog.hidden} gizli özellik` },
         h('i', { class: 'is-ex', style: { width: `${fog.exact / tot * 100}%` } }), h('i', { class: 'is-rg', style: { width: `${fog.ranged / tot * 100}%` } }), h('i', { class: 'is-hd', style: { width: `${fog.hidden / tot * 100}%` } })) : null,
       fog ? h('ul', { class: 'pl-sc__l t-s' }, h('li', null, h('i', { class: 'is-ex' }), `Kesin ${fog.exact}`), h('li', null, h('i', { class: 'is-rg' }), `Aralık ${fog.ranged}${r.width ? ` (±${Math.ceil(r.width / 2)})` : ''}`), h('li', null, h('i', { class: 'is-hd' }), `Gizli ${fog.hidden}`)) : null,
-      h('p', { class: 't-prose pl-sc__p' }, r.stale ? 'Bu rapor 90 günden eski; bilgi her ay biraz azalır. Yeniden gözlemlemek iyi olur.' : r.pa == null ? 'Potansiyeli henüz okunamadı. Gözlem sürdükçe netleşir.' : 'Aralıklar her gün daralıyor; gerçek değer her zaman aralığın içinde.'),
+      h('p', { class: 't-prose pl-sc__p' }, r.stale ? 'Bu rapor 90 günden eski; bilgi her ay biraz azalır. Yeniden gözlemlemek iyi olur.' : r.pa == null ? (sel.me()?.club ? 'Potansiyeli henüz okunamadı. Gözlem sürdükçe netleşir.' : 'Potansiyeli henüz okunamadı. Bir kulübün gözlemcileriyle netleşir.') : 'Aralıklar her gün daralıyor; gerçek değer her zaman aralığın içinde.'),
       again));
 }
 /** World position code → tactical slot group (roles.js). */
@@ -127,13 +127,13 @@ function profile(params, ctx) {
         h('div', { class: 'pl-acts' }, actions)),
       h('dl', { class: 'pl-kpi' },
         h('div', null, h('dt', null, 'Güç'), h('dd', { class: 'num' }, p.ovrR ? `${p.ovrR[0]}–${p.ovrR[1]}` : p.ovr), fog ? h('small', null, `Bilgi %${p.kn}`) : null),
-        h('div', null, h('dt', null, 'Potansiyel'), h('dd', { class: 'num' }, p.pot ?? (p.potR ? `${p.potR[0]}–${p.potR[1]}` : '?')), h('small', null, p.pot != null ? (p.own ? 'Antrenör değerlendirmesi' : 'Gözlemci raporu') : 'Gözlemci gerekli')),
-        h('div', { class: 'pl-kpi__st' }, h('dt', null, 'Yetenek'), h('dd', null, starRow(p, 'ab', { size: 'l' })), h('small', null, 'Kulübüne göre')),
+        h('div', null, h('dt', null, 'Potansiyel'), h('dd', { class: 'num' }, p.pot ?? (p.potR ? `${p.potR[0]}–${p.potR[1]}` : '?')), h('small', null, p.pot != null ? (p.own ? 'Antrenör değerlendirmesi' : 'Gözlemci raporu') : jobless ? 'Kulüpsüzken okunamaz' : 'Gözlemci gerekli')),
+        h('div', { class: 'pl-kpi__st' }, h('dt', null, 'Yetenek'), h('dd', null, starRow(p, 'ab', { size: 'l' })), h('small', null, jobless ? 'Genel ölçeğe göre' : 'Kulübüne göre')),
         h('div', { class: 'pl-kpi__st' }, h('dt', null, 'Potansiyel yıldızı'), h('dd', null, starRow(p, 'pot', { size: 'l' })), h('small', null, starsOf(p).sure ? 'Ulaşabileceği seviye' : 'Gözlemci tahmini')),
         h('div', null, h('dt', null, 'Değer'), h('dd', { class: 'num' }, fmt.money(p.value)), h('small', null, `Maaş ${fmt.wage(p.wage)}`)))),
     h('nav', { class: 'pl-tabs', 'aria-label': 'Profil bölümleri' }, [['gen', 'Genel'], ['car', 'Kariyer ve istatistik'], ['con', 'Sözleşme']].map(([k, l]) => h('button', { type: 'button', class: tab === k ? 'is-on' : '', 'aria-pressed': String(tab === k), onclick: () => { ui.tab = k; refresh(); } }, l))),
     tab === 'gen' ? h('div', { class: 'pl-grid' },
-      panel('Özellikler', { sub: fog ? (p.kn < 25 ? 'İlk izlenim: geniş tahmini aralıklar. Gözlemci gönder, aralıklar daralsın.' : 'Çizgili değerler tahmini aralık; gözlem arttıkça daralır.') : `Kalın ve işaretli olanlar ${POS[p.pos[0]]?.[1].toLocaleLowerCase('tr')} için kritik`, cls: 'pl-attrs' },
+      panel('Özellikler', { sub: fog ? (p.kn < 25 ? (jobless ? 'İlk izlenim: geniş tahmini aralıklar. Bir kulübe geçip gözlemci gönderince aralıklar daralır.' : 'İlk izlenim: geniş tahmini aralıklar. Gözlemci gönder, aralıklar daralsın.') : jobless ? 'Çizgili değerler tahmini aralık; bir kulübe geçip gözlem yaptırınca daralır.' : 'Çizgili değerler tahmini aralık; gözlem arttıkça daralır.') : `Kalın ve işaretli olanlar ${POS[p.pos[0]]?.[1].toLocaleLowerCase('tr')} için kritik`, cls: 'pl-attrs' },
         attrSummary(p, shownGroups),
         h('div', { class: 'pl-acols' }, shownGroups.map((g) => attrColumn(g, p, key))),
         h('div', { class: 'pa-leg' }, [[5, '17–20'], [4, '14–16'], [3, '10–13'], [2, '6–9'], [1, '1–5']].map(([b, l]) => h('span', null, h('i', { class: `pa-l${b}` }), l)), h('span', null, h('i', { class: 'pa-lr' }), 'Tahmini aralık'), h('span', null, h('i', { class: 'pa-lk' }), 'Mevki için kritik'))),
