@@ -23,7 +23,8 @@ export function roundRobin(teams, rng, double = true) {
       const a = all[i], b = all[n - 1 - i];
       if (a == null || b == null) continue;
       // alternate the fixed team, and flip pairs by round parity for balance
-      const flip = i === 0 ? r % 2 === 1 : (r + i) % 2 === 0;
+      // (a fixed per-slot parity: teams move one slot a round, so their home/away alternates every round)
+      const flip = i === 0 ? r % 2 === 1 : i % 2 === 1;
       pairs.push(flip ? [b, a] : [a, b]);
     }
     rounds.push(pairs);
