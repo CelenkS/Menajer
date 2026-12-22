@@ -180,7 +180,7 @@ export function seasonReview(W, ctx, finals = {}) {
     if (fin.promoted) d += 25;
     for (const v of b.vision || []) { const ok = visionMet(W, club, v, fin); d += ok ? 4 : -3; v.met = ok; }
     b.confidence = clamp(b.confidence + d, 0, 100);
-    b.hist.push({ season: seasonOf(W.date) - 1, pos: fin.pos, exp: e.k, conf: Math.round(b.confidence) });
+    b.hist.push({ season: seasonOf(W.date) - (+W.date.slice(5, 7) >= 7 ? 1 : 0) /* runs before 30 June: the season that is ending */, pos: fin.pos, exp: e.k, conf: Math.round(b.confidence) });
     if (b.hist.length > 30) b.hist.shift();
     b.played = 0;
     if (club.managerId != null && b.confidence < threshold(W, club) + 10 && ctx.rng() < 0.75) sack(W, ctx, +cid, 'season');
