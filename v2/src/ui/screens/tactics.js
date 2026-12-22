@@ -641,6 +641,37 @@ function oppInstrPanel(opp, ps) {
       h('div', { class: 'tc-oi__c' }, meta.map((m) => h('label', { class: 'tc-oi__f' }, h('small', null, m.label), select(m.values.map((x) => ({ v: String(x.v), l: x.l })), String(oi[p.id]?.[m.id] ?? (m.values.find((x) => x.v === 0 || x.v === false || x.v === 'mixed') ?? m.values.find((x) => !x.plus) ?? m.values[0]).v), (v) => oiSet(opp.id, p.id, m.id, isNaN(+v) ? v : +v), { label: `${p.name}: ${m.label}` })))))))
       : empty('eye', 'Rakip oyuncularını tanımıyoruz', 'Gözlemci raporu gelince oyuncu bazlı talimat verebilirsin.'));
 }
+/** What each set-piece routine does on the pitch, what it needs from the XI, and where the ball goes (corner diagram). */
+const SP_FX = {
+  corner: {
+    mixed: { d: 'Hedef her kornerde değişir; rakip hazırlanamaz.', plus: 'Okunması zor', minus: 'Belirgin bir silahı öne çıkarmaz', needs: ['hea', 'jum'], z: [[30, 16], [52, 22], [70, 16]] },
+    near: { d: 'Top ön direğe sert gelir; koşan oyuncu kafayla yön değiştirir ya da arkaya uzatır.', plus: 'Kaleciye tepki süresi bırakmaz', minus: 'Hızlı ve cesur bir koşucu ister', needs: ['otb', 'bra', 'hea'], z: [[30, 14]] },
+    far: { d: 'Top arka direğe asılır; uzun oyuncular kafayla kaleye ya da ortaya indirir.', plus: 'Uzun oyunculara temiz top', minus: 'Uzun uçuş, kaleci çıkabilir', needs: ['hea', 'jum', 'str'], z: [[72, 16]] },
+    centre: { d: 'Top penaltı noktasına; en iyi hava topçumuz kalabalıkta vurur.', plus: 'Kaleye en tehlikeli bölge', minus: 'Alan markajı en çok burayı tutar', needs: ['hea', 'jum'], z: [[52, 26]] },
+    short: { d: 'Yakındaki arkadaşa kısa pas, sonra orta ya da kombinasyon.', plus: 'Topu kaybetmeden açı değiştirir', minus: 'Kontra riski, hava topçusu yoksa iyi', needs: ['pas', 'cro', 'tec'], z: [[8, 8]] },
+    edge: { d: 'Top ceza sahası dışındaki koşucuya; ilk vuruşla şut.', plus: 'Uzaktan şutörü kullanır', minus: 'Şut kaçarsa hemen kontra', needs: ['lon', 'tec'], z: [[52, 44]] },
+  },
+  fk: {
+    auto: { d: 'Vurucu mesafeye ve açıya göre karar verir.' },
+    direct: { d: 'Kaleye yakın her serbest vuruşta doğrudan şut.', plus: 'İyi bir vurucuyla gol kaynağı', minus: 'Kötü vurucuyla top boşa gider', needs: ['fk', 'tec'] },
+    cross: { d: 'Top ceza sahasına havadan; kafa vuruşu aranır.', plus: 'Hava topçularını oyuna katar', minus: 'Kaleci ve stoperlerin işine yarayabilir', needs: ['cro', 'hea', 'jum'] },
+    short: { d: 'Kısa pasla oyun yeniden kurulur.', plus: 'Topa sahip olmayı korur', minus: 'Tehlike yaratma şansı düşer', needs: ['pas', 'tec'] },
+  },
+  throw: {
+    auto: { d: 'En yakın arkadaşa, oyunun akışına göre.' },
+    short: { d: 'Ayağa kısa atış, topu tutarız.', plus: 'Top kaybı az', minus: 'Ceza sahasına tehdit yok', needs: ['pas'] },
+    long: { d: 'Rakip yarı sahada taç ceza sahasına uzun atılır.', plus: 'Korner gibi bir fırsat', minus: 'Uzun atışlı oyuncu ve hava topçuları ister', needs: ['thr', 'hea', 'jum'] },
+  },
+};
+const atV = (p, k) => { const v = p.at?.[k]; return Array.isArray(v) ? (v[0] + v[1]) / 2 : v || 0; };
+/** XI strength for a routine: mean of each needed attribute over its best three players. */
+function spScore(xiPs, needs) { if (!needs || !xiPs.length) return null; return needs.reduce((a, k) => a + xiPs.map((p) => atV(p, k)).sort((x, y) => y - x).slice(0, 3).reduce((b, v) => b + v, 0) / Math.min(3, xiPs.length), 0) / needs.length; }
+function cornerSvg(zones) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); el.setAttribute('viewBox', '0 0 104 52'); el.setAttribute('class', 'tc-spd'); el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = '<rect x="1" y="1" width="102" height="50" rx="2" class="tc-spd__f"/><path d="M22 1V30H82V1M38 1V11H66V1" class="tc-spd__l"/><circle cx="52" cy="22" r=".9" class="tc-spd__s"/><path d="M45 1h14" class="tc-spd__g"/>'
+    + zones.map(([x, y]) => `<path d="M3 3Q${(x + 3) / 2} ${Math.max(0, y - 16)} ${x} ${y}" class="tc-spd__b"/><circle cx="${x}" cy="${y}" r="6" class="tc-spd__z"/>`).join('') + '<circle cx="3" cy="3" r="1.8" class="tc-spd__k"/>';
+  return el;
+}
 function setPieces() {
   const t = tac(); const sq = sel.squad().filter((p) => !p.inj);
   const xi = t.slots.map((s) => s.pid).filter(Boolean);
@@ -651,7 +682,15 @@ function setPieces() {
       h('div', { class: 'ell' }, h('b', null, label), h('small', null, curP ? `${ATTR[a]}: ${curP.at[a]}` : note || 'Otomatik: maçta en uygun oyuncu')),
       select([{ v: '', l: 'Otomatik' }, ...list.map((p) => ({ v: String(p.id), l: `${p.name} (${ATTR[a]} ${p.at[a]})` }))], cur ? String(cur) : '', (v) => guard('setpieces', () => act.setTaker(k, v ? +v : null)), { label }));
   };
-  const routine = (k, label, opts, d) => h('div', { class: 'tc-ti' }, h('div', { class: 'tc-ti__h' }, h('h3', { class: 't-h' }, label), h('small', null, d)), seg(opts, t.routines?.[k] || opts[0].v, (v) => guard('setpieces', () => act.setRoutine(k, v)), { label, size: 'wide' }));
+  const xiPs = xi.map((id) => sel.player(id)).filter(Boolean);
+  const routine = (k, label, opts, d) => {
+    const cur = t.routines?.[k] || opts[0].v; const FX = SP_FX[k] || {}; const fx = FX[cur];
+    const scored = opts.map((o) => ({ v: o.v, s: spScore(xiPs, FX[o.v]?.needs) })).filter((x) => x.s != null).sort((a, b) => b.s - a.s); const top = scored[0];
+    const o2 = opts.map((o) => ({ ...o, tip: FX[o.v]?.d || null, l: top && o.v === top.v ? `${o.l} ★` : o.l }));
+    return h('div', { class: 'tc-ti' }, h('div', { class: 'tc-ti__h' }, h('h3', { class: 't-h' }, label), h('small', null, d)), seg(o2, cur, (v) => guard('setpieces', () => act.setRoutine(k, v)), { label, size: 'wide' }),
+      fx ? h('div', { class: ['tc-spx', fx.z && 'has-d'] }, fx.z ? cornerSvg(fx.z) : null, h('div', null, h('p', null, fx.d), fx.plus ? h('small', { class: 'is-up' }, `+ ${fx.plus}`) : null, fx.minus ? h('small', { class: 'is-down' }, `− ${fx.minus}`) : null,
+        top ? h('small', { class: 'mu' }, `★ Kadromuza en uygun: ${opts.find((o) => o.v === top.v)?.l} (${(FX[top.v].needs || []).map((a) => ATTR[a]).join(', ').toLocaleLowerCase('tr')} güçlü)`) : null)) : null);
+  };
   const SD = [{ v: 'zonal', l: 'Alan', plus: 'Ceza sahası bölgeleri hep dolu', minus: 'Koşu yapan oyuncu boşta kalabilir' }, { v: 'mixed', l: 'Karışık' }, { v: 'man', l: 'Adam adama', plus: 'Rakibin hava topu iyi oyuncuları tutulur', minus: 'Perdelemeyle kolay kurtulunur' }];
   return h('div', null, tacticsHead('Kornerler, serbest vuruşlar, taçlar ve kullanıcılar'), delegBar(['setpieces']),
     h('div', { class: 'tc-sp' },

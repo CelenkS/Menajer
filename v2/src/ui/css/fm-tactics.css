@@ -283,3 +283,12 @@ button.fmt-pos:hover{background:var(--acc);color:var(--acc-on)}
   .fmt-opt__v{grid-template-columns:minmax(0,1fr)}
   .fmt-tb__r{max-width:70px} .fmt-tb__n{max-width:64px}
 }
+/* set pieces: what the chosen routine does (corner target diagram, gain/cost, best fit for the XI) */
+.tc-spx{display:grid;gap:var(--sp-2);align-items:start;margin-top:var(--sp-1);padding:10px 12px;border-radius:var(--r-m);background:var(--s2)}
+.tc-spx.has-d{grid-template-columns:132px minmax(0,1fr)}
+.tc-spx p{margin:0 0 4px;font:500 13.5px/1.4 var(--f-body)}
+.tc-spx small{display:block;font:500 12px/1.35 var(--f-body)} .tc-spx .is-up{color:var(--pos,var(--acc-tx))} .tc-spx .is-down{color:var(--neg)}
+.tc-spd{width:100%;height:auto;display:block}
+.tc-spd__f{fill:#1f5a35;stroke:rgba(255,255,255,.55);stroke-width:.6} .tc-spd__l,.tc-spd__g{fill:none;stroke:rgba(255,255,255,.55);stroke-width:.6} .tc-spd__g{stroke:#fff;stroke-width:1.6}
+.tc-spd__s{fill:#fff} .tc-spd__b{fill:none;stroke:var(--acc);stroke-width:.9;stroke-dasharray:2 1.6} .tc-spd__z{fill:color-mix(in srgb,var(--acc) 35%,transparent);stroke:var(--acc);stroke-width:.8} .tc-spd__k{fill:#fff}
+@media (max-width:560px){.tc-spx.has-d{grid-template-columns:1fr}.tc-spd{max-width:220px}}
