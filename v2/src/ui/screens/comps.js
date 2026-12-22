@@ -167,14 +167,31 @@ function bracket(comp) {
   const ko = comp.stages.filter((s) => s.type === 'ko');
   return h('div', { class: 'cp-br' }, ko.map((st) => stageCol(comp, st)));
 }
+/** Where we stand in a knockout cup, in words: the current tie, a bye, the next draw, or how we went out. */
+function cupStatus(comp) {
+  const id = me().id; const ko = (comp.stages || []).filter((s) => s.type === 'ko');
+  if (!ko.length) return { text: 'Kupada yoldayız' };
+  const oppName = (t) => clubName(sel.club(t.a === id ? t.b : t.a));
+  let k = -1; ko.forEach((s, i) => { if (s.ties?.some((t) => t.a === id || t.b === id)) k = i; });
+  const drawOf = (s) => (s?.dates?.[0] ? `kura sonrası ${fmt.dm(s.dates[0])}` : 'kura bekleniyor');
+  if (k < 0) {
+    const bye = (comp.ext?.byes || []).includes(id);
+    if (bye) return { text: `1. turu bay geçiyoruz; ilk maçımız ${ko[1]?.name || '2. tur'}, ${drawOf(ko[1])}`, kpi: { l: 'İlk maç', v: ko[1]?.name || '2. tur' } };
+    return { text: comp.teams && !comp.teams.includes(id) ? 'Bu kupada yer almıyoruz' : `İlk tur, ${drawOf(ko[0])}` };
+  }
+  const s = ko[k]; const t = s.ties.find((x) => x.a === id || x.b === id); const v = tieView(t);
+  if (t.winner != null && t.winner !== id) return { text: `Kupaya veda ettik: ${s.name}, ${oppName(t)}${v.sa != null ? ` (${t.a === id ? v.sa : v.sb}–${t.a === id ? v.sb : v.sa})` : ''}`, kpi: { l: 'Elendiğimiz tur', v: s.name } };
+  if (t.winner === id) return k === ko.length - 1 ? { text: 'Kupayı kazandık', kpi: { l: 'Sonuç', v: 'Şampiyon' } } : { text: `${s.name} geçildi; ${ko[k + 1].name}, ${drawOf(ko[k + 1])}`, kpi: { l: 'Sıradaki tur', v: ko[k + 1].name } };
+  return { text: `${s.name}: ${oppName(t)}${v.date ? `, ${fmt.long(v.date)}` : ''}`, kpi: { l: 'Şu anki tur', v: s.name } };
+}
 function cup() {
   const myC = me().country || sel.comp(me().compId)?.country;
   const cups = compsAll().filter((c) => (c.kind === 'cup' || c.kind === 'supercup') && (!c.country || c.country === myC)).sort((a, b) => (a.kind === 'cup' ? 0 : 1) - (b.kind === 'cup' ? 0 : 1));
   if (!cups.length) return h('div', null, pageHead({ title: 'Kupa' }), panel(null, {}, h('div', { class: 'k-pn__b' }, empty('comps', 'Kupa yok', 'Bu ülkede yerel kupa bulunmuyor.'))));
   const cur = cups[0];
-  const still = cur.stages ? !cur.stages.some((s) => s.ties?.some((t) => (t.a === me().id || t.b === me().id) && t.winner != null && t.winner !== me().id)) : true;
+  const st = cupStatus(cur);
   return h('div', null,
-    pageHead({ title: compTitle(cur), sub: still ? 'Kupada yoldayız' : 'Kupaya veda ettik', kpis: [{ l: 'Tur sayısı', v: String(cur.stages ? cur.stages.filter((s) => s.type === 'ko').length : '–') }] }),
+    pageHead({ title: compTitle(cur), sub: st.text, kpis: [st.kpi, { l: 'Tur sayısı', v: String(cur.stages ? cur.stages.filter((s) => s.type === 'ko').length : '–') }].filter(Boolean) }),
     cups.map((c) => panel(compTitle(c, c.name, 22), { flush: true, sub: kindWord[c.kind] }, h('div', { class: 'cp-scroll' }, bracket(c)))));
 }
 
