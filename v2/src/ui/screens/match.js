@@ -131,7 +131,7 @@ export function mountMatch(root, o) {
   const hud = createHud(stage, { home: teams[0], away: teams[1], comp, userSide, clubUi: cUi, crest: (T, size) => crest({ name: T.name, colors: T.colors, abbr: T.abbr, short: T.short, design: T.design, founded: T.founded }, size), venue: { stadium: venue.stadium, city: venue.city, attendance: att } });
   function placeHud() {
     const parts = ['.mh-bug', '.mh-bugsub', '.mh-mom'].map((q) => hud.root.querySelector(q) || topbar.querySelector(q)).filter(Boolean);
-    if (desk.matches) topbar.append(...parts); else hud.root.prepend(...parts);
+    hud.root.prepend(...parts);   // scoreboard sits on the pitch; the pitch runs full height (no top bar)
   }
   placeHud();
 
