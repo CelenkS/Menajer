@@ -418,6 +418,7 @@ li.is-new .hm-mail__dot{background:var(--acc)}
 .pm-probs li.is-warn>svg{color:var(--warn-tx)} .pm-probs li.is-bad>svg{color:var(--neg-tx)}
 .pm-probs p{margin:0 0 6px;font-size:var(--fs-d)}
 .pm-cands{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.pm-probs li>.grow>small{display:block;margin:0 0 8px;font-size:var(--fs-s)}
 .pm-opp{display:grid;gap:8px;margin:0}
 .pm-opp div{display:grid;grid-template-columns:110px 1fr;gap:var(--sp-3);font-size:var(--fs-d)} .pm-opp dt{color:var(--mu)} .pm-opp dd{margin:0;font-weight:var(--fw-semi)}
 .pm-star{display:flex;gap:var(--sp-3);align-items:center;margin-top:var(--sp-4);padding-top:var(--sp-4);border-top:1px solid var(--rule);color:var(--tx);text-decoration:none}

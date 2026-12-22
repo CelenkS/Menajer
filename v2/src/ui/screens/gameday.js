@@ -6,7 +6,7 @@ import { achieve } from '../../core/achieve.js';
 import { vizOf, shotMap, heatMap, passNet } from '../ds/pitchviz.js';
 import { h, s, icon, btn, panel, pageHead, face, ovr, posChip, tag, empty, crest, formRow, duel, seg, clubName } from '../ds/ui.js';
 import { pitchSvg, xgTimeline } from '../ds/charts.js';
-import { fmt, styleOf, clubShort } from '../ds/football.js';
+import { fmt, styleOf, clubShort, POS } from '../ds/football.js';
 import { sheet, toast } from '../ds/overlay.js';
 import { sel, act } from '../port.js';
 import { register, go, allScreens, refresh } from '../router.js';
@@ -185,6 +185,8 @@ function prematch(params) {
   const mgr = sel.person(opp.managerId);
   const oppTop = sel.squad(opp.id).filter((p) => p.kn >= 25).sort((a, b) => b.ovr - a.ovr)[0];
   const talked = ui.talked[`pre:${f.id}`];
+  // a fresh career starts with an empty XI: one line with the fill action instead of eleven repeated candidate lists
+  const empties = probs.filter((p) => p.kind === 'empty'); const manyEmpty = empties.length > 2;
   return h('div', { class: 'pm' },
     pageHead({ title: 'Maç önü', eyebrow: compEyebrow(f), sub: `${compName(f)}, ${roundName(f)}, ${fmt.long(f.date)}` }),
     h('section', { class: 'pm-band k-pn--stage', 'aria-label': 'Eşleşme' },
@@ -195,7 +197,10 @@ function prematch(params) {
       h('div', { class: 'pm-main' }, duelPitch(f),
         h('div', { class: 'k-grid2' },
           panel('Yedekler', { flush: true, sub: `${bench.length} oyuncu` }, bench.length ? h('ul', { class: 'pm-bench' }, bench.map((p) => h('li', null, posChip(p.pos[0]), h('a', { href: `#/oyuncu/${p.id}`, class: 'ell grow' }, p.name), h('small', { class: p.cond < 80 ? 'warn' : 'mu' }, `%${p.cond}`), ovr(p)))) : h('div', { class: 'k-pn__b' }, empty('squad', 'Yedek yok', 'Taktik ekranından yedek kulübesini doldur.'))),
-          panel('Dikkat', { sub: probs.length ? `${probs.length} konu` : 'Her şey hazır' }, probs.length ? h('ul', { class: 'pm-probs' }, probs.map((p) => { const c = candidates(p.slot, 3);
+          panel('Dikkat', { sub: probs.length ? `${probs.length} konu` : 'Her şey hazır' }, probs.length ? h('ul', { class: 'pm-probs' }, manyEmpty ? h('li', { class: 'is-bad' }, icon('cross', { size: 16 }), h('div', { class: 'grow' }, h('p', null, `İlk 11'de ${empties.length} mevki boş`),
+              h('small', { class: 'mu' }, 'Tek tek seçmek için taktik ekranına geç ya da yardımcın en uygun oyuncuları yerleştirsin.'),
+              h('div', { class: 'pm-cands' }, btn('Yardımcım doldursun', { kind: 'sec', size: 's', icon: 'squad', onClick: () => { act.fillXI(); toast('Yardımcın boş mevkilere oyuncu yerleştirdi'); refresh(); } }), btn('Taktik ekranı', { kind: 'ghost', size: 's', href: '#/taktik' })))) : null,
+            probs.filter((p) => !(manyEmpty && p.kind === 'empty')).map((p) => { const c = candidates(p.slot, 3);
             return h('li', { class: p.soft ? 'is-warn' : 'is-bad' }, icon(p.soft ? 'alert' : 'cross', { size: 16 }), h('div', { class: 'grow' }, h('p', null, p.text),
               c.length ? h('div', { class: 'pm-cands' }, h('small', { class: 'mu' }, 'Yerine:'), c.map(({ p: cp }) => btn(`${lastName(cp.name)} (${cp.ovr})`, { kind: 'ghost', size: 's', onClick: () => { act.setSlot(p.slot, cp.id); toast(`${cp.name} ilk 11'de`); } }))) : null)); }))
             : empty('check', 'İlk 11 hazır', 'Sakat, cezalı ya da mevkisi dışında oynayan oyuncu yok.')))),
@@ -203,11 +208,11 @@ function prematch(params) {
         matchDayPanel(f),
         panel('Rakip', { action: h('a', { class: 'k-link', href: '#/taktik/rakip' }, 'Rapor', icon('right', { size: 14 })) },
           h('dl', { class: 'pm-opp' }, h('div', null, h('dt', null, 'Oyun tarzı'), h('dd', null, styleOf(mgr) || 'Dengeli')), h('div', null, h('dt', null, 'Teknik direktör'), h('dd', null, mgr?.name || '–')), h('div', null, h('dt', null, 'Diziliş'), h('dd', null, opp.tactics?.formation || '4-4-2'))),
-          oppTop ? h('a', { class: 'pm-star', href: `#/oyuncu/${oppTop.id}` }, face(oppTop, opp, 44), h('span', null, h('b', null, oppTop.name), h('small', null, `${oppTop.stats.g} gol, ${oppTop.stats.apps} maç`))) : null),
+          oppTop ? h('a', { class: 'pm-star', href: `#/oyuncu/${oppTop.id}` }, face(oppTop, opp, 44), h('span', null, h('b', null, oppTop.name), h('small', null, oppTop.stats.apps ? `${oppTop.stats.g} gol, ${oppTop.stats.apps} maç` : `${(POS[oppTop.pos[0]] || [oppTop.pos[0]])[0]}, ${oppTop.age} yaş, kadronun en iyisi`))) : null),
         h('section', { class: 'k-pn pm-go' }, h('h2', { class: 't-h' }, 'Hazır mısın?'),
           h('p', { class: 'mu' }, hard.length ? `Başlamadan önce ${hard.length} sorunu çözmelisin: ${problemList(hard)}.` : `İlk 11 tamam. Taktik uyumu %${famData().overall ?? 0}, ${famWord(famData().overall ?? 0).toLocaleLowerCase('tr')}.${ui.pressed[f.id] ? ' Basın toplantısı bitti.' : ''}`),
           !isToday ? h('p', { class: 'warn t-s' }, `Maç ${fmt.rel(sel.date(), f.date)}. Devam ile maç gününe gelebilirsin.`) : null,
-          hard.some((x) => x.kind === 'empty') ? btn('Boş yerleri yardımcım doldursun', { kind: 'sec', icon: 'squad', onClick: () => { act.fillXI(); toast('Yardımcın boş mevkilere oyuncu yerleştirdi'); refresh(); } }) : null,
+          hard.some((x) => x.kind === 'empty') && !manyEmpty ? btn('Boş yerleri yardımcım doldursun', { kind: 'sec', icon: 'squad', onClick: () => { act.fillXI(); toast('Yardımcın boş mevkilere oyuncu yerleştirdi'); refresh(); } }) : null,
           watchMode(),
           isToday && !talked ? btn('Soyunma odasına geç', { kind: 'pri', size: 'l', icon: 'door', disabled: hard.length > 0, onClick: () => openTeamTalk('pre', f.id, { onDone: () => refresh() }) }) : null,
           isToday ? btn(talked ? 'Maça çık' : 'Konuşmadan maça çık', { kind: talked ? 'pri' : 'sec', size: talked ? 'l' : null, icon: 'whistle', disabled: hard.length > 0, onClick: () => kickoff(f.id), attrs: { 'data-test': 'kickoff' } }) : null,
