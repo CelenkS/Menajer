@@ -632,13 +632,41 @@ function oiSet(oppId, pid, k, v) {
   if (Object.keys(cur).length) all[pid] = cur; else delete all[pid];
   localStorage.setItem(oiKey(oppId), JSON.stringify(all)); oiSync(oppId); refresh();
 }
+/** The assistant's opposition instruction for one opponent player (by his strongest threat), or null. */
+export function oiSuggest(p) {
+  const a = (k) => atV(p, k); const g = p.pos?.[0] || '';
+  if (g === 'GK') return null;
+  if (['ST', 'AMC', 'AML', 'AMR'].includes(g) && a('fin') >= 14) return { k: 'tight', v: 1, why: `golcü, bitiricilik ${Math.round(a('fin'))}` };
+  if (a('dri') >= 14 && a('pac') >= 13) return { k: 'tackle', v: -1, why: `çalımcı ve hızlı (dribling ${Math.round(a('dri'))}): ayakta kalalım, faule gitmeyelim` };
+  if (Math.max(a('vis'), a('pas')) >= 15) return { k: 'press', v: 1, why: `oyun kurucu (pas ${Math.round(Math.max(a('vis'), a('pas')))}): topu rahat almasın` };
+  if (['DL', 'DR', 'WBL', 'WBR', 'ML', 'MR'].includes(g) && a('cro') >= 14) return { k: 'foot', v: 1, why: `ortacı (orta ${Math.round(a('cro'))}): zayıf ayağına zorlayalım` };
+  if (g === 'ST' && a('hea') >= 15) return { k: 'tight', v: 1, why: `hava topunda güçlü (kafa ${Math.round(a('hea'))})` };
+  return null;
+}
+/** Opponent's likely XI on a pitch (the AI's tactic for this fixture), with each player's threat. */
+function oppXIBoard(opp) {
+  let r = null; try { r = sel.oppTactics(opp.id); } catch (e) { r = null; } if (!r || !r.slots?.length) return null;
+  const defs = sel.formation(r.formation) || [];
+  return panel('Muhtemel ilk 11', { sub: `${r.formation} · ${styleOf({ style: r.style }) || 'Dengeli'}` },
+    h('div', { class: ['tc-pitch', 'on-pitch', 'op-xi'], role: 'img', 'aria-label': `${opp.name} muhtemel ilk 11, ${r.formation}` }, pitchSvg({ fit: 'none' }),
+      r.slots.map((x, i) => { const d = defs[i]; if (!d) return null; const p = x.pid ? sel.player(x.pid) : null; const known = p && p.kn >= 25; const sg = known ? oiSuggest(p) : null;
+        const pos = xy(d);
+        return h('a', { class: ['op-xi__d', sg && 'is-threat'], href: p ? `#/oyuncu/${p.id}` : null, style: { left: pos.left, top: `${100 - parseFloat(pos.top)}%` }, 'data-tip': sg ? `${x.name}: ${sg.why}` : x.name || '' },
+          h('i', null, x.pos ? POS[x.pos]?.[0] || x.pos : '?'), h('small', null, x.name ? lastName(x.name) : '–')); })));
+}
 function oppInstrPanel(opp, ps) {
   const meta = oppMeta(); oiFresh(opp.id); const oi = oiGet(opp.id);
   const list = ps.filter((p) => p.kn >= 25).slice(0, 11);
+  const sug = list.map((p) => ({ p, s: oiSuggest(p) })).filter((x) => x.s && oi[x.p.id]?.[x.s.k] !== x.s.v);
+  const valL = (k, v) => meta.find((m) => m.id === k)?.values.find((x) => x.v === v);
   return panel('Rakibe özel talimatlar', { cls: 'k-span2', sub: 'Maçta oyuncunun oynadığı mevkiye uygulanır (ör. tüm stoperler)' }, delegBar(['opposition']),
-    list.length ? h('div', { class: 'tc-oi' }, list.map((p) => h('div', { class: ['tc-oi__r', oi[p.id] && 'is-set'] },
-      h('a', { href: `#/oyuncu/${p.id}`, class: 'tc-oi__p' }, face(p, opp, 34), h('span', { class: 'ell' }, h('b', null, p.name), h('small', null, posChip(p.pos[0], { dim: true }), `${p.age} yaş`)), ovr(p, { size: 's' })),
-      h('div', { class: 'tc-oi__c' }, meta.map((m) => h('label', { class: 'tc-oi__f' }, h('small', null, m.label), select(m.values.map((x) => ({ v: String(x.v), l: x.l })), String(oi[p.id]?.[m.id] ?? (m.values.find((x) => x.v === 0 || x.v === false || x.v === 'mixed') ?? m.values.find((x) => !x.plus) ?? m.values[0]).v), (v) => oiSet(opp.id, p.id, m.id, isNaN(+v) ? v : +v), { label: `${p.name}: ${m.label}` })))))))
+    sug.length ? h('div', { class: 'tc-oi__all' }, h('p', { class: 't-s' }, `Yardımcın ${sug.length} oyuncu için talimat öneriyor.`), btn('Önerilerin hepsini uygula', { kind: 'sec', size: 's', icon: 'check', onClick: () => { for (const x of sug) oiSet(opp.id, x.p.id, x.s.k, x.s.v); toast(`${sug.length} rakip oyuncuya talimat verildi`); refresh(); } })) : null,
+    list.length ? h('div', { class: 'tc-oi' }, list.map((p) => { const sg = oiSuggest(p); const sgOn = sg && oi[p.id]?.[sg.k] === sg.v; const set = Object.entries(oi[p.id] || {}).map(([k, v]) => valL(k, v)).filter((x) => x && (x.plus || x.minus));
+      return h('div', { class: ['tc-oi__r', oi[p.id] && 'is-set'] },
+      h('div', { class: 'tc-oi__w' }, h('a', { href: `#/oyuncu/${p.id}`, class: 'tc-oi__p' }, face(p, opp, 34), h('span', { class: 'ell' }, h('b', null, p.name), h('small', null, posChip(p.pos[0], { dim: true }), `${p.age} yaş`)), ovr(p, { size: 's' })),
+        sg ? h('div', { class: ['tc-oi__s', sgOn && 'is-on'] }, h('small', null, `${sgOn ? '✓ ' : 'Öneri: '}${valL(sg.k, sg.v)?.l || ''}, ${sg.why}`), sgOn ? null : btn('Uygula', { kind: 'ghost', size: 's', onClick: () => { oiSet(opp.id, p.id, sg.k, sg.v); refresh(); } })) : null,
+        set.length ? h('div', { class: 'tc-oi__fx' }, set.map((x) => h('small', null, x.plus ? h('span', { class: 'is-up' }, `+ ${x.plus}`) : null, x.minus ? h('span', { class: 'is-down' }, ` − ${x.minus}`) : null))) : null),
+      h('div', { class: 'tc-oi__c' }, meta.map((m) => h('label', { class: 'tc-oi__f' }, h('small', null, m.label), select(m.values.map((x) => ({ v: String(x.v), l: x.l })), String(oi[p.id]?.[m.id] ?? (m.values.find((x) => x.v === 0 || x.v === false || x.v === 'mixed') ?? m.values.find((x) => !x.plus) ?? m.values[0]).v), (v) => oiSet(opp.id, p.id, m.id, isNaN(+v) ? v : +v), { label: `${p.name}: ${m.label}` }))))); }))
       : empty('eye', 'Rakip oyuncularını tanımıyoruz', 'Gözlemci raporu gelince oyuncu bazlı talimat verebilirsin.'));
 }
 /** What each set-piece routine does on the pitch, what it needs from the XI, and where the ball goes (corner diagram). */
@@ -766,10 +794,11 @@ function opposition() {
       h('dl', { class: 'op-facts' }, h('div', null, h('dt', null, 'Sıra'), h('dd', null, row ? h('a', { href: '#/maclar/lig', class: 'op-ln' }, `${row.pos || tbl.indexOf(row) + 1}.`) : '–')), h('div', null, h('dt', null, 'Form'), h('dd', null, form.length ? formRow(form.map((x) => x.r)) : '–')),
         h('div', null, h('dt', null, 'Diziliş'), h('dd', null, opp.tactics?.formation || '4-4-2')), h('div', null, h('dt', null, 'Teknik direktör'), h('dd', null, mgr ? h('a', { href: `#/kulupler/${opp.id}`, class: 'op-ln', 'data-tip': `${mgr.name}: ${opp.name} profili` }, mgr.name) : '–')), h('div', null, h('dt', null, 'Oyun tarzı'), h('dd', null, styleOf(mgr) || 'Dengeli')))),
     h('div', { class: 'k-grid2' },
-      panel('Zayıf ve güçlü yönleri', { sub: `Rapor güveni %${kn}` }, notes.length ? h('ul', { class: 'op-notes' }, notes.map(([tone, ti, tx, patch]) => h('li', { class: `is-${tone}` }, h('b', null, ti), h('p', null, tx), btn('Bunu uygula', { kind: 'ghost', size: 's', onClick: () => { act.setTactics(patch); toast('Talimat güncellendi'); } }))))
+      h('div', { class: 'tc-col' }, panel('Zayıf ve güçlü yönleri', { sub: `Rapor güveni %${kn}` }, notes.length ? h('ul', { class: 'op-notes' }, notes.map(([tone, ti, tx, patch]) => h('li', { class: `is-${tone}` }, h('b', null, ti), h('p', null, tx), btn('Bunu uygula', { kind: 'ghost', size: 's', onClick: () => { act.setTactics(patch); toast('Talimat güncellendi'); } }))))
         : empty('scout', 'Belirgin bir açık bulunmadı', kn < 40 ? 'Rakip hakkında bilgimiz az. Analist ya da gözlemci göndererek raporu netleştirebilirsin.' : 'Dengeli bir takım. Kendi oyununa odaklan.', kn < 40 ? btn('Gözlemci gönder', { kind: 'sec', size: 's', onClick: () => { const r = act.scout({ kind: 'nextOpp', target: opp.id, clubId: opp.id }); toast(r?.msg || 'Gözlemci yola çıktı', { tone: r?.ok === false ? 'neg' : '' }); } }) : null)),
       panel('Dikkat edilecek oyuncular', { flush: true }, known.length ? h('ul', { class: 'op-key' }, known.slice(0, 5).map((p) => h('li', null, h('a', { href: `#/oyuncu/${p.id}` }, face(p, opp, 36), h('span', { class: 'grow ell' }, h('b', null, p.name), h('small', null, `${p.age} yaş, ${p.stats.g} gol`)), posChip(p.pos[0]), ovr(p)))))
-        : h('div', { class: 'k-pn__b' }, empty('eye', 'Oyuncuları tanımıyoruz', 'Gözlemci raporu gelince en tehlikeli oyuncular burada listelenir.'))),
+        : h('div', { class: 'k-pn__b' }, empty('eye', 'Oyuncuları tanımıyoruz', 'Gözlemci raporu gelince en tehlikeli oyuncular burada listelenir.')))),
+      oppXIBoard(opp),
       oppInstrPanel(opp, ps),
       panel('Kadrosu', { flush: true, cls: 'k-span2', sub: `${ps.length} oyuncu; bir isme dokun, profili açılır` }, h('div', { class: 'op-sq' }, [['gk', 'Kaleciler'], ['def', 'Savunma'], ['mid', 'Orta saha'], ['att', 'Hücum']].map(([k, l]) => {
         const list = ps.filter((p) => lineOf(p) === k); if (!list.length) return null;
