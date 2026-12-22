@@ -241,9 +241,15 @@ export function forecast(W, clubId) {
   const homeGames = 17;
   // price policy: dearer tickets, fewer people (attendance.js elasticity 0.75) → net ×m^0.25
   const gate = (club.stadium?.seats || 15000) * 0.65 * ticketPrice(W, club) * Math.pow(ticketMult(club), 0.25) * homeGames;
-  const income = f.model.sponsor + f.model.merch + tvEqualAnnual(W, club) + gate;
+  const tv = tvEqualAnnual(W, club);
+  const income = f.model.sponsor + f.model.merch + tv + gate;
   const fac = club.facilities || { train: 10, youth: 10, recruit: 10 };
-  const costs = (wageBill(W, clubId) + staffBill(W, clubId)) * 52 + 12 * Math.sqrt(M) * (((fac.train || 10) + (fac.youth || 10)) * 9000 + (fac.youth || 10) * 7000 + (fac.recruit || 10) * 3500) + instalmentDebt(club) + loanYear(W, f);
-  return { income: Math.round(income), costs: Math.round(costs), net: Math.round(income - costs) };
+  const facCost = 12 * Math.sqrt(M) * (((fac.train || 10) + (fac.youth || 10)) * 9000 + (fac.youth || 10) * 7000 + (fac.recruit || 10) * 3500);
+  const wages = wageBill(W, clubId) * 52, staffY = staffBill(W, clubId) * 52, inst = instalmentDebt(club), loanY = loanYear(W, f);
+  const costs = wages + staffY + facCost + inst + loanY;
+  // parts: the same sums broken down for the finance screen (they add up to income and costs)
+  const R = Math.round;
+  return { income: R(income), costs: R(costs), net: R(income - costs),
+    parts: { income: { gate: R(gate), tv: R(tv), sponsor: R(f.model.sponsor), merch: R(f.model.merch) }, costs: { wages: R(wages), staff: R(staffY), facilities: R(facCost), instalments: R(inst), loan: R(loanY) } } };
 }
 export { leagueWealth };

@@ -2348,3 +2348,19 @@ tr:hover .sq-put,tr:focus-within .sq-put,.sq-put:focus-visible,.sq-put[aria-expa
 /* U-14: bracket columns share the panel width (min 180 px) so a five-round row fits at 1440 instead of cutting the
    Final box at the panel edge; narrower screens still scroll sideways as before */
 .cp-br:not(.cp-br--one) > .cp-col{flex:1 0 180px;width:auto;max-width:280px}
+/* ==========================================================================
+   Arayüz denetimi (2026-12-22)
+   ========================================================================== */
+/* Oyuncu profili, telefon: yüz adın yanında (tek başına bir satır kaplamıyor), KPI'lar altta tam genişlik */
+@media (max-width:760px){
+  .pl-hero{grid-template-columns:72px minmax(0,1fr);column-gap:var(--sp-3)}
+  .pl-hero__face .k-face{width:72px;height:72px}
+  .pl-no{font-size:26px;left:auto;right:-8px;bottom:-8px}
+  .pl-hero .pl-kpi{grid-column:1/-1}
+  .pl-name{font-size:26px;line-height:1.05}
+}
+@media (max-width:760px){ .pl-hero .pl-acts{display:flex;flex-wrap:wrap;gap:6px} .pl-hero .pl-acts .k-btn{min-height:40px;padding-inline:10px} }
+/* Finans: sezon tahmini kalemleri */
+.fn-fc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4);margin:var(--sp-4) 0;padding-top:var(--sp-4);border-top:1px solid var(--rule)}
+.fn-fc__h{display:block;color:var(--mu);font-size:var(--fs-s);margin-bottom:var(--sp-2)}
+@media (max-width:760px){ .fn-fc{grid-template-columns:minmax(0,1fr)} }
