@@ -12,6 +12,7 @@ import { createDirector, MODES } from '../../render/highlights.js';
 import { createBoard2d } from '../../render/board2d.js';
 import { createPitch } from '../../render/pitch.js';
 import { createMatchView } from '../../render3d/view.js';
+import { createMatchAdvisor } from '../../game/match-advice.js';
 import { resolveKits, lookFor, setFaceSource } from '../../render/sprites.js';
 import { createHud, hudFrame, momentumSeries, pendingReceiver, keyEvents, clubUi, statPairs, abbrOf } from '../../render/hud.js';
 export { statPairs };
@@ -187,6 +188,9 @@ export function mountMatch(root, o) {
   const infoMap = new Map();
   const info = (id) => { let i = infoMap.get(id); if (!i) { const p = S.players.find((q) => q.id === id) || teams.flatMap((t) => t.bench || []).find((q) => q.id === id); if (!p) return null; i = { side: p.side, gk: !!p.gk, num: p.num, short: disp.get(p.id) || p.short, look: lookFor(p) }; infoMap.set(id, i); } return i; };
   const feed = []; // {min, txt, kind, side}
+  // assistant's tactical reading of the match (game/match-advice.js): suggestions land in st.tips as kind 'tac'
+  const engM = () => (match.raw && match.raw.match) || null;
+  const TA = engM() && engM().teams ? createMatchAdvisor({ side: userSide, assistant: engM().teams[userSide]?.staff?.assistant }) : null; let taMin = -1;
 
   // ---------- director ----------
   const D = createDirector(match, Object.assign({}, o.director || {}, {
@@ -277,6 +281,7 @@ export function mountMatch(root, o) {
     // lower-third event cards, assistant whispers & camera
     // assistant advice: kept even when the moment itself is skipped (highlight modes); shown as a bubble and on the board
     if (e.type === 'advice' && e.side === userSide && !st.ended && ADVICE[e.reason]) addTip(e);
+    if (TA && !st.ended) { const E = engM(); TA.observe(E); if (e.min !== taMin) { taMin = e.min; const a = TA.check(E); if (a) addTacTip(a); } }
     if (inf.skipped) return;
     if (e.type === 'goal') { const how = e.how === 'pen' ? 'Penaltı' : e.how === 'header' ? 'Kafa vuruşu' : e.how === 'fk' ? 'Serbest vuruş' : e.how === 'long' ? 'Uzaktan şut' : '';
       hud.event({ k: 'Gol', title: `${nameOf(e.by)}${e.og ? ' (k.k.)' : ''}, ${e.min}'`, sub: [how, e.ast != null && !e.og ? `Asist: ${nameOf(e.ast)}` : ''].filter(Boolean).join(' · ') || `${teams[e.side].short}`, em: e.score ? `${e.score[0]}-${e.score[1]}` : '', side: e.side, tone: e.side === userSide ? 'goal' : 'goalop', ms: 6500 });
@@ -479,25 +484,31 @@ export function mountMatch(root, o) {
     st.tips.push({ key, pid: e.pid, reason: e.reason, min: e.min, text: ADVICE[e.reason](nameOf(e.pid), e.cond) }); if (st.tips.length > 6) st.tips.shift();
     renderTip(); renderBoardTips();
   }
+  function addTacTip(a) {
+    st.tips.push({ key: 'tac:' + a.id, kind: 'tac', min: a.min, text: a.text, patch: a.patch }); if (st.tips.length > 6) st.tips.shift();
+    renderTip(); renderBoardTips();
+  }
   /** suggestions still worth showing: the player is ours and still on the pitch */
-  const liveTips = () => (st.ended ? [] : st.tips.filter((t) => S.players.some((p) => p.id === t.pid && p.side === userSide)));
+  const liveTips = () => (st.ended ? [] : st.tips.filter((t) => t.kind === 'tac' || S.players.some((p) => p.id === t.pid && p.side === userSide)));
   function dropTip(t) { st.tips = st.tips.filter((x) => x !== t); renderTip(); renderBoardTips(); }
   /** "Uygula": the substitution starts with this player picked to come off */
   function applyTip(t) {
-    dropTip(t); if (st.ended) return; st.pickOut = t.pid;
+    dropTip(t); if (st.ended) return;
+    if (t.kind === 'tac') { match.setTactics(userSide, t.patch); renderPlayersSoon(); setTimeout(renderPlayers, 50); return; }
+    st.pickOut = t.pid;
     if (o.openTactics) { openTactics('subs'); return; }
     if (st.board) setBoard(false); setTab('players'); openSide(true);
   }
   function renderTip() {
     const L = liveTips(); const t = st.board ? null : L[L.length - 1];
-    hud.tip(t ? { key: t.key + '|' + L.length, title: 'Yardımcı antrenör', meta: L.length > 1 ? `${t.min}' · ${L.length} öneri` : `${t.min}'`, text: t.text, applyTitle: 'Değişikliği bu oyuncuyla başlat', onApply: () => applyTip(t), onClose: () => dropTip(t) } : null);
+    hud.tip(t ? { key: t.key + '|' + L.length, title: t.kind === 'tac' ? 'Taktik önerisi' : 'Yardımcı antrenör', meta: L.length > 1 ? `${t.min}' · ${L.length} öneri` : `${t.min}'`, text: t.text, applyTitle: t.kind === 'tac' ? 'Öneriyi taktiğe uygula' : 'Değişikliği bu oyuncuyla başlat', onApply: () => applyTip(t), onClose: () => dropTip(t) } : null);
   }
   function renderBoardTips() {
     if (!st.board) return; const L = liveTips(); const key = L.map((t) => t.key).join(',') + (st.ended ? '|end' : ''); if (key === BP.tip.key) return; BP.tip.key = key;
     BP.tip.body.replaceChildren(L.length ? h('ul', { class: 'mx-tips' }, L.slice().reverse().map((t) => h('li', { class: 'mx-tips__i' },
-      h('div', { class: 'mx-tips__h' }, h('b', null, 'Değişiklik önerisi'), h('small', null, `${t.min}'`)), h('p', null, t.text),
-      h('div', { class: 'mx-tips__a' }, btn('Uygula', () => applyTip(t), { cls: 'mx-btn--pri', title: 'Değişikliği bu oyuncuyla başlat' }), btn('Geç', () => dropTip(t), { cls: 'mx-btn--ghost' })))))
-      : h('p', { class: 'mx-bp__empty' }, st.ended ? 'Maç bitti.' : 'Şu an bir öneri yok. Yardımcın yorulan, kart riski taşıyan ya da darbe alan bir oyuncu görürse burada söyler.'));
+      h('div', { class: 'mx-tips__h' }, h('b', null, t.kind === 'tac' ? 'Taktik önerisi' : 'Değişiklik önerisi'), h('small', null, `${t.min}'`)), h('p', null, t.text),
+      h('div', { class: 'mx-tips__a' }, btn('Uygula', () => applyTip(t), { cls: 'mx-btn--pri', title: t.kind === 'tac' ? 'Öneriyi taktiğe uygula' : 'Değişikliği bu oyuncuyla başlat' }), btn('Geç', () => dropTip(t), { cls: 'mx-btn--ghost' })))))
+      : h('p', { class: 'mx-bp__empty' }, st.ended ? 'Maç bitti.' : 'Şu an bir öneri yok. Yardımcın yorulan, kart riski taşıyan ya da darbe alan bir oyuncu görürse ya da maçın gidişatı taktik değişikliği isterse burada söyler.'));
   }
 
   // ---------- controls ----------
