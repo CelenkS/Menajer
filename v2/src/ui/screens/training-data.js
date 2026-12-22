@@ -29,7 +29,7 @@ export function weekRisk(week, intensity = 'normal') {
   const p = 1 - risky.reduce((q, x) => q * (1 - Math.min(0.5, (x.l - 4) * 0.09 * mult)), 1) * (1 - 0.04 * mult);
   return { p: Math.min(0.95, p), days, risky };
 }
-export const INTENSITY = { low: { n: 'Hafif', fx: 'Gelişim −%16, sakatlık riski −%25, yorgunluk yok' }, normal: { n: 'Normal', fx: 'Temel değerler' }, high: { n: 'Yoğun', fx: 'Gelişim +%16, sakatlık riski +%70, kondisyon her gün belirgin düşer' } };
+export const INTENSITY = { low: { n: 'Hafif', fx: 'Gelişim −%16, sakatlık riski −%25, antrenman yükü −%25 (daha az yorgunluk)' }, normal: { n: 'Normal', fx: 'Temel değerler' }, high: { n: 'Yoğun', fx: 'Gelişim +%16, sakatlık riski +%70, antrenman yükü +%30 (ağır günlerde kondisyon daha çok düşer)' } };
 
 const AREA_CAT = { attack: 'tac', defence: 'tac', tactical: 'tac', technical: 'tec', physical: 'fit', setpiece: 'sp', mental: 'rec', gk: 'tec' };
 const cap = (x) => (x ? x[0].toLocaleUpperCase('tr') + x.slice(1) : x);
