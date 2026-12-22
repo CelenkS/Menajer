@@ -436,6 +436,13 @@ export function rolePicker(n, slot, o) {
     board.querySelector('.ipp-lanes')?.replaceWith(laneLayer(t, R2.laneStatic(t)));
     board.classList.toggle('is-preview', !!id);
   };
+  /** one phase of the slot as a card: what the player does with / without the ball, its gain and cost, his fit */
+  const phaseCard = (ph, id, on, onClick) => { const R = roleOf(ph, id); const sdp = ph === 'oop' ? D.oop[i] : D.ipOf[i]; const r = p && R ? rate(p, sdp.g, id, ph) : null;
+    return h('button', { type: 'button', class: ['pair__c', on && 'is-on'], onclick: onClick, 'aria-pressed': String(on) },
+      h('small', null, ph === 'oop' ? 'Top rakipteyken' : 'Top bizdeyken'), h('b', null, R?.name || '–'),
+      R?.desc ? h('span', { class: 'pair__d' }, R.desc) : null,
+      R?.pros ? h('span', { class: 'pair__p pos' }, `+ ${R.pros}`) : null, R?.cons ? h('span', { class: 'pair__p neg' }, `− ${R.cons}`) : null,
+      r != null ? h('span', { class: 'pair__f' }, h('small', null, 'Oyuncunun uyumu'), starsRow(R2.ratingStars(r))) : null); };
   const best = SRC.squad().filter((q) => !q.inj && !q.ban).map((q) => ({ q, r: R2.slotRating(plain(q), D.oop[i], D.ipOf[i], u) })).sort((a, b) => b.r - a.r).slice(0, 5);
   return h('section', { class: 'rk', 'aria-label': `${p ? p.name : 'Boş mevki'} için rol seçimi` },
     h('header', { class: 'rk-h' }, p ? face(p, p.club, 48) : h('span', { class: 'rk-h__e' }, icon('user', { size: 22 })),
@@ -446,9 +453,9 @@ export function rolePicker(n, slot, o) {
       p ? btn('Profil', { kind: 'sec', size: 's', icon: 'user', href: `#/oyuncu/${p.id}`, title: 'Oyuncunun profilini aç' }) : null,
       btn(null, { kind: 'ghost', icon: 'x', title: 'Seçimi kapat', onClick: o.onClose })),
     h('div', { class: 'pair' },
-      h('button', { type: 'button', class: tab === 'ip' ? 'is-on' : '', onclick: () => setTab('ip') }, h('small', null, 'Top bizde'), h('b', null, R2.IP_ROLES[u.ip]?.name)),
+      phaseCard('ip', u.ip, tab === 'ip', () => setTab('ip')),
       h('span', { class: 'pair__x', 'aria-hidden': 'true' }, icon('swap', { size: 16 })),
-      h('button', { type: 'button', class: tab === 'oop' ? 'is-on' : '', onclick: () => setTab('oop') }, h('small', null, 'Top rakipte'), h('b', null, R2.OOP_ROLES[u.oop]?.name))),
+      phaseCard('oop', u.oop, tab === 'oop', () => setTab('oop'))),
     h('div', { class: 'rk-tabs', role: 'tablist' },
       h('button', { role: 'tab', 'aria-selected': String(tab === 'ip'), class: tab === 'ip' ? 'is-on' : '', onclick: () => setTab('ip') }, 'Top bizde', h('small', null, `${nIp} rol`)),
       h('button', { role: 'tab', 'aria-selected': String(tab === 'oop'), class: tab === 'oop' ? 'is-on' : '', onclick: () => setTab('oop') }, 'Top rakipte', h('small', null, `${nOop} rol`))),
