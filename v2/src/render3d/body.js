@@ -171,6 +171,16 @@ function buildArrays(o) {
     const bt = [[-0.08, 0.034, 0.04, 0.066], [-0.06, 0.045, 0.056, 0.06], [-0.01, 0.047, 0.052, 0.05], [0.05, 0.048, 0.04, 0.038], [0.11, 0.044, 0.03, 0.03], [0.15, 0.035, 0.022, 0.026], [0.175, 0.02, 0.014, 0.024], [0.188, 0.006, 0.005, 0.024]];
     LF(bt.map(([z, rx, rr, cy]) => ({ cx: x0, cy, cz: z, rx, rr, b: L[2], row: ROW.boot })), 10, 'z', [[0, true], [bt.length - 1, false]]);
   }
+  // stylised proportions (readable from the tactical camera): a slightly larger head and fuller limbs. The head grows
+  // about the top of the neck; limbs and torso thicken about their bone axis (bind pose, so the joints stay put)
+  const P = out.p; const HK = 1.07, LK = 1.07;
+  for (let i = 0, v = 0; i < P.length; i += 3, v += 4) {
+    const b = out.si[v], w = out.sw[v];
+    if (b === B.head) { const k = 1 + (HK - 1) * w; P[i] *= k; P[i + 1] = 1.56 + (P[i + 1] - 1.56) * k; P[i + 2] *= k; }
+    else if (b >= B.armL && b <= B.footR && b !== B.footL && b !== B.footR && !(b === B.handL || b === B.handR)) {
+      const j = POS[b]; const ax = j[0], az = j[2]; P[i] = ax + (P[i] - ax) * LK; P[i + 2] = az + (P[i + 2] - az) * LK;
+    }
+  }
   return out;
 }
 const CACHE = new Map();

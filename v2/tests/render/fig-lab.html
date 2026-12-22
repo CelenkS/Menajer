@@ -42,6 +42,7 @@ const SH = { row: { on: -1, dx: -1, dy: 13, pz: 4.2, lz: 0.9, visW: 15 },
   front: { on: 3, dx: 6, dy: 1.5, pz: 2.2, lz: 0.9, visW: 4 },
   face: { on: 0, dx: 0.4, dy: -2.7, pz: 1.75, lz: 1.6, visW: 0.9 },
   gk: { on: 4, dx: -4, dy: 1.5, pz: 2.0, lz: 0.95, visW: 3.2 },
+  kick: { on: 0, dx: 1, dy: 5, pz: 1.4, lz: 0.85, visW: 4 },
   high: { on: -1, dx: 0, dy: 30, pz: 26, lz: 0, visW: 30 } };
 let first = true; const shot = SH[Q.get('shot') || 'row'];
 window.__at = (t) => { const s = sample(t); const p = shot.on >= 0 ? s.players[shot.on] : { x: X0, y: Y0 };
