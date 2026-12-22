@@ -217,7 +217,7 @@ function continental() {
       : h('div', { class: 'k-pn__b' }, empty('globe', 'Lig aşaması henüz başlamadı', `${lp.dates?.[0] ? `İlk maçlar ${fmt.long(lp.dates[0])}.` : ''} İlk 8 doğrudan son 16 turuna çıkar, 9–24 arası eleme play-off oynar.`));
   }
   return h('div', null,
-    pageHead({ title: compTitle(comp), sub: mineC && mineC.id === comp.id ? 'Bu turnuvadayız' : 'Bu sezon bu turnuvada değiliz' }),
+    pageHead({ title: compTitle(comp), sub: contSub(comp, mineC) }),
     h('div', { class: 'cp-bar' }, seg(cs.map((c) => ({ v: String(c.id), l: c.name })), ui.cont, (v) => { ui.cont = v; refresh(); }, { label: 'Turnuva' })),
     pre.length ? panel('Ön eleme', { flush: true }, h('div', { class: 'cp-scroll' }, h('div', { class: ['cp-br', pre.length === 1 && 'cp-br--one'] }, pre.map((st) => stageCol(comp, st))))) : null,
     lp ? panel(lp.name, { flush: true, sub: lp.teams?.length ? `${lp.teams.length} takım` : null }, lpTable) : null,
@@ -251,3 +251,14 @@ register({ id: 'league', path: 'maclar/lig', section: 'comps', title: 'Puan duru
 register({ id: 'cup', path: 'maclar/kupa', section: 'comps', title: 'Kupa', render: cup });
 register({ id: 'continental', path: 'maclar/avrupa', section: 'comps', title: 'Avrupa', render: continental });
 register({ id: 'coefficients', path: 'maclar/katsayi', section: 'comps', title: 'Katsayılar', render: coefficients });
+
+/** Continental header line: whether we are in it and, if so, our next game in it (date and opponent) or that our run is over. */
+function contSub(comp, mineC) {
+  if (!mineC || mineC.id !== comp.id) return 'Bu sezon bu turnuvada değiliz';
+  const myId = sel.me().club?.id;
+  const fx = (sel.fixtures({ clubId: myId, compId: comp.id }) || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const nx = fx.find((f) => !f.result);
+  if (!nx) return fx.length ? 'Bu sezonki yolculuğumuz bitti' : 'Bu turnuvadayız; kura çekilince ilk rakibimiz belli olur';
+  const opp = sel.club(nx.home === myId ? nx.away : nx.home);
+  return `Bu turnuvadayız. Sıradaki maçımız ${fmt.long(nx.date)}${opp ? `, rakip ${clubName(opp)} (${nx.home === myId ? 'iç saha' : 'deplasman'})` : ''}`;
+}

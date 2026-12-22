@@ -2405,3 +2405,4 @@ tr:hover .sq-put,tr:focus-within .sq-put,.sq-put:focus-visible,.sq-put[aria-expa
 .cl-dos .k-facts>div{display:flex;justify-content:space-between;gap:var(--sp-3);align-items:baseline}
 .cl-dos .k-facts dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 .cl-dos+.cl-two{margin-top:var(--gutter)}
+.nw-item h2 .k-txtlink{text-decoration:none;color:inherit} .nw-item h2 .k-txtlink:hover,.nw-item h2 .k-txtlink:focus-visible{text-decoration:underline;text-underline-offset:4px}

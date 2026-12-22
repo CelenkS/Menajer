@@ -28,7 +28,7 @@ function settingsScreen() {
     h('div', { class: 'set-grid' },
       panel('Görünüm', {},
         row('Dil · Language', 'Arayüz dili; maç anlatımı ve haberler şimdilik Türkçe', seg([{ v: 'tr', l: 'Türkçe' }, { v: 'en', l: 'English' }], LANG, (v) => { if (v !== LANG) setLang(v); }, { label: 'Dil' })),
-        row('Görünüm', 'Yazı tipi ve renkler', seg([{ v: 'cini', l: 'Çini' }, { v: 'gece', l: 'Gece' }, { v: 'saha', l: 'Saha' }, { v: 'gunduz', l: 'Gündüz' }], s.skin || 'gece', (v) => set({ skin: v }), { label: 'Görünüm' })),
+        row('Stil', 'Yazı tipi ve renk paleti', seg([{ v: 'cini', l: 'Çini' }, { v: 'gece', l: 'Gece' }, { v: 'saha', l: 'Saha' }, { v: 'gunduz', l: 'Gündüz' }], s.skin || 'gece', (v) => set({ skin: v }), { label: 'Stil' })),
         row('Tema', 'Otomatik, cihazın ayarını izler', seg([{ v: 'dark', l: 'Koyu' }, { v: 'light', l: 'Açık' }, { v: 'auto', l: 'Otomatik' }], s.theme, (v) => set({ theme: v }), { label: 'Tema' })),
         row('Gezinme', 'Sol menü ya da üst çubuk', seg([{ v: 'rail', l: 'Sol menü' }, { v: 'top', l: 'Üst çubuk' }], s.nav, (v) => set({ nav: v }), { label: 'Gezinme' })),
         row('Yoğunluk', 'Sıkı görünüm tablolara daha çok satır sığdırır', seg([{ v: 'comfortable', l: 'Rahat' }, { v: 'compact', l: 'Sıkı' }], s.density, (v) => set({ density: v }), { label: 'Yoğunluk' })),
