@@ -79,6 +79,9 @@ test('season end: runner-up of a title-expecting club with nothing else wrong ke
   board.seasonReview(W, sure, { [id]: { pos: 2, n } });
   assert.equal(W.me.clubId, id);
   assert.equal(b.ultimatum, null, 'the old warning is lifted');
+  // the new season starts with a board that supports the manager, not a worried one
+  const pn = board.panel(W, id);
+  assert.equal(pn.patienceText, 'Yönetim destekliyor', `confidence ${pn.confidence}`);
   assert.ok(b.confidence > 2, 'a near miss does not sink confidence further');
 });
 
