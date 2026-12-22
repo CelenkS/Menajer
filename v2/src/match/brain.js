@@ -157,6 +157,22 @@ function attackShape(m, T, c) {
       }
       ax += p.roamD.dx; ay += p.roamD.dy;
     }
+    // finding space (every attacking player, not only free roles): once the ball is past halfway the forward line looks for
+    // the pocket nearest its spot that is furthest from any defender (and a little nearer goal), re-read every 2–3 s, so
+    // the carrier has someone open between the lines instead of men standing on their markers
+    else if (sd.d > 0.55 && bax > 45 && !(p.run && p.run.go) && !supSet.has(p)) {
+      if (!p.pocket || p.pocket.until < m.clock) {
+        let bestV = -1e9, bdx = 0, bdy = 0;
+        for (const [dx, dy] of [[0, 0], [5, 0], [-4, 0], [0, 6], [0, -6], [4, 5], [4, -5], [-3, 7], [-3, -7]]) {
+          const cx = ax + dx, cy = ay + dy; if (cy < 2 || cy > W - 2) continue;
+          let near = 14; for (const d of m.teams[1 - p.side].xi) { if (d.off) continue; const dd = hyp(L - d.fx - cx, W - d.fy - cy); if (dd < near) near = dd; }
+          let mate = 14; for (const q of T.xi) { if (q === p || q.off) continue; const dd = hyp(q.fx - cx, q.fy - cy); if (dd < mate) mate = dd; }
+          const v = near + 0.12 * dx - 0.05 * hyp(dx, dy) - Math.max(0, 6 - mate) * 0.5 + r() * 0.6; if (v > bestV) { bestV = v; bdx = dx; bdy = dy; }
+        }
+        p.pocket = { until: m.clock + 2 + r() * 1.2 * (1.2 - offTiming(p)), dx: bdx, dy: bdy };
+      }
+      const k = 0.5 + 0.5 * offTiming(p); ax += p.pocket.dx * k; ay += p.pocket.dy * k;
+    }
     // channel runner: lives in the gap between centre-back and full-back
     if (rp.channels) ay = CY + Math.sign(l || (p.si % 2 ? 1 : -1)) * 13;
     // tuck roles: relocate to a slot-relative depth and lateral (inverted back, half-back, half-winger, playmaking back);
@@ -192,7 +208,7 @@ function attackShape(m, T, c) {
       const run = p.run;
       const rt = rp.runType || 'behind';
       const startOk = rt === 'late' ? bax > 60 && m.ax(p) < bax + 2 : rt === 'box' ? bax > 55 && m.ax(p) > bax - 20 : bax > 35 && m.ax(p) > bax - 15;
-      if (!run && carrierFree && startOk && r() < rp.run * 0.03 * (P.runMul || 1) * (counter ? 2 : 1) * (T.shout === 'attack' ? 1.3 : 1) * (rp.legacy ? 1 : capMul * (lm.runMul || 1))) {
+      if (!run && carrierFree && startOk && r() < rp.run * 0.03 * (m.kRun ?? 1) * (P.runMul || 1) * (counter ? 2 : 1) * (T.shout === 'attack' ? 1.3 : 1) * (rp.legacy ? 1 : capMul * (lm.runMul || 1))) {
         const timing = 0.45 * p.e.otb + 0.35 * p.e.ant + 0.2 * p.e.dec;
         const side = Math.sign(sd.l || (m.ay(p) - CY) || 1);
         if (rt === 'late' || rt === 'box') p.run = { type: rt, t0: m.clock, go: true, goT: m.clock, early: false, ay: CY + side * (rt === 'late' ? 4 : 3) };
@@ -621,7 +637,7 @@ export function decide(m, p, o = {}) {
       else mul *= 0.75 + 0.5 * p.e.fin;
       // long-range shooting: a real option when the box is crowded (players do shoot from 20-28 m)
       const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? clamp((30 - d) / 6, 0, 1) * 0.017 * p.rp.long * (0.4 + 1.2 * p.e.lon) * P.shoot * (nb <= 1 ? 1.3 : 1) * (P.longShot ?? 1) * (p.rp.flair ? 1.25 : 1) : 0;
-      const v = xgEff * mul * 1.0 + longBonus - (1 - xgEff) * (d > 17 ? 0.007 : m.kShotPen * (P.boxPatience ?? 1) * (nb >= 2 ? 1.3 : 1) * (d < 12 && Math.abs(ay - CY) < 9 ? 0.5 : 1)); // close in, a blocked lane still gets a shot away // low-value blocked-lane shots inside the box are worked rather than snatched
+      const v = xgEff * mul * 1.0 + longBonus - (1 - xgEff) * (d > 17 ? (m.kLongPen ?? 0.007) : m.kShotPen * (P.boxPatience ?? 1) * (nb >= 2 ? 1.3 : 1) * (d < 12 && Math.abs(ay - CY) < 9 ? 0.5 : 1)); // close in, a blocked lane still gets a shot away // low-value blocked-lane shots inside the box are worked rather than snatched
       opts.push({ k: 'shoot', v: v + (d < 12 && Math.abs(ay - CY) < 9 ? 0.02 + (12 - d) * 0.007 * (press < 2.5 ? 1.4 : 1) : d < 9 ? 0.05 : 0) }); // in front of goal: hit it, especially when a defender is closing
     }
   }
@@ -633,7 +649,7 @@ export function decide(m, p, o = {}) {
     if (q.isGK && (ax > 45 || press > 4 || throwIn)) continue;
     if (o.gkHands && open(q.x, q.y, p.side) < 7 && hyp(q.x - p.x, q.y - p.y) < 40) continue; // keeper won't throw to a marked man
     // players see (most) offside positions; poor vision/decisions sometimes miss it
-    if (!throwIn && !gkRestart && restartType !== 'corner' && m.isOffside(q, p) && r() < (q.run && q.run.go ? 0.42 : 0.65) + 0.3 * Math.max(p.e.dec, p.e.vis)) continue; // a runner on the move is hard to judge
+    if (!throwIn && !gkRestart && restartType !== 'corner' && m.isOffside(q, p) && r() < (q.run && q.run.go ? 0.55 : 0.78) + 0.25 * Math.max(p.e.dec, p.e.vis)) continue; // a runner on the move is hard to judge
     const variants = [];
     const lead = P.lead ?? 0.55; // to feet vs into space
     variants.push([q.x + q.vx * lead, q.y + q.vy * lead, false]);

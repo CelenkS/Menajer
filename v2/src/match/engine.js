@@ -33,7 +33,7 @@ const FATIGUE_K = 2.1;
  * DENS: chance-quality base for bodies in front of the shooter (×0.92 each). XGS: open-play xG scale inside 16 m.
  * PB: shot-block base probability. KSHOT: shot propensity in decisions.
  */
-export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.56, XGS: 0.59, PB: 1.2, LONG: 2.9, TKO: 0.55, KSHOT: K_SHOT, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0, BOXR: 0, HOME: HOME_ADV };
+export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.56, XGS: 0.59, PB: 1.2, LONG: 2.9, TKO: 0.55, KSHOT: 0.125, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.008, BOXR: 1.2, RUN: 1, OFFX: 1, LPEN: 0.02, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -60,7 +60,7 @@ let EV_ID = 0;
 export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
-    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR;
+    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN;
     this.seed = o.seed ?? 1;
     this.rng = makeRng(this.seed);
     this.neutral = !!o.neutral;
@@ -896,7 +896,7 @@ export class Match {
     const pBad = (0.02 + 0.09 * (1 - skill)) * (press < 2 ? 1.6 : 1) * (lofted ? 1.6 : 1) * T.P.passErr;
     if (r() < pBad) { const k = 2.5 + r() * 3; ex *= k; ey *= k; }
     let tx = clamp(opt.x + ex, -2, L + 2), ty = clamp(opt.y + ey, -2, W + 2);
-    const speed = lofted ? clamp(13 + d * 0.22, 14, 28) : clamp(11 + d * 0.32, 10, 24);
+    const speed = lofted ? clamp(13 + d * 0.22, 14, 28) : clamp(12.5 + d * 0.36, 11, 27);   // ground passes are struck firmly
     const Tm = lofted ? 0.6 + d / speed * 1.05 : d / speed * 1.18 + 0.1;
     const f = { kind: opt.kind === 'throw' ? 'throw' : opt.gk ? 'gk' : 'pass', pk: opt.kind, by: p, to: { x: tx, y: ty }, T: Tm, h: lofted ? clamp(1.5 + d * 0.11, 2, 14) : 0, ground: !lofted, speed, target: opt.to,
       res: {}, intended: { x: opt.x, y: opt.y }, offside: false, sp: opt.sp, est: opt.ps };
@@ -905,7 +905,7 @@ export class Match {
       const ol = this.offLine(opt.to.side); const [lx] = this.tf(opt.to.side, ol, CY);
       f.offside = { x: opt.to.x, y: opt.to.y, line: lx, margin: this.ax(opt.to) - ol }; // position when the ball was played (world x of the line)
     }
-    if (!opt.noOff) f.offIds = this.offsideSet(p);
+    if (!opt.noOff && this.kOffX) f.offIds = this.offsideSet(p);
     // interception along the lane
     const ints = this.laneRisks(p, tx, ty, lofted, speed, Tm, opt.to);
     let tot = 0; for (const it of ints) tot += it.p;
@@ -1151,7 +1151,7 @@ export class Match {
     let [ex, ey] = this.tf(p.side, outcome === 'saved' && gk ? L - 0.8 : L + (outcome === 'goal' ? 0.6 : outcome === 'off' ? 1.5 : 0), tgY);
     if (outcome === 'blocked') { ex = blocker.x; ey = blocker.y; } // world position (ax/ay of the blocker are in HIS team frame, mirrored from the shooter's)
     if (outcome === 'saved' && gk) { ex = gk.x * 0.4 + ex * 0.6; ey = gk.y * 0.5 + ey * 0.5; }
-    const speed = header ? 13 : ctx.kind === 'pen' ? 24 : 20 + 8 * e.str * 0.5 + 6 * (d > 18 ? e.lon : e.fin) * 0.5;
+    const speed = header ? 14 : ctx.kind === 'pen' ? 25 : 22 + 5 * e.str + 5 * (d > 18 ? e.lon : e.fin);   // 22–32 m/s: shots are hit
     { const [gx2, gy2] = this.tf(p.side, L, ev.gy); ev.to = { x: +gx2.toFixed(2), y: +gy2.toFixed(2), z: ev.gz }; ev.speed = +speed.toFixed(1); }
     this.emit(ev); // emitted once the target, keeper dive and speed are known (live listeners get the full event)
     const Tm = Math.max(0.12, hyp(ex - this.ball.x, ey - this.ball.y) / speed);
@@ -1216,7 +1216,14 @@ export class Match {
         const corner = r() < (ev.gz > 1.9 ? 0.6 : 0.38) + 0.2 * gk.e.han;
         const pk = ev.kind === 'pen' ? 'penalty' : smother ? 'parry' : corner ? (ev.gz > 1.9 ? 'tip' : 'parry') : (f.header || r() < 0.1) && ev.gz > 1.6 ? 'punch' : 'parry';
         this.emit({ type: 'save', side: gk.side, by: gk.id, shooter: p.id, held: false, k: pk, to: corner ? 'corner' : 'rebound', xg: ev.xg, ...save });
-        if (corner) { this.setRestart({ type: 'corner', side: p.side, x: this.dirOf(p.side) > 0 ? L : 0, y: b.y < CY ? 0 : W }); return; }
+        if (corner) {
+          // the ball visibly comes off the glove: tipped over the bar, or pushed round the post; it goes out and the corner follows
+          const endX = this.dirOf(p.side) > 0 ? L : 0, sx = endX > 0 ? 1 : -1, dx = Math.max(0.3, Math.abs(endX - b.x) + 0.8);
+          const sgn = b.y < CY ? -1 : 1;
+          if (ev.gz > 1.7) { const T = 0.32; this.looseFrom(b.x, b.y, sx * dx / T, sgn * (1 + r() * 2), 7.5, gk); }
+          else { const need = GOAL_HW + 1.8 - Math.abs(b.y - CY); const T = clamp(need / 11, 0.12, 0.6); this.looseFrom(b.x, b.y, sx * dx / T, sgn * need / T, 1.2 + r() * 1.5, gk); }
+          gk.lockT = 0.9; return;
+        }
         const [rx, ry] = this.tf(p.side, -1, 0); void rx; void ry;
         const ang = (r() - 0.5) * 2.4; const dirx = -this.dirOf(p.side);
         const sp = 5 + r() * 6 * (1.2 - gk.e.han);
@@ -1278,7 +1285,7 @@ export class Match {
     const low = tgt.kind === 'low' || tgt.kind === 'cutback';
     const speed = low ? 17 : whip ? 24 : 19;
     const Tm = low ? d / speed + 0.15 : whip ? 0.3 + d / speed : 0.55 + d / speed * 1.1;
-    const offIds = tgt.sp === 'corner' ? null : this.offsideSet(p);
+    const offIds = tgt.sp === 'corner' || !this.kOffX ? null : this.offsideSet(p);
     this.launch({ kind: 'cross', ck: tgt.kind, offIds, by: p, to: { x: tx, y: ty }, T: Tm, h: low ? 0 : whip ? clamp(1.8 + d * 0.06, 2.2, 3.6) : clamp(2.5 + d * 0.12, 3, 7), ground: low, speed, target: tgt.to || null, res: {}, sp: tgt.sp, q });
     p.st.crosses++;
     this.lastPass = { by: p, to: null, t: this.clock, kind: 'cross' };

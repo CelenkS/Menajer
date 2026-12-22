@@ -42,7 +42,7 @@ export function createPitch3d(canvas, o) {
   const lite = !!o.lite; const night = o.night !== false; const kits = o.kits; const REFKIT = refereeKit(kits);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lite, powerPreference: 'high-performance', alpha: false, stencil: false });
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = night ? 1.05 : 1.0;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = lite ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene(); scene.background = new THREE.Color(night ? 0x0d1a2a : 0x9cc0e0);
   scene.fog = new THREE.Fog(night ? 0x141c26 : 0xb4cde4, 160, 520);
   const camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.5, 1200);
@@ -52,10 +52,10 @@ export function createPitch3d(canvas, o) {
   // ---------- lights ----------
   const hemi = new THREE.HemisphereLight(night ? 0x9fb4d6 : 0xcfe3ff, night ? 0x1d2b22 : 0x3d4a36, night ? 0.9 : 1.1); scene.add(hemi);
   const key = new THREE.DirectionalLight(night ? 0xfff3e2 : 0xfff1dc, night ? 2.4 : 3.0); key.castShadow = true;
-  const SM = lite ? 1024 : 2048; key.shadow.mapSize.set(SM, SM); const SB = 44; Object.assign(key.shadow.camera, { left: -SB, right: SB, top: SB, bottom: -SB, near: 20, far: 260 });
-  key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03; key.shadow.radius = 3; key.shadow.intensity = night ? 0.75 : 0.85;
+  const SM = lite ? 1024 : 2048; key.shadow.mapSize.set(SM, SM); const SB = 40; Object.assign(key.shadow.camera, { left: -SB, right: SB, top: SB, bottom: -SB, near: 20, far: 260 });
+  key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03; key.shadow.radius = 2.5; key.shadow.intensity = night ? 0.85 : 0.95;
   scene.add(key); scene.add(key.target);
-  const KEYDIR = night ? new THREE.Vector3(-0.35, 1, 0.55).normalize() : new THREE.Vector3(-0.55, 0.9, -0.35).normalize();
+  const KEYDIR = night ? new THREE.Vector3(-0.42, 0.85, 0.6).normalize() : new THREE.Vector3(-0.62, 0.72, -0.42).normalize();
   const fill = new THREE.DirectionalLight(night ? 0xd8e4ff : 0xbfd6ff, night ? 0.9 : 0.5); fill.position.set(140, 60, -60); scene.add(fill);
   if (night) { const f2 = new THREE.DirectionalLight(0xfff0dd, 0.55); f2.position.set(-40, 50, -80); scene.add(f2); }
 
@@ -78,11 +78,11 @@ export function createPitch3d(canvas, o) {
   const ballTex = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#F4F5F2'; g.fillRect(0, 0, 256, 128);
     const r = rng(5); g.fillStyle = '#1E2A36'; for (let i = 0; i < 14; i++) { const x = (i % 7) * 37 + (i > 6 ? 18 : 0), y = i > 6 ? 88 : 38; g.beginPath(); for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + r(); g.lineTo(x + Math.cos(a) * 11, y + Math.sin(a) * 9); } g.fill(); }
     g.fillStyle = '#C9353A'; g.fillRect(0, 60, 256, 6); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-  const ballM = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 14), new THREE.MeshStandardMaterial({ map: ballTex, roughness: 0.45 }));
+  const ballM = new THREE.Mesh(new THREE.SphereGeometry(0.135, 24, 16), new THREE.MeshStandardMaterial({ map: ballTex, roughness: 0.45 }));
   ballM.castShadow = true; scene.add(ballM);
   const blob = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
   const blobM = new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
-  const ballBlob = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), blobM); ballBlob.rotation.x = -Math.PI / 2; scene.add(ballBlob);
+  const ballBlob = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), blobM); ballBlob.rotation.x = -Math.PI / 2; scene.add(ballBlob);
   // contact shadows under every figure (soft, one instanced draw): grounds the players even where the key light's shadow is faint
   const footM = new THREE.MeshBasicMaterial({ map: blob, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
   const feet = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), footM, 40); feet.count = 0; feet.frustumCulled = false; scene.add(feet);
@@ -129,7 +129,7 @@ export function createPitch3d(canvas, o) {
     else { fx = bx; fy = by; if (Math.hypot(fx, fy) < 0.3) { fx = Math.cos(v.ang); fy = Math.sin(v.ang); } }
     const ta = Math.atan2(fy, fx); const rate = useClip ? 14 : sp > 4 ? 5.5 : 8; const da = shortest(v.ang, ta); const step = Math.sign(da) * Math.min(Math.abs(da), rate * dt);
     v.ang += step; if (jumped) v.ang = ta;
-    const turn = dt > 0 ? step / dt : 0; v.roll += (clamp(turn * v.sp * 0.035, -0.28, 0.28) - v.roll) * Math.min(1, dt * 6);
+    const turn = dt > 0 ? step / dt : 0; v.roll += (clamp(turn * v.sp * 0.05, -0.38, 0.38) - v.roll) * Math.min(1, dt * 7);   // banks into turns at speed
     // run cycle advanced by the odometer (ground distance), so feet do not slide
     const dOdo = v.odo == null ? 0 : q.odo - v.odo; v.odo = q.odo;
     if (sp > 0.25) { const ca = Math.cos(v.ang), sa = Math.sin(v.ang); v.dir += (Math.atan2((q.vx * sa - q.vy * ca) / sp, (q.vx * ca + q.vy * sa) / sp) - v.dir) * (jumped ? 1 : Math.min(1, dt * 10)); }
@@ -330,7 +330,7 @@ export function createPitch3d(canvas, o) {
     if (!ball.init || view.jumped || Math.hypot(b[0] - ball.x, b[1] - ball.y) > 6) { ball.x = b[0]; ball.y = b[1]; ball.z = b[2]; ball.init = true; }
     else { const k = 1 - Math.exp(-dt / 0.035); const ox = ball.x, oy = ball.y; ball.x += (b[0] - ball.x) * k; ball.y += (b[1] - ball.y) * k; ball.z += (b[2] - ball.z) * k;
       const dx = ball.x - ox, dy = ball.y - oy, d = Math.hypot(dx, dy); ballSpin(dx, dy, d, dt, view); }
-    ballM.position.set(ball.x, ball.z + 0.11, ball.y); ballM.quaternion.copy(ball.q);
+    ballM.position.set(ball.x, ball.z + 0.135, ball.y); ballM.quaternion.copy(ball.q);
     ballBlob.position.set(ball.x, 0.012, ball.y); const bs = 1 + ball.z * 0.25; ballBlob.scale.set(bs, bs, bs); blobM.opacity = clamp(1 - ball.z * 0.22, 0.15, 1);
     const ov0 = view.owner != null ? vis.get(view.owner) : null;
     ring.visible = !!(ov0 && !view.cere && view.owner !== view.holder); if (ring.visible) ring.position.set(ov0.px, 0.015, ov0.py);

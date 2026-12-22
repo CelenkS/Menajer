@@ -161,21 +161,21 @@ export function locomotion(P, ph, sp, o = {}) {
     // arms: swing against the same-side leg (forward-most as that leg leaves the ground); elbow ≈ 90° jogging, at a
     // sprint more closed in front (hand to the chin) and open behind (hand past the hip)
     const a = s ? 11 : 8; const sg = Math.cos(TAU * (u - D - 0.03));
-    const shF = (0.26 * (1 - run) + run * (0.42 + 0.5 * spr)) * w, shB = (0.3 * (1 - run) + run * (0.72 + 0.38 * spr)) * w;
+    const shF = (0.28 * (1 - run) + run * (0.52 + 0.55 * spr)) * w, shB = (0.32 * (1 - run) + run * (0.82 + 0.4 * spr)) * w;   // a full, athletic arm drive
     const k2 = jw + (1 - jw) * 0.35;
     P[a] = (sg > 0 ? shF * sg : shB * sg) * k2 + 0.04 * run + 0.25 * ath * w;
     P[a + 1] = 0.22 + w * ((1 - run) * (0.2 + 0.12 * sg) + run * (1.18 + 0.12 * spr + (0.3 + 0.12 * spr) * sg)) * (1 - 0.3 * ath) + 0.25 * ath * w;
-    P[a + 2] = 0.11 + 0.05 * run - 0.04 * run * Math.max(0, sg) + (dr ? 0.1 : 0) + 0.22 * ath * w;
+    P[a + 2] = 0.13 + 0.1 * run - 0.04 * run * Math.max(0, sg) + (dr ? 0.16 : 0) + 0.22 * ath * w;   // elbows away from the body (balance on the ball)
   }
   // torso and head: lean with speed and acceleration (back when braking); pelvis turns with the legs, shoulders against
-  P[CH.lean] = 0.03 + 0.06 * w + 0.06 * run + 0.1 * spr + acc * 0.04 + (dr ? 0.07 : 0) + 0.12 * ath * w - 0.05 * bw * w;
+  P[CH.lean] = 0.03 + 0.06 * w + 0.1 * run + 0.12 * spr + acc * 0.05 + (dr ? 0.12 : 0) + 0.12 * ath * w - 0.05 * bw * w;
   const swL = Math.cos(TAU * (uL - D - 0.03));
   P[CH.yaw] = (0.06 * w + 0.03 * run) * swL * (1 - 0.6 * ath);
   P[CH.tw] = -(0.12 * w + 0.08 * run) * swL * (1 - 0.6 * ath);
   P[CH.roll] = 0.028 * w * (1 - 0.6 * run) * Math.cos(TAU * (uL - (D + 1) / 2));
   P[CH.lat] = lat;
   P[CH.side] = 0.08 * cz * w * ath;   // shuffling: shoulders lean a touch into the move
-  P[CH.hd] = -P[CH.lean] * 0.85 + (dr ? 0.24 : 0); P[CH.hy] = -(P[CH.yaw] + P[CH.tw]) * 0.8;
+  P[CH.hd] = -P[CH.lean] * 0.85 + (dr ? 0.3 : 0); P[CH.hy] = -(P[CH.yaw] + P[CH.tw]) * 0.8;
   P[CH.y] = h + LEG.HJ;
   if (w < 1) {   // idle: breathing, a slow weight shift and a glance round (blended in as the figure slows down)
     const k = 1 - w; P[CH.lean] += k * 0.015 * Math.sin(t * 1.7); P[CH.roll] += k * 0.025 * Math.sin(t * 0.45); P[CH.lat] += k * 0.02 * Math.sin(t * 0.45);

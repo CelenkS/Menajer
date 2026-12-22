@@ -217,7 +217,7 @@ function turfCanvas(night, lite, pattern, tone) {
   g.fillStyle = Bc; g.fillRect(0, 0, W, H);
   const band = 105 / 18; for (let i = -3; i < 22; i++) { if (i % 2) continue; g.fillStyle = A; g.fillRect(X(i * band), 0, band * sx, H); }
   // cross-cut: faint perpendicular bands (strong on a hybrid pitch: a checkerboard)
-  g.globalAlpha = pattern === 'hybrid' ? 0.13 : 0.045; g.fillStyle = '#062006'; for (let j = 0; j < 14; j++) if (j % 2) g.fillRect(0, Y(j * 68 / 12), W, 68 / 12 * sy); g.globalAlpha = 1;
+  g.globalAlpha = pattern === 'hybrid' ? 0.14 : 0.085; g.fillStyle = '#062006'; for (let j = 0; j < 14; j++) if (j % 2) g.fillRect(0, Y(j * 68 / 12), W, 68 / 12 * sy); g.globalAlpha = 1;
   const r = rng(7);
   for (let i = 0; i < (lite ? 500 : 1400); i++) { const x = r() * W, y = r() * H, rr = (2 + r() * 10) * sx / 16; g.fillStyle = r() < 0.5 ? 'rgba(255,255,230,.02)' : 'rgba(0,20,0,.03)'; g.beginPath(); g.ellipse(x, y, rr * 2, rr, r() * 3, 0, TAU); g.fill(); }
   for (let i = 0; i < (lite ? 30000 : 120000); i++) { const x = r() * W, y = r() * H; g.fillStyle = r() < 0.5 ? 'rgba(210,240,170,.07)' : 'rgba(0,25,5,.09)'; g.fillRect(x, y, 1, 2 + r() * 2); }
