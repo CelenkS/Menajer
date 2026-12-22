@@ -41,9 +41,9 @@ function model() {
     // what will actually be trained that day (auto plan / assistant), else the editable template
     const e = t.eff && t.eff[i]; const ss = ((e && e[0] !== 'match' ? e : null) || t.week[i] || []).slice(0, 3);
     const load = m ? null : ss.reduce((s, k, j) => s + (isEmpty(k, j) ? 0 : (S[k]?.load || 0)), 0) * mult;
-    return { d, i, m, ss, load };
+    return { d, i, m, ss, load, past: d < sel.date() };
   });
-  const risky = days.filter((x) => x.load != null && x.load > 4);
+  const risky = days.filter((x) => x.load != null && x.load > 4 && !x.past);
   const chance = t.forecast?.chance ?? Math.round(Math.min(95, (1 - risky.reduce((q, x) => q * (1 - Math.min(0.5, (x.load - 4) * 0.09)), 1) * (1 - 0.04 * mult)) * 100));
   const total = days.reduce((s, x) => s + (x.load || 0), 0);
   return { t, S, me, dates, days, risky, chance, total };
@@ -51,6 +51,12 @@ function model() {
 
 function sessionCell(mo, day, i) {
   const sid = day.ss[i];
+  // days already behind us are a record, not a plan: shown dimmed and not clickable
+  if (day.past) {
+    if (isEmpty(sid, i)) return h('div', { class: 'tn-cell tn-cell--empty is-past', 'aria-label': `${DAYN[day.i]}, ${SLOT[i]}: boş (geçti)` });
+    const s0 = mo.S[sid] || { n: sid, cat: 'x', load: 0, fx: [] };
+    return h('div', { class: ['tn-cell', `tn-c--${s0.cat}`, 'is-past'], 'aria-label': `${DAYN[day.i]}, ${SLOT[i]}: ${s0.n} (yapıldı)` }, h('b', null, s0.n), h('small', null, 'Yapıldı'), loadDots(s0.load));
+  }
   const on = ui.pick.d === day.i && ui.pick.i === i;
   const open = () => { ui.pick = { d: day.i, i }; pickSession(mo, day, i); };
   if (isEmpty(sid, i)) {
@@ -77,6 +83,7 @@ function pickSession(mo, day, i) {
 }
 
 function detailPanel(mo) {
+  if (mo.days[ui.pick.d]?.past) { const t = mo.days.find((d) => !d.past && !d.m); if (t) ui.pick = { d: t.i, i: 0 }; }
   const day = mo.days[ui.pick.d]; const sid = day?.ss[ui.pick.i];
   if (!day || day.m || isEmpty(sid, ui.pick.i) || !mo.S[sid]) {
     return panel('Seans ayrıntısı', {}, h('div', { class: 'k-pn__b' }, empty('train', 'Bir seans seç', 'Programdaki bir hücreye bastığında seansın etkisini ve bedelini burada görürsün.')));
@@ -129,7 +136,8 @@ function weekly() {
   return h('div', null,
     pageHead({ title: 'Antrenman', sub, kpis: [
       { l: 'Haftalık yük', v: mo.total >= 22 ? 'Ağır' : mo.total >= 12 ? 'Orta' : 'Hafif' },
-      { l: 'Sakatlık riski', v: `%${mo.chance}` },
+      // the injury risk has its own panel beside the plan; the header counts this week's remaining sessions instead
+      { l: 'Kalan seans', v: String(mo.days.filter((d) => !d.past && !d.m).reduce((a, d) => a + d.ss.filter((k, j) => !isEmpty(k, j)).length, 0)) },
       { l: 'Yoğunluk', v: INTENSITY[intens]?.n || 'Normal' }] }),
     delegBar(['training', 'matchPrep']),
     h('div', { class: 'tn' },
@@ -140,11 +148,11 @@ function weekly() {
         h('div', { class: 'tn-scroll' },
           h('div', { class: 'tn-grid', role: 'grid', 'aria-label': 'Haftalık antrenman programı' },
             h('span', { class: 'tn-corner' }),
-            mo.days.map((d) => h('div', { class: ['tn-day', d.d === sel.date() && 'is-today'], role: 'columnheader' }, h('span', null, DAY3[d.i]), h('b', { class: 'num' }, fmt.dayNum(d.d)))),
+            mo.days.map((d) => h('div', { class: ['tn-day', d.d === sel.date() && 'is-today', d.past && 'is-past'], role: 'columnheader' }, h('span', null, DAY3[d.i]), h('b', { class: 'num' }, fmt.dayNum(d.d)))),
             [0, 1, 2].map((i) => [h('span', { class: 'tn-slot', role: 'rowheader' }, SLOT[i]),
               mo.days.map((d) => (d.m ? (i === 0 ? matchCell(d) : null) : sessionCell(mo, d, i)))]),
             h('span', { class: 'tn-slot tn-slot--load' }, 'Günlük yük'),
-            mo.days.map((d) => h('div', { class: 'tn-load' }, h('span', { class: 'tn-load__risk', style: { bottom: `${4 / max * 100}%` } }),
+            mo.days.map((d) => h('div', { class: ['tn-load', d.load > 4 && 'is-risk', d.past && 'is-past'] }, h('span', { class: 'tn-load__risk', style: { bottom: `${4 / max * 100}%` } }),
               h('i', { class: d.load > 4 ? 'is-risk' : '', style: { height: `${d.load == null ? 6 : Math.max(4, d.load / max * 100)}%` } }),
               h('small', { class: 'num' }, d.load == null ? 'Maç' : fmt.dec(d.load, 1).replace(',0', '')))))),
         h('footer', { class: 'tn-foot' },

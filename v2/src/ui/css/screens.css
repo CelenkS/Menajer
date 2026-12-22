@@ -678,6 +678,16 @@ li.is-new .hm-mail__dot{background:var(--acc)}
 .tn-opt__h{display:flex;align-items:center;gap:10px} .tn-opt__h b{flex:1} .tn-opt small{color:var(--mu)}
 .tn-note{display:flex;gap:8px;align-items:flex-start;margin:0 0 var(--sp-4);max-width:90ch}
 @media (max-width:1180px){ .tn{grid-template-columns:minmax(0,1fr)} .tn-side{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))} }
+.tn-cell.is-past{opacity:.5;cursor:default} .tn-cell.is-past:hover{background:var(--s2)} .tn-cell--empty.is-past:hover{background:transparent} .tn-day.is-past,.tn-load.is-past{opacity:.5}
+/* phone: days become rows and the three sessions columns, so the whole week fits without sideways scrolling */
+@media (max-width:760px){
+  .tn-scroll{overflow:visible} .tn-grid{min-width:0;grid-auto-flow:column;grid-template-columns:38px repeat(3,minmax(0,1fr)) 30px;grid-template-rows:auto repeat(7,minmax(52px,auto));gap:6px}
+  .tn-cell--match{grid-row:auto!important;grid-column:span 3;flex-direction:row;align-items:center;justify-content:space-between}
+  .tn-cell--match .tn-m__f{margin:0} .tn-cell{padding:7px 8px;gap:3px} .tn-cell b{font-size:12.5px} .tn-cell small{display:none} .tn-cell--match small{display:inline}
+  .tn-dots i{width:8px} .tn-day{flex-direction:column;align-items:flex-start;justify-content:center;padding:0} .tn-slot{align-self:end;text-align:center;font-size:11px}
+  .tn-slot--load{padding:0;font-size:0} .tn-slot--load::after{content:'Yük';font-size:11px}
+  .tn-load{justify-content:center} .tn-load i,.tn-load__risk{display:none} .tn-load small{position:static} .tn-load.is-risk small{color:var(--warn-tx);font-weight:var(--fw-bold)}
+}
 @media (max-width:760px){ .tn-scroll{padding:0 var(--sp-3) var(--sp-3)} .tn-foot{padding:var(--sp-3)} .tn-share li{grid-template-columns:110px minmax(0,1fr) 40px} }
 
 /* ================= competitions ================= */
