@@ -441,10 +441,11 @@ function masthead(sc, body, tabs) {
   const me = sel.me(); const wm = club ? h('div', { class: 'sh-mast__wm', 'aria-hidden': 'true' }, crest(club, 300)) : null;
   const lines = h('div', { class: 'sh-mast__l', 'aria-hidden': 'true' }); lines.innerHTML = MAST_LINES;
   const act = ac ? h('div', { class: 'sh-mast__act' }, ...ac.childNodes) : null;
-  return h('header', { class: ['sh-mast', 'grain'], 'data-screen': sc.id },
+  const noTabs = tabs.classList.contains('sh-tabs--empty');
+  return h('header', { class: ['sh-mast', 'grain', noTabs && 'sh-mast--notabs'], 'data-screen': sc.id },
     h('div', { class: 'sh-mast__kit' }), lines, wm,
     h('div', { class: 'sh-mast__row' }, h('span', { class: ['sh-mast__crest', !club && 'is-face'] }, club ? crest(club, 66) : face(me.person.id, null, 66, me.person.ext?.look || me.person.look || {})), h('div', { class: 'sh-mast__tx' }, ...(t ? t.childNodes : [])), kp, act),
-    tabs);
+    noTabs ? null : tabs);
 }
 
 // ------------------------------------------------------------------ render loop

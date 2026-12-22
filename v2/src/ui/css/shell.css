@@ -548,3 +548,4 @@ button.adv-d:not(.is-done):not(.is-now):hover{border-color:var(--rule2);backgrou
   .mc-sel{grid-template-columns:1fr} .mc-sel__a{grid-column:1;grid-row:auto;justify-content:stretch} .mc-sel__a .k-btn{flex:1 1 auto;justify-content:center}
 }
 .adv-card:focus{outline:none}
+.sh-mast--notabs .sh-mast__row{padding-bottom:22px}
