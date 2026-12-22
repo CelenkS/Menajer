@@ -107,7 +107,7 @@ export function monthly(W, ctx, positions = {}) {
     if (club.fans) club.fans.mood = clamp(club.fans.mood + (60 - club.fans.mood) * 0.08 /* drift to neutral; fans.base is an attendance figure, not a mood */, 0, 100);
     const user = (W.me && W.me.clubId != null && W.me.clubId === +cid);
     if (user && b.confidence < threshold(W, club) + 12 && !b.ultimatum && (b.played || 0) >= 6) {
-      b.ultimatum = { since: W.date, matches: 6 };
+      b.ultimatum = { since: W.date, matches: 6, playedAt: b.played || 0 };
       mail(W, ctx, { from: 'Yönetim kurulu', subject: 'Yönetimden uyarı', body: `Sonuçlar beklentimizin (${b.expectation ? b.expectation.text.toLowerCase() : 'hedef'}) altında. Önümüzdeki 6 maçta toparlanma görmek istiyoruz.`, kind: 'board' });
       news(W, ctx, Object.assign({ kind: 'board', clubIds: [+cid], importance: 2 }, newsText('news.board.ultimatum', { kulup: club.name, hoca: W.people[W.me.personId]?.name || 'Teknik direktör' }, `${club.name} yönetiminden ültimatom`)));
     }
@@ -127,6 +127,11 @@ export function checkSack(W, ctx, clubId, when = 'match') {
   if (club.managerId == null) return false;
   if ((b.played || 0) < 5 && when === 'match') return false;
   if (b.protectedUntil && b.protectedUntil > W.date) return false;
+  // the board's warning promised the user six matches to recover (mail "Önümüzdeki 6 maçta…"): keep that word
+  if (when === 'match' && b.ultimatum && W.me && W.me.clubId === clubId) {
+    if (b.ultimatum.playedAt == null) b.ultimatum.playedAt = b.played || 0; // older saves: the grace starts now
+    if ((b.played || 0) - b.ultimatum.playedAt < (b.ultimatum.matches || 6)) return false;
+  }
   const th = threshold(W, club);
   // a terrible run (5 defeats in the last 6) can end it even above the line, more so at impatient clubs
   const losses = ((b.form || '').match(/M/g) || []).length;

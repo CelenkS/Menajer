@@ -1379,8 +1379,8 @@ D.news.suspension = {
 D.news.board = {
   support: { h: ['Başkandan {hoca:a} tam destek', '{baskan}: "{hoca} ile devam"', 'Yönetim arkasında', '{kulup:da} güven tazelendi'],
     b: ['{kulup} Başkanı {baskan}, teknik direktör {hoca:a} güvendiklerini açıkladı: "Hocamızın arkasındayız, sezonu birlikte tamamlayacağız."', 'Yönetim kurulu toplantısının ardından açıklama yapan {baskan}, "Kulis haberlerine itibar etmiyoruz" dedi.'] },
-  ultimatum: { h: ['{hoca:a} son uyarı', '{kulup:da} ültimatom', 'Yönetim sabrı tükeniyor', '{hoca} için kritik iki maç', 'Başkandan sert mesaj'],
-    b: ['{kulup} yönetiminin, teknik direktör {hoca:a} önümüzdeki iki maç için süre verdiği öğrenildi.', 'Başkan {baskan:ın} "Sonuçlar kabul edilemez" sözleri, {hoca:ın} koltuğunun sallandığı yorumlarına neden oldu.', 'Kulis bilgilerine göre {kulup} yönetimi, alternatif teknik direktör isimleriyle temasa geçti.'] },
+  ultimatum: { h: ['{hoca:a} son uyarı', '{kulup:da} ültimatom', 'Yönetim sabrı tükeniyor', '{hoca} için kritik altı maç', 'Başkandan sert mesaj'],
+    b: ['{kulup} yönetiminin, teknik direktör {hoca:a} önümüzdeki altı maç için süre verdiği öğrenildi.', 'Başkan {baskan:ın} "Sonuçlar kabul edilemez" sözleri, {hoca:ın} koltuğunun sallandığı yorumlarına neden oldu.', 'Kulis bilgilerine göre {kulup} yönetimi, alternatif teknik direktör isimleriyle temasa geçti.'] },
   sacked: { h: ['{kulup:da} {hoca} dönemi sona erdi', '{kulup} hocasını gönderdi', 'Ayrılık resmileşti', '{hoca} görevden alındı', '{kulup:da} deprem'],
     b: ['{kulup}, kötü giden sonuçların ardından teknik direktör {hoca} ile yollarını ayırdığını açıkladı.', 'Kulüpten yapılan açıklamada {hoca:a} katkıları için teşekkür edildi. Takımı geçici olarak yardımcı antrenör çalıştıracak.', '{hoca}, {kulup:da} geçirdiği {macSayisi} maçlık sürecin ardından görevinden ayrıldı.'] },
   appointed: { h: ['{kulup:ın} yeni hocası {hoca}', '{kulup:da} {hoca} dönemi başladı', 'İmzalar atıldı: {hoca} {kulup:da}', '{hoca} göreve başladı'],
