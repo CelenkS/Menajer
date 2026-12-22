@@ -369,7 +369,7 @@ function defendShape(m, T, c) {
   const xi = T.xi.filter((p) => !p.off);
   const bx = m.ball.x, byA = m.ball.y;
   const nearest = xi.filter((p) => !p.isGK); for (const p of nearest) p._bd = hyp(p.x - bx, p.y - byA); nearest.sort((a, b) => a._bd * pw(a) - b._bd * pw(b));
-  let nPress = engage ? (cpress ? 3 : P.pressers + (T.shout === 'press' ? 1 : 0) + (squeeze > 8 ? 1 : 0) + (backward && (P.trigPress ?? 0) > 0 ? 1 : 0)) : 1;
+  let nPress = engage ? (cpress ? 4 : P.pressers + (T.shout === 'press' ? 1 : 0) + (squeeze > 8 ? 1 : 0) + (backward && (P.trigPress ?? 0) > 0 ? 1 : 0)) : 1;
   if (oi && oi.press < 0 && bd > 28) nPress = 0;
   const collapse = carrier && bd < m.kCollapse && Math.abs(by - CY) < 22; // near our box: two players close the ball down
   if (collapse) nPress = Math.max(nPress, 2);
@@ -684,7 +684,7 @@ export function decide(m, p, o = {}) {
       // style: directness, tempo, risk, counters
       // directness graded by length: direct sides value the long forward ball, short-passing sides the short one (and recycle)
       v += P.direct * 0.0042 * clamp((d - 18) / 16, -0.6, 1) * (fwd > 0 ? 1 : 0.3) - 0.0018 * P.m * (d > 26 && fwd > 0 ? 1 : 0);
-      if (fwd > 8) v += 0.004 * (T.urgency || 0) + 0.018 * (P.risk - 1) * (P.risk < 1 ? 0.35 : 1) * (thr ? 1.5 : 1) * p.rp.risk + (counter ? 0.004 : 0) + stallBonus;
+      if (fwd > 8) v += 0.004 * (T.urgency || 0) + 0.018 * (P.risk - 1) * (P.risk < 1 ? 0.35 : 1) * (thr ? 1.5 : 1) * p.rp.risk + (counter ? (P.counter ? 0.008 : 0.004) : 0) + stallBonus;
       // a deep block has few bodies ahead of the ball: once the first counter window is gone it looks for the outlet ball rather than recycling
       if (P.lineX < 30 && ax < 55 && fwd > 18) v += 0.002 + clamp(stall - 3, 0, 10) * 0.0006;
       if (fwd < -5 && press > 4) v -= 0.0015;
@@ -751,7 +751,7 @@ export function decide(m, p, o = {}) {
       // plain carry into space only leans on it. Non-dribbling roles rarely try to beat a man.
       v += def ? (dribMul - 1.32) * 0.016 + (p.e.dri - 0.6) * 0.01 : (dribMul - 1) * 0.004;
       if (def && crowd >= 3) v -= 0.008 * (crowd - 2) * (1.3 - p.e.dec * 0.6);
-      if (counter && !def) v += 0.004;
+      if (counter && !def) v += P.counter ? 0.007 : 0.004;
       if (!def && press > 3 && dx > -0.2) v += 0.003; // free space ahead: real players run with it instead of laying it off at once
       if (p.rp.carry && !def && dx > 0.7 && ax < 70) v += 0.007 * p.rp.carry * (press > 3 ? 1 : 0.35); // ball-carrying defender: steps into the space in front
       opts.push({ k: 'carry', v, x: nx, y: nyA, def, len, fast: !def && press > 5 });
@@ -762,12 +762,14 @@ export function decide(m, p, o = {}) {
       if (inBox.att > 0) {
         const share = inBox.att / (inBox.att + inBox.def * 0.9 + 0.8);
         const focusMul = P.focus === 'centre' ? 0.8 : (P.focus === 'left' && ay < CY) || (P.focus === 'right' && ay > CY) ? 1.15 : 1;
-        const crossMul = (m.kCross ?? 1) * p.rp.cross * P.cross * (0.6 + 0.6 * p.e.cro) * focusMul * (ax < 68 ? 0.85 : 1);
+        const wd = clamp((P.width - 1) / 0.13, -1, 1), ofb = p.rp.high && (p.sd.g === 'FB' || p.sd.g === 'WB') ? 1 : 0;
+        const crossMul = (1 + 0.22 * wd + 0.25 * ofb) * (m.kCross ?? 1) * p.rp.cross * P.cross * (0.6 + 0.6 * p.e.cro) * focusMul * (ax < 68 ? 0.85 : 1);
         const types = P.crossType === 'low' ? ['low', 'cutback'] : P.crossType === 'high' ? ['high'] : P.crossType === 'whipped' ? ['whip', 'cutback'] : ['high', 'low', 'cutback'];
         for (const k of types) {
           if (k === 'cutback' && ax < L - 14) continue;
           // a lofted ball into a box with one man in it is a hopeful punt: a real winger checks back, cuts in or waits for the runners
-          const lone = inBox.att <= 1 ? (k === 'high' || k === 'whip' ? 0.3 : k === 'low' ? 0.6 : 0.9) : 1;
+          let lone = inBox.att <= 1 ? (k === 'high' || k === 'whip' ? 0.3 : k === 'low' ? 0.6 : 0.9) : 1;
+          if (lone < 1 && (wd > 0 || ofb)) lone += (1 - lone) * 0.35 * Math.max(wd, ofb); // a wide side plays for the cross: the runners are expected to arrive
           const v = share * lone * (k === 'high' ? 0.16 : k === 'whip' ? 0.15 : k === 'low' ? 0.105 : 0.095) * crossMul - 0.55 * lc(ax, ay) * 0.4;
           opts.push({ k: 'cross', v, kind: k });
         }
