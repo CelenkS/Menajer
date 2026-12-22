@@ -382,9 +382,11 @@ function trainingBlock(m) {
 }
 function inbox(params) {
   const mails = sel.inbox();
-  const cur = params.id ? mails.find((m) => String(m.id) === params.id) : null;
-  if (cur && !cur.read) setTimeout(() => act.markRead(cur.id));
   const { chips, shown } = mailFilter(mails);
+  let cur = params.id ? mails.find((m) => String(m.id) === params.id) : null;
+  // wide screens have room for the reader: open the newest unread (else newest) message instead of a blank pane
+  if (!cur && !params.id && shown.length && globalThis.matchMedia?.('(min-width: 761px)').matches) cur = shown.find((m) => !m.read) || shown[0];
+  if (cur && !cur.read) setTimeout(() => act.markRead(cur.id));
   const list = h('nav', { class: 'fp-ib__list', 'aria-label': 'Mesaj listesi' }, mails.length ? chips : null,
     shown.length ? h('ul', { class: 'fp-ml fp-scroll', role: 'list', 'data-keep-scroll': 'inbox' }, mailRows(shown, cur)) : empty('mail', mails.length ? 'Bu filtrede mesaj yok' : 'Gelen kutusu boş', mails.length ? 'Başka bir filtre seç.' : 'Yönetim, ekip ve menajerlerden gelen mesajlar burada toplanır.'));
   let reader;
