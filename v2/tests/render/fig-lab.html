@@ -24,6 +24,7 @@ const CAST = [
 ];
 const info = (id) => { const c = CAST.find((q) => q.id === id); return c ? { side: c.side, gk: !!c.gk, num: c.num, short: ['Yıldız', 'Kaya', 'Demir', 'Aksoy', 'Tan', 'Er'][CAST.indexOf(c)], look: lookFor({ id: c.id * 13 }) } : null; };
 const track = createAnimTrack({ isGK: (p) => p === 201, pos: (id, t) => { const s = posAt(CAST.find((c) => c.id === id), t); return [s.x, s.y]; }, goalX: (s) => (s === 0 ? 105 : 0), teamOf: (p) => info(p).side, mates: (s) => CAST.filter((c) => c.side === s).map((c) => c.id) });
+if (Q.get('sc') === 'save') { track.add({ type: 'shot', by: 101, side: 0, t: 1.0, to: [31.8, 1.1] }); track.add({ type: 'save', by: 201, vs: 101, side: 1, t: 1.7, kind: 'parry', catch: false, z: 1.1, ty: 31.8 }); }
 if (Q.get('sc') === 'kick') { track.add({ type: 'pass', by: 101, side: 0, t: 1.0, to: [X0 + 8, Y0 - 3] }); track.add({ type: 'shot', by: 101, side: 0, t: 3.0, to: [34, 0.5] }); }
 function posAt(c, t) {
   if (c.circ) { const r = 3.2, w = c.sp / r; const a = t * w; return { x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r, vx: -Math.sin(a) * c.sp, vy: Math.cos(a) * c.sp, odo: c.sp * t }; }
@@ -42,6 +43,7 @@ const SH = { row: { on: -1, dx: -1, dy: 13, pz: 4.2, lz: 0.9, visW: 15 },
   front: { on: 3, dx: 6, dy: 1.5, pz: 2.2, lz: 0.9, visW: 4 },
   face: { on: 0, dx: 0.4, dy: -2.7, pz: 1.75, lz: 1.6, visW: 0.9 },
   gk: { on: 4, dx: -4, dy: 1.5, pz: 2.0, lz: 0.95, visW: 3.2 },
+  dive: { on: 4, dx: -7, dy: 0.5, pz: 1.6, lz: 0.8, visW: 6.5 },
   kick: { on: 0, dx: 1, dy: 5, pz: 1.4, lz: 0.85, visW: 4 },
   high: { on: -1, dx: 0, dy: 30, pz: 26, lz: 0, visW: 30 } };
 let first = true; const shot = SH[Q.get('shot') || 'row'];

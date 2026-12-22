@@ -134,12 +134,12 @@ function buildArrays(o) {
     // hair: a shell over the crown, set back so the forehead and face stay skin (no cap: the head closes it)
     const hr = [[lo, 0.09, 0.07, 0.106, -0.02], [1.705, 0.094, 0.09, 0.112, -0.012], [1.75, 0.09, 0.09, 0.108, -0.008], [1.785, 0.075, 0.072, 0.092, -0.008], [1.812 + top * 0.6, 0.05, 0.045, 0.062, -0.01], [1.83 + top, 0.012, 0.01, 0.014, -0.01]];
     const tuck = !(st === 'long' || st === 'locks');   // short styles: the edge ring sits just inside the skull, so the hair grows out of the head instead of ending in a helmet rim
-    if (tuck) { hr[0] = [lo, 0.081, 0.07, 0.095, -0.016]; hr[1][1] = 0.09; hr[1][2] = 0.074; hr[1][3] = 0.108; hr[2][2] = 0.078; }
+    if (tuck) { hr[0] = [lo, 0.081, 0.07, 0.095, -0.016]; hr[1][1] = 0.09; hr[1][2] = 0.074; hr[1][3] = 0.108; hr[2][2] = 0.07; hr[3][2] = 0.068; }
     LF(hr.map(([y, rx, rf, rb, cz], i) => { const k = i || !tuck ? big : 1; return ring(y + (i ? (big - 1) * 0.06 : 0), rx * k, rf * (i ? big : 1), B.head, { rb: rb * k, px: 382 - i * 12, cz: cz - (i || !tuck ? (big - 1) * 0.03 : 0), sq: i > 0 && i < 4 ? 2.3 : 2 }); }), 14, 'y', null);
     if (st === 'bun') LF([ring(1.735, 0.012, 0.012, B.head, { cz: -0.1, row: ROW.hair }), ring(1.76, 0.034, 0.034, B.head, { cz: -0.108, row: ROW.hair }), ring(1.79, 0.03, 0.03, B.head, { cz: -0.1, row: ROW.hair }), ring(1.8, 0.008, 0.008, B.head, { cz: -0.096, row: ROW.hair })], 8, 'y', [[0, true], [3, false]]);
   }
   // nose (a small wedge), so the head reads which way it faces
-  LF([ring(1.636, 0.016, 0.008, B.head, { px: headPx(1.64), cz: 0.097 }), ring(1.648, 0.013, 0.016, B.head, { px: headPx(1.65), cz: 0.099 }), ring(1.684, 0.006, 0.006, B.head, { px: headPx(1.665), cz: 0.098 })], 6, 'y', [[0, true], [2, false]]);
+  LF([ring(1.636, 0.016, 0.008, B.head, { px: headPx(1.64), cz: 0.097 }), ring(1.648, 0.012, 0.012, B.head, { px: headPx(1.65), cz: 0.099 }), ring(1.684, 0.006, 0.006, B.head, { px: headPx(1.665), cz: 0.098 })], 6, 'y', [[0, true], [2, false]]);
   // arms: deltoid cap, sleeve, biceps, elbow, forearm taper; hands flattened like a relaxed palm (gloves for keepers)
   for (const s of [1, -1]) {
     const A = s > 0 ? [B.armL, B.foreL, B.handL] : [B.armR, B.foreR, B.handR]; const x0 = s * SH;
@@ -217,7 +217,7 @@ function faceBand(g, o, r) {
   });
   // beard: a full beard follows the jaw up to the sideburns; stubble is a speckle of the hair colour
   if (beard) {
-    const by = (y) => Y(y); const path = (x) => { g.beginPath(); g.moveTo(x - 44, by(1.67)); g.quadraticCurveTo(x - 40, by(1.6), x - 22, by(1.565)); g.quadraticCurveTo(x, by(1.545), x + 22, by(1.565)); g.quadraticCurveTo(x + 40, by(1.6), x + 44, by(1.67)); g.lineTo(x + 36, by(1.665)); g.quadraticCurveTo(x + 28, by(1.63), x + 14, by(1.64)); g.quadraticCurveTo(x, by(1.648), x - 14, by(1.64)); g.quadraticCurveTo(x - 28, by(1.63), x - 36, by(1.665)); g.closePath(); };
+    const by = (y) => Y(y); const path = (x) => { g.beginPath(); g.moveTo(x - 42, by(1.655)); g.quadraticCurveTo(x - 40, by(1.6), x - 22, by(1.565)); g.quadraticCurveTo(x, by(1.545), x + 22, by(1.565)); g.quadraticCurveTo(x + 40, by(1.6), x + 42, by(1.655)); g.lineTo(x + 37, by(1.652)); g.quadraticCurveTo(x + 28, by(1.63), x + 14, by(1.64)); g.quadraticCurveTo(x, by(1.648), x - 14, by(1.64)); g.quadraticCurveTo(x - 28, by(1.63), x - 37, by(1.652)); g.closePath(); };
     if (beard === 2) { g.fillStyle = hair; g.globalAlpha = 0.78; g.filter = 'blur(1.4px)'; both((x) => { path(x); g.fill(); }); g.filter = 'none'; g.globalAlpha = 1; }
     g.fillStyle = beard === 2 ? shade(hair, 0.15) : hair; const rr = ((n) => () => { n = (n * 48271) % 2147483647; return n / 2147483647; })(hsh % 9973 + 3);
     for (let i = 0; i < (beard === 2 ? 140 : 260); i++) { const dx = (rr() - 0.5) * 84, y = 1.55 + rr() * 0.11; const lim = 1.6 + 0.07 * Math.abs(dx) / 42; if (y > lim) continue;
@@ -243,11 +243,14 @@ function faceBand(g, o, r) {
   });
   // hairline: crown everywhere, lower at the back and the sides (the hair shell sits on top of it); soft edge
   if (st !== 'bald') {
-    g.fillStyle = hair; g.globalAlpha = st === 'buzz' ? 0.8 : 1;
+    g.fillStyle = shade(hair, -0.08); g.globalAlpha = st === 'buzz' ? 0.8 : 0.95; g.filter = 'blur(1.6px)';
     const front = headPx(st === 'buzz' ? 1.77 : 1.755), back = headPx(st === 'long' || st === 'locks' ? 1.58 : st === 'buzz' ? 1.64 : 1.62);
     g.beginPath(); g.moveTo(0, 256); g.lineTo(0, front); g.bezierCurveTo(30, front + 2, 40, headPx(1.69), 52, headPx(1.67));
     g.lineTo(76, back); g.lineTo(180, back); g.lineTo(204, headPx(1.67)); g.bezierCurveTo(216, headPx(1.69), 226, front + 2, 256, front); g.lineTo(256, 256); g.closePath(); g.fill();
-    g.globalAlpha = 1;
+    g.globalAlpha = 1; g.filter = 'none';
+    // clipper texture on the short hair at the sides and back
+    const rr = ((n) => () => { n = (n * 16807) % 2147483647; return n / 2147483647; })(hsh % 4999 + 5);
+    g.fillStyle = shade(hair, 0.2); for (let i = 0; i < 500; i++) { const x = 30 + rr() * 196, y = 256 + rr() * (back - 256); g.globalAlpha = 0.18; g.fillRect(x, y, 1, 1.6); } g.globalAlpha = 1;
   }
   hairBand(g, hair, st, hsh);
 }
