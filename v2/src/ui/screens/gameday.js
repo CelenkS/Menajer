@@ -363,6 +363,7 @@ function reasons(f) {
   const conv = (side) => (s.xg[side] > 0.05 ? f.result[side] / s.xg[side] : 0);
   if (d >= 3 && !out.some((x) => x[1] === 'Verimlilik')) out.push(['acc', 'Acımasız bitiricilik', `${fmt.dec(s.xg[us])} gol beklentisinden ${f.result[us]} gol çıkardık${conv(us) > 1.8 ? '; her yarı pozisyon gole döndü' : ''}.`]);
   if (d <= -3) out.push(['neg', 'Ağır yenilgi', `Rakip ${fmt.dec(s.xg[th])} gol beklentisinden ${f.result[th]} gol attı; savunma geçişlerde dağıldı.`]);
+  if (!out.length && Math.abs(d) >= 2) out.push(d > 0 ? ['acc', 'Fırsatları değerlendirdik', `${fmt.dec(s.xg[us])} gol beklentisinden ${f.result[us]} gol çıktı, rakibe ${f.result[th]} golle karşılık verdik.`] : ['neg', 'Fırsatlar rakipteydi', `Rakip ${fmt.dec(s.xg[th])} gol beklentisinden ${f.result[th]} gol çıkardı; biz ${f.result[us]} golde kaldık.`]);
   if (!out.length) out.push(d > 0 ? ['acc', 'İnce farklar', 'İki takım da benzer pozisyonlar buldu; anı yakalayan biz olduk.'] : d < 0 ? ['neg', 'İnce farklar', 'İki takım da benzer pozisyonlar buldu; anı yakalayan rakip oldu.'] : ['mu', 'Dengeli maç', 'İki takım da benzer pozisyonlar buldu; puanlar paylaşıldı.']);
   // Always three reasons, each with its evidence line: pad with the clearest numbers of the match.
   const pad = [
@@ -424,8 +425,9 @@ function result(params) {
         panel('Gol beklentisi akışı', { sub: `${clubShort(home)} ${fmt.dec(s.xg[0])}, ${clubShort(away)} ${fmt.dec(s.xg[1])}` }, xgTimeline(shots, [clubShort(home), clubShort(away)], { colors: mine ? (usSide(f) === 0 ? ['var(--club-ui)', 'var(--opp)'] : ['var(--opp)', 'var(--club-ui)']) : undefined })),
         mapsPanel(f, home, away, mine, us),
         panel('İstatistikler', {}, h('div', { class: 'rs-duels' },
-          duel('Topa sahip olma', s.poss[0], s.poss[1], { fmt: (v) => `%${v}` }), duel('Şut', s.shots[0], s.shots[1]), duel('İsabetli şut', s.onT[0], s.onT[1]), duel('Gol beklentisi', s.xg[0], s.xg[1], { fmt: fmt.dec }),
-          duel('Net pozisyon', s.bigCh[0], s.bigCh[1]), duel('Korner', s.corners[0], s.corners[1]), duel('Pas', s.passes[0], s.passes[1]), duel('Pas isabeti', s.passPct[0], s.passPct[1], { fmt: (v) => `%${v}` }), duel('Faul', s.fouls[0], s.fouls[1]))),
+          // the quick simulation does not count passes or big chances: rows with no data on either side are left out instead of showing 0–0
+          [['Topa sahip olma', 'poss', (v) => `%${v}`], ['Şut', 'shots'], ['İsabetli şut', 'onT'], ['Gol beklentisi', 'xg', fmt.dec], ['Net pozisyon', 'bigCh'], ['Korner', 'corners'], ['Pas', 'passes'], ['Pas isabeti', 'passPct', (v) => `%${v}`], ['Faul', 'fouls']]
+            .filter(([, k]) => s[k] && (s[k][0] || s[k][1] || k === 'shots')).map(([l, k, fm]) => duel(l, s[k][0], s[k][1], fm ? { fmt: fm } : undefined)))),
         panel('Olaylar', { flush: true }, ev.length ? h('ol', { class: 'rs-ev' }, ev.map((e) => h('li', { class: e.side ? 'is-a' : 'is-h' }, h('span', { class: 'num' }, `${e.min}'`), e.t === 'goal' ? icon('ball', { size: 14 }) : e.t === 'inj' ? icon('cross', { size: 14 }) : h('i', { class: e.t === 'red' ? 'ev-r' : 'ev-y' }), h('span', null, `${sel.player(e.by)?.name || ''}${e.t === 'goal' && e.as ? ` (asist ${lastName(sel.player(e.as)?.name || '')})` : ''}`))))
           : h('div', { class: 'k-pn__b' }, empty('whistle', 'Olay yok', 'Gol ya da kart çıkmadı.')))),
       h('aside', { class: 'rs-side' },
@@ -437,13 +439,16 @@ function result(params) {
 /** Week summary panel (table move, board, morale, who is out, what's next). */
 function weekPanel(w) {
   const moved = w.prevPos ? w.prevPos - w.pos : 0;
-  const nf = w.next ? sel.fixture(w.next) : null;
+  const nf = w.next ? sel.fixture(w.next) : sel.nextFixture?.() || null;
+  // the game's summary carries board confidence as `board` and no morale: the squad average is read here
+  const conf = w.conf ?? w.board; const sq = sel.squad(); const mor = w.morale ?? (sq.length ? Math.round(sq.reduce((a, p) => a + (p.morale ?? 60), 0) / sq.length) : null);
+  const moodW = (m) => (m >= 75 ? 'Çok yüksek' : m >= 60 ? 'İyi' : m >= 45 ? 'Orta' : 'Düşük');
   return panel('Haftanın özeti', {}, h('ul', { class: 'rs-week' },
     h('li', null, h('span', null, 'Lig sırası'), h('b', null, `${w.pos}.`, moved ? h('small', { class: moved > 0 ? 'acc' : 'neg' }, ` ${moved > 0 ? '▲' : '▼'}${Math.abs(moved)}`) : null)),
-    h('li', null, h('span', null, 'Yönetim güveni'), h('b', null, w.conf)),
-    h('li', null, h('span', null, 'Takım morali'), h('b', null, w.morale)),
+    conf != null ? h('li', null, h('span', null, 'Yönetim güveni'), h('b', null, `%${Math.round(conf)}`)) : null,
+    mor != null ? h('li', null, h('span', null, 'Takım morali'), h('b', null, `${moodW(mor)} (${mor})`)) : null,
     w.unavailable?.length ? h('li', null, h('span', null, 'Forma giyemeyecek'), h('b', null, w.unavailable.map((id) => lastName(sel.player(id)?.name || '')).join(', '))) : null,
-    nf ? h('li', null, h('span', null, 'Sıradaki'), h('b', null, `${oppClub(nf).name}, ${fmt.dm(nf.date)}`)) : null));
+    nf ? h('li', null, h('span', null, 'Sıradaki'), h('a', { href: `#/mac/${nf.id}` }, h('b', null, `${clubShort(oppClub(nf))}, ${fmt.dm(nf.date)}`))) : null));
 }
 
 // ------------------------------------------------------------------ press conference
