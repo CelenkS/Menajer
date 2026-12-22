@@ -378,7 +378,7 @@ button.mx-dk__p{cursor:pointer} button.mx-dk__p:hover{background:var(--mx-s3)} b
   .mx-stage{grid-area:stage;border-left:0}
   .mx-ctl{grid-area:ctl;align-self:stretch;justify-self:stretch;margin:0;max-width:none;border-radius:0;background:var(--mx-s1);backdrop-filter:none;box-shadow:none;border-top:1px solid var(--mx-rule);padding:8px 14px;flex-wrap:nowrap;overflow-x:auto;z-index:4}
   .mx-ctl .mx-sh{margin-left:auto} .mx-ctl .mx-util{margin-left:0}
-  .mx-ctl .mx-wtabs,.mx-ctl .mx-dockbtn{display:none!important}
+  .mx-ctl .mx-wtabs{display:none!important}
   .mx-side,.mx--side .mx-side{grid-area:side;justify-self:stretch;align-self:stretch;position:relative;width:auto!important;margin:0!important;max-height:none;border-radius:0;background:var(--mx-s1);backdrop-filter:none;box-shadow:none;border-left:1px solid var(--mx-rule);opacity:1;transform:none;pointer-events:auto;display:flex;flex-direction:column;overflow:hidden;z-index:3}
   .mx-side .mx-tabs{display:flex!important;padding:0 14px;border-bottom:1px solid var(--mx-rule)}
   .mx-side .mx-pane{flex:1;min-height:0;overflow:auto;padding:12px 14px}
@@ -446,3 +446,5 @@ button.mx-dl__r{cursor:pointer} button.mx-dl__r:hover{background:var(--mx-s2)} b
 .mx .mx-side,.mx .mx-w,.mx .mx-ctl,.mx .mh-bug,.mx .mh-l3,.mx .mh-intro{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 .mx .mx-side{background:rgba(9,15,16,.74)!important}
 .mx .mx-w,.mx .mh-bug,.mx .mh-l3,.mx .mh-intro{background:rgba(9,15,16,.86)}
+/* squad list closed (K or the squad button): the pitch takes the whole width */
+@media (min-width:1000px) and (min-height:521px){ .mx:not(.mx--dock){grid-template-columns:0 minmax(0,1fr)} .mx:not(.mx--dock) .mx-dock{display:none} }

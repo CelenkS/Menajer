@@ -657,6 +657,8 @@ export function decide(m, p, o = {}) {
       if (ps < (thr ? 0.35 : 0.08)) continue; // a ball in behind is played when it can arrive, not as a hopeful punt
       const qOpen = open(tx, ty, p.side);
       let vrec = xT(ta, tyy) * (0.55 + 0.45 * clamp(qOpen / 7, 0, 1));
+      // a free man in front of goal is worth the shot he gets (a cut-back / square ball for a tap-in), not only the spot's threat
+      if (!throwIn && Math.abs(tyy - CY) < 11 && goalDist(ta, tyy) < 15 && qOpen > 2.5) vrec = Math.max(vrec, xgBase(ta, tyy, false) * m.kShot * P.shoot * (m.kBoxRecv ?? 0) * clamp(qOpen / 6, 0.4, 1));
       if (thr) vrec *= 1.12 * (P.thrMul ?? 1);
       if (q.isGK) vrec *= 0.5;
       // the loss point is about where defenders sit along the lane
@@ -669,6 +671,8 @@ export function decide(m, p, o = {}) {
       // a deep block has few bodies ahead of the ball: once the first counter window is gone it looks for the outlet ball rather than recycling
       if (P.lineX < 30 && ax < 55 && fwd > 18) v += 0.002 + clamp(stall - 3, 0, 10) * 0.0006;
       if (fwd < -5 && press > 4) v -= 0.0015;
+      // tempo: a sideways or backward ball that gains nothing costs a little more the longer the move has stalled (fewer aimless passes)
+      if (fwd < 4 && !gkRestart && !throwIn && restartType !== 'corner') v -= (m.kPside ?? 0) * (1 + clamp(stall - 6, 0, 20) * 0.08);
       // from the back, a long ball forward over the first line is a normal option (real teams play ~10% of passes long)
       if (lofted && fwd > 20 && ax < 45 && !throwIn) v += 0.005 + (q.rp.aerial > 0 || q.sd.g === 'ST' || q.sd.g === 'W' ? 0.0015 : 0);
       const plan = restartType === 'gk' ? rs.gkPlan : null; // the goal-kick shape the team set up for

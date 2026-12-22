@@ -33,7 +33,7 @@ const FATIGUE_K = 2.1;
  * DENS: chance-quality base for bodies in front of the shooter (×0.92 each). XGS: open-play xG scale inside 16 m.
  * PB: shot-block base probability. KSHOT: shot propensity in decisions.
  */
-export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.56, XGS: 0.59, PB: 1.2, LONG: 2.9, TKO: 0.55, KSHOT: K_SHOT, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, HOME: HOME_ADV };
+export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.56, XGS: 0.59, PB: 1.2, LONG: 2.9, TKO: 0.55, KSHOT: K_SHOT, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0, BOXR: 0, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -60,7 +60,7 @@ let EV_ID = 0;
 export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
-    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK;
+    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR;
     this.seed = o.seed ?? 1;
     this.rng = makeRng(this.seed);
     this.neutral = !!o.neutral;
@@ -838,6 +838,9 @@ export class Match {
         // a loose ball (rebound, deflection, parry) rolling over the line between the posts is a goal
         const p = b.last && !b.last.off ? b.last : null;
         if (p && p.side === defSide && this.rng() < 0.5) { this.setRestart({ type: 'corner', side: 1 - defSide, x: endX, y: b.y < CY ? 0 : W }); return true; } // scrambled off the line
+        // a ball nobody shot (a long ball from deep, an overhit pass, a corner straight in) does not roll into the net past a keeper
+        // who is there: he gathers it. Only rebounds and scrambles near goal, and own goals, still count.
+        if (p && p.side !== defSide && hyp(p.x - endX, p.y - CY) > 14) { const gk = this.gk(defSide); if (gk && !gk.off) { this.emit({ type: 'save', side: defSide, by: gk.id, shooter: p.id, held: true, k: 'catch', xg: 0 }); this.setRestart({ type: 'gk', side: defSide, x: endX, y: CY }); return true; } }
         if (p) { const og = p.side === defSide; b.x = endX + (endX ? 0.6 : -0.6); this.goal(p, { og, x: +p.x.toFixed(1), y: +p.y.toFixed(1), xg: 0, body: 'foot', kind: 'open', out: false, assist: null }, null); return true; }
         this.setRestart({ type: 'gk', side: defSide, x: endX, y: CY }); return true;
       }
@@ -902,6 +905,7 @@ export class Match {
       const ol = this.offLine(opt.to.side); const [lx] = this.tf(opt.to.side, ol, CY);
       f.offside = { x: opt.to.x, y: opt.to.y, line: lx, margin: this.ax(opt.to) - ol }; // position when the ball was played (world x of the line)
     }
+    if (!opt.noOff) f.offIds = this.offsideSet(p);
     // interception along the lane
     const ints = this.laneRisks(p, tx, ty, lofted, speed, Tm, opt.to);
     let tot = 0; for (const it of ints) tot += it.p;
@@ -948,6 +952,8 @@ export class Match {
   }
 
   /** Offside: receiver in opponent half, ahead of ball and of second-last defender at the moment of the pass. */
+  /** Team-mates of the passer standing offside when the ball is played (any of them who then plays it is penalised). */
+  offsideSet(p) { const out = new Set(); for (const q of this.teams[p.side].xi) if (q !== p && !q.off && !q.isGK && this.isOffside(q, p)) out.add(q); return out; }
   isOffside(recv, passer) {
     const ra = this.ax(recv);
     if (ra <= L / 2) return false;
@@ -979,13 +985,17 @@ export class Match {
     }
     // offside
     // offside: penalised when the offside player becomes involved (he is the one who plays the ball, and no defender gets there first)
-    if (f.offside && tgt && best === tgt && bs < 3.5 && !(bestO && bso < bs - 0.5)) {
+    if (!f.offside && f.offIds && best && best !== tgt && f.offIds.has(best) && bs < 3.5 && !(bestO && bso < bs - 0.5)) {
+      f.offside = { x: best.x, y: best.y, line: this.tf(best.side, this.offLine(best.side), CY)[0], margin: 0.5 }; f.target = best;
+    }
+    const tgt2 = f.target;
+    if (f.offside && tgt2 && best === tgt2 && bs < 3.5 && !(bestO && bso < bs - 0.5)) {
       this.passEvent(f, false, null, true);
-      tgt.st.offsides++;
+      tgt2.st.offsides++;
       const o = f.offside;
-      this.emit({ type: 'offside', side: tgt.side, by: tgt.id, from: f.by.id, x: +o.x.toFixed(1), y: +o.y.toFixed(1), line: +o.line.toFixed(1), margin: +o.margin.toFixed(2), rx: +tgt.x.toFixed(1), ry: +tgt.y.toFixed(1) });
+      this.emit({ type: 'offside', side: tgt2.side, by: tgt2.id, from: f.by.id, x: +o.x.toFixed(1), y: +o.y.toFixed(1), line: +o.line.toFixed(1), margin: +o.margin.toFixed(2), rx: +tgt2.x.toFixed(1), ry: +tgt2.y.toFixed(1) });
       // indirect free kick to the defending side where the offender stood when the ball was played
-      this.setRestart({ type: 'fk', side: 1 - tgt.side, x: o.x, y: o.y, ifk: true });
+      this.setRestart({ type: 'fk', side: 1 - tgt2.side, x: o.x, y: o.y, ifk: true });
       return;
     }
     if (this.checkOut()) { this.passEvent(f, false, null); return; }
@@ -1268,7 +1278,8 @@ export class Match {
     const low = tgt.kind === 'low' || tgt.kind === 'cutback';
     const speed = low ? 17 : whip ? 24 : 19;
     const Tm = low ? d / speed + 0.15 : whip ? 0.3 + d / speed : 0.55 + d / speed * 1.1;
-    this.launch({ kind: 'cross', ck: tgt.kind, by: p, to: { x: tx, y: ty }, T: Tm, h: low ? 0 : whip ? clamp(1.8 + d * 0.06, 2.2, 3.6) : clamp(2.5 + d * 0.12, 3, 7), ground: low, speed, target: tgt.to || null, res: {}, sp: tgt.sp, q });
+    const offIds = tgt.sp === 'corner' ? null : this.offsideSet(p);
+    this.launch({ kind: 'cross', ck: tgt.kind, offIds, by: p, to: { x: tx, y: ty }, T: Tm, h: low ? 0 : whip ? clamp(1.8 + d * 0.06, 2.2, 3.6) : clamp(2.5 + d * 0.12, 3, 7), ground: low, speed, target: tgt.to || null, res: {}, sp: tgt.sp, q });
     p.st.crosses++;
     this.lastPass = { by: p, to: null, t: this.clock, kind: 'cross' };
   }
@@ -1316,6 +1327,12 @@ export class Match {
     const okCross = w.side === att;
     this.emit({ type: 'cross', side: att, by: f.by.id, ok: okCross, kind: f.ck, to: okCross ? w.id : null, x: +f.from.x.toFixed(1), y: +f.from.y.toFixed(1), tx: +b.x.toFixed(1), ty: +b.y.toFixed(1) });
     if (okCross) f.by.st.crossOk++;
+    if (w.side === att && f.offIds && f.offIds.has(w)) {
+      // the man who won it was offside when the cross was hit: free kick to the defence
+      w.st.offsides++;
+      this.emit({ type: 'offside', side: att, by: w.id, from: f.by.id, x: +w.x.toFixed(1), y: +w.y.toFixed(1), line: +this.tf(att, this.offLine(att), CY)[0].toFixed(1), margin: 0.5, rx: +w.x.toFixed(1), ry: +w.y.toFixed(1) });
+      this.setRestart({ type: 'fk', side: 1 - att, x: w.x, y: w.y, ifk: true }); return;
+    }
     if (w.side === att) {
       this.lastPass = { by: f.by, to: w, t: this.clock, kind: 'cross' };
       if (f.by !== w) this.chain.push(w.id);

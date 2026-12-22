@@ -195,9 +195,11 @@ export function locomotion(P, ph, sp, o = {}) {
  * @example dribbleOffset(1.5 * Math.PI, 5)[0] // ≈ 0.42 (touch)
  */
 export function dribbleOffset(ph, sp, foot = 'R', out = [0, 0]) {
-  const tp = foot === 'L' ? Math.PI / 2 : 1.5 * Math.PI; const u = (((ph - tp) / TAU) % 1 + 1) % 1;   // 0 at the touch
+  // running with the ball: a firmer touch every second stride of the touch foot that knocks it 1.5–2 m ahead, then he
+  // runs onto it; walking or close control: a soft touch every stride, the ball kept near the boots
+  const run = sp > 3.6; const tp = foot === 'L' ? Math.PI / 2 : 1.5 * Math.PI; const u = (((ph - tp) / (run ? 2 * TAU : TAU)) % 1 + 1) % 1;   // 0 at the touch
   const k = clamp(sp / 4.5, 0, 1); const reach = 0.3 + 0.16 * k;
-  out[0] = reach + (0.18 + 0.55 * k) * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.7)), 1.3);
+  out[0] = reach + (run ? 0.5 + 1.1 * clamp((sp - 3.6) / 3, 0, 1) + 0.5 : 0.18 + 0.55 * k) * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.6)), 1.2);
   out[1] = (foot === 'L' ? 1 : -1) * (0.07 - 0.04 * u);
   return out;
 }

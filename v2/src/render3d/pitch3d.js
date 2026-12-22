@@ -311,7 +311,7 @@ export function createPitch3d(canvas, o) {
     if (destroyed) return; const t0 = performance.now(); adaptQuality();
     const S = view.s; if (!S) return; dt = Math.min(0.1, Math.max(0, dt || 0)); frame.n++;
     // tactical camera: figures drawn larger than life (as the 2D view does) so shirts read from high up
-    figK = view.cine ? 1 : cam.mode === 'top' ? 2.5 - 0.45 * cam.z : 1.1 + 0.12 * Math.max(0, 1 - cam.z);   // a touch larger than life so shirts read at broadcast distance
+    figK = view.cine ? 1 : cam.mode === 'top' ? 2.5 - 0.45 * cam.z : cam.mode === 'high' ? 1.35 - 0.1 * cam.z : 1.1 + 0.12 * Math.max(0, 1 - cam.z);   // a touch larger than life so shirts read at broadcast distance
     byId.clear(); for (const q of S.players) byId.set(q.id, q);
     view.ball = S.ball; view.owner = S.ball.owner; { const oq = S.ball.owner != null ? byId.get(S.ball.owner) : null; frame.defSide = oq ? 1 - oq.side : -1; }
     if (view.holder == null && view.track && S.ball.owner != null && view.track.holding && view.track.holding(S.ball.owner, view.t)) view.holder = S.ball.owner;

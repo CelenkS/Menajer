@@ -11,9 +11,9 @@
  */
 import { situZoom } from '../render/camera.js';
 
-export const MODES3D = ['tv', 'near', 'top', 'endR', 'endL'];
+export const MODES3D = ['tv', 'high', 'near', 'top', 'endR', 'endL'];
 /** Horizontal metres visible at the focus for zoom 0..2, per mode. */
-const VIS = { tv: [44, 29, 20], near: [26, 18, 12.5], top: [128, 88, 60], endR: [56, 42, 30], endL: [56, 42, 30] };
+const VIS = { tv: [44, 29, 20], high: [62, 46, 34], near: [26, 18, 12.5], top: [128, 88, 60], endR: [56, 42, 30], endL: [56, 42, 30] };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 /** Critically damped spring step of c[k] (velocity c[kv]) toward target, in place (no allocation). */
 function springIn(c, k, kv, target, omega, dt) {
@@ -36,6 +36,11 @@ export function shotFor(mode, zoom, fx, fy, aspect, boost = 0, out = {}, lead = 
     // tactical: high and steep from the near side, panning with play; zoom 0 shows the whole pitch
     const lx = vis > 110 ? 52.5 : clamp(fx, vis / 2 - 6, 111 - vis / 2), ly = vis > 110 ? 35.5 : clamp(fy, 18, 50);
     out.lx = lx; out.ly = ly; out.lz = 0; out.px = lx; out.py = ly + vis * 0.36; out.pz = vis * 0.95;
+  } else if (mode === 'high') {
+    // broadcast-game camera: about 45 degrees up from the near side, close enough to read each player and the ball at his feet,
+    // and it follows the ball (the camera stays over the near touchline, so the stands never block it)
+    const lx = clamp(fx, vis / 2 - 8, 113 - vis / 2), ly = clamp(fy, 10, 58);
+    out.lx = lx; out.ly = ly; out.lz = 0; out.px = lx; out.py = Math.min(ly + vis * 0.55, 74); out.pz = vis * 0.62;
   } else if (mode === 'endR' || mode === 'endL') {
     const s = mode === 'endR' ? 1 : -1; const gx = s > 0 ? 105 : 0;
     out.px = gx + s * 12.5; out.py = 34 + (clamp(fy, 6, 62) - 34) * 0.35; out.pz = 9;
