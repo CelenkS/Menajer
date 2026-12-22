@@ -549,14 +549,32 @@ function tiOptions(m, cur, dg) {
         h('b', null, x.l), x.plus ? h('small', { class: 'fmt-ov8__p' }, `+ ${x.plus}`) : null, x.minus ? h('small', { class: 'fmt-ov8__m' }, `− ${x.minus}`) : null, !x.plus && !x.minus ? h('small', { class: 'mu' }, 'Varsayılan ayar') : null); })),
     dg?.text ? h('p', { class: 'fmt-opt__d' }, dg.text) : null);
 }
+/** Instruction id → familiarity area it trains (career/familiarity AREA keys) and the areas each phase leans on. */
+const FAM_OF = { mentality: 'mentality', creative: 'mentality', direct: 'passing', passStyle: 'passing', tempo: 'tempo', gkSpeed: 'transition', width: 'shapeIn', overlapL: 'shapeIn', overlapR: 'shapeIn',
+  dwidth: 'shapeOut', marking: 'shapeOut', force: 'shapeOut', tightMark: 'shapeOut', press: 'press', trigger: 'press', tackle: 'press', preventShort: 'press', engage: 'engage', line: 'line', trap: 'line', stepUp: 'line',
+  gkDist: 'buildup', playOut: 'buildup', distTo: 'buildup', focus: 'chances', cross: 'chances', crossType: 'chances', shoot: 'chances', dribble: 'chances', workBox: 'chances', earlyCross: 'chances', counter: 'transition', cpress: 'transition', waste: 'tempo' };
+const FAM_PHASE = { poss: ['mentality', 'passing', 'tempo', 'shapeIn', 'buildup', 'chances'], trans: ['transition', 'tempo'], def: ['shapeOut', 'press', 'engage', 'line'] };
+const famTone = (v) => (v >= 65 ? 'acc' : v >= 50 ? 'mid' : v >= 35 ? 'warn' : 'neg');
+function famAreas() { try { return Object.fromEntries(famData().areas.map((a) => [a.id, a])); } catch (e) { return {}; } }
+/** "Bu fazda uyum": the phase's areas with bars, the weakest named, and the way to training. */
+function famPanel(group, FA) {
+  const list = (FAM_PHASE[group] || []).map((id) => FA[id]).filter(Boolean); if (!list.length) return null;
+  const weak = list.filter((a) => a.v < 50).sort((a, b) => a.v - b.v);
+  return h('section', { class: 'fmt-fam k-pn', 'aria-label': 'Bu fazda taktik uyumu' },
+    h('header', { class: 'fmt-ov__h' }, h('h2', { class: 't-h' }, 'Uyum'), h('small', { class: 'mu' }, 'Oyuncular bu talimatları ne kadar biliyor')),
+    h('ul', { class: 'fmt-fam__l' }, list.map((a) => h('li', null, h('span', null, a.l), h('i', { class: ['fam-bar', `is-${famTone(a.v)}`], style: { '--w': `${a.v}%` } }), h('b', { class: 'num' }, `%${a.v}`)))),
+    h('p', { class: 't-s mu' }, weak.length ? `${weak.map((a) => a.l.toLocaleLowerCase('tr')).join(', ')} henüz oturmadı: bu alanda değişiklik yaptıkça uyum düşer, antrenman ve maçlarla yükselir.` : 'Takım bu fazın talimatlarını biliyor. Büyük değişiklikler uyumu bir süre düşürür.'),
+    h('div', { class: 'fmt-fam__a' }, btn('Antrenmanda çalış', { kind: 'sec', size: 's', icon: 'right', href: '#/antrenman' }), btn('Ayrıntılar', { kind: 'ghost', size: 's', onClick: openFamiliarity })));
+}
 function talimat(group) {
   const gs = tiGroups(group); const items = gs.flatMap(([, l]) => l);
   if (ui.tiOpen && !items.some((m) => m.id === ui.tiOpen)) ui.tiOpen = null;
   const open = (id) => { ui.tiOpen = id; refresh(); };
-  const changed = items.filter((m) => !tiDef(m)).length;
-  const cards = items.flatMap((m) => { const { cur, v } = tiVal(m); const on = ui.tiOpen === m.id; const dg = cardDiagram(m.id, cur);
+  const changed = items.filter((m) => !tiDef(m)).length; const FA = famAreas();
+  const cards = items.flatMap((m) => { const { cur, v } = tiVal(m); const on = ui.tiOpen === m.id; const dg = cardDiagram(m.id, cur); const fa = FA[FAM_OF[m.id]];
     const card = h('button', { type: 'button', class: ['fmt-card', on && 'is-open', !(v.plus || v.minus) && 'is-def'], 'aria-expanded': String(on), 'aria-controls': on ? `fmt-opt-${m.id}` : null, onclick: () => open(on ? null : m.id), 'data-tip': dg.text || null },
-      h('span', { class: 'fmt-card__t' }, m.label), h('span', { class: 'fmt-card__g' }, dg.svg), h('b', { class: 'fmt-card__v' }, v.l));
+      h('span', { class: 'fmt-card__t' }, m.label, fa ? h('i', { class: ['fmt-card__f', `is-${famTone(fa.v)}`], 'aria-label': `${fa.l} uyumu yüzde ${fa.v}` }) : null), h('span', { class: 'fmt-card__g' }, dg.svg), h('b', { class: 'fmt-card__v' }, v.l),
+      v.plus || v.minus ? h('span', { class: 'fmt-card__fx' }, v.plus ? h('small', { class: 'is-up' }, `+ ${v.plus}`) : null, v.minus ? h('small', { class: 'is-down' }, `− ${v.minus}`) : null) : null);
     return on ? [card, tiOptions(m, cur, dg)] : [card]; });
   return h('div', { class: 'fmt' }, strip('ti'),
     h('div', { class: 'fmt-ti' },
@@ -570,7 +588,7 @@ function talimat(group) {
         h('section', { class: 'fmt-ov k-pn', 'aria-label': 'Genel bakış' }, h('header', { class: 'fmt-ov__h' }, h('h2', { class: 't-h' }, 'Genel bakış'), h('small', { class: 'mu' }, PHASE_TAB[group])),
           gs.map(([l, list]) => h('section', { class: 'fmt-ov__g' }, h('h3', null, l), h('ul', null, list.map((m) => { const { v } = tiVal(m);
             return h('li', null, h('button', { type: 'button', class: [ui.tiOpen === m.id && 'is-on', !(v.plus || v.minus) && 'is-def'], onclick: () => open(ui.tiOpen === m.id ? null : m.id) }, h('span', null, m.label), h('b', null, v.l))); }))))),
-        assistantNote())));
+        famPanel(group, FA), assistantNote())));
 }
 
 /** Player instructions: XI list on the left, the selected player's role-valid instructions on the right. */
