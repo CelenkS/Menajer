@@ -12,7 +12,7 @@ import { STYLES, teamMeta } from './tactics-meta.js';
 import { applyPreset } from './ipoop.js';
 import * as R2 from '../../match/roles2.js';
 import { FORMATIONS, IP_FORMATIONS } from '../../match/roles.js';
-import { squadProfile, styleFits, planFits, planXI, pickReason, MENTALITY, vsOpponent } from '../../game/tactic-plan.js';
+import { squadProfile, styleFits, planFits, planXI, pickReason, MENTALITY, vsOpponent, vsFormation } from '../../game/tactic-plan.js';
 
 const STEPS = [['squad', 'Kadro'], ['style', 'Oyun tarzı'], ['plan', 'Diziliş'], ['ment', 'Mentalite'], ['xi', 'İlk 11'], ['sum', 'Özet']];
 /** Wizard state (kept while the route is open; reset by "Baştan başla"). */
@@ -102,18 +102,27 @@ function stepStyle() {
 function stepPlan() {
   const S = styleById(wz.style); const list = stylePlans(S);
   if (!wz.plan || !list.some((x) => x.id === wz.plan)) wz.plan = list[0]?.id;
+  // the opponent's likely formation: each plan's answer to it, and the assistant's pick among the plans shown
+  const opp = nextOpp(); const vf = opp?.formation ? vsFormation(opp.formation, list) : null;
   const card = (P, i) => {
-    const on = wz.plan === P.id;
+    const on = wz.plan === P.id; const v = vf?.byId[P.id]; const vsPick = vf?.pick === P.id;
     return h('button', { type: 'button', class: ['twz-plan', on && 'is-on'], 'aria-pressed': String(on), onclick: () => { wz.plan = P.id; refresh(); } },
       h('div', { class: 'twz-plan__pp' }, h('figure', null, miniPitch(P.oop, { xi: P.xi }), h('figcaption', null, 'Top rakipte ', h('b', null, P.oop))), P.ip !== P.oop ? h('figure', null, miniPitch(P.ip, { ip: true }), h('figcaption', null, 'Top bizde ', h('b', null, P.ip))) : null),
       h('div', { class: 'twz-plan__t' },
-        h('div', { class: 'twz-plan__h' }, h('b', null, P.name), i === 0 ? tag('Bu kadroyla en iyi', 'acc') : null),
+        h('div', { class: 'twz-plan__h' }, h('b', null, P.name), i === 0 ? tag('Bu kadroyla en iyi', 'acc') : null, vsPick ? tag(`${opp.name} maçına`, 'vs') : null),
         h('small', { class: 'mu' }, P.tags.join(' · ')),
         h('div', { class: 'twz-fit' }, h('span', null, 'İlk 11 gücü'), notch(P.stars), h('b', { class: 'num' }, pct(P.fit))),
         P.weak.length ? h('small', { class: 'twz-weak' }, icon('alert', { size: 12 }), `Zayıf kalan: ${P.weak.map(slotTR).join(', ')}`) : h('small', { class: 'twz-ok' }, icon('check', { size: 12 }), 'Her mevkiye uygun oyuncu var'),
-        P.cost ? h('small', { class: 'mu' }, `Bedeli: ${P.cost}`) : null));
+        P.cost ? h('small', { class: 'mu' }, `Bedeli: ${P.cost}`) : null,
+        v && v.why.length ? h('small', { class: ['twz-vs', v.score > 0 ? 'is-up' : v.score < 0 ? 'is-down' : null] }, h('span', null, `${opp.formation} karşısında: `), v.why.join('; ')) : null));
   };
+  const pickP = vf?.pick ? list.find((x) => x.id === vf.pick) : null;
+  const vsBox = vf ? h('div', { class: 'twz-vsbox', role: 'note' },
+    h('p', null, h('b', null, `${opp.name} muhtemelen ${opp.formation} oynayacak`), `: ${vf.read}.`),
+    pickP ? h('p', { class: 'mu' }, `Yardımcın bu maç için ${pickP.name} planını öneriyor: ${vf.byId[pickP.id].why.join('; ')}.`) : h('p', { class: 'mu' }, 'Bu dizilişe karşı planlar arasında belirgin bir üstünlük yok; kadroya en uyan planı seç.'),
+    pickP && wz.plan !== pickP.id ? btn(`${pickP.name} planını seç`, { kind: 'sec', size: 's', icon: 'check', onClick: () => { wz.plan = pickP.id; refresh(); } }) : null) : null;
   return [h('div', { class: 'twz-lead' }, h('h2', { class: 't-d2' }, `${S ? S.n : 'Oyun tarzı'} için diziliş`), h('p', { class: 'mu' }, 'Her plan, top bizdeyken ve rakipteyken ayrı bir şekil kullanır. Sıra, planın bu kadroyla sahaya süreceği ilk 11\'in gücüne göre.')),
+    vsBox,
     h('div', { class: 'twz-plans' }, list.map(card)),
     h('label', { class: 'twz-all' }, h('input', { type: 'checkbox', checked: wz.allPlans || null, onchange: (e) => { wz.allPlans = e.target.checked; refresh(); } }), 'Tarza bakmadan bütün planları göster')];
 }

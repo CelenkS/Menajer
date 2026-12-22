@@ -183,3 +183,48 @@ export function vsOpponent(oppStyle, fits = []) {
   if (fits.length && (!f || f.score < best - 15)) return null;
   return { style: v.style, text: v.text };
 }
+
+/** Shape of a formation from its out-of-possession slots (FORMATIONS): who stands where. */
+export function shapeOf(formation) {
+  const D = FORMATIONS[formation]; if (!D) return null;
+  const n = (gs) => D.filter((d) => gs.includes(d.g)).length;
+  return { st: n(['ST']), cb: n(['CB']), wb: n(['WB']), fb: n(['FB']), dm: n(['DM']), mid: n(['DM', 'CM', 'AM']), wide: n(['W', 'WM', 'WB']), att: n(['W', 'WM']) };
+}
+/**
+ * The assistant's read of the opponent's likely formation against each plan: a few plain football rules (two strikers
+ * want a spare centre-back, a lone striker does not; numbers in central midfield; a narrow side leaves the flanks; a
+ * back three leaves room behind its wing-backs). Each plan gets a score (−2..+4) with its reasons; `pick` is the plan
+ * to suggest: the best score among plans this squad can play well (fit within 15 of the best), null when nothing gains.
+ * @param {string} oppFormation @param {{id:string, oop:string, fit:number}[]} plans planFits()
+ * @returns {{formation:string, read:string, byId:Record<string,{score:number, why:string[]}>, pick:string|null}|null}
+ */
+export function vsFormation(oppFormation, plans = []) {
+  const O = shapeOf(oppFormation); if (!O || !plans.length) return null;
+  const read = [
+    O.st >= 2 ? 'iki forvetle oynar' : O.st === 1 ? 'tek forvetle oynar' : 'forvetsiz oynar',
+    O.cb >= 3 ? `arkada üç stoper ve ${O.wb ? 'kanat bekleri' : 'bekler'}` : null,
+    O.att === 0 && O.wb === 0 ? 'kanatları boş bırakır (dar diziliş)' : null,
+    `merkezde ${O.mid} orta saha`,
+  ].filter(Boolean).join(', ');
+  const byId = {};
+  for (const P of plans) {
+    const U = shapeOf(P.oop); if (!U) continue; let s = 0; const why = [];
+    if (O.st >= 2) {
+      if (U.cb >= 3) { s += 2; why.push('üç stoperle iki forvete karşı bir adam fazlamız var'); }
+      else if (U.dm >= 1) { s += 1; why.push('ön libero iki forvetin arasına düşer'); }
+      else { s -= 1; why.push('iki stoper iki forvetle bire bir kalır'); }
+    } else if (O.st === 1) {
+      if (U.cb >= 3) { s -= 1; why.push('tek forvete üç stoper fazla, orta sahada bir adam eksik kalırız'); }
+      else { s += 1; why.push('iki stoper tek forveti rahat karşılar'); }
+    }
+    if (U.mid > O.mid) { s += 1; why.push(`merkezde sayıca üstüz (biz ${U.mid}, onlar ${O.mid})`); }
+    else if (U.mid < O.mid - 1) { s -= 1; why.push(`merkezde sayıca geride kalırız (biz ${U.mid}, onlar ${O.mid})`); }
+    if (O.att === 0 && O.wb === 0 && U.wide >= 2) { s += 1; why.push('dar oynayan rakibe karşı kanatlarımız boşta'); }
+    if (O.cb >= 3 && U.att >= 2) { s += 1; why.push('kanat oyuncularımız kanat beklerin arkasına koşar'); }
+    byId[P.id] = { score: s, why };
+  }
+  const top = Math.max(...plans.map((p) => p.fit ?? 0));
+  const ok = plans.filter((p) => byId[p.id] && (p.fit ?? 0) >= top - 15).sort((a, b) => byId[b.id].score - byId[a.id].score || (b.fit ?? 0) - (a.fit ?? 0));
+  const pick = ok[0] && byId[ok[0].id].score > 0 ? ok[0].id : null;
+  return { formation: oppFormation, read, byId, pick };
+}
