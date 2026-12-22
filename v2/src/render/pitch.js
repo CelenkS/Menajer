@@ -860,7 +860,7 @@ export function createPitch(canvas, o) {
     if (names !== 'none') for (const h of heads) {
       const lab = (view.labels || []).find(l => l.pid === h.q.id && view.t >= l.t0 && view.t < l.t0 + (l.dur || 1.6));
       if (lab) { label(h.x, h.y - 2, lab.text, lab.edge || PITCH.ok, false); continue; }
-      if (names === 'all' && h.q.id !== cl.pid && h.ps.info.short) nameTag(h.x, h.y, tagText(h.ps), edgeOf(h.q.side), 0.78, true, bq, br);
+      if ((names === 'all' || (names === 'near' && Math.hypot(h.q.x - ball.x, h.q.y - ball.y) < 9)) && h.q.id !== cl.pid && h.ps.info.short) nameTag(h.x, h.y, tagText(h.ps), edgeOf(h.q.side), 0.78, true, bq, br);
     }
     if (cl.pid != null && cl.a > 0.01) { const h = heads.find((x) => x.q.id === cl.pid);
       if (h && h.ps.info.short) { const k = view.jumped || tagPos.pid !== cl.pid ? 1 : 1 - Math.exp(-Math.min(0.1, dt) / 0.05);

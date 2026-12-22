@@ -65,7 +65,7 @@ const IC = {
   an: '<path d="M4 19.5h16"/><path d="M6 16l4.5-5 3.5 3 5-7"/><circle cx="10.5" cy="11" r="1.3"/><circle cx="14" cy="14" r="1.3"/>',
   ball: '<circle cx="12" cy="12" r="8"/><path d="m12 8 3.2 2.3-1.2 3.7h-4l-1.2-3.7z"/>', card: '<rect x="7" y="4.5" width="10" height="15" rx="1.5"/>',
 };
-const NAMES_TR = { none: 'Kapalı', carrier: 'Topu süren', all: 'Tüm oyuncular' };
+const NAMES_TR = { none: 'Kapalı', carrier: 'Topu süren', near: 'Topun yakını', all: 'Tüm oyuncular' };
 
 /** Is a sub legal to queue? (pure) */
 export function canQueueSub(queue, subsLeft, outId, inId) {
@@ -136,7 +136,7 @@ export function mountMatch(root, o) {
   placeHud();
 
   // ---------- state ----------
-  const st = { speed: +(o.speed || LS('match_speed', 1)) || 1, mode: o.mode || LS('match_hl', 'full'), paused: o.autoplay === false, view: LS('match_view2', 'high'), zoom: +LS('match_zoom', 1), names: NAMES_MODES.includes(LS('match_names2', 'all')) ? LS('match_names2', 'all') : 'all', tab: 'stats', side: false, subQ: [], ended: false, ht: false, destroyed: false, lastStatT: 0, feedN: 0, pickOut: null };
+  const st = { speed: +(o.speed || LS('match_speed', 1)) || 1, mode: o.mode || LS('match_hl', 'full'), paused: o.autoplay === false, view: LS('match_view2', 'high'), zoom: +LS('match_zoom', 1), names: NAMES_MODES.includes(LS('match_names3', 'near')) ? LS('match_names3', 'near') : 'near', tab: 'stats', side: false, subQ: [], ended: false, ht: false, destroyed: false, lastStatT: 0, feedN: 0, pickOut: null };
   // the numbers panel floats over the pitch: closed unless the user opened it (the pitch keeps the whole stage)
   st.side = !phone && LS('match_panel2', '0') === '1'; root.classList.toggle('mx--side', st.side);
   st.dock = !phone && LS('match_dock', '1') === '1'; root.classList.toggle('mx--dock', st.dock);
@@ -568,7 +568,7 @@ export function mountMatch(root, o) {
     addEventListener('pointerdown', away, true); /** @type {HTMLElement|null} */ (pop.querySelector('.is-on'))?.focus();
   }
   function setMode(m) { st.mode = m; D.setMode(m); LSset('match_hl', m); renderControls(); }
-  function setNames(m) { st.names = m; LSset('match_names2', m); renderControls(); }
+  function setNames(m) { st.names = m; LSset('match_names3', m); renderControls(); }
   function setView(v) { st.view = v; pitch.setView(v); LSset('match_view2', v); renderControls(); }
   /** camera cycle: TV → (3D only) the high 'yüksek kamera' → the close 'yakın kamera' → the overhead view → TV */
   function nextCam() { const v = pitch.view, d3 = pitch.kind === '3d'; return !d3 ? (v === 'top' ? 'tv' : 'top') : v === 'tv' ? 'high' : v === 'high' ? 'near' : v === 'near' ? 'top' : 'tv'; }

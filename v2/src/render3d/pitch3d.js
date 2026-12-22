@@ -322,7 +322,7 @@ export function createPitch3d(canvas, o) {
     for (const q of S.players) {
       const info = view.info(q.id) || { side: q.side, gk: !!q.gk, num: q.num, look: lookFor(q) };
       const v = figFor(q.id, { side: q.side ?? info.side, gk: info.gk, num: info.num ?? q.num, name: info.short || q.short || null, look: info.look });
-      v.info = info; posePlayer(q, v, view, dt, info, frame); emitDust(v, dt); live.push(v);
+      v.info = info; v.bd = Math.hypot(q.x - S.ball.x, q.y - S.ball.y); posePlayer(q, v, view, dt, info, frame); emitDust(v, dt); live.push(v);
     }
     for (const [id, v] of vis) if (v.seen !== frame.n) { if (frame.n - v.seen > 120) { v.fig.dispose(); vis.delete(id); } else v.fig.root.visible = false; }
     // ball
@@ -361,6 +361,11 @@ export function createPitch3d(canvas, o) {
     const cl = carrierL.update(dt, names === 'none' || view.cere ? null : (view.holder != null ? view.holder : S.ball.owner));
     const em = view.emphasis;
     if (names === 'all' && !view.cere) { for (const v of live) if (v.info && v.info.short) showTag(n++, v, v.info.short, kits[v.side].main, 0.92, true); }
+    else if (names === 'near' && !view.cere) {   // the man on the ball plus the nearest few around it
+      if (cl.pid != null && cl.a > 0.01) { const v = vis.get(cl.pid); if (v && v.info && v.info.short) showTag(n++, v, v.info.short, kits[v.side].main, cl.a, false); }
+      const near = live.filter(v => v.id !== cl.pid && v.bd < 9 && v.info && v.info.short).sort((a, b) => a.bd - b.bd).slice(0, 3);
+      for (const v of near) showTag(n++, v, v.info.short, kits[v.side].main, 0.85 * Math.min(1, (9 - v.bd) / 3), true);
+    }
     else if (cl.pid != null && cl.a > 0.01) { const v = vis.get(cl.pid); if (v && v.info && v.info.short) showTag(n++, v, v.info.short, kits[v.side].main, cl.a, false); }
     if (em && em.pid != null && em.label) { const v = vis.get(em.pid); if (v) showTag(n++, v, em.label, em.success === false ? (INK.bad || '#E5484D') : (INK.ok || '#3FBF8E'), 1, false); }
     for (let i = n; i < tagN; i++) tags[i].e.style.display = 'none'; tagN = n;

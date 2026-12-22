@@ -6,7 +6,7 @@
  */
 
 /** Name tags over the pitch (match setting): off · ball carrier only (default) · all players. */
-export const NAMES_MODES = ['none', 'carrier', 'all'];
+export const NAMES_MODES = ['none', 'carrier', 'near', 'all'];
 /** Next names mode in the cycle (pure). */
 export const nextNames = (m) => NAMES_MODES[(NAMES_MODES.indexOf(m) + 1) % NAMES_MODES.length];
 

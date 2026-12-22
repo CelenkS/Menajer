@@ -682,12 +682,12 @@ test('the name tag never covers the ball: it lifts above a ball at head height',
   assert.ok(lifted[1] + 20 < 186 - 4, `tag bottom ${lifted[1] + 20} is above the ball top ${186 - 4}`);
 });
 
-test('the names setting cycles off, ball carrier, all players', async () => {
+test('the names setting cycles off, ball carrier, near the ball, all players', async () => {
   // Arrange
   const { nextNames, NAMES_MODES } = await import('../../src/render/carrier.js');
   // Act / Assert
-  assert.deepEqual(NAMES_MODES, ['none', 'carrier', 'all']);
-  assert.equal(nextNames('carrier'), 'all'); assert.equal(nextNames('all'), 'none'); assert.equal(nextNames('none'), 'carrier');
+  assert.deepEqual(NAMES_MODES, ['none', 'carrier', 'near', 'all']);
+  assert.equal(nextNames('carrier'), 'near'); assert.equal(nextNames('near'), 'all'); assert.equal(nextNames('all'), 'none'); assert.equal(nextNames('none'), 'carrier');
 });
 
 test('a diving catch switching to its landing frames keeps one fade key, so no ghost body is blended in', () => {
