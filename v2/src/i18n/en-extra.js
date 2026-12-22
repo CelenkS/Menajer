@@ -131,7 +131,7 @@ const CAREER_MAIL = {
   '{0} hakkında endişe': 'Concern about {0}', 'Antrenman: {0} geride kalıyor': 'Training: {0} is falling behind', '{0} ile konuşmanız gerekebilir': 'You may need a word with {0}',
   '{0} gelişiyor': '{0} is improving', 'Gelişim raporu: {0}': 'Development report: {0}',
   'Sağlık raporu: kadro tam': 'Medical report: full squad available', 'Haftalık sağlık raporu': 'Weekly medical report', 'Sağlık ekibinden güncelleme': 'Update from the medical team', 'Sağlık raporu: {0} sakat': 'Medical report: {0} injured',
-  'Bu hafta sakat oyuncumuz yok ve herkes antrenmanları tam olarak tamamladı. Yük takibini sürdürüyoruz.': 'We have no injuries this week and everyone completed full training. We keep monitoring the workload.',
+  'Şu an sakat oyuncumuz yok, ciddi yorgunluk taşıyan da görünmüyor. Yük takibini sürdürüyoruz.': 'Nobody is injured right now and nobody is carrying serious fatigue. We keep monitoring the workload.',
   '{0}: haftanın özeti': '{0}: the week in review', 'Ligde bu hafta ({0})': 'This week in the league ({0})', '{0} gündemi': '{0} round-up',
   'Transfer gündemi: {0}': 'Transfer news: {0}', 'Haftanın büyük transferleri': "The week's big transfers", 'Dünyada haftanın transferi: {0}': 'Transfer of the week: {0}',
   'Ayın oyuncusu bizden: {0}': 'Player of the month is one of ours: {0}', '{0}: {1} ayının oyuncusu': '{0}: player of the month for {1}',

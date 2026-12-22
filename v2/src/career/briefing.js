@@ -283,7 +283,7 @@ export function medical(W, ctx, cid, S) {
   if (!inj.length && !tired.length) {
     if (S.last.medEmpty && daysBetween(S.last.medEmpty, W.date) < 21) return null;
     S.last.medEmpty = W.date;
-    return send(W, ctx, { from: sender(W, cid, ['physio'], 'Sağlık ekibi'), kind: 'health', subject: L('Sağlık raporu: kadro tam', 'Medical report: a clean bill of health'), body: L('Bu hafta sakat oyuncumuz yok ve herkes antrenmanları tam olarak tamamladı. Yük takibini sürdürüyoruz.', 'No injuries this week and everyone completed every session. We keep monitoring the workload.'), refs: {} });
+    return send(W, ctx, { from: sender(W, cid, ['physio'], 'Sağlık ekibi'), kind: 'health', subject: L('Sağlık raporu: kadro tam', 'Medical report: a clean bill of health'), body: L('Şu an sakat oyuncumuz yok, ciddi yorgunluk taşıyan da görünmüyor. Yük takibini sürdürüyoruz.', 'Nobody is injured right now and nobody is carrying serious fatigue. We keep monitoring the workload.'), refs: {} });
   }
   const rng = rngFor(W, 'md');
   const lines = [];

@@ -62,3 +62,18 @@ test('pruning an inbox nobody reads still stops at the hard limit', () => {
   assert.equal(W.inbox.length, INBOX_CAP + 120);
   assert.equal(W.inbox[0].id, 'm' + (600 - INBOX_CAP - 120), 'oldest dropped first');
 });
+
+test('an empty medical report only claims what was checked: nobody injured or worn out right now', async () => {
+  // Arrange: a fit first team, nobody injured at report time
+  const { createWorld } = await import('../src/career/sandbox.js');
+  const { medical } = await import('../src/career/briefing.js');
+  const { W, ctx } = createWorld({ seed: 5, userClubId: 1005, userRep: 55, licence: 'a' });
+  for (const id of W.clubs[1005].squad) { const p = W.players[id]; p.inj = null; p.cond = 100; }
+  // Act
+  medical(W, ctx, 1005, { last: {}, said: {} });
+  // Assert: no claim about the whole week or every session
+  const m = W.inbox.at(-1);
+  assert.equal(m.kind, 'health');
+  assert.match(m.body, /Şu an/);
+  assert.doesNotMatch(m.body, /bu hafta|tamamladı/i);
+});
