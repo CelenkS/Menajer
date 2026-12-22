@@ -348,3 +348,18 @@ button.fmt-pos:hover{background:var(--acc);color:var(--acc-on)}
 .fmt-key__a.is-warn b{color:var(--warn-tx)} .fmt-key__a.is-neg b{color:var(--neg-tx)}
 .fmt-key__a:hover span,.fmt-key__a:focus-visible span{text-decoration:underline}
 @media (max-width:760px){.fmt-pitch .tc-disc.is-empty>b{width:32px;height:32px}.fmt-key__fam{grid-template-columns:1fr 1fr}}
+
+/* rakibe özel talimatlar, telefon: dört seçim bir satırın altında açılır; satır kısa kalır, öneri ve etkisi görünür */
+@media (max-width:760px){
+  .tc-oi__r{padding:10px 0;gap:6px}
+  .tc-oi__r.is-set{padding-left:10px}
+  .tc-oi__s{gap:2px 8px}
+  .tc-oi__s .k-btn{min-height:36px}
+  .tc-oi__d>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:0 10px;border-radius:var(--r-m);background:var(--s2);font:600 13px/1.2 var(--f-head);color:var(--tx2);cursor:pointer;list-style:none}
+  .tc-oi__d>summary::-webkit-details-marker{display:none}
+  .tc-oi__d>summary svg{transition:transform .15s}
+  .tc-oi__d[open]>summary svg{transform:rotate(180deg)}
+  .tc-oi__d.is-set>summary{color:var(--acc-tx)}
+  .tc-oi__d .tc-oi__c{margin-top:8px}
+}
+@media (max-width:760px) and (prefers-reduced-motion:reduce){.tc-oi__d>summary svg{transition:none}}

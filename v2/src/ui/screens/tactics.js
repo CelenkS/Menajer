@@ -661,12 +661,15 @@ function oiSet(oppId, pid, k, v) {
   localStorage.setItem(oiKey(oppId), JSON.stringify(all)); oiSync(oppId); refresh();
 }
 /** The assistant's opposition instruction for one opponent player (by his strongest threat), or null. */
+/** Positions whose passers count as the opponent's playmakers (oiSuggest). */
+const OI_PLAYMAKER = ['DM', 'MC', 'ML', 'MR', 'AMC', 'AML', 'AMR'];
 export function oiSuggest(p) {
   const a = (k) => atV(p, k); const g = p.pos?.[0] || '';
   if (g === 'GK') return null;
   if (['ST', 'AMC', 'AML', 'AMR'].includes(g) && a('fin') >= 14) return { k: 'tight', v: 1, why: `golcü, bitiricilik ${Math.round(a('fin'))}` };
-  if (a('dri') >= 14 && a('pac') >= 13) return { k: 'tackle', v: -1, why: `çalımcı ve hızlı (dribling ${Math.round(a('dri'))}): ayakta kalalım, faule gitmeyelim` };
-  if (Math.max(a('vis'), a('pas')) >= 15) return { k: 'press', v: 1, why: `oyun kurucu (pas ${Math.round(Math.max(a('vis'), a('pas')))}): topu rahat almasın` };
+  if (!['DC'].includes(g) && a('dri') >= 14 && a('pac') >= 13) return { k: 'tackle', v: -1, why: `çalımcı ve hızlı (dribling ${Math.round(a('dri'))}): ayakta kalalım, faule gitmeyelim` };
+  // only a midfielder or a no. 10 is pressed as a playmaker: a ball-playing centre-back is left to the block
+  if (OI_PLAYMAKER.includes(g) && Math.max(a('vis'), a('pas')) >= 15) return { k: 'press', v: 1, why: `oyun kurucu (pas ${Math.round(Math.max(a('vis'), a('pas')))}): topu rahat almasın` };
   if (['DL', 'DR', 'WBL', 'WBR', 'ML', 'MR'].includes(g) && a('cro') >= 14) return { k: 'foot', v: 1, why: `ortacı (orta ${Math.round(a('cro'))}): zayıf ayağına zorlayalım` };
   if (g === 'ST' && a('hea') >= 15) return { k: 'tight', v: 1, why: `hava topunda güçlü (kafa ${Math.round(a('hea'))})` };
   return null;
@@ -682,6 +685,18 @@ function oppXIBoard(opp) {
         return h('a', { class: ['op-xi__d', sg && 'is-threat'], href: p ? `#/oyuncu/${p.id}` : null, style: { left: pos.left, top: `${100 - parseFloat(pos.top)}%` }, 'data-tip': sg ? `${x.name}: ${sg.why}` : x.name || '' },
           h('i', null, x.pos ? POS[x.pos]?.[0] || x.pos : '?'), h('small', null, x.name ? lastName(x.name) : '–')); })));
 }
+/** Phone rows the user opened (kept across refreshes so a change does not fold the row away). */
+const oiOpen = new Set();
+/**
+ * The four selects of a row. On a phone they fold under one line ("Talimat ver" / "Talimatlar, 2 ayarlı") so eleven
+ * players fit the screen; wider screens show them inline.
+ */
+function oiControls(ctl, p, nSet) {
+  if (!matchMedia('(max-width:760px)').matches) return ctl;
+  const d = h('details', { class: ['tc-oi__d', nSet && 'is-set'], open: oiOpen.has(p.id) ? '' : null, ontoggle: (e) => { if (e.currentTarget.open) oiOpen.add(p.id); else oiOpen.delete(p.id); } },
+    h('summary', null, h('span', null, nSet ? `Talimatlar, ${nSet} ayarlı` : 'Talimat ver'), icon('down', { size: 14 })), ctl);
+  return d;
+}
 function oppInstrPanel(opp, ps) {
   const meta = oppMeta(); oiFresh(opp.id); const oi = oiGet(opp.id);
   const list = ps.filter((p) => p.kn >= 25).slice(0, 11);
@@ -694,7 +709,7 @@ function oppInstrPanel(opp, ps) {
       h('div', { class: 'tc-oi__w' }, h('a', { href: `#/oyuncu/${p.id}`, class: 'tc-oi__p' }, face(p, opp, 34), h('span', { class: 'ell' }, h('b', null, p.name), h('small', null, posChip(p.pos[0], { dim: true }), `${p.age} yaş`)), ovr(p, { size: 's' })),
         sg ? h('div', { class: ['tc-oi__s', sgOn && 'is-on'] }, h('small', null, `${sgOn ? '✓ ' : 'Öneri: '}${valL(sg.k, sg.v)?.l || ''}, ${sg.why}`), sgOn ? null : btn('Uygula', { kind: 'ghost', size: 's', onClick: () => { oiSet(opp.id, p.id, sg.k, sg.v); refresh(); } })) : null,
         set.length ? h('div', { class: 'tc-oi__fx' }, set.map((x) => h('small', null, x.plus ? h('span', { class: 'is-up' }, `+ ${x.plus}`) : null, x.minus ? h('span', { class: 'is-down' }, ` − ${x.minus}`) : null))) : null),
-      h('div', { class: 'tc-oi__c' }, meta.map((m) => h('label', { class: 'tc-oi__f' }, h('small', null, m.label), select(m.values.map((x) => ({ v: String(x.v), l: x.l })), String(oi[p.id]?.[m.id] ?? (m.values.find((x) => x.v === 0 || x.v === false || x.v === 'mixed') ?? m.values.find((x) => !x.plus) ?? m.values[0]).v), (v) => oiSet(opp.id, p.id, m.id, isNaN(+v) ? v : +v), { label: `${p.name}: ${m.label}` }))))); }))
+      oiControls(h('div', { class: 'tc-oi__c' }, meta.map((m) => h('label', { class: 'tc-oi__f' }, h('small', null, m.label), select(m.values.map((x) => ({ v: String(x.v), l: x.l })), String(oi[p.id]?.[m.id] ?? (m.values.find((x) => x.v === 0 || x.v === false || x.v === 'mixed') ?? m.values.find((x) => !x.plus) ?? m.values[0]).v), (v) => { oiOpen.add(p.id); oiSet(opp.id, p.id, m.id, isNaN(+v) ? v : +v); }, { label: `${p.name}: ${m.label}` })))), p, set.length)); }))
       : empty('eye', 'Rakip oyuncularını tanımıyoruz', 'Gözlemci raporu gelince oyuncu bazlı talimat verebilirsin.'));
 }
 /** What each set-piece routine does on the pitch, what it needs from the XI, and where the ball goes (corner diagram). */
