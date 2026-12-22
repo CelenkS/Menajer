@@ -43,7 +43,7 @@ export function init(W, club) {
     // (wages 120% of revenue) no longer starts broke. Not capped from above: fixed costs (facilities, academy, scouting,
     // stadium) follow league wealth, so a smaller revenue would sink the low-wage leagues instead
     const R = wb > 0 ? Math.max(Math.sqrt(formula * (wb / 0.6)), wb / 0.75) : formula;
-    f.model = { revenue: money(R), repAtSign: club.rep };
+    f.model = { revenue: money(R), repAtSign: club.rep, fv: 2 }; // fv 2: fixed costs follow revenue (fixedCosts)
     calibrate(W, club);
   }
   if (f.balance == null) f.balance = money(f.model.revenue * 0.15);
@@ -159,16 +159,14 @@ export function inRed(club) {
 function monthlyClub(W, ctx, club) {
   const f = club.finance;
   serviceLoan(W, ctx, club);
-  const M = clubWealth(W, club);
   add(f, 'in', 'sponsor', Math.round(f.model.sponsor / 12));
   const moodF = 0.8 + ((club.fans?.mood ?? 60) / 250);
   add(f, 'in', 'merch', Math.round(f.model.merch / 12 * moodF));
   add(f, 'in', 'tv', Math.round(tvEqualAnnual(W, club) / 12));
-  const fac = club.facilities || { train: 10, youth: 10, recruit: 10 };
-  const s = Math.sqrt(M);
-  add(f, 'out', 'facilities', Math.round(((fac.train || 10) + (fac.youth || 10)) * 9000 * s));
-  add(f, 'out', 'youth', Math.round((fac.youth || 10) * 7000 * s));
-  add(f, 'out', 'scouting', Math.round((fac.recruit || 10) * 3500 * s + (club.staffIds || []).filter((id) => W.people[id]?.role === 'scout').length * 2500 * s));
+  const fx = fixedCosts(W, club);
+  add(f, 'out', 'facilities', Math.round(fx.facilities / 12));
+  add(f, 'out', 'youth', Math.round(fx.youth / 12));
+  add(f, 'out', 'scouting', Math.round(fx.scouting / 12));
   if (f.balance < 0) {
     const i = Math.round(-f.balance * 0.006);
     add(f, 'out', 'interest', i);
@@ -180,6 +178,33 @@ function monthlyClub(W, ctx, club) {
     mail(W, ctx, { from: 'Yönetim kurulu', subject: 'Mali durum alarm veriyor', body: 'Kulübün borcu yıllık gelirin beşte birini aştı. Yönetim maaş yükünü azaltmanızı ve transfer harcamalarını durdurmanızı bekliyor.', kind: 'board' });
   }
   if (f.balance > 0) f.warnedDebt = false;
+}
+
+/** Facility/academy/scouting weights (relative cost of the club's levels and scouts). */
+function fixedWeights(W, club) {
+  const fac = club.facilities || { train: 10, youth: 10, recruit: 10 };
+  const scouts = (club.staffIds || []).filter((id) => W.people[id]?.role === 'scout').length;
+  return { facilities: ((fac.train || 10) + (fac.youth || 10)) * 9000, youth: (fac.youth || 10) * 7000, scouting: (fac.recruit || 10) * 3500 + scouts * 2500 };
+}
+/**
+ * Annual running costs {facilities, youth, scouting}. New worlds (model.fv 2): a share of revenue fixed once, when the club's
+ * first month is booked (wages and staff known): what the budget leaves after wages, staff, agents/bonuses and match-day costs
+ * leaving an 11% margin for signings, raises and bonuses, kept to 6–40% of revenue; later it follows revenue and grows with facility upgrades and extra scouts.
+ * Older saves keep the league-wealth formula (seed 33 audit: lower leagues paid 25–50% of revenue for it, the rich ones 9%).
+ */
+export function fixedCosts(W, club) {
+  const f = club.finance, m = f.model, w = fixedWeights(W, club);
+  const sumW = w.facilities + w.youth + w.scouting;
+  let total;
+  if (m.fv === 2) {
+    if (m.fixedShare == null) {
+      const R = m.revenue, pay = (wageBill(W, club.id) + staffBill(W, club.id)) * 52;
+      m.fixedShare = +clamp((R * 0.85 - pay - 0.12 * expectedGate(W, club)) / R, 0.06, 0.4).toFixed(3);
+      m.fixedW = sumW;
+    }
+    total = m.revenue * m.fixedShare * sumW / Math.max(1, m.fixedW || sumW);
+  } else total = 12 * Math.sqrt(clubWealth(W, club)) * sumW;
+  return { facilities: total * w.facilities / sumW, youth: total * w.youth / sumW, scouting: total * w.scouting / sumW, total };
 }
 
 /** Season-end: prize money, TV merit, history row, model re-estimate from real income (no wage-derived income). */
@@ -250,14 +275,12 @@ function loanYear(W, f) {
 /** 12-month forecast (no transfers): for the monthly P&L view. */
 export function forecast(W, clubId) {
   const club = W.clubs[clubId]; const f = init(W, club);
-  const M = clubWealth(W, club);
   const homeGames = 17;
   // price policy: dearer tickets, fewer people (attendance.js elasticity 0.75) → net ×m^0.25
   const gate = (club.stadium?.seats || 15000) * 0.65 * ticketPrice(W, club) * Math.pow(ticketMult(club), 0.25) * homeGames;
   const tv = tvEqualAnnual(W, club);
   const income = f.model.sponsor + f.model.merch + tv + gate;
-  const fac = club.facilities || { train: 10, youth: 10, recruit: 10 };
-  const facCost = 12 * Math.sqrt(M) * (((fac.train || 10) + (fac.youth || 10)) * 9000 + (fac.youth || 10) * 7000 + (fac.recruit || 10) * 3500);
+  const facCost = fixedCosts(W, club).total;
   const wages = wageBill(W, clubId) * 52, staffY = staffBill(W, clubId) * 52, inst = instalmentDebt(club), loanY = loanYear(W, f);
   const costs = wages + staffY + facCost + inst + loanY;
   // parts: the same sums broken down for the finance screen (they add up to income and costs)

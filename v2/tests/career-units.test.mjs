@@ -59,6 +59,22 @@ test('finance: a new club\'s planned income matches its revenue and its wage bil
   }
 });
 
+// seed 33 audit: facility/academy/scouting costs followed league wealth, not the club's money — a Swedish top-flight club
+// paid ~50% of its revenue for them, an English one 9%; lower leagues ran structurally at a loss, rich ones +50%/season
+test('finance: a new club\'s running costs are budgeted from its revenue, and facility upgrades cost more', () => {
+  const { W } = world(); // budgets are set at the season start, before any signing changes the wage bill
+  for (const c of Object.values(W.clubs)) {
+    const R = c.finance.model.revenue;
+    const fx = finance.fixedCosts(W, c);
+    assert.ok(fx.total >= R * 0.059 && fx.total <= R * 0.401, `${c.name}: running costs ${Math.round(fx.total / R * 100)}% of revenue`);
+    const plan = finance.wageBill(W, c.id) * 52 + finance.staffBill(W, c.id) * 52 + fx.total + 0.12 * finance.expectedGate(W, c);
+    if (fx.total > R * 0.061 && fx.total < R * 0.399) assert.ok(Math.abs(plan / R - 0.85) < 0.02, `${c.name}: planned costs ${Math.round(plan / R * 100)}% of revenue`);
+  }
+  const c = Object.values(W.clubs)[0]; const t0 = finance.fixedCosts(W, c).total;
+  c.facilities.train += 3;
+  assert.ok(finance.fixedCosts(W, c).total > t0);
+});
+
 test('jobs: a low-reputation manager is never offered or given an elite club', () => {
   const { W } = world({ userRep: 25, licence: 'c' });
   const elite = Object.values(W.clubs).filter((c) => c.rep >= 80);
