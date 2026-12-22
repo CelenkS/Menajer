@@ -43,7 +43,7 @@ function newCareer(cid, { keepPrevious = false, days = 42, seed = 7 } = {}) {
   return { W, curve, prev: c.training.fm.prevSetup };
 }
 
-test('a new career starts below 40% and reaches 70–80% after six weeks of normal training and matches (average staff)', () => {
+test('a new career starts below 40% and reaches 70–82% after six weeks of normal training and matches (average staff)', () => {
   // Arrange: clubs whose previous manager used another formation than the user's default 4-2-3-1
   const clubs = [1000, 1004, 1010, 1012, 1018];
   // Act
@@ -53,7 +53,8 @@ test('a new career starts below 40% and reaches 70–80% after six weeks of norm
   for (const r of runs) {
     assert.notEqual(r.prev.formation, '4-2-3-1');
     assert.ok(r.curve[0] < 40, `day one ${r.curve[0].toFixed(1)}`);
-    assert.ok(r.curve[42] >= 69 && r.curve[42] <= 80, `six weeks ${r.curve[42].toFixed(1)}`);
+    // pre-season Fridays without a match train tactics instead of an (opponent-less) match prep: slightly faster
+    assert.ok(r.curve[42] >= 69 && r.curve[42] <= 82, `six weeks ${r.curve[42].toFixed(1)}`);
     for (let d = 7; d <= 42; d += 7) assert.ok(r.curve[d] > r.curve[d - 7], 'climbs every week');
   }
   assert.ok(kept.curve[0] >= 45 && kept.curve[0] < 65, `keeping the previous setup starts moderate, never İyi (${kept.curve[0].toFixed(1)})`);

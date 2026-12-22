@@ -38,7 +38,8 @@ function model() {
   const mult = INT_MULT[t.intensity] || 1;
   const days = dates.map((d, i) => {
     const m = matchOn(d);
-    const ss = (t.week[i] || []).slice(0, 3);
+    // what will actually be trained that day (auto plan / assistant), else the editable template
+    const e = t.eff && t.eff[i]; const ss = ((e && e[0] !== 'match' ? e : null) || t.week[i] || []).slice(0, 3);
     const load = m ? null : ss.reduce((s, k, j) => s + (isEmpty(k, j) ? 0 : (S[k]?.load || 0)), 0) * mult;
     return { d, i, m, ss, load };
   });

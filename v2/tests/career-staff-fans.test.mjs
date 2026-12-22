@@ -86,7 +86,8 @@ test('fan feed: a season of varied Turkish voices that follow results; anger, bo
   const all = [];
   let seen = 0;
   const collect = () => { const F = W.career.fanFeed; if (!F) return; const fresh = F.posts.filter((p) => +p.id.slice(1) > seen); all.push(...fresh); if (F.posts.length) seen = Math.max(seen, ...F.posts.map((p) => +p.id.slice(1))); };
-  for (let i = 0; i < 330; i++) { runDay(W, ctx); collect(); } // a full season
+  // a full season; the manager is kept in post (sacking is not under test here and depends on the AI clubs' signings)
+  for (let i = 0; i < 330; i++) { club.board.confidence = Math.max(club.board.confidence, 40); runDay(W, ctx); collect(); }
   // Assert: content, shape, variety
   assert.ok(all.length >= 25, 'posts ' + all.length);
   assert.ok(all.every((p) => p.id && p.date && p.user && p.handle.startsWith('@') && p.text && p.type && ['angry', 'happy', 'neutral'].includes(p.tone)));

@@ -289,7 +289,9 @@ export const sel = {
   slotGroup: (formation, slot) => (FORMATIONS[formation] || FORMATIONS['4-2-3-1']).find(x => x.slot === slot)?.g || 'CM',
   /** The assistant's line-up advice against the CURRENT XI (game/xi-advice.js): holes always, else only clear upgrades, ranked, capped. */
   suggestXI() { const t = tacticsView(); return t ? xiAdvice(W, myId(), t, { q: asstQ() }) : []; },
-  training: () => { const c = C(myId()); training.ensure(c); return { ...c.training, week: c.training.schedule, individual: c.training.ind, sessions: training.SESSIONS, forecast: safe(() => training.weekForecast(W, myId())) }; },
+  training: () => { const c = C(myId()); training.ensure(c); const mon = ((d) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x; })(W.date);
+    const eff = Array.from({ length: 7 }, (_, i) => { const d = new Date(mon); d.setUTCDate(d.getUTCDate() + i); return safe(() => training.sessionsToday(W, myId(), d.toISOString().slice(0, 10))); });
+    return { ...c.training, week: c.training.schedule, eff, individual: c.training.ind, sessions: training.SESSIONS, forecast: safe(() => training.weekForecast(W, myId())) }; },
   finance(clubId = myId()) {
     const s = finance.summary(W, clubId), fc = safe(() => finance.forecast(W, clubId)) || {};
     const lbl = finance.LINE_TR || {};
@@ -760,7 +762,8 @@ export const act = {
     const okOut = outs.filter(id => W.players[id] && W.players[id].clubId === myId() && !S.unavailable(W, W.players[id]));
     t.bench = [...(t.bench || []).filter(id => !ins.has(id)), ...okOut.filter(id => !(t.bench || []).includes(id))].slice(0, 9);
     touch();
-  },  /** Put a squad player on the bench (max 9). @returns {boolean} false when the bench is full */
+  },
+  /** Put a squad player on the bench (max 9). @returns {boolean} false when the bench is full */
   toBench(pid) { const t = tac(); const p = P(pid); if (!p || p.clubId !== myId()) return false; if (t.slots.some(s => s.pid === pid) || t.bench.includes(pid)) return true; if (t.bench.length >= 9) return false; t.bench.push(pid); touch(); return true; },
   /** Take a player off the bench (back to out of the squad). */
   fromBench(pid) { const t = tac(); t.bench = t.bench.filter(x => x !== pid); touch(); },
@@ -774,7 +777,7 @@ export const act = {
     tac().bench.push(pid); touch();
   },
   // training
-  setSession(day, i, sid) { const c = C(myId()); training.ensure(c); const sch = c.training.schedule.map(d => d.slice()); sch[day][i] = sid; training.setSchedule(c, sch); c.training.auto = false; delegM.takeBack(W, 'training'); touch(); },
+  setSession(day, i, sid) { const c = C(myId()); training.ensure(c); const eff = c.training.auto || c.training.plan ? sel.training().eff : null; const sch = c.training.schedule.map((d, k) => (eff && eff[k] && eff[k][0] !== 'match' ? eff[k] : d).slice()); sch[day][i] = sid; training.setSchedule(c, sch); c.training.auto = false; delegM.takeBack(W, 'training'); touch(); },
   setIntensity(v) { const c = C(myId()); training.ensure(c); c.training.intensity = v; delegM.takeBack(W, 'training'); touch(); },
   setIndividual(pid, o) { const c = C(myId()); training.setIndividual(c, pid, o); delegM.takeBack(W, 'individual'); touch(); },
   // scouting & search

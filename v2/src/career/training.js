@@ -56,9 +56,9 @@ export function daysToNextMatch(W, clubId, from = W.date) {
   for (const d of arr) if (d >= from) return daysBetween(from, d);
   return 99;
 }
-export function daysSinceMatch(W, clubId) {
+export function daysSinceMatch(W, clubId, at = W.date) {
   const arr = matchDates(W)[clubId]; if (!arr) return 99;
-  let best = 99; for (const d of arr) if (d < W.date) best = daysBetween(d, W.date); else break;
+  let best = 99; for (const d of arr) if (d < at) best = daysBetween(d, at); else break;
   return best;
 }
 
@@ -71,11 +71,13 @@ export function sessionsToday(W, clubId, date = W.date) {
   // delegated: the assistant's dated plan (delegation.planWeek) for the days he runs
   if (t.plan && t.plan.days && t.plan.days[date]) return t.plan.days[date].slice(0, MAX_SESSIONS);
   if (!t.auto) return (t.schedule[idx] || []).slice(0, MAX_SESSIONS);
-  const since = daysSinceMatch(W, clubId);
+  const since = daysSinceMatch(W, clubId, date);
   if (since === 1) return ['recovery', 'rest', 'rest'];
   if (toMatch === 1) return ['matchPrep', 'setpiece', 'rest'];
   if (since === 2 && toMatch <= 3) return ['tactical', 'rest', 'rest'];
-  return (t.schedule[idx] || []).slice(0, MAX_SESSIONS);
+  const day = (t.schedule[idx] || []).slice(0, MAX_SESSIONS);
+  // match prep only makes sense when a match is near (its effect lasts 3 days); otherwise a normal tactical session
+  return toMatch > 3 ? day.map((s) => (s === 'matchPrep' ? 'tactical' : s)) : day;
 }
 export function dayLoad(sessions, intensity = 'normal') {
   let l = 0; for (const s of sessions) l += SESSIONS[s] ? SESSIONS[s].load : 0;

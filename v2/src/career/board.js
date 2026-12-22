@@ -207,7 +207,10 @@ export function setBudgets(W, ctx, clubId, opts = {}) {
   const ratio = clamp(0.58 + (amb - 1) * 0.2 - (f.balance < 0 ? 0.05 : 0), 0.5, 0.7);
   const fc = forecast(W, clubId);
   const wb = wageBill(W, clubId), sb = staffBill(W, clubId);
-  f.wageBudget = money(Math.max(R * ratio / 52, wb * (debtF < 0.5 ? 0.95 : 1.0)));
+  // Headroom above the current bill so a new signing is possible without a budget shift:
+  // 4% for a stretched club, up to ~12% for a solvent one with cash; none when the debt is heavy.
+  const head = debtF < 0.5 ? 0 : clamp(0.04 + (debtF - 0.5) * 0.08 + (f.balance > 0.1 * R ? 0.03 : 0) + (amb - 1) * 0.05, 0.03, 0.12);
+  f.wageBudget = money(Math.max(R * ratio / 52, wb * (1 + head)));
   const surplus = fc.income - (wb + sb) * 52 - (fc.costs - (wb + sb) * 52);
   f.transferBudget = money(Math.max(0, (0.5 * Math.max(0, surplus) + 0.35 * Math.max(0, f.balance)) * amb * debtF + (opts.newManager ? R * 0.03 : 0)));
   f.salesShare = clamp(0.5 + (debtF - 0.5) * 0.4, 0.3, 0.8); // share of sales returned to transfer budget
