@@ -33,3 +33,67 @@ test('the season-end board review is filed under the season that just ended (the
   assert.equal(b.hist.at(-1).season, 2026);
   assert.equal(b.hist.at(-1).pos, 4);
 });
+
+// Board fairness: the table matters. A manager within one place of the target keeps the job mid-season; at season end
+// the board only acts on a near miss when other things are bad too. Real underperformance still costs the job.
+function tableWith(W, compId, clubId, pos) {
+  const ids = W.comps[compId].teams.filter((x) => x !== clubId);
+  ids.splice(pos - 1, 0, clubId);
+  W.career.lastTable = { [compId]: ids.map((id, i) => ({ id, pos: i + 1, p: 20, pts: 60 - i * 2 })) };
+}
+function titleFavourite() {
+  const { W, ctx } = createWorld({ seed: 5, userClubId: 1005, userRep: 55, licence: 'a' });
+  const id = W.me.clubId, club = W.clubs[id], b = board.ensure(W, club);
+  const n = W.comps[club.compId].teams.length;
+  b.expectation = { k: 'title', pos: 1, rank: 1, n, text: 'Şampiyonluk' };
+  b.played = 30; b.confidence = 2; b.form = 'MMMMMG';
+  return { W, ctx, id, club, b, n, sure: { ...ctx, rng: () => 0 } };
+}
+
+test('mid-season: second place when the title was expected is no reason to warn or sack', () => {
+  const { W, ctx, id, club, b, sure } = titleFavourite();
+  tableWith(W, club.compId, id, 2);
+  board.monthly(W, ctx, { [id]: 2 });
+  assert.equal(b.ultimatum, undefined, 'no warning while on course');
+  b.confidence = 2;
+  assert.equal(board.checkSack(W, sure, id, 'match'), false);
+  assert.equal(W.me.clubId, id);
+});
+
+test('mid-season: far below the target (6th for a title favourite) can still be sacked', () => {
+  const { W, id, club, sure } = titleFavourite();
+  tableWith(W, club.compId, id, 6);
+  assert.equal(board.checkSack(W, sure, id, 'match'), true);
+});
+
+test('mid-season: a relegation-zone place is never protected, even one place from the target', () => {
+  const { W, id, club, b, n, sure } = titleFavourite();
+  b.expectation = { k: 'avoidRel', pos: n - 3, rank: n, n, text: 'Ligde kalmak' };
+  tableWith(W, club.compId, id, n - 2);
+  assert.equal(board.checkSack(W, sure, id, 'match'), true);
+});
+
+test('season end: runner-up of a title-expecting club with nothing else wrong keeps the job', () => {
+  const { W, id, b, n, sure } = titleFavourite();
+  W.date = '2027-05-28'; b.ultimatum = { since: '2027-01-01', matches: 6, playedAt: 15 };
+  board.seasonReview(W, sure, { [id]: { pos: 2, n } });
+  assert.equal(W.me.clubId, id);
+  assert.equal(b.ultimatum, null, 'the old warning is lifted');
+  assert.ok(b.confidence > 2, 'a near miss does not sink confidence further');
+});
+
+test('season end: a near miss with heavy losses and a second poor season in a row ends it', () => {
+  const { W, id, club, b, n, sure } = titleFavourite();
+  W.date = '2027-05-28';
+  b.hist.push({ season: 2025, pos: 5, exp: 'title', conf: 10 });
+  const f = club.finance; f.balance = -0.4 * f.model.revenue;
+  board.seasonReview(W, sure, { [id]: { pos: 2, n } });
+  assert.equal(W.me.clubId, null);
+});
+
+test('season end: finishing far below the target still gets the sack', () => {
+  const { W, id, n, sure } = titleFavourite();
+  W.date = '2027-05-28';
+  board.seasonReview(W, sure, { [id]: { pos: 8, n } });
+  assert.equal(W.me.clubId, null);
+});

@@ -78,7 +78,7 @@ export function afterMatch(W, ctx, clubId, r) {
   let k = r.derby ? 3.6 : 2.5;
   if (r.cup) k *= 0.6;
   b.confidence = clamp(b.confidence + (pts - E) * k, 0, 100);
-  if (r.cup && r.knockedOut) { const lower = (W.clubs[r.oppId]?.rep || 50) < (club.rep || 50) - 12; b.confidence = clamp(b.confidence - (lower ? 5 : 1.5), 0, 100); }
+  if (r.cup && r.knockedOut) { const lower = (W.clubs[r.oppId]?.rep || 50) < (club.rep || 50) - 12; b.confidence = clamp(b.confidence - (lower ? 5 : 1.5), 0, 100); if (lower) b.cupShocks = (b.cupShocks || 0) + 1; }
   // fans
   club.fans = club.fans || { mood: 60, base: 60 };
   club.fans.mood = clamp(club.fans.mood + (pts - E) * (r.derby ? 6 : 3) + (r.gf - r.ga >= 3 ? 2 : 0), 0, 100);
@@ -105,8 +105,11 @@ export function monthly(W, ctx, positions = {}) {
     b.confidence += (55 - b.confidence) * 0.03;
     b.confidence = clamp(b.confidence, 0, 100);
     if (club.fans) club.fans.mood = clamp(club.fans.mood + (60 - club.fans.mood) * 0.08 /* drift to neutral; fans.base is an attendance figure, not a mood */, 0, 100);
+    // on course in the table (within one place of the target, out of the drop zone): the board does not panic
+    const onCourse = onCourseAt(W, club, pos);
+    if (onCourse && b.confidence < 45) b.confidence += (45 - b.confidence) * 0.15;
     const user = (W.me && W.me.clubId != null && W.me.clubId === +cid);
-    if (user && b.confidence < threshold(W, club) + 12 && !b.ultimatum && (b.played || 0) >= 6) {
+    if (user && !onCourse && b.confidence < threshold(W, club) + 12 && !b.ultimatum && (b.played || 0) >= 6) {
       b.ultimatum = { since: W.date, matches: 6, playedAt: b.played || 0 };
       mail(W, ctx, { from: 'Yönetim kurulu', subject: 'Yönetimden uyarı', body: `Sonuçlar beklentimizin (${b.expectation ? b.expectation.text.toLowerCase() : 'hedef'}) altında. Önümüzdeki 6 maçta toparlanma görmek istiyoruz.`, kind: 'board' });
       news(W, ctx, Object.assign({ kind: 'board', clubIds: [+cid], importance: 2 }, newsText('news.board.ultimatum', { kulup: club.name, hoca: W.people[W.me.personId]?.name || 'Teknik direktör' }, `${club.name} yönetiminden ültimatom`)));
@@ -117,6 +120,48 @@ export function monthly(W, ctx, positions = {}) {
 /** Sack threshold from chairman patience (TR ≈ 21, DE ≈ 18). Big clubs are less patient. */
 export function threshold(W, club) {
   return 31 - patienceOf(W, club) * 10 + ((club.rep || 50) - 60) * 0.1;
+}
+/** League position from the latest table (T1 setTable rows, else the comp table); null when unknown. */
+export function tablePos(W, club) {
+  const rows = W.career && W.career.lastTable && W.career.lastTable[club.compId];
+  if (rows) { const r = rows.find((x) => x.id === club.id); if (r) return r.pos; }
+  const t = W.comps && W.comps[club.compId] && W.comps[club.compId].table;
+  if (t && t.length) { const r = t.find((x) => x.clubId === club.id); if (r) return r.pos; }
+  return null;
+}
+/**
+ * Fair-board rule: a club within one place of its expected finish and outside the relegation places is on course.
+ * Such a manager is not warned or sacked mid-season (user and AI alike); at season end only other failures count.
+ */
+export function onCourseAt(W, club, pos) {
+  const e = club.board && club.board.expectation;
+  if (pos == null || !e) return false;
+  const comp = W.comps && W.comps[club.compId];
+  const n = e.n || (comp && comp.teams ? comp.teams.length : 20);
+  const drop = comp && comp.places ? (comp.places.relegate || 0) + (comp.places.relegatePlayoff ? 1 : 0) : 3;
+  if (drop > 0 && pos > n - drop) return false;
+  return pos <= e.pos + 1;
+}
+/**
+ * Season-end failures beyond the table (each counts 1): heavy financial losses, promises broken this season,
+ * a cup exit to a clearly smaller club, and a second season in a row ending with the board near its limit.
+ */
+export function seasonFailures(W, club) {
+  const b = ensure(W, club); const out = [];
+  const f = club.finance;
+  if (f && f.model) {
+    const R = f.model.revenue || 1;
+    const sum = (o) => Object.entries(o || {}).reduce((s, [k, v]) => s + (k === 'loans' ? 0 : v || 0), 0);
+    const net = sum(f.income) - sum(f.spend);
+    if (f.balance < -0.2 * R || net < -0.2 * R) out.push('finance');
+  }
+  const since = (+W.date.slice(0, 4) - (+W.date.slice(5, 7) >= 7 ? 0 : 1)) + '-07-01';
+  const broken = (W.career.promises || []).filter((x) => x.clubId === club.id && x.status === 'broken' && (x.resolved || '') >= since).length;
+  if (broken >= 2) out.push('promises');
+  if ((b.cupShocks || 0) >= 1) out.push('cup');
+  const prev = b.hist.filter((h) => h.season != null).at(-1);
+  if (prev && prev.conf < threshold(W, club) + 10) out.push('twoSeasons');
+  return out;
 }
 /**
  * Sacking check. Never in the first 5 league matches or the final 2 rounds (unless relegation looms).
@@ -132,6 +177,7 @@ export function checkSack(W, ctx, clubId, when = 'match') {
     if (b.ultimatum.playedAt == null) b.ultimatum.playedAt = b.played || 0; // older saves: the grace starts now
     if ((b.played || 0) - b.ultimatum.playedAt < (b.ultimatum.matches || 6)) return false;
   }
+  if (onCourseAt(W, club, tablePos(W, club))) return false;
   const th = threshold(W, club);
   // a terrible run (5 defeats in the last 6) can end it even above the line, more so at impatient clubs
   const losses = ((b.form || '').match(/M/g) || []).length;
@@ -174,16 +220,24 @@ export function seasonReview(W, ctx, finals = {}) {
     const club = W.clubs[cid]; const b = ensure(W, club);
     const fin = finals[cid]; if (!fin || !b.expectation) continue;
     const e = b.expectation;
+    const near = !fin.relegated && fin.pos <= e.pos + 1;
+    const fails = near && club.managerId != null ? seasonFailures(W, club) : [];
     let d = clamp((e.pos - fin.pos) / e.n * 40, -25, 25);
+    if (near) d = Math.max(d, 0);
     if (fin.champion) d += 15;
     if (fin.relegated) d -= 35;
     if (fin.promoted) d += 25;
     for (const v of b.vision || []) { const ok = visionMet(W, club, v, fin); d += ok ? 4 : -3; v.met = ok; }
     b.confidence = clamp(b.confidence + d, 0, 100);
+    const low = b.confidence < threshold(W, club) + 10;
+    if (near && b.confidence < 45) b.confidence += (45 - b.confidence) * 0.5; // the season was close enough: the board resets its mood
+    if (near) b.ultimatum = null; // a warning from a season that ended on course does not carry into the next one
     b.hist.push({ season: seasonOf(W.date) - (+W.date.slice(5, 7) >= 7 ? 1 : 0) /* runs before 30 June: the season that is ending */, pos: fin.pos, exp: e.k, conf: Math.round(b.confidence) });
     if (b.hist.length > 30) b.hist.shift();
     b.played = 0;
-    if (club.managerId != null && b.confidence < threshold(W, club) + 10 && ctx.rng() < 0.75) sack(W, ctx, +cid, 'season');
+    b.cupShocks = 0;
+    // a near miss only costs the job together with at least two other failures; a real miss as before
+    if (club.managerId != null && (near ? low && fails.length >= 2 : low) && ctx.rng() < 0.75) sack(W, ctx, +cid, 'season');
   }
 }
 function visionMet(W, club, v, fin) {
