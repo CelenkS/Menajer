@@ -390,7 +390,7 @@ export function reveal(pid) {
 function transferHead(sub) {
   const fin = sel.finance(); const w = sel.window();
   return pageHead({ title: 'Transfer', sub: sub || (w.open ? `${w.name} transfer dönemi açık, ${w.days} gün kaldı` : `${w.name} dönemi ${fmt.long(w.opens)} tarihinde açılıyor`),
-    kpis: [{ l: 'Transfer bütçesi', v: fmt.money(fin.transferBudget) }, { l: 'Maaş alanı', v: fmt.money(Math.max(0, fin.wageBudget - fin.wages)), sub: '/hf' }, { l: 'Takip', v: String(sel.shortlist().length), sub: 'oyuncu' }] });
+    kpis: [{ l: 'Transfer bütçesi', v: fmt.money(fin.transferBudget) }, { l: 'Maaş alanı', v: fmt.money(Math.max(0, fin.wageBudget - (fin.wageBill ?? fin.wages))), sub: '/hf' }, { l: 'Takip', v: String(sel.shortlist().length), sub: 'oyuncu' }] });
 }
 function playerCell(p) { return h('span', { class: 'k-cellname' }, face(p, p.club, 28), h('span', { class: 'k-cellname__t' }, h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname__n' }, p.name), h('small', null, `${(p.club ? clubShort(p.club) : 'Serbest')}, ${natName(p.nat)}`))); }
 const eyeBtn = (p) => h('button', { type: 'button', class: ['k-ibtn', p.shortlisted && 'is-on'], 'aria-pressed': String(!!p.shortlisted), 'aria-label': p.shortlisted ? 'Takipten çıkar' : 'Takibe al', 'data-tip': p.shortlisted ? 'Takipten çıkar' : 'Takibe al', onclick: () => act.toggleShortlist(p.id) }, icon(p.shortlisted ? 'eyeOn' : 'eye', { size: 16 }));
@@ -417,7 +417,7 @@ function summaryStrip() {
   const recs = reports.filter((r) => REC_GRADES.has(r.grade)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const regions = new Set(); for (const s of scouts) for (const [k, v] of Object.entries(s.regions || {})) if (v > 0) regions.add(k);
   const list = sel.shortlist(); const listed = list.filter((p) => p.listed).length;
-  const room = Math.max(0, (fin.wageBudget || 0) - (fin.wages || 0));
+  const room = Math.max(0, (fin.wageBudget || 0) - (fin.wageBill ?? fin.wages ?? 0));
   const scoutSpend = fin.spend ? fin.spend['Gözlem'] : null;
   const next = jobs.slice().sort((a, b) => (a.daysLeft ?? 99) - (b.daysLeft ?? 99))[0];
   const jobTitle = (a) => (a.kind === 'role' ? `${a.roleName || 'Rol'} arayışı` : a.kind === 'player' ? (sel.player(a.target)?.name || 'Oyuncu raporu') : a.kind === 'comp' ? (sel.leagues().find((l) => l.id === a.target)?.name || 'Lig taraması') : 'Genel tarama');

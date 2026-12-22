@@ -12,7 +12,7 @@ const RATE = 78, STEP = 1000;
 /** @param {{onChange?:()=>void, compact?:boolean}} [o] */
 export function budgetSlider(o = {}) {
   if (typeof act.shiftBudget !== 'function') return null;
-  const f = sel.finance(); const bill = f.wages || f.wageBill || 0; const cap = f.wageBudget || 0; const tb = f.transferBudget || 0;
+  const f = sel.finance(); const bill = f.wageBill ?? f.wages ?? 0; const cap = f.wageBudget || 0; const tb = f.transferBudget || 0;
   const min = Math.min(cap, Math.ceil(bill / STEP) * STEP);
   const max = cap + Math.floor(tb / RATE / STEP) * STEP;
   const tOut = h('b', { class: 'num' }), wOut = h('b', { class: 'num' }), note = h('small', { class: 'k-bud__n' });

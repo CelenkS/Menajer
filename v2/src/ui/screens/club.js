@@ -107,17 +107,17 @@ function finance() {
   const inc = Object.entries(f.income || {}).map(([l, v]) => ({ l, v: Math.round(v) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
   const out = Object.entries(f.spend || {}).map(([l, v]) => ({ l, v: Math.round(v) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
   const series = f.series || [];
-  const wagePct = f.wageBudget ? Math.round((f.wages || f.wageBill || 0) / f.wageBudget * 100) : null;
+  const wagePct = f.wageBudget ? Math.round((f.wageBill ?? f.wages ?? 0) / f.wageBudget * 100) : null;
   const fc = f.forecast || {};
   return h('div', null,
     pageHead({ title: 'Finans', sub: 'Bütçeler, gelir ve giderler; maaşlar haftalıktır', kpis: [
       { l: 'Kasa', v: fmt.money(f.balance), tone: f.balance < 0 ? 'neg' : null }, { l: 'Transfer bütçesi', v: fmt.money(f.transferBudget) }, { l: 'Maaş bütçesi', v: fmt.money(f.wageBudget), sub: '/hf' }] }),
     h('div', { class: 'cl-grid' },
       panel('Bütçe dengesi', { sub: 'Kaydır: transfer bütçesi ile haftalık maaş bütçesi arasında para taşı (haftalık 1 € = 78 € transfer)', cls: 'k-span2' }, budgetSlider({ onChange: refresh })),
-      panel('Maaşlar', { sub: 'Haftalık' }, h('div', { class: 'fn-w' },
-        h('div', { class: 'fn-w__v' }, h('b', { class: 'num' }, fmt.money(f.wages || f.wageBill || 0)), h('span', null, ` / ${fmt.money(f.wageBudget)}`)),
+      panel('Oyuncu maaşları', { sub: 'Haftalık, maaş bütçesine sayılan' }, h('div', { class: 'fn-w' },
+        h('div', { class: 'fn-w__v' }, h('b', { class: 'num' }, fmt.money(f.wageBill ?? f.wages ?? 0)), h('span', null, ` / ${fmt.money(f.wageBudget)}`)),
         wagePct != null ? bar(Math.min(100, wagePct), { tone: wagePct > 100 ? 'neg' : wagePct > 92 ? 'warn' : '', label: `Maaş bütçesinin %${wagePct} kullanımda` }) : null,
-        h('p', { class: 't-s mu' }, wagePct == null ? '' : wagePct > 100 ? `Maaşlar bütçeyi %${wagePct - 100} aşıyor. Yönetim yeni sözleşmelere sıcak bakmaz.` : `Bütçenin %${wagePct} kullanımda; yeni sözleşmeler için ${fmt.money(Math.max(0, f.wageBudget - (f.wages || 0)))}/hf alan var.`),
+        h('p', { class: 't-s mu' }, wagePct == null ? '' : wagePct > 100 ? `Maaşlar bütçeyi %${wagePct - 100} aşıyor. Yönetim yeni sözleşmelere sıcak bakmaz.` : `Bütçenin %${wagePct} kullanımda; yeni sözleşmeler için ${fmt.money(Math.max(0, f.wageBudget - (f.wageBill ?? f.wages ?? 0)))}/hf alan var.`),
         f.staffBill != null ? facts([['Oyuncular', fmt.wage(f.wageBill)], ['Teknik ekip', fmt.wage(f.staffBill)]]) : null)),
       panel('Sezon tahmini', { sub: 'Mevcut gidişle' }, fc.income != null ? facts([['Beklenen gelir', fmt.money(fc.income)], ['Beklenen gider', fmt.money(fc.costs)], ['Sonuç', h('b', { class: fc.net < 0 ? 'neg' : 'acc' }, fmt.money(fc.net))]])
         : h('p', { class: 'mu' }, 'Tahmin ilk ay kapanınca hazırlanır.'), f.debt ? facts([['Borç', fmt.money(f.debt)]]) : null),

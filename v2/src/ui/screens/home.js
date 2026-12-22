@@ -156,7 +156,7 @@ function pTable() {
     h('div', { class: 'fp-tbl' }, table({ id: 'fp-table', dense: true, rows, rowClass: (r) => (r.clubId === me.club.id ? 'is-own' : r.clubId === nextOpp ? 'is-next' : ''), onRow: (r) => go(`#/kulupler/${r.clubId}`),
       cols: [{ k: 'pos', l: '#', num: true, w: '26px', cell: (r) => h('b', null, pos(r)) }, { k: 'mv', l: '', w: '16px', cell: move },
         { k: 'club', l: 'Takım', cell: (r) => h('span', { class: 'k-cellname' }, crest(r.club, 18), h('a', { href: `#/kulupler/${r.clubId}`, class: 'ell' }, clubShort(r.club))) },
-        { k: 'p', l: 'O', num: true, cell: (r) => r.p }, { k: 'w', l: 'G', num: true, cell: (r) => r.w }, { k: 'l', l: 'M', num: true, cell: (r) => r.l },
+        { k: 'p', l: 'O', num: true, cell: (r) => r.p }, { k: 'w', l: 'G', num: true, cell: (r) => r.w }, { k: 'd', l: 'B', num: true, cell: (r) => r.d }, { k: 'l', l: 'M', num: true, cell: (r) => r.l },
         { k: 'av', l: 'AV', num: true, cell: (r) => fmt.signed(r.gf - r.ga) }, { k: 'pts', l: 'P', num: true, cell: (r) => h('b', null, r.pts) }] })));
 }
 /** Column 3 (bottom): our season leaders, with faces. */
@@ -199,7 +199,7 @@ function pNext() {
 function pBudget() {
   const fin = sel.finance(); if (!fin) return null;
   const spent = fin.spend?.Transfer ?? fin.spend?.transfers ?? null;
-  const tb = fin.transferBudget || 0; const wb = fin.wageBudget || 0; const wg = fin.wages || fin.wageBill || 0;
+  const tb = fin.transferBudget || 0; const wb = fin.wageBudget || 0; const wg = fin.wageBill ?? fin.wages ?? 0;
   const meter = (used, total, label, over) => h('span', { class: ['fp-bm', over && 'is-over'], role: 'meter', 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(total ? Math.min(100, (used / total) * 100) : 0) },
     h('i', { style: { width: `${total ? Math.min(100, (used / total) * 100) : 0}%` } }));
   const tPart = h('div', { class: 'fp-bud' }, h('div', { class: 'fp-bud__r' }, h('span', null, h('small', null, 'Transfer: kalan'), h('b', { class: 'num' }, fmt.money(tb))),
@@ -260,7 +260,7 @@ function home() {
   if (!sel.me().club && isJobless()) return jobHub();
   const me = sel.me(); const fin = sel.finance();
   return h('div', { class: 'fp' },
-    pageHead({ title: me.club.name, sub: `${me.comp.name}, beklenti: ${expText(me.club.board.expectation).toLocaleLowerCase('tr')}`, kpis: [{ l: 'Transfer bütçesi', v: fmt.money(fin.transferBudget) }, { l: 'Maaşlar', v: fmt.money(fin.wages), sub: `/ ${fmt.money(fin.wageBudget)} hf` }, { l: 'Kasa', v: fmt.money(fin.balance), tone: fin.balance < 0 ? 'neg' : '' }] }),
+    pageHead({ title: me.club.name, sub: `${me.comp.name}, beklenti: ${expText(me.club.board.expectation).toLocaleLowerCase('tr')}`, kpis: [{ l: 'Transfer bütçesi', v: fmt.money(fin.transferBudget) }, { l: 'Oyuncu maaşları', v: fmt.money(fin.wageBill ?? fin.wages), sub: `/ ${fmt.money(fin.wageBudget)} hf` }, { l: 'Kasa', v: fmt.money(fin.balance), tone: fin.balance < 0 ? 'neg' : '' }] }),
     onboardingPanel(),
     h('div', { class: 'fp-board' },
       pMail(),
