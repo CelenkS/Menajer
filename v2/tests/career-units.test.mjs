@@ -115,3 +115,19 @@ test('staff: better physio shortens injuries, better coaches raise training effe
   const fx1 = staff.effects(W, cid);
   assert.ok(fx1.injuryDays < fx0.injuryDays);
 });
+
+// seed 33 audit: the finance plan expected a full house from the stadium size (a 40 000-seat ground with a 4 000 crowd
+// planned 33% of revenue at the gate, got 6%), so sponsors were set too low and small leagues lost 8–14% a season
+test('finance: the planned gate follows the attendance model (supporters, league size), not the stadium size', async () => {
+  const { attendance } = await import('../src/career/attendance.js');
+  const { W } = world();
+  for (const [seats, base] of [[40000, 4000], [12000, 11000], [60000, 30000]]) {
+    const c = Object.values(W.clubs)[2];
+    c.stadium.seats = seats; c.fans = { mood: 60, base, ultras: 10 };
+    const comp = W.comps[c.compId];
+    let real = 0;
+    for (const opp of comp.teams) if (opp !== c.id) real += attendance(W, { id: 'x' + opp, home: c.id, away: opp, compId: comp.id, date: '2026-10-10' }).att * finance.ticketPrice(W, c) * ((comp.format && comp.format.rr) || 2) / 2;
+    const plan = finance.expectedGate(W, c);
+    assert.ok(Math.abs(plan / real - 1) < 0.15, `${seats} seats, ${base} fans: planned ${Math.round(plan / 1e3)}k vs ${Math.round(real / 1e3)}k`);
+  }
+});

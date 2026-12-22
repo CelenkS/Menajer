@@ -49,11 +49,22 @@ export function init(W, club) {
   if (f.balance == null) f.balance = money(f.model.revenue * 0.15);
   return f;
 }
-/** Expected annual gate receipts (17 home games, typical fill). */
+/**
+ * Expected annual league gate receipts, from the same crowd the attendance model draws on an ordinary day (supporters'
+ * base × 0.82 × league-tier factor, within 6%..100% of the seats; career/attendance.js) times the league's home games.
+ * Before: seats × a reputation fill × 17 games, which planned a full house for every big, empty ground.
+ */
+const TIER_F = [1, 1, 0.94, 0.88, 0.84];
 export function expectedGate(W, club) {
   const seats = club.stadium?.seats || 15000;
-  const fill = clamp(0.3 + (club.rep || 50) / 160, 0.15, 1);
-  return seats * fill * ticketPrice(W, club) * 17;
+  const rep = club.rep || 50;
+  const fb = club.fans && club.fans.base;
+  let base = fb ? fb * 0.82 : seats * clamp(0.3 + rep / 160, 0.15, 1);
+  if (fb && fb >= seats * 1.02) base *= 1 + rep / 800;
+  const comp = W.comps && W.comps[club.compId];
+  const att = clamp(base * (TIER_F[Math.min(4, (comp && comp.tier) || 1)] || 0.84), seats * 0.06, seats);
+  const games = comp && comp.teams && comp.teams.length > 1 ? (comp.teams.length - 1) * ((comp.format && comp.format.rr) || 2) / 2 : 17;
+  return att * ticketPrice(W, club) * games;
 }
 /** Split model revenue into lines: TV and gate are structural; merch 10%; commercial/sponsor fills the rest (≥12%). */
 export function calibrate(W, club) {
