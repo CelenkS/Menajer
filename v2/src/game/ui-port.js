@@ -742,6 +742,18 @@ export const act = {
     touch();
     return t;
   },
+  /**
+   * The human manager's playing philosophy follows the tactic he builds (Taktik kur): a wizard style id (sahip, pres, …)
+   * or a philosophy key; optional formation. Old saves with a string or no style load as before (styleOf reads both).
+   */
+  setManagerStyle(style, o = {}) {
+    const person = W && W.people[W.me.personId]; if (!person) return false;
+    const WIZ = { sahip: 'possession', hizli: 'counter', organize: 'counter', pres: 'gegenpress', kanat: 'wing', direkt: 'direct', otobus: 'defensive', denge: 'balanced' };
+    const ph = WIZ[style] || (['possession', 'gegenpress', 'counter', 'direct', 'wing', 'balanced', 'defensive'].includes(style) ? style : null); if (!ph) return false;
+    person.style = { ...(person.style && typeof person.style === 'object' ? person.style : {}), philosophy: ph };
+    if (o.formation && FORMATIONS[o.formation]) person.style.formation = o.formation;
+    touch(); return true;
+  },
   /** Delegation of training, match prep, individual training, set pieces and opposition to staff (T4 career/delegation.js). */
   /** Ask the board for a stadium expansion ({kind:'stadium', step}) or a facility upgrade ({kind:'facility', key}). → {ok, msg} */
   requestProject(kind, keyOrStep) { if (myId() == null) return { ok: false, msg: 'Kulübün yok' }; const r = projectsM.request(W, ctxFor(G), myId(), kind, keyOrStep); touch(); return r; },

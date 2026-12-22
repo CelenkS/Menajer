@@ -16,6 +16,12 @@ test('port: wizard, staff market, hire/release, scouting, fan feed', { timeout: 
   const list = sel.careers();
   assert.equal(list.length, 1); assert.equal(list[0].clubId, club.id); assert.equal(list[0].manager, 'Deniz Yalçın');
 
+  // the tactic wizard sets the manager's philosophy; an old string style is replaced, unknown ids are refused
+  me.style = 'counter';
+  assert.equal(act.setManagerStyle('pres', { formation: '4-3-3' }), true);
+  assert.equal(me.style.philosophy, 'gegenpress'); assert.equal(me.style.formation, '4-3-3');
+  assert.equal(act.setManagerStyle('yok'), false); assert.equal(me.style.philosophy, 'gegenpress');
+
   // staff market + offer + hire + release
   const rows = sel.staffMarket();
   assert.ok(Array.isArray(rows) && rows.length > 0);

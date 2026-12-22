@@ -50,3 +50,12 @@ test('pickReason names attributes in Turkish; mentality table covers 1..5', () =
   assert.match(r, /[a-zçğıöşü]+ \d+/);
   assert.deepEqual(MENTALITY.map((m) => m.v), [1, 2, 3, 4, 5]);
 });
+
+test('vsOpponent suggests a counter-style only when the squad can play it', async () => {
+  const { vsOpponent, STYLE_PHILO } = await import('../src/game/tactic-plan.js');
+  assert.equal(vsOpponent('pressing').style, 'direkt');
+  assert.equal(vsOpponent('balanced'), null);
+  assert.equal(vsOpponent('counter', [{ id: 'denge', score: 80 }, { id: 'sahip', score: 70 }]).style, 'sahip');
+  assert.equal(vsOpponent('counter', [{ id: 'denge', score: 80 }, { id: 'sahip', score: 60 }]), null, 'too far below the best fit');
+  for (const v of Object.values(STYLE_PHILO)) assert.ok(['possession', 'gegenpress', 'counter', 'direct', 'wing', 'balanced', 'defensive'].includes(v));
+});

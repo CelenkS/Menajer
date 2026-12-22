@@ -160,3 +160,26 @@ export function pickReason(p, ipRole) {
   const best = keys.map((k) => [k, val(p.at[k])]).sort((a, b) => b[1] - a[1]).slice(0, 2);
   return best.length ? best.map(([k, v]) => `${ATTR_TR[k] || k} ${Math.round(v)}`).join(', ') : '';
 }
+
+/** Wizard play style id → manager philosophy (person.style.philosophy, world/schema PHILOSOPHIES). */
+export const STYLE_PHILO = { sahip: 'possession', hizli: 'counter', organize: 'counter', pres: 'gegenpress', kanat: 'wing', direkt: 'direct', otobus: 'defensive', denge: 'balanced' };
+
+/** Counter-style against the next opponent's likely approach (game/tactics oppTactics().style). */
+const VS = {
+  pressing: { style: 'direkt', text: 'önde basacak: presin arkasına erken top atıp ikinci toplara koşarsak baskısını boşa çıkarırız' },
+  possession: { style: 'hizli', text: 'topu tutmak isteyecek: kompakt durup top kazanınca hızlı çıkarsak arkada boşluk bulur' },
+  counter: { style: 'sahip', text: 'kontraya yatacak: topu biz tutalım, sabırla kuralım, kaybedince hemen geri kazanalım' },
+  wing: { style: 'organize', text: 'kanatlardan gelecek: derin ve dar bir blokla ortaları karşılayıp boşluğu bulunca çıkalım' },
+  defensive: { style: 'kanat', text: 'derin savunacak: sahayı genişletip bekleri bindirelim, ceza sahasına ortayla açalım' },
+};
+/**
+ * The assistant's style suggestion against an opponent. Only when that style is not far below the squad's best fit
+ * (a style the squad cannot play is no answer). @param {string} oppStyle @param {{id:string,score:number}[]} fits styleFits()
+ * @returns {{style:string, text:string}|null}
+ */
+export function vsOpponent(oppStyle, fits = []) {
+  const v = VS[oppStyle]; if (!v) return null;
+  const best = fits[0]?.score ?? 0; const f = fits.find((x) => x.id === v.style);
+  if (fits.length && (!f || f.score < best - 15)) return null;
+  return { style: v.style, text: v.text };
+}

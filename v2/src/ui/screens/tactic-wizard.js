@@ -12,7 +12,7 @@ import { STYLES, teamMeta } from './tactics-meta.js';
 import { applyPreset } from './ipoop.js';
 import * as R2 from '../../match/roles2.js';
 import { FORMATIONS, IP_FORMATIONS } from '../../match/roles.js';
-import { squadProfile, styleFits, planFits, planXI, pickReason, MENTALITY } from '../../game/tactic-plan.js';
+import { squadProfile, styleFits, planFits, planXI, pickReason, MENTALITY, vsOpponent } from '../../game/tactic-plan.js';
 
 const STEPS = [['squad', 'Kadro'], ['style', 'Oyun tarzı'], ['plan', 'Diziliş'], ['ment', 'Mentalite'], ['xi', 'İlk 11'], ['sum', 'Özet']];
 /** Wizard state (kept while the route is open; reset by "Baştan başla"). */
@@ -36,6 +36,12 @@ function data() {
 }
 const planOf = (id) => data().plans.find((x) => x.id === id);
 const stylePlans = (S) => { const d = data(); const ids = wz.allPlans || !S ? d.plans.map((x) => x.id) : S.plans; return d.plans.filter((x) => ids.includes(x.id)); };
+/** The next opponent's likely approach and the assistant's answer to it (null without a fixture). */
+function nextOpp() {
+  let r = null; try { r = sel.oppTactics(); } catch (e) { r = null; } if (!r) return null;
+  const club = sel.club(r.clubId); const vs = vsOpponent(r.style, data().styles);
+  return { name: club?.short || club?.name || 'Rakip', formation: r.formation, vs };
+}
 const mentOf = () => wz.ment ?? styleById(wz.style)?.patch?.mentality ?? 3;
 
 // ------------------------------------------------------------------ mini pitch (plan cards, preview)
@@ -75,13 +81,13 @@ function stepSquad() {
 }
 
 function stepStyle() {
-  const { styles } = data(); const best = styles[0]?.id;
+  const { styles } = data(); const best = styles[0]?.id; const opp = nextOpp();
   if (!wz.style) wz.style = best;
   const card = (fit) => {
     const S = styleById(fit.id); if (!S) return null; const on = wz.style === S.id;
     const ups = fit.why.filter((w) => w.rel > 0.2).slice(0, 2), downs = fit.why.filter((w) => w.rel < -0.2).slice(-1);
     return h('button', { type: 'button', class: ['twz-style', on && 'is-on'], 'aria-pressed': String(on), onclick: () => { wz.style = S.id; wz.plan = null; wz.ment = null; refresh(); } },
-      h('div', { class: 'twz-style__h' }, h('b', null, S.n), S.id === best ? tag('Kadroya en uygun', 'acc') : null),
+      h('div', { class: 'twz-style__h' }, h('b', null, S.n), S.id === best ? tag('Kadroya en uygun', 'acc') : null, opp?.vs?.style === S.id ? tag(`${opp.name} maçına`, 'mu') : null),
       h('p', null, S.d),
       h('div', { class: 'twz-fit' }, h('span', null, 'Kadroya uyum'), h('i', { style: { '--w': `${fit.score}%` } }), h('b', { class: 'num' }, pct(fit.score))),
       h('ul', { class: 'twz-why' }, ups.map((w) => h('li', { class: 'is-up' }, icon('up', { size: 12 }), `${w.n} ${sign(w.rel)}`)), downs.map((w) => h('li', { class: 'is-down' }, icon('down', { size: 12 }), `${w.n} ${sign(w.rel)}`)),
@@ -89,6 +95,7 @@ function stepStyle() {
   };
   return [h('div', { class: 'twz-lead' }, h('h2', { class: 't-d2' }, 'Nasıl oynayacağız?'), h('p', { class: 'mu' }, 'Uyum puanı, oyun tarzının istediği özelliklerin bu kadroda ne kadar güçlü olduğunu gösterir. Kadroya uymayan bir tarz da seçebilirsin; zamanla transferle kadroyu ona göre kurarsın.')),
     assistant(`Bu kadroyla en rahat ${styleById(best)?.n.toLocaleLowerCase('tr')} oynarız. ${styles[1] ? `${styleById(styles[1].id)?.n} da olur.` : ''}`),
+    opp ? assistant(`Sıradaki rakip ${opp.name} büyük ihtimalle ${opp.formation} ile oynar${opp.vs ? ` ve ${opp.vs.text}. O maç için ${styleById(opp.vs.style)?.n.toLocaleLowerCase('tr')} iyi bir cevap olur.` : '.'}`) : null,
     h('div', { class: 'twz-styles' }, styles.map(card))];
 }
 
@@ -168,7 +175,11 @@ function build() {
   act.setTactics({ slots: x.xi.map((s) => ({ pid: s.pid })), bench: [] });
   act.fillBench();
   if (act.visit) act.visit('tactics');
-  toast(`Taktik kuruldu: ${styleById(wz.style)?.n || P.name}, ${P.ip !== P.oop ? `${P.ip} / ${P.oop}` : P.oop}`);
+  if (wz.style && act.setManagerStyle) act.setManagerStyle(wz.style, { formation: P.oop });
+  let fam = null; try { fam = sel.familiarity(); } catch (e) { fam = null; }
+  const low = fam && fam.overall != null && fam.overall < 60;
+  toast(`Taktik kuruldu: ${styleById(wz.style)?.n || P.name}, ${P.ip !== P.oop ? `${P.ip} / ${P.oop}` : P.oop}${low ? ` · takım uyumu %${Math.round(fam.overall)}, antrenmanda taktik çalışması uyumu hızlandırır` : ''}`,
+    low ? { ms: 8000, action: { l: 'Antrenmana git', f: () => { location.hash = '#/antrenman'; } } } : {});
   wz.step = 0; wz.plan = null; wz.style = null; wz.ment = null;
   location.hash = '#/taktik';
 }
