@@ -46,27 +46,69 @@ function clubHome() {
   const exp = c.board?.expectation;
   const st = c.stadium || {};
   const tro = Object.entries(c.trophies || {}).filter(([, v]) => (Array.isArray(v) ? v.length : v));
+  const ord = (n) => `${n}.`;
+  const P = (o, el) => { if (el) el.style.order = String(o); return el; };
+  const fansPanel = () => {
+    const f = c.fans || {}; const post = (sel.fanFeed?.(6) || []).find((x) => !x.rival);
+    const fill = f.base && st.seats ? Math.round(f.base / st.seats * 100) : null;
+    return panel('Taraftar', { sub: f.base ? `${fmt.int(f.base)} kişilik çekirdek` : null },
+      meter('Taraftar memnuniyeti', f.mood ?? 60),
+      facts([fill != null ? ['Çekirdek ve stadyum', fill >= 100 ? `Koltuk sayısından fazla (%${fill}); maç günü talep yüksek` : `Koltukların %${fill}'i kadar; kalanı maçın önemine bağlı`] : null]),
+      h('p', { class: 't-s mu cl-fan-why' }, 'Memnuniyeti galibiyetler, derbi sonuçları, gençlere verilen süre ve bilet fiyatları belirler.'),
+      post ? h('blockquote', { class: 'cl-fanq' }, h('p', null, post.text), h('cite', null, post.name || post.user || 'Taraftar', post.handle ? h('span', null, ` @${post.handle}`) : null)) : null,
+      rivals.length ? h('div', { class: 'cl-riv' }, h('span', { class: 't-s mu' }, 'Ezeli rakipler'), rivals.map((r) => h('a', { href: `#/kulupler/${r.id}`, class: 'cl-chip' }, crest(r, 18), clubShort(r)))) : null);
+  };
   return h('div', null,
     h('section', { class: 'cl-hero' }, crest(c, 104),
       h('div', { class: 'cl-hero__t' }, h('h1', { class: 't-d1' }, c.name), h('p', null, [c.city, c.founded && `${c.founded} yılında kuruldu`, comp?.name].filter(Boolean).join(', '))),
       h('dl', { class: 'k-kpis' }, [['Kasa', fmt.money(fin.balance)], ['Transfer bütçesi', fmt.money(fin.transferBudget)], ['Ün', String(c.rep ?? '–')]].map(([l, v]) => h('div', { class: 'k-kpi' }, h('dt', null, l), h('dd', { class: 'num' }, v))))),
-    h('div', { class: 'cl-grid' },
-      panel('Yönetim', { sub: chair ? `Başkan ${chair.name}` : null },
-        meter('Yönetim güveni', c.board?.confidence ?? 60),
-        facts([['Sezon beklentisi', expText(exp)], exp?.cup && ['Kupa hedefi', typeof exp.cup === 'string' ? ({ R16: 'Son 16', QF: 'Çeyrek final', SF: 'Yarı final', F: 'Final', W: 'Şampiyonluk' }[exp.cup] || exp.cup) : String(exp.cup)],
-          null]),
-        // the vision is a list of goals: one per line across the panel (it was squeezed into a 150 px fact column)
-        (c.board?.vision || []).length ? h('div', { class: 'cl-vis' }, h('small', null, 'Vizyon'), h('ul', null, c.board.vision.map((v) => h('li', null, typeof v === 'string' ? v : v.text || v.k)))) : null),
-      panel('Taraftar', { sub: c.fans?.base ? `${fmt.int(c.fans.base)} kişilik çekirdek` : null },
-        meter('Taraftar memnuniyeti', c.fans?.mood ?? 60),
-        rivals.length ? h('div', { class: 'cl-riv' }, h('span', { class: 't-s mu' }, 'Ezeli rakipler'), rivals.map((r) => h('a', { href: `#/kulupler/${r.id}`, class: 'cl-chip' }, crest(r, 18), clubShort(r)))) : null),
-      panel('Stadyum', { sub: st.name, action: h('a', { class: 'k-link', href: '#/kulup/stadyum' }, 'Genişlet', icon('right', { size: 14 })) },
-        facts([['Kapasite', `${fmt.int(st.seats || 0)} koltuk`], st.pitch != null ? ['Zemin', of20(st.pitch)] : null, st.age != null ? ['Yaş', `${st.age} yıl`] : null, ['Bilet fiyatı', fin.ticket != null ? `€${fin.ticket}` : '–'], ['Mülkiyet', st.owned === false ? 'Belediyeden kiralık' : 'Kulübün']])),
-      panel('Tesisler', { action: h('a', { class: 'k-link', href: '#/kulup/stadyum' }, 'Yatırım yap', icon('right', { size: 14 })) }, h('ul', { class: 'cl-fac' }, Object.entries(c.facilities || {}).map(([k, v]) => h('li', null, h('span', null, FAC_TR[k] || k), h('span', { class: 'cl-fac__b' }, Array.from({ length: 20 }, (_, i) => h('i', { class: i < v ? 'is-on' : '' }))), h('b', null, of20(v)))))),
-      panel('Kupalar', { action: h('a', { class: 'k-link', href: '#/kulup/tarih' }, 'Tarih kitabı', icon('right', { size: 14 })) },
-        tro.length ? h('ul', { class: 'cl-tro' }, tro.map(([k, v]) => { const n = Array.isArray(v) ? v.length : v; const nm = sel.comp(+k)?.name || k; return h('li', null, icon('comps', { size: 18 }), h('span', null, nm), h('b', { class: 'num' }, `${n}`)); }))
-          : empty('comps', 'Müzede yer var', 'Kulübün bu dünyada henüz kupası yok. İlki senin döneminde gelebilir.')),
-      kitsPanel(c)));
+    // two independent columns (no row gaps under a short panel); on narrow screens the columns dissolve and `order` sets the reading order
+    h('div', { class: 'cl-cols' },
+      h('div', { class: 'cl-col' },
+        P(1, panel('Yönetim', { sub: chair ? `Başkan ${chair.name}` : null },
+          meter('Yönetim güveni', c.board?.confidence ?? 60),
+          facts([['Sezon beklentisi', expText(exp)], exp?.cup && ['Kupa hedefi', typeof exp.cup === 'string' ? ({ R16: 'Son 16', QF: 'Çeyrek final', SF: 'Yarı final', F: 'Final', W: 'Şampiyonluk' }[exp.cup] || exp.cup) : String(exp.cup)],
+            null]),
+          // the vision is a list of goals: one per line across the panel (it was squeezed into a 150 px fact column)
+          (c.board?.vision || []).length ? h('div', { class: 'cl-vis' }, h('small', null, 'Vizyon'), h('ul', null, c.board.vision.map((v) => h('li', null, typeof v === 'string' ? v : v.text || v.k)))) : null)),
+        P(3, fansPanel()),
+        P(5, panel('Stadyum', { sub: st.name, action: h('a', { class: 'k-link', href: '#/kulup/stadyum' }, 'Genişlet', icon('right', { size: 14 })) },
+          facts([['Kapasite', `${fmt.int(st.seats || 0)} koltuk`], st.pitch != null ? ['Zemin', of20(st.pitch)] : null, st.age != null ? ['Yaş', `${st.age} yıl`] : null, ['Bilet fiyatı', fin.ticket != null ? `€${fin.ticket}` : '–'], ['Mülkiyet', st.owned === false ? 'Belediyeden kiralık' : 'Kulübün']]))),
+        P(7, panel('Kupalar', { action: h('a', { class: 'k-link', href: '#/kulup/tarih' }, 'Tarih kitabı', icon('right', { size: 14 })) },
+          tro.length ? h('ul', { class: 'cl-tro' }, tro.map(([k, v]) => { const n = Array.isArray(v) ? v.length : v; const nm = sel.comp(+k)?.name || k; return h('li', null, icon('comps', { size: 18 }), h('span', null, nm), h('b', { class: 'num' }, `${n}`)); }))
+            : empty('comps', 'Müzede yer var', 'Kulübün bu dünyada henüz kupası yok. İlki senin döneminde gelebilir.')))),
+      h('div', { class: 'cl-col' },
+        P(2, strengthPanel(c, comp, exp, ord)),
+        P(4, panel('Tesisler', { action: h('a', { class: 'k-link', href: '#/kulup/stadyum' }, 'Yatırım yap', icon('right', { size: 14 })) }, h('ul', { class: 'cl-fac' }, Object.entries(c.facilities || {}).map(([k, v]) => h('li', null, h('span', null, FAC_TR[k] || k), h('span', { class: 'cl-fac__b', role: 'img', 'aria-label': `${v} / 20` }, Array.from({ length: 20 }, (_, i) => h('i', { class: i < v ? 'is-on' : '' }))), h('b', null, of20(v))))))),
+        P(6, kitsPanel(c)))));
+}
+
+/** Squad strength by line against the league, the pre-season prediction and where the club stands now. */
+function strengthPanel(c, comp, exp, ord) {
+  const ss = sel.squadStrength?.(c.id);
+  const tbl = comp?.kind === 'league' ? sel.table(comp.id) : [];
+  const idx = tbl.findIndex((r) => r.clubId === c.id); const row = idx >= 0 ? tbl[idx] : null;
+  const played = row?.p || 0;
+  if (!ss || !ss.n) return panel('Kadro gücü', null, h('p', { class: 'mu' }, 'Lig tablosu oluşunca kadro gücü burada karşılaştırılır.'));
+  const n = ss.n; const xi = ss.lines.xi;
+  const LN = [['gk', 'Kaleci'], ['def', 'Savunma'], ['mid', 'Orta saha'], ['att', 'Hücum'], ['depth', 'Yedekler']];
+  const tone = (r) => (r <= Math.ceil(n * 0.25) ? 'acc' : r > n - Math.ceil(n * 0.25) ? 'neg' : '');
+  const headline = xi.rank === 1 ? 'Ligin en güçlü kadrosu' : `Ligin ${ord(xi.rank)} en güçlü kadrosu`;
+  const target = exp?.pos ? `${expText(exp)} (${ord(exp.pos)} sıra ve üstü)` : expText(exp);
+  const now = row && played ? `${ord(idx + 1)} sıra, ${played} maçta ${row.pts} puan` : 'Lig henüz başlamadı';
+  const gap = row && played && exp?.pos ? idx + 1 - exp.pos : null;
+  return panel('Kadro gücü ve tahmin', { sub: `${comp?.name || 'Lig'}, ${n} takım`, action: h('a', { class: 'k-link', href: '#/kadro' }, 'Kadro', icon('right', { size: 14 })) },
+    h('div', { class: 'cl-str__h' }, h('b', { class: ['num', tone(xi.rank)] }, ord(xi.rank)), h('div', null, h('strong', null, headline), h('span', { class: 't-s mu' }, 'En iyi on bir, mevki mevki ligdeki diğer kadrolarla karşılaştırıldı'))),
+    h('ul', { class: 'cl-str' }, LN.map(([k, l]) => {
+      const x = ss.lines[k]; if (!x || x.v == null) return null;
+      const span = Math.max(1, x.best - x.worst); const pct = 8 + (x.v - x.worst) / span * 92; const avg = 8 + (x.avg - x.worst) / span * 92;
+      return h('li', null, h('span', null, l),
+        h('span', { class: 'cl-str__b', role: 'img', 'aria-label': `${l}: ligde ${x.rank}. (${n} takım)` }, h('i', { class: tone(x.rank), style: { width: `${pct}%` } }), h('em', { style: { left: `${avg}%` }, title: 'Lig ortalaması' })),
+        h('b', { class: ['num', tone(x.rank)] }, ord(x.rank)));
+    })),
+    h('p', { class: 't-s mu cl-str__k' }, 'Çubuk ligin en zayıfından en güçlüsüne; ince çizgi lig ortalaması.'),
+    facts([ss.preRank ? ['Sezon öncesi tahmin', `${ord(ss.preRank)} sıra`] : null, ['Yönetimin hedefi', target],
+      ['Şu an', gap == null ? now : h('span', null, now, ', ', h('b', { class: gap > 0 ? 'neg' : 'acc' }, gap > 0 ? `hedefin ${gap} sıra gerisinde` : gap === 0 ? 'hedefte' : `hedefin ${-gap} sıra önünde`))]]));
 }
 
 // ------------------------------------------------------------------ any club

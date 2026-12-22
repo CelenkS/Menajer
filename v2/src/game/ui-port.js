@@ -52,6 +52,7 @@ import { intlView } from '../season/nations.js';
 let W = null;
 let store = null;
 let careerList = [];
+const sqCache = { key: null, v: null };
 const listeners = new Set();
 const emit = (topic, data) => { for (const f of listeners) { try { f(topic, data); } catch (e) { console.error(e); } } };
 /** Subscribe: fn(topic, data); topics 'world' | 'careers' | 'settings' | 'saved' | 'match' | 'day'. */
@@ -280,6 +281,21 @@ export const sel = {
   unread: () => W.inbox.reduce((s, m) => s + (m.read ? 0 : 1), 0),
   news: () => W.news.slice().reverse(),
   fans: () => (W.me.clubId != null ? C(myId()).fans : null),
+  /** Squad strength against the league (best XI by line and bench depth, ranks 1 = strongest) and the pre-season strength rank. Cached per day. */
+  squadStrength(clubId = myId()) {
+    const c = clubId != null ? C(clubId) : null; if (!c || c.compId == null) return null;
+    const key = `${clubId}|${W.date}|${W.season}`; if (sqCache.key === key) return sqCache.v;
+    const ids = board.leagueTeams(W, c.compId).filter(id => W.clubs[id]);
+    const all = ids.map(id => ({ id, s: safe(() => S.teamStrength(W, id, c.compId)) })).filter(x => x.s);
+    const lines = ['xi', 'gk', 'def', 'mid', 'att', 'depth'];
+    const out = { n: all.length, lines: {} };
+    for (const k of lines) {
+      const sorted = all.map(x => x.s[k]).sort((a, b) => b - a); const mine = all.find(x => x.id === clubId)?.s[k] ?? null;
+      out.lines[k] = { v: mine, rank: mine == null ? null : sorted.indexOf(mine) + 1, best: sorted[0], worst: sorted[sorted.length - 1], avg: sorted.reduce((a, b) => a + b, 0) / Math.max(1, sorted.length) };
+    }
+    const r = safe(() => board.strengthRanks(W, c.compId)); out.preRank = r && r[clubId] != null ? r[clubId] + 1 : null;
+    sqCache.key = key; sqCache.v = out; return out;
+  },
   tactics: () => tacticsView(),
   formations: () => Object.keys(FORMATIONS),
   formation: k => FORMATIONS[k],
