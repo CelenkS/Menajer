@@ -26,9 +26,10 @@ const POS = [
   [HIPX, STAND_Y - LEG.HJ, 0], [HIPX, STAND_Y - LEG.HJ - LEG.LT, 0.005], [HIPX, LEG.AH, 0],
   [-HIPX, STAND_Y - LEG.HJ, 0], [-HIPX, STAND_Y - LEG.HJ - LEG.LT, 0.005], [-HIPX, LEG.AH, 0],
 ];
-// atlas (logical 256 × 320 px, 0 = top): torso band 0..128 is the shirt wrap, then flat rows, then the head band
-// 256..320 (face, hairline, beard) wrapped round the head. ROW values are pixel centres / 256 (as before the head band).
-const AH = 320;
+// atlas (logical 256 × 384 px, 0 = top): torso band 0..128 is the shirt wrap, then flat rows, then the head band
+// 256..320 (face, hairline, beard) wrapped round the head, then the hair band 320..384 (strands running crown → edge,
+// wrapped round the hair shell). ROW values are pixel centres / 256 (as before the head band).
+const AH = 384;
 const ROW = { sleeve: 0.53, shorts: 0.585, socks: 0.65, skin: 0.71, hair: 0.77, boot: 0.83, glove: 0.89, collar: 0.95, sockTop: 0.62 };
 /** head band pixel row for a height on the head (figure metres) */
 const headPx = (y) => 318 - (y - 1.5) * 187.5;
@@ -43,8 +44,9 @@ function loft(out, rings, seg, axis, cap) {
   const vOf = (r) => 1 - (r.px != null ? r.px : (r.tv != null ? r.tv : r.row) * 256) / AH;
   for (const r of rings) {
     for (let i = 0; i <= seg; i++) {
-      const a = (i / seg) * Math.PI * 2; const s = Math.sin(a), c = Math.cos(a); const d = c < 0 && r.rb != null ? r.rb : r.rr;
-      if (axis === 'y') out.p.push(r.cx + s * r.rx, r.cy, r.cz + c * d), out.n.push(s / r.rx, 0, c / d);
+      const a = (i / seg) * Math.PI * 2; let s = Math.sin(a), c = Math.cos(a); const d = c < 0 && r.rb != null ? r.rb : r.rr;
+      const q = c >= 0 ? r.sq : r.sqb; if (q && axis === 'y') { const e = 2 / q; s = Math.sign(s) * Math.pow(Math.abs(s), e); c = Math.sign(c) * Math.pow(Math.abs(c), e); }   // superellipse: flatter face / chest
+      if (axis === 'y') out.p.push(r.cx + s * r.rx, r.cy + (r.tilt ? r.tilt * c : 0), r.cz + c * d), out.n.push(s / r.rx, 0, c / d);
       else out.p.push(r.cx + s * r.rx, r.cy + c * d, r.cz), out.n.push(s / r.rx, c / d, 0);
       out.uv.push(i / seg, vOf(r));
       out.si.push(r.b, r.b2 ?? r.b, 0, 0); const w2 = r.b2 != null ? r.w2 || 0 : 0; out.sw.push(1 - w2, w2, 0, 0);
@@ -72,37 +74,72 @@ function loft(out, rings, seg, axis, cap) {
   }
 }
 
+/**
+ * Smoother silhouettes: insert k rings between each pair of neighbouring rings that share bones and atlas row (a hem or
+ * colour step is left sharp), placed on a Catmull-Rom curve through the profile (radii, centre, atlas v, weights); the
+ * coordinate along the loft axis stays between the pair, so rings never fold. Pure.
+ */
+function smooth(rings, k, axis = 'y') {
+  if (!k) return rings; const A = axis === 'y' ? 'cy' : 'cz';
+  const F = ['cx', 'cy', 'cz', 'rx', 'rr', 'rb', 'px', 'tv', 'tilt', 'sq', 'sqb'];
+  const val = (r, f) => (f === 'rb' ? (r.rb ?? r.rr) : r[f] ?? 0);
+  const out = [];
+  for (let j = 0; j < rings.length; j++) {
+    const a = rings[j], b = rings[j + 1]; out.push(a); if (!b) break;
+    const wa = a.b2 != null ? a.w2 || 0 : 0, wb = b.b2 != null ? b.w2 || 0 : 0;
+    const same = a.b === b.b && (a.b2 === b.b2 || !wa || !wb) && a.row === b.row && (a.px == null) === (b.px == null) && (a.tv == null) === (b.tv == null);
+    if (!same) continue;
+    const p0 = rings[j - 1] || a, p3 = rings[j + 2] || b;
+    for (let i = 1; i <= k; i++) {
+      const t = i / (k + 1), t2 = t * t, t3 = t2 * t; const r = Object.assign({}, a);
+      for (const f of F) { if (a[f] == null && b[f] == null && f !== 'rb') continue;
+        const v0 = val(p0, f), v1 = val(a, f), v2 = val(b, f), v3 = val(p3, f);
+        r[f] = 0.5 * (2 * v1 + (v2 - v0) * t + (2 * v0 - 5 * v1 + 4 * v2 - v3) * t2 + (3 * v1 - v0 - 3 * v2 + v3) * t3); }
+      const lo = Math.min(a[A], b[A]), hi = Math.max(a[A], b[A]); r[A] = clampN(r[A], lo, hi);
+      for (const f of ['rx', 'rr', 'rb']) r[f] = Math.max(0.002, r[f]);
+      r.b2 = wa ? a.b2 : wb ? b.b2 : undefined; r.w2 = wa + (wb - wa) * t; out.push(r);
+    }
+  }
+  return out;
+}
+const clampN = (v, a, b) => (v < a ? a : v > b ? b : v);
+
 /** Build the bind-pose geometry arrays (an athletic build: V-shaped torso, deltoids, quads and calves). @param {{gk?:boolean, style?:string}} o */
 function buildArrays(o) {
   const out = { p: [], n: [], uv: [], si: [], sw: [], ix: [] };
+  // hi: rounder figures (more segments round each ring, one extra ring between profile keys); lite keeps the old mesh
+  const hi = !!o.hi; const SG = (n) => (hi ? Math.round(n * 1.5) : n); const SM = hi ? 1 : 0;
+  const LF = (rings, seg, axis, cap) => { const r = smooth(rings, SM, axis); const c = cap && cap.map(([i, f]) => [i === 0 ? 0 : r.length - 1, f]); loft(out, r, SG(seg), axis, c); };
   const ring = (cy, rx, rr, b, extra) => Object.assign({ cx: 0, cy, cz: 0, rx, rr, b }, extra);
   const tvAt = (y) => Math.max(0.02, Math.min(0.5, 0.5 * (1.48 - y) / 0.58));
   // torso: pelvis → waist → ribcage → chest → shoulder line → trapezius → neck (shirt band 0.5 at the hem .. 0 collar)
   const T = [[0.9, 0.163, 0.1, 0.118, B.hips], [0.97, 0.16, 0.096, 0.112, B.hips], [1.04, 0.148, 0.094, 0.098, B.spine, B.hips, 0.4],
     [1.12, 0.152, 0.104, 0.096, B.spine], [1.2, 0.166, 0.118, 0.1, B.chest, B.spine, 0.4], [1.28, 0.18, 0.128, 0.106, B.chest],
     [1.35, 0.192, 0.124, 0.108, B.chest], [1.41, 0.198, 0.104, 0.104, B.chest], [1.455, 0.172, 0.078, 0.088, B.chest], [1.49, 0.1, 0.058, 0.066, B.chest]];
-  loft(out, T.map(([y, rx, rf, rb, b, b2, w2]) => ring(y, rx, rf, b, { rb, b2, w2, cz: -0.012, tv: tvAt(y) })), 16, 'y', null);
-  loft(out, [ring(1.485, 0.075, 0.06, B.neck, { b2: B.chest, w2: 0.5, row: ROW.collar, cz: -0.015 }), ring(1.53, 0.056, 0.055, B.neck, { b2: B.chest, w2: 0.2, row: ROW.collar, cz: -0.01 })], 12, 'y', null);
+  LF(T.map(([y, rx, rf, rb, b, b2, w2]) => ring(y, rx, rf, b, { rb, b2, w2, cz: -0.012, tv: tvAt(y), sq: y < 1.44 ? 2.35 : 2, sqb: y < 1.44 ? 2.25 : 2 })), 16, 'y', null);
+  LF([ring(1.485, 0.075, 0.06, B.neck, { b2: B.chest, w2: 0.5, row: ROW.collar, cz: -0.015 }), ring(1.53, 0.06, 0.058, B.neck, { b2: B.chest, w2: 0.2, row: ROW.collar, cz: -0.01 })], 12, 'y', null);
   // shorts: pelvis block with the glutes, closing the crotch between the legs
-  loft(out, [ring(0.94, 0.16, 0.1, B.hips, { rb: 0.12, row: ROW.shorts, cz: -0.012 }), ring(0.87, 0.165, 0.102, B.hips, { rb: 0.132, row: ROW.shorts, cz: -0.014 }), ring(0.825, 0.11, 0.075, B.hips, { rb: 0.09, row: ROW.shorts, cz: -0.012 })], 16, 'y', [[2, true]]);
+  LF([ring(0.94, 0.16, 0.1, B.hips, { rb: 0.12, row: ROW.shorts, cz: -0.012 }), ring(0.87, 0.165, 0.102, B.hips, { rb: 0.132, row: ROW.shorts, cz: -0.014 }), ring(0.825, 0.11, 0.075, B.hips, { rb: 0.09, row: ROW.shorts, cz: -0.012 })], 16, 'y', [[2, true]]);
   // neck + head: skin, with a jaw, cheekbones and the back of the skull; the head band carries the face
-  const hd = [[1.5, 0.052, 0.05, 0.052, 0, B.neck], [1.555, 0.056, 0.058, 0.056, 0.004, B.head, B.neck, 0.3], [1.585, 0.066, 0.084, 0.064, 0.008, B.head], [1.62, 0.077, 0.096, 0.082, 0.006, B.head],
-    [1.65, 0.083, 0.1, 0.096, 0.004, B.head], [1.685, 0.087, 0.098, 0.104, 0.002, B.head], [1.715, 0.087, 0.094, 0.104, 0, B.head], [1.75, 0.082, 0.082, 0.098, -0.004, B.head],
-    [1.78, 0.069, 0.064, 0.082, -0.008, B.head], [1.803, 0.046, 0.04, 0.056, -0.01, B.head], [1.818, 0.014, 0.012, 0.016, -0.01, B.head]];
-  loft(out, hd.map(([y, rx, rf, rb, cz, b, b2, w2]) => ring(y, rx, rf, b, { rb, cz, b2, w2, px: headPx(y) })), 14, 'y', [[hd.length - 1, false]]);
+  const hd = [[1.5, 0.058, 0.054, 0.058, 0, B.neck], [1.548, 0.06, 0.06, 0.06, 0.004, B.head, B.neck, 0.3], [1.572, 0.068, 0.08, 0.064, 0.008, B.head], [1.6, 0.077, 0.09, 0.076, 0.007, B.head],
+    [1.63, 0.082, 0.096, 0.09, 0.005, B.head], [1.66, 0.085, 0.098, 0.1, 0.003, B.head], [1.69, 0.087, 0.097, 0.104, 0.001, B.head], [1.72, 0.087, 0.093, 0.104, 0, B.head], [1.75, 0.082, 0.083, 0.098, -0.004, B.head],
+    [1.78, 0.069, 0.066, 0.082, -0.008, B.head], [1.803, 0.046, 0.042, 0.056, -0.01, B.head], [1.818, 0.014, 0.012, 0.016, -0.01, B.head]];
+  LF(hd.map(([y, rx, rf, rb, cz, b, b2, w2]) => ring(y, rx, rf, b, { rb, cz, b2, w2, px: headPx(y), sq: y > 1.56 && y < 1.77 ? 2.5 : 2 })), 14, 'y', [[hd.length - 1, false]]);
   // ears
-  for (const s of [1, -1]) loft(out, [ring(1.64, 0.008, 0.014, B.head, { cx: s * 0.084, cz: -0.012, row: ROW.skin }), ring(1.67, 0.014, 0.024, B.head, { cx: s * 0.088, cz: -0.014, row: ROW.skin }), ring(1.705, 0.008, 0.014, B.head, { cx: s * 0.085, cz: -0.016, row: ROW.skin })], 6, 'y', [[0, true], [2, false]]);
+  for (const s of [1, -1]) LF([ring(1.64, 0.008, 0.014, B.head, { cx: s * 0.084, cz: -0.012, row: ROW.skin }), ring(1.67, 0.014, 0.024, B.head, { cx: s * 0.088, cz: -0.014, row: ROW.skin }), ring(1.705, 0.008, 0.014, B.head, { cx: s * 0.085, cz: -0.016, row: ROW.skin })], 6, 'y', [[0, true], [2, false]]);
   const st = o.style || 'short';
   if (st !== 'bald') {
     const big = st === 'afro' ? 1.3 : st === 'locks' ? 1.12 : st === 'buzz' ? 1.0 : st === 'long' ? 1.08 : 1.06; const lo = st === 'long' || st === 'locks' ? 1.6 : st === 'buzz' ? 1.7 : 1.665;
     const top = st === 'side' || st === 'short' ? 0.012 : st === 'afro' ? 0.02 : 0;   // a little volume on top
     // hair: a shell over the crown, set back so the forehead and face stay skin (no cap: the head closes it)
     const hr = [[lo, 0.09, 0.07, 0.106, -0.02], [1.705, 0.094, 0.09, 0.112, -0.012], [1.75, 0.09, 0.09, 0.108, -0.008], [1.785, 0.075, 0.072, 0.092, -0.008], [1.812 + top * 0.6, 0.05, 0.045, 0.062, -0.01], [1.83 + top, 0.012, 0.01, 0.014, -0.01]];
-    loft(out, hr.map(([y, rx, rf, rb, cz], i) => ring(y + (i ? (big - 1) * 0.06 : 0), rx * big, rf * (i ? big : 1), B.head, { rb: rb * big, row: ROW.hair, cz: cz - (big - 1) * 0.03 })), 14, 'y', null);
-    if (st === 'bun') loft(out, [ring(1.735, 0.012, 0.012, B.head, { cz: -0.1, row: ROW.hair }), ring(1.76, 0.034, 0.034, B.head, { cz: -0.108, row: ROW.hair }), ring(1.79, 0.03, 0.03, B.head, { cz: -0.1, row: ROW.hair }), ring(1.8, 0.008, 0.008, B.head, { cz: -0.096, row: ROW.hair })], 8, 'y', [[0, true], [3, false]]);
+    const tuck = !(st === 'long' || st === 'locks');   // short styles: the edge ring sits just inside the skull, so the hair grows out of the head instead of ending in a helmet rim
+    if (tuck) { hr[0] = [lo, 0.081, 0.07, 0.095, -0.016]; hr[1][1] = 0.09; hr[1][2] = 0.074; hr[1][3] = 0.108; hr[2][2] = 0.078; }
+    LF(hr.map(([y, rx, rf, rb, cz], i) => { const k = i || !tuck ? big : 1; return ring(y + (i ? (big - 1) * 0.06 : 0), rx * k, rf * (i ? big : 1), B.head, { rb: rb * k, px: 382 - i * 12, cz: cz - (i || !tuck ? (big - 1) * 0.03 : 0), sq: i > 0 && i < 4 ? 2.3 : 2 }); }), 14, 'y', null);
+    if (st === 'bun') LF([ring(1.735, 0.012, 0.012, B.head, { cz: -0.1, row: ROW.hair }), ring(1.76, 0.034, 0.034, B.head, { cz: -0.108, row: ROW.hair }), ring(1.79, 0.03, 0.03, B.head, { cz: -0.1, row: ROW.hair }), ring(1.8, 0.008, 0.008, B.head, { cz: -0.096, row: ROW.hair })], 8, 'y', [[0, true], [3, false]]);
   }
   // nose (a small wedge), so the head reads which way it faces
-  loft(out, [ring(1.632, 0.016, 0.01, B.head, { px: headPx(1.64), cz: 0.096 }), ring(1.65, 0.013, 0.02, B.head, { px: headPx(1.65), cz: 0.1 }), ring(1.685, 0.007, 0.008, B.head, { px: headPx(1.66), cz: 0.096 })], 6, 'y', [[0, true], [2, false]]);
+  LF([ring(1.636, 0.016, 0.008, B.head, { px: headPx(1.64), cz: 0.097 }), ring(1.648, 0.013, 0.016, B.head, { px: headPx(1.65), cz: 0.099 }), ring(1.684, 0.006, 0.006, B.head, { px: headPx(1.665), cz: 0.098 })], 6, 'y', [[0, true], [2, false]]);
   // arms: deltoid cap, sleeve, biceps, elbow, forearm taper; hands flattened like a relaxed palm (gloves for keepers)
   for (const s of [1, -1]) {
     const A = s > 0 ? [B.armL, B.foreL, B.handL] : [B.armR, B.foreR, B.handR]; const x0 = s * SH;
@@ -111,14 +148,14 @@ function buildArrays(o) {
       [1.27, 0.052, A[0], null, 0, ROW.sleeve], [1.262, o.gk ? 0.05 : 0.045, A[0], null, 0, sk], [1.22, o.gk ? 0.049 : 0.044, A[0], null, 0, sk], [1.175, 0.04, A[0], A[1], 0.25, sk],
       [1.15, 0.038, A[1], A[0], 0.5, sk], [1.12, 0.041, A[1], A[0], 0.15, sk], [1.06, 0.04, A[1], null, 0, sk], [1.0, 0.034, A[1], null, 0, sk], [0.935, 0.027, A[1], null, 0, sk], [0.905, 0.025, A[1], A[2], 0.3, sk]];
     const ar = arm.map(([y, r, b, b2, w2, row]) => ring(y, r, r * (y > 1.3 ? 1.02 : 0.96), b, { cx: x0 + s * (1.47 - y) * 0.06, cz: -0.02, b2: b2 ?? undefined, w2, row }));
-    loft(out, ar, 10, 'y', null);
+    LF(ar, 10, 'y', null);
     // hand: palm (thick at the heel, flat across the knuckles), fingers that curl in toward the thigh, a thumb in front;
     // keepers' gloves bigger, fingers straighter, with a cuff. ~90 triangles a hand.
     const hr = o.gk ? ROW.glove : ROW.skin; const hx = x0 + s * 0.035; const g = o.gk ? 1.32 : 1; const cu = o.gk ? 0.4 : 1;   // curl
     const H = (y, rx, rr, dx, cz) => ring(0.905 - (0.905 - y) * g, rx * g, rr * g, A[2], { cx: hx - s * dx * cu, row: hr, cz: cz * g });
-    loft(out, [H(0.905, o.gk ? 0.028 : 0.021, o.gk ? 0.036 : 0.03, 0, -0.012), H(0.885, 0.022, 0.04, 0, -0.008), H(0.85, 0.018, 0.045, -0.002, -0.002),
+    LF([H(0.905, o.gk ? 0.028 : 0.021, o.gk ? 0.036 : 0.03, 0, -0.012), H(0.885, 0.022, 0.04, 0, -0.008), H(0.85, 0.018, 0.045, -0.002, -0.002),
       H(0.828, 0.017, 0.043, 0.002, 0.002), H(0.8, 0.014, 0.037, 0.012, 0.0), H(0.782, 0.01, 0.028, 0.022, -0.006)], 6, 'y', [[5, false]]);
-    loft(out, [H(0.892, 0.013, 0.016, -0.006, 0.022), H(0.865, 0.011, 0.012, 0.0, 0.036), H(0.845, 0.008, 0.008, 0.008, 0.04)], 5, 'y', [[2, false]]);
+    LF([H(0.892, 0.013, 0.016, -0.006, 0.022), H(0.865, 0.011, 0.012, 0.0, 0.036), H(0.845, 0.008, 0.008, 0.008, 0.04)], 5, 'y', [[2, false]]);
   }
   // legs: shorts over the thigh (a hem step), quads, kneecap, calves in the socks, ankles; boots
   const KN = STAND_Y - LEG.HJ - LEG.LT;   // knee joint height (0.51)
@@ -129,10 +166,10 @@ function buildArrays(o) {
       [KN + 0.06, 0.058, 0.064, 0.056, L[0], L[1], 0.2, ROW.skin], [KN + 0.02, 0.054, 0.062, 0.054, L[1], L[0], 0.5, ROW.skin], [KN - 0.035, 0.05, 0.052, 0.058, L[1], L[0], 0.12, ROW.skin],
       [KN - 0.06, 0.053, 0.053, 0.064, L[1], null, 0, ROW.sockTop], [KN - 0.1, 0.057, 0.054, 0.074, L[1], null, 0, ROW.socks], [0.33, 0.05, 0.048, 0.06, L[1], null, 0, ROW.socks],
       [0.22, 0.039, 0.04, 0.042, L[1], null, 0, ROW.socks], [0.14, 0.034, 0.036, 0.036, L[1], null, 0, ROW.socks], [0.1, 0.036, 0.04, 0.04, L[2], L[1], 0.4, ROW.socks]];
-    loft(out, leg.map(([y, rx, rf, rb, b, b2, w2, row]) => ring(y, rx, rf, b, { rb, cx: x0 + (y > 0.8 ? s * 0.01 : y > 0.6 ? s * 0.004 : 0), cz: y > 0.25 && y < 0.45 ? -0.004 : 0, b2: b2 ?? undefined, w2, row })), 12, 'y', null);
+    LF(leg.map(([y, rx, rf, rb, b, b2, w2, row]) => ring(y, rx, rf, b, { rb, cx: x0 + (y > 0.8 ? s * 0.01 : y > 0.6 ? s * 0.004 : 0), cz: y > 0.25 && y < 0.45 ? -0.004 : 0, b2: b2 ?? undefined, w2, row })), 12, 'y', null);
     // boot: lofted along +Z from heel to toe (a slim modern boot with a raised heel counter)
     const bt = [[-0.08, 0.034, 0.04, 0.066], [-0.06, 0.045, 0.056, 0.06], [-0.01, 0.047, 0.052, 0.05], [0.05, 0.048, 0.04, 0.038], [0.11, 0.044, 0.03, 0.03], [0.15, 0.035, 0.022, 0.026], [0.175, 0.02, 0.014, 0.024], [0.188, 0.006, 0.005, 0.024]];
-    loft(out, bt.map(([z, rx, rr, cy]) => ({ cx: x0, cy, cz: z, rx, rr, b: L[2], row: ROW.boot })), 10, 'z', [[0, true], [bt.length - 1, false]]);
+    LF(bt.map(([z, rx, rr, cy]) => ({ cx: x0, cy, cz: z, rx, rr, b: L[2], row: ROW.boot })), 10, 'z', [[0, true], [bt.length - 1, false]]);
   }
   return out;
 }
@@ -145,30 +182,56 @@ function shade(hex, k) {
   return '#' + ((1 << 24) | (R << 16) | (G << 8) | Bc).toString(16).slice(1);
 }
 /**
- * Head band (rows 256..320): skin with soft shading, eyes, brows, mouth, a hairline and (for some players) a beard or
- * stubble. The face is centred on the wrap's seam (u = 0 / 1 → x = 0 and 256), drawn on both edges.
+ * Head band (rows 256..320): skin with soft modelling (eye sockets, cheeks, under the nose and jaw), eyes with sclera,
+ * iris, upper lid and a catch-light, shaped brows, nostrils, two-tone lips, ears' shading, a hairline and (for some
+ * players) a stubble or a full beard. The face is centred on the wrap's seam (u = 0 / 1 → x = 0 and 256), drawn on both
+ * edges. Then the hair band (rows 320..384): strands from the crown to the edge with a sheen, wrapped round the shell.
  */
 function faceBand(g, o, r) {
   const skin = o.look.skin || '#C68E66', hair = o.look.hair || '#2E1E14', st = o.look.style || 'short';
   g.fillStyle = skin; g.fillRect(0, 256, 256, 64);
-  const sh = g.createLinearGradient(0, 0, 256, 0); sh.addColorStop(0, 'rgba(255,255,255,.06)'); sh.addColorStop(0.3, 'rgba(0,0,0,.10)'); sh.addColorStop(0.5, 'rgba(0,0,0,.06)'); sh.addColorStop(0.7, 'rgba(0,0,0,.10)'); sh.addColorStop(1, 'rgba(255,255,255,.06)');
+  const sh = g.createLinearGradient(0, 0, 256, 0); sh.addColorStop(0, 'rgba(255,255,255,.07)'); sh.addColorStop(0.18, 'rgba(0,0,0,.05)'); sh.addColorStop(0.3, 'rgba(0,0,0,.12)'); sh.addColorStop(0.5, 'rgba(0,0,0,.08)'); sh.addColorStop(0.7, 'rgba(0,0,0,.12)'); sh.addColorStop(0.82, 'rgba(0,0,0,.05)'); sh.addColorStop(1, 'rgba(255,255,255,.07)');
   g.fillStyle = sh; g.fillRect(0, 256, 256, 64);
-  const dark = shade(skin, -0.55), lip = shade(skin, -0.28);
+  const dark = shade(skin, -0.55), lip = shade(skin, -0.32), lipLo = shade(skin, -0.18);
   const both = (fn) => { fn(0); fn(256); };
-  // beard / stubble from a stable hash of the look and number
+  const ell = (x, y, rx, ry, col, rot = 0) => { g.fillStyle = col; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); g.fill(); };
   let hsh = 7; for (const ch of `${skin}${hair}${st}${o.num ?? ''}${o.name || ''}`) hsh = (hsh * 31 + ch.charCodeAt(0)) >>> 0;
-  const beard = hsh % 5 === 0 ? 0.75 : hsh % 5 === 1 ? 0.3 : 0;
-  if (beard) { g.globalAlpha = beard; g.fillStyle = hair; both((x) => { g.beginPath(); g.ellipse(x, 304, 34, 12, 0, 0, Math.PI * 2); g.fill(); }); g.globalAlpha = 1; }
-  // mouth, eyes (with a bright sclera hint), brows
-  g.fillStyle = lip; both((x) => g.fillRect(x - 9, headPx(1.608) - 1.5, 18, 3));
-  for (const dx of [-17, 17]) both((x) => {
-    g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(x + dx, headPx(1.684), 5.5, 2.6, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#20160F'; g.beginPath(); g.ellipse(x + dx, headPx(1.684), 3, 2.6, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = shade(hair, -0.1); g.fillRect(x + dx - 7, headPx(1.708) - 1.5, 14, 3);
+  const beard = hsh % 5 === 0 ? 2 : hsh % 5 === 1 ? 1 : 0;   // 2 full beard, 1 stubble
+  const Y = headPx;
+  both((x) => {
+    // modelling: warm cheeks, eye sockets, a lit forehead and nose bridge, darker temples and under the jaw
+    for (const d of [-24, 24]) ell(x + d, Y(1.632), 13, 7, 'rgba(190,70,60,.10)');
+    for (const d of [-17, 17]) ell(x + d, Y(1.688), 11, 5.5, 'rgba(40,20,10,.13)');
+    ell(x, Y(1.725), 26, 8, 'rgba(255,255,255,.07)'); ell(x, Y(1.665), 4, 10, 'rgba(255,255,255,.08)');
+    ell(x, Y(1.575), 30, 6, 'rgba(0,0,0,.10)');
   });
-  g.fillStyle = 'rgba(0,0,0,.12)'; both((x) => g.fillRect(x - 3, headPx(1.655), 6, 5));   // under the nose
-  g.fillStyle = dark; g.globalAlpha = 0.12; g.fillRect(0, headPx(1.56), 256, 8); g.globalAlpha = 1;   // under the jaw
-  // hairline: crown everywhere, lower at the back and the sides (the hair shell sits on top of it)
+  // beard: a full beard follows the jaw up to the sideburns; stubble is a speckle of the hair colour
+  if (beard) {
+    const by = (y) => Y(y); const path = (x) => { g.beginPath(); g.moveTo(x - 44, by(1.67)); g.quadraticCurveTo(x - 40, by(1.6), x - 22, by(1.565)); g.quadraticCurveTo(x, by(1.545), x + 22, by(1.565)); g.quadraticCurveTo(x + 40, by(1.6), x + 44, by(1.67)); g.lineTo(x + 36, by(1.665)); g.quadraticCurveTo(x + 28, by(1.63), x + 14, by(1.64)); g.quadraticCurveTo(x, by(1.648), x - 14, by(1.64)); g.quadraticCurveTo(x - 28, by(1.63), x - 36, by(1.665)); g.closePath(); };
+    if (beard === 2) { g.fillStyle = hair; g.globalAlpha = 0.78; g.filter = 'blur(1.4px)'; both((x) => { path(x); g.fill(); }); g.filter = 'none'; g.globalAlpha = 1; }
+    g.fillStyle = beard === 2 ? shade(hair, 0.15) : hair; const rr = ((n) => () => { n = (n * 48271) % 2147483647; return n / 2147483647; })(hsh % 9973 + 3);
+    for (let i = 0; i < (beard === 2 ? 140 : 260); i++) { const dx = (rr() - 0.5) * 84, y = 1.55 + rr() * 0.11; const lim = 1.6 + 0.07 * Math.abs(dx) / 42; if (y > lim) continue;
+      g.globalAlpha = beard === 2 ? 0.35 : 0.22; both((x) => g.fillRect(x + dx, Y(y), 1, 1.4)); }
+    g.globalAlpha = 1;
+  }
+  both((x) => {
+    // lips (upper darker, lower lit) and the corners
+    const my = Y(1.607);
+    g.fillStyle = lip; g.beginPath(); g.moveTo(x - 9, my); g.quadraticCurveTo(x - 4, my - 2.6, x, my - 1.2); g.quadraticCurveTo(x + 4, my - 2.6, x + 9, my); g.quadraticCurveTo(x, my + 0.8, x - 9, my); g.fill();
+    g.fillStyle = lipLo; g.beginPath(); g.moveTo(x - 7.5, my + 0.4); g.quadraticCurveTo(x, my + 4.2, x + 7.5, my + 0.4); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x - 8, my - 0.2, 16, 0.9);
+    // nostrils and the shadow under the nose
+    ell(x, Y(1.644), 6, 1.8, 'rgba(0,0,0,.14)'); for (const d of [-3, 3]) ell(x + d, Y(1.646), 1.4, 1, 'rgba(30,12,8,.55)');
+    // eyes: sclera, iris + pupil, catch-light, upper lid line with a lash flick; brows shaped (thicker inside)
+    for (const d of [-17, 17]) {
+      const ex = x + d, ey = Y(1.684); const sgn = Math.sign(d);
+      ell(ex, ey, 5.6, 2.7, '#F1EEE8'); ell(ex - sgn * 0.4, ey + 0.2, 2.5, 2.5, '#3B2A1E'); ell(ex - sgn * 0.4, ey + 0.2, 1.2, 1.2, '#0C0907'); ell(ex - sgn * 0.4 + 0.9, ey - 0.6, 0.6, 0.6, 'rgba(255,255,255,.9)');
+      g.strokeStyle = '#1D140E'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(ex - 6.2, ey + 0.6); g.quadraticCurveTo(ex, ey - 4.2, ex + 6.2, ey + 0.6); g.lineTo(ex + 7.2 * sgn * sgn, ey - 0.4); g.stroke();
+      g.fillStyle = shade(hair, -0.15); g.beginPath(); const bx0 = ex - sgn * 7.5, bx1 = ex + sgn * 7.5, by0 = Y(1.703), by1 = Y(1.706);
+      g.moveTo(bx0, by0 + 1.8); g.quadraticCurveTo(ex, by1 - 3.6, bx1, by1 + 1.4); g.quadraticCurveTo(ex, by1 - 1.2, bx0, by0 + 3.6); g.closePath(); g.fill();
+    }
+  });
+  // hairline: crown everywhere, lower at the back and the sides (the hair shell sits on top of it); soft edge
   if (st !== 'bald') {
     g.fillStyle = hair; g.globalAlpha = st === 'buzz' ? 0.8 : 1;
     const front = headPx(st === 'buzz' ? 1.77 : 1.755), back = headPx(st === 'long' || st === 'locks' ? 1.58 : st === 'buzz' ? 1.64 : 1.62);
@@ -176,6 +239,25 @@ function faceBand(g, o, r) {
     g.lineTo(76, back); g.lineTo(180, back); g.lineTo(204, headPx(1.67)); g.bezierCurveTo(216, headPx(1.69), 226, front + 2, 256, front); g.lineTo(256, 256); g.closePath(); g.fill();
     g.globalAlpha = 1;
   }
+  hairBand(g, hair, st, hsh);
+}
+/** Hair band (rows 320..384, crown at the top, the shell's edge at the bottom): strands, clumps and a sheen. */
+function hairBand(g, hair, st, seed) {
+  g.fillStyle = hair; g.fillRect(0, 320, 256, 64);
+  const rr = ((n) => () => { n = (n * 16807) % 2147483647; return n / 2147483647; })(seed % 7919 + 11);
+  const lite = shade(hair, 0.28), deep = shade(hair, -0.4);
+  if (st === 'afro' || st === 'buzz') {   // tight curls / clipper: a fine stipple
+    for (let i = 0; i < 1400; i++) { g.fillStyle = rr() < 0.5 ? deep : lite; g.globalAlpha = 0.25 + rr() * 0.2; g.fillRect(rr() * 256, 320 + rr() * 64, 1.4, 1.4); }
+  } else {
+    g.lineCap = 'round';
+    for (let i = 0; i < 220; i++) { const x = rr() * 256, y0 = 320 + rr() * 10, l = 30 + rr() * 34, sw = (rr() - 0.5) * (st === 'side' ? 22 : 10);
+      g.strokeStyle = rr() < 0.55 ? deep : lite; g.globalAlpha = 0.18 + rr() * 0.22; g.lineWidth = st === 'locks' ? 3 + rr() * 2 : 0.8 + rr() * 1.4;
+      g.beginPath(); g.moveTo(x, y0); g.quadraticCurveTo(x + sw * 0.5, y0 + l * 0.5, x + sw, Math.min(384, y0 + l)); g.stroke(); }
+  }
+  g.globalAlpha = 1;
+  // sheen across the upper crown (floodlights from above), darker toward the edge
+  const sg = g.createLinearGradient(0, 320, 0, 384); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.35, 'rgba(255,255,255,.13)'); sg.addColorStop(0.55, 'rgba(255,255,255,0)'); sg.addColorStop(1, 'rgba(0,0,0,.22)');
+  g.fillStyle = sg; g.fillRect(0, 320, 256, 64);
 }
 
 /** Per-player atlas: shirt wrap with stripes, collar and the number on the back; flat colour rows below. */
@@ -254,21 +336,61 @@ function atlas(o) {
 }
 
 /**
+ * Average the normals of vertices that share a position (the u = 0 / 1 seam of every ring runs down the front of the
+ * figure and the face: without this it shows as a crease). In place.
+ */
+function weldNormals(geo) {
+  const P = geo.attributes.position.array, N = geo.attributes.normal.array; const m = new Map();
+  for (let i = 0; i < P.length; i += 3) { const k = `${Math.round(P[i] * 1e4)},${Math.round(P[i + 1] * 1e4)},${Math.round(P[i + 2] * 1e4)}`; const l = m.get(k); if (l) l.push(i); else m.set(k, [i]); }
+  for (const l of m.values()) { if (l.length < 2) continue; let x = 0, y = 0, z = 0; for (const i of l) { x += N[i]; y += N[i + 1]; z += N[i + 2]; }
+    const d = Math.hypot(x, y, z) || 1; for (const i of l) { N[i] = x / d; N[i + 1] = y / d; N[i + 2] = z / d; } }
+  geo.attributes.normal.needsUpdate = true;
+}
+/**
+ * Shared figure lighting terms (one uniform set for every player): rim = a fresnel edge light that lifts the silhouette
+ * off the grass (stronger on edges that face up, toward the floodlights / sky); ao = a cheap height-based occlusion in
+ * bind-pose metres (boots and socks sit in the grass, a touch darker than the shirt). Set per scene with figureLight().
+ */
+let FIGU = null;
+/** @param {any} THREE @param {{rim?:number, color?:number, ao?:number, sat?:number}} [o] */
+export function figureLight(THREE, o) {
+  if (!FIGU) FIGU = { uRim: { value: new THREE.Color(0xffffff).multiplyScalar(0.35) }, uAO: { value: 0.3 }, uSat: { value: 1.14 } };
+  if (o) { if (o.color != null) FIGU.uRim.value.setHex(o.color); if (o.rim != null) FIGU.uRim.value.multiplyScalar(o.rim); if (o.ao != null) FIGU.uAO.value = o.ao; if (o.sat != null) FIGU.uSat.value = o.sat; }
+  return FIGU;
+}
+function figureShading(THREE, mat) {
+  const U = figureLight(THREE);
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uRim = U.uRim; sh.uniforms.uAO = U.uAO; sh.uniforms.uSat = U.uSat;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBY = position.y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBY;\nuniform vec3 uRim;\nuniform float uAO;\nuniform float uSat;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n      diffuseColor.rgb = max(vec3(0.0), mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, uSat));')
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+      float fAO = 1.0 - uAO * (1.0 - smoothstep(0.0, 0.62, vBY));
+      reflectedLight.indirectDiffuse *= fAO; reflectedLight.directDiffuse *= mix(1.0, fAO, 0.5);
+      float fFr = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+      totalEmissiveRadiance += uRim * (fFr * fFr * fFr) * (0.35 + 0.65 * saturate(normal.y + 0.45)) * (0.3 + diffuseColor.rgb);`);
+  };
+  mat.customProgramCacheKey = () => 'fig-rim-1';
+}
+
+/**
  * Create one figure. @param {any} THREE @param {{kit:any, gk?:boolean, num?:number, name?:string, look:any, boot?:string, shadow?:boolean}} o
  * @example const f = createFigure(THREE, { kit, gk: false, num: 9, look }); scene.add(f.root);
  */
 export function createFigure(THREE, o) {
-  const look = o.look || {}; const key = `${o.gk ? 1 : 0}|${look.style || 'short'}`;
+  const look = o.look || {}; const hi = o.hi ? 1 : 0; const key = `${o.gk ? 1 : 0}|${look.style || 'short'}|${hi}`;
   let geo = CACHE.get(key);
   if (!geo) {
-    const a = buildArrays({ gk: o.gk, style: look.style }); geo = new THREE.BufferGeometry();
+    const a = buildArrays({ gk: o.gk, style: look.style, hi: !!hi }); geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(a.p, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(a.n, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(a.uv, 2));
     geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(a.si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(a.sw, 4)); geo.setIndex(a.ix);
-    geo.computeVertexNormals(); geo.computeBoundingSphere(); CACHE.set(key, geo); geo.userData.refs = 0;
+    geo.computeVertexNormals(); weldNormals(geo); geo.computeBoundingSphere(); CACHE.set(key, geo); geo.userData.refs = 0;
   }
   geo.userData.refs++;
   const tex = new THREE.CanvasTexture(atlas({ kit: o.kit, gk: o.gk, num: o.num, name: o.name, look, boot: o.boot, hi: o.hi })); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.78, metalness: 0 });
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, metalness: 0 });
+  if (o.hi) figureShading(THREE, mat);
   const bones = BONES.map(() => new THREE.Bone());
   bones.forEach((b, i) => { const p = PARENT[i]; const P0 = POS[i]; const Q = p >= 0 ? POS[p] : [0, 0, 0]; b.position.set(P0[0] - Q[0], P0[1] - Q[1], P0[2] - Q[2]); if (p >= 0) bones[p].add(b); b.name = BONES[i]; });
   bones[B.hips].rotation.order = 'YXZ';

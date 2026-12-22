@@ -1,0 +1,53 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>T3 oyuncu figürü laboratuvarı</title>
+<style>html,body{margin:0;background:#0E0F11;height:100%;overflow:hidden}#wrap{position:relative;width:100vw;height:100vh}canvas{display:block;width:100%;height:100%}</style></head>
+<body><div id="wrap"><canvas id="cv"></canvas></div>
+<script type="module">
+// Player figure lab: the real 3D renderer with scripted players (standing, jogging, sprinting, dribbling, keeper),
+// close camera, frame-exact (window.__at(t)) for before/after review shots of the figures and their animation.
+// ?shot=row|run|side|high|top  &day=1  &lite=1  &sc=kick (a pass + a shot from the animation track)
+import { createPitch3d } from '../../src/render3d/pitch3d.js';
+import { createAnimTrack } from '../../src/render/anim.js';
+import { resolveKits, lookFor } from '../../src/render/sprites.js';
+import { HOME, AWAY } from '../fixtures/teams.js';
+const Q = new URLSearchParams(location.search);
+const kits = resolveKits(HOME, AWAY);
+const pr = createPitch3d(document.getElementById('cv'), { kits, night: Q.get('day') == null, lite: !!Q.get('lite'), city: 'MERSİN', crowd: { fill: 0.85, hc: kits[0].main, hc2: '#FFFFFF', name: 'Mersin' }, view: 'high', zoom: 1 });
+// cast: id, side, gk, num, x, y, speed (m/s along +x, or a circle), looks varied by id
+const X0 = 70, Y0 = 34;
+const CAST = [
+  { id: 101, side: 0, num: 10, sp: 0, x: X0 - 3, y: Y0 - 1.5 },       // standing
+  { id: 205, side: 1, num: 4, sp: 2.2, x: X0, y: Y0 + 2 },             // jog
+  { id: 107, side: 0, num: 7, sp: 7.6, x: X0, y: Y0 - 7, own: true }, // dribbling sprint
+  { id: 211, side: 1, num: 6, sp: 5.2, x: X0, y: Y0 + 5 },             // run
+  { id: 201, side: 1, num: 1, sp: 0, x: X0 + 6, y: Y0 + 0.5, gk: true }, // keeper
+  { id: 109, side: 0, num: 9, sp: 4, x: X0 + 8, y: Y0 - 11, circ: true },   // turning
+];
+const info = (id) => { const c = CAST.find((q) => q.id === id); return c ? { side: c.side, gk: !!c.gk, num: c.num, short: ['Yıldız', 'Kaya', 'Demir', 'Aksoy', 'Tan', 'Er'][CAST.indexOf(c)], look: lookFor({ id: c.id * 13 }) } : null; };
+const track = createAnimTrack({ isGK: (p) => p === 201, pos: (id, t) => { const s = posAt(CAST.find((c) => c.id === id), t); return [s.x, s.y]; }, goalX: (s) => (s === 0 ? 105 : 0), teamOf: (p) => info(p).side, mates: (s) => CAST.filter((c) => c.side === s).map((c) => c.id) });
+if (Q.get('sc') === 'kick') { track.add({ type: 'pass', by: 101, side: 0, t: 1.0, to: [X0 + 8, Y0 - 3] }); track.add({ type: 'shot', by: 101, side: 0, t: 3.0, to: [34, 0.5] }); }
+function posAt(c, t) {
+  if (c.circ) { const r = 3.2, w = c.sp / r; const a = t * w; return { x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r, vx: -Math.sin(a) * c.sp, vy: Math.cos(a) * c.sp, odo: c.sp * t }; }
+  // straight runners loop over a 14 m stretch centred on the camera (wrap back without a jump in the odometer)
+  const L = 14; const d = (c.sp * t) % L; return { x: c.x - L / 2 + d, y: c.y, vx: c.sp, vy: 0, odo: c.sp * t };
+}
+function sample(t) {
+  const players = CAST.map((c) => { const p = posAt(c, t); return { id: c.id, side: c.side, x: p.x, y: p.y, vx: p.vx, vy: p.vy, odo: p.odo, on: true, gk: !!c.gk }; });
+  const own = players.find((p, i) => CAST[i].own); return { players, ball: { x: own.x + 0.5, y: own.y, z: 0, vx: own.vx, vy: 0, owner: own.id }, frame: { min: 63 } };
+}
+// shots: around a cast member (on = index; camera offset dx, dy, height pz; look-at height lz; metres visible visW)
+const SH = { row: { on: -1, dx: -1, dy: 13, pz: 4.2, lz: 0.9, visW: 15 },
+  run: { on: 2, dx: 2.5, dy: 6, pz: 3.2, lz: 0.8, visW: 5.5 },
+  side: { on: 2, dx: 0, dy: 9, pz: 1.4, lz: 0.9, visW: 5 },
+  back: { on: 2, dx: -7, dy: 2, pz: 2.4, lz: 0.8, visW: 5 },
+  front: { on: 3, dx: 6, dy: 1.5, pz: 2.2, lz: 0.9, visW: 4 },
+  face: { on: 0, dx: 0.4, dy: -2.7, pz: 1.75, lz: 1.6, visW: 0.9 },
+  gk: { on: 4, dx: -4, dy: 1.5, pz: 2.0, lz: 0.95, visW: 3.2 },
+  high: { on: -1, dx: 0, dy: 30, pz: 26, lz: 0, visW: 30 } };
+let first = true; const shot = SH[Q.get('shot') || 'row'];
+window.__at = (t) => { const s = sample(t); const p = shot.on >= 0 ? s.players[shot.on] : { x: X0, y: Y0 };
+  const cine = { px: p.x + shot.dx, py: p.y + shot.dy, pz: shot.pz, lx: p.x, ly: p.y, lz: shot.lz, visW: shot.visW };
+  pr.render({ s, t, track, info, jumped: first, cine, names: 'none' }, 1 / 30); first = false; return pr.stats(); };
+await pr.ready;
+for (let t = 0; t < 0.5; t += 1 / 30) window.__at(t);
+window.__ready = true;
+</script></body></html>

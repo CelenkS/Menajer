@@ -15,7 +15,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { createCam3d, follow3d, cineShot, MODES3D } from './cam3d.js';
 import { newPose, locomotion, clipPose, blendPose, cycleLen, dribbleOffset, CH } from './pose.js';
-import { createFigure, applyPose } from './body.js';
+import { createFigure, applyPose, figureLight } from './body.js';
 import { buildStadium, rng } from './stadium.js';
 import { curlFlight, curlAt } from './curl.js';
 import { boardPanels, labelFont } from '../render/pitch.js';
@@ -58,6 +58,8 @@ export function createPitch3d(canvas, o) {
   const KEYDIR = night ? new THREE.Vector3(-0.42, 0.85, 0.6).normalize() : new THREE.Vector3(-0.62, 0.72, -0.42).normalize();
   const fill = new THREE.DirectionalLight(night ? 0xd8e4ff : 0xbfd6ff, night ? 0.9 : 0.5); fill.position.set(140, 60, -60); scene.add(fill);
   if (night) { const f2 = new THREE.DirectionalLight(0xfff0dd, 0.55); f2.position.set(-40, 50, -80); scene.add(f2); }
+  // figures: a soft fresnel rim (floodlight / sky tint) lifts them off the grass; a little height occlusion grounds them
+  figureLight(THREE, night ? { color: 0xcfe0ff, rim: 0.42, ao: 0.32 } : { color: 0xfff4e0, rim: 0.32, ao: 0.28 });
 
   // ---------- stadium ----------
   // the ground: capacity (tiers), the club's colours (seats) and its design choices (club.design.stadium {roof, pitch}),
