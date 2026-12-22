@@ -553,6 +553,7 @@ li.is-new .hm-mail__dot{background:var(--acc)}
 .pl-roles b{text-align:right}
 .pl-pers{margin:0;font-size:15px}
 .pl-cond{display:grid;grid-template-columns:100px 1fr auto;gap:10px var(--sp-3);align-items:center;font-size:var(--fs-s);color:var(--tx2);margin-bottom:var(--sp-4)}
+.pl-cond__dev{display:block;min-width:0} .pl-cond__dev .sq-dev{width:100%}
 .pl-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--sp-4);margin:0}
 .pl-stats dt{font-size:var(--fs-xs);color:var(--mu)} .pl-stats dd{margin:2px 0 0;font-size:var(--fs-d3);font-weight:var(--fw-bold);font-family:var(--f-display)}
 .pl-form{list-style:none;margin:0;padding:0;display:flex;gap:var(--sp-3);height:140px;align-items:flex-end}
@@ -1693,7 +1694,7 @@ svg.k-crest[data-club]{cursor:pointer}a svg.k-crest,button svg.k-crest{cursor:in
 .sq-xi__x:hover{background:var(--neg,#e5484d);color:#fff}
 @media (hover:none){.sq-xi__x{opacity:.8}}
 @media (max-width:900px){.sq-xi__row{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}}
-@media (max-width:700px){.sq-xi__h small{flex-basis:100%;order:3}}
+@media (max-width:700px){.sq-xi__h small{flex-basis:100%;order:3} .sq-xi__row{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px} .sq-xi__s{padding:6px 2px;gap:2px} .sq-xi__plus{width:30px;height:30px;font-size:1.05rem} .sq-xi__s .k-face{width:32px;height:32px}}
 /* Sözleşme masası: senin teklifin | menajerin talebi | durum */
 .ng2 .k-sh__b{display:grid;gap:var(--sp-4);align-content:start;grid-auto-rows:max-content}
 .ng2-tbl,.ng2-foot{flex:none}

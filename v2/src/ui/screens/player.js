@@ -120,6 +120,7 @@ function profile(params, ctx) {
           p.height ? h('div', null, h('dt', null, 'Boy'), h('dd', null, `${fmt.dec(p.height / 100, 2)} m`)) : null,
           h('div', null, h('dt', null, 'Ayak'), h('dd', null, { R: 'Sağ', L: 'Sol', B: 'İki ayak' }[p.foot] || 'Sağ')),
           p.own ? h('div', null, h('dt', null, 'Moral'), h('dd', null, moraleWord(p.morale))) : null,
+          p.until ? h('div', null, h('dt', null, 'Sözleşme'), h('dd', { class: fmt.diff(sel.date(), p.until) < 200 ? 'neg' : fmt.diff(sel.date(), p.until) < 400 ? 'warn' : null }, fmt.until(p.until))) : null,
           h('div', null, h('dt', null, 'Kişilik'), h('dd', null, fog && p.kn < 50 ? 'Bilinmiyor' : pers))),
         h('div', { class: 'pl-acts' }, actions)),
       h('dl', { class: 'pl-kpi' },
@@ -140,7 +141,7 @@ function profile(params, ctx) {
         panel('Rol uyumu', {}, h('ul', { class: 'pl-roles' }, roleFit(p).map(({ r, v }) => { const pct = Math.round(Math.max(0, Math.min(100, (v - 6) / 12 * 100))); return h('li', null, h('span', null, r.name), meter10(pct, { tone: 'acc', label: r.name }), h('b', { class: 'num' }, pct)); }))),
         roleFamPanel(p),
         panel('Kişilik', {}, fog && p.kn < 50 ? h('p', { class: 'mu t-s' }, 'Kişiliği öğrenmek için oyuncuyu bir süre izlemek gerekiyor.') : h('p', { class: 't-prose pl-pers' }, h('b', null, `${pers}. `), PERS_TXT[pers] || '')),
-        p.own ? panel('Durum', {}, h('div', { class: 'pl-cond' }, h('span', null, 'Kondisyon'), meter10(p.cond, { tone: p.cond < 75 ? 'warn' : '' }), h('b', { class: 'num' }, `%${p.cond}`), h('span', null, 'Maç formu'), meter10(p.sharp), h('b', { class: 'num' }, `%${p.sharp}`), h('span', null, 'Moral'), meter10(p.morale, { tone: p.morale < 40 ? 'neg' : 'acc' }), h('b', null, moraleWord(p.morale))), devBar(p)) : null))
+        p.own ? panel('Durum', {}, h('div', { class: 'pl-cond' }, h('span', null, 'Kondisyon'), meter10(p.cond, { tone: p.cond < 75 ? 'warn' : '' }), h('b', { class: 'num' }, `%${p.cond}`), h('span', null, 'Maç formu'), meter10(p.sharp), h('b', { class: 'num' }, `%${p.sharp}`), h('span', null, 'Moral'), meter10(p.morale, { tone: p.morale < 40 ? 'neg' : 'acc' }), h('b', null, moraleWord(p.morale)), h('span', null, 'Gelişim'), h('span', { class: 'pl-cond__dev' }, devBar(p)), h('b', { class: 'num' }, p.pot != null ? `${p.ovr} → ${p.pot}` : p.ovr))) : null))
       : tab === 'car' ? h('div', { class: 'k-grid2' },
         panel(`${sel.season()}/${String(sel.season() + 1).slice(2)} sezonu`, {}, h('dl', { class: 'pl-stats' }, [['Maç', stats.apps], ['Gol', stats.g], ['Asist', stats.a], ['Dakika', fmt.int(stats.min)], ['Ortalama', stats.apps ? fmt.dec(stats.avgR, 2) : '–'], ['Maçın oyuncusu', stats.pom || 0], ['Sarı kart', stats.yc], ['Kırmızı kart', stats.rc]].map(([l, v]) => h('div', null, h('dt', null, l), h('dd', { class: 'num' }, v))))),
         panel('Son maçlar', {}, (Array.isArray(p.p.form) ? p.p.form : []).length ? h('ol', { class: 'pl-form' }, p.p.form.map((r) => h('li', null, h('i', { style: { height: `${Math.max(8, (r - 4) / 6 * 100)}%` }, class: r >= 7.5 ? 'is-hi' : r < 6 ? 'is-lo' : '' }), h('span', { class: 'num' }, fmt.dec(r, 1)))))
@@ -148,7 +149,7 @@ function profile(params, ctx) {
         panel('Kariyer', { cls: 'k-span2' }, (p.p.history || []).length ? h('ul', { class: 'pl-hist' }, p.p.history.map((x) => h('li', null, h('b', null, x.season), h('span', null, x.club), h('span', { class: 'num' }, `${x.apps} maç, ${x.g} gol`))))
           : h('p', { class: 'mu t-s' }, p.club ? `${p.club.name} formasıyla oynadığı maçlar bu sezondan itibaren kaydediliyor.` : 'Kariyer kaydı yok.')))
         : h('div', { class: 'k-grid2' },
-          panel('Sözleşme', {}, facts([['Kulüp', p.club?.name || 'Serbest'], ['Bitiş', fmt.until(p.until)], ['Haftalık maaş', fmt.wage(p.wage)], ['Statü', { star: 'Yıldız', first: 'İlk 11', rotation: 'Rotasyon', backup: 'Yedek', youth: 'Genç' }[p.role] || '–'], ['Serbest kalma bedeli', p.release ? fmt.money(p.release) : 'Yok'], ['Piyasa değeri', fmt.money(p.value)]])),
+          panel('Sözleşme', {}, facts([['Kulüp', p.club?.name || 'Serbest'], ['Bitiş', fmt.until(p.until)], ['Haftalık maaş', fmt.wage(p.wage)], ['Statü', { star: 'Yıldız', first: 'Düzenli ilk 11', rotation: 'Rotasyon', backup: 'Yedek', youth: 'Genç' }[p.role] || '–'], ['Serbest kalma bedeli', p.release ? fmt.money(p.release) : 'Yok'], ['Piyasa değeri', fmt.money(p.value)]])),
           p.own ? panel('Sözleşmeyi yenile', {}, h('p', { class: 't-s mu' }, fmt.diff(sel.date(), p.until) < 400 ? 'Sözleşmesinin bitmesine bir yıldan az kaldı. Bitmeden altı ay önce başka kulüplerle konuşabilir.' : 'Sözleşmesi uzun süre devam ediyor. Erken yenileme maaş beklentisini artırabilir.'),
             btn('Görüşmeye başla', { kind: 'sec', icon: 'doc', onClick: () => openBid(p.id, { renew: true }) }))
             : panel('Transfer durumu', {}, h('p', { class: 't-s' }, p.listed ? 'Kulübü bu oyuncuyu satışa çıkardı; istenen bedel daha düşük.' : `Kulübü satmaya istekli değil. İstenen bedel yaklaşık ${fmt.money(act.askingPrice(p.id))}.`), btn('Teklif yap', { kind: 'pri', icon: 'euro', onClick: () => openBid(p.id) }))));

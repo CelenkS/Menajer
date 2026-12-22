@@ -231,7 +231,7 @@ export function openDeal(offerId) {
 }
 
 /** Contract talks with the player's agent, as a negotiating table: our terms beside the agent's demand, row by row. */
-const ROLE_L = { star: 'Yıldız', first: 'İlk 11', rotation: 'Rotasyon', backup: 'Yedek', youth: 'Genç' };
+const ROLE_L = { star: 'Yıldız', first: 'Düzenli ilk 11', rotation: 'Rotasyon', backup: 'Yedek', youth: 'Genç' };
 const ROLE_ORD = ['star', 'first', 'rotation', 'backup', 'youth'];
 const roundTo = (v, st) => Math.max(0, Math.round(v / st) * st);
 function openContract(p, offer) {

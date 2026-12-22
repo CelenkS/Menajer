@@ -10,7 +10,7 @@ import { toast } from '../ds/overlay.js';
 /** Local view state (kept across re-renders). */
 const ui = { line: 'all', view: 'gen', sort: { k: 'pos', dir: 1 }, pick: null, yview: 'list', slot: null };
 
-const ROLE_WORD = { star: 'Yıldız', first: 'İlk 11', rotation: 'Rotasyon', backup: 'Yedek', youth: 'Genç' };
+const ROLE_WORD = { star: 'Yıldız', first: 'Düzenli ilk 11', rotation: 'Rotasyon', backup: 'Yedek', youth: 'Genç' };
 const lineOf = (p) => LINE[p.pos[0]] || 'mid';
 const LINE_ORD = ['gk', 'def', 'mid', 'att'];
 /** Line first (so groups stay contiguous: AMC is midfield, AMR/AML attack), then position, then strength. */
@@ -83,14 +83,14 @@ function playerCols(view, line = null) {
     { k: 'val', l: 'Değer', num: true, sort: (p) => p.value, cell: (p) => fmt.money(p.value) }];
   if (view === 'gen') return [...base,
     { ...ovrC, l: 'Gen', tip: 'Genel güç: mevkisine göre ağırlıklı ortalama (1–100)' },
+    { k: 'age', l: 'Yaş', num: true, w: '48px', sort: (p) => p.age, cell: (p) => p.age },
     { k: 'stars', l: 'Yetenek', w: '78px', tip: 'Şu anki yetenek (5 yıldız, kulübüne göre)', sort: starsKey, cell: (p) => starRow(p, 'ab', { size: 's' }) },
-    { k: 'pstars', l: 'Pot. yıldızı', w: '84px', tip: 'Ulaşabileceği seviye (5 yıldız, kulübüne göre); soluk: gözlemci emin değil', sort: (p) => starsOf(p).hi ?? 0, cell: (p) => starRow(p, 'pot', { size: 's' }) },
-    ...keyCols(line),
+    { k: 'pstars', l: 'Pot. yıldızı', w: '84px', phone: false, tip: 'Ulaşabileceği seviye (5 yıldız, kulübüne göre); soluk: gözlemci emin değil', sort: (p) => starsOf(p).hi ?? 0, cell: (p) => starRow(p, 'pot', { size: 's' }) },
     { k: 'cond', l: 'Kond.', num: true, w: '60px', sort: (p) => p.cond, cell: (p) => h('span', { class: p.cond < 75 ? 'warn' : '' }, `%${p.cond}`) },
-    { k: 'mor', l: 'Moral', w: '84px', sort: (p) => p.morale, cell: moraleCell },
+    { k: 'mor', l: 'Moral', w: '84px', phone: false, sort: (p) => p.morale, cell: moraleCell },
     { k: 'form', l: 'Form', num: true, w: '56px', tip: 'Son 5 maçın ortalama puanı', sort: (p) => formAvg(p) ?? 0, cell: formCell },
-    { k: 'age', l: 'Yaş', num: true, wide: false, sort: (p) => p.age, cell: (p) => p.age },
-    { k: 'st', l: 'Durum', wide: false, cell: statusTags }];
+    { k: 'st', l: 'Durum', cell: statusTags },
+    ...keyCols(line)];
   return [...base,
     { k: 'role', l: 'Rol', phone: false, sort: (p) => slotOf(p.id)?.name || 'zz', cell: (p) => { const s = slotOf(p.id); return s?.name ? h('span', null, s.name) : s?.bench ? h('span', { class: 'mu' }, 'Yedek') : h('span', { class: 'dim' }, 'Kadro dışı'); } },
     { k: 'age', l: 'Yaş', num: true, sort: (p) => p.age, cell: (p) => p.age },
@@ -168,6 +168,7 @@ function xiStrip() {
       h('b', null, `İlk 11 · ${t.formation}`), h('small', { class: 'mu' }, ui.slot ? `${slotLong(ui.slot)} için aşağıdaki listeden bir oyuncu seç` : `${filled}/11 dolu. Bir mevkiye tıkla, sonra listeden oyuncuyu seç.`),
       h('span', { class: 'grow' }),
       h('select', { class: 'sq-xi__f', 'aria-label': 'Diziliş', onchange: (e) => { act.setFormation(e.target.value); refresh(); } }, (sel.formations ? sel.formations() : [t.formation]).map((f) => h('option', { value: f, selected: f === t.formation }, f))),
+      filled < 11 && (act.applyBestXI || act.fillXI) ? btn(filled ? 'Boşları doldur' : 'En iyi 11', { kind: 'sec', size: 's', icon: 'squad', onClick: () => { if (!filled && act.applyBestXI) act.applyBestXI(); else act.fillXI(); toast(filled ? 'Boş mevkiler dolduruldu' : 'En iyi 11 yerleştirildi'); refresh(); } }) : null,
       btn('Taktik', { kind: 'ghost', size: 's', href: '#/taktik' })),
     h('ol', { class: 'sq-xi__row' }, order.map(({ s }) => { const p = s.pid != null ? sel.player(s.pid) : null;
       return h('li', null, h('button', { type: 'button', class: ['sq-xi__s', !p && 'is-empty', ui.slot === s.slot && 'is-on'], onclick: () => pickSlot(s.slot), 'data-tip': slotLong(s.slot), 'aria-pressed': ui.slot === s.slot ? 'true' : 'false' },
