@@ -87,11 +87,10 @@ function startScreen() {
 }
 
 // ------------------------------------------------------------------ wizard
-const W8 = { step: 0, club: null, built: null, mode: 'virtual', name: '', born: '1986', nat: 'TR', look: { skin: 2, hairc: 1, hair: 'side', beard: 'stub', beardc: -1, shape: 'oval', brow: 1, glasses: 0 }, lic: 'a', past: 'semi', style: 'Topa sahip olma', league: 'TR1' };
+const W8 = { step: 0, club: null, built: null, mode: 'virtual', name: '', born: '1986', nat: 'TR', look: { skin: 2, hairc: 1, hair: 'side', beard: 'stub', beardc: -1, shape: 'oval', brow: 1, glasses: 0 }, lic: 'a', past: 'semi', league: 'TR1' };
 const STEPS = ['Dünya', 'Teknik direktör', 'Geçmiş', 'Kulüp', 'İmza'];
 const LIC = [['none', 'Lisans yok', 'Alt liglerden başlarsın'], ['c', 'C lisansı', 'Amatör ve alt lig kulüpleri'], ['b', 'B lisansı', 'Orta sıra kulüpler'], ['a', 'A lisansı', 'Üst lig kulüplerinin çoğu'], ['pro', 'Pro lisans', 'Her kulüp kapını çalabilir']];
 const PAST = [['none', 'Hiç oynamadım', 'Saygıyı sahada kazanırsın'], ['amat', 'Amatör', 'Yerel tanınırlık'], ['semi', 'Yarı profesyonel', 'Soyunma odası seni dinler'], ['pro', 'Profesyonel', 'Oyuncular baştan güvenir'], ['intl', 'Milli oyuncu', 'Basın ve yönetim seni tanır']];
-const STYLES = ['Topa sahip olma', 'Yüksek pres', 'Kontra atak', 'Kanat oyunu', 'Savunma bloğu', 'Direkt oyun'];
 const repOf = () => 30 + ({ none: 0, c: 5, b: 10, a: 16, pro: 24 }[W8.lic]) + ({ none: 0, amat: 3, semi: 6, pro: 12, intl: 20 }[W8.past]);
 /** "Boşta başla" is offered when the port can start a club-less career. */
 const canFree = () => meta.kind === 'game' && typeof act.startUnemployed === 'function';
@@ -133,8 +132,7 @@ function leaguePicker(src, lg, pickLeague) {
       ls.map((l) => h('button', { type: 'button', class: ['wz-tier', l.k === W8.league && 'is-on'], 'aria-pressed': String(l.k === W8.league), onclick: () => pickLeague(l.k) },
         h('span', { class: 'wz-tier__n' }, String(l.comp.tier || 1)), h('span', { class: 'ell' }, h('b', { class: 'ell' }, l.comp.name), h('small', null, `${l.comp.tier || 1}. kademe, ${l.clubs.length} kulüp`))))));
 }
-const STYLE_KEY = { 'Topa sahip olma': 'possession', 'Yüksek pres': 'gegenpress', 'Kontra atak': 'counter', 'Kanat oyunu': 'wing', 'Savunma bloğu': 'defensive', 'Direkt oyun': 'direct' };
-const managerOf = () => ({ name: W8.name.trim(), born: `${W8.born}-04-12`, nat: W8.nat, look: W8.look, lic: W8.lic, past: W8.past, style: meta.kind === 'game' ? STYLE_KEY[W8.style] || 'balanced' : W8.style, rep: repNow() });
+const managerOf = () => ({ name: W8.name.trim(), born: `${W8.born}-04-12`, nat: W8.nat, look: W8.look, lic: W8.lic, past: W8.past, style: meta.kind === 'game' ? 'balanced' : 'Dengeli', /* oyun tarzı kulüpte, kadroyu görünce seçilir (Taktik kur) */ rep: repNow() });
 /** Game port: the world is built before the club step (its clubs are generated). */
 async function buildWorld() {
   if (meta.kind !== 'game' || (W8.built && W8.built.mode === W8.mode && sel.active())) return;
@@ -223,7 +221,6 @@ function stepBody(draw) {
   if (W8.step === 2) return [h('h1', { class: 't-d2' }, 'Futbol geçmişin'), h('p', { class: 'wz-lede' }, 'Lisans ve oyunculuk geçmişi başlangıç itibarını belirler. İtibar, hangi kulüplerin seninle görüşeceğini etkiler.'),
     h('h2', { class: 't-h wz-sub' }, 'Antrenörlük lisansı'), choice(LIC, W8.lic, (v) => { W8.lic = v; re(); }),
     h('h2', { class: 't-h wz-sub' }, 'Oyunculuk geçmişi'), choice(PAST, W8.past, (v) => { W8.past = v; re(); }),
-    h('h2', { class: 't-h wz-sub' }, 'Oyun anlayışı'), choice(STYLES.map((x) => [x, x]), W8.style, (v) => { W8.style = v; re(); }, 'wz-choices--s'),
     stepNav(draw)];
   if (W8.step === 3) {
     const rep = repOf();
@@ -256,7 +253,7 @@ function stepBody(draw) {
   // step 4: sign
   const c = W8.club;
   return [h('h1', { class: 't-d2' }, isFree() ? 'İş arayışı başlıyor' : 'Sözleşme hazır'), h('p', { class: 'wz-lede' }, isFree() ? 'Bilgileri kontrol et. Başladığında ilk günün açılır; iş ilanları ve teklifler gelen kutuna düşer.' : 'Bilgileri kontrol et. İmzaladığında dünya kurulur, ilk günün başlar.'),
-    h('dl', { class: 'wz-sum' }, [['Dünya', W8.mode === 'real' ? 'Gerçek takımlar' : 'Sanal dünya'], ['Teknik direktör', W8.name], ['Doğum yılı', W8.born], ['Uyruk', COUNTRY[W8.nat]], ['Lisans', LIC.find((x) => x[0] === W8.lic)[1]], ['Geçmiş', PAST.find((x) => x[0] === W8.past)[1]], ['Oyun anlayışı', W8.style], ['Kulüp', isFree() ? 'Boşta (iş arıyor)' : c ? c.name : '–'], ['Başlangıç itibarı', String(repNow())]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
+    h('dl', { class: 'wz-sum' }, [['Dünya', W8.mode === 'real' ? 'Gerçek takımlar' : 'Sanal dünya'], ['Teknik direktör', W8.name], ['Doğum yılı', W8.born], ['Uyruk', COUNTRY[W8.nat]], ['Lisans', LIC.find((x) => x[0] === W8.lic)[1]], ['Geçmiş', PAST.find((x) => x[0] === W8.past)[1]], ['Kulüp', isFree() ? 'Boşta (iş arıyor)' : c ? c.name : '–'], ['Başlangıç itibarı', String(repNow())]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
     h('div', { class: 'wz-nav' }, btn('Geri', { kind: 'ghost', onClick: () => { W8.step--; draw(); } }), h('span', { class: 'grow' }),
       btn(isFree() ? 'İş aramaya başla' : 'İmzala ve başla', { kind: 'pri', size: 'l', icon: 'check', attrs: { 'data-test': 'wz-sign' }, onClick: async (e) => {
         const b = /** @type {HTMLButtonElement} */ (e.currentTarget); b.disabled = true; b.querySelector('span').textContent = isFree() ? 'Başlıyor…' : 'Dünya kuruluyor…';
@@ -273,7 +270,7 @@ function contractPreview() {
   const club = W8.club;
   return h('aside', { class: 'ct', 'aria-label': 'Sözleşme önizlemesi' },
     h('header', { class: 'ct-h' }, club ? crest(club, 44) : h('span', { class: 'ct-blank' }), h('div', null, h('small', null, isFree() ? 'Teknik direktör kaydı' : 'Teknik direktörlük sözleşmesi'), h('b', null, isFree() ? 'Kulüpsüz: iş arıyor' : club ? club.name : 'Kulüp seçilmedi'))),
-    h('div', { class: 'ct-p' }, face(1, club, 84, W8.look), h('div', null, h('b', { class: 'ct-name' }, W8.name || 'Adınız'), h('small', null, `${COUNTRY[W8.nat]}, ${W8.born} doğumlu`), h('small', null, W8.style))),
+    h('div', { class: 'ct-p' }, face(1, club, 84, W8.look), h('div', null, h('b', { class: 'ct-name' }, W8.name || 'Adınız'), h('small', null, `${COUNTRY[W8.nat]}, ${W8.born} doğumlu`))),
     h('ol', { class: 'ct-art' },
       isFree() ? h('li', null, h('b', null, 'Madde 1. '), `Teknik direktör ${W8.mode === 'real' ? 'gerçek takımlar' : 'sanal dünya'} evreninde kulüpsüz olarak iş arayışına başlar.`) : h('li', null, h('b', null, 'Madde 1. '), `Taraflar, ${W8.mode === 'real' ? 'gerçek takımlar' : 'sanal dünya'} evreninde 2026/27 sezonu için anlaşmıştır.`),
       h('li', null, h('b', null, 'Madde 2. '), `${W8.lic === 'none' ? 'Teknik direktörün henüz antrenörlük lisansı yoktur' : `Teknik direktör ${LIC.find((x) => x[0] === W8.lic)[1]} sahibidir`}; geçmişi: ${PAST.find((x) => x[0] === W8.past)[1].toLocaleLowerCase('tr')}.`),

@@ -14,6 +14,7 @@ import { statusTags } from './squad.js';
 import * as R2 from '../../match/roles2.js';
 import { diagram, cardDiagram } from './tac-diagrams.js';
 import { squadList, sqUi, applyOp } from './tactics-squad.js';
+import { openWizard } from './tactic-wizard.js';
 import { delegBar, guard, delegated } from './delegation.js';
 import { ipui, v2, defsOf, ipPitch, phaseToggle, setPhase, formationPills, validator, laneHeat, gfoot, rolePicker, piTags, swapIp, installPhaseKeys, applyPreset, presetTacText, applyV2 } from './ipoop.js';
 
@@ -347,7 +348,8 @@ function strip(active, sub) {
       formationPills(n, styleFit()),
       h('button', { type: 'button', class: 'fmt-pick', onclick: openStyles, 'aria-label': `Oyun tarzı: ${curS ? curS.n : 'özel'}. Değiştir` }, h('small', null, 'Oyun tarzı'), h('b', null, curS ? curS.n : 'Özel'), icon('down', { size: 14 })),
       mm ? h('div', { class: 'fmt-pick fmt-pick--sel' }, h('small', null, 'Mentalite'), select(mm.values.map((x) => ({ v: String(x.v), l: x.l })), String(t.mentality ?? 3), (v) => { const x = mm.values.find((y) => String(y.v) === v); act.setTactics({ mentality: x ? x.v : +v }); }, { label: 'Mentalite' })) : null,
-      h('div', { class: 'fmt-gs' }, gauges(n))),
+      h('div', { class: 'fmt-gs' }, gauges(n)),
+      btn('Taktik kur', { kind: 'sec', size: 's', icon: 'tactic', title: 'Kadroya göre adım adım yeni taktik', onClick: openWizard })),
     h('div', { class: 'fmt-strip__b' },
       h('nav', { class: 'fmt-tabs', 'aria-label': 'Taktik görünümü' }, tab('#/taktik', 'Takım yapısı', active === 'ts'), tab('#/taktik/talimat', 'Takım talimatları', active === 'ti')),
       h('span', { class: 'fmt-strip__sub' }, sub || nextText()),
@@ -501,7 +503,11 @@ function tacticsMain() {
   const right = si >= 0
     ? rolePicker(n, ui.slot, { onClose: () => { ui.slot = null; ui.panel = 'ti'; refresh(); }, piTags: (ph) => piTags(n, si, ph, piMeta(si)) })
     : squadList({ n, D: defsOf(n), probs: new Map(probs.map((x) => [x.slot, x])), pick, slotAbbr, slotName, roleShort, plain, fitRow });
-  return h('div', { class: 'fmt' }, strip('ts'), h('div', { class: 'fmt-ts' }, left, h('div', { class: 'fmt-ts__r' }, right)));
+  // a new manager (blank setup, no one picked yet) is invited to the tactic-creation wizard
+  const blank = tac().slots.every((s) => s.pid == null);
+  const invite = blank ? h('div', { class: 'fmt-invite k-pn' }, h('div', null, h('b', null, 'Taktiğin henüz yok'), h('p', { class: 'mu t-s' }, 'Kadroyu birlikte inceleyelim: güçlü ve zayıf bölgeleri, bu oyunculara uyan oyun tarzını ve dizilişi seç; yardımcın ilk 11\'i nedenleriyle kursun.')),
+    btn('Taktik kur', { kind: 'pri', icon: 'tactic', onClick: openWizard })) : null;
+  return h('div', { class: 'fmt' }, strip('ts'), invite, h('div', { class: 'fmt-ts' }, left, h('div', { class: 'fmt-ts__r' }, right)));
 }
 
 // ------------------------------------------------------------------ Takım talimatları

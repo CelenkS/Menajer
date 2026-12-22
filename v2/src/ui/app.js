@@ -350,7 +350,7 @@ async function advanceRun(ctl, short, o = {}) {
 }
 function onboardingSheet() {
   const ob = sel.onboarding();
-  const steps = [['squad', 'Kadroyu tanı', 'Oyuncuların gücü, kondisyonu ve sözleşmeleri', '#/kadro'], ['tactics', 'Taktiği kur', 'Diziliş, roller ve ilk 11', '#/taktik'], ['training', 'Antrenmanı planla', 'Haftalık program ve yoğunluk', '#/antrenman']];
+  const steps = [['squad', 'Kadroyu tanı', 'Oyuncuların gücü, kondisyonu ve sözleşmeleri', '#/kadro'], ['tactics', 'Taktiği kur', 'Kadroya göre oyun tarzı, diziliş ve ilk 11', '#/taktik/kur'], ['training', 'Antrenmanı planla', 'Haftalık program ve yoğunluk', '#/antrenman']];
   const sh = sheet({ title: 'Sezona hazırlık', size: 's' },
     h('p', { class: 'k-sh__p' }, 'İlk haftayı başlatmadan önce bu adımlara bakmanı öneririz. Her biri birkaç dakika sürer.'),
     h('ol', { class: 'sh-ob' }, steps.map(([k, t, d, href], i) => h('li', { class: ob[k] ? 'is-done' : '' }, h('span', { class: 'sh-ob__n' }, ob[k] ? icon('check', { size: 16 }) : String(i + 1)),

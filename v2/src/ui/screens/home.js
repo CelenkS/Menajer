@@ -79,7 +79,7 @@ const colHead = (title, href, label) => h('header', { class: 'fp-ch' }, h('h2', 
 function onboardingPanel() {
   const ob = sel.onboarding();
   if (!ob || ob.done) return null;
-  const steps = [['squad', 'Kadroyu tanı', 'Güç, kondisyon ve sözleşmeler', '#/kadro', 'squad'], ['tactics', 'Taktiği kur', 'Diziliş, roller, ilk 11', '#/taktik', 'tactic'], ['training', 'Antrenmanı planla', 'Haftalık program ve yük', '#/antrenman', 'train']];
+  const steps = [['squad', 'Kadroyu tanı', 'Güç, kondisyon ve sözleşmeler', '#/kadro', 'squad'], ['tactics', 'Taktiği kur', 'Kadroya göre oyun tarzı, diziliş, ilk 11', '#/taktik/kur', 'tactic'], ['training', 'Antrenmanı planla', 'Haftalık program ve yük', '#/antrenman', 'train']];
   const n = steps.filter(([k]) => ob[k]).length;
   return panel('Sezona hazırlık', { sub: `${n}/3 tamam`, action: h('button', { type: 'button', class: 'k-link', onclick: () => act.skipOnboarding() }, 'Yardımcıma bırak') },
     h('ol', { class: 'hm-ob' }, steps.map(([k, t, d, href, ic]) => h('li', { class: ob[k] ? 'is-done' : '' }, h('a', { href }, h('span', { class: 'hm-ob__i' }, icon(ob[k] ? 'check' : ic, { size: 18 })), h('span', null, h('b', null, t), h('small', null, d)))))));
@@ -195,6 +195,34 @@ function pNext() {
       days <= 0 ? btn('Maç önü', { kind: 'pri', size: 's', icon: 'whistle', href: `#/mac/${f.id}` }) : btn('Maça git', { kind: 'pri', size: 's', icon: 'next', onClick: () => requestAdvance('match') }),
       btn('Takvim', { kind: 'ghost', size: 's', icon: 'calendar', href: '#/takvim' })));
 }
+/**
+ * Next match strip: the one thing a manager plans the week around, set as a fixture card across the page —
+ * both crests facing each other, the venue, the countdown, what we know about the opponent and the way in.
+ */
+function nextStrip() {
+  const f = sel.nextFixture(); if (!f) return null;
+  const me = sel.me().club; const opp = oppOf(f); const home = isHome(f);
+  const today = sel.date(); const days = fmt.diff(today, f.date);
+  const tbl = sel.comp(f.compId)?.kind === 'league' ? sel.table(f.compId) : null;
+  const pos = (id) => { if (!tbl || !tbl.some((r) => r.p > 0)) return null; const i = tbl.findIndex((r) => r.clubId === id); return i >= 0 ? (tbl[i].pos || i + 1) : null; };
+  const form = sel.form(opp.id, 5).map((x) => x.r); const mgr = sel.person(opp.managerId);
+  let fm = opp.tactics?.formation; if (!fm) { try { fm = sel.oppTactics?.(opp.id, f.id)?.formation; } catch { fm = null; } }
+  const side = (c, cls) => h('a', { class: ['fp-mx__side', cls], href: `#/kulupler/${c.id}` }, crest(c, 56),
+    h('span', { class: 'fp-mx__nm' }, h('b', { title: c.name }, c.name.length > 16 ? clubShort(c) : c.name), pos(c.id) ? h('small', null, `${pos(c.id)}. sırada`) : null));
+  const [L, R] = home ? [me, opp] : [opp, me];
+  const when = days <= 0 ? 'Bugün' : days === 1 ? 'Yarın' : `${days} gün sonra`;
+  return h('section', { class: 'fp-mx', 'aria-label': 'Sonraki maç' },
+    h('div', { class: 'fp-mx__when' }, h('b', null, when), h('span', null, `${fmt.day3(f.date)} ${fmt.dm(f.date)}`),
+      h('span', { class: 'fp-mx__comp' }, sel.comp(f.compId) ? compLogo(sel.comp(f.compId), 18) : null, `${compName(f)}, ${roundName(f)}`)),
+    h('div', { class: 'fp-mx__fx' }, side(L, 'is-l'), h('span', { class: 'fp-mx__v', 'aria-label': home ? 'İç sahada' : 'Deplasmanda' }, home ? 'İç saha' : 'Deplasman'), side(R, 'is-r')),
+    h('dl', { class: 'fp-mx__opp' },
+      h('div', null, h('dt', null, 'Rakip formu'), h('dd', null, form.length ? formRow(form) : 'Bu sezon maç yok')),
+      fm ? h('div', null, h('dt', null, 'Beklenen diziliş'), h('dd', null, fm)) : null,
+      h('div', null, h('dt', null, 'Teknik direktörü'), h('dd', { class: 'ell' }, mgr?.name || 'Bilinmiyor'))),
+    h('div', { class: 'fp-mx__act' },
+      days <= 0 ? btn('Maç önü', { kind: 'pri', icon: 'whistle', href: `#/mac/${f.id}` }) : btn('Maç gününe git', { kind: 'pri', icon: 'next', onClick: () => requestAdvance('match') }),
+      btn('Rakip raporu', { kind: 'sec', size: 's', icon: 'scout', href: '#/taktik/rakip' })));
+}
 /** Rail: transfer and wage budgets, spent against what is left. */
 function pBudget() {
   const fin = sel.finance(); if (!fin) return null;
@@ -221,7 +249,7 @@ function pTraining() {
   const CATN = { tac: 'Taktik', tec: 'Teknik', fit: 'Fiziksel', sp: 'Duran top', prep: 'Maç hazırlığı', rec: 'Dinlenme' };
   const isEmpty = (sid, i) => !sid || (i > 0 && sid === 'rest');
   const cols = dates.map((d, i) => {
-    const m = fx.find((f) => f.date === d); const ss = (t.week?.[i] || []).slice(0, 3); while (ss.length < 3) ss.push(null);
+    const m = fx.find((f) => f.date === d); const e = t.eff?.[i]; const ss = ((e && e[0] !== 'match' ? e : null) || t.week?.[i] || []).slice(0, 3); while (ss.length < 3) ss.push(null);
     return h('div', { class: ['fp-tw__d', d === today && 'is-today', d < today && 'is-past', m && 'is-match'], role: 'listitem', 'aria-label': `${DAY[i]} ${fmt.dm(d)}` },
       h('span', { class: 'fp-tw__n' }, DAY[i]),
       m ? h('a', { class: 'fp-tw__m', href: m.result ? `#/mac/${m.id}/sonuc` : d === today ? `#/mac/${m.id}` : '#/taktik/rakip', 'data-tip': `Maç: ${oppOf(m).name} (${isHome(m) ? 'iç saha' : 'deplasman'})` }, crest(oppOf(m), 20), h('small', null, isHome(m) ? 'İ' : 'D'))
@@ -262,11 +290,12 @@ function home() {
   return h('div', { class: 'fp' },
     pageHead({ title: me.club.name, sub: `${me.comp.name}, beklenti: ${expText(me.club.board.expectation).toLocaleLowerCase('tr')}`, kpis: [{ l: 'Transfer bütçesi', v: fmt.money(fin.transferBudget) }, { l: 'Oyuncu maaşları', v: fmt.money(fin.wageBill ?? fin.wages), sub: `/ ${fmt.money(fin.wageBudget)} hf` }, { l: 'Kasa', v: fmt.money(fin.balance), tone: fin.balance < 0 ? 'neg' : '' }] }),
     onboardingPanel(),
+    nextStrip(),
     h('div', { class: 'fp-board' },
       pMail(),
       h('div', { class: 'fp-col fp-col--news' }, pNews(), pFixtures()),
       h('div', { class: 'fp-col fp-col--tbl' }, pTable(), pStats()),
-      h('aside', { class: 'fp-rail', 'aria-label': 'Özet kartları' }, pNext(), pBudget(), pTraining(), pulse(), fanMini())));
+      h('aside', { class: 'fp-rail', 'aria-label': 'Özet kartları' }, sel.nextFixture() ? null : pNext(), pBudget(), pTraining(), pulse(), fanMini())));
 }
 
 // ------------------------------------------------------------------ visuals for mail and news
