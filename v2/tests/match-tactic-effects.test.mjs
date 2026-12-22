@@ -40,7 +40,10 @@ test('very attacking mentality pushes the team up and produces more shots for an
   assert.ok(a.height > d.height + 4, `hücum yüksekliği ${d.height.toFixed(1)} → ${a.height.toFixed(1)}`);
   assert.ok(a.line > d.line + 2, `savunma hattı ${d.line.toFixed(1)} → ${a.line.toFixed(1)}`);
   assert.ok(a.sf > d.sf, `şut ${d.sf.toFixed(1)} → ${a.sf.toFixed(1)}`);
-  assert.ok(a.sa > d.sa, `yenen şut ${d.sa.toFixed(1)} → ${a.sa.toFixed(1)}`);
+  // a very defensive side sits in a deep compact block: it concedes clearly fewer shots and less xG (and creates less)
+  assert.ok(a.sa > d.sa + 2, `yenen şut ${d.sa.toFixed(1)} → ${a.sa.toFixed(1)}`);
+  assert.ok(a.xa > d.xa, `yenen xG ${d.xa.toFixed(2)} → ${a.xa.toFixed(2)}`);
+  assert.ok(a.xf > d.xf, `xG ${d.xf.toFixed(2)} → ${a.xf.toFixed(2)}`);
 });
 
 test('a high defensive line defends further up the pitch and wins the ball higher than a deep one', { timeout: 1800000 }, async () => {

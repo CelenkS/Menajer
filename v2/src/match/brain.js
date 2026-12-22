@@ -208,7 +208,7 @@ function attackShape(m, T, c) {
       const run = p.run;
       const rt = rp.runType || 'behind';
       const startOk = rt === 'late' ? bax > 60 && m.ax(p) < bax + 2 : rt === 'box' ? bax > 55 && m.ax(p) > bax - 20 : bax > 35 && m.ax(p) > bax - 15;
-      if (!run && carrierFree && startOk && r() < rp.run * 0.03 * (m.kRun ?? 1) * (P.runMul || 1) * (counter ? 2 : 1) * (T.shout === 'attack' ? 1.3 : 1) * (rp.legacy ? 1 : capMul * (lm.runMul || 1))) {
+      if (!run && carrierFree && startOk && r() < rp.run * 0.03 * (m.kRun ?? 1) * (P.runMul || 1) * (1 - 0.3 * Math.max(0, -P.m) * (m.kDefMent || 0)) * (counter ? 2 : 1) * (T.shout === 'attack' ? 1.3 : 1) * (rp.legacy ? 1 : capMul * (lm.runMul || 1))) {
         const timing = 0.45 * p.e.otb + 0.35 * p.e.ant + 0.2 * p.e.dec;
         const side = Math.sign(sd.l || (m.ay(p) - CY) || 1);
         if (rt === 'late' || rt === 'box') p.run = { type: rt, t0: m.clock, go: true, goT: m.clock, early: false, ay: CY + side * (rt === 'late' ? 4 : 3) };
@@ -374,7 +374,7 @@ function defendShape(m, T, c) {
   let nPress = engage ? (cpress ? 4 : P.pressers + (T.shout === 'press' ? 1 : 0) + (squeeze > 8 ? 1 : 0) + (backward && (P.trigPress ?? 0) > 0 ? 1 : 0)) : 1;
   if (oi && oi.press < 0 && bd > 28) nPress = 0;
   const collapse = carrier && bd < m.kCollapse + 8 * dmk && Math.abs(by - CY) < 22; // near our box: two players close the ball down
-  if (collapse) nPress = Math.max(nPress, 2);
+  if (collapse) nPress = Math.max(nPress, dmk > 0.5 ? 3 : 2);
   const pressers = new Set();
   let primary = null;
   for (const p of nearest) { if (pressers.size >= nPress) break; if (p.sd.g === 'CB' && bd > 30 && pressers.size > 0) continue; if (!primary) primary = p; pressers.add(p); }

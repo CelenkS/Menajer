@@ -33,7 +33,7 @@ const FATIGUE_K = 2.1;
  * DENS: chance-quality base for bodies in front of the shooter (×0.92 each). XGS: open-play xG scale inside 16 m.
  * PB: shot-block base probability. KSHOT: shot propensity in decisions.
  */
-export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.42, PB: 1.2, LONG: 2.9, TKO: 0.55, KSHOT: 0.125, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.01, BOXR: 1.2, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.75, CDEF: 0.3, OFFS: 0.1, BIGB: 0.35, FOUL: 0.058, FKX: 0.7, DEFL: 0, DMC: 0, HOME: HOME_ADV };
+export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.45, PB: 1.2, LONG: 2.9, TKO: 0.55, KSHOT: 0.125, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.01, BOXR: 1.2, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.75, CDEF: 0.3, OFFS: 0.1, BIGB: 0.35, FOUL: 0.058, FKX: 0.7, DEFL: 0, DMC: 1, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -941,7 +941,7 @@ export class Match {
       // a ball played into our box finds defenders on full alert: legs out, every lane covered
       const [tOwn, tyOwn] = this.tf(d.side, tx, ty); const boxBall = tOwn < 18 && Math.abs(tyOwn - CY) < 17 && !d.isGK;
       const react = 0.32 - 0.18 * d.e.ant + (d.beaten > 0 ? 0.5 : 0) - (boxBall ? 0.06 : 0);
-      const reach = (lofted ? 0.9 : 1.05) + (d.isGK ? 0.9 : 0) + (boxBall ? K.BOXI : 0);
+      const reach = (lofted ? 0.9 : 1.05) + (d.isGK ? 0.9 : 0) + (boxBall ? K.BOXI + 0.35 * Math.max(0, -d.T.P.m) * K.DMC : 0); // a deep block packs the box: balls into it are cut out more often
       const td = react + Math.max(0, sd - reach) / (d.vmax * 0.82);
       let pi = sig((tb - td) * 4.2 - 0.6) * (0.55 + 0.4 * d.e.ant + 0.1 * d.e.pos);
       if (cc >= 0.98) pi *= recv ? clamp(1 - (hyp(recv.x - tx, recv.y - ty) - hyp(d.x - tx, d.y - ty)) * -0.25, 0.25, 1) : 1;
