@@ -295,7 +295,7 @@ function mailCard(m) {
       h('span', { class: 'ib-card__o' }, h('small', null, 'Güç'), h('b', { class: 'num' }, p.ovrR ? `${p.ovrR[0]}–${p.ovrR[1]}` : p.ovr ?? '–'))); }
   if (x.c && !x.own) { const c = x.c;
     return h('a', { class: 'ib-card', href: `#/kulupler/${c.id}`, style: clubVars ? clubVars(c) : null }, crest(c, 84),
-      h('span', { class: 'ib-card__t' }, h('b', null, c.name), c.city ? h('small', null, c.city) : null, c.stadium?.name || c.stadium ? h('small', null, c.stadium?.name || c.stadium) : null),
+      h('span', { class: 'ib-card__t' }, h('b', null, c.name), ((lg) => lg ? h('span', { class: 'row ib-card__club' }, compLogo(lg, 18), h('small', null, lg.name)) : null)(c.compId != null ? sel.comp(c.compId) : null), c.city ? h('small', null, c.city) : null, c.stadium?.name || c.stadium ? h('small', null, c.stadium?.name || c.stadium) : null),
       h('span', { class: 'ib-card__o' }, h('small', null, 'Kulüp sayfası'), icon('right', { size: 16 }))); }
   return null;
 }
