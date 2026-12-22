@@ -109,8 +109,13 @@ export function openTeamTalk(stage, fixtureId, o = {}) {
     const r = rateOf(p);
     return h('div', { class: 'lr2-p', style: { '--d': `${(i % 8) * 40}ms` }, title: `${p.name}: ${moodW(m)}` }, bub,
       h('span', { class: 'lr2-f' + (m >= 70 ? ' is-hi' : m < 45 ? ' is-lo' : '') }, pp ? face(pp, club, 60) : null),
-      h('b', null, lastName(p.name)),
+      nameTag(p.name),
       r != null ? h('span', { class: 'lr2-rt' + (r >= 7.5 ? ' hi' : r < 6 ? ' lo' : '') }, (+r).toFixed(1).replace('.', ',')) : h('small', null, moodW(m))); };
+  // phone seats are ~45px wide: a long surname gets a broadcast-style short form there (full name stays in the title)
+  const nameTag = (n) => h('b', { title: n }, lastName(n));
+  // a surname wider than its seat is cut to a short form ending in a full stop (no ellipsis), measured once the sheet is on screen
+  const fitNames = () => band.querySelectorAll('.lr2-p>b').forEach((b) => { const ch = [...b.textContent];
+    while (b.scrollWidth > b.clientWidth + 0.5 && ch.length > 3) { ch.pop(); b.textContent = ch.join('') + '.'; } });
   const half = Math.ceil(room.length / 2);
   const band = h('div', { class: 'lr2', style: { '--cc': cc } },
     h('div', { class: 'lr2-top' },
@@ -121,9 +126,10 @@ export function openTeamTalk(stage, fixtureId, o = {}) {
       h('div', { class: 'lr2-bench b1' }), h('div', { class: 'lr2-bench b2' }),
       h('div', { class: 'lr2-seats' }, h('div', { class: 'lr2-row r1' }, room.slice(0, half).map(seat)), h('div', { class: 'lr2-row r2' }, room.slice(half).map((p, i) => seat(p, i + half))))));
   const showBubbles = (res) => (res.reactions || []).forEach((r, i) => { const el = bubbles.get(r.id) || bubbles.get(r.name); if (!el) return;
-    setTimeout(() => { el.hidden = false; el.className = 'lr2-bub ' + (r.v >= 2 ? 'pos' : r.v <= -2 ? 'neg' : ''); el.textContent = r.v >= 2 ? 'Gaza geldi' : r.v <= -2 ? 'Kırgın' : 'Dinledi'; el.title = r.line || ''; }, 200 + i * 90); });
+    setTimeout(() => { el.hidden = false; el.className = 'lr2-bub ' + (r.v >= 2 ? 'pos' : r.v <= -2 ? 'neg' : ''); el.replaceChildren(h('span', { class: 'lr2-bt' }, r.v >= 2 ? 'Gaza geldi' : r.v <= -2 ? 'Kırgın' : 'Dinledi'), h('span', { class: 'lr2-bs', 'aria-hidden': 'true' }, r.v >= 2 ? '+' : r.v <= -2 ? '−' : '•')); el.title = r.line || ''; }, 200 + i * 90); });
   const sh = sheet({ title: `Soyunma odası: ${stageName}`, size: 'l', cls: 'tt', onClose: () => { scene?.stop(); if (!done) { done = true; o.onDone?.(null); } } },
     SCENES ? host : band, h('div', { class: 'tt-body lr2-dlg' }, h('div', { class: 'lr2-me' }, mgrFace(club, 96), h('b', null, sel.me().person?.name || 'Hoca')), h('div', { class: 'lr2-box' }, tip ? h('p', { class: 'tt-asst' }, icon('info', { size: 16 }), h('span', null, h('b', null, 'Yardımcın: '), tip)) : null, said, list)), foot);
+  if (!SCENES) { requestAnimationFrame(() => requestAnimationFrame(fitNames)); document.fonts?.ready.then(() => setTimeout(fitNames, 60)); }
   const us = o.score || (f.result ? [f.result[usSide(f)], f.result[1 - usSide(f)]] : [0, 0]);
   const mood0 = stage === 'pre' ? 'focused' : us[0] > us[1] ? (stage === 'ft' ? 'celebrate' : 'fired') : us[0] < us[1] ? 'dejected' : 'focused';
   // the 3D room froze on weaker devices: the talk runs without it (SCENES brings it back)
@@ -137,12 +143,19 @@ export function openTeamTalk(stage, fixtureId, o = {}) {
     list.replaceWith(h('div', { class: 'tt-react' },
       h('p', { class: 'tt-band' }, tag({ great: 'Takım ateşlendi', good: 'Olumlu karşılandı', neutral: 'Etkisi sınırlı', bad: 'Ters tepti', awful: 'Soyunma odası gerildi' }[res.band] || 'Mesaj iletildi', avg >= 2 ? 'acc' : avg >= -1 ? 'mu' : 'neg'),
         res.repeated ? h('small', { class: 'mu' }, ' Aynı sözleri sık kullandın; etkisi azaldı.') : null),
+      tally(res.reactions || []),
       h('ul', null, (res.reactions || []).slice().sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 5).map((r) => h('li', null, h('b', null, r.name), h('span', { class: r.v >= 2 ? 'acc' : r.v <= -2 ? 'neg' : 'mu' }, r.line)))),
       res.captain ? h('p', { class: 'tt-cap' }, h('b', null, 'Kaptan: '), res.captain) : null));
     said.replaceChildren(h('blockquote', { class: 't-prose' }, `“${res.said}”`)); showBubbles(res);
     const mv = band.querySelector('.lr2-mv'); if (mv) mv.style.width = `${Math.max(0, Math.min(100, avgM + avg * 4))}%`;
     foot.replaceChildren(btn(stage === 'pre' ? 'Sahaya çık' : stage === 'ht' ? 'İkinci yarıya başla' : 'Tamam', { kind: 'pri', onClick: () => finish(res) }));
     if (!game) act.talkDone({ avg, stage });
+  }
+  /** How the room took it, in counts (on a phone the seat bubbles shrink to +, −, • marks). */
+  function tally(rs) {
+    const n = (f) => rs.filter(f).length; const up = n((r) => r.v >= 2), down = n((r) => r.v <= -2), mid = rs.length - up - down;
+    const parts = [up && `${up} oyuncu gaza geldi`, mid && `${mid} oyuncu dinledi`, down && `${down} oyuncu kırgın`].filter(Boolean);
+    return parts.length ? h('p', { class: 'tt-sum' }, parts.join(', ')) : null;
   }
   function finish(res) { done = true; ui.talked[`${stage}:${f.id}`] = true; sh.close(); scene?.stop(); o.onDone?.(res); }
   return sh;

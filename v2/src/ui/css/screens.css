@@ -2405,6 +2405,16 @@ tr:hover .sq-put,tr:focus-within .sq-put,.sq-put:focus-visible,.sq-put[aria-expa
 @keyframes lr2In{from{opacity:0;transform:translateY(8px)}to{opacity:1}}
 @keyframes lr2Bub{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}
 @media (max-width:760px){ .lr2-scene{min-height:330px} .lr2-plate{display:none} .lr2-row .lr2-p{flex:1 1 0;max-width:72px} .lr2-p>b{font-size:11px;max-width:100%} .lr2-p>small{display:none} .lr2-f .k-face{width:40px!important;height:40px!important} .tt-body.lr2-dlg{grid-template-columns:1fr} .lr2-me{display:none} .lr2-mood{grid-template-columns:auto 1fr auto;width:100%} }
+/* team talk: names (short form only on a phone), the reaction tally and a footer that stays in reach */
+.lr2-bs{display:none} .tt-sum{margin:var(--sp-2) 0 0;font-size:var(--fs-s);color:var(--tx2)}
+.tt .k-sh__f{position:sticky;bottom:calc(-1 * var(--sp-6));z-index:2;margin:0 0 calc(-1 * var(--sp-6));padding:var(--sp-3) 0 var(--sp-5);background:var(--s1);box-shadow:0 -1px 0 var(--rule)}
+@media (max-width:760px){
+  .lr2-row.r2{padding:0} .lr2-p>b{font-size:10.5px;text-overflow:clip}
+  .lr2-bub{bottom:auto;top:-6px;left:calc(50% + 10px);transform:none;width:20px;height:20px;padding:0;border-radius:50%;font-size:14px;font-weight:800;line-height:20px;text-align:center;animation-name:lr2Dot}
+  .lr2-bub::after{display:none} .lr2-bt{display:none} .lr2-bs{display:inline}
+  .tt .k-sh__f{bottom:calc(-1 * var(--sp-5));margin-bottom:calc(-1 * var(--sp-5))}
+}
+@keyframes lr2Dot{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){ .lr2-p,.lr2-bub{animation:none} }
 
 /* ==========================================================================
