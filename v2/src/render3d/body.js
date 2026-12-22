@@ -31,6 +31,8 @@ const POS = [
 // wrapped round the hair shell). ROW values are pixel centres / 256 (as before the head band).
 const AH = 384;
 const ROW = { sleeve: 0.53, shorts: 0.585, socks: 0.65, skin: 0.71, hair: 0.77, boot: 0.83, glove: 0.89, collar: 0.95, sockTop: 0.62 };
+// flat rows with their own v (pixel rows): shorts waist -> hem, boot heel -> toe, glove wrist -> fingertips
+const SHORTS_PX = ROW.shorts * 256 - 6.5, BOOT_PX = ROW.boot * 256 - 6, GLOVE_PX = ROW.glove * 256 - 6;
 /** head band pixel row for a height on the head (figure metres) */
 const headPx = (y) => 318 - (y - 1.5) * 187.5;
 
@@ -160,7 +162,7 @@ function buildArrays(o) {
     // hand: palm (thick at the heel, flat across the knuckles), fingers that curl in toward the thigh, a thumb in front;
     // keepers' gloves bigger, fingers straighter, with a cuff. ~90 triangles a hand.
     const hr = o.gk ? ROW.glove : ROW.skin; const hx = x0 + s * 0.035; const g = o.gk ? 1.32 : 1; const cu = o.gk ? 0.4 : 1;   // curl
-    const H = (y, rx, rr, dx, cz) => ring(0.905 - (0.905 - y) * g, rx * g, rr * g, A[2], { cx: hx - s * dx * cu, row: hr, cz: cz * g });
+    const H = (y, rx, rr, dx, cz) => ring(0.905 - (0.905 - y) * g, rx * g, rr * g, A[2], { cx: hx - s * dx * cu, row: hr, cz: cz * g, px: o.gk ? GLOVE_PX + (0.905 - y) / 0.123 * 12 : undefined });
     LF([H(0.905, o.gk ? 0.028 : 0.021, o.gk ? 0.036 : 0.03, 0, -0.012), H(0.885, 0.022, 0.04, 0, -0.008), H(0.85, 0.018, 0.045, -0.002, -0.002),
       H(0.828, 0.017, 0.043, 0.002, 0.002), H(0.8, 0.014, 0.037, 0.012, 0.0), H(0.782, 0.01, 0.028, 0.022, -0.006)], 6, 'y', [[5, false]]);
     LF([H(0.892, 0.013, 0.016, -0.006, 0.022), H(0.865, 0.011, 0.012, 0.0, 0.036), H(0.845, 0.008, 0.008, 0.008, 0.04)], 5, 'y', [[2, false]]);
@@ -174,10 +176,10 @@ function buildArrays(o) {
       [KN + 0.06, 0.058, 0.064, 0.056, L[0], L[1], 0.2, ROW.skin], [KN + 0.02, 0.054, 0.062, 0.054, L[1], L[0], 0.5, ROW.skin], [KN - 0.035, 0.05, 0.052, 0.058, L[1], L[0], 0.12, ROW.skin],
       [KN - 0.06, 0.053, 0.053, 0.064, L[1], null, 0, ROW.sockTop], [KN - 0.1, 0.057, 0.054, 0.074, L[1], null, 0, ROW.socks], [0.33, 0.05, 0.048, 0.06, L[1], null, 0, ROW.socks],
       [0.22, 0.039, 0.04, 0.042, L[1], null, 0, ROW.socks], [0.14, 0.034, 0.036, 0.036, L[1], null, 0, ROW.socks], [0.1, 0.036, 0.04, 0.04, L[2], L[1], 0.4, ROW.socks]];
-    LF(leg.map(([y, rx, rf, rb, b, b2, w2, row]) => ring(y, rx, rf, b, { rb, cx: x0 + (y > 0.8 ? s * 0.01 : y > 0.6 ? s * 0.004 : 0), cz: y > 0.25 && y < 0.45 ? -0.004 : 0, b2: b2 ?? undefined, w2, row })), 12, 'y', null);
+    LF(leg.map(([y, rx, rf, rb, b, b2, w2, row]) => ring(y, rx, rf, b, { rb, cx: x0 + (y > 0.8 ? s * 0.01 : y > 0.6 ? s * 0.004 : 0), cz: y > 0.25 && y < 0.45 ? -0.004 : 0, b2: b2 ?? undefined, w2, row, px: row === ROW.shorts ? SHORTS_PX + (0.9 - y) / 0.188 * 13 : undefined })), 12, 'y', null);
     // boot: lofted along +Z from heel to toe (a slim modern boot with a raised heel counter)
     const bt = [[-0.08, 0.034, 0.04, 0.066], [-0.06, 0.045, 0.056, 0.06], [-0.01, 0.047, 0.052, 0.05], [0.05, 0.048, 0.04, 0.038], [0.11, 0.044, 0.03, 0.03], [0.15, 0.035, 0.022, 0.026], [0.175, 0.02, 0.014, 0.024], [0.188, 0.006, 0.005, 0.024]];
-    LF(bt.map(([z, rx, rr, cy]) => ({ cx: x0, cy, cz: z, rx, rr, b: L[2], row: ROW.boot })), 10, 'z', [[0, true], [bt.length - 1, false]]);
+    LF(bt.map(([z, rx, rr, cy]) => ({ cx: x0, cy, cz: z, rx, rr, b: L[2], row: ROW.boot, px: BOOT_PX + (z + 0.08) / 0.268 * 12 })), 10, 'z', [[0, true], [bt.length - 1, false]]);   // v heel -> toe; u = 0 on top, 0.5 the sole
   }
   // stylised proportions (readable from the tactical camera): a slightly larger head and fuller limbs. The head grows
   // about the top of the neck; limbs and torso thicken about their bone axis (bind pose, so the joints stay put)
@@ -287,6 +289,7 @@ function hairBand(g, hair, st, seed) {
 }
 
 /** Per-player atlas: shirt wrap with stripes, collar and the number on the back; flat colour rows below. */
+const lum = (h) => { const n = parseInt(String(h).slice(1, 7), 16); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255; };
 function atlas(o) {
   const S = o.hi ? 512 : 256; const c = document.createElement('canvas'); c.width = S; c.height = S * AH / 256; const g = c.getContext('2d'); g.scale(S / 256, S / 256);
   const k = o.kit; const shirt = o.gk ? k.gk : k.main; const sec = o.gk ? (k.gkSec || '#14181F') : (k.sec || '#FFFFFF');
@@ -312,6 +315,11 @@ function atlas(o) {
   g.lineCap = 'round';
   for (let i = 0; i < 26; i++) { const x = r() * 256, y = 70 + r() * 52, l = 8 + r() * 22, a = -0.5 + r() * 1.0; g.strokeStyle = r() < 0.5 ? 'rgba(0,0,0,.10)' : 'rgba(255,255,255,.06)'; g.lineWidth = 1.5 + r() * 2.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l * 0.4); g.stroke(); }
   for (const x0 of [58, 186]) for (let i = 0; i < 5; i++) { g.strokeStyle = 'rgba(0,0,0,.09)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0 - 10 + i * 5, 8); g.quadraticCurveTo(x0 + (i - 2) * 6, 30, x0 - 6 + i * 4, 52); g.stroke(); }
+  // hi: a fine knit (performance mesh) over the shirt and sleeves, only seen close up; at a distance it averages out
+  const knit = () => { if (!o.hi) return null; const pc = document.createElement('canvas'); pc.width = pc.height = 4; const pg = pc.getContext('2d');
+    pg.fillStyle = 'rgba(0,0,0,.09)'; pg.fillRect(0, 0, 2, 2); pg.fillRect(2, 2, 2, 2); pg.fillStyle = 'rgba(255,255,255,.06)'; pg.fillRect(2, 0, 1, 1); pg.fillRect(0, 2, 1, 1);
+    const pt = g.createPattern(pc, 'repeat'); pt.setTransform && pt.setTransform(new DOMMatrix().scale(0.5)); return pt; };
+  const KN = knit(); if (KN) { g.fillStyle = KN; g.fillRect(0, 0, 256, 124); }
   const trim = o.gk ? (k.gkTrim || sec) : (k.trim || sec);
   g.fillStyle = trim; g.fillRect(0, 0, 256, k.collar === 'mandarin' && !o.gk ? 10 : 7); g.fillRect(0, 124, 256, 4);   // collar and hem trim
   // the front of the wrap is at x = 0 / 256 (u = 0.5 − sin / 2): collars are drawn on both edges
@@ -333,7 +341,6 @@ function atlas(o) {
     } catch (e) { /* no badge */ }
   }
   g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 7, 256, 2);
-  const lum = (h) => { const n = parseInt(String(h).slice(1, 7), 16); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255; };
   const panel = !o.gk && (pat === 'stripes' || pat === 'hoops' || pat === 'halves' || pat === 'sash');
   const ink = o.gk ? (lum(shirt) > 0.55 ? '#15181C' : '#F4F6F5') : panel ? (lum(shirt) > 0.55 ? '#15181C' : '#F4F6F5') : numberInk(k);
   if (o.num != null) {
@@ -347,16 +354,32 @@ function atlas(o) {
   row(ROW.sleeve, o.gk ? shirt : (k.sleeve || shirt)); g.fillStyle = trim; g.fillRect(0, ROW.sleeve * 256 + 4, 256, k.cuff === 'band' && !o.gk ? 4 : 3);
   if (k.cuff === 'double' && !o.gk) g.fillRect(0, ROW.sleeve * 256 + 0.5, 256, 2);
   const shorts = o.gk ? (k.gkShorts || '#1B1F25') : (k.shorts || '#FFFFFF'); row(ROW.shorts, shorts, 16);
-  g.fillStyle = o.gk ? sec : (k.sec !== k.shorts ? k.sec : k.main); g.fillRect(60, ROW.shorts * 256 - 8, 6, 16); g.fillRect(190, ROW.shorts * 256 - 8, 6, 16);   // side stripes
+  const sAcc = o.gk ? sec : (k.sec !== k.shorts ? k.sec : k.main);
+  g.fillStyle = sAcc; g.fillRect(60, ROW.shorts * 256 - 8, 6, 16); g.fillRect(190, ROW.shorts * 256 - 8, 6, 16);   // side stripes
+  g.fillRect(0, SHORTS_PX + 11.5, 256, 1.5);   // hem piping
+  if (KN) { g.fillStyle = KN; g.globalAlpha = 0.6; g.fillRect(0, SHORTS_PX - 1, 256, 14); g.globalAlpha = 1; }
+  if (o.num != null) {   // number on the front of the left leg (u ≈ 0.11, low on the leg)
+    g.save(); g.font = '800 9px "Sofia Sans Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = lum(shorts) > 0.55 ? (lum(sAcc) < 0.55 ? sAcc : '#15181C') : (lum(sAcc) > 0.55 ? sAcc : '#F4F6F5'); g.fillText(String(o.num), 28, SHORTS_PX + 7.5, 16); g.restore();
+  }
   const socks = o.gk ? shirt : (k.socks || k.main); row(ROW.socks, socks, 16); row(ROW.sockTop, o.gk ? sec : (k.sec || socks), 12);
   row(ROW.skin, o.look.skin || '#C68E66', 16); row(ROW.hair, o.look.hair || '#2E1E14', 16);
   g.fillStyle = 'rgba(0,0,0,.10)'; for (let y = ROW.socks * 256 - 8; y < ROW.socks * 256 + 8; y += 3) g.fillRect(0, y, 256, 1);   // ribbing
   const BOOTS = ['#16181B', '#16181B', '#F2F3F1', '#E8FF3A', '#FF5A36', '#2F6BFF', '#16181B'];
   const boot = o.boot || BOOTS[((o.num || 0) * 7 + (o.look.skin || '').length) % BOOTS.length];
-  row(ROW.boot, boot, 14); g.fillStyle = lum(boot) > 0.5 ? '#1A1C20' : '#F2F3F1'; g.fillRect(20, ROW.boot * 256 - 3, 26, 4); g.fillRect(146, ROW.boot * 256 - 3, 26, 4);   // side swoosh (generic stripe)
-  g.fillStyle = '#2A2C2F'; g.fillRect(0, ROW.boot * 256 + 4, 256, 3);   // sole edge
+  // boot (u: 0 top, 0.25 / 0.75 the sides, 0.5 the sole; v: heel -> toe): upper, a contrasting sweep along each side,
+  // laces on top, a sole plate with studs, a darker heel counter
+  row(ROW.boot, boot, 14); const bl = lum(boot) > 0.5; const B0 = BOOT_PX;
+  g.fillStyle = shade(boot, bl ? -0.25 : 0.18); g.fillRect(0, B0 - 1, 256, 3.5);   // heel counter
+  g.strokeStyle = bl ? '#1A1C20' : '#F2F3F1'; g.lineWidth = 2.2; g.beginPath(); for (const x of [64, 192]) { g.moveTo(x - 10, B0 + 2); g.quadraticCurveTo(x, B0 + 6, x + 12, B0 + 9); } g.stroke();   // side sweep
+  g.fillStyle = shade(boot, bl ? -0.35 : 0.35); for (let i = 0; i < 4; i++) { g.fillRect(0, B0 + 3 + i * 1.6, 7, 0.7); g.fillRect(249, B0 + 3 + i * 1.6, 7, 0.7); }   // laces
+  const sole = bl ? '#2A2D31' : (boot === '#16181B' ? '#E8ECEA' : '#1F2226'); g.fillStyle = sole; g.fillRect(96, B0 - 1, 64, 14);   // sole plate
+  g.fillStyle = shade(sole, lum(sole) > 0.5 ? -0.45 : 0.45); for (const [x, y] of [[112, 1.5], [144, 1.5], [108, 6], [128, 5.5], [148, 6], [112, 10], [144, 10]]) { g.beginPath(); g.arc(x, B0 + y, 1.6, 0, Math.PI * 2); g.fill(); }   // studs
   row(ROW.glove, o.gk ? '#EDEFF0' : (o.look.skin || '#C68E66'), 14); row(ROW.collar, o.look.skin || '#C68E66', 12);
-  if (o.gk) { g.fillStyle = '#1C2229'; g.fillRect(0, ROW.glove * 256 - 7, 256, 3); g.fillStyle = k.gk || '#2A8'; g.fillRect(0, ROW.glove * 256 + 4, 256, 3); }   // glove cuff and palm seam
+  if (o.gk) {   // keeper gloves (v: wrist -> fingertips): dark cuff, a strap in the keeper's colour, white fingers with coloured tips, grey latex palm
+    const G0 = GLOVE_PX, gc = k.gkSec && lum(k.gk) > 0.75 ? k.gkSec : (k.gk || '#2A8');
+    g.fillStyle = '#1C2229'; g.fillRect(0, G0 - 1.5, 256, 3.5); g.fillStyle = gc; g.fillRect(0, G0 + 2, 256, 3); g.fillRect(0, G0 + 10, 256, 3);
+    g.fillStyle = 'rgba(40,46,52,.45)'; g.fillRect(100, G0 + 5, 56, 5); g.fillStyle = '#F7F8F8'; for (let x = 6; x < 256; x += 22) g.fillRect(x, G0 + 5.5, 2, 4); }
   faceBand(g, o, r);
   return c;
 }
