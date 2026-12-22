@@ -30,7 +30,7 @@ for (const mode of ['real', 'virtual']) {
     // every active club: squad 20..40 with ≥2 goalkeepers, a manager, staff, finances
     for (const c of clubs) {
       if (c.compId == null) continue;
-      assert.ok(c.squad.length >= 20 && c.squad.length <= 46, `${c.name} squad ${c.squad.length}`);
+      assert.ok(c.squad.length >= 20 && c.squad.length <= 28, `${c.name} squad ${c.squad.length} (registration limit 28: more meant a mass release on the first deadline day)`);
       assert.ok(c.squad.filter(id => W.players[id].pos[0] === 'GK').length >= 2, `${c.name} keepers`);
       assert.ok(c.managerId != null && c.staffIds.length >= 3, `${c.name} staff`);
     }

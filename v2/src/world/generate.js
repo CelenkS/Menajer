@@ -469,6 +469,10 @@ function* finishClubs(ctx) {
         const p = genPlayer(W, rng, { avoid: ctx.realNames, pos: 'GK', age: rng.int(20, 33), ca, nat: def.country, clubId: club.id, pool: ctx.poolOf(def.country), league: lg, untilYear: 2027 + rng.int(0, 2) });
         club.squad.push(p.id);
       }
+      // registration limit (career/config.js squadMax 28): a bigger senior squad was cut on the first deadline day
+      // (seed 33: 1740 releases in one day). U21 reserves go to the youth squad (weakest first), then the weakest
+      // senior players start the game as free agents; two keepers always stay.
+      trimSenior(W, club, 28);
       // people: real-mode manager from the data pack when present
       let managerName = null;
       if (W.mode === 'real' && club.ext.coach) managerName = splitName(club.ext.coach);
@@ -519,6 +523,23 @@ function genAgents(ctx) {
     p.agentId = a.id; a.agent.clients.push(p.id);
   }
   for (const a of agents) a.rep = clamp(Math.round(20 + Math.log10(1 + a.agent.clients.reduce((s, id) => s + W.players[id].value, 0) / 1e5) * 15), 1, 100);
+}
+
+function trimSenior(W, club, max) {
+  if (club.squad.length <= max) return;
+  const young = club.squad.map(id => W.players[id]).filter(p => ageAt(p.born) <= 21).sort((a, b) => a.ca - b.ca);
+  for (const p of young) {
+    if (club.squad.length <= max) break;
+    if (p.pos[0] === 'GK' && club.squad.filter(id => W.players[id].pos[0] === 'GK').length <= 2) continue;
+    club.squad.splice(club.squad.indexOf(p.id), 1); club.youthSquad.push(p.id); p.youth = true; if (p.con) p.con.role = 'youth';
+  }
+  const rest = club.squad.map(id => W.players[id]).sort((a, b) => a.ca - b.ca);
+  for (const p of rest) {
+    if (club.squad.length <= max) break;
+    if (p.pos[0] === 'GK' && club.squad.filter(id => W.players[id].pos[0] === 'GK').length <= 2) continue;
+    club.squad.splice(club.squad.indexOf(p.id), 1);
+    p.clubId = null; p.con = null; p.squadNo = null; p.youth = false;
+  }
 }
 
 function genFreeAgents(ctx) {
