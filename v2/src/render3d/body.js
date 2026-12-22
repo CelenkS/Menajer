@@ -185,7 +185,7 @@ function buildArrays(o) {
   // about the top of the neck; limbs and torso thicken about their bone axis (bind pose, so the joints stay put)
   // (an athletic, slightly heroic build: big head, broad chest and shoulders, solid thighs and calves, so a player
   // reads as a body and not a stick figure at the tactical camera's ~40 px)
-  const P = out.p; const HK = 1.2, AK = 1.16, LK = 1.2, TK = 1.1;
+  const P = out.p; const HK = 1.2, AK = 1.22, LK = 1.28, TK = 1.12;
   for (let i = 0, v = 0; i < P.length; i += 3, v += 4) {
     const b = out.si[v], w = out.sw[v];
     if (b === B.head) { const k = 1 + (HK - 1) * w; P[i] *= k; P[i + 1] = 1.56 + (P[i + 1] - 1.56) * k; P[i + 2] = -0.01 + (P[i + 2] + 0.01) * k; }
@@ -430,10 +430,10 @@ function outlineMat(THREE) {
   OUTLINE = new THREE.MeshBasicMaterial({ color: 0x0c1410, side: THREE.BackSide });
   OUTLINE.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-      vec3 oN = normalize(normalMatrix * objectNormal); float oW = min(0.0011 * -mvPosition.z, 0.016);
+      vec3 oN = normalize(normalMatrix * objectNormal); float oW = min(0.0014 * -mvPosition.z, 0.018);
       gl_Position = projectionMatrix * vec4(mvPosition.xyz + oN * oW, 1.0);`);
   };
-  OUTLINE.customProgramCacheKey = () => 'fig-outline-1';
+  OUTLINE.customProgramCacheKey = () => 'fig-outline-2';
   return OUTLINE;
 }
 
