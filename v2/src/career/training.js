@@ -124,7 +124,8 @@ export function daily(W, ctx) {
     for (const a in tpo) tpo[a] *= dec; for (const a in tpg) tpg[a] *= dec;
     for (const a in areaPts) tpo[a] = (tpo[a] || 0) + areaPts[a] * k;
     for (const a in ptsGk) tpg[a] = (tpg[a] || 0) + ptsGk[a] * k;
-    const riskBase = load > 0 ? 0.00012 + 0.0007 * Math.max(0, load - 4) : 0;
+    // team intensity multiplies the risk too (×0.75 / ×1.7), exactly as weekForecast shows it
+    const riskBase = load > 0 ? (0.00012 + 0.0007 * Math.max(0, load - 4)) * INTENSITY[t.intensity || 'normal'].risk : 0;
     for (const pid of club.squad || []) {
       const p = W.players[pid]; if (!p) continue;
       if (isInjured(W, p)) continue;

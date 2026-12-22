@@ -70,16 +70,22 @@ export function weekDelta(W, p, fx, rng, withWhy = true) {
   const facF = club ? (youthTeam ? 0.85 + ((club.facilities?.youth) || 10) / 66 : fx.facilities) : 0.85;
   const leagueF = club && age <= 23 ? wealthF(W, club) : 1;
   const ind = club && club.training && club.training.ind[p.id];
-  const intF = ind && ind.intensity ? INTENSITY[ind.intensity].dev : 1;
+  // intensity: the team setting (Hafif −16% / Yoğun +16%, as the training screen says) times the player's own
+  const teamInt = club && club.training && INTENSITY[club.training.intensity] ? INTENSITY[club.training.intensity].dev : 1;
+  const intF = teamInt * (ind && ind.intensity ? INTENSITY[ind.intensity].dev : 1);
+  // training volume: the rolling ~7-day team training points (a normal in-season week ≈ 11–24). Below 11 growth from
+  // training thins out, down to 60% for a squad that only rests (age and playing time still count); never above 1
+  let volF = 1;
+  if (club && !youthTeam && tps) { let tp = 0; for (const a in tps) tp += tps[a]; volF = clamp(0.6 + 0.4 * tp / 11, 0.6, 1); }
   const persF = personalityMult(p);
-  const grow = injured ? 0 : GROW(age) * (pa - ca) * persF * ptF * coachF * facF * leagueF * intF / 52 * clamp(1 + 0.6 * gauss(rng), 0, 2.6);
+  const grow = injured ? 0 : GROW(age) * (pa - ca) * persF * ptF * coachF * facF * leagueF * intF * volF / 52 * clamp(1 + 0.6 * gauss(rng), 0, 2.6);
   // decline: natural fitness and professionalism slow it; long injuries speed it
   const nat = (p.at && p.at.nat) || 10, prof = p.hid?.prof ?? 10;
   let decline = DECLINE(age) * clamp(1.3 - (nat + prof) / 40 * 0.6, 0.7, 1.3) / 52;
   if (injured && p.inj.days >= 60) decline += 0.04;
   const delta = grow - decline;
   // the explanation object is only built when asked for (user-country players, monthly log): saves allocation/GC
-  return { delta, grow, decline, why: withWhy ? { ptF: r2(ptF), coachF: r2(coachF), facF: r2(facF), persF: r2(persF), leagueF: r2(leagueF), intF, mins: Math.round(p.pt ? p.pt.recent : 0) } : null };
+  return { delta, grow, decline, why: withWhy ? { ptF: r2(ptF), coachF: r2(coachF), facF: r2(facF), persF: r2(persF), leagueF: r2(leagueF), intF: r2(intF), volF: r2(volF), mins: Math.round(p.pt ? p.pt.recent : 0) } : null };
 }
 
 /**
