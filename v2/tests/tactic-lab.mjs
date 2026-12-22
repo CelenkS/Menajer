@@ -57,7 +57,7 @@ export async function labMatch(name, i, variants = LAB) {
   const tv = _v2 ? await v2Tactic(tvar, _roles) : normTactics({ ...defaultTactics(), ...tvar });
   const opT = _v2 ? await v2Tactic({}, null) : defaultTactics();
   const home = i % 2 === 0, s = home ? 0 : 1, o = 1 - s;
-  const api = createMatch({ home: home ? me : op, away: home ? op : me, tactics: home ? { home: tv, away: opT } : { home: opT, away: tv }, seed: 'lab' + i, lite: false });
+  const api = createMatch({ home: home ? me : op, away: home ? op : me, tactics: home ? { home: tv, away: opT } : { home: opT, away: tv }, seed: 'lab' + i, lite: false, ...(process.env.LAB_TUNE ? { tune: JSON.parse(process.env.LAB_TUNE) } : {}) });
   const m = api.match;
   const A = { pLen: 0, pN: 0, oppPassOwn: 0, defAct: 0, shotD: 0, shotN: 0, ctrG: 0, ctrS: 0, fRecv: 0, fShot: 0, fAer: 0, fDrib: 0, fCross: 0, fKey: 0 };
   let fid = null;

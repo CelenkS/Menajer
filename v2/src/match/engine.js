@@ -33,7 +33,7 @@ const FATIGUE_K = 2.1;
  * DENS: chance-quality base for bodies in front of the shooter (×0.92 each). XGS: open-play xG scale inside 16 m.
  * PB: shot-block base probability. KSHOT: shot propensity in decisions.
  */
-export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.48, PB: 1.2, LONG: 2.9, TKO: 0.55, KSHOT: 0.125, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.01, BOXR: 1.2, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.75, CDEF: 0.3, OFFS: 0.1, BIGB: 0.35, HOME: HOME_ADV };
+export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.42, PB: 1.2, LONG: 2.9, TKO: 0.55, KSHOT: 0.125, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.01, BOXR: 1.2, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.75, CDEF: 0.3, OFFS: 0.1, BIGB: 0.35, FOUL: 0.058, FKX: 0.7, DEFL: 0, DMC: 0, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -60,7 +60,7 @@ let EV_ID = 0;
 export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
-    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS;
+    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC;
     this.seed = o.seed ?? 1;
     this.rng = makeRng(this.seed);
     this.neutral = !!o.neutral;
@@ -591,7 +591,7 @@ export class Match {
     const fromBehind = this.isBehind(d, o);
     let pWin = sig(5.2 * (def - att) + 0.05 + P.tackleWin + (takeOn ? (K.TKO ?? 0.26) + takeOn.bonus : 0) - (fromBehind ? 0.5 : 0));
     // foul: careless lunges more likely with aggression, poor technique, fatigue, hard tackling, from behind
-    let pFoul = 0.83 * (d.rpO && !d.rpO.legacy && d.rpO.press >= 1.3 ? 1.15 : 1) * 0.064 * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
+    let pFoul = 0.83 * (d.rpO && !d.rpO.legacy && d.rpO.press >= 1.3 ? 1.15 : 1) * K.FOUL * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
     if (o.side === 0 && !this.neutral) pFoul *= 1 + 0.06 * this.crowd; else if (!this.neutral) pFoul *= 1 - 0.05 * this.crowd;
     if (d.yel) pFoul *= 0.6; // booked players are careful
     const oi = P.opp && (P.opp[o.sd?.slot] || P.opp[o.sd?.g]); if (oi && oi.tackle) { pFoul *= oi.tackle > 0 ? 1.4 : 0.6; pWin += oi.tackle > 0 ? 0.03 : -0.04; }
@@ -614,7 +614,7 @@ export class Match {
       const edge = Math.min(o.y, W - o.y);
       if (edge < 9 && r() < 0.5) { this.setRestart({ type: 'throw', side: r() < 0.6 ? d.side : o.side, x: o.x, y: o.y < CY ? 0 : W }); o.lockT = 0.4; return; }
       if (r() < 0.55 + 0.25 * d.e.tec) this.setOwner(d, 'tackle');
-      else { const ang = r() * Math.PI * 2, sp = 3 + r() * 7; this.looseFrom(o.x, o.y, Math.cos(ang) * sp, Math.sin(ang) * sp, r() < 0.3 ? 1.5 : 0, d); }
+      else { const [ang, sp] = this.boxAway(d, r() * Math.PI * 2, 3 + r() * 7); this.looseFrom(o.x, o.y, Math.cos(ang) * sp, Math.sin(ang) * sp, r() < 0.3 ? 1.5 : 0, d); }
       o.lockT = 0.4;
       this.maybeError(o, 'dispossessed');
     } else if (takeOn && r() < 0.3 + 0.3 * (d.e.pos - 0.5) + 0.2 * (d.e.ant - 0.5)) {
@@ -746,7 +746,7 @@ export class Match {
         if (dd < 4.2) { // stretched for it: a toe-poke deflection from where the ball is (no snap onto his foot)
           this.ball.flight = null; if (f.kind === 'pass') this.passEvent(f, false, d); d.st.inter++;
           this.emit({ type: 'interception', side: d.side, by: d.id, from: f.by?.id, x: b.x, y: b.y });
-          const r = this.rng, sp = (f.speed || 12) * 0.35, ang = Math.atan2(f.to.y - f.from.y, f.to.x - f.from.x) + (r() < 0.5 ? 1 : -1) * (0.6 + r() * 1.2);
+          const r = this.rng; const [ang, sp] = this.boxAway(d, Math.atan2(f.to.y - f.from.y, f.to.x - f.from.x) + (r() < 0.5 ? 1 : -1) * (0.6 + r() * 1.2), (f.speed || 12) * 0.35);
           this.looseFrom(b.x, b.y, Math.cos(ang) * sp, Math.sin(ang) * sp, f.h > 0 ? 1 : 0, d); return;
         }
       } // never got there: the pass runs on
@@ -762,7 +762,7 @@ export class Match {
     this.emit({ type: 'interception', side: d.side, by: d.id, from: f.by?.id, x: d.x, y: d.y });
     const clean = r() < 0.5 + 0.35 * d.e.fir + (f.ground ? 0.1 : -0.1);
     if (clean) { this.ball.x = d.x; this.ball.y = d.y; this.setOwner(d, 'inter'); }
-    else { const sp = f.speed * 0.4; const ang = Math.atan2(f.to.y - f.from.y, f.to.x - f.from.x) + (r() - 0.5) * 2.2; this.looseFrom(this.ball.x, this.ball.y, Math.cos(ang) * sp, Math.sin(ang) * sp, f.h > 0 ? 1.5 : 0, d); }
+    else { const [ang, sp] = this.boxAway(d, Math.atan2(f.to.y - f.from.y, f.to.x - f.from.x) + (r() - 0.5) * 2.2, f.speed * 0.4); this.looseFrom(this.ball.x, this.ball.y, Math.cos(ang) * sp, Math.sin(ang) * sp, f.h > 0 ? 1.5 : 0, d); }
   }
 
   arrive(f) {
@@ -776,6 +776,12 @@ export class Match {
   }
 
   // ───────────── loose ball ─────────────
+  /** A defender's half-won ball near his own goal (deflected interception, poked tackle) is mostly knocked away from goal, not loose in the box. */
+  boxAway(d, ang, sp) {
+    if (!K.DEFL || this.ax(d) > 24 || Math.abs(this.ay(d) - CY) > 22 || this.rng() > K.DEFL * (0.7 + 0.3 * d.e.dec)) return [ang, sp];
+    return [(this.dirOf(d.side) > 0 ? 0 : Math.PI) + (this.rng() - 0.5) * 2.4, Math.max(sp, 7) * 1.3];
+  }
+
   looseFrom(x, y, vx, vy, vz, touch) {
     const b = this.ball; b.owner = null; b.flight = null; b.held = false;
     b.x = x; b.y = y; b.vx = vx; b.vy = vy; b.vz = vz || 0; b.z = Math.max(0, b.z || 0);
@@ -1066,7 +1072,7 @@ export class Match {
     const [, pd] = this.nearestOpp(p);
     if (ctx.kind !== 'fk' && ctx.kind !== 'pen') xg *= pressureMul(pd, header);
     if (ctx.volley) xg *= 0.75;
-    if (!header && d > 18) xg *= ctx.kind === 'fk' ? 1.05 : (K.LONG ?? 2.2); // long-range finishing (calibrated: 10–15% of goals from outside the box)
+    if (!header && d > 18) xg *= ctx.kind === 'fk' ? K.FKX : (K.LONG ?? 2.2); // long-range finishing (calibrated: 10–15% of goals from outside the box)
     if (ctx.weak) xg *= 0.82;
     // blockers in the shooting cone
     const gx = L, gy1 = CY - GOAL_HW, gy2 = CY + GOAL_HW;

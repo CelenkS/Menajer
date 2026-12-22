@@ -357,7 +357,9 @@ function defendShape(m, T, c) {
   const wideDanger = bd < 34 && Math.abs(by - CY) > 14 && m.poss !== side;
   if (wideDanger) line = Math.min(line, Math.max(6, 6 + 0.45 * bd));
   // compactness: the block shrinks as the ball gets closer to our goal
-  const depth = clamp((sbd * 0.62 + 6) * (m.kDepth ?? 1), 13, 34);
+  // a defensive mentality sits in a deep, compact block: shorter between the lines, more bodies around the box
+  const dmk = Math.max(0, -P.m) * (m.kDefMent || 0);
+  const depth = clamp((sbd * 0.62 + 6) * (m.kDepth ?? 1) * (1 - 0.2 * dmk), 13 - 2 * dmk, 34);
   const front = clamp(Math.min(P.frontX + squeeze + laneFront, line + depth), line + 12, 80);
   const halfW = 34 * P.dwidth;
   const shift = clamp((sby - CY) * 0.5, -13, 13);
@@ -371,7 +373,7 @@ function defendShape(m, T, c) {
   const nearest = xi.filter((p) => !p.isGK); for (const p of nearest) p._bd = hyp(p.x - bx, p.y - byA); nearest.sort((a, b) => a._bd * pw(a) - b._bd * pw(b));
   let nPress = engage ? (cpress ? 4 : P.pressers + (T.shout === 'press' ? 1 : 0) + (squeeze > 8 ? 1 : 0) + (backward && (P.trigPress ?? 0) > 0 ? 1 : 0)) : 1;
   if (oi && oi.press < 0 && bd > 28) nPress = 0;
-  const collapse = carrier && bd < m.kCollapse && Math.abs(by - CY) < 22; // near our box: two players close the ball down
+  const collapse = carrier && bd < m.kCollapse + 8 * dmk && Math.abs(by - CY) < 22; // near our box: two players close the ball down
   if (collapse) nPress = Math.max(nPress, 2);
   const pressers = new Set();
   let primary = null;
@@ -406,7 +408,7 @@ function defendShape(m, T, c) {
   for (const p of T.xi) { p.press = false; p.contain = false; }
   // box danger: when the ball is in our final third, every attacker in/near the box gets a marker
   const boxMark = new Map();
-  if (bd < 38) {
+  if (bd < 38 + 8 * dmk) {
     const threats = [];
     for (const q of O.xi) { if (q.off || q.isGK || q === carrier) continue; const qa = L - q.fx, qy = W - q.fy; if (qa < 22 && Math.abs(qy - CY) < 22) threats.push([q, qa, qy]); }
     threats.sort((a, b) => a[1] - b[1]);
