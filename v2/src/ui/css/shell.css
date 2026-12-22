@@ -237,6 +237,8 @@
 .sh-mast__wm{position:absolute;right:-120px;top:-60px;width:300px;height:330px;opacity:.05;filter:saturate(.6);pointer-events:none}
 .sh-mast__row{position:relative;z-index:1;display:flex;align-items:center;gap:20px;padding:20px var(--pad-page) 16px;min-height:132px;max-width:none}
 .sh-mast__crest{flex:none;filter:drop-shadow(0 6px 12px rgba(0,0,0,.4))}
+.sh-mast__crest.is-mark .k-clogo{width:66px;height:66px;border-radius:0}
+@media (max-width:760px){ .sh-mast__crest.is-mark .k-clogo{width:40px;height:40px} }
 .sh-mast__tx{min-width:0;flex:1 1 auto}
 .sh-mast__h{font:var(--ty-mast);letter-spacing:.002em;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sh-mast .k-ph__eb{font:600 13px/1.2 var(--f-head);opacity:.75;margin-bottom:4px}

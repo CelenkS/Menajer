@@ -217,7 +217,7 @@ function continental() {
       : h('div', { class: 'k-pn__b' }, empty('globe', 'Lig aşaması henüz başlamadı', `${lp.dates?.[0] ? `İlk maçlar ${fmt.long(lp.dates[0])}.` : ''} İlk 8 doğrudan son 16 turuna çıkar, 9–24 arası eleme play-off oynar.`));
   }
   return h('div', null,
-    pageHead({ title: compTitle(comp), sub: contSub(comp, mineC) }),
+    pageHead({ title: comp.name, mark: compLogo(comp, 66), sub: contSub(comp, mineC) }),
     h('div', { class: 'cp-bar' }, seg(cs.map((c) => ({ v: String(c.id), l: c.name })), ui.cont, (v) => { ui.cont = v; refresh(); }, { label: 'Turnuva' })),
     pre.length ? panel('Ön eleme', { flush: true }, h('div', { class: 'cp-scroll' }, h('div', { class: ['cp-br', pre.length === 1 && 'cp-br--one'] }, pre.map((st) => stageCol(comp, st))))) : null,
     lp ? panel(lp.name, { flush: true, sub: lp.teams?.length ? `${lp.teams.length} takım` : null }, lpTable) : null,

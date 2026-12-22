@@ -436,7 +436,7 @@ function masthead(sc, body, tabs) {
   tabs.classList.add('sh-mast__tabs');
   if (!own) return h('header', { class: ['sh-mast', 'sh-mast--c', 'grain'] }, h('div', { class: 'sh-mast__kit' }), tabs);
   own.remove();
-  const t = own.querySelector('.k-ph__tx'); const kp = own.querySelector('.k-kpis'); const ac = own.querySelector('.k-ph__act');
+  const t = own.querySelector('.k-ph__tx'); const kp = own.querySelector('.k-kpis'); const ac = own.querySelector('.k-ph__act'); const mk = own.querySelector('.k-ph__mark');
   t?.querySelector('h1')?.classList.replace('t-d2', 'sh-mast__h');
   const me = sel.me(); const wm = club ? h('div', { class: 'sh-mast__wm', 'aria-hidden': 'true' }, crest(club, 300)) : null;
   const lines = h('div', { class: 'sh-mast__l', 'aria-hidden': 'true' }); lines.innerHTML = MAST_LINES;
@@ -444,7 +444,7 @@ function masthead(sc, body, tabs) {
   const noTabs = tabs.classList.contains('sh-tabs--empty');
   return h('header', { class: ['sh-mast', 'grain', noTabs && 'sh-mast--notabs'], 'data-screen': sc.id },
     h('div', { class: 'sh-mast__kit' }), lines, wm,
-    h('div', { class: 'sh-mast__row' }, h('span', { class: ['sh-mast__crest', !club && 'is-face'] }, club ? crest(club, 66) : face(me.person.id, null, 66, me.person.ext?.look || me.person.look || {})), h('div', { class: 'sh-mast__tx' }, ...(t ? t.childNodes : [])), kp, act),
+    h('div', { class: 'sh-mast__row' }, mk ? h('span', { class: 'sh-mast__crest is-mark' }, ...mk.childNodes) : h('span', { class: ['sh-mast__crest', !club && 'is-face'] }, club ? crest(club, 66) : face(me.person.id, null, 66, me.person.ext?.look || me.person.look || {})), h('div', { class: 'sh-mast__tx' }, ...(t ? t.childNodes : [])), kp, act),
     noTabs ? null : tabs);
 }
 

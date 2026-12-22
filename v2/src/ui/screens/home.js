@@ -431,16 +431,48 @@ function mailActions(m) {
 }
 
 // ------------------------------------------------------------------ news + fans
+const NEWS_TABS = [{ v: 'all', l: 'Tümü' }, { v: 'mine', l: 'Kulübüm' }, { v: 'match', l: 'Maçlar' }, { v: 'transfer', l: 'Transfer' }, { v: 'job', l: 'Hocalar' }];
+const NEWS_KIND_X = { ...NEWS_KIND, award: 'Ödül', record: 'Rekor', job: 'Teknik direktörler', jobRumour: 'Söylenti', jobVacancy: 'Teknik direktörler', jobOffer: 'Teknik direktörler', rumour: 'Söylenti', season: 'Sezon', derby: 'Derbi', stadium: 'Stadyum', facility: 'Tesisler', career: 'Kariyer' };
+/** Our club in the story: the engine's flag when it sets one, else our club among the tagged clubs. */
+const newsMine = (n) => !!(n.mine || (n.clubIds || []).includes(sel.me().club?.id));
+const newsIn = (n, tab) => (tab === 'mine' ? newsMine(n) : tab === 'match' ? n.kind === 'match' || n.kind === 'derby' : tab === 'transfer' ? n.kind === 'transfer' || n.kind === 'rumour' : tab === 'job' ? /^job/.test(n.kind || '') : true);
+/** Lead story picture: the club's own colours behind its crest; a match splits the plate between both sides; a player stands in front of his club. */
+function leadPlate(n) {
+  const cl = (n.clubIds || []).map((id) => sel.club(id)).filter(Boolean).slice(0, 2);
+  const pl = (n.playerIds || []).map((id) => sel.player(id)).filter(Boolean)[0];
+  if (!cl.length && !pl) return null;
+  const side = (c, kids) => h('div', { class: 'nw-plate__s', style: clubVars(c) }, kids);
+  if (cl.length === 2 && (n.kind === 'match' || n.kind === 'derby')) return h('div', { class: 'nw-plate nw-plate--vs', 'aria-hidden': 'true' }, side(cl[0], crest(cl[0], 92)), side(cl[1], crest(cl[1], 92)));
+  const c = cl[0] || pl?.club;
+  if (pl) return h('div', { class: 'nw-plate nw-plate--pl', 'aria-hidden': 'true' }, side(c, [face(pl, undefined, 132), c ? h('span', { class: 'nw-plate__cr' }, crest(c, 44)) : null]));
+  return h('div', { class: 'nw-plate', 'aria-hidden': 'true' }, side(c, crest(c, 112)));
+}
+const newsKicker = (n, withDate, mineTag) => h('p', { class: 'nw-kick' }, h('b', null, NEWS_KIND_X[n.kind] || 'Gündem'), withDate ? h('span', { class: 'num' }, fmt.long(n.date)) : null, mineTag && newsMine(n) ? h('span', { class: 'nw-mine' }, 'Kulübüm') : null);
+const reportLink = (n) => (n.fixtureId && sel.fixture(n.fixtureId)?.events ? h('a', { class: 'k-link', href: `#/mac/${n.fixtureId}/sonuc` }, 'Maç raporu', icon('right', { size: 14 })) : null);
 function news(params, ctx) {
-  const tab = ctx.query?.t || ui.newsTab;
-  const items = sel.news().filter((n) => (tab === 'mine' ? n.mine : true));
+  const tab = NEWS_TABS.some((t) => t.v === ctx.query?.t) ? ctx.query.t : ui.newsTab;
+  const items = sel.news().filter((n) => newsIn(n, tab));
   const fans = fanFeed();
+  // lead: the newest day's story about our club if there is one, otherwise the newest story
+  const li = Math.max(0, items.findIndex((n, i) => n.date === items[0]?.date && newsMine(n) && i < 12));
+  const lead = items[li]; const rest = items.filter((_, i) => i !== li);
+  const limit = ui.newsN || 30; const shown = rest.slice(0, limit);
+  let lastDay = null; const rows = [];
+  for (const n of shown) {
+    if (n.date !== lastDay) { lastDay = n.date; rows.push(h('h3', { class: 'nw-day num' }, n.date === sel.date() ? 'Bugün' : fmt.long(n.date))); }
+    const L = { players: n.playerIds, clubs: n.clubIds }; const art = newsArt(n, false);
+    rows.push(h('article', { class: ['nw-item', art && 'has-art'] }, art, h('div', { class: 'nw-item__b' }, newsKicker(n, false, tab !== 'mine'),
+      h('h2', null, linkify(n.title, L)), h('p', { class: 't-prose' }, linkify(n.body, L)), reportLink(n))));
+  }
+  const LL = lead ? { players: lead.playerIds, clubs: lead.clubIds } : null; const plate = lead ? leadPlate(lead) : null;
   return h('div', null, pageHead({ title: 'Haberler', sub: 'Lig, transfer ve kulüp gündemi' }),
     h('div', { class: 'nw' },
-      h('div', { class: 'nw-main' }, seg([{ v: 'all', l: 'Tümü' }, { v: 'mine', l: 'Kulübüm' }], tab === 'fans' ? 'all' : tab, (v) => { ui.newsTab = v; go(`#/haberler?t=${v}`); }, { label: 'Haber filtresi' }),
-        items.length ? h('div', { class: 'nw-list' }, items.map((n, i) => h('article', { class: ['nw-item', i === 0 && 'is-lead', (n.clubIds?.length || n.playerIds?.length) && 'has-art'] }, newsArt(n, i === 0), h('div', { class: 'nw-item__b' }, h('p', { class: 't-xs' }, `${fmt.long(n.date)}${n.kind === 'transfer' ? ', transfer' : n.kind === 'match' ? ', maç' : ''}`), h('h2', { class: i === 0 ? 't-d2' : 't-d3' }, linkify(n.title, { players: n.playerIds, clubs: n.clubIds })), h('p', { class: 't-prose' }, linkify(n.body, { players: n.playerIds, clubs: n.clubIds })),
-          n.fixtureId && sel.fixture(n.fixtureId)?.events ? h('a', { class: 'k-link', href: `#/mac/${n.fixtureId}/sonuc` }, 'Maç raporu', icon('right', { size: 14 })) : null))))
-          : empty('news', 'Haber yok', 'Maçlar oynandıkça ve transferler yapıldıkça gündem dolacak.')),
+      h('div', { class: 'nw-main' }, h('div', { class: 'nw-filt' }, seg(NEWS_TABS, tab, (v) => { ui.newsTab = v; ui.newsN = 30; go(`#/haberler?t=${v}`); }, { label: 'Haber filtresi' })),
+        lead ? h('article', { class: ['nw-lead', plate && 'has-plate'], 'aria-label': 'Manşet' }, plate,
+          h('div', { class: 'nw-lead__b' }, newsKicker(lead, true), h('h2', null, linkify(lead.title, LL)), h('p', { class: 'nw-lead__sf' }, linkify(lead.body, LL)), reportLink(lead))) : null,
+        rows.length ? h('div', { class: 'nw-list' }, rows) : null,
+        rest.length > limit ? h('div', { class: 'nw-more' }, btn(`Daha eski haberler (${rest.length - limit})`, { kind: 'ghost', icon: 'down', onClick: () => { ui.newsN = limit + 30; refresh(); } })) : null,
+        !items.length ? empty('news', tab === 'all' ? 'Haber yok' : 'Bu başlıkta haber yok', tab === 'all' ? 'Maçlar oynandıkça ve transferler yapıldıkça gündem dolacak.' : 'Başka bir başlık seç ya da günleri ilerlet.') : null),
       h('aside', { class: 'nw-fans', 'aria-label': 'Taraftar akışı' }, h('h2', { class: 't-h' }, 'Tribünden'), h('p', { class: 't-xs' }, 'Taraftarların ne düşündüğü maç sonuçları ve kararlarınla değişir.'),
         fans.length ? h('ul', { class: 'hm-fans' }, fans.slice(0, 20).map((p) => fanPost(p, { full: true }))) : empty('heart', 'Tribün sessiz', 'İlk maçtan sonra taraftarlar konuşmaya başlar.'))));
 }

@@ -48,8 +48,9 @@ export function seg(opts, value, onChange, o = {}) {
 }
 
 /** Page header: wide title + subline, KPI strip on the right. */
-export function pageHead({ title, sub, kpis, actions, eyebrow }) {
-  return h('header', { class: 'k-ph' },
+export function pageHead({ title, sub, kpis, actions, eyebrow, mark }) {
+  // mark: the screen's own emblem (a competition's logo); the club band shows it in place of our crest
+  return h('header', { class: 'k-ph' }, mark ? h('span', { class: 'k-ph__mark', hidden: true }, mark) : null,
     h('div', { class: 'k-ph__t' }, h('div', { class: 'k-ph__tx' }, eyebrow && h('div', { class: 'k-ph__eb' }, eyebrow), h('h1', { class: 't-d2' }, title), sub && h('p', { class: 'k-ph__sub' }, sub))),
     kpis && kpis.length ? kpiStrip(kpis) : null,
     actions && h('div', { class: 'k-ph__act' }, actions));
@@ -166,12 +167,27 @@ export function clubName(club, o = {}) {
  * @param {any} club @param {number} [size]
  */
 const CREST_EL = new Map();
+/**
+ * Every crest copy gets its own clip/gradient ids. Copies of one club share the same ids otherwise, and
+ * url(#id) resolves to the first copy in the document: when that one sits in a hidden subtree (the side
+ * rail on a phone) the clip is lost and every other copy of that crest draws as a bare square.
+ */
+let CREST_N = 0;
+function uniqIds(el) {
+  const ids = el.querySelectorAll('[id]'); if (!ids.length) return;
+  const sfx = `_${(++CREST_N).toString(36)}`; const map = new Map();
+  ids.forEach((n) => { map.set(n.id, n.id + sfx); n.id += sfx; });
+  el.querySelectorAll('[fill^="url(#"],[stroke^="url(#"],[clip-path^="url(#"]').forEach((n) => {
+    for (const a of ['fill', 'stroke', 'clip-path']) { const v = n.getAttribute(a); const k = v && v.startsWith('url(#') ? map.get(v.slice(5, -1)) : null; if (k) n.setAttribute(a, `url(#${k})`); }
+  });
+}
 export function crest(club, size = 28) {
   if (!club) return h('span', { class: 'k-crest', style: { width: `${size}px`, height: `${size}px` } });
   const k = `${club.name}|${(club.colors || []).join(',')}|${club.abbr || ''}|${club.short || ''}|${club.founded || ''}|${club.design?.crest ? JSON.stringify(club.design.crest) : ''}|${crestTier(size)}`;
   let tpl = CREST_EL.get(k);
   if (!tpl) { tpl = svgEl(crestSvg(club, size)); if (CREST_EL.size > 3000) CREST_EL.clear(); CREST_EL.set(k, tpl); }
   const el = /** @type {SVGElement} */ (tpl.cloneNode(true));
+  uniqIds(el);
   el.setAttribute('width', String(size)); el.setAttribute('height', String(size));
   if (club.id != null) el.setAttribute('data-club', String(club.id));
   return el;
