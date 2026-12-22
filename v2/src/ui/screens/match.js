@@ -9,6 +9,7 @@
  * @module ui/screens/match
  */
 import { createDirector, MODES } from '../../render/highlights.js';
+import { createBoard2d } from '../../render/board2d.js';
 import { createPitch } from '../../render/pitch.js';
 import { createMatchView } from '../../render3d/view.js';
 import { resolveKits, lookFor, setFaceSource } from '../../render/sprites.js';
@@ -29,7 +30,6 @@ import { createCeremony, introOn, flagAt } from '../../render/ceremony.js';
 import { crestBitmap } from '../../render/crestbmp.js';
 import { crowdKindOf } from '../../render/crowd.js';
 import { ZOOMS } from '../../render/camera.js';
-import { IP_ROLES } from '../../match/roles.js';
 import * as SFX from '../../audio/sfx.js';
 import * as MUS from '../../audio/music.js';
 import { recordCommands, fastForward, tickOf, captureInputs, applyInputs, saveLive, loadLive, clearLive, matchesSetup } from './match-resume.js';
@@ -197,11 +197,14 @@ export function mountMatch(root, o) {
   D.paused = st.paused;
 
   // ---------- pitch ----------
+  // Tümü: the user's own 2D/3D choice. Genel özet / Önemli anlar: moments play in 3D (the roll between them is on the
+  // live 2D board), unless the user picked a view by hand during this match (st.kindPin).
+  function kindFor(m) { return m === 'full' || st.kindPin ? LS('match_render', '2d') : '3d'; }
   // 2D canvas view or the 3D view (setting menajer2_match_render '2d'|'3d'; 3D falls back to 2D without WebGL)
   const pitch = createMatchView(cv, {
     base: (o.assets && o.assets.sprites) || 'assets/sprites/', kits, view: st.view, zoom: st.zoom, lite, night: venue.night !== false, big: seats > 30000, city: (venue.city || '').toLocaleUpperCase('tr'), country: teams[0].country, seats, stadium: teams[0].design && teams[0].design.stadium,
     crowd: { fill: Math.min(1, att / seats), awayFill: venue.awayFill ?? 0.6, hc: kits[0].main, hc2: kits[0].sec, ac: kits[1].main, ac2: kits[1].sec, atmo: venue.atmo ?? 0.7, name: teams[0].short },
-  }, { create2d: createPitch, kind: o.render || LS('match_render', '2d'), onCanvas: (c) => { try { if (ro) { ro.disconnect(); ro.observe(c); } } catch (e) { /* not mounted yet */ } }, onKind: () => { try { renderControls(); } catch (e) { /* first call */ } } });
+  }, { create2d: createPitch, kind: o.render || kindFor(st.mode), onCanvas: (c) => { try { if (ro) { ro.disconnect(); ro.observe(c); } } catch (e) { /* not mounted yet */ } }, onKind: () => { try { renderControls(); } catch (e) { /* first call */ } } });
 
   // ---------- pre-match: choreography (card mosaics) and the ceremony ----------
   // settings (T5): menajer2_match_cere 'on'|'off', menajer2_match_flares 'on'|'off'
@@ -371,46 +374,32 @@ export function mountMatch(root, o) {
     const el = h('section', { class: `mx-bp mx-bp--${cls}`, 'aria-label': title }, h('header', { class: 'mx-bp__h' }, ttl), body);
     BP[k] = { el, body, ttl, key: null }; return el;
   };
-  board.append(h('div', { class: 'mx-board__score' }),
-    panel('luH', 'lu mx-bp--luh', 'Diziliş'), panel('st', 'st', 'Maç istatistikleri'), panel('ev', 'ev', 'Maçta olanlar'), panel('luA', 'lu mx-bp--lua', 'Diziliş'),
+  // the live 2D pitch: moving discs (shirt numbers, ball carrier ringed), drawn every frame while the board is open
+  const liveCv = h('canvas', { class: 'mx-live__cv', role: 'img', 'aria-label': 'Canlı 2D saha: oyuncular ve top' });
+  const liveCap = h('p', { class: 'mx-live__cap', 'aria-live': 'polite' });
+  const liveKey = h('div', { class: 'mx-live__key' },
+    h('span', null, h('i', { style: { background: COL(kits[0].main, '#6E9BE6'), boxShadow: `0 0 0 2px ${COL(kits[0].sec, '#fff')}` } }), teams[0].short || abbrOf(teams[0])),
+    h('span', null, h('i', { style: { background: COL(kits[1].main, '#C9D2CF'), boxShadow: `0 0 0 2px ${COL(kits[1].sec, '#fff')}` } }), teams[1].short || abbrOf(teams[1])),
+    h('span', null, h('i', { class: 'mx-live__own' }), 'Topa sahip oyuncu'));
+  const live = h('section', { class: 'mx-bp mx-bp--live', 'aria-label': 'Canlı 2D saha' }, h('div', { class: 'mx-live' }, liveCv, liveCap), liveKey);
+  const infoById = new Map();
+  const b2 = createBoard2d(liveCv, { kits, info: (id) => { let r = infoById.get(id); if (!r) { const p = S.players.find((q) => q.id === id); if (!p) return null; r = { num: p.num, gk: !!p.gk, side: p.side, name: nameOf(id) || p.short || p.name }; infoById.set(id, r); } return r; } });
+  const liveRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => b2.resize()) : null; if (liveRo) liveRo.observe(liveCv);
+  board.append(h('div', { class: 'mx-board__score' }), live,
+    panel('st', 'st', 'Maç istatistikleri'), panel('ev', 'ev', 'Maçta olanlar'),
     panel('tip', 'tip', 'Yardımcı önerileri'), panel('pos', 'pos', 'Ortalama konumlar ve takım istatistikleri'), panel('tbl', 'tbl', 'Canlı puan durumu'), panel('sc', 'sc', 'Canlı skorlar'));
   BP.tbl.el.hidden = true; BP.sc.el.hidden = true;
-  function setBoard(on, keep) {
-    st.board = !!on; root.classList.toggle('mx--board', st.board); board.hidden = !st.board;
+  function setBoard(on, keep, auto) {
+    if (!!on === st.board) return;
+    st.board = !!on; root.classList.toggle('mx--board', st.board); board.hidden = !st.board; infoById.clear(); b2.clearTrail();
+    root.classList.toggle('mx--boardauto', st.board && !!auto); D.board = st.board;
+    // a hand toggle in a highlight mode holds until the screen's own stage changes (next moment or next roll)
+    if (!auto && D.stage) st.boardHold = D.stage;
     if (!keep) LSset('match_board', st.board ? '1' : '0');
     if (st.board) renderBoard(); else st.boardJump = true;   // the camera snaps back to play instead of sweeping across
     renderTip(); renderControls();
   }
-  /** engine players by id (slot geometry and roles); empty without the raw engine (tests, replays) */
-  function rawById() { const E = match.raw && match.raw.match; const m = new Map(); if (E && E.ps) for (const p of E.ps) m.set(p.id, p); return m; }
-  function roleOf(r) {
-    const R = r && r.ipRole && IP_ROLES[r.ipRole];
-    if (R && R.name) { const w = R.name.split(/\s+/).filter(Boolean); return { ab: (w.length > 1 ? w.map((x) => x[0]).join('') : R.name.slice(0, 3)).slice(0, 3).toLocaleUpperCase('tr'), name: R.name }; }
-    const sl = r && r.sd && r.sd.slot ? String(r.sd.slot) : ''; const ab = POS_TR[sl] || POS_TR[sl.replace(/[LR]$/, '')] || '';
-    return { ab, name: ab };
-  }
-  function shirt(main, trim, num) {
-    const i = document.createElement('i'); i.className = 'mx-lu__sh'; const m = COL(main, '#6E9BE6'); const n = Number.isFinite(+num) && num != null ? String(+num) : '';
-    i.innerHTML = `<svg viewBox="0 0 32 30" aria-hidden="true"><path d="M11 2 5 4.5 1 11.5l4.6 2.6 2-2.8V28h16.8V11.3l2 2.8 4.6-2.6-4-7L21 2c-1 2.4-2.8 3.8-5 3.8S12 4.4 11 2z" fill="${m}" stroke="${COL(trim, '#FFFFFF')}" stroke-width="1.4" stroke-linejoin="round"/><text x="16" y="21.5" text-anchor="middle" font-size="10.5" font-weight="800" fill="${inkOn(m)}">${n}</text></svg>`;
-    return i;
-  }
   const cardIc = (p) => (p.card === 'y' ? h('i', { class: 'mx-card mx-card--y', 'aria-label': 'Sarı kart' }) : p.card === 'r' ? h('i', { class: 'mx-card mx-card--r', 'aria-label': 'Kırmızı kart' }) : null);
-  /** one team's shape on a small vertical pitch, attacking up: shirt, number, rating, role abbreviation, name */
-  function lineupEl(sd, raw) {
-    const xi = S.players.filter((p) => p.side === sd).sort(byLine);
-    const pitchEl = h('div', { class: 'mx-lu' }, h('i', { class: 'mx-lu__box mx-lu__box--t' }), h('i', { class: 'mx-lu__box mx-lu__box--b' }), h('i', { class: 'mx-lu__mid' }));
-    let k = 0;
-    for (const p of xi) {
-      const r = raw.get(p.id); let d, l;
-      if (r && r.sd && r.sd.d != null) { d = r.sd.d; l = r.sd.l; } else if (p.gk) { d = -1; l = 0; } else { d = Math.floor(k / 4) * 0.5; l = ((k % 4) - 1.5) / 1.5 * 0.8; k++; }
-      const ro = roleOf(r); const rt = p.rating || 6; const kit = kits[sd];
-      pitchEl.append(h('div', { class: 'mx-lu__p', style: { left: `${50 + l * 40}%`, top: `${d <= -0.5 ? 91 : 72 - Math.max(0, Math.min(1, d)) * 62}%` }, title: `${p.name || nameOf(p.id)}${ro.name ? ` · ${ro.name}` : ''} · puan ${fmt1(rt)}` },
-        shirt(p.gk ? kit.gk : kit.main, p.gk ? '#14191B' : kit.sec, p.num),
-        h('span', { class: 'mx-lu__m' }, h('b', { class: 'mx-lu__rt' + (rt >= 7.5 ? ' hi' : rt < 6 ? ' lo' : '') }, fmt1(rt)), ro.ab ? h('em', null, ro.ab) : null),
-        h('span', { class: 'mx-lu__nm' }, h('span', null, nameOf(p.id) || p.short || p.name), cardIc(p))));
-    }
-    return pitchEl;
-  }
   /** shots, shots on target, xG (when the engine counts it), corners, possession: value, split bar, value */
   function statBars(sp) {
     const hasXg = teams.some((T) => (T.stats || {}).xg != null);
@@ -471,10 +460,8 @@ export function mountMatch(root, o) {
   }
   function renderBoard() {
     if (!st.board) return;
-    const vt = D.viewTime(); const sp = statPairs(teams); const raw = rawById();
+    const vt = D.viewTime(); const sp = statPairs(teams);
     board.firstChild.replaceChildren(...boardScore());
-    BP.luH.ttl.textContent = `${teams[0].short || abbrOf(teams[0])} dizilişi`; BP.luA.ttl.textContent = `${teams[1].short || abbrOf(teams[1])} dizilişi`;
-    BP.luH.body.replaceChildren(lineupEl(0, raw)); BP.luA.body.replaceChildren(lineupEl(1, raw));
     BP.st.body.replaceChildren(statBars(sp));
     BP.ev.body.replaceChildren(eventsEl(vt));
     BP.pos.body.replaceChildren(posEl(sp));
@@ -579,13 +566,13 @@ export function mountMatch(root, o) {
     const T = teams[userSide];
     openMenu(anchor, 'Bağırış', SHOUT_CHIPS.map((k) => [k, CHIP_TR[k], SHOUT_DESC[k]]), T.shout, (k) => { match.shout(userSide, k); setTimeout(renderControls, 60); });
   }
-  function setMode(m) { st.mode = m; D.setMode(m); LSset('match_hl', m); renderControls(); }
+  function setMode(m) { st.mode = m; D.setMode(m); if (!st.an3d && !st.reel) { const k = kindFor(m); if (pitch.kind !== k) pitch.setKind(k); } if (m === 'full' && st.board && root.classList.contains('mx--boardauto')) setBoard(false, true, true); LSset('match_hl', m); renderControls(); }
   function setNames(m) { st.names = m; LSset('match_names3', m); renderControls(); }
   function setView(v) { st.view = v; pitch.setView(v); LSset('match_view2', v); renderControls(); }
   /** camera cycle: TV → (3D only) the high 'yüksek kamera' → the close 'yakın kamera' → the overhead view → TV */
   function nextCam() { const v = pitch.view, d3 = pitch.kind === '3d'; return !d3 ? (v === 'top' ? 'tv' : 'top') : v === 'tv' ? 'high' : v === 'high' ? 'near' : v === 'near' ? 'top' : 'tv'; }
   function setZoom(z) { st.zoom = z; pitch.setZoom(z); LSset('match_zoom', z); renderControls(); }
-  function setRender(k) { st.an3d = false; LSset('match_render', k); pitch.setKind(k); renderControls(); }
+  function setRender(k) { st.an3d = false; if (st.mode !== 'full') st.kindPin = true; LSset('match_render', k); pitch.setKind(k); renderControls(); }
   function openTactics(tab) {
     // T5 in-match panel (live-tactics.js): changes the running match; pauses while open
     if (o.openTactics) { o.openTactics(ctl$, { userSide, tab: typeof tab === 'string' ? tab : undefined, onChange: () => { renderControls(); renderPane(); } }); return; }
@@ -765,6 +752,8 @@ export function mountMatch(root, o) {
     let cine = null; if (st.cut) { st.cut.t += dt; if (st.cut.t > st.cut.dur || D.replay || D.skipping) st.cut = null; else if (st.cut.t > 0) cine = cutShot(st.cut, s); }
     if (st.an.on) { anT += dt; if (anT > 0.5) { anT = 0; st.anHeat = anHeat(); renderAn(); } }
     // the board covers the pitch: no drawing at all while it is open (the match itself keeps running above)
+    autoStage();
+    if (s && st.board) { b2.draw(s, { userSide, names: st.names !== 'none', owner: s.ball.owner }); liveCaption(s); }
     if (s && !st.board) { pitch.render({ s, t: D.viewTime(), track: D.track, info, jumped: D.jumped || st.boardJump, names: st.names, an: anOpts(), tape: D.tape, cine, receiver: pendingReceiver(D.events, D.viewTime(), s.ball.owner), emphasis: D.emphasis, replay: !!D.replay, fade: D.fade, focus: celebFocus(s, D.viewTime()), zoomBoost: D.replay ? 0 : D.emphasis ? 0.8 : D.track.shotAt(D.viewTime()) ? 0.5 : 0 }, dt); st.boardJump = false; }
     const f = hudFrame(D, s);
     if (f) { hud.score(f.score || S.score); hud.clock(f.clock != null ? f.clock : S.clock, f.ml || String(f.min), f.added != null ? f.added : S.added); }
@@ -779,6 +768,20 @@ export function mountMatch(root, o) {
       SFX.setAmb(D.paused || st.ht ? 0.04 : 0.12 + 0.14 * adv); SFX.setTension(Math.max(0, (adv - 0.7) / 0.3)); for (const c of [pitch.crowd(), pitch.crowdNear()]) if (c && c.setTension) c.setTension(Math.max(0, (adv - 0.72) / 0.28));
       SFX.update({ playing: !D.paused, live: S.phase === 'live' || S.phase === 'restart', fast: st.speed >= 4 || D.skipping, score: S.score, minute: S.minute, homeShots: (teams[0].stats || {}).shots || 0 }); }
     statT += dt; if (statT > 1) { statT = 0; drawMomentum(); renderWidgets(); renderSquad(); if (st.tab === 'feed') renderKeyEvents(); renderTip(); renderBoard(); { const sp = statPairs(teams)[0]; hud.possession(sp.fa === '–' ? null : userSide ? sp.b : sp.a); } if (st.tab === 'stats') renderStats(); else if (st.tab === 'players' && !st.pickOut) renderPlayersSoon(); if (!D.paused && st.subQ.length && S.phase === 'restart') flushSubs(false); }
+  }
+
+  /** Genel özet / Önemli anlar: the live 2D board while the clock rolls, the match view (3D) for every moment */
+  function autoStage() {
+    const sg = st.cer || st.reel || st.ended ? null : D.stage;
+    if (st.boardHold && st.boardHold !== sg) st.boardHold = null;
+    if (!sg || st.boardHold) { if (!sg && st.board && root.classList.contains('mx--boardauto')) setBoard(false, true, true); return; }
+    const want = sg === 'board'; if (want !== st.board) setBoard(want, true, true);
+    D.board = st.board;
+  }
+  function liveCaption(s) {
+    const own = s.ball.owner != null ? S.players.find((p) => p.id === s.ball.owner) : null;
+    const tx = D.skipping && D.mode !== 'full' ? `İleri sarılıyor · sıradaki önemli anda maç görüntüsüne geçilecek` : own ? `${nameOf(own.id) || own.name} topla, ${teams[own.side].short || abbrOf(teams[own.side])}` : 'Top oyunda';
+    if (tx !== liveCap.textContent) liveCap.textContent = tx;
   }
 
   // ---------- keyboard ----------
@@ -849,7 +852,7 @@ export function mountMatch(root, o) {
   }
   function destroy() {
     if (st.destroyed) return; st.destroyed = true; cancelAnimationFrame(raf); removeEventListener('keydown', onKey); removeEventListener('resize', resize); if (ro) ro.disconnect();
-    SFX.stop(); MUS.duck(false); pitch.destroy(); hud.destroy();
+    SFX.stop(); MUS.duck(false); pitch.destroy(); hud.destroy(); if (liveRo) liveRo.disconnect(); b2.destroy();
   }
 
   renderControls(); renderTabs(); renderPane(); SFX.setQuiet(st.speed >= 4);

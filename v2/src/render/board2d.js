@@ -1,0 +1,90 @@
+/**
+ * Live 2D board pitch ("Pano"): the match as moving discs on a flat, top-down pitch, like a classic manager game's 2D
+ * view. Draws from the director's sample every frame (positions are already interpolated by the tape), so it costs
+ * a few hundred canvas calls; no sprites, no WebGL. Main thread only.
+ *
+ *   const b = createBoard2d(canvas, { kits, info: (id) => ({ num, gk, side, name }) });
+ *   b.draw(sample, { owner, userSide, names: true }); b.resize(); b.destroy();
+ * @module render/board2d
+ */
+
+const L = 105, W = 68;
+const hex = (c, d) => (/^#[0-9a-f]{3,8}$/i.test(String(c || '')) ? String(c) : d);
+/** perceived lightness 0..1 (for the number colour on a disc) */
+function light(c) {
+  let s = String(c).slice(1); if (s.length === 3) s = s.split('').map((x) => x + x).join('');
+  const n = parseInt(s.slice(0, 6), 16); if (!Number.isFinite(n)) return 0.5;
+  return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+}
+
+/**
+ * @param {HTMLCanvasElement} canvas
+ * @param {{kits:any[], info:(id:number)=>({num?:number, gk?:boolean, side?:number, name?:string}|null)}} o
+ */
+export function createBoard2d(canvas, o) {
+  const g = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+  let cw = 0, ch = 0, dpr = 1, sc = 1, ox = 0, oy = 0;
+  const trail = [];   // recent ball spots (pitch metres) for a short fading trail
+  function resize() {
+    const r = canvas.getBoundingClientRect(); dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+    const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+    if (w !== canvas.width || h !== canvas.height) { canvas.width = w; canvas.height = h; }
+    cw = w; ch = h; const m = 3.2;   // metres of run-off around the lines
+    sc = Math.min(cw / (L + 2 * m), ch / (W + 2 * m)); ox = (cw - L * sc) / 2; oy = (ch - W * sc) / 2;
+  }
+  const X = (x) => ox + x * sc, Y = (y) => oy + y * sc;
+  function pitch() {
+    g.fillStyle = '#17331F'; g.fillRect(0, 0, cw, ch);
+    for (let i = 0; i < 12; i++) { g.fillStyle = i % 2 ? '#1E4428' : '#21492C'; g.fillRect(X(i * L / 12), Y(0), L / 12 * sc + 0.5, W * sc); }
+    g.strokeStyle = 'rgba(236,244,238,.55)'; g.lineWidth = Math.max(1, 0.16 * sc);
+    g.strokeRect(X(0), Y(0), L * sc, W * sc);
+    g.beginPath(); g.moveTo(X(L / 2), Y(0)); g.lineTo(X(L / 2), Y(W)); g.stroke();
+    g.beginPath(); g.arc(X(L / 2), Y(W / 2), 9.15 * sc, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = 'rgba(236,244,238,.6)'; g.beginPath(); g.arc(X(L / 2), Y(W / 2), Math.max(1.5, 0.3 * sc), 0, Math.PI * 2); g.fill();
+    for (const s of [0, 1]) {
+      const x0 = s ? L : 0, d = s ? -1 : 1;
+      g.strokeRect(Math.min(X(x0), X(x0 + d * 16.5)), Y(W / 2 - 20.16), 16.5 * sc, 40.32 * sc);
+      g.strokeRect(Math.min(X(x0), X(x0 + d * 5.5)), Y(W / 2 - 9.16), 5.5 * sc, 18.32 * sc);
+      g.beginPath(); g.arc(X(x0 + d * 11), Y(W / 2), Math.max(1.2, 0.25 * sc), 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(X(x0 + d * 11), Y(W / 2), 9.15 * sc, s ? Math.PI - 0.93 : -0.93, s ? Math.PI + 0.93 : 0.93); g.stroke();
+      g.fillStyle = 'rgba(236,244,238,.85)'; g.fillRect(s ? X(L) : X(0) - 1.6 * sc, Y(W / 2 - 3.66), 1.6 * sc, 7.32 * sc); g.fillStyle = 'rgba(236,244,238,.6)';
+    }
+  }
+  /**
+   * @param {{players:any[], ball:any}} s director sample
+   * @param {{owner?:number|null, userSide?:number, names?:boolean, focus?:number|null}} [v]
+   */
+  function draw(s, v = {}) {
+    if (!s) return; if (!cw || canvas.clientWidth * dpr !== cw && Math.abs(canvas.clientWidth * dpr - cw) > 1 || Math.abs(canvas.clientHeight * dpr - ch) > 1) resize(); if (cw < 4) return;
+    pitch();
+    const B = s.ball; trail.push([B.x, B.y]); if (trail.length > 10) trail.shift();
+    const r = Math.max(6, Math.min(15, 1.5 * sc)), fs = Math.round(r * 1.05);
+    // ball trail
+    for (let i = 1; i < trail.length; i++) { const a = trail[i - 1], b = trail[i]; if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 6) continue; g.strokeStyle = `rgba(255,255,255,${(i / trail.length) * 0.35})`; g.lineWidth = Math.max(1, r * 0.35); g.beginPath(); g.moveTo(X(a[0]), Y(a[1])); g.lineTo(X(b[0]), Y(b[1])); g.stroke(); }
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const owner = v.owner != null ? v.owner : B.owner;
+    // our side drawn last (on top) so it is never hidden in a crowd
+    const order = s.players.slice().sort((a, b) => (a.side === v.userSide ? 1 : 0) - (b.side === v.userSide ? 1 : 0));
+    for (const p of order) {
+      const inf = o.info(p.id) || {}; const kit = o.kits[p.side] || o.kits[0];
+      const fill = hex(inf.gk ? kit.gk : kit.main, p.side ? '#C9D2CF' : '#6E9BE6'), edge = hex(inf.gk ? kit.gkSec || '#14191B' : kit.sec, '#FFFFFF');
+      const x = X(p.x), y = Y(p.y);
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(x + r * 0.18, y + r * 0.28, r, r * 0.9, 0, 0, Math.PI * 2); g.fill();
+      if (p.id === owner) { g.strokeStyle = '#FFE066'; g.lineWidth = Math.max(2, r * 0.32); g.beginPath(); g.arc(x, y, r * 1.45, 0, Math.PI * 2); g.stroke(); }
+      g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = edge; g.lineWidth = Math.max(1.5, r * 0.2); g.stroke();
+      if (inf.num != null) { g.fillStyle = light(fill) > 0.62 ? '#14191B' : '#F4F7F5'; g.font = `800 ${fs}px system-ui, sans-serif`; g.fillText(String(inf.num), x, y + fs * 0.05); }
+      if (v.names && inf.name && (p.id === owner || p.id === v.focus || sc > 7.5)) {
+        const nf = Math.round(Math.max(10 * dpr, r * 0.95)); g.font = `600 ${nf}px system-ui, sans-serif`;
+        const tw = g.measureText(inf.name).width + nf * 0.7, ty = y + r + nf * 0.85;
+        g.fillStyle = 'rgba(9,15,16,.72)'; g.fillRect(x - tw / 2, ty - nf * 0.62, tw, nf * 1.24);
+        g.fillStyle = p.id === owner ? '#FFE066' : '#E9F0EE'; g.fillText(inf.name, x, ty + nf * 0.04);
+      }
+    }
+    // the ball (lifted: bigger, with its shadow left on the grass)
+    const z = Math.max(0, B.z || 0), br = Math.max(3.5, 0.55 * sc) * (1 + Math.min(0.8, z / 6));
+    g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.arc(X(B.x) + z * sc * 0.25, Y(B.y) + z * sc * 0.35, Math.max(3, 0.5 * sc), 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#FFFFFF'; g.strokeStyle = '#14191B'; g.lineWidth = Math.max(1, br * 0.28); g.beginPath(); g.arc(X(B.x), Y(B.y), br, 0, Math.PI * 2); g.fill(); g.stroke();
+  }
+  return { draw, resize, clearTrail() { trail.length = 0; }, destroy() { trail.length = 0; } };
+}

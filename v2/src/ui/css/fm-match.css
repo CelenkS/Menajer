@@ -9,10 +9,9 @@
 .mx-board[hidden],.mx-bp[hidden]{display:none!important}
 .mx-board{grid-area:stage;position:relative;z-index:9;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;
   display:grid;gap:10px;padding:12px;align-content:start;background:var(--mx-bg,#0E1416);color:var(--mx-tx);font-size:13px;
-  grid-template-columns:repeat(4,minmax(0,1fr));grid-template-areas:"luh st ev lua" "tip pos pos tbl"}
-.mx-board.mx-board--notbl{grid-template-areas:"luh st ev lua" "tip pos pos pos"}
+  grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"live live st" "live live ev" "pos pos tip" "pos pos tbl"}
+.mx-board.mx-board--notbl{grid-template-areas:"live live st" "live live ev" "pos pos tip"}
 .mx--board .mx-cv{visibility:hidden}
-@media (min-width:1280px) and (min-height:521px){ .mx--board .mx-side{visibility:hidden;pointer-events:none} }
 .mx--board .mx-dlg{z-index:21}
 .mx--cere .mx-board{display:none}
 .mx--board.mx--cere .mx-cv{visibility:visible}
@@ -23,10 +22,21 @@
 .mx-bp__t{margin:0;font-family:var(--mx-fd,inherit);font-weight:var(--mx-black,800);font-size:12.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--mx-tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mx-bp__b{flex:1;min-height:0;padding:10px 12px 12px;overflow:auto}
 .mx-bp__empty{margin:0;padding:18px 4px;color:var(--mx-mu);font-size:13px;line-height:1.45;text-align:center}
-.mx-bp--luh{grid-area:luh} .mx-bp--lua{grid-area:lua} .mx-bp--st{grid-area:st} .mx-bp--ev{grid-area:ev}
+.mx-bp--live{grid-area:live} .mx-bp--st{grid-area:st} .mx-bp--ev{grid-area:ev}
 .mx-bp--tip{grid-area:tip} .mx-bp--pos{grid-area:pos} .mx-bp--tbl{grid-area:tbl}
 .mx-bp--ev .mx-bp__b,.mx-bp--tip .mx-bp__b{max-height:360px}
-.mx-bp--lu .mx-bp__b{padding:8px}
+/* live 2D pitch (render/board2d.js): the pitch at its own aspect, a caption over its foot, a colour key under it */
+.mx-bp--live{padding:8px;gap:6px;justify-content:flex-start}
+.mx-live{position:relative;width:100%;aspect-ratio:111.4/74.4;border-radius:8px;overflow:hidden;background:#17331F}
+.mx-live__cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.mx-live__cap{position:absolute;left:8px;bottom:8px;margin:0;max-width:calc(100% - 16px);padding:4px 9px;border-radius:6px;background:rgba(9,15,16,.78);color:var(--mx-tx);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.mx-live__key{display:flex;flex-wrap:wrap;gap:6px 16px;padding:2px 4px;font-size:12px;color:var(--mx-tx2)}
+.mx-live__key span{display:inline-flex;align-items:center;gap:7px} .mx-live__key i{width:11px;height:11px;border-radius:50%}
+.mx-live__key i.mx-live__own{background:transparent;box-shadow:inset 0 0 0 2px #FFE066}
+/* the board the screen opens by itself between moments (Genel özet, Önemli anlar) fades in; the pitch fades in from the cut */
+@keyframes mx-bfade{from{opacity:0}to{opacity:1}}
+.mx--boardauto .mx-board{animation:mx-bfade .22s ease-out}
+@media (prefers-reduced-motion:reduce){ .mx--boardauto .mx-board{animation:none} }
 
 /* line-ups: small vertical pitch, attacking up */
 .mx-lu{position:relative;width:100%;aspect-ratio:68/84;max-height:340px;margin:0 auto;border-radius:6px;background:repeating-linear-gradient(180deg,#1D4A2C 0 10%,#1A4428 10% 20%);box-shadow:inset 0 0 0 1px rgba(233,240,238,.22)}
@@ -99,8 +109,8 @@
 
 /* medium desktops: two columns */
 @media (max-width:1279px){
-  .mx-board{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"luh lua" "st ev" "tip tbl" "pos pos"}
-  .mx-board.mx-board--notbl{grid-template-areas:"luh lua" "st ev" "tip tip" "pos pos"}
+  .mx-board{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"live live" "st ev" "tip tbl" "pos pos"}
+  .mx-board.mx-board--notbl{grid-template-areas:"live live" "st ev" "tip tip" "pos pos"}
 }
 /* tablets and phones: one column; the board shows its own score line (the score bug is on the hidden pitch) */
 @media (max-width:999px),(max-height:520px){

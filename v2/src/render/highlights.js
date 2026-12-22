@@ -39,6 +39,24 @@ export function highlightTail(e, mode) {
 }
 
 /**
+ * What the screen shows in a highlight mode ('ext' Genel özet, 'key' Önemli anlar): the live 2D board ("Pano", moving
+ * dots on a flat pitch) while the clock rolls between highlights, the match view (3D when available) once a highlight
+ * or its replay plays. 'full' (Tümü) → null: the user's own view choice stands. Pure; exported for tests.
+ * @param {string} mode @param {{skipping?:boolean, replay?:boolean, inSeg?:boolean, ended?:boolean}} s
+ * @returns {'board'|'pitch'|null}
+ */
+export function stageFor(mode, s) {
+  if (mode !== 'ext' && mode !== 'key') return null;
+  if (s.ended) return null;
+  if (s.replay || s.inSeg) return 'pitch';
+  return s.skipping ? 'board' : 'pitch';
+}
+/** Clock rate between highlights while the 2D board is on screen (× the chosen speed / 2, min 1): readable, still quick. */
+export const BOARD_ROLL = { ext: 10, key: 16 };
+/** The roll rate between highlights: 45× when nothing is drawn, BOARD_ROLL[mode] while the board shows the play. Pure. */
+export function rollRate(mode, speed, board) { return (board && BOARD_ROLL[mode] ? BOARD_ROLL[mode] : 45) * Math.max(1, (speed || 1) / 2); }
+
+/**
  * Build-up start for a highlight: walk back while the same side keeps the ball (no dead ball), clamp 5..14 s.
  * @param {{frames:any[], index:(t:number)=>number}} tape @param {any} e @param {number} side
  */
@@ -104,6 +122,8 @@ export function createDirector(match, o = {}) {
     tape, track, events, segs, goals: [], run: createRunStats(),
     mode: o.mode || 'full', speed: o.speed || 1, ph: 0, state: 'live', paused: false, lead: o.lead || 2.2,
     replay: null, sample: null, rate: 1, skipping: false, fade: 0, jumped: true, replays: o.replays !== false,
+    /** the screen sets this while its 2D board is showing the roll between highlights (slower, watchable roll) */
+    board: false, /** 'board' | 'pitch' | null: see stageFor() */ stage: null,
   };
   match.on((e) => {
     if (e.t == null) e.t = S.t;
@@ -175,7 +195,7 @@ export function createDirector(match, o = {}) {
         if (nx && tape.end >= nx.t0) { // cut to the build-up of the next highlight
           dispatch(nx.t0, { skipping: true }); D.ph = nx.t0; D.jumped = true; D.fade = 0.7; D.skipping = false; adv = 0; D.cut = { seg: nx, n: (D.cut?.n || 0) + 1 };
         } else if (stalled && (!nx || nx.t0 > tape.end)) { D.skipping = true; adv = tape.end - D.ph; D.jumped = true; D.fade = 0.3;   // nothing left before the break: go straight to it
-        } else { D.skipping = true; adv = Math.min(dt * 45 * Math.max(1, D.speed / 2), Math.max(0, tape.end - D.lead - D.ph)); }
+        } else { D.skipping = true; adv = Math.min(dt * rollRate(D.mode, D.speed, D.board), Math.max(0, tape.end - D.lead - D.ph)); }
       }
     }
     // dead ball: look ahead for the restart and cut the walk-into-shape (any mode, any speed)
@@ -193,8 +213,9 @@ export function createDirector(match, o = {}) {
     // half/full time reached on screen
     const f = tape.frameAt(D.ph);
     if (stalled && D.ph >= tape.end - 0.05) { const k = S.phase; if (k === 'ht' && D.state !== 'ht') { D.state = 'ht'; dispatch(1e9, { skipping: false }); o.onPhase && o.onPhase('ht'); } else if (k === 'ft' && D.state !== 'ft') { D.state = 'ft'; dispatch(1e9, { skipping: false }); o.onPhase && o.onPhase('ft'); } }
-    if (D.pendingReplay && D.ph >= D.pendingReplay.at) { startReplay(D.pendingReplay.e); D.pendingReplay = null; captureGoals(D); D.frame = f; D.sample = tape.sample(D.replay.t, D.sample || undefined); return D.sample; }   // first replay frame: camera snaps to the replay, not the live play
+    if (D.pendingReplay && D.ph >= D.pendingReplay.at) { D.stage = stageFor(D.mode, { replay: true }); startReplay(D.pendingReplay.e); D.pendingReplay = null; captureGoals(D); D.frame = f; D.sample = tape.sample(D.replay.t, D.sample || undefined); return D.sample; }   // first replay frame: camera snaps to the replay, not the live play
     captureGoals(D);
+    D.stage = stageFor(D.mode, { skipping: D.skipping, replay: !!D.replay, inSeg: !!inSeg(D.ph), ended: D.state === 'ft' });
     D.sample = tape.sample(D.ph, D.sample || undefined); D.frame = f;
     return D.sample;
   };

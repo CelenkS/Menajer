@@ -349,8 +349,7 @@ button.mx-sq__r{cursor:pointer} button.mx-sq__r:hover{background:var(--mx-s2)} b
 @media (min-width:1000px) and (min-height:521px){
   .mx{grid-template-columns:minmax(0,1fr) 0;grid-template-rows:minmax(0,1fr) auto auto;grid-template-areas:"stage side" "tk side" "ctl ctl"}
   .mx.mx--side{grid-template-columns:minmax(0,1fr) 340px}
-  .mx:not(.mx--side) .mx-side,.mx--board .mx-side,.mx--cere .mx-side{display:none}
-  .mx--board{grid-template-columns:minmax(0,1fr) 0!important}
+  .mx:not(.mx--side) .mx-side,.mx--cere .mx-side{display:none}
   .mx-top{display:none!important;grid-area:top;grid-template-columns:auto minmax(0,1fr) minmax(0,380px);grid-template-areas:"bug sub mom";align-items:center;column-gap:14px;padding:0 14px;background:var(--mx-s1);border-bottom:1px solid var(--mx-rule);min-width:0;position:relative;z-index:4}
   .mx-top .mh-bug{grid-area:bug;position:relative;inset:auto;transform:none;margin:0;max-width:100%;height:44px;box-shadow:none;backdrop-filter:none;background:var(--mx-s2);border-radius:8px;flex:none}
   .mx-top .mh-bugsub{grid-area:sub;position:relative;inset:auto;transform:none;margin:0;display:flex;gap:6px;min-width:0;overflow:hidden}
