@@ -84,7 +84,7 @@
   .trx-bar{padding:var(--sp-3)} .trx-quick,.trx-bulk{padding:var(--sp-2) var(--sp-3)}
   .trx-res .k-tbls{max-height:none}
 }
-@media (max-width:420px){ .trx-sum{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:420px){ .trx-sum{gap:8px} .trx-card{padding:10px 12px;gap:4px} .trx-card__v svg{display:none} .trx-card__v b{font-size:20px} .trx-card__s{font-size:12px;line-height:1.3} .trx-card__f{display:none} .trx-card__r{font-size:12px} }
 @media (prefers-reduced-motion:reduce){ .trx-card{transition:none} }
 
 /* ---------- search layout: filters fold above the table so the table gets the full width ---------- */
