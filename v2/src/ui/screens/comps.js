@@ -216,13 +216,64 @@ function continental() {
       { k: 'gd', l: 'AV', num: true, cell: (r) => fmt.signed((r.gf || 0) - (r.ga || 0)) }, { k: 'pts', l: 'P', num: true, cell: (r) => h('b', null, r.pts) }] })
       : h('div', { class: 'k-pn__b' }, empty('globe', 'Lig aşaması henüz başlamadı', `${lp.dates?.[0] ? `İlk maçlar ${fmt.long(lp.dates[0])}.` : ''} İlk 8 doğrudan son 16 turuna çıkar, 9–24 arası eleme play-off oynar.`));
   }
+  // before the first league-phase result: the pots (the engine's own once drawn, else projected from the entrants)
+  const lpStarted = lp && sel.fixtures({ compId: comp.id }).some((f) => f.stage === lpIdx && f.result);
+  const pots = lp && !lpStarted ? lpPots(comp, lpIdx, cs) : null;
+  const myPot = pots ? pots.pots.findIndex((p) => p.some((e) => e.id === me().id || e.alt === me().id)) : -1;
+  if (pots) lpTable = potsView(comp, lp, pots);
   return h('div', null,
-    pageHead({ title: comp.name, mark: compLogo(comp, 66), sub: contSub(comp, mineC) }),
+    pageHead({ title: comp.name, mark: compLogo(comp, 66), sub: contSub(comp, mineC), kpis: myPot >= 0 ? [{ l: pots.final ? 'Torbamız' : 'Torbamız (tahmini)', v: `${myPot + 1}.` }] : null }),
     h('div', { class: 'cp-bar' }, seg(cs.map((c) => ({ v: String(c.id), l: c.name })), ui.cont, (v) => { ui.cont = v; refresh(); }, { label: 'Turnuva' })),
     pre.length ? panel('Ön eleme', { flush: true }, h('div', { class: 'cp-scroll' }, h('div', { class: ['cp-br', pre.length === 1 && 'cp-br--one'] }, pre.map((st) => stageCol(comp, st))))) : null,
-    lp ? panel(lp.name, { flush: true, sub: lp.teams?.length ? `${lp.teams.length} takım` : null }, lpTable) : null,
+    lp ? panel(lp.name, { flush: true, sub: pots ? (pots.final ? 'Kura çekildi' : 'Kura öncesi torbalar') : lp.teams?.length ? `${lp.teams.length} takım` : null }, lpTable) : null,
     post.length ? panel('Eleme turları', { flush: true }, h('div', { class: 'cp-scroll' }, h('div', { class: 'cp-br' }, post.map((st) => stageCol(comp, st))))) : null,
     !comp.stages ? panel('Eşleşmeler', { flush: true }, h('div', { class: 'cp-scroll' }, bracket(comp))) : null);
+}
+
+/**
+ * League-phase pots. Once drawn: the engine's pots. Before: the same rule the draw uses (36 entrants by club
+ * coefficient, cut into P slices of 36/P): direct entrants, our play-off winners and, for the lower cups, the
+ * losers of the play-off one level up. An undecided tie is placed as if the higher-coefficient side goes through.
+ * @returns {{pots: {id:number, alt?:number, from?:string}[][], final: boolean}}
+ */
+function lpPots(comp, lpIdx, cs) {
+  const st = comp.stages[lpIdx]; const P = comp.format?.pots || 4;
+  if (st.meta?.pots?.length) return { pots: st.meta.pots.map((p) => p.map((id) => ({ id }))), final: true };
+  const co = (id) => (sel.clubCoeff ? sel.clubCoeff(id) : 0);
+  const up = comp.tier > 1 ? cs.find((c) => c.tier === comp.tier - 1) : null;
+  const slot = (t, win, from) => {
+    if (t.winner != null) return { id: win ? t.winner : t.winner === t.a ? t.b : t.a };
+    const [hi, lo] = co(t.a) >= co(t.b) ? [t.a, t.b] : [t.b, t.a];
+    return { id: win ? hi : lo, alt: win ? lo : hi, from };
+  };
+  const ties = (c) => (c?.stages?.[0]?.type === 'ko' ? c.stages[0].ties || [] : []);
+  const all = (comp.ext?.direct || []).map((id) => ({ id }))
+    .concat(ties(comp).map((t) => slot(t, true, 'Baraj galibi')), ties(up).map((t) => slot(t, false, `${up.short || up.name} barajından`)))
+    .filter((e) => e.id != null);
+  all.sort((a, b) => co(b.id) - co(a.id));
+  const size = all.length / P; const pots = [];
+  for (let i = 0; i < P; i++) pots.push(all.slice(Math.round(i * size), Math.round((i + 1) * size)));
+  return { pots, final: !all.some((e) => e.alt != null) };
+}
+/** The pots as columns; inside each pot the clubs sit under their country (same-country clubs never meet). */
+function potsView(comp, lp, { pots, final }) {
+  const nat = new Map(sel.coefficients().map((r, i) => [r.code, { name: r.name, rank: r.rank ?? i + 1 }]));
+  const co = (id) => (sel.clubCoeff ? sel.clubCoeff(id) : null);
+  const n = pots.reduce((s, p) => s + p.length, 0); const per = Math.round((comp.format?.matches || 8) / pots.length);
+  const club = (e) => { const c = sel.club(e.id); const alt = e.alt != null ? sel.club(e.alt) : null; const k = co(e.id);
+    return h('li', { class: ['cp-pot__t', (e.id === me().id || e.alt === me().id) && 'is-me', alt && 'is-tbd'] }, crest(c, 18),
+      h('span', { class: 'cp-pot__nm' }, h('a', { class: 'ell', href: `#/kulupler/${e.id}` }, clubShort(c)), alt ? h('small', { class: 'ell' }, `${e.from}, ya da ${clubShort(alt)}`) : null),
+      k != null ? h('b', { class: 'num' }, fmt.dec(k, 1)) : null); };
+  const group = (p) => { const by = new Map();
+    for (const e of p) { const cc = sel.club(e.id)?.country || '?'; if (!by.has(cc)) by.set(cc, []); by.get(cc).push(e); }
+    return [...by].sort((a, b) => (nat.get(a[0])?.rank ?? 99) - (nat.get(b[0])?.rank ?? 99))
+      .map(([cc, list]) => h('li', { class: 'cp-pot__c' }, h('span', { class: 'cp-pot__cn' }, nat.get(cc)?.name || cc), h('ul', null, list.map(club)))); };
+  return h('div', { class: 'cp-pots-w' },
+    h('p', { class: 'cp-pots__lead' }, `${n} takım katsayıya göre ${pots.length} torbaya ayrılır. Her takım ${per === 2 ? 'her torbadan iki' : 'her torbadan bir'} rakiple oynar; aynı ülkeden takımlar eşleşmez.${lp.dates?.[0] ? ` İlk maçlar ${fmt.long(lp.dates[0])}.` : ''} İlk 8 doğrudan son 16 turuna çıkar, 9–24 arası eleme play-off oynar.`),
+    h('div', { class: ['cp-pots', pots.length === 6 && 'cp-pots--6'] }, pots.map((p, i) => h('section', { class: 'cp-pot', 'aria-label': `${i + 1}. torba` },
+      h('header', { class: 'cp-pot__h' }, h('b', { class: 'cp-pot__no' }, i + 1), h('span', null, 'torba'), h('small', { class: 'num' }, `${p.length} takım`)),
+      h('ul', { class: 'cp-pot__l' }, group(p))))),
+    final ? null : h('p', { class: 'cp-pots__note' }, 'Baraj eşleşmelerinde katsayısı yüksek takımın turu geçeceği varsayıldı. Torbalar baraj turundan sonra kesinleşir.'));
 }
 
 // ------------------------------------------------------------------ coefficients

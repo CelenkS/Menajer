@@ -728,6 +728,25 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
 .cp-tie__s+.cp-tie__s{border-top:1px solid var(--rule)} .cp-tie__s b{text-align:right} .cp-tie__s.is-won{font-weight:var(--fw-semi)} .cp-tie__s.is-out{color:var(--mu)}
 .cp-tie__d{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--mu);font-size:var(--fs-xs)}
 .cp-tbd{display:flex;gap:8px;align-items:center;padding:12px;border-radius:var(--r-m);border:1.5px dashed var(--rule2);color:var(--mu);font-size:var(--fs-s)}
+/* continental league phase: pots before the first match (columns; clubs under their country) */
+.cp-pots-w{padding:var(--sp-2) var(--sp-5) var(--sp-5)}
+.cp-pots__lead{max-width:72ch;margin:0 0 var(--sp-4);color:var(--tx2);font-size:var(--fs-s);line-height:1.5}
+.cp-pots__note{max-width:72ch;margin:var(--sp-4) 0 0;color:var(--mu);font-size:var(--fs-xs);line-height:1.5}
+.cp-pots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-4)} .cp-pots--6{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cp-pot{border-radius:var(--r-m);background:var(--s2);overflow:hidden;min-width:0}
+.cp-pot__h{display:flex;align-items:baseline;gap:8px;padding:10px 12px 8px;border-bottom:1px solid var(--rule)}
+.cp-pot__no{font-family:var(--f-display);font-weight:var(--fw-black);font-size:26px;line-height:1} .cp-pot__h span{color:var(--tx2);font-weight:var(--fw-semi)}
+.cp-pot__h small{margin-left:auto;color:var(--mu);font-size:var(--fs-xs)}
+.cp-pot__c{padding:6px 0 4px;border-bottom:1px solid var(--rule)} .cp-pot__c:last-child{border-bottom:0}
+.cp-pot__cn{display:block;padding:0 12px 2px;color:var(--mu);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-pot__t{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:30px;font-size:var(--fs-s);padding:2px 12px}
+.cp-pot__nm{display:grid;min-width:0;line-height:1.25} .cp-pot__nm a{color:var(--tx);text-decoration:none} .cp-pot__nm a:hover{text-decoration:underline}
+.cp-pot__nm a:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:2px} .cp-pot__nm small{color:var(--mu);font-size:var(--fs-xs)}
+.cp-pot__t b{color:var(--tx2);font-weight:var(--fw-semi);font-size:var(--fs-xs)}
+.cp-pot__t.is-tbd .cp-pot__nm a{color:var(--tx2)}
+.cp-pot__t.is-me{background:color-mix(in srgb,var(--club-ui,var(--acc)) 14%,transparent);box-shadow:inset 3px 0 0 var(--club-ui,var(--acc))} .cp-pot__t.is-me .cp-pot__nm a{color:var(--tx);font-weight:var(--fw-semi)}
+@media (max-width:1180px){ .cp-pots,.cp-pots--6{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media (max-width:640px){ .cp-pots-w{padding:var(--sp-2) var(--sp-3) var(--sp-4)} .cp-pots,.cp-pots--6{grid-template-columns:minmax(0,1fr);gap:var(--sp-3)} }
 @media (max-width:1180px){ .cp{grid-template-columns:minmax(0,1fr)} }
 @media (max-width:760px){ .cp-fx__r a{grid-template-columns:40px minmax(0,1fr) auto;gap:var(--sp-3);padding:10px var(--sp-3)} .cp-fx__c{display:none} .cp-col{width:180px} }
 

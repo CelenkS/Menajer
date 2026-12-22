@@ -46,6 +46,7 @@ import { loadData } from '../world/data.js';
 import { attendance as attendanceModel } from '../career/attendance.js';
 import * as projectsM from '../career/projects.js';
 import { contComp } from '../season/continental.js';
+import { clubCoeff } from '../season/coefficients.js';
 import { intlView } from '../season/nations.js';
 
 /** @type {Game|null} */ let G = null;
@@ -434,6 +435,8 @@ export const sel = {
   },
   clubCoefficients: (n = 50) => Object.entries(W.coeff.clubs).map(([id, c]) => ({ club: C(+id), pts: c.total })).filter(x => x.club).sort((a, b) => b.pts - a.pts).slice(0, n),
   topScorers: (compId, n = 20) => S.topScorers(W, compId, n),
+  /** A club's coefficient as the continental draws use it (five-season total plus the running season). */
+  clubCoeff: id => (W ? clubCoeff(W, id) : 0),
   continental: key => contComp(W, key),
   /** Engine options for the live match screen (T3). */
   matchSetup(fid) {
