@@ -159,7 +159,8 @@ function weekly() {
           h('div', { class: 'tn-int' }, h('span', { class: 't-s mu' }, 'Yoğunluk'),
             seg(['low', 'normal', 'high'].map((v) => ({ v, l: INTENSITY[v].n })), intens, (v) => guard('training', () => act.setIntensity(v)), { label: 'Antrenman yoğunluğu', size: 's' }),
             h('small', { class: 'mu' }, INTENSITY[intens]?.fx)),
-          h('small', { class: 'mu' }, 'Kesik çizgi risk sınırıdır: bir günün toplam yükü 4\'ü geçerse sakatlık riski başlar.'))),
+          h('small', { class: 'mu tn-foot__d' }, 'Kesik çizgi risk sınırıdır: bir günün toplam yükü 4\'ü geçerse sakatlık riski başlar.'),
+          h('small', { class: 'mu tn-foot__p' }, 'Bir günün toplam yükü 4\'ü geçerse sakatlık riski başlar; o günün yükü sarı yazılır.'))),
       h('aside', { class: 'tn-side' }, riskPanel(mo), detailPanel(mo), focusPanel(mo))));
 }
 function matchCell(d) {

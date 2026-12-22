@@ -98,7 +98,7 @@ export function openTeamTalk(stage, fixtureId, o = {}) {
   const oppC = oppClub(f);
   const mor = players.map((p) => p.morale ?? 60); const avgM = mor.length ? Math.round(mor.reduce((a, b) => a + b, 0) / mor.length) : 60;
   const moodW = (m) => (m >= 75 ? 'Çok istekli' : m >= 60 ? 'İstekli' : m >= 45 ? 'Kararsız' : 'Morali bozuk');
-  // Menajer 1 dressing room: name plates and shirts in club colours on the lockers, the squad seated on two benches,
+  // Menajer 1 dressing room: shirts in club colours on the lockers (names sit under each seated player, not repeated on plates), the squad seated on two benches,
   // a speech bubble over each player once he reacts, and the manager's dialogue box underneath
   const cc = /^#[0-9a-f]{3,8}$/i.test(club.colors?.[0] || '') ? club.colors[0] : '#2D6BE4';
   const room = (players.length >= 6 ? players : sel.squad().filter((x) => !x.inj).sort((a, b) => b.ovr - a.ovr)).slice(0, 14);
@@ -117,7 +117,7 @@ export function openTeamTalk(stage, fixtureId, o = {}) {
       h('div', { class: 'lr2-vs' }, crest(club, 30), h('b', null, clubShort(club)), h('strong', null, usTop ? `${usTop[0]}–${usTop[1]}` : 'vs'), h('b', null, clubShort(oppC)), crest(oppC, 30)),
       h('div', { class: 'lr2-mood' }, h('small', null, 'Oda havası'), h('i', { class: 'lr2-meter', 'aria-hidden': 'true' }, h('b', { class: 'lr2-mv', style: { width: `${avgM}%` } })), h('em', null, moodW(avgM)))),
     h('div', { class: 'lr2-scene' },
-      h('div', { class: 'lr2-wall' }, room.map((p) => { const pp = sel.player(p.id); return h('div', { class: 'lr2-lk' }, h('div', { class: 'lr2-plate' }, lastName(p.name)), jersey(pp?.squadNo), h('div', { class: 'lr2-hook' })); })),
+      h('div', { class: 'lr2-wall' }, room.map((p) => { const pp = sel.player(p.id); return h('div', { class: 'lr2-lk', title: p.name }, jersey(pp?.squadNo), h('div', { class: 'lr2-hook' })); })),
       h('div', { class: 'lr2-bench b1' }), h('div', { class: 'lr2-bench b2' }),
       h('div', { class: 'lr2-seats' }, h('div', { class: 'lr2-row r1' }, room.slice(0, half).map(seat)), h('div', { class: 'lr2-row r2' }, room.slice(half).map((p, i) => seat(p, i + half))))));
   const showBubbles = (res) => (res.reactions || []).forEach((r, i) => { const el = bubbles.get(r.id) || bubbles.get(r.name); if (!el) return;
