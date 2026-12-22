@@ -4,7 +4,7 @@
 <script type="module">
 // Player figure lab: the real 3D renderer with scripted players (standing, jogging, sprinting, dribbling, keeper),
 // close camera, frame-exact (window.__at(t)) for before/after review shots of the figures and their animation.
-// ?shot=row|run|side|high|top  &day=1  &lite=1  &sc=kick (a pass + a shot from the animation track)
+// ?shot=row|run|side|high|top  &styles=long,locks  &day=1  &lite=1  &sc=kick (a pass + a shot from the animation track)
 import { createPitch3d } from '../../src/render3d/pitch3d.js';
 import { createAnimTrack } from '../../src/render/anim.js';
 import { resolveKits, lookFor } from '../../src/render/sprites.js';
@@ -22,7 +22,10 @@ const CAST = [
   { id: 201, side: 1, num: 1, sp: 0, x: X0 + 6, y: Y0 + 0.5, gk: true }, // keeper
   { id: 109, side: 0, num: 9, sp: 4, x: X0 + 8, y: Y0 - 11, circ: true },   // turning
 ];
-const info = (id) => { const c = CAST.find((q) => q.id === id); return c ? { side: c.side, gk: !!c.gk, num: c.num, short: ['Yıldız', 'Kaya', 'Demir', 'Aksoy', 'Tan', 'Er'][CAST.indexOf(c)], look: lookFor({ id: c.id * 13 }) } : null; };
+const info = (id) => { const c = CAST.find((q) => q.id === id); return c ? { side: c.side, gk: !!c.gk, num: c.num, short: ['Yıldız', 'Kaya', 'Demir', 'Aksoy', 'Tan', 'Er'][CAST.indexOf(c)], look: lookOf(c) } : null; };
+// &styles=long,locks,… overrides the hair style per cast member (in cast order), for hair reviews
+const STY = Q.get('styles') ? Q.get('styles').split(',') : null;
+function lookOf(c) { const l = lookFor({ id: c.id * 13 }); return STY ? Object.assign({}, l, { style: STY[CAST.indexOf(c) % STY.length] }) : l; }
 const track = createAnimTrack({ isGK: (p) => p === 201, pos: (id, t) => { const s = posAt(CAST.find((c) => c.id === id), t); return [s.x, s.y]; }, goalX: (s) => (s === 0 ? 105 : 0), teamOf: (p) => info(p).side, mates: (s) => CAST.filter((c) => c.side === s).map((c) => c.id) });
 if (Q.get('sc') === 'save') { track.add({ type: 'shot', by: 101, side: 0, t: 1.0, to: [31.8, 1.1] }); track.add({ type: 'save', by: 201, vs: 101, side: 1, t: 1.7, kind: 'parry', catch: false, z: 1.1, ty: 31.8 }); }
 if (Q.get('sc') === 'kick') { track.add({ type: 'pass', by: 101, side: 0, t: 1.0, to: [X0 + 8, Y0 - 3] }); track.add({ type: 'shot', by: 101, side: 0, t: 3.0, to: [34, 0.5] }); }

@@ -18,7 +18,7 @@ export const BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'armL', 'foreL',
 const B = Object.fromEntries(BONES.map((n, i) => [n, i]));
 const PARENT = [-1, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9, 0, 11, 12, 0, 14, 15];
 // bind positions (world, figure space) of each bone's joint
-const SH = 0.205, HIPX = 0.095;
+const SH = 0.222, HIPX = 0.1;
 const POS = [
   [0, STAND_Y, 0], [0, 1.1, 0], [0, 1.28, -0.01], [0, 1.5, -0.02], [0, 1.58, -0.01],
   [SH, 1.43, -0.02], [SH + 0.012, 1.15, -0.02], [SH + 0.02, 0.89, -0.01],
@@ -173,12 +173,17 @@ function buildArrays(o) {
   }
   // stylised proportions (readable from the tactical camera): a slightly larger head and fuller limbs. The head grows
   // about the top of the neck; limbs and torso thicken about their bone axis (bind pose, so the joints stay put)
-  const P = out.p; const HK = 1.07, LK = 1.07;
+  // (an athletic, slightly heroic build: big head, broad chest and shoulders, solid thighs and calves, so a player
+  // reads as a body and not a stick figure at the tactical camera's ~40 px)
+  const P = out.p; const HK = 1.2, AK = 1.16, LK = 1.2, TK = 1.1;
   for (let i = 0, v = 0; i < P.length; i += 3, v += 4) {
     const b = out.si[v], w = out.sw[v];
-    if (b === B.head) { const k = 1 + (HK - 1) * w; P[i] *= k; P[i + 1] = 1.56 + (P[i + 1] - 1.56) * k; P[i + 2] *= k; }
+    if (b === B.head) { const k = 1 + (HK - 1) * w; P[i] *= k; P[i + 1] = 1.56 + (P[i + 1] - 1.56) * k; P[i + 2] = -0.01 + (P[i + 2] + 0.01) * k; }
+    else if (b === B.chest || b === B.spine || (b === B.hips && P[i + 1] > 0.86 && P[i + 1] < 1.05)) {   // torso: wider and a little deeper toward the chest
+      const y = P[i + 1]; const t = clampN((y - 0.9) / 0.45, 0, 1); const kx = 1 + (TK - 1) * (0.55 + 0.45 * t); P[i] *= kx; P[i + 2] = -0.012 + (P[i + 2] + 0.012) * (1 + (kx - 1) * 0.6);
+    }
     else if (b >= B.armL && b <= B.footR && b !== B.footL && b !== B.footR && !(b === B.handL || b === B.handR)) {
-      const j = POS[b]; const ax = j[0], az = j[2]; P[i] = ax + (P[i] - ax) * LK; P[i + 2] = az + (P[i + 2] - az) * LK;
+      const K = b <= B.handR ? AK : LK; const j = POS[b]; const ax = j[0], az = j[2]; P[i] = ax + (P[i] - ax) * K; P[i + 2] = az + (P[i + 2] - az) * K;
     }
   }
   return out;
@@ -377,14 +382,28 @@ function figureShading(THREE, mat) {
     sh.uniforms.uRim = U.uRim; sh.uniforms.uAO = U.uAO; sh.uniforms.uSat = U.uSat;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBY = position.y;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBY;\nuniform vec3 uRim;\nuniform float uAO;\nuniform float uSat;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\n      diffuseColor.rgb = max(vec3(0.0), mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, uSat));')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n      diffuseColor.rgb = max(vec3(0.0), mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, uSat));\n      diffuseColor.rgb = min(diffuseColor.rgb, vec3(0.8)) + max(diffuseColor.rgb - 0.8, 0.0) * 0.35;')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
       float fAO = 1.0 - uAO * (1.0 - smoothstep(0.0, 0.62, vBY));
-      reflectedLight.indirectDiffuse *= fAO; reflectedLight.directDiffuse *= mix(1.0, fAO, 0.5);
+      float fUp = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+      reflectedLight.indirectDiffuse *= fAO * (0.55 + 0.45 * smoothstep(-0.8, 0.6, fUp)); reflectedLight.directDiffuse *= mix(1.0, fAO, 0.5);
       float fFr = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
       totalEmissiveRadiance += uRim * (fFr * fFr * fFr) * (0.35 + 0.65 * saturate(normal.y + 0.45)) * (0.3 + diffuseColor.rgb);`);
   };
-  mat.customProgramCacheKey = () => 'fig-rim-1';
+  mat.customProgramCacheKey = () => 'fig-rim-2';
+}
+
+let OUTLINE = null;
+function outlineMat(THREE) {
+  if (OUTLINE) return OUTLINE;
+  OUTLINE = new THREE.MeshBasicMaterial({ color: 0x0c1410, side: THREE.BackSide });
+  OUTLINE.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vec3 oN = normalize(normalMatrix * objectNormal); float oW = min(0.0011 * -mvPosition.z, 0.016);
+      gl_Position = projectionMatrix * vec4(mvPosition.xyz + oN * oW, 1.0);`);
+  };
+  OUTLINE.customProgramCacheKey = () => 'fig-outline-1';
+  return OUTLINE;
 }
 
 /**
@@ -409,7 +428,11 @@ export function createFigure(THREE, o) {
   bones[B.hips].rotation.order = 'YXZ';
   const mesh = new THREE.SkinnedMesh(geo, mat); mesh.add(bones[0]); mesh.bind(new THREE.Skeleton(bones));
   mesh.castShadow = o.shadow !== false; mesh.receiveShadow = false; mesh.frustumCulled = false;
-  const root = new THREE.Group(); root.add(mesh); const sc = look.tall || 1; root.scale.setScalar(sc);
+  const root = new THREE.Group(); root.add(mesh);
+  // hi: a thin dark contour (inverted hull on the same skeleton, ~1.3 px wide at any distance) so figures separate
+  // from the grass and from each other at the tactical camera. One extra draw call a player, no shadow.
+  let line = null;
+  if (o.hi) { line = new THREE.SkinnedMesh(geo, outlineMat(THREE)); line.bind(mesh.skeleton, mesh.bindMatrix); line.frustumCulled = false; line.castShadow = false; line.renderOrder = -1; root.add(line); } const sc = look.tall || 1; root.scale.setScalar(sc);
   return {
     root, mesh, bones, scale: sc,
     /** world position of a bone (e.g. 'handL') into v */
