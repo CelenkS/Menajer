@@ -40,7 +40,7 @@ export function shotFor(mode, zoom, fx, fy, aspect, boost = 0, out = {}, lead = 
     // broadcast-game camera: about 45 degrees up from the near side, close enough to read each player and the ball at his feet,
     // and it follows the ball (the camera stays over the near touchline, so the stands never block it)
     const lx = clamp(fx, vis / 2 - 8, 113 - vis / 2), ly = clamp(fy, 10, 58);
-    out.lx = lx; out.ly = ly; out.lz = 0; out.px = lx; out.py = Math.min(ly + vis * 0.55, 74); out.pz = vis * 0.62;
+    out.lx = lx; out.ly = ly; out.lz = 0; out.px = lx; out.py = Math.min(ly + vis * 0.72, 76); out.pz = (out.py - ly) * 0.58 + 3;   // ≈ 33° down: between the broadcast gantry and the old steep view
   } else if (mode === 'endR' || mode === 'endL') {
     const s = mode === 'endR' ? 1 : -1; const gx = s > 0 ? 105 : 0;
     out.px = gx + s * 12.5; out.py = 34 + (clamp(fy, 6, 62) - 34) * 0.35; out.pz = 9;
