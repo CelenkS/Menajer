@@ -1,7 +1,7 @@
 // Layout gate for the live match HUD (src/render/hud.js, src/ui/css/match.css, src/ui/css/broadcast.css): the score bug,
 // the chips under it ("Topa sahip olma %54", set piece) and the "Oyunun akışı" momentum strip never overlap and stay on
 // screen, for all seven broadcast bug shapes, both bug positions and five screen sizes (desktop top bar and the phone
-// overlays). Uses tests/render/broadcast-harness.html; the look is switched in place through the data-bc-* attributes
+// overlays); on desktop the match centre panel stays beside the pitch and the control bar fits without scrolling. Uses tests/render/broadcast-harness.html; the look is switched in place through the data-bc-* attributes
 // the HUD sets. Skipped when Playwright is not installed; UI_VISUAL=0 skips it too.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,6 +38,13 @@ function probe() {
   for (const [x, y] of [['bug', 'poss'], ['bug', 'set'], ['bug', 'mom'], ['bug', 'momHead'], ['poss', 'mom'], ['poss', 'momHead'], ['set', 'mom'], ['set', 'momHead']]) if (hit(P[x], P[y])) bad.push(`${x}×${y}`);
   for (const k of ['bug', 'poss', 'mom']) { const r = P[k]; if (r && (r.left < -0.5 || r.right > innerWidth + 0.5 || r.top < -0.5)) bad.push(`${k} off screen`); }
   if (!P.bug) bad.push('no bug');
+  // desktop: the match centre sits beside the pitch (never on it) and every control fits the bar without scrolling
+  if (innerWidth >= 1000 && innerHeight > 520) {
+    const st = rect(document.querySelector('.mx-stage')); const sd = rect(document.querySelector('.mx-side')); const ctl = document.querySelector('.mx-ctl');
+    if (st && sd && sd.left < st.right - 0.5) bad.push('panel over pitch');
+    if (ctl && ctl.scrollWidth > ctl.clientWidth + 1) bad.push(`controls overflow ${ctl.scrollWidth}>${ctl.clientWidth}`);
+    for (const b of ctl ? ctl.querySelectorAll('button') : []) if (!b.textContent.trim() && !b.getAttribute('aria-label')) bad.push('unlabelled control');
+  }
   return bad;
 }
 
