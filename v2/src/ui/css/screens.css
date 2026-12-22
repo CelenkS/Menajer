@@ -785,6 +785,8 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
 .cl-st div{display:grid;min-width:0} .cl-st small{color:var(--mu);font-size:var(--fs-s)}
 .cl-st__e{display:flex;gap:8px;align-items:center;color:var(--warn-tx);font-size:var(--fs-s)}
 .fn-w{display:grid;gap:var(--sp-3)} .fn-w__v b{font-size:var(--fs-d2);font-weight:var(--fw-black);font-family:var(--f-display)} .fn-w__v span{color:var(--mu)}
+.fn-kp{display:none} @media (max-width:1000px){.fn-kp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-3);margin:0 0 var(--gutter);padding:var(--sp-4);border-radius:var(--r-l,12px);background:var(--s1)} .fn-kp dt{font-size:var(--fs-xs);color:var(--tx2)} .fn-kp dd{margin:2px 0 0;font-family:var(--f-display);font-weight:var(--fw-black);font-size:20px} .fn-kp .neg{color:var(--neg)}}
+.fn-w .k-bar{display:block;width:100%;height:8px;border-radius:4px} .fn-top{margin-bottom:var(--gutter)} .fn-top+.cl-cols+.fn-top{margin:var(--gutter) 0 0}
 .hb-list{display:grid} .hb-list li{display:grid;grid-template-columns:84px minmax(0,1fr);gap:var(--sp-4);padding:var(--sp-3) var(--sp-5);border-bottom:1px solid var(--rule)}
 .hb-y{font-size:var(--fs-h);font-family:var(--f-display)} .hb-b{display:grid;gap:6px} .hb-b p{display:flex;gap:8px;align-items:center} .hb-me{color:var(--acc-tx);font-size:var(--fs-s)}
 .hb-empty .t-prose{font-family:var(--f-serif);font-size:17px;line-height:1.6;color:var(--tx2);max-width:60ch}
@@ -2388,7 +2390,7 @@ tr:hover .sq-put,tr:focus-within .sq-put,.sq-put:focus-visible,.sq-put[aria-expa
 }
 @media (max-width:760px){ .pl-hero .pl-acts{display:flex;flex-wrap:wrap;gap:6px} .pl-hero .pl-acts .k-btn{min-height:40px;padding-inline:10px} }
 /* Finans: sezon tahmini kalemleri */
-.fn-fc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4);margin:var(--sp-4) 0;padding-top:var(--sp-4);border-top:1px solid var(--rule)}
+.fn-fc{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-4);margin:var(--sp-4) 0;padding-top:var(--sp-4);border-top:1px solid var(--rule)}
 .fn-fc__h{display:block;color:var(--mu);font-size:var(--fs-s);margin-bottom:var(--sp-2)}
 .fn-fc>div{min-width:0}
 @media (max-width:1100px){ .fn-fc{grid-template-columns:minmax(0,1fr)} }

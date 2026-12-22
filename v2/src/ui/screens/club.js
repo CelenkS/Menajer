@@ -195,26 +195,31 @@ function finance() {
   const series = f.series || [];
   const wagePct = f.wageBudget ? Math.round((f.wageBill ?? f.wages ?? 0) / f.wageBudget * 100) : null;
   const fc = f.forecast || {};
+  const P = (o, el) => { if (el) el.style.order = String(o); return el; };
   return h('div', null,
     pageHead({ title: 'Finans', sub: 'Bütçeler, gelir ve giderler; maaşlar haftalıktır', kpis: [
       { l: 'Kasa', v: fmt.money(f.balance), tone: f.balance < 0 ? 'neg' : null }, { l: 'Transfer bütçesi', v: fmt.money(f.transferBudget) }, { l: 'Maaş bütçesi', v: fmt.money(f.wageBudget), sub: '/hf' }] }),
-    h('div', { class: 'cl-grid' },
-      panel('Bütçe dengesi', { sub: 'Kaydır: transfer bütçesi ile haftalık maaş bütçesi arasında para taşı (haftalık 1 € = 78 € transfer)', cls: 'k-span2' }, budgetSlider({ onChange: refresh })),
-      panel('Oyuncu maaşları', { sub: 'Haftalık, maaş bütçesine sayılan' }, h('div', { class: 'fn-w' },
+    // phones hide the masthead figures: the three numbers this screen is about stay visible here
+    h('dl', { class: 'fn-kp' }, [['Kasa', fmt.money(f.balance), f.balance < 0], ['Transfer bütçesi', fmt.money(f.transferBudget)], ['Maaş bütçesi', `${fmt.money(f.wageBudget)}/hf`]].map(([l, v, n]) => h('div', null, h('dt', null, l), h('dd', { class: ['num', n && 'neg'] }, v)))),
+    h('div', { class: 'fn-top' },
+      panel('Bütçe dengesi', { sub: 'Transfer parasını maaşa ya da maaş payını transfere aktar', cls: 'k-span2' }, budgetSlider({ onChange: refresh }))),
+    h('div', { class: 'cl-cols' }, h('div', { class: 'cl-col' },
+      P(1, panel('Oyuncu maaşları', { sub: 'Haftalık, maaş bütçesine sayılan' }, h('div', { class: 'fn-w' },
         h('div', { class: 'fn-w__v' }, h('b', { class: 'num' }, fmt.money(f.wageBill ?? f.wages ?? 0)), h('span', null, ` / ${fmt.money(f.wageBudget)}`)),
         wagePct != null ? bar(Math.min(100, wagePct), { tone: wagePct > 100 ? 'neg' : wagePct > 92 ? 'warn' : '', label: `Maaş bütçesinin %${wagePct} kullanımda` }) : null,
         h('p', { class: 't-s mu' }, wagePct == null ? '' : wagePct > 100 ? `Maaşlar bütçeyi %${wagePct - 100} aşıyor. Yönetim yeni sözleşmelere sıcak bakmaz.` : `Bütçenin %${wagePct} kullanımda; yeni sözleşmeler için ${fmt.money(Math.max(0, f.wageBudget - (f.wageBill ?? f.wages ?? 0)))}/hf alan var.`),
-        f.staffBill != null ? facts([['Oyuncular', fmt.wage(f.wageBill)], ['Teknik ekip', fmt.wage(f.staffBill)]]) : null)),
-      panel('Sezon tahmini', { sub: 'Mevcut gidişle, bir sezonluk' }, fc.income != null ? facts([['Beklenen gelir', fmt.money(fc.income)], ['Beklenen gider', fmt.money(fc.costs)], ['Sonuç', h('b', { class: fc.net < 0 ? 'neg' : 'acc' }, fmt.money(fc.net))]])
+        f.staffBill != null ? facts([['Oyuncular', fmt.wage(f.wageBill)], ['Teknik ekip', fmt.wage(f.staffBill)]]) : null))),
+      P(3, panel('Gelirler', { sub: 'Bu sezon' }, inc.length ? hbars(inc, { fmt: fmt.money, label: 'Gelir kalemleri' }) : empty('euro', 'Henüz gelir yok', 'Bilet, yayın ve sponsor gelirleri maçlar oynandıkça burada birikir.')))),
+      h('div', { class: 'cl-col' },
+      P(2, panel('Sezon tahmini', { sub: 'Mevcut gidişle, bir sezonluk' }, fc.income != null ? facts([['Beklenen gelir', fmt.money(fc.income)], ['Beklenen gider', fmt.money(fc.costs)], ['Sonuç', h('b', { class: fc.net < 0 ? 'neg' : 'acc' }, fmt.money(fc.net))]])
         : h('p', { class: 'mu' }, 'Tahmin ilk ay kapanınca hazırlanır.'),
         fc.parts ? h('div', { class: 'fn-fc' },
           h('div', null, h('small', { class: 'fn-fc__h' }, 'Gelir kalemleri'), hbars([['Bilet', fc.parts.income.gate], ['Yayın', fc.parts.income.tv], ['Sponsor', fc.parts.income.sponsor], ['Ürün satışı', fc.parts.income.merch]].filter(([, v]) => v > 0).map(([l, v]) => ({ l, v })), { fmt: fmt.money, label: 'Beklenen gelir kalemleri' })),
           h('div', null, h('small', { class: 'fn-fc__h' }, 'Gider kalemleri'), hbars([['Oyuncu maaşları', fc.parts.costs.wages], ['Teknik ekip', fc.parts.costs.staff], ['Tesisler', fc.parts.costs.facilities], ['Transfer taksitleri', fc.parts.costs.instalments], ['Kredi ödemesi', fc.parts.costs.loan]].filter(([, v]) => v > 0).map(([l, v]) => ({ l, v })), { fmt: fmt.money, label: 'Beklenen gider kalemleri' }))) : null,
-        facts([f.debt ? ['Borç', fmt.money(f.debt)] : null, f.loan && f.loan.principal > 0 ? ['Kredi', `${fmt.money(f.loan.principal)}${f.loan.until ? `, vade ${fmt.until(f.loan.until)}` : ''}`] : null, f.ticket ? ['Ortalama bilet', fmt.money(f.ticket)] : null].filter(Boolean))),
-      panel('Gelirler', { sub: 'Bu sezon' }, inc.length ? hbars(inc, { fmt: fmt.money, label: 'Gelir kalemleri' }) : empty('euro', 'Henüz gelir yok', 'Bilet, yayın ve sponsor gelirleri maçlar oynandıkça burada birikir.')),
-      panel('Giderler', { sub: 'Bu sezon' }, out.length ? hbars(out, { fmt: fmt.money, label: 'Gider kalemleri' }) : empty('euro', 'Henüz gider yok', 'Maaşlar ve diğer giderler ay sonunda işlenir.')),
-      series.length > 1 ? panel('Aylık gelir ve gider', { cls: 'k-span2' }, lineChart({ label: 'Aylık gelir ve gider', labels: series.map((x) => x.m), fmt: fmt.money,
-        series: [{ name: 'Gelir', color: 'var(--c1)', values: series.map((x) => x.inc) }, { name: 'Gider', color: 'var(--c3)', values: series.map((x) => x.out) }] })) : null));
+        facts([f.debt ? ['Borç', fmt.money(f.debt)] : null, f.loan && f.loan.principal > 0 ? ['Kredi', `${fmt.money(f.loan.principal)}${f.loan.until ? `, vade ${fmt.until(f.loan.until)}` : ''}`] : null, f.ticket ? ['Ortalama bilet', fmt.money(f.ticket)] : null].filter(Boolean)))),
+      P(4, panel('Giderler', { sub: 'Bu sezon' }, out.length ? hbars(out, { fmt: fmt.money, label: 'Gider kalemleri' }) : empty('euro', 'Henüz gider yok', 'Maaşlar ve diğer giderler ay sonunda işlenir.'))))),
+    series.length > 1 ? h('div', { class: 'fn-top' }, panel('Aylık gelir ve gider', { cls: 'k-span2' }, lineChart({ label: 'Aylık gelir ve gider', labels: series.map((x) => x.m), fmt: fmt.money,
+        series: [{ name: 'Gelir', color: 'var(--c1)', values: series.map((x) => x.inc) }, { name: 'Gider', color: 'var(--c3)', values: series.map((x) => x.out) }] }))) : null);
 }
 
 // ------------------------------------------------------------------ staff

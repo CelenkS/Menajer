@@ -28,7 +28,9 @@ export function budgetSlider(o = {}) {
   const box = h('div', { class: ['k-bud', o.compact && 'is-compact'] },
     h('div', { class: 'k-bud__ends' }, h('span', null, h('small', null, 'Transfer bütçesi'), tOut), h('span', { class: 'is-r' }, h('small', null, 'Maaş bütçesi (haftalık)'), wOut)),
     rng,
-    h('div', { class: 'k-bud__foot' }, note, h('small', { class: 'mu' }, `Şu anki maaşlar ${fmt.wage(bill)}`)));
+    h('div', { class: 'k-bud__foot' }, note, h('small', { class: 'mu' }, `Şu anki maaşlar ${fmt.wage(bill)}`)),
+    // the exchange rate in plain words: a weekly wage costs about a season and a half of that wage (78 weeks) in transfer money
+    o.compact ? null : h('p', { class: 'k-bud__x' }, `Kur: maaş bütçesine haftalık ${fmt.wage(STEP)} eklemek transfer bütçesinden ${fmt.money(STEP * RATE)} götürür; yani yaklaşık bir buçuk sezonluk (${RATE} hafta) maaş kadar. Ters yönde de aynı kurla geri gelir. En alt sınır, oyunculara şu an ödenen maaşlardır.`));
   show(cap);
   return box;
 }

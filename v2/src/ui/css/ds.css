@@ -386,6 +386,7 @@
 .k-bud__r:disabled{opacity:.5;cursor:default}
 .k-bud__r:focus-visible{outline:2px solid var(--acc-line);outline-offset:4px}
 .k-bud__foot{display:flex;justify-content:space-between;gap:var(--sp-3);flex-wrap:wrap} .k-bud__n{color:var(--tx2);font-size:var(--fs-xs)}
+.k-bud__x{margin:var(--sp-3) 0 0;padding-top:var(--sp-3);border-top:1px solid var(--s3);color:var(--tx2);font-size:var(--fs-s);line-height:1.5;max-width:78ch}
 .k-stars--pot{--st-a:var(--acc);--st-p:color-mix(in srgb,var(--acc) 40%,var(--s3))}
 .k-stars--pot.is-fog{--st-a:color-mix(in srgb,var(--acc) 70%,var(--s3))}
 .k-starpair{display:inline-grid;grid-template-columns:auto auto;gap:2px 8px;align-items:center}
