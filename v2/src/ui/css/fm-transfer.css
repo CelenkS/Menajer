@@ -55,7 +55,7 @@
 .trx>.k-ph+.trx-sum,.trx>.tr-dl+.trx-sum{margin-top:0}
 .trx-card{display:flex;flex-direction:column;gap:6px;min-width:0;padding:var(--sp-3) var(--sp-4);border-radius:var(--r-m);background:var(--s1);color:var(--tx);text-decoration:none;box-shadow:inset 0 0 0 1px var(--rule);transition:box-shadow .15s}
 .trx-card:hover,.trx-card:focus-visible{box-shadow:inset 0 0 0 1px var(--acc-line);outline:none}
-.trx-card__h{display:flex;align-items:center;justify-content:space-between;gap:6px;font:var(--fw-bold) var(--fs-xs)/1.2 var(--f-head);letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
+.trx-card__h{display:flex;align-items:center;justify-content:space-between;gap:6px;font:var(--fw-bold) var(--fs-xs)/1.2 var(--f-head);letter-spacing:0;color:var(--mu)}
 .trx-card__h svg{opacity:.5} .trx-card:hover .trx-card__h svg{opacity:1;color:var(--acc-tx)}
 .trx-card__v{display:flex;align-items:center;gap:var(--sp-2);min-width:0}
 .trx-card__v svg{flex:none;color:var(--acc-tx)}

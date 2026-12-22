@@ -898,7 +898,7 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
   .cmp2-card{padding:var(--sp-3) 6px} .cmp2-card .k-face{width:44px;height:44px} .cmp2-n{font-size:var(--fs-b)} .cmp2-fit{grid-template-columns:1fr} .cmp2-fit i{display:none} .cmp2-add{grid-column:1/-1} }
 /* deadline day */
 .dd-clock{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--sp-5,24px);align-items:center;padding:var(--sp-5,24px);margin-bottom:var(--sp-4);border-radius:var(--r-l)}
-.dd-time{display:grid;gap:2px} .dd-time small{color:var(--warn);font-weight:var(--fw-semi);letter-spacing:.04em;text-transform:uppercase;font-size:var(--fs-xs,12px)}
+.dd-time{display:grid;gap:2px} .dd-time small{color:var(--warn);font-weight:var(--fw-semi);letter-spacing:0;font-size:var(--fs-xs,12px)}
 .dd-time b{font-family:var(--f-display);font-size:clamp(48px,7vw,84px);line-height:1;color:var(--tx)} .dd-clock.is-closed .dd-time b{color:var(--mu)} .dd-clock.is-closed .dd-time small{color:var(--mu)}
 .dd-ticks{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;align-self:end}
 .dd-ticks li{display:grid;gap:6px;font-size:var(--fs-xs,12px);color:var(--mu)} .dd-ticks li::before{content:"";height:28px;border-radius:4px;background:var(--rule2)}
@@ -1363,7 +1363,7 @@ a.cp-tie:hover{background:var(--s3)} .cp-tie.is-me{box-shadow:inset 3px 0 0 var(
 .lt-sheet .k-sh__b{padding:0;display:flex;flex-direction:column}
 .lt{display:flex;flex-direction:column;min-height:0}
 .lt-top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:var(--sp-3) var(--sp-5);align-items:end;padding:var(--sp-4) var(--sp-5) var(--sp-3);border-bottom:1px solid var(--rule)}
-.lt-top small{display:block;font:600 11px/1.2 var(--f-head);letter-spacing:.04em;text-transform:uppercase;color:var(--mu);margin-bottom:4px}
+.lt-top small{display:block;font:600 11px/1.2 var(--f-head);letter-spacing:0;color:var(--mu);margin-bottom:4px}
 .lt-ment .k-seg{width:100%} .lt-ment .k-seg button{flex:1 1 0;min-width:0;padding-inline:4px;min-height:40px}
 .lt-fam,.lt-subsn{display:grid;justify-items:start;line-height:1.1}
 .lt-fam b,.lt-subsn b{font:800 26px/1 var(--f-data)} .lt-subsn span,.lt-fam__d{font:600 12px/1.2 var(--f-head);color:var(--tx2)}
@@ -1472,7 +1472,7 @@ body.lt-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
   .lt-top{grid-template-columns:minmax(0,1fr) auto auto} .lt-ment{grid-column:auto}
 }
 @keyframes lt-up{from{transform:translateY(40px);opacity:0}}
-.pm-watch{display:grid;gap:6px;margin:var(--sp-3) 0} .pm-watch__l{font:600 12px/1.2 var(--f-head);letter-spacing:.04em;text-transform:uppercase;color:var(--mu)}
+.pm-watch{display:grid;gap:6px;margin:var(--sp-3) 0} .pm-watch__l{font:600 12px/1.2 var(--f-head);letter-spacing:0;color:var(--mu)}
 .pm-watch .k-seg{width:100%} .pm-watch .k-seg button{flex:1 1 0;min-width:0;min-height:44px;padding-inline:6px} .pm-watch__d{font-size:12.5px}
 /* match: compact watch-mode chip + menu (phones, tablets) */
 .mx-hlpop{position:fixed;z-index:40;display:grid;gap:2px;min-width:220px;padding:6px;border-radius:10px;background:var(--mx-s1,#141C1E);box-shadow:0 12px 34px rgba(0,0,0,.5),inset 0 0 0 1px var(--mx-rule2,rgba(255,255,255,.14))}
@@ -2365,3 +2365,12 @@ tr:hover .sq-put,tr:focus-within .sq-put,.sq-put:focus-visible,.sq-put[aria-expa
 .fn-fc__h{display:block;color:var(--mu);font-size:var(--fs-s);margin-bottom:var(--sp-2)}
 .fn-fc>div{min-width:0}
 @media (max-width:1100px){ .fn-fc{grid-template-columns:minmax(0,1fr)} }
+
+/* club file (other clubs' profile): six short groups on a quiet grid, the group title is the only label */
+.cl-dos{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--sp-5) var(--sp-6)}
+.cl-dos__g{min-width:0;padding-top:var(--sp-3);border-top:2px solid var(--rule)}
+.cl-dos__h{margin:0 0 var(--sp-3);font:var(--fw-bold) var(--fs-m,16px)/1.2 var(--f-head);color:var(--tx)}
+.cl-dos .k-facts{grid-template-columns:minmax(0,1fr);gap:var(--sp-2)}
+.cl-dos .k-facts>div{display:flex;justify-content:space-between;gap:var(--sp-3);align-items:baseline}
+.cl-dos .k-facts dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.cl-dos+.cl-two{margin-top:var(--gutter)}

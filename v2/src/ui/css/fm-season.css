@@ -33,7 +33,7 @@
 .sz-hero::after{content:"";position:absolute;inset:0;background:var(--grain);opacity:var(--grain-o);mix-blend-mode:overlay;pointer-events:none;z-index:-1}
 .sz-hero.is-champ{box-shadow:inset 0 0 0 2px var(--warn)}
 .sz-hero h1{margin:2px 0 6px;color:inherit;line-height:1.05}
-.sz-eb{margin:0;text-transform:uppercase;letter-spacing:var(--ls-caps,.08em);font-size:var(--fs-xs);font-weight:var(--fw-bold);opacity:.8}
+.sz-eb{margin:0;letter-spacing:0;font-size:var(--fs-xs);font-weight:var(--fw-bold);opacity:.8}
 .sz-hero__sub{margin:0;opacity:.85}
 .sz-hero__tro{display:flex;flex-wrap:wrap;gap:8px;margin-top:var(--sp-3)}
 .sz-tro{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;background:color-mix(in srgb,var(--warn) 22%,transparent);color:inherit;font-weight:var(--fw-semi);font-size:var(--fs-s)}
@@ -43,7 +43,7 @@
 .sz-hero__act{align-self:end}
 .sz-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
 .sz-grid .k-span2,.hb-grid .k-span2,.nt-grid .k-span2{grid-column:1/-1}
-.sz-sub{margin:var(--sp-4) 0 var(--sp-2);font-size:var(--fs-s);color:var(--mu);text-transform:uppercase;letter-spacing:var(--ls-caps,.06em)}
+.sz-sub{margin:var(--sp-4) 0 var(--sp-2);font-size:var(--fs-s);color:var(--mu);letter-spacing:0;}
 .sz-pl{color:inherit;text-decoration:none} a.sz-pl:hover{text-decoration:underline}
 /* table */
 .sz-t{width:100%;border-collapse:collapse;font-size:var(--fs-s)}
@@ -68,7 +68,7 @@
   animation:sz-in .5s var(--ease-out,ease-out) both;animation-delay:calc(var(--d,0) * 140ms)}
 .sz-aw.is-mine{box-shadow:inset 0 0 0 1px var(--acc-line),inset 0 3px 0 var(--acc);background:color-mix(in srgb,var(--acc-soft) 60%,var(--s2))}
 .sz-aw__i{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
-.sz-aw__l{color:var(--mu);font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:var(--ls-caps,.06em);font-weight:var(--fw-semi);margin-top:4px}
+.sz-aw__l{color:var(--mu);font-size:var(--fs-xs);letter-spacing:0;font-weight:var(--fw-semi);margin-top:4px}
 .sz-aw__n{font-size:var(--fs-h);font-family:var(--f-display);line-height:1.15}
 .sz-aw__c{display:flex;align-items:center;gap:6px;min-width:0;font-size:var(--fs-s);color:var(--tx2)}
 .sz-aw__v{font-size:var(--fs-s);color:var(--tx2)}

@@ -83,8 +83,9 @@ function clubProfile({ id }) {
   const val = rows.reduce((s, p) => s + (p.value || 0), 0);
   return h('div', null,
     h('section', { class: 'cl-hero' }, crest(c, 104),
-      h('div', { class: 'cl-hero__t' }, h('h1', { class: 't-d1' }, c.name), h('p', null, [c.city, comp?.name, pos ? `${pos}. sırada` : null].filter(Boolean).join(', ')), formL.length ? formRow(formL) : null),
+      h('div', { class: 'cl-hero__t' }, h('h1', { class: 't-d1' }, c.name), h('p', null, [c.city, comp?.name, pos && tbl[pos - 1]?.p ? `${pos}. sırada` : null].filter(Boolean).join(', ')), formL.length ? formRow(formL) : null),
       h('dl', { class: 'k-kpis' }, [['Kadro değeri', fmt.money(val)], ['Ün', String(c.rep ?? '–')], ['Stadyum', `${fmt.int(c.stadium?.seats || 0)}`]].map(([l, v]) => h('div', { class: 'k-kpi' }, h('dt', null, l), h('dd', { class: 'num' }, v))))),
+    dossier(c, comp, tbl, pos, rows),
     h('div', { class: 'cl-two' },
       panel('Kadro', { flush: true, sub: `${rows.length} oyuncu` }, table({ id: 'club-squad', rows, sort: { k: 'ovr', dir: -1 }, onRow: (p) => go(`#/oyuncu/${p.id}`), cols: [
         { k: 'pos', l: 'Mvk', w: '58px', cell: (p) => posChip(p.pos[0]) },
@@ -92,13 +93,56 @@ function clubProfile({ id }) {
         { k: 'age', l: 'Yaş', num: true, sort: (p) => p.age, cell: (p) => p.age },
         { k: 'stars', l: 'Yetenek ve potansiyel', w: '150px', tip: `Kendi ligine göre (${comp?.name || 'lig'}): dolu yıldız şu anki yetenek, açık renk potansiyel`, sort: (p) => { const st = starsOf(p, lref); return st.ab * 10 + (st.hi ?? st.ab); }, cell: (p) => starsEl(p, { ref: lref }) },
         { k: 'ovr', l: 'Güç', num: true, sort: (p) => p.ovr ?? (p.ovrR ? p.ovrR[1] : 0), cell: (p) => ovr(p) },
-        { k: 'value', l: 'Değer', num: true, sort: (p) => p.value, cell: (p) => fmt.money(p.value) }] })),
+        { k: 'apps', l: 'Maç', num: true, phone: false, tip: 'Bu sezon oynadığı maç', sort: (p) => p.stats?.apps || 0, cell: (p) => p.stats?.apps || 0 },
+        { k: 'g', l: 'Gol', num: true, phone: false, sort: (p) => p.stats?.g || 0, cell: (p) => p.stats?.g || 0 },
+        { k: 'avgR', l: 'Ort.', num: true, phone: false, tip: 'Bu sezonki ortalama maç puanı', sort: (p) => p.stats?.avgR || 0, cell: (p) => (p.stats?.avgR ? fmt.dec(p.stats.avgR, 2) : '–') },
+        { k: 'value', l: 'Değer', num: true, sort: (p) => p.value, cell: (p) => fmt.money(p.value) },
+        { k: 'wage', l: 'Maaş', num: true, phone: false, tip: 'Haftalık', sort: (p) => p.wage || 0, cell: (p) => (p.wage ? fmt.money(p.wage) : '–') }] })),
       h('div', { class: 'cl-side' },
         kitsPanel(c),
         panel('Teknik direktör', {}, mgr ? h('div', { class: 'cl-mgr' }, face(mgr.id, c, 56, mgr.ext?.look || {}), h('div', null, h('b', null, mgr.name), h('small', null, styleOf(mgr) || 'Dengeli oyun'))) : h('p', { class: 'mu' }, 'Koltuk boş')),
         panel('Son maçlar', { flush: true }, res.length ? h('ol', { class: 'cp-rd' }, res.slice().reverse().map((f) => { const a = sel.club(f.home), b = sel.club(f.away);
           return h('li', null, h('span', { class: 'ell ra' }, clubShort(a)), crest(a, 16), h('b', { class: 'num' }, `${f.result[0]}–${f.result[1]}`), crest(b, 16), h('span', { class: 'ell' }, clubShort(b))); }))
           : h('div', { class: 'k-pn__b' }, empty('calendar', 'Henüz maç yok', 'Sezon başladığında sonuçlar burada görünür.'))))));
+}
+
+/**
+ * Club file: what a manager weighing a job (or an opponent) needs before deciding — the board's demand and mood,
+ * money, how the club plays, its training ground and where it stands now and in recent seasons.
+ */
+function dossier(c, comp, tbl, pos, rows) {
+  const b = c.board || {}; const f = c.finance || {}; const t = c.tactics || {};
+  const mgr = c.managerId != null ? sel.person(c.managerId) : null;
+  const formation = t.formation || mgr?.style?.formation || null;
+  const wageBill = rows.reduce((s, p) => s + (p.wage || 0), 0);
+  const row = pos ? tbl[pos - 1] : null;
+  const conf = b.confidence != null ? Math.round(b.confidence) : null;
+  const mood = c.fans?.mood != null ? Math.round(c.fans.mood) : null;
+  const word = (v) => (v >= 70 ? 'Çok iyi' : v >= 55 ? 'İyi' : v >= 40 ? 'Gergin' : 'Kötü');
+  const ages = rows.filter((p) => p.age).map((p) => p.age); const avgAge = ages.length ? ages.reduce((a, x) => a + x, 0) / ages.length : null;
+  const hist = (c.hist || []).slice(-3).reverse();
+  const grp = (title, pairs) => h('section', { class: 'cl-dos__g' }, h('h3', { class: 'cl-dos__h' }, title), facts(pairs));
+  return panel('Kulüp dosyası', { sub: 'Yönetim, para, oyun tarzı ve son sezonlar' }, h('div', { class: 'cl-dos' },
+    grp('Yönetim', [
+      ['Sezon beklentisi', b.expectation ? expText(b.expectation) : '–'],
+      conf != null ? ['Yönetimin güveni', `%${conf}, ${word(conf).toLocaleLowerCase('tr')}`] : null,
+      mood != null ? ['Taraftar', `%${mood}, ${word(mood).toLocaleLowerCase('tr')}`] : null,
+      b.form ? ['Son form', b.form.split('').join(' ')] : null]),
+    grp('Mali durum', [
+      ['Kasa', h('span', { class: f.balance < 0 ? 'neg' : '' }, fmt.money(f.balance || 0))],
+      ['Transfer bütçesi', fmt.money(f.transferBudget || 0)],
+      ['Oyuncu maaşları', `${fmt.money(wageBill)}/hf`],
+      f.wageBudget ? ['Maaş bütçesi', `${fmt.money(f.wageBudget)}/hf`] : null,
+      (f.debt || f.loan?.principal) ? ['Borç', h('span', { class: 'neg' }, fmt.money((f.loan?.principal || 0) || f.debt))] : null]),
+    grp('Oyun tarzı', [
+      ['Diziliş', formation || 'Belli değil'],
+      mgr ? ['Hocanın tarzı', styleOf(mgr) || 'Dengeli oyun'] : null,
+      ['Kadro', `${rows.length} oyuncu${avgAge ? `, yaş ort. ${fmt.dec(avgAge, 1)}` : ''}`],
+      c.stadium?.seats ? ['Stadyum', `${fmt.int(c.stadium.seats)} kişilik`] : null]),
+    grp('Tesisler', Object.entries(c.facilities || {}).map(([k, v]) => [FAC_TR[k] || k, `${of20(v)} (${v}/20)`])),
+    grp('Lig durumu', row && row.p ? [
+      ['Sıra', `${pos}. / ${tbl.length}`], ['Puan', `${row.pts} (${row.p} maç)`], ['Averaj', `${row.gf}–${row.ga}`]] : [['Lig', comp?.name || '–'], ['Sezon', 'Henüz maç oynanmadı']]),
+    hist.length ? grp('Son sezonlar', hist.map((x) => [x.season != null ? String(x.season) : 'Sezon', `${x.pos}. sıra, ${x.pts} puan${x.tier > 1 ? ` (${x.tier}. lig)` : ''}`])) : null));
 }
 
 // ------------------------------------------------------------------ finance

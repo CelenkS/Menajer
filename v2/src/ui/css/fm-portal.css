@@ -247,3 +247,34 @@
   .fp-rd__b{padding:var(--sp-3)}
 }
 @media (prefers-reduced-motion:reduce){ .fp-fold__chev,.fp-ml__i a{transition:none} }
+
+/* ---------- next match strip (top of Merkez) ----------
+   A fixture card, not a KPI tile: the two clubs face each other across the venue word; the date block on the left
+   reads like a matchday programme, the way in sits on the right. One accent: the primary button. */
+.fp-mx{display:grid;grid-template-columns:140px minmax(0,2fr) minmax(200px,.9fr) auto;align-items:center;gap:var(--sp-5);
+  margin-top:var(--sp-3);padding:var(--sp-4) var(--sp-5);background:var(--s1);border:1px solid var(--rule);border-radius:var(--r-m);
+  box-shadow:inset 4px 0 0 var(--acc)}
+.fp-mx__when{display:grid;gap:2px;min-width:0}
+.fp-mx__when b{font:800 var(--fs-d3,24px)/1 var(--f-display);color:var(--tx)}
+.fp-mx__when span{color:var(--tx2);font-size:var(--fs-s)}
+.fp-mx__comp{display:flex;align-items:center;gap:6px;margin-top:4px;color:var(--mu)!important;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fp-mx__fx{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:var(--sp-4);min-width:0}
+.fp-mx__side{display:flex;align-items:center;gap:var(--sp-3);min-width:0;color:var(--tx);text-decoration:none}
+.fp-mx__side.is-l{flex-direction:row-reverse;text-align:right}
+.fp-mx__side:hover b{color:var(--acc-tx)}
+.fp-mx__nm{display:grid;gap:2px;min-width:0}
+.fp-mx__nm b{font:800 var(--fs-h1,20px)/1.1 var(--f-display);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fp-mx__nm small{color:var(--mu);font-size:var(--fs-s)}
+.fp-mx__v{padding:4px 10px;border-radius:var(--r-s);background:var(--s2);color:var(--tx2);font:600 var(--fs-s)/1.2 var(--f-head);white-space:nowrap}
+.fp-mx__opp{display:grid;gap:6px;margin:0;padding-left:var(--sp-4);border-left:1px solid var(--rule);min-width:0}
+.fp-mx__opp>div{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);min-width:0}
+.fp-mx__opp dt{color:var(--mu);font-size:var(--fs-s);white-space:nowrap} .fp-mx__opp dd{margin:0;font-weight:var(--fw-semi);min-width:0}
+.fp-mx__act{display:grid;gap:var(--sp-2);justify-items:stretch}
+@media (max-width:1279px){ .fp-mx{grid-template-columns:130px minmax(0,1fr) auto} .fp-mx__opp{display:none} }
+@media (max-width:760px){
+  .fp-mx{grid-template-columns:minmax(0,1fr);gap:var(--sp-3);padding:var(--sp-3) var(--sp-4)}
+  .fp-mx__when{grid-template-columns:auto minmax(0,1fr);align-items:baseline;column-gap:var(--sp-3)} .fp-mx__comp{grid-column:1/-1;margin-top:0}
+  .fp-mx__fx{gap:var(--sp-2)} .fp-mx__side{flex-direction:column!important;text-align:center!important;gap:6px} .fp-mx__nm b{font-size:var(--fs-b);white-space:normal}
+  .fp-mx__side .k-crest{width:44px;height:44px}
+  .fp-mx__act{grid-template-columns:1fr 1fr}
+}
