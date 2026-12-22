@@ -352,7 +352,7 @@ function strip(active, sub) {
       h('nav', { class: 'fmt-tabs', 'aria-label': 'Taktik görünümü' }, tab('#/taktik', 'Takım yapısı', active === 'ts'), tab('#/taktik/talimat', 'Takım talimatları', active === 'ti')),
       h('span', { class: 'fmt-strip__sub' }, sub || nextText()),
       probs.length ? h('span', { class: ['tc-prob', 'fmt-prob', probs.some((p) => !p.soft) && 'is-bad'], 'data-tip': probs.map((p) => p.text).join('\n'), tabindex: '0' }, icon('alert', { size: 16 }), `${probs.length} uyarı`) : null,
-      btn('En iyi 11', { kind: 'sec', size: 's', icon: 'bolt', onClick: async () => { const ch = sel.suggestXI(); if (!ch.length) { toast('Mevcut 11 zaten en iyisi.'); return; } if (await confirmBox({ title: 'En iyi 11 kurulsun mu?', text: `${ch.length} mevkide değişiklik yapılacak: ${ch.map((c) => sel.player(c.pid)?.name).join(', ')}.`, ok: 'Değiştir' })) { act.applyBestXI(); toast('İlk 11 güncellendi'); } } })));
+      btn('En iyi 11', { kind: 'sec', size: 's', icon: 'bolt', onClick: async () => { const ch = sel.suggestXI(); if (!ch.length) { toast('Yardımcın: mevcut 11\'de değiştirmeye değer bir fark görmüyorum.'); return; } if (await confirmBox({ title: 'En iyi 11 kurulsun mu?', text: `Yardımcın ${ch.length} değişiklik öneriyor. ${ch.map((c) => c.reason || sel.player(c.pid)?.name).join(' ')} Diğer oyuncular yerinde kalır.`, ok: 'Değiştir' })) { act.applyBestXI(); toast('İlk 11 güncellendi'); } } })));
 }
 /** Kept for the other tactics screens (set pieces, opposition, analysis, saved): the same strip, no tab lit. */
 function tacticsHead(sub) { return strip(null, sub); }

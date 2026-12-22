@@ -66,10 +66,14 @@ export function aiManage(m, atBreak = false, stoppage = false) {
 
 /**
  * Assistant advice for the human side (no automatic action): emits {type:'advice', side, k:'sub', pid, reason}
- * at most once per player per reason. Reasons: 'tired' (condition < 62), 'booked' (booked defender after 60'),
- * 'injured' (carrying a knock), 'duel' (lost 4+ duels/tackles more than won after 30').
- * Thresholds follow the assistant (T.staff.assistant): q20 flags fatigue at condition 66 from minute 20 and duels at 3;
- * q10 = the defaults above; q1 flags fatigue only below 58, from minute ~30, and never reads cards (q<6) or duels (q<8).
+ * at most once per player per reason. Reasons: 'injured' (carrying a knock), 'booked' (booked defender after 60'),
+ * 'tired' (condition below the threshold AND clearly below the team's average), 'duel' (lost 6+ duels/tackles more
+ * than won, second half only).
+ * It is a short, ranked list, never "change everyone": one new message per check, the most urgent first
+ * (injured > booked > most tired > duels), only when a fitting, fresher substitute is on the bench, a few minutes apart
+ * (injuries at once), never more open calls than substitutions left and never more players in total than the side's
+ * substitutions. Thresholds follow the assistant (T.staff.assistant): q20 flags fatigue at condition 66 from minute 20
+ * and duels at 5; q10 = the defaults; q1 flags fatigue only below 58, from minute ~30, and never reads cards (q<6) or duels (q<8).
  */
 function humanAdvice(m, T) {
   // the assistant's quality (team.staff.assistant 1..20, 10 = average) decides how early and how much he sees:
@@ -78,17 +82,36 @@ function humanAdvice(m, T) {
   const min = m.clock / 60; if (min < 25 - 5 * d || T.subsLeft <= 0) return;
   const tiredAt = 62 + 4 * d, duelAt = d >= 0.5 ? 3 : 4;
   T.advised = T.advised || new Set();
-  for (const p of T.xi) {
-    if (p.off || p.isGK) continue;
-    let reason = null;
-    if (p.knock) reason = 'injured';
-    else if (p.cond < tiredAt) reason = 'tired';
-    else if (q >= 6 && p.yel && min > 60 - 8 * Math.max(0, d) && ['CB', 'FB', 'DM', 'WB'].includes(p.sd.g)) reason = 'booked';
-    else if (q >= 8 && min > 30 && (p.st.aerialL + p.st.tackles - p.st.tackleOk) - (p.st.aerialW + p.st.tackleOk) >= duelAt) reason = 'duel';
-    if (!reason || T.advised.has(p.id + reason)) continue;
-    T.advised.add(p.id + reason);
-    m.emit({ type: 'advice', side: T.side, k: 'sub', pid: p.id, reason, cond: Math.round(p.cond) });
+  T.advisedP = T.advisedP || new Map(); // pid → minute of the latest call
+  const on = T.xi.filter((p) => !p.off);
+  // calls still open: advised players still on the pitch, called in the last 15 minutes (an ignored call stops blocking)
+  const open = on.filter((p) => T.advisedP.has(p.id) && min - T.advisedP.get(p.id) < 15).length;
+  const totalCap = T.advisedCap ?? (T.advisedCap = T.subsLeft);
+  const bench = T.bench.filter((b) => !b.used && b.src.avail !== false && !b.src.pos.includes('GK'));
+  const avgCond = on.filter((p) => !p.isGK).reduce((s, p, _, a) => s + p.cond / a.length, 0);
+  const cover = (p) => bench.some((b) => posFit(b.src.pos, p.sd.g) >= 0.4 && (b.cond ?? 100) >= p.cond + 10);
+  const cands = [];
+  for (const p of on) {
+    if (p.isGK) continue;
+    let reason = null, rank = 9;
+    if (p.knock) { reason = 'injured'; rank = 0; }
+    else if (q >= 6 && p.yel && min > 60 - 8 * Math.max(0, d) && ['CB', 'FB', 'DM', 'WB'].includes(p.sd.g)) { reason = 'booked'; rank = 1; }
+    else if (p.cond < tiredAt && (p.cond <= avgCond - 5 || p.cond < tiredAt - 10)) { reason = 'tired'; rank = 2 + p.cond / 100; }
+    else if (q >= 8 && min > 45 && (p.st.aerialL + p.st.tackles - p.st.tackleOk) - (p.st.aerialW + p.st.tackleOk) >= duelAt + 2) { reason = 'duel'; rank = 3; }
+    if (!reason || T.advised.has(p.id + reason) || (reason !== 'injured' && T.advisedP.has(p.id))) continue; // one call per player (an injury can still follow)
+    if (reason !== 'injured' && !cover(p)) continue;
+    cands.push({ p, reason, rank });
   }
+  if (!cands.length) return;
+  cands.sort((a, b) => a.rank - b.rank);
+  const c = cands[0];
+  if (c.reason !== 'injured') {
+    if (open >= Math.min(T.subsLeft, 2)) return;
+    if (!T.advisedP.has(c.p.id) && T.advisedP.size >= totalCap) return;
+    if (T.lastAdviceMin != null && min - T.lastAdviceMin < 6) return;
+  }
+  T.advised.add(c.p.id + c.reason); T.advisedP.set(c.p.id, min); T.lastAdviceMin = min;
+  m.emit({ type: 'advice', side: T.side, k: 'sub', pid: c.p.id, reason: c.reason, cond: Math.round(c.p.cond) });
 }
 
 function avg(p) { const a = p.src.at; return (a.pas + a.fir + a.tec + a.dec + a.ant + a.pos + a.cmp + a.pac + a.sta + a.str + Math.max(a.fin, a.tck, a.dri, a.ref)) / 11; }

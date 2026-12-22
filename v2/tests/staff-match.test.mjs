@@ -100,3 +100,19 @@ test('career → engine: matchStaff reports goalkeeping, analyst and assistant q
   assert.ok(after.gk > none.gk + 3, `gk ${none.gk} → ${after.gk}`);
   for (const r of ['assistant', 'gkcoach', 'analyst']) assert.ok(/^Maçta/.test(staff.MATCH_FX[r]), r);
 });
+
+test('in-match substitution advice stays a short, ranked list: never "change everyone"', () => {
+  // Arrange: four full matches with a human home side and an average assistant
+  for (const seed of ['adv1', 'adv2', 'adv3']) {
+    const m = new Match({ home: { ...makeTeam(12, 'h' + seed, { id: 1 }), ai: false }, away: makeTeam(12, 'a' + seed, { id: 2 }), seed, lite: true });
+    const evs = [];
+    m.listeners.push((e) => { if (e.type === 'advice' && e.side === 0) evs.push({ ...e, min: m.clock / 60 }); });
+    // Act
+    m.runToEnd();
+    // Assert: no more players flagged than substitutions exist, few messages overall, no duel verdict before half-time
+    const pids = new Set(evs.map((e) => e.pid));
+    assert.ok(pids.size <= 5, `${seed}: ${pids.size} players advised off`);
+    assert.ok(evs.length <= 6, `${seed}: ${evs.length} advice messages`);
+    assert.ok(!evs.some((e) => e.reason === 'duel' && e.min < 45), `${seed}: duel advice before half-time`);
+  }
+});

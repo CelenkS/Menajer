@@ -18,6 +18,7 @@ import { addDays, windowState, formatDate } from '../core/time.js';
 import { ageOn, clamp } from '../core/util.js';
 import { POS_LABEL } from '../world/schema.js';
 import { autoTactics, predictOpponent, repairTactics, xiComplete } from './tactics.js';
+import { xiAdvice } from './xi-advice.js';
 import { FORMATIONS, ROLES, roleRating, posFit, buildShape, registerShape } from '../match/roles.js';
 import { defaultTactics, normTactics } from '../match/tactics.js';
 import * as S from './selectors.js';
@@ -286,10 +287,8 @@ export const sel = {
   roleRating: (pid, g, role) => roleRating(P(pid), g, role),
   posFit: (pid, g) => posFit(P(pid).pos, g),
   slotGroup: (formation, slot) => (FORMATIONS[formation] || FORMATIONS['4-2-3-1']).find(x => x.slot === slot)?.g || 'CM',
-  suggestXI() {
-    const t = tacticsView(), nt = autoTactics(W, myId(), t.formation, { ...t, slots: t.slots.map(s => ({ ...s, pid: undefined })) });
-    return nt.slots.map((s, i) => ({ slot: t.slots[i].slot, pid: s.pid, cur: t.slots[i].pid })).filter(x => x.pid !== x.cur);
-  },
+  /** The assistant's line-up advice against the CURRENT XI (game/xi-advice.js): holes always, else only clear upgrades, ranked, capped. */
+  suggestXI() { const t = tacticsView(); return t ? xiAdvice(W, myId(), t, { q: asstQ() }) : []; },
   training: () => { const c = C(myId()); training.ensure(c); return { ...c.training, week: c.training.schedule, individual: c.training.ind, sessions: training.SESSIONS, forecast: safe(() => training.weekForecast(W, myId())) }; },
   finance(clubId = myId()) {
     const s = finance.summary(W, clubId), fc = safe(() => finance.forecast(W, clubId)) || {};
@@ -534,6 +533,8 @@ function liveOut(o, extra = {}) {
 
 // ------------------------------------------------------------------------------------------ actions
 const tac = () => tacticsView();
+/** The user's assistant manager's quality (1..20, 10 when there is none on record). */
+const asstQ = () => (W && W.me.clubId != null ? (safe(() => staffFx.effects(W, myId()).q.assistant) ?? 10) : 10);
 const TAC_SLOTS = 3;
 /** Saved tactic slots for a club: W.ui.tacticSlots[clubId] = [slot|null ×3] (travels with the save). */
 function tacSlots(clubId) {
@@ -749,8 +750,17 @@ export const act = {
   setRoutine(k, v) { tac().routines = { ...(tac().routines || {}), [k]: v }; safe(() => delegM.tacticsEdited(W, { routines: { [k]: v } })); touch(); },
   /** The assistant fills only the empty places of the XI (and the bench if it is empty). */
   fillXI() { if (myId() == null) return; repairTactics(W, myId(), true); const t = tac(); if (!t.bench || !t.bench.length) { const nt = autoTactics(W, myId(), t.formation, { ...t }); t.bench = nt.bench.filter(id => !t.slots.some(s => s.pid === id)); } touch(); },
-  applyBestXI() { const t = tac(); const nt = autoTactics(W, myId(), t.formation, { ...t, slots: t.slots.map(s => ({ ...s, pid: undefined })) }); t.slots.forEach((s, i) => { s.pid = nt.slots[i].pid; }); t.bench = nt.bench; touch(); },
-  /** Put a squad player on the bench (max 9). @returns {boolean} false when the bench is full */
+  applyBestXI() {
+    const t = tac();
+    // no one picked yet: the full best XI; otherwise only the assistant's suggested changes (the rest of the XI stays)
+    if (!t.slots.some(s => s.pid != null)) { const nt = autoTactics(W, myId(), t.formation, { ...t, slots: t.slots.map(s => ({ ...s, pid: undefined })) }); t.slots.forEach((s, i) => { s.pid = nt.slots[i].pid; }); t.bench = nt.bench; touch(); return; }
+    const ch = xiAdvice(W, myId(), t, { q: asstQ() }); if (!ch.length) return;
+    const ins = new Set(ch.map(c => c.pid)), outs = [];
+    for (const c of ch) { const s = t.slots.find(x => x.slot === c.slot); if (!s) continue; if (s.pid != null) outs.push(s.pid); s.pid = c.pid; }
+    const okOut = outs.filter(id => W.players[id] && W.players[id].clubId === myId() && !S.unavailable(W, W.players[id]));
+    t.bench = [...(t.bench || []).filter(id => !ins.has(id)), ...okOut.filter(id => !(t.bench || []).includes(id))].slice(0, 9);
+    touch();
+  },  /** Put a squad player on the bench (max 9). @returns {boolean} false when the bench is full */
   toBench(pid) { const t = tac(); const p = P(pid); if (!p || p.clubId !== myId()) return false; if (t.slots.some(s => s.pid === pid) || t.bench.includes(pid)) return true; if (t.bench.length >= 9) return false; t.bench.push(pid); touch(); return true; },
   /** Take a player off the bench (back to out of the squad). */
   fromBench(pid) { const t = tac(); t.bench = t.bench.filter(x => x !== pid); touch(); },
