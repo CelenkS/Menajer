@@ -24,8 +24,8 @@ export function adviceCfg(q) {
     d, firstMin: Math.round(13.5 - 1.5 * d), gap: 14 - 5 * d, max: 5,
     flank: qOf(q) >= 7,
     leadMin: d >= 0 ? 75 : 78, trailMin: d >= 0 ? 60 : 65,
-    xgGap: 0.9 - 0.3 * d, shotGap: d >= 0 ? 3 : 4, xgMin: 20,
-    flankShare: 0.64 - 0.06 * d, flankN: 40, flankMin: 25,
+    xgGap: 0.75 - 0.25 * d, shotGap: d >= 0 ? 3 : 4, xgMin: 15,
+    flankShare: 0.64 - 0.06 * d, flankN: 28, flankMin: 18,
     tiredCond: 60 + 5 * d, yellows: d >= 0 ? 2 : 3,
   };
 }
