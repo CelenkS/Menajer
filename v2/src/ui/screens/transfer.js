@@ -651,11 +651,11 @@ function search() {
   const roles = new Map();
   const roleOf = (p) => { if (!roles.has(p.id)) roles.set(p.id, bestRole(p)); return roles.get(p.id); };
   const cols = [
-    { k: 'pick', l: 'Seç', w: '34px', cls: 'trx-c-pick', cell: (p) => h('input', { type: 'checkbox', class: 'trx-pick', checked: ui.picked.has(p.id), 'aria-label': `${p.name}: seç`, onchange: (e) => { if (e.target.checked) ui.picked.add(p.id); else ui.picked.delete(p.id); refresh(); } }) },
+    { k: 'pick', l: 'Seç', w: '34px', phone: false, cls: 'trx-c-pick', cell: (p) => h('input', { type: 'checkbox', class: 'trx-pick', checked: ui.picked.has(p.id), 'aria-label': `${p.name}: seç`, onchange: (e) => { if (e.target.checked) ui.picked.add(p.id); else ui.picked.delete(p.id); refresh(); } }) },
     { k: 'st', l: 'Durum', w: '46px', cls: 'trx-c-st', tip: 'Durum: listede, kiralık, sözleşmesi bitiyor', sort: (p) => statusBadges(p).length, cell: (p) => { const b = statusBadges(p); return b.length ? h('span', { class: 'trx-bdg' }, b.slice(0, 2).map(([t, tip, tone]) => h('i', { class: `is-${tone}`, 'data-tip': tip, 'aria-label': tip }, t))) : null; } },
     { k: 'name', l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => h('span', { class: 'trx-who' }, face(p, p.club, 24), h('a', { href: `#/oyuncu/${p.id}`, class: 'ell' }, p.name), p.approx ? h('span', { class: 'sr-approx', 'data-tip': 'Tahmini aralık filtreyle kısmen örtüşüyor' }, '~') : null) },
-    { k: 'nat', l: 'Ülke', w: '72px', sort: (p) => natName(p.nat), cell: (p) => h('span', { class: 'trx-nat', 'data-tip': natName(p.nat) }, hasFlag(p.nat) ? flag(p.nat, 18) : null, h('span', null, String(p.nat || '').toUpperCase())) },
-    { k: 'club', l: 'Kulüp', sort: (p) => (p.club ? clubShort(p.club) : ''), cell: (p) => (p.club ? h('a', { class: 'trx-club', href: `#/kulupler/${p.club.id}` }, crest(p.club, 18), h('span', { class: 'ell' }, clubShort(p.club))) : h('span', { class: 'mu' }, 'Serbest')) },
+    { k: 'nat', l: 'Ülke', w: '72px', phone: false, sort: (p) => natName(p.nat), cell: (p) => h('span', { class: 'trx-nat', 'data-tip': natName(p.nat) }, hasFlag(p.nat) ? flag(p.nat, 18) : null, h('span', null, String(p.nat || '').toUpperCase())) },
+    { k: 'club', l: 'Kulüp', phone: false, sort: (p) => (p.club ? clubShort(p.club) : ''), cell: (p) => (p.club ? h('a', { class: 'trx-club', href: `#/kulupler/${p.club.id}` }, crest(p.club, 18), h('span', { class: 'ell' }, clubShort(p.club))) : h('span', { class: 'mu' }, 'Serbest')) },
     { k: 'pos', l: 'Mevki', sort: (p) => p.pos?.[0] || '', cell: (p) => { const r = roleOf(p); return h('span', { class: 'trx-pos' }, h('b', { class: 'ell', 'data-tip': p.posText || null }, (p.pos || []).slice(0, 2).map((x) => POS[x]?.[0] || x).join(', ')), h('small', { class: ['ell', !r && 'mu'] }, r || 'Bilinmiyor')); } },
     { k: 'age', l: 'Yaş', num: true, w: '48px', sort: (p) => p.age, cell: (p) => p.age },
     { k: 'ab', l: 'Yetenek', tip: 'Kulübüne göre şu anki seviyesi (5 yıldız)', sort: (p) => known(p, (x) => { const s = starsOf(x); return s.ab; }), cell: (p) => (seen(p) ? starRow(p, 'ab', { size: 's' }) : unknownCell()) },
@@ -668,12 +668,14 @@ function search() {
     { k: 'until', l: 'Sözl.', num: true, phone: false, hide: true, sort: (p) => p.until || '', cell: (p) => h('span', { class: untilTone(p.until) }, p.until ? p.until.slice(0, 4) : '–') },
     { k: 'rec', l: 'Tavsiye', tip: 'Gözlemci raporunun notu', sort: (p) => GRADE_ORD[reps.get(p.id)?.grade] || 0, cell: (p) => { const r = reps.get(p.id);
       return r?.grade ? h('span', { class: 'trx-rec', 'data-tip': r.recText || '' }, h('i', { class: ['trx-gr', `is-${gradeTone(r.grade)}`] }, r.grade), h('span', { class: 'ell' }, r.recText || '')) : h('span', { class: 'trx-rec is-none' }, h('i', { class: 'trx-gr is-none', 'aria-hidden': 'true' }, '–'), h('span', { class: 'ell mu' }, seen(p) ? 'Rapor yok' : 'Gözlenmedi')); } },
-    { k: 'kn', l: 'Bilgi', num: true, tip: 'Oyuncu hakkında ne kadar bilgimiz var', sort: (p) => p.kn ?? 100, cell: knCell },
+    { k: 'kn', l: 'Bilgi', num: true, phone: false, tip: 'Oyuncu hakkında ne kadar bilgimiz var', sort: (p) => p.kn ?? 100, cell: knCell },
     { k: 'eye', l: '', cell: (p) => h('span', { class: 'row' }, cmpBtn(p), eyeBtn(p)) }];
   // sort the whole result set (not only the first 200) with the clicked column
   const sc = ui.sort && cols.find((c) => c.k === ui.sort.k);
   if (sc?.sort) { const fn = sc.sort, d = ui.sort.dir; all = all.slice().sort((a, b) => { const x = fn(a), y = fn(b); return (x < y ? -1 : x > y ? 1 : 0) * d; }); }
   const rows = all.slice(0, 200);
+  // no scout report among the shown players: the recommendation column would be a column of dashes, so it is left out
+  if (!rows.some((p) => reps.get(p.id)?.grade)) { const i = cols.findIndex((c) => c.k === 'rec'); if (i >= 0 && ui.sort?.k !== 'rec') cols.splice(i, 1); }
   const ids = new Set(all.map((p) => p.id)); for (const id of [...ui.picked]) if (!ids.has(id)) ui.picked.delete(id);
   const picked = [...ui.picked];
   const n = activeCount(f);
