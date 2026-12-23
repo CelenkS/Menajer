@@ -48,7 +48,7 @@ import * as ownClub from './own-club.js';
 import { loadData } from '../world/data.js';
 import { attendance as attendanceModel } from '../career/attendance.js';
 import * as projectsM from '../career/projects.js';
-import { contComp } from '../season/continental.js';
+import { contComp, slotsForRank } from '../season/continental.js';
 import { clubCoeff } from '../season/coefficients.js';
 import { intlView } from '../season/nations.js';
 
@@ -516,11 +516,20 @@ export const sel = {
   /** Start reputation for a club-less career from wizard values (pure; works before a world exists). lic: wizard licence, past: playing past key. */
   startReputation: (lic, past) => jobs.startRep(licenceKey(lic), past),
   knowledge: pid => Math.round((P(pid)?.clubId === myId() ? 1 : scouting.knowledge(W, pid)) * 100),
+  /** Country coefficients: five season scores, the running season (points per entered club), the projected total once the
+   *  oldest season drops off, and the continental places the current rank gives ({ASK, AK, AFK}; the cup winner's AK place included). */
   coefficients() {
-    return Object.entries(W.coeff.countries).map(([code, c]) => ({ code, name: W.countries[code].name, pts: Math.round(c.total * 10) / 10, y: c.pts.map(x => Math.round(x * 10) / 10), rank: c.rank }))
-      .sort((a, b) => a.rank - b.rank);
+    const r1 = x => Math.round(x * 10) / 10;
+    const rows = Object.entries(W.coeff.countries).map(([code, c]) => {
+      const cu = (W.coeff.cur || {})[code]; const cur = cu && cu.clubs ? cu.pts / cu.clubs : 0;
+      const slots = { ASK: 0, AK: 0, AFK: 0 }; for (const [k] of slotsForRank(c.rank)) slots[k]++;
+      return { code, name: W.countries[code].name, pts: r1(c.total), y: c.pts.map(r1), rank: c.rank, cur: r1(cur), curClubs: cu ? cu.clubs : 0, proj: r1(c.total - (c.pts[0] || 0) + cur), slots };
+    }).sort((a, b) => a.rank - b.rank);
+    [...rows].sort((a, b) => b.proj - a.proj || a.rank - b.rank).forEach((r, i) => { r.projRank = i + 1; });
+    return rows;
   },
-  clubCoefficients: (n = 50) => Object.entries(W.coeff.clubs).map(([id, c]) => ({ club: C(+id), pts: c.total })).filter(x => x.club).sort((a, b) => b.pts - a.pts).slice(0, n),
+  /** Club coefficients (five seasons; `cur` = running season, already counted by the draws), best first. */
+  clubCoefficients: (n = 50) => [...new Set([...Object.keys(W.coeff.clubs), ...Object.keys(W.coeff.curClubs || {})])].map(id => { const c = W.coeff.clubs[id] || { total: 0, pts: [] }; return { club: C(+id), pts: c.total, y: c.pts.slice(), cur: (W.coeff.curClubs || {})[id] || 0 }; }).filter(x => x.club).sort((a, b) => b.pts - a.pts).slice(0, n),
   topScorers: (compId, n = 20) => S.topScorers(W, compId, n),
   /** A club's coefficient as the continental draws use it (five-season total plus the running season). */
   clubCoeff: id => (W ? clubCoeff(W, id) : 0),

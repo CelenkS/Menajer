@@ -1,6 +1,6 @@
 // Maçlar: own fixtures, league tables (with zones and top scorers), domestic cup bracket, continental competitions
 // (qualifying ties, league phase table, knockout bracket) and the country / club coefficient tables.
-import { h, icon, btn, panel, pageHead, crest, seg, select, empty, formRow, tag, clubName } from '../ds/ui.js';
+import { h, icon, btn, panel, pageHead, crest, seg, select, empty, formRow, tag, clubName, flag } from '../ds/ui.js';
 import { leagueChoices } from '../ds/leagues.js';
 import { compLogo, compTitle } from '../ds/complogo.js';
 import { table } from '../ds/table.js';
@@ -538,24 +538,99 @@ function potsView(comp, lp, { pots, final }) {
 }
 
 // ------------------------------------------------------------------ coefficients
+// ------------------------------------------------------------------ coefficients
+const CF_SLOT = { ASK: 'Şampiyonlar', AK: 'Avrupa Kupası', AFK: 'Federasyon' };
+const cfui = { scope: 'all', sort: null, club: 'all' };
+const slotTxt = (sl) => `${sl.ASK}·${sl.AK}·${sl.AFK}`;
+const slotSum = (sl) => sl.ASK * 100 + sl.AK * 10 + sl.AFK;
+/** League positions that lead to Europe for a slot set (rank rules: ASK from the top, then AK incl. the cup winner, then AFK). */
+function slotLines(sl) {
+  const out = []; let p = 1;
+  const span = (n) => (n === 1 ? `${p}.` : `${p}–${p + n - 1}.`);
+  if (sl.ASK) { out.push([span(sl.ASK), CF_SLOT.ASK]); p += sl.ASK; }
+  const akL = sl.AK - 1; if (akL > 0) { out.push([span(akL), CF_SLOT.AK]); p += akL; }
+  out.push(['Kupa galibi', CF_SLOT.AK]);
+  if (sl.AFK) out.push([span(sl.AFK), CF_SLOT.AFK]);
+  return out;
+}
+function countryMenu(r) {
+  const lg = compsAll().filter((c) => c.kind === 'league' && c.country === r.code).sort((a, b) => a.tier - b.tier)[0];
+  return [lg ? { l: 'Ligin puan durumu', icon: 'comps', run: () => { ui.league = String(lg.id); go('#/maclar/lig'); } } : null,
+    { l: 'Milli takım', icon: 'flag', href: `#/maclar/milli/${r.code}` }];
+}
+const mini = (vals, hi) => h('span', { class: 'cf-mini', 'aria-hidden': 'true' }, vals.map((v) => h('i', { style: { height: `${Math.max(8, Math.round((v / (hi || 1)) * 100))}%` } })));
+
 function coefficients() {
   const rows = sel.coefficients();
   const myC = me().country || sel.comp(me().compId)?.country;
   const yrs = rows[0]?.y?.length || 5; const s0 = sel.season();
-  const clubs = sel.clubCoefficients ? sel.clubCoefficients(30) : [];
+  const allClubs = sel.clubCoefficients ? sel.clubCoefficients(400) : [];
   const mine = rows.find((r) => r.code === myC);
-  return h('div', null,
-    pageHead({ title: 'Katsayılar', sub: 'Son beş sezonun puanları; ülke sıralaması Avrupa kontenjanını belirler', kpis: mine ? [{ l: 'Ülke sırası', v: `${mine.rank ?? rows.indexOf(mine) + 1}.` }, { l: 'Toplam', v: fmt.dec(mine.pts, 1) }] : [] }),
-    h('div', { class: 'cp' },
-      panel('Ülkeler', { flush: true }, table({ id: 'coef', rows, rowClass: (r) => (r.code === myC ? 'is-me' : ''), cols: [
-        { k: 'rank', l: '#', w: '44px', num: true, cell: (r) => r.rank ?? rows.indexOf(r) + 1 },
-        { k: 'name', l: 'Ülke', sticky: true, cell: (r) => r.name },
-        ...Array.from({ length: yrs }, (_, i) => ({ k: `y${i}`, l: `${String(s0 - yrs + i).slice(2)}/${String(s0 - yrs + i + 1).slice(2)}`, num: true, phone: false, cell: (r) => fmt.dec(r.y?.[i] ?? 0, 1) })),
-        { k: 'pts', l: 'Toplam', num: true, cell: (r) => h('b', null, fmt.dec(r.pts, 1)) }] })),
-      clubs.length ? panel('Kulüpler', { flush: true, sub: 'İlk 30' }, table({ id: 'coef-club', rows: clubs.map((x, i) => ({ ...x, i: i + 1 })), rowClass: (r) => (r.club.id === me().id ? 'is-me' : ''), onRow: (r) => go(`#/kulupler/${r.club.id}`), cols: [
-        { k: 'i', l: '#', w: '44px', num: true, cell: (r) => r.i },
-        { k: 'club', l: 'Kulüp', sticky: true, cell: (r) => h('span', { class: 'cp-club' }, crest(r.club, 20), h('span', { class: 'ell' }, clubName(r.club))) },
-        { k: 'pts', l: 'Puan', num: true, cell: (r) => h('b', null, fmt.dec(r.pts, 1)) }] })) : null));
+  if (!rows.length) return h('div', null, pageHead({ title: 'Katsayılar' }), empty('comps', 'Katsayı yok', 'Bu dünyada Avrupa katsayısı tutulan ülke yok.'));
+  const seasonL = (i) => `${String(s0 - yrs + i).slice(2)}/${String(s0 - yrs + i + 1).slice(2)}`;
+  const above = mine && rows.find((r) => r.rank === mine.rank - 1); const below = mine && rows.find((r) => r.rank === mine.rank + 1);
+  // first rank above us that gives more places
+  const better = mine && rows.filter((r) => r.rank < mine.rank && slotSum(r.slots) > slotSum(mine.slots)).sort((a, b) => b.rank - a.rank)[0];
+  const worse = mine && rows.filter((r) => r.rank > mine.rank && slotSum(r.slots) < slotSum(mine.slots)).sort((a, b) => a.rank - b.rank)[0];
+  const myClub = me().id >= 0 ? allClubs.findIndex((x) => x.club.id === me().id) : -1;
+  const curAny = rows.some((r) => r.curClubs);
+
+  // ---- band
+  const item = (l, v, sub, cls) => h('div', { class: ['gx-scs__i', cls] }, h('small', null, l), h('b', { class: 'num' }, v), sub ? h('span', null, sub) : null);
+  const mv = mine ? mine.rank - mine.projRank : 0;
+  const band = mine ? h('section', { class: 'gx-scs cf-band', 'aria-label': 'Ülkemizin katsayısı' },
+    item('Ülke sırası', `${mine.rank}.`, `${mine.name} · ${fmt.dec(mine.pts, 1)} puan`),
+    item('Kontenjan', slotTxt(mine.slots), 'Şamp. · Avrupa · Fed.'),
+    item('Bu sezon', fmt.dec(mine.cur, 1), mine.curClubs ? `${mine.curClubs} kulüp Avrupa'da` : 'henüz puan yok'),
+    item('Sezon sonu tahmini', `${mine.projRank}.`, mv > 0 ? `▲ ${mv} sıra · ${seasonL(0)} düşünce` : mv < 0 ? `▼ ${-mv} sıra · ${seasonL(0)} düşünce` : `sıra korunur · ${seasonL(0)} düşünce`, mv < 0 ? 'is-neg' : mv > 0 ? 'is-pos' : null),
+    above ? item('Üstümüzdeki', `−${fmt.dec(above.pts - mine.pts, 1)}`, above.name) : null,
+    below ? item('Altımızdaki', `+${fmt.dec(mine.pts - below.pts, 1)}`, below.name) : null,
+    myClub >= 0 ? item('Kulübümüz', `${myClub + 1}.`, `${fmt.dec(allClubs[myClub].pts, 1)} puan`) : null) : null;
+
+  // ---- countries
+  const near = (r) => !mine || Math.abs(r.rank - mine.rank) <= 3;
+  let crow = cfui.scope === 'top' ? rows.filter((r) => r.rank <= 15) : cfui.scope === 'near' ? rows.filter(near) : rows;
+  const csort = { rank: (r) => r.rank, name: (r) => r.name, cur: (r) => r.cur, slots: (r) => slotSum(r.slots), pts: (r) => r.pts, proj: (r) => r.projRank };
+  for (let i = 0; i < yrs; i++) csort[`y${i}`] = (r) => r.y?.[i] ?? 0;
+  const ctbl = table({ id: 'coef', rows: crow, sort: cfui.sort || { k: 'rank', dir: 1 }, onSort: (x) => { cfui.sort = x; refresh(); }, rowClass: (r) => (r.code === myC ? 'is-me' : ''), cols: [
+    { k: 'rank', l: '#', w: '44px', num: true, sort: csort.rank, cell: (r) => r.rank },
+    { k: 'name', l: 'Ülke', sticky: true, sort: csort.name, cell: (r) => ctxOn(h('span', { class: 'cf-c' }, flag(r.code, 18), h('span', { class: 'ell' }, r.name)), () => countryMenu(r), { title: r.name }) },
+    ...Array.from({ length: yrs }, (_, i) => ({ k: `y${i}`, l: seasonL(i), num: true, phone: false, wide: i === 1 || i === 2 ? false : undefined, sort: csort[`y${i}`], cls: i === 0 ? 'cf-old' : null, tip: i === 0 ? 'Sezon sonunda toplamdan düşecek' : null, cell: (r) => fmt.dec(r.y?.[i] ?? 0, 1) })),
+    { k: 'cur', l: 'Bu sezon', num: true, phone: false, sort: csort.cur, tip: 'Avrupa\'daki kulüplerinin topladığı puanın kulüp başına ortalaması; küçük sayı kulüp sayısı', cell: (r) => r.curClubs ? h('span', { class: 'cf-cur' }, fmt.dec(r.cur, 1), h('small', null, `${r.curClubs}`)) : h('span', { class: 'mu' }, '–') },
+    { k: 'pts', l: 'Toplam', num: true, sort: csort.pts, cell: (r) => h('b', null, fmt.dec(r.pts, 1)) },
+    { k: 'slots', l: 'Kontenjan', w: '92px', sort: csort.slots, tip: 'Şampiyonlar · Avrupa Kupası · Federasyon kupası yerleri', cell: (r) => h('span', { class: 'cf-sl' }, ['ASK', 'AK', 'AFK'].map((k) => h('i', { class: `is-${k.toLowerCase()}` }, String(r.slots[k])))) },
+    { k: 'proj', l: 'Tahmin', w: '74px', num: true, sort: csort.proj, tip: 'En eski sezon düşüp bu sezonun puanı eklenince sıra', cell: (r) => { const d = r.rank - r.projRank; return h('span', { class: ['cf-pr', d > 0 && 'is-up', d < 0 && 'is-down'] }, `${r.projRank}.`, d ? h('small', null, d > 0 ? `▲${d}` : `▼${-d}`) : null); } }] });
+  const cpanel = panel('Ülkeler', { flush: true, sub: curAny ? 'Tahmin: en eski sezon düşer, bu sezon eklenir' : 'Son beş sezon', action: seg([{ v: 'all', l: 'Tümü' }, { v: 'top', l: 'İlk 15' }, mine ? { v: 'near', l: 'Çevremiz' } : null].filter(Boolean), cfui.scope, (v) => { cfui.scope = v; refresh(); }, { label: 'Ülkeler', size: 's' }) }, ctbl);
+
+  // ---- our country
+  const hi = Math.max(1, ...(mine?.y || []), mine?.cur || 0);
+  const ours = mine ? panel(mine.name, { sub: `${mine.rank}. sıra · ${fmt.dec(mine.pts, 1)} puan` },
+    h('div', { class: 'cf-yrs', role: 'img', 'aria-label': `Son sezonlar: ${mine.y.map((v) => fmt.dec(v, 1)).join(', ')}` },
+      [...mine.y.map((v, i) => [seasonL(i), v, i === 0 ? 'is-old' : '']), [`${String(s0).slice(2)}/${String(s0 + 1).slice(2)}`, mine.cur, 'is-cur']].map(([l, v, c]) =>
+        h('div', { class: ['cf-yrs__c', c] }, h('b', { class: 'num' }, fmt.dec(v, 1)), h('span', { class: 'cf-yrs__b' }, h('i', { style: { height: `${Math.max(3, (v / hi) * 100)}%` } })), h('small', null, l)))),
+    h('p', { class: 'cf-note' }, `Soluk sütun sezon sonunda düşer; altın sütun bu sezon, Avrupa'daki kulüplerimizin topladığı puan.`),
+    h('h3', { class: 'cf-h' }, 'Bu sıranın verdiği yerler'),
+    h('ul', { class: 'cf-ln' }, slotLines(mine.slots).map(([a, b]) => h('li', null, h('b', null, a), h('span', null, b)))),
+    better ? h('p', { class: 'cf-note' }, `${better.rank}. sıraya çıkmak için ${fmt.dec(better.pts - mine.pts, 1)} puan gerek; o sıra ${slotTxt(better.slots)} yer verir.`) : null,
+    worse ? h('p', { class: 'cf-note' }, `${worse.rank}. sıradaki ${worse.name} ${fmt.dec(mine.pts - worse.pts, 1)} puan geride; o sıraya düşersek yerler ${slotTxt(worse.slots)} olur.`) : null) : null;
+
+  // ---- clubs
+  const cl0 = cfui.club === 'mine' ? allClubs.filter((x) => x.club.country === myC) : allClubs;
+  const clist = cl0.slice(0, 30).map((x) => ({ ...x, i: allClubs.indexOf(x) + 1 }));
+  if (myClub >= 0 && !clist.some((x) => x.club.id === me().id)) clist.push({ ...allClubs[myClub], i: myClub + 1 });
+  const chi = Math.max(1, ...clist.flatMap((x) => [...x.y, x.cur]));
+  const clubP = panel('Kulüpler', { flush: true, sub: cfui.club === 'mine' ? `${cl0.length} kulüp` : 'İlk 30', action: myC ? seg([{ v: 'all', l: 'Avrupa' }, { v: 'mine', l: 'Ülkem' }], cfui.club, (v) => { cfui.club = v; refresh(); }, { label: 'Kulüpler', size: 's' }) : null },
+    clist.length ? table({ id: 'coef-club', rows: clist, rowClass: (r) => (r.club.id === me().id ? 'is-me' : ''), onRow: (r) => go(r.club.id === me().id ? '#/kulup' : `#/kulupler/${r.club.id}`), cols: [
+      { k: 'i', l: '#', w: '44px', num: true, cell: (r) => r.i },
+      { k: 'club', l: 'Kulüp', sticky: true, cell: (r) => h('span', { class: 'cp-club' }, crest(r.club, 20), h('span', { class: 'ell' }, clubName(r.club))) },
+      { k: 'y', l: 'Seyir', w: '64px', phone: false, tip: 'Son beş sezon ve bu sezon', cell: (r) => mini([...r.y, r.cur], chi) },
+      { k: 'pts', l: 'Puan', num: true, cell: (r) => h('span', { class: 'cf-cur' }, h('b', null, fmt.dec(r.pts, 1)), r.cur ? h('small', { 'data-tip': 'Bu sezon eklenen' }, `+${fmt.dec(r.cur, 1)}`) : null) }] })
+      : empty('comps', 'Bu ülkeden katsayısı olan kulüp yok', 'Avrupa\'da oynayan kulüpler puan toplar; ilk Avrupa maçından sonra burada görünür.'));
+
+  return h('div', { class: 'cf' },
+    pageHead({ title: 'Katsayılar', sub: 'Son beş sezonun puanları; ülke sırası Avrupa kontenjanını belirler' }),
+    band,
+    h('div', { class: 'cf-l' }, cpanel, h('div', { class: 'cf-side' }, ours, clubP)));
 }
 
 register({ id: 'fixtures', path: 'maclar', section: 'comps', title: 'Fikstür', render: fixtures });
