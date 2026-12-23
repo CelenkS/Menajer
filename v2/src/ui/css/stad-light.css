@@ -207,3 +207,91 @@
 :root[data-skin=stad][data-theme=light] .hm4-th--tr{background:radial-gradient(120px 80px at 30% 30%,rgba(255,240,200,.8),transparent),linear-gradient(135deg,#E8C77E,#B98A36)}
 :root[data-skin=stad][data-theme=light] .hm4-th--cl{background:radial-gradient(120px 80px at 75% 60%,color-mix(in srgb,var(--b,#7CC6F0) 45%,transparent),transparent),linear-gradient(135deg,color-mix(in srgb,var(--a,#9B2347) 55%,#fff),var(--a,#9B2347))}
 :root[data-skin=stad][data-theme=light] .hm4-th__cr{filter:drop-shadow(0 4px 8px rgba(20,32,74,.3))}
+
+/* ---------- Kadro (sq-*) ---------- */
+/* XI strip: a sunlit pitch with frosted ivory slot cards */
+:root[data-skin=stad][data-theme=light] .sq-xi{border-color:rgba(60,120,80,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 20px 40px -26px rgba(20,60,40,.5);
+  background:radial-gradient(600px 160px at 50% 0,rgba(255,244,210,.35),transparent 70%),repeating-linear-gradient(90deg,rgba(255,255,255,.07) 0 64px,rgba(255,255,255,0) 64px 128px),linear-gradient(180deg,#6FB287,#4F9A6B)}
+:root[data-skin=stad][data-theme=light] .sq-xi__h b{color:#FFFFFF;text-shadow:0 1px 2px rgba(10,40,20,.45)}
+:root[data-skin=stad][data-theme=light] .sq-xi__h small{color:rgba(255,255,255,.92);text-shadow:0 1px 2px rgba(10,40,20,.4)}
+:root[data-skin=stad][data-theme=light] .sq-xi__f{background-color:rgba(255,253,247,.92);border:1px solid rgba(255,255,255,.7);color:var(--tx)}
+:root[data-skin=stad][data-theme=light] .sq-xi .k-btn{background:rgba(255,253,247,.92);box-shadow:none}
+:root[data-skin=stad][data-theme=light] .sq-xi__s{border:1px solid rgba(255,255,255,.75);background:linear-gradient(180deg,rgba(255,254,250,.96),rgba(243,241,234,.94));box-shadow:0 10px 20px -12px rgba(10,40,20,.6);color:var(--tx)}
+:root[data-skin=stad][data-theme=light] .sq-xi__s:hover{border-color:#E2B65E}
+:root[data-skin=stad][data-theme=light] .sq-xi__s.is-on{border-color:#C9963F;box-shadow:0 0 0 2px rgba(226,178,80,.8),0 0 22px rgba(255,220,140,.6);background:linear-gradient(180deg,#FFF6DF,#F3E2B6)}
+:root[data-skin=stad][data-theme=light] .sq-xi__s.is-bad{border-color:rgba(217,72,72,.8)}
+:root[data-skin=stad][data-theme=light] .sq-xi__s.is-empty{background:rgba(255,255,255,.35);border-color:rgba(255,255,255,.8)}
+:root[data-skin=stad][data-theme=light] .sq-xi__a{color:var(--gold2)}
+:root[data-skin=stad][data-theme=light] .sq-xi__s .k-face,:root[data-skin=stad][data-theme=light] .sq-pv__h .k-face{background:radial-gradient(circle at 50% 35%,#FFFFFF,#ECE9E0);box-shadow:0 0 0 1.5px rgba(169,122,36,.45)}
+:root[data-skin=stad][data-theme=light] .sq-xi__plus{border-color:rgba(30,46,90,.25)}
+:root[data-skin=stad][data-theme=light] .sq-xi__m b{color:var(--gold2)}
+:root[data-skin=stad][data-theme=light] .sq-xi__m i{background:linear-gradient(90deg,var(--good) var(--c),rgba(30,46,90,.12) var(--c))}
+:root[data-skin=stad][data-theme=light] .sq-xi__s.is-tired .sq-xi__m i{background:linear-gradient(90deg,var(--warn) var(--c),rgba(30,46,90,.12) var(--c))}
+:root[data-skin=stad][data-theme=light] .sq-xi__s.is-bad .sq-xi__m i{background:linear-gradient(90deg,var(--neg) var(--c),rgba(30,46,90,.12) var(--c))}
+:root[data-skin=stad][data-theme=light] .sq-xi__x{background:rgba(255,255,255,.9);color:var(--tx2)}
+:root[data-skin=stad][data-theme=light] .sq-main .kx-bar:first-of-type .kx-chips{background:rgba(255,255,255,.5);box-shadow:inset 0 0 0 1px var(--l-line)}
+/* the opaque squad table */
+:root[data-skin=stad][data-theme=light] .sq-tbl{background:linear-gradient(180deg,#FAF9F5,#F3F2ED)!important}
+:root[data-skin=stad][data-theme=light] .sq-tbl .kx-t th,:root[data-skin=stad][data-theme=light] .sq-tbl .kx-t .kx-stk{background:#F4F3EE}
+:root[data-skin=stad][data-theme=light] .sq-tbl .kx-t th{background:#EDECE6}
+:root[data-skin=stad][data-theme=light] .sq-tbl .kx-t tbody tr:hover td.kx-stk{background:#ECEBE5}
+:root[data-skin=stad][data-theme=light] .sq-tbl .kx-t tbody tr.is-sel td{background:rgba(236,201,128,.22)}
+:root[data-skin=stad][data-theme=light] .sq-tbl .kx-t tbody tr.is-sel td.kx-stk{background:#F3E8CF}
+:root[data-skin=stad][data-theme=light] .sq-pv{background:radial-gradient(260px 160px at 20% 0,color-mix(in srgb,var(--club-1) 20%,transparent),transparent 70%),var(--glass);box-shadow:var(--glass-sh)}
+:root[data-skin=stad][data-theme=light] .sq-pv__a li{border-bottom-color:var(--hair)}
+:root[data-skin=stad][data-theme=light] .sq-pv__f .sq-put--big{box-shadow:inset 0 0 0 1px rgba(169,122,36,.55)}
+:root[data-skin=stad][data-theme=light] .sq-pv__f .kx-more,:root[data-skin=stad][data-theme=light] .pl-acts .kx-more{background:rgba(255,255,255,.6);box-shadow:inset 0 0 0 1px var(--l-line2)}
+:root[data-skin=stad][data-theme=light] .sq-dev{background:var(--l-fill2)}
+:root[data-skin=stad][data-theme=light] .sq-dev i{background:linear-gradient(90deg,#B98A36,#E2B65E)}
+:root[data-skin=stad][data-theme=light] .sq-dev u{box-shadow:inset 0 0 0 1.5px rgba(169,122,36,.6)}
+
+/* ---------- Oyuncu profili (pl-*, pa-*) ---------- */
+:root[data-skin=stad][data-theme=light] .pl-hero{border-color:rgba(169,122,36,.32);box-shadow:var(--glass-sh);
+  background:radial-gradient(420px 300px at 8% 40%,color-mix(in srgb,var(--cd,var(--club-1)) 30%,transparent),transparent 72%),radial-gradient(500px 200px at 60% -20%,rgba(255,236,196,.7),transparent 70%),var(--glass)}
+:root[data-skin=stad][data-theme=light] .pl-hero::after{background:linear-gradient(180deg,rgba(255,226,160,.35),transparent 80%)}
+:root[data-skin=stad][data-theme=light] .pl-hero__face .k-face{background:radial-gradient(circle at 50% 35%,#FFFFFF,#ECE9E0);box-shadow:0 0 0 3px rgba(201,148,52,.6),0 0 36px color-mix(in srgb,var(--cd,var(--club-1)) 40%,transparent),0 18px 30px -14px rgba(20,32,74,.45)}
+:root[data-skin=stad][data-theme=light] .pl-no{color:#C9963F;text-shadow:0 2px 0 #FFF8E6,0 0 1px #6E4A10,0 6px 14px rgba(110,72,16,.35)}
+:root[data-skin=stad][data-theme=light] .pl-meta dd.neg{color:var(--neg-tx)}
+:root[data-skin=stad][data-theme=light] .pl-kpi>div:first-child dd{text-shadow:none}
+:root[data-skin=stad][data-theme=light] .pl-ss{background:rgba(255,255,255,.55);box-shadow:inset 0 0 0 1px var(--l-line)}
+:root[data-skin=stad][data-theme=light] .pl-ss__c.is-hi b{color:var(--good-tx)}
+:root[data-skin=stad][data-theme=light] .pl-tabs button{background:rgba(255,255,255,.55);box-shadow:inset 0 0 0 1px var(--l-line)}
+:root[data-skin=stad][data-theme=light] .pl-tabs button:hover{background:rgba(255,255,255,.9)}
+:root[data-skin=stad][data-theme=light] .pa-sum{background:rgba(255,255,255,.55);box-shadow:inset 0 0 0 1px var(--l-line)}
+:root[data-skin=stad][data-theme=light] .pa-row.is-key{background:linear-gradient(90deg,rgba(236,201,128,.3),transparent)}
+:root[data-skin=stad][data-theme=light] .pl-attrs{--pa1:#C23B2B;--pa2:#B4610C;--pa3:#5F6886;--pa4:#23803F;--pa5:#0B7C5E;--pa-track:rgba(30,46,90,.10)}
+
+/* ---------- Taktik: the pitch is a sunlit turf; everything drawn on it keeps the dark-theme ink ---------- */
+:root[data-skin=stad][data-theme=light] .tc-pitch{--turf-night-a:#2C6B4B;--turf-night-b:#327656;box-shadow:0 0 0 1px rgba(60,120,80,.35),0 26px 50px -26px rgba(20,60,40,.55)}
+:root[data-skin=stad][data-theme=light] :is(.tc-pitch,.ipp,.on-pitch,.sq-xi__row .k-ovr){--tx:#F4EFE5;--tx2:#E2DBCD;--mu:#C9C2B4;--at1-tx:#F58A8A;--at2-tx:#E2DBCD;--at3-tx:#F4EFE5;--at4-tx:#F2D9A0;--gold2:#F2D9A0;--hair:rgba(255,255,255,.12)}
+:root[data-skin=stad][data-theme=light] .tc-disc__tip{background:#FBFAF6!important;color:var(--tx)}
+
+/* ---------- Takvim ---------- */
+:root[data-skin=stad][data-theme=light] .mc-d{background:rgba(255,253,247,.78);box-shadow:inset 0 1px 0 #fff,0 6px 14px -12px rgba(20,32,74,.35)}
+:root[data-skin=stad][data-theme=light] .mc-d:hover{background:rgba(255,255,255,.95)}
+:root[data-skin=stad][data-theme=light] .mc-d.has-m{background:color-mix(in srgb,#FBF8F0 76%,var(--club-ui,var(--acc)) 24%)}
+:root[data-skin=stad][data-theme=light] .mc-d.is-out{background:rgba(255,255,255,.3);box-shadow:inset 0 0 0 1px var(--l-line)}
+:root[data-skin=stad][data-theme=light] .mc-d.is-today{box-shadow:inset 0 0 0 2px var(--gold),0 8px 18px -10px rgba(110,72,16,.45)}
+
+/* ---------- Gelen kutusu (gx-ib) ---------- */
+:root[data-skin=stad][data-theme=light] .gx-ib{box-shadow:var(--glass-sh)}
+:root[data-skin=stad][data-theme=light] .gx-ib .kx-inbox__l{background:rgba(238,240,240,.55)}
+:root[data-skin=stad][data-theme=light] .gx-mail:hover{background:rgba(255,255,255,.7)}
+:root[data-skin=stad][data-theme=light] .gx-mail[aria-current=true]{background:linear-gradient(90deg,rgba(236,201,128,.42),rgba(236,201,128,.14));box-shadow:inset 0 0 0 1px rgba(169,122,36,.4)}
+:root[data-skin=stad][data-theme=light] .gx-mail__av{background:rgba(255,255,255,.8);box-shadow:inset 0 0 0 1px var(--l-line)}
+:root[data-skin=stad][data-theme=light] .gx-mail__av .kx-dot{box-shadow:0 0 0 2px #F6F5F1,0 0 6px rgba(201,148,52,.6)}
+:root[data-skin=stad][data-theme=light] .gx-cat{background:var(--l-fill2);color:var(--tx2)}
+:root[data-skin=stad][data-theme=light] .gx-cat--md{background:rgba(236,201,128,.38);color:#7A500C}
+:root[data-skin=stad][data-theme=light] .gx-cat--hi{background:rgba(224,123,34,.14);color:#94480A}
+:root[data-skin=stad][data-theme=light] .gx-cat--lo{background:rgba(30,154,98,.13);color:#11714A}
+:root[data-skin=stad][data-theme=light] .gx-cat--act{background:rgba(217,72,72,.12);color:#A82A2A}
+:root[data-skin=stad][data-theme=light] .gx-ib__cat.is-on{border-color:rgba(169,122,36,.55);background-color:rgba(236,201,128,.3)}
+:root[data-skin=stad][data-theme=light] .gx-ib__nav{background:rgba(255,255,255,.6);box-shadow:inset 0 0 0 1px var(--l-line)}
+:root[data-skin=stad][data-theme=light] .gx-ib__nav:hover{background:rgba(236,201,128,.3)}
+:root[data-skin=stad][data-theme=light] .gx-ib .ib-card{background:radial-gradient(280px 160px at 8% 50%,color-mix(in srgb,var(--cd,var(--club-1)) 28%,transparent),transparent 70%),linear-gradient(180deg,rgba(255,255,255,.85),rgba(248,246,239,.7));box-shadow:inset 0 1px 0 #fff,0 12px 26px -18px rgba(20,32,74,.35)}
+:root[data-skin=stad][data-theme=light] .gx-ib .ib-card:hover{border-color:rgba(169,122,36,.5)}
+:root[data-skin=stad][data-theme=light] .ib-card__av{background:radial-gradient(circle at 50% 35%,#FFFFFF,#ECE9E0);box-shadow:0 0 0 2px rgba(169,122,36,.45)}
+:root[data-skin=stad][data-theme=light] .gx-ib .ib-card>svg{filter:drop-shadow(0 8px 14px rgba(20,32,74,.3))}
+
+/* chart and series colours that were tuned for the night: one step deeper */
+:root[data-skin=stad][data-theme=light]{--c2:#22699D;--sky:#22699D}
