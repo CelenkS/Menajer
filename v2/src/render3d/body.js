@@ -106,6 +106,83 @@ function smooth(rings, k, axis = 'y') {
 }
 const clampN = (v, a, b) => (v < a ? a : v > b ? b : v);
 
+const smoothstep = (a, b, x) => { const t = clampN((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+/**
+ * Hairline height (bind metres, before the head scale) at angle a round the head (0 = front, ±π the back; the loft's
+ * u angle): a forehead line with slightly receding corners, temples, sideburns in front of the ears, a line over each
+ * ear, then down to the nape. Shared by the hair surface and the painted hairline under it. Pure.
+ * @param {number} a @param {string} st @param {number} v style variant 0..2
+ */
+export function hairEdge(a, st, v = 0) {
+  const d = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) * 180 / Math.PI;
+  const back = st === 'long' || st === 'locks' ? 1.585 : st === 'afro' ? 1.61 : 1.6;
+  const fr = st === 'buzz' ? 1.768 : st === 'afro' ? 1.758 : 1.762 - (v === 2 ? 0.006 : 0);
+  // [degrees, height]: centre, corners (receding a little), temple, sideburn, over the ear, behind the ear, nape
+  const K = [[0, fr], [22, fr - 0.002], [38, fr + (st === 'afro' ? -0.004 : 0.004)], [56, 1.728], [70, 1.672], [79, 1.648], [86, 1.7], [97, 1.716], [110, 1.7], [126, 1.652], [148, back + 0.008], [180, back]];
+  for (let i = 1; i < K.length; i++) if (d <= K[i][0]) { const t = (d - K[i - 1][0]) / (K[i][0] - K[i - 1][0]); const e = t * t * (3 - 2 * t); return K[i - 1][1] + (K[i][1] - K[i - 1][1]) * e; }
+  return back;
+}
+/** Hair thickness (m) over the scalp: a = angle round the head, s = 0 crown .. 1 hairline. Per style, with clumps. */
+function hairThick(st, v, a, s) {
+  const f = Math.cos(a), sd = Math.sin(a); const top = 1 - s * s; const ph = v * 2.1; const cr = smoothstep(0.04, 0.3, s);   // cr: no clumps at the crown (they would meet in a star)
+  const taper = 1 - smoothstep(st === 'afro' ? 0.8 : 0.62, 1, s) * 0.94;   // thins to the hairline
+  let t;
+  if (st === 'buzz') t = 0.0032 + 0.0006 * Math.sin(a * 31 + s * 17 + ph) * cr;
+  else if (st === 'afro') {
+    t = 0.03 + 0.008 * top + 0.004 * Math.max(0, f) * top;
+    t += (0.0065 * Math.abs(Math.sin(a * 7 + ph) * Math.sin(s * 9 + 1.3 * ph)) + 0.003 * Math.abs(Math.sin(a * 17 - s * 13 + ph))) * (0.4 + 0.6 * cr);
+  } else if (st === 'locks') t = 0.009 + 0.004 * top + 0.0045 * Math.abs(Math.sin(a * 13 + ph)) * cr;
+  else if (st === 'bun') t = 0.0045 + 0.0012 * Math.sin(a * 29 + ph) * cr;
+  else if (st === 'long') t = 0.008 + 0.006 * top + 0.0018 * Math.sin(a * 15 + s * 3 + ph) * cr;
+  else {   // short / side: volume on top and toward the front, faded sides and back, combed clumps running crown → edge
+    const fade = smoothstep(0.35, 0.85, s) * (1 - Math.max(0, f) * 0.7);
+    t = (0.007 + 0.011 * top + 0.006 * Math.max(0, f) * cr * top * (v === 1 ? 1.5 : 1)) * (1 - 0.6 * fade);
+    t += (0.0024 * Math.sin(a * 11 + s * 4 + ph) + 0.0016 * Math.sin(a * 23 - s * 6 + 2 * ph)) * (0.35 + 0.65 * top) * (1 - 0.7 * fade) * cr;
+    t += 0.002 * Math.sin(a * 6 + ph) * Math.sin(s * 8 + ph) * cr;
+    if (st === 'side') { const ap = v === 1 ? -0.75 : 0.75; const da = Math.atan2(Math.sin(a - ap), Math.cos(a - ap));
+      t -= 0.007 * Math.exp(-(da * da) / 0.012) * (1 - smoothstep(0.5, 0.75, s));   // the parting
+      t += 0.004 * Math.max(0, -Math.sign(ap) * sd) * top * Math.max(0, f + 0.3); }   // swept over to the other side
+  }
+  return Math.max(0.0012, t * taper);
+}
+/**
+ * Hair surface from the head profile rings R (ascending y, loft fields rx/rr/rb/cz/sq): rows from the crown down to
+ * the hairline (hairEdge), each vertex on the scalp pushed out along its normal by hairThick. u = angle / 2π, v = the
+ * hair band (crown → edge), all on the head bone.
+ */
+function hairShell(out, R, st, v, hi) {
+  const SEG = hi ? 40 : 22, ROWS = hi ? 15 : 9; const base = out.p.length / 3;
+  const ring = (y) => { let j = 0; while (j < R.length - 2 && R[j + 1].cy < y) j++; const A = R[j], Bq = R[j + 1]; const t = clampN((y - A.cy) / (Bq.cy - A.cy), 0, 1);
+    const L = (f) => (A[f] ?? (f === 'rb' ? A.rr : 2)) + ((Bq[f] ?? (f === 'rb' ? Bq.rr : 2)) - (A[f] ?? (f === 'rb' ? A.rr : 2))) * t;
+    return { rx: L('rx'), rr: L('rr'), rb: L('rb'), cz: L('cz'), sq: L('sq') }; };
+  const S = (a, y) => { const r = ring(y); let s = Math.sin(a), c = Math.cos(a); const d = c < 0 ? r.rb : r.rr;
+    if (c >= 0) { const e = 2 / r.sq; s = Math.sign(s) * Math.pow(Math.abs(s), e); c = Math.sign(c) * Math.pow(Math.abs(c), e); }
+    return [s * r.rx, y, r.cz + c * d]; };
+  const yTop = R[R.length - 1].cy, yT = yTop - 0.004;
+  for (let k = 0; k <= ROWS; k++) {
+    const s = k / ROWS;
+    for (let i = 0; i <= SEG; i++) {
+      const a = (i / SEG) * Math.PI * 2; const ye = hairEdge(a, st, v);
+      let P, N;
+      if (k === 0) { const c = R[R.length - 1]; P = [0, yTop, c.cz]; N = [0, 1, 0]; }
+      else {
+        const y = yT - (yT - ye) * Math.pow(s, 1.7);
+        P = S(a, y); const da = 0.01, dy = 0.003; const pa = S(a + da, y), py = S(a, Math.min(yTop, y + dy)), pm = S(a, y - dy);
+        const ua = [pa[0] - P[0], pa[1] - P[1], pa[2] - P[2]], uy = [py[0] - pm[0], py[1] - pm[1], py[2] - pm[2]];
+        N = [ua[1] * uy[2] - ua[2] * uy[1], ua[2] * uy[0] - ua[0] * uy[2], ua[0] * uy[1] - ua[1] * uy[0]];
+        const rad = [P[0], 0, P[2] - R[R.length - 1].cz]; if (N[0] * rad[0] + N[2] * rad[2] + N[1] * 0.02 < 0) N = N.map((x) => -x);
+        const l = Math.hypot(N[0], N[1], N[2]) || 1; N = N.map((x) => x / l);
+        if (y > yTop - 0.03) { const w = (y - (yTop - 0.03)) / 0.03; N = [N[0] * (1 - w), N[1] * (1 - w) + w, N[2] * (1 - w)]; const l2 = Math.hypot(...N); N = N.map((x) => x / l2); }
+      }
+      const th = hairThick(st, v, a, s);
+      out.p.push(P[0] + N[0] * th, P[1] + N[1] * th, P[2] + N[2] * th); out.n.push(N[0], N[1], N[2]);
+      out.uv.push(i / SEG, 1 - (321 + s * 62) / AH); out.si.push(B.head, B.head, 0, 0); out.sw.push(1, 0, 0, 0);
+    }
+  }
+  const n = SEG + 1;   // outward winding: crown row first, angle increasing toward +X (the figure's left)
+  for (let k = 0; k < ROWS; k++) for (let i = 0; i < SEG; i++) { const q = base + k * n + i; out.ix.push(q, q + n, q + 1, q + 1, q + n, q + n + 1); }
+}
+
 /** Build the bind-pose geometry arrays (an athletic build: V-shaped torso, deltoids, quads and calves). @param {{gk?:boolean, style?:string}} o */
 function buildArrays(o) {
   const out = { p: [], n: [], uv: [], si: [], sw: [], ix: [] };
@@ -131,13 +208,11 @@ function buildArrays(o) {
   for (const s of [1, -1]) LF([ring(1.64, 0.008, 0.014, B.head, { cx: s * 0.084, cz: -0.012, row: ROW.skin }), ring(1.67, 0.014, 0.024, B.head, { cx: s * 0.088, cz: -0.014, row: ROW.skin }), ring(1.705, 0.008, 0.014, B.head, { cx: s * 0.085, cz: -0.016, row: ROW.skin })], 6, 'y', [[0, true], [2, false]]);
   const st = o.style || 'short';
   if (st !== 'bald') {
-    const big = st === 'afro' ? 1.3 : st === 'locks' ? 1.12 : st === 'buzz' ? 1.0 : st === 'long' ? 1.08 : 1.06; const flow = st === 'long' || st === 'locks'; const lo = st === 'buzz' ? 1.7 : 1.665;
-    const top = st === 'side' || st === 'short' ? 0.012 : st === 'afro' ? 0.02 : 0;   // a little volume on top
-    // hair: a shell over the crown, set back so the forehead and face stay skin (no cap: the head closes it)
-    const hr = [[lo, 0.09, 0.07, 0.106, -0.02], [1.705, 0.094, 0.09, 0.112, -0.012], [1.75, 0.09, 0.09, 0.108, -0.008], [1.785, 0.075, 0.072, 0.092, -0.008], [1.812 + top * 0.6, 0.05, 0.045, 0.062, -0.01], [1.83 + top, 0.012, 0.01, 0.014, -0.01]];
-    const tuck = true;   // every shell: the edge ring sits just inside the skull, so the hair grows out of the head instead of ending in a helmet rim
-    if (tuck) { hr[0] = [lo, 0.081, 0.07, 0.095, -0.016]; hr[1][1] = 0.09; hr[1][2] = 0.074; hr[1][3] = 0.108; hr[2][2] = 0.07; hr[3][2] = 0.068; }
-    LF(hr.map(([y, rx, rf, rb, cz], i) => { const k = i || !tuck ? big : 1; return ring(y + (i ? (big - 1) * 0.06 : 0), rx * k, rf * (i ? big : 1), B.head, { rb: rb * k, px: 382 - i * 12, cz: cz - (i || !tuck ? (big - 1) * 0.03 : 0), sq: i > 0 && i < 4 ? 2.3 : 2 }); }), 14, 'y', null);
+    const flow = st === 'long' || st === 'locks';
+    // hair: a surface grown from the scalp (the head's own rings, offset along their normal by a per-style thickness
+    // with clumps), ending on a shaped hairline (forehead, temples, sideburns, round the ears, the nape) where it
+    // thins to nothing, so it reads as hair on a head and not a helmet
+    hairShell(out, smooth(hd.map(([y, rx, rf, rb, cz]) => ({ cy: y, rx, rr: rf, rb, cz, sq: y > 1.56 && y < 1.77 ? 2.5 : 2, b: B.head, px: 0 })), 3), st, o.hv || 0, hi);
     // long hair and locks: a fall behind the head, from the crown down past the nape to the shoulders, framing the face
     // from behind (the shell alone reads as a bowl cut); strands of the hair band run down it
     if (flow) {
@@ -199,6 +274,8 @@ function buildArrays(o) {
   return out;
 }
 const CACHE = new Map();
+/** Hair variant 0..2 of a look (fringe volume, parting side, hairline): from its colours, stable per player. */
+function hairVariant(look) { let h = 5; for (const ch of `${look.hair || ''}${look.skin || ''}${look.tall || ''}`) h = (h * 33 + ch.charCodeAt(0)) >>> 0; return h % 3; }
 
 /** Shade a hex colour by k (−1 darker .. 1 lighter). */
 function shade(hex, k) {
@@ -256,16 +333,17 @@ function faceBand(g, o, r) {
       g.moveTo(bx0, by0 + 1.8); g.quadraticCurveTo(ex, by1 - 3.6, bx1, by1 + 1.4); g.quadraticCurveTo(ex, by1 - 1.2, bx0, by0 + 3.6); g.closePath(); g.fill();
     }
   });
-  // hairline: crown everywhere, lower at the back and the sides (the hair shell sits on top of it); soft edge
+  // hairline under the hair surface's thin edge (same line, hairEdge): hair colour above it, a soft fringe of fine
+  // hair just below, and clipper stipple on the sides and back
   if (st !== 'bald') {
-    g.fillStyle = shade(hair, -0.08); g.globalAlpha = st === 'buzz' ? 0.8 : 0.95; g.filter = 'blur(1.6px)';
-    const front = headPx(st === 'buzz' ? 1.77 : 1.755), back = headPx(st === 'long' || st === 'locks' ? 1.58 : st === 'buzz' ? 1.64 : 1.62);
-    g.beginPath(); g.moveTo(0, 256); g.lineTo(0, front); g.bezierCurveTo(30, front + 2, 40, headPx(1.69), 52, headPx(1.67));
-    g.lineTo(76, back); g.lineTo(180, back); g.lineTo(204, headPx(1.67)); g.bezierCurveTo(216, headPx(1.69), 226, front + 2, 256, front); g.lineTo(256, 256); g.closePath(); g.fill();
-    g.globalAlpha = 1; g.filter = 'none';
-    // clipper texture on the short hair at the sides and back
+    const hv = hairVariant(o.look); const ex = (x) => headPx(hairEdge(x / 256 * Math.PI * 2, st, hv));
+    const line = (dy) => { g.beginPath(); g.moveTo(0, 256); for (let x = 0; x <= 256; x += 2) g.lineTo(x, ex(x) + dy); g.lineTo(256, 256); g.closePath(); };
+    g.fillStyle = shade(hair, -0.05); g.globalAlpha = 0.35; g.filter = 'blur(1.2px)'; line(1.6); g.fill();
+    g.globalAlpha = st === 'buzz' ? 0.85 : 1; g.filter = 'blur(0.5px)'; line(0.2); g.fill(); g.globalAlpha = 1; g.filter = 'none';
     const rr = ((n) => () => { n = (n * 16807) % 2147483647; return n / 2147483647; })(hsh % 4999 + 5);
-    g.fillStyle = shade(hair, 0.2); for (let i = 0; i < 500; i++) { const x = 30 + rr() * 196, y = 256 + rr() * (back - 256); g.globalAlpha = 0.18; g.fillRect(x, y, 1, 1.6); } g.globalAlpha = 1;
+    for (let i = 0; i < 700; i++) { const x = rr() * 256, e = ex(x); const y = 256 + rr() * (e + 1.5 - 256);
+      g.fillStyle = rr() < 0.5 ? shade(hair, 0.22) : shade(hair, -0.3); g.globalAlpha = y > e - 1 ? 0.3 : 0.2; g.fillRect(x, y, 0.8, 1.5); }
+    g.globalAlpha = 1;
   }
   hairBand(g, hair, st, hsh);
 }
@@ -275,7 +353,10 @@ function hairBand(g, hair, st, seed) {
   const rr = ((n) => () => { n = (n * 16807) % 2147483647; return n / 2147483647; })(seed % 7919 + 11);
   const lite = shade(hair, 0.28), deep = shade(hair, -0.4);
   if (st === 'afro' || st === 'buzz') {   // tight curls / clipper: a fine stipple
-    for (let i = 0; i < 1400; i++) { g.fillStyle = rr() < 0.5 ? deep : lite; g.globalAlpha = 0.25 + rr() * 0.2; g.fillRect(rr() * 256, 320 + rr() * 64, 1.4, 1.4); }
+    const mid = shade(hair, 0.12); g.lineWidth = 0.9;
+    for (let i = 0; i < (st === 'afro' ? 900 : 1400); i++) { const x = rr() * 256, y = 320 + rr() * 64;
+      if (st === 'afro') { g.strokeStyle = rr() < 0.6 ? deep : mid; g.globalAlpha = 0.22 + rr() * 0.2; g.beginPath(); g.arc(x, y, 0.6 + rr() * 0.8, rr() * 6, rr() * 6 + 3.5); g.stroke(); }
+      else { g.fillStyle = rr() < 0.6 ? deep : mid; g.globalAlpha = 0.3 + rr() * 0.2; g.fillRect(x, y, 1, 1.6); } }
   } else {
     g.lineCap = 'round';
     for (let i = 0; i < 220; i++) { const x = rr() * 256, y0 = 320 + rr() * 10, l = 30 + rr() * 34, sw = (rr() - 0.5) * (st === 'side' ? 22 : 10);
@@ -442,10 +523,10 @@ function outlineMat(THREE) {
  * @example const f = createFigure(THREE, { kit, gk: false, num: 9, look }); scene.add(f.root);
  */
 export function createFigure(THREE, o) {
-  const look = o.look || {}; const hi = o.hi ? 1 : 0; const key = `${o.gk ? 1 : 0}|${look.style || 'short'}|${hi}`;
+  const look = o.look || {}; const hi = o.hi ? 1 : 0; const hv = hairVariant(look); const key = `${o.gk ? 1 : 0}|${look.style || 'short'}|${hv}|${hi}`;
   let geo = CACHE.get(key);
   if (!geo) {
-    const a = buildArrays({ gk: o.gk, style: look.style, hi: !!hi }); geo = new THREE.BufferGeometry();
+    const a = buildArrays({ gk: o.gk, style: look.style, hv, hi: !!hi }); geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(a.p, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(a.n, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(a.uv, 2));
     geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(a.si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(a.sw, 4)); geo.setIndex(a.ix);
     geo.computeVertexNormals(); weldNormals(geo); geo.computeBoundingSphere(); CACHE.set(key, geo); geo.userData.refs = 0;
