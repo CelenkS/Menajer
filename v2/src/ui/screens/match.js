@@ -14,7 +14,7 @@ import { createPitch } from '../../render/pitch.js';
 import { createMatchView } from '../../render3d/view.js';
 import { createMatchAdvisor } from '../../game/match-advice.js';
 import { resolveKits, lookFor, setFaceSource } from '../../render/sprites.js';
-import { createHud, hudFrame, momentumSeries, pendingReceiver, keyEvents, clubUi, statPairs, abbrOf } from '../../render/hud.js';
+import { createHud, hudFrame, clockText, addedText, momentumSeries, pendingReceiver, keyEvents, clubUi, statPairs, uniqueAbbrs } from '../../render/hud.js';
 export { statPairs };
 import { crest, face, ovr } from '../ds/ui.js';
 import { starsEl } from '../ds/stars.js';
@@ -47,7 +47,7 @@ function byLine(a, b) { const k = (p) => (p.gk ? 0 : POS_RANK[String(p.pos || p.
 const LSset = (k, v) => { try { localStorage.setItem('menajer2_' + k, String(v)); } catch (e) { /* private */ } };
 function h(tag, attrs, ...kids) {
   const e = document.createElement(tag);
-  if (attrs) for (const k in attrs) { const v = attrs[k]; if (v == null || v === false) continue; if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'style') Object.assign(e.style, v); else e.setAttribute(k, v === true ? '' : v); }
+  if (attrs) for (const k in attrs) { const v = attrs[k]; if (v == null || v === false) continue; if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'style') { for (const sk in v) { if (sk.startsWith('--')) e.style.setProperty(sk, v[sk]); else e.style[sk] = v[sk]; } } else e.setAttribute(k, v === true ? '' : v); }
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
   return e;
 }
@@ -109,6 +109,8 @@ export function mountMatch(root, o) {
   const att = venue.attendance || 15000; const seats = venue.seats || Math.max(att, 20000);
   const match = o.match || wrapEngine(o.engine.createMatch({ home: o.home, away: o.away, seed: o.seed ?? 1, attendance: att, comp, pauseAtBreaks: true }), { home: o.home, away: o.away, attendance: att });
   const S = match.state; const teams = S.teams;
+  // distinct abbreviations for the two clubs (two "WEA"s become "WBA" and "WWA"), used everywhere on this screen
+  const AB = uniqueAbbrs(teams[0], teams[1]);
   const kits = resolveKits(teams[0], teams[1]);
   const phone = matchMedia('(max-width: 760px), (max-height: 520px)').matches; const coarse = matchMedia('(pointer: coarse)').matches;
   const qual = LS('match_quality', 'auto');   // settings (T5): 'auto' | 'high' | 'low'
@@ -175,7 +177,7 @@ export function mountMatch(root, o) {
     const ctrl = R && R.control ? R.control.share.map((v) => `%${Math.round(v * 100)}`) : ['–', '–'];
     const chip = (k, label) => btn(label, () => setAn(toggleAn(st.an, k)), { on: k === 'heat' ? st.an.heat > 0 : st.an[k], cls: 'mx-chip', title: `${AN_TR[k]} (${Object.keys(AN_KEYS).find((c) => AN_KEYS[c] === k).toUpperCase()})` });
     anPanel.replaceChildren(
-      h('div', { class: 'mx-an__h' }, h('span', null, 'Analiz'), h('span', { class: 'mx-an__t' }, h('i', { style: { background: kits[0].main } }), abbrOf(teams[0]), ' – ', abbrOf(teams[1]), h('i', { style: { background: kits[1].main } }))),
+      h('div', { class: 'mx-an__h' }, h('span', null, 'Analiz'), h('span', { class: 'mx-an__t' }, h('i', { style: { background: kits[0].main } }), AB[0], ' – ', AB[1], h('i', { style: { background: kits[1].main } }))),
       row('Topa sahip olma', poss.fa, poss.fb), row('Pas', String(ps[0]), String(ps[1])), row('Alan kontrolü', ctrl[0], ctrl[1]),
       row('Şekil (en × boy)', sh(0), sh(1)), row('Savunma çizgisi', ln(0), ln(1)),
       h('div', { class: 'mx-an__c', role: 'group', 'aria-label': 'Katmanlar' }, chip('control', 'Alan'), chip('lines', 'Çizgi'), chip('shape', 'Şekil'), chip('trails', 'İz'), chip('speed', 'Hız'), chip('heat', st.an.heat ? `Isı: ${HEAT_TR[st.an.heat]}` : 'Isı')));
@@ -335,7 +337,7 @@ export function mountMatch(root, o) {
     const q = st.subQ.length ? h('div', { class: 'mx-q' }, h('ol', null, st.subQ.map((s) => h('li', null, `${nameOf(s.out)} çıkıyor, ${nameOf(s.in)} giriyor`))), h('small', null, 'Top oyun dışına çıktığında yapılacak.')) : null;
     pane.replaceChildren(...[
       h('div', { class: 'mx-sq__teams', role: 'group', 'aria-label': 'Takım seç' }, [userSide, 1 - userSide].map((x) => h('button', { type: 'button', 'aria-pressed': String(x === sd), class: 'mx-sq__tm' + (x === sd ? ' is-on' : ''), onclick: () => { st.dockSide = x; renderSquad(true); } },
-        h('i', { style: { background: kits[x].main } }), h('span', null, teams[x].short || abbrOf(teams[x])), x === userSide ? h('small', null, 'Senin takımın') : h('small', null, 'Rakip')))),
+        h('i', { style: { background: kits[x].main } }), h('span', null, teams[x].short || AB[x]), x === userSide ? h('small', null, 'Senin takımın') : h('small', null, 'Rakip')))),
       h('div', { class: 'mx-sq__sum' }, h('span', null, 'Ortalama puan ', h('b', null, fmt1(avg))), mine ? h('span', null, 'Değişiklik ', h('b', null, `${maxS - left} / ${maxS}`)) : null),
       q,
       h('div', { class: 'mx-sq__h', 'aria-hidden': 'true' }, h('span', null, 'İlk 11'), h('span', null, 'Kondisyon'), h('span', null, 'Puan')),
@@ -383,17 +385,43 @@ export function mountMatch(root, o) {
   const liveCv = h('canvas', { class: 'mx-live__cv', role: 'img', 'aria-label': 'Canlı 2D saha: oyuncular ve top' });
   const liveCap = h('p', { class: 'mx-live__cap', 'aria-live': 'polite' });
   const liveKey = h('div', { class: 'mx-live__key' },
-    h('span', null, h('i', { style: { background: COL(kits[0].main, '#6E9BE6'), boxShadow: `0 0 0 2px ${COL(kits[0].sec, '#fff')}` } }), teams[0].short || abbrOf(teams[0])),
-    h('span', null, h('i', { style: { background: COL(kits[1].main, '#C9D2CF'), boxShadow: `0 0 0 2px ${COL(kits[1].sec, '#fff')}` } }), teams[1].short || abbrOf(teams[1])),
+    h('span', null, h('i', { style: { background: COL(kits[0].main, '#6E9BE6'), boxShadow: `0 0 0 2px ${COL(kits[0].sec, '#fff')}` } }), teams[0].short || AB[0]),
+    h('span', null, h('i', { style: { background: COL(kits[1].main, '#C9D2CF'), boxShadow: `0 0 0 2px ${COL(kits[1].sec, '#fff')}` } }), teams[1].short || AB[1]),
     h('span', null, h('i', { class: 'mx-live__own' }), 'Topa sahip oyuncu'));
   const live = h('section', { class: 'mx-bp mx-bp--live', 'aria-label': 'Canlı 2D saha' }, h('div', { class: 'mx-live' }, liveCv, liveCap), liveKey);
   const infoById = new Map();
   const b2 = createBoard2d(liveCv, { kits, info: (id) => { let r = infoById.get(id); if (!r) { const p = S.players.find((q) => q.id === id); if (!p) return null; r = { num: p.num, gk: !!p.gk, side: p.side, name: nameOf(id) || p.short || p.name }; infoById.set(id, r); } return r; } });
   const liveRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => b2.resize()) : null; if (liveRo) liveRo.observe(liveCv);
-  board.append(h('div', { class: 'mx-board__score' }), live,
-    panel('st', 'st', 'Maç istatistikleri'), panel('ev', 'ev', 'Maçta olanlar'),
-    panel('tip', 'tip', 'Yardımcı önerileri'), panel('pos', 'pos', 'Ortalama konumlar ve takım istatistikleri'), panel('tbl', 'tbl', 'Canlı puan durumu'), panel('sc', 'sc', 'Canlı skorlar'));
+  // the board's scoreboard: crests, names, score, clock and period, the scorers under each club (always on top)
+  const SB = scoreboardEl();
+  // grid: scoreboard across the top · the live pitch (sized to the height left) with match stats and events beside it ·
+  // a low strip of fixed height under the pitch (average positions, assistant, live table, live scores); every panel
+  // scrolls inside itself, so nothing is cut off and nothing runs under the commentary line below the board
+  const bSide = h('div', { class: 'mx-board__side' }, panel('st', 'st', 'Maç istatistikleri'), panel('ev', 'ev', 'Maçta olanlar'));
+  const bLow = h('div', { class: 'mx-board__low' }, panel('pos', 'pos', 'Ortalama konumlar'), panel('tip', 'tip', 'Yardımcı önerileri'), panel('tbl', 'tbl', 'Canlı puan durumu'), panel('sc', 'sc', 'Canlı skorlar'));
+  board.append(SB.el, live, bSide, bLow);
   BP.tbl.el.hidden = true; BP.sc.el.hidden = true;
+  /** desktop: the main column is exactly as wide as the pitch that fits the height left, so no band of empty space
+   *  sits beside it; the stats column takes the rest (two columns of panels when it is wide) */
+  function fitBoard() {
+    if (!st.board) return;
+    const wide = board.clientWidth >= 900 && innerHeight > 520 && board.clientHeight >= 480;
+    board.classList.toggle('is-grid', wide);
+    const tipTo = (box, before) => { if (BP.tip.el.parentNode !== box) box.insertBefore(BP.tip.el, before || null); };
+    if (!wide) { board.style.removeProperty('--mx-main'); board.classList.remove('is-wideside', 'is-tipside'); tipTo(bLow, BP.tbl.el); return; }
+    const cs = getComputedStyle(board); const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    const gap = parseFloat(cs.columnGap) || 10; const W = board.clientWidth - padX;
+    const keyH = liveKey.offsetHeight + 6, lp = 16;   // key line, panel padding
+    const innerH = board.clientHeight - padY - SB.el.offsetHeight - gap; const lowH = bLow.offsetHeight || 200;
+    const wMax = W - gap - 340; const wMin = Math.min(wMax, W * 0.34);
+    const w = Math.round(Math.max(wMin, Math.min(wMax, Math.max(160, innerH - lowH - gap - keyH - lp) * 111.4 / 74.4 + lp)));
+    if (board.style.getPropertyValue('--mx-main') !== w + 'px') board.style.setProperty('--mx-main', w + 'px');
+    board.classList.toggle('is-wideside', W - gap - w >= 660);
+    // a narrow pitch column (short window): the assistant's panel moves beside the events, the strip under the pitch
+    // keeps the average positions and the table at a readable width
+    const tipSide = w < 760; board.classList.toggle('is-tipside', tipSide); if (tipSide) tipTo(bSide); else tipTo(bLow, BP.tbl.el);
+  }
+  const boardRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitBoard()) : null; if (boardRo) boardRo.observe(board);
   function setBoard(on, keep, auto) {
     if (!!on === st.board) return;
     st.board = !!on; root.classList.toggle('mx--board', st.board); board.hidden = !st.board; infoById.clear(); b2.clearTrail();
@@ -401,20 +429,22 @@ export function mountMatch(root, o) {
     // a hand toggle in a highlight mode holds until the screen's own stage changes (next moment or next roll)
     if (!auto && D.stage) st.boardHold = D.stage;
     if (!keep) LSset('match_board', st.board ? '1' : '0');
-    if (st.board) renderBoard(); else st.boardJump = true;   // the camera snaps back to play instead of sweeping across
+    if (st.board) { renderBoard(); fitBoard(); requestAnimationFrame(() => fitBoard()); } else st.boardJump = true;   // the camera snaps back to play instead of sweeping across
     renderTip(); renderControls();
   }
   const cardIc = (p) => (p.card === 'y' ? h('i', { class: 'mx-card mx-card--y', 'aria-label': 'Sarı kart' }) : p.card === 'r' ? h('i', { class: 'mx-card mx-card--r', 'aria-label': 'Kırmızı kart' }) : null);
   /** shots, shots on target, xG (when the engine counts it), corners, possession: value, split bar, value */
   function statBars(sp) {
     const hasXg = teams.some((T) => (T.stats || {}).xg != null);
-    const keys = ['shots', 'sot', hasXg ? 'xg' : null, 'corners', 'poss'].filter(Boolean);
+    const keys = ['poss', 'shots', 'sot', hasXg ? 'xg' : null, 'big', 'passPct', 'corners', 'fouls', 'offsides', 'saves', 'yel', 'red'].filter(Boolean);
+    const km = [0, 1].map((i) => (D.run && D.run.team ? D.run.team(i) : 0));
+    const kmRow = km[0] > 50 || km[1] > 50 ? h('div', { class: 'mx-sb__r' }, h('small', null, 'Koşu mesafesi'), h('b', null, kmText(km[0])), h('span', { class: 'mx-sb__bar', 'aria-hidden': 'true' }, h('span', null, h('i', { style: { width: `${km[0] / (km[0] + km[1] || 1) * 100}%`, background: sideCol(0) } })), h('span', null, h('i', { style: { width: `${km[1] / (km[0] + km[1] || 1) * 100}%`, background: sideCol(1) } }))), h('b', null, kmText(km[1]))) : null;
     return h('div', { class: 'mx-sb' },
-      h('div', { class: 'mx-sb__hd' }, h('b', null, h('i', { style: { background: sideCol(0) } }), abbrOf(teams[0])), h('b', null, abbrOf(teams[1]), h('i', { style: { background: sideCol(1) } }))),
+      h('div', { class: 'mx-sb__hd' }, h('b', null, h('i', { style: { background: sideCol(0) } }), AB[0]), h('b', null, AB[1], h('i', { style: { background: sideCol(1) } }))),
       keys.map((k) => { const r = sp.find((x) => x.k === k); if (!r) return null; const a = +r.a || 0, b = +r.b || 0, t = a + b;
         return h('div', { class: 'mx-sb__r' }, h('small', null, k === 'xg' ? 'xG (gol beklentisi)' : r.label), h('b', null, r.fa),
           h('span', { class: 'mx-sb__bar', 'aria-hidden': 'true' }, h('span', null, h('i', { style: { width: `${t ? a / t * 100 : 0}%`, background: sideCol(0) } })), h('span', null, h('i', { style: { width: `${t ? b / t * 100 : 0}%`, background: sideCol(1) } }))),
-          h('b', null, r.fb)); }));
+          h('b', null, r.fb)); }), kmRow);
   }
   function eventsEl(vt) {
     const evs = keyEvents(D.events, vt).slice(-30).reverse();
@@ -429,26 +459,19 @@ export function mountMatch(root, o) {
     let n = 0, x = 0, y = 0; for (let i = 0; i < g.length; i++) { const v = g[i]; if (!v) continue; n += v; x += v * ((i % 12) + 0.5) / 12 * 105; y += v * (Math.floor(i / 12) + 0.5) / 8 * 68; }
     if (n < 3) return null; x /= n; y /= n; return p.side === 1 ? [105 - x, 68 - y] : [x, y];
   }
-  function teamTable(sd, sp) {
-    const keys = ['shots', 'sot', 'xg', 'big', 'passPct', 'corners', 'fouls', 'offsides', 'saves', 'yel', 'red', 'poss'];
-    const hasXg = teams.some((T) => (T.stats || {}).xg != null); const km = D.run && D.run.team ? D.run.team(sd) : 0;
-    const rows = keys.filter((k) => k !== 'xg' || hasXg).map((k) => sp.find((r) => r.k === k)).filter(Boolean).map((r) => [r.label, sd ? r.fb : r.fa]);
-    if (km > 50) rows.splice(4, 0, ['Koşu mesafesi', kmText(km)]);
-    return h('div', { class: 'mx-tt' }, h('div', { class: 'mx-tt__h' }, h('i', { style: { background: sideCol(sd) } }), h('b', null, teams[sd].name || teams[sd].short)),
-      h('dl', null, rows.map(([l, v]) => h('div', null, h('dt', null, l), h('dd', null, v)))));
-  }
   function posEl(sp) {
     let dots = '', n = 0;
     for (const p of S.players) { const a = avgPos(p); if (!a) continue; n++; const kit = kits[p.side]; const c = COL(p.gk ? kit.gk : kit.main, '#6E9BE6');
       dots += `<g transform="translate(${a[0].toFixed(1)} ${a[1].toFixed(1)})"><circle r="3.3" fill="${c}" stroke="${COL(p.gk ? '#14191B' : kit.sec, '#FFFFFF')}" stroke-width=".6"/><text y="1.35" text-anchor="middle" font-size="3.6" font-weight="800" fill="${inkOn(c)}">${Number.isFinite(+p.num) ? +p.num : ''}</text></g>`; }
     const pv = h('div', { class: 'mx-ap' });
     pv.innerHTML = `<svg viewBox="-2 -2 109 72" role="img" aria-label="Ortalama konumlar"><g class="mx-ap__ln" fill="none"><rect x="0" y="0" width="105" height="68"/><path d="M52.5 0v68"/><circle cx="52.5" cy="34" r="9.15"/><rect x="0" y="13.84" width="16.5" height="40.32"/><rect x="88.5" y="13.84" width="16.5" height="40.32"/><rect x="0" y="24.84" width="5.5" height="18.32"/><rect x="99.5" y="24.84" width="5.5" height="18.32"/></g>${dots}</svg>`;
-    const leg = h('div', { class: 'mx-ap__leg' }, h('span', null, h('i', { style: { background: COL(kits[0].main, '#6E9BE6') } }), `${abbrOf(teams[0])} →`), h('span', null, `← ${abbrOf(teams[1])}`, h('i', { style: { background: COL(kits[1].main, '#C9D2CF') } })));
-    return h('div', { class: 'mx-pos' }, teamTable(0, sp), h('div', { class: 'mx-pos__m' }, pv, n ? leg : h('p', { class: 'mx-bp__empty' }, 'Konum verisi birikiyor, birkaç dakika içinde görünür.')), teamTable(1, sp));
+    const leg = h('div', { class: 'mx-ap__leg' }, h('span', null, h('i', { style: { background: COL(kits[0].main, '#6E9BE6') } }), `${AB[0]} →`), h('span', null, `← ${AB[1]}`, h('i', { style: { background: COL(kits[1].main, '#C9D2CF') } })));
+    return h('div', { class: 'mx-pos' }, h('div', { class: 'mx-pos__m' }, pv, n ? leg : h('p', { class: 'mx-bp__empty' }, 'Konum verisi birikiyor, birkaç dakika içinde görünür.')));
   }
   function tableEl(rows) {
     const me = teams[userSide].id; const i0 = Math.max(0, rows.findIndex((r) => r.clubId === me));
-    const from = Math.max(0, Math.min(rows.length - 8, i0 - 3)); const part = rows.slice(from, from + 8);
+    const n = board.classList.contains('is-grid') ? 7 : 8;   // the wide board's low strip holds seven rows without scrolling
+    const from = Math.max(0, Math.min(rows.length - n, i0 - 3)); const part = rows.slice(from, from + n);
     return h('table', { class: 'mx-lt' }, h('thead', null, h('tr', null, h('th', null, '#'), h('th', null, ''), h('th', { class: 'l' }, 'Takım'), h('th', null, 'O'), h('th', null, 'AV'), h('th', null, 'P'))),
       h('tbody', null, part.map((r) => { const mv = r.pos0 - r.pos; const nm = (r.club && (r.club.short || r.club.name)) || '';
         return h('tr', { class: (r.live ? 'is-live' : '') + (r.clubId === me ? ' is-me' : '') },
@@ -458,15 +481,54 @@ export function mountMatch(root, o) {
   function scoresEl(list) {
     return h('ul', { class: 'mx-ls' }, list.map((m) => h('li', null, h('span', { class: 'mx-ls__h' }, m.home), h('b', null, m.score || '–'), h('span', { class: 'mx-ls__a' }, m.away), m.min != null ? h('small', null, `${m.min}'`) : null)));
   }
-  /** the board's own score line (phones and tablets: the score bug is on the pitch there) */
-  function boardScore() {
-    const f = hudFrame(D, null); const sc = (f && f.score) || S.score;
-    return [h('b', null, teams[0].short || abbrOf(teams[0])), h('span', null, `${sc[0]} - ${sc[1]}`), h('b', null, teams[1].short || abbrOf(teams[1])), h('small', null, `${S.minLabel || S.minute}'`)];
+  /** period of play for the scoreboard */
+  function periodText() {
+    if (st.ended || S.phase === 'ft') return 'Maç sonu';
+    if (S.phase === 'pens' || S.pens) return 'Penaltılar';
+    if (st.ht || S.phase === 'ht') return 'Devre arası';
+    if (S.phase === 'pre') return 'Başlama vuruşu';
+    return S.half === 4 ? 'Uzatma, 2. yarı' : S.half === 3 ? 'Uzatma, 1. yarı' : S.half === 2 ? '2. yarı' : '1. yarı';
+  }
+  /** scorers of one club: "Guerreiro 14', 60' (P)", own goals marked (k.k.), in the order they scored */
+  function scorerLines(evs, sd) {
+    const by = new Map();
+    for (const e of evs) { if (e.type !== 'goal' || e.side !== sd) continue; const k = (e.og ? 'og:' : '') + e.by; const r = by.get(k) || { n: nameOf(e.by), og: !!e.og, m: [] }; r.m.push(`${e.min}'${e.how === 'pen' ? ' (P)' : ''}`); by.set(k, r); }
+    return [...by.values()].map((r) => `${r.n} ${r.m.join(', ')}${r.og ? ' (k.k.)' : ''}`);
+  }
+  function scoreboardEl() {
+    const mk = (i) => {
+      let cr = null; try { cr = crest({ name: teams[i].name, colors: teams[i].colors, abbr: teams[i].abbr, short: teams[i].short, design: teams[i].design, founded: teams[i].founded }, 44); } catch (e) { cr = null; }
+      const goals = h('ul', { class: 'mx-sbd__g', 'aria-label': `${teams[i].short || teams[i].name} golleri` });
+      const el = h('div', { class: `mx-sbd__tm mx-sbd__tm--${i ? 'a' : 'h'}` + (i === userSide ? ' is-me' : ''), style: { '--k': COL(kits[i].main, i ? '#C9D2CF' : '#6E9BE6') } },
+        h('span', { class: 'mx-sbd__cr' }, cr || h('i', { class: 'mx-sbd__sw' })),
+        h('span', { class: 'mx-sbd__nm' }, h('b', { title: teams[i].name }, teams[i].short || teams[i].name), h('small', null, AB[i] + (i === userSide ? ' · Senin takımın' : ''))),
+        goals);
+      return { el, goals };
+    };
+    const H = mk(0), A = mk(1);
+    const s0 = h('b', null, '0'), s1 = h('b', null, '0'); const clk = h('span', { class: 'mx-sbd__clk' }, '00:00'); const per = h('span', { class: 'mx-sbd__per' }, '1. yarı');
+    const meta = [comp.name, comp.round].filter(Boolean).join(' · ');
+    const mid = h('div', { class: 'mx-sbd__mid' }, meta ? h('small', { class: 'mx-sbd__comp' }, meta) : null, h('div', { class: 'mx-sbd__sc', 'aria-hidden': 'true' }, s0, h('i', null, '–'), s1),
+      h('div', { class: 'mx-sbd__time' }, h('i', { class: 'mx-sbd__live', 'aria-hidden': 'true' }), clk, per));
+    const sr = h('span', { class: 'sr' });
+    const el = h('header', { class: 'mx-sbd', role: 'status', 'aria-label': 'Skor' }, H.el, mid, A.el, sr);
+    let last = '';
+    return { el, update() {
+      const f = st.lastFrame || hudFrame(D, null); const sc = (f && f.score) || S.score;
+      const ct = clockText(f && f.clock != null ? f.clock : S.clock, (f && (f.ml || (f.min != null ? String(f.min) : null))) || S.minLabel); const ad = addedText(ct, f && f.added != null ? f.added : S.added);
+      const pt = periodText(); const evs = keyEvents(D.events, D.viewTime());
+      const gH = scorerLines(evs, 0), gA = scorerLines(evs, 1);
+      const key = [sc[0], sc[1], ct, ad, pt, gH.join('|'), gA.join('|')].join('#'); if (key === last) return; last = key;
+      s0.textContent = String(sc[0]); s1.textContent = String(sc[1]); clk.textContent = ct + (ad ? ` ${ad}` : ''); per.textContent = pt;
+      el.classList.toggle('is-live', pt !== 'Maç sonu' && pt !== 'Devre arası');
+      H.goals.replaceChildren(...gH.map((t) => h('li', null, svgI(IC.ball), h('span', null, t)))); A.goals.replaceChildren(...gA.map((t) => h('li', null, h('span', null, t), svgI(IC.ball))));
+      sr.textContent = `${teams[0].short || teams[0].name} ${sc[0]}, ${teams[1].short || teams[1].name} ${sc[1]}, ${pt}`;
+    } };
   }
   function renderBoard() {
     if (!st.board) return;
     const vt = D.viewTime(); const sp = statPairs(teams);
-    board.firstChild.replaceChildren(...boardScore());
+    SB.update();
     BP.st.body.replaceChildren(statBars(sp));
     BP.ev.body.replaceChildren(eventsEl(vt));
     BP.pos.body.replaceChildren(posEl(sp));
@@ -658,7 +720,7 @@ export function mountMatch(root, o) {
       const c = document.createElementNS(svgNS, 'circle'); c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 0.9 + Math.sqrt(e.xg || 0.02) * 3.2); c.setAttribute('fill', e.side === me ? cu || kits[e.side].main : '#C9D2CF'); c.setAttribute('class', e.outcome === 'goal' ? 'g' : ''); sv.append(c); }
     shotMap.append(sv);
     pane.replaceChildren(...[
-      h('div', { class: 'mx-st__hd' }, h('b', null, h('i', { style: { background: cu || kits[me].main } }), teams[me].short || abbrOf(teams[me])), h('b', null, teams[1 - me].short || abbrOf(teams[1 - me]), h('i', { style: { background: '#C9D2CF' } }))),
+      h('div', { class: 'mx-st__hd' }, h('b', null, h('i', { style: { background: cu || kits[me].main } }), teams[me].short || AB[me]), h('b', null, teams[1 - me].short || AB[1 - me], h('i', { style: { background: '#C9D2CF' } }))),
       h('div', { class: 'mx-st' }, rows.map((rw) => { const a = me === 0 ? rw : { a: rw.b, b: rw.a, fa: rw.fb, fb: rw.fa }; const z = !((+a.a) + (+a.b)); const tot = z ? 2 : (+a.a) + (+a.b); const fa = z ? 1 : +a.a, fb = z ? 1 : +a.b;
         return h('div', { class: 'mx-st__r' }, h('b', null, a.fa), h('div', { class: 'mx-st__m' }, h('small', null, rw.label), h('span', { class: 'mx-st__bar' }, h('i', { style: { flex: `${Math.max(0.02, fa / tot)}` } }), h('i', { style: { flex: `${Math.max(0.02, fb / tot)}` } }))), h('b', null, a.fb)); })),
       h('div', { class: 'mx-evl' }, h('h4', { class: 'mx-ph' }, 'Şut haritası'), shotMap, h('p', { class: 'mx-cap' }, 'Daire büyüdükçe gol beklentisi artar; beyaz çerçeveli daireler gol.'))].filter(Boolean));
@@ -766,7 +828,7 @@ export function mountMatch(root, o) {
     autoStage();
     if (s && st.board) { b2.draw(s, { userSide, names: st.names !== 'none', owner: s.ball.owner }); liveCaption(s); }
     if (s && !st.board) { pitch.render({ s, t: D.viewTime(), track: D.track, info, jumped: D.jumped || st.boardJump, names: st.names, an: anOpts(), tape: D.tape, cine, receiver: pendingReceiver(D.events, D.viewTime(), s.ball.owner), emphasis: D.emphasis, replay: !!D.replay, fade: D.fade, focus: celebFocus(s, D.viewTime()), zoomBoost: D.replay ? 0 : D.emphasis ? 0.8 : D.track.shotAt(D.viewTime()) ? 0.5 : 0 }, dt); st.boardJump = false; }
-    const f = hudFrame(D, s);
+    const f = hudFrame(D, s); if (f) st.lastFrame = f;
     if (f) { hud.score(f.score || S.score); hud.clock(f.clock != null ? f.clock : S.clock, f.ml || String(f.min), f.added != null ? f.added : S.added); }
     hud.skipping(D.skipping && !D.replay);
     // a cut to the next moment: say when it is, who is attacking and the score, so the jump is easy to follow
@@ -791,7 +853,7 @@ export function mountMatch(root, o) {
   }
   function liveCaption(s) {
     const own = s.ball.owner != null ? S.players.find((p) => p.id === s.ball.owner) : null;
-    const tx = D.skipping && D.mode !== 'full' ? `İleri sarılıyor · sıradaki önemli anda maç görüntüsüne geçilecek` : own ? `${nameOf(own.id) || own.name} topla, ${teams[own.side].short || abbrOf(teams[own.side])}` : 'Top oyunda';
+    const tx = D.skipping && D.mode !== 'full' ? `İleri sarılıyor · sıradaki önemli anda maç görüntüsüne geçilecek` : own ? `${nameOf(own.id) || own.name} topla, ${teams[own.side].short || AB[own.side]}` : 'Top oyunda';
     if (tx !== liveCap.textContent) liveCap.textContent = tx;
   }
 
@@ -821,7 +883,7 @@ export function mountMatch(root, o) {
   // ---------- end ----------
   /** full-time card team: crest + full short name, or crest + abbreviation on a phone (CSS picks one; never cut mid-word) */
   const endTeam = (i) => h('b', { class: 'mx-end__t', title: teams[i].name }, crest({ name: teams[i].name, colors: teams[i].colors, abbr: teams[i].abbr, short: teams[i].short, design: teams[i].design, founded: teams[i].founded }, 26),
-    h('span', { class: 'mx-end__nm' }, teams[i].short), h('span', { class: 'mx-end__ab' }, abbrOf(teams[i])));
+    h('span', { class: 'mx-end__nm' }, teams[i].short), h('span', { class: 'mx-end__ab' }, AB[i]));
   function endMatch() {
     if (st.ended) return; st.ended = true; if (st.board) setBoard(false, true); renderControls(); renderPane(); hud.ended(true); renderTip();
     // the final whistle plays out, then the stadium goes quiet (no crowd bed under the result card)
@@ -862,7 +924,7 @@ export function mountMatch(root, o) {
     if (!o.manualClock) raf = requestAnimationFrame(frame);
   }
   function destroy() {
-    if (st.destroyed) return; st.destroyed = true; cancelAnimationFrame(raf); removeEventListener('keydown', onKey); removeEventListener('resize', resize); if (ro) ro.disconnect();
+    if (st.destroyed) return; st.destroyed = true; cancelAnimationFrame(raf); if (boardRo) boardRo.disconnect(); removeEventListener('keydown', onKey); removeEventListener('resize', resize); if (ro) ro.disconnect();
     SFX.stop(); MUS.duck(false); pitch.destroy(); hud.destroy(); if (liveRo) liveRo.disconnect(); b2.destroy();
   }
 

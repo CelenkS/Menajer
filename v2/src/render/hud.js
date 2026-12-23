@@ -48,6 +48,28 @@ export function abbrOf(T) {
   return String(raw).slice(0, 3).toLocaleUpperCase('tr');
 }
 /**
+ * Two distinct three-letter abbreviations for the clubs of one match (pure). Usually abbrOf of each; when they collide
+ * (Wendbridge Athletic and Wendwick Athletic would both read "WEA") both are rebuilt from the letters where the names
+ * part ways, so each still starts with its club's initial: "WBA" / "WWA". Falls back to a numbered pair.
+ * @param {any} A home club @param {any} B away club @returns {[string, string]}
+ */
+export function uniqueAbbrs(A, B) {
+  const a0 = abbrOf(A), b0 = abbrOf(B); if (a0 !== b0) return [a0, b0];
+  const up = (s) => String(s || '').toLocaleUpperCase('tr');
+  const words = (T) => up((T && (T.name || T.short)) || '').replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+  const wa = words(A), wb = words(B);
+  const cands = (w, d) => { const f = w[0] || ''; const rest = w.slice(1).map((x) => x[0]).join('');
+    const cons = (x) => x.slice(1).replace(/[AEIİOÖUÜ]/g, '');
+    return [f[0] + (f[d] || '') + (rest[0] || f[d + 1] || ''), f[0] + (f[d] || '') + (f[d + 1] || ''), f.slice(0, 3), f[0] + cons(f).slice(0, 2), (f[0] || '') + rest.slice(0, 2), f[0] + (rest[0] || '') + (f[d] || '')]
+      .map((x) => x.slice(0, 3)).filter((x) => x.length === 3); };
+  // the first letter where the first words differ (position ≥ 1)
+  const fa = wa[0] || '', fb = wb[0] || ''; let d = 1; while (d < Math.max(fa.length, fb.length) && fa[d] === fb[d]) d++;
+  const ca = cands(wa, d), cb = cands(wb, d);
+  for (let i = 0; i < Math.max(ca.length, cb.length); i++) { const x = ca[i] || ca[0], y = cb[i] || cb[0]; if (x && y && x !== y) return [x, y]; }
+  for (const x of ca) for (const y of cb) if (x !== y) return [x, y];
+  return [a0, (b0.slice(0, 2) || 'T') + '2'];
+}
+/**
  * Club colour for UI accents on the night HUD: the kit colour, lightened until it reads on the glass (contrast ≥ 3
  * against #151D20). Pure.
  * @param {string} hex
@@ -119,7 +141,8 @@ export function createHud(host, o) {
     for (const n of [root, mxRoot]) if (n) { for (const k in vars) n.style.setProperty(k, vars[k]); Object.assign(n.dataset, attrs); }
     root.classList.add('bc');
   }
-  const label = (t) => (LK ? teamLabel(t, LK.abbr, abbrOf(t)) : abbrOf(t));
+  const AB = uniqueAbbrs(T[0], T[1]); const abOf = (t) => (t === T[1] ? AB[1] : AB[0]);
+  const label = (t) => (LK ? teamLabel(t, LK.abbr, abOf(t)) : abOf(t));
   // weather layer (rain, snow, fog) under the HUD islands
   if (BC && BC.weather && ['rain', 'heavyRain', 'snow', 'fog'].includes(BC.weather.kind)) { const wx = el('div', `mh-wx mh-wx--${BC.weather.kind}`); wx.setAttribute('aria-hidden', 'true'); root.appendChild(wx); }
   // score bug

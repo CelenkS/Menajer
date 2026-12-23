@@ -18,6 +18,34 @@ function light(c) {
 }
 
 /**
+ * Name labels that never overlap (pure). Each label tries below its disc, then above, right and left; it is skipped
+ * when every spot hits a label already placed or another player's disc. Labels are placed in priority order (lowest
+ * `pri` first: the ball carrier, then the players nearest the ball), so in a crowd the names that matter stay.
+ * The `must` label (the ball carrier) is always placed, at its first spot if nothing fits.
+ * @param {{id:any, x:number, y:number, w:number, h:number, r:number, pri:number, must?:boolean}[]} items disc centre, label size, disc radius
+ * @param {{x:number, y:number, r:number, id:any}[]} discs every disc on the pitch
+ * @param {{w:number, h:number}} [bounds] canvas size (labels stay inside)
+ * @returns {Map<any, {x:number, y:number}>} label centre per placed id
+ */
+export function placeLabels(items, discs, bounds) {
+  const out = new Map(); const boxes = [];
+  const hitBox = (a) => boxes.some((b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b);
+  const hitDisc = (a, id) => discs.some((d) => d.id !== id && d.x + d.r > a.l && d.x - d.r < a.r && d.y + d.r > a.t && d.y - d.r < a.b);
+  const inside = (a) => !bounds || (a.l >= 0 && a.t >= 0 && a.r <= bounds.w && a.b <= bounds.h);
+  for (const it of items.slice().sort((a, b) => a.pri - b.pri)) {
+    const g = it.r + 2; const spots = [[0, g + it.h / 2], [0, -(g + it.h / 2)], [g + it.w / 2, 0], [-(g + it.w / 2), 0]];
+    let pick = null;
+    for (const [dx, dy] of spots) {
+      const cx = it.x + dx, cy = it.y + dy; const a = { l: cx - it.w / 2, r: cx + it.w / 2, t: cy - it.h / 2, b: cy + it.h / 2 };
+      if (inside(a) && !hitBox(a) && !hitDisc(a, it.id)) { pick = [cx, cy, a]; break; }
+    }
+    if (!pick && it.must) { const cx = it.x, cy = it.y + g + it.h / 2; pick = [cx, cy, { l: cx - it.w / 2, r: cx + it.w / 2, t: cy - it.h / 2, b: cy + it.h / 2 }]; }
+    if (pick) { boxes.push(pick[2]); out.set(it.id, { x: pick[0], y: pick[1] }); }
+  }
+  return out;
+}
+
+/**
  * @param {HTMLCanvasElement} canvas
  * @param {{kits:any[], info:(id:number)=>({num?:number, gk?:boolean, side?:number, name?:string}|null)}} o
  */
@@ -65,6 +93,7 @@ export function createBoard2d(canvas, o) {
     const owner = v.owner != null ? v.owner : B.owner;
     // our side drawn last (on top) so it is never hidden in a crowd
     const order = s.players.slice().sort((a, b) => (a.side === v.userSide ? 1 : 0) - (b.side === v.userSide ? 1 : 0));
+    const labels = []; const discs = []; const nf = Math.round(Math.max(10 * dpr, r * 0.95));
     for (const p of order) {
       const inf = o.info(p.id) || {}; const kit = o.kits[p.side] || o.kits[0];
       const fill = hex(inf.gk ? kit.gk : kit.main, p.side ? '#C9D2CF' : '#6E9BE6'), edge = hex(inf.gk ? kit.gkSec || '#14191B' : kit.sec, '#FFFFFF');
@@ -74,12 +103,19 @@ export function createBoard2d(canvas, o) {
       g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
       g.strokeStyle = edge; g.lineWidth = Math.max(1.5, r * 0.2); g.stroke();
       if (inf.num != null) { g.fillStyle = light(fill) > 0.62 ? '#14191B' : '#F4F7F5'; g.font = `800 ${fs}px system-ui, sans-serif`; g.fillText(String(inf.num), x, y + fs * 0.05); }
+      discs.push({ id: p.id, x, y, r: p.id === owner ? r * 1.45 : r });
       if (v.names && inf.name && (p.id === owner || p.id === v.focus || sc > 7.5)) {
-        const nf = Math.round(Math.max(10 * dpr, r * 0.95)); g.font = `600 ${nf}px system-ui, sans-serif`;
-        const tw = g.measureText(inf.name).width + nf * 0.7, ty = y + r + nf * 0.85;
-        g.fillStyle = 'rgba(9,15,16,.72)'; g.fillRect(x - tw / 2, ty - nf * 0.62, tw, nf * 1.24);
-        g.fillStyle = p.id === owner ? '#FFE066' : '#E9F0EE'; g.fillText(inf.name, x, ty + nf * 0.04);
+        g.font = `600 ${nf}px system-ui, sans-serif`;
+        labels.push({ id: p.id, name: inf.name, x, y, w: g.measureText(inf.name).width + nf * 0.7, h: nf * 1.24, r: p.id === owner ? r * 1.45 : r, must: p.id === owner,
+          pri: p.id === owner ? -2 : p.id === v.focus ? -1 : Math.hypot(p.x - B.x, p.y - B.y) + (p.side === v.userSide ? 0 : 0.5) });
       }
+    }
+    // names after every disc, decluttered: in a crowd only the ones that fit are shown (ball carrier and nearest first)
+    if (labels.length) {
+      const at = placeLabels(labels, discs, { w: cw, h: ch }); g.font = `600 ${nf}px system-ui, sans-serif`;
+      for (const L of labels) { const q = at.get(L.id); if (!q) continue;
+        g.fillStyle = 'rgba(9,15,16,.78)'; g.fillRect(q.x - L.w / 2, q.y - L.h / 2, L.w, L.h);
+        g.fillStyle = L.must ? '#FFE066' : '#E9F0EE'; g.fillText(L.name, q.x, q.y + nf * 0.04); }
     }
     // the ball (lifted: bigger, with its shadow left on the grass)
     const z = Math.max(0, B.z || 0), br = Math.max(3.5, 0.55 * sc) * (1 + Math.min(0.8, z / 6));

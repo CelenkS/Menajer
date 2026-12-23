@@ -8,7 +8,7 @@ import { CLIP, createAnimTrack, gkSaveKind, diveAnim, gkSide, saveStyle, gkTimel
 import { highlightTail, buildUpStart } from '../../src/render/highlights.js';
 import { planGoalReplay } from '../../src/render/replay.js';
 import { normalizeEvent, wrapEngine } from '../../src/render/adapter.js';
-import { clockText, pensRows, hudFrame, abbrOf, clubUi, pendingReceiver, keyEvents, momentumSeries, statPairs, addedText } from '../../src/render/hud.js';
+import { clockText, pensRows, hudFrame, abbrOf, uniqueAbbrs, clubUi, pendingReceiver, keyEvents, momentumSeries, statPairs, addedText } from '../../src/render/hud.js';
 import { seatColors, lstar, mix, hex, stadiumPalette, NEUTRALS } from '../../src/render/palette.js';
 import { boardPanels, labelFont, PITCH } from '../../src/render/pitch.js';
 import { neutralWear } from '../../src/render/crowd.js';
@@ -1076,4 +1076,31 @@ test('a stoppage before a free kick (treatment or booking, restart.stop) is not 
     // Assert
     assert.ok(w < (DEAD.HOLD_IN + DEAD.LEAD_OUT.fk) / sp + 0.4, `${sp}x: stoppage + free kick took ${w.toFixed(1)} s on screen`);
   }
+});
+
+test('two clubs whose abbreviations collide get distinct ones that still start with their initial', async () => {
+  // Arrange / Act
+  const pair = uniqueAbbrs({ name: 'Wendbridge Athletic', short: 'Wendbridge Ath.', abbr: 'WEA' }, { name: 'Wendwick Athletic', short: 'Wendwick Ath.', abbr: 'WEA' });
+  const same = uniqueAbbrs({ name: 'Mersin' }, { name: 'Mersin' });
+  const kept = uniqueAbbrs({ abbr: 'SKA', name: 'Skelmouth Albion' }, { abbr: 'DRU', name: 'Drayhurst United' });
+  // Assert
+  assert.notEqual(pair[0], pair[1]); assert.deepEqual(pair.map((x) => x[0]), ['W', 'W']); assert.ok(pair.every((x) => x.length === 3));
+  assert.notEqual(same[0], same[1]);
+  assert.deepEqual(kept, ['SKA', 'DRU'], 'distinct abbreviations are left alone');
+});
+
+test('board name labels never overlap each other or another player, and the ball carrier always has his', async () => {
+  // Arrange: a crowded box, eight discs within a few pixels of each other
+  const { placeLabels } = await import('../../src/render/board2d.js');
+  const discs = [[100, 100], [112, 104], [96, 118], [120, 120], [104, 132], [130, 98], [90, 92], [140, 130]].map(([x, y], i) => ({ id: i, x, y, r: 9 }));
+  const items = discs.map((d, i) => ({ id: i, x: d.x, y: d.y, r: 9, w: 60, h: 14, pri: i, must: i === 3 }));
+  // Act
+  const at = placeLabels(items, discs, { w: 400, h: 300 });
+  // Assert
+  const box = (id) => { const q = at.get(id); return { l: q.x - 30, r: q.x + 30, t: q.y - 7, b: q.y + 7 }; };
+  const ids = [...at.keys()];
+  assert.ok(at.has(3), 'the ball carrier keeps his name');
+  for (const a of ids) for (const b of ids) if (a < b) { const A = box(a), B = box(b); assert.ok(!(A.l < B.r && B.l < A.r && A.t < B.b && B.t < A.b), `labels ${a} and ${b} overlap`); }
+  for (const id of ids) { if (id === 3) continue; const A = box(id); for (const d of discs) if (d.id !== id) assert.ok(!(d.x + d.r > A.l && d.x - d.r < A.r && d.y + d.r > A.t && d.y - d.r < A.b), `label ${id} covers player ${d.id}`); }
+  assert.ok(ids.length < discs.length, 'in a crowd some names are left out rather than stacked');
 });
