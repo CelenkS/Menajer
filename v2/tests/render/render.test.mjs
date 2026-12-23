@@ -203,6 +203,34 @@ test('the beaten keeper dives toward the corner the goal went in', () => {
   assert.equal(q.side, gkSide(-1, 0, 0, -1), 'towards the corner at y 31');
 });
 
+/** keeper 12 (side 1) at y 34; outfield 4, 5 on side 0 and 13 on side 1 */
+const goalTrack = () => createAnimTrack({ isGK: (p) => p === 12 || p === 2, pos: (p) => (p === 12 ? [104, 34] : p === 2 ? [1, 34] : [92, 30]), goalX: (s) => (s === 0 ? 105 : 0), teamOf: (p) => (p === 12 || p === 13 ? 1 : 0), mates: (s) => (s === 1 ? [12, 13] : [2, 4, 5]) });
+/** is the keeper visibly moving (a dive or reach, not the rooted ready stance) at some moment around the goal? */
+const keeperMoves = (tr, id, t) => { for (let u = t - 0.4; u <= t + 0.3; u += 0.02) { const q = tr.query(id, u); if (q && /^gk(d|tip|blk)/.test(q.anim) && q.phaseLock == null) return true; } return false; };
+
+test('the beaten keeper reacts on every goal: no reaction time, the ball close to him, no net spot', () => {
+  for (const [label, e] of [['no time to react', { gkd: { dive: 'none', dir: 1 }, net: { y: 37.2, z: 0.3 } }], ['ball right at him', { net: { y: 34.3, z: 0.6 } }], ['stood still in the engine', { gkd: { dive: 'stand', dir: 0 }, net: { y: 33.8, z: 1.1 } }], ['no net spot', {}]]) {
+    // Arrange
+    const tr = goalTrack();
+    // Act
+    tr.add(Object.assign({ type: 'goal', side: 0, by: 4, t: 80 }, e));
+    // Assert
+    assert.ok(keeperMoves(tr, 12, 80), `${label}: the keeper dives or reaches`);
+  }
+});
+
+test('an own goal: the keeper of the side that concedes dives, and only the side credited with the goal celebrates', () => {
+  // Arrange: defender 13 (side 1) turns it into his own net, guarded by keeper 12
+  const tr = goalTrack();
+  // Act
+  tr.add({ type: 'goal', side: 0, by: 13, og: true, t: 60, net: { y: 31.5, z: 0.5 } });
+  // Assert
+  assert.ok(keeperMoves(tr, 12, 60), 'his own keeper goes for it');
+  assert.ok(!keeperMoves(tr, 2, 60), 'the other keeper does not dive');
+  assert.notEqual(tr.query(13, 63)?.anim, 'celeb', 'the unlucky defender does not celebrate');
+  assert.equal(tr.query(4, 63)?.anim, 'celeb', 'the side credited with the goal celebrates');
+});
+
 test('the first frame of a goal replay shows the replay start, not the live kick-off', async () => {
   // Arrange: mock match in full mode with replays; play until a replay starts
   const { createDirector } = await import('../../src/render/highlights.js');
