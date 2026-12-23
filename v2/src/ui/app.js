@@ -155,7 +155,7 @@ function renderShell(sc, hash) {
   const landing = cur && cur.href === hash.split('?')[0];
   const title = stad && landing ? cur.l : title0;
   const grp = cur ? NAV.find((g) => g.items.includes(cur)) : null;
-  const crumbHead = stad ? (sc.id === 'home' ? homeEyebrow() : [grp && grp.g !== cur.l ? grp.g : '', cur && cur.l !== title ? cur.l : ''].filter(Boolean).join(' · ') || (sec && sec.l !== title ? sec.l : ''))
+  const crumbHead = stad ? (sc.id === 'home' ? homeEyebrow() : [grp && grp.g !== cur.l ? grp.g : '', cur && cur.l !== title ? cur.l : ''].filter(Boolean).map((x) => tx(x)).join(' · ') || (sec && sec.l !== title ? sec.l : ''))
     : cur && cur.l !== title ? cur.l : sec && sec.l && sec.l !== title ? sec.l : '';
   const top = h('header', { class: 'sh-top' },
     h('button', { type: 'button', class: 'k-ibtn sh-more', 'aria-label': 'Menü', 'data-tip': 'Menü', onclick: () => openMore() }, icon('menu')),

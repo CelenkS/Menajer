@@ -14,6 +14,7 @@
  * the same club gets the same crest everywhere (the match HUD only knows name and colours).
  * @module ui/ds/crest
  */
+import { tl } from '../../i18n/i18n.js';
 
 // ---------------------------------------------------------------------------------------------- small helpers
 function hash(x) { let v = 2166136261; for (const c of String(x)) { v ^= c.charCodeAt(0); v = Math.imul(v, 16777619); } return v >>> 0; }
@@ -359,7 +360,7 @@ export function crestSvg(club, size = 28, o = {}) {
   const key = `${club?.name}|${(club?.colors || []).join(',')}|${club?.abbr || ''}|${club?.short || ''}|${club?.founded || ''}|${club?.design?.crest ? JSON.stringify(club.design.crest) : ''}|${tier}`;
   let body = CACHE.get(key);
   if (!body) { body = draw(club || {}, tier); if (CACHE.size > 4000) CACHE.clear(); CACHE.set(key, body); }
-  const lab = esc(`${club?.name || '?'} arması`);
+  const lab = esc(tl('{n} arması', '{n} crest', { n: club?.name || '?' }));
   return `<svg class="k-crest" xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" width="${size}" height="${size}" role="img" aria-label="${lab}"${o.id != null ? ` data-club="${esc(o.id)}"` : ''}>${body}</svg>`;
 }
 
