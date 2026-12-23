@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { shotFor, createCam3d, follow3d, cineShot } from '../src/render3d/cam3d.js';
 import { newPose, locomotion, clipPose, cycleLen, legDrop, legReach, dribbleOffset, CH, NCH, STAND_Y, CLIPS, kf, mirror } from '../src/render3d/pose.js';
 
-test('broadcast camera: a fixed gantry high and far back in the main stand, about 51 m wide at the default zoom, tighter with zoom', () => {
+test('broadcast camera: a fixed gantry high and far back in the main stand, about 46 m wide at the default zoom (players ~8 % of the frame), tighter with zoom', () => {
   const w = (z) => { const s = shotFor('tv', z, 52.5, 34, 16 / 9); const d = Math.hypot(s.px - s.lx, s.py - s.ly, s.pz - s.lz); return 2 * d * Math.tan(Math.atan(Math.tan(s.fov * Math.PI / 360) * 16 / 9)); };
   const s = shotFor('tv', 1, 52.5, 34, 16 / 9); assert.ok(s.pz >= 18 && s.pz <= 30, `height ${s.pz}`); assert.ok(s.py > 85, 'behind the near touchline');
-  assert.ok(Math.abs(w(1) - 51) < 3, `width ${w(1)}`); assert.ok(w(0) > w(1) && w(1) > w(2));
+  assert.ok(Math.abs(w(1) - 46) < 3, `width ${w(1)}`); assert.ok(w(0) > w(1) && w(1) > w(2));
 });
 test('broadcast camera keeps one framing in open play: rail fixed, yaw capped, far touchline and ball always in frame', () => {
   const A = 16 / 9; const s0 = shotFor('tv', 1, 52.5, 34, A);
@@ -21,6 +21,21 @@ test('broadcast camera keeps one framing in open play: rail fixed, yaw capped, f
     assert.ok(Math.abs(Math.atan2(s.lx - s.px, s.py - s.ly)) <= 16.01 * Math.PI / 180, `yaw at ${x},${y}`);
     const b = proj(s, [x, y, 0.5]); assert.ok(Math.abs(b[0]) < 0.9 && Math.abs(b[1]) < 0.9, `ball in frame at ${x},${y}: ${b}`);
     const f = proj(s, [s.lx, 0, 0])[1]; assert.ok(f > 0.3 && f < 0.85, `far touchline at ${x},${y}: ${f}`);
+  }
+});
+test('broadcast camera on a fast switch of play: the ball stays well inside the frame and the pan stays smooth', () => {
+  const A = 16 / 9;
+  const proj = (s, P) => { const f = [s.lx - s.px, s.ly - s.py, s.lz - s.pz]; const fl = Math.hypot(...f); for (let i = 0; i < 3; i++) f[i] /= fl;
+    const rl = Math.hypot(f[1], f[0]); const r = [f[1] / rl, -f[0] / rl, 0]; const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+    const d = [P[0] - s.px, P[1] - s.py, P[2] - s.pz]; const z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; const t = Math.tan(s.fov / 2 * Math.PI / 180);
+    return [(d[0] * r[0] + d[1] * r[1]) / z / t / A, (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / z / t]; };
+  for (const [a, b, v] of [[[20, 60], [75, 10], 28], [[30, 10], [85, 62], 30], [[52, 34], [10, 34], 32], [[80, 64], [25, 64], 26], [[15, 34], [90, 30], 34]]) {
+    const c = createCam3d('tv', 1); follow3d(c, { x: a[0], y: a[1] }, 1 / 60, { snap: true }); for (let i = 0; i < 60; i++) follow3d(c, { x: a[0], y: a[1] }, 1 / 60);
+    const T = Math.hypot(b[0] - a[0], b[1] - a[1]) / v; let prev = null, pv = null;
+    for (let i = 0; i < 180; i++) { const k = Math.min(1, i / 60 / T), mv = k < 1, bx = a[0] + (b[0] - a[0]) * k, by = a[1] + (b[1] - a[1]) * k;
+      const s = follow3d(c, { x: bx, y: by, vx: mv ? (b[0] - a[0]) / T * 0.3 : 0, vy: mv ? (b[1] - a[1]) / T * 0.3 : 0 }, 1 / 60);
+      const p = proj(s, [bx, by, 0.3]); assert.ok(Math.abs(p[0]) < 0.8 && Math.abs(p[1]) < 0.88, `ball at ${bx.toFixed(1)},${by.toFixed(1)}: ${p}`);
+      const cur = [s.lx, s.ly]; if (prev) { const vel = [(cur[0] - prev[0]) * 60, (cur[1] - prev[1]) * 60]; if (pv) assert.ok(Math.hypot(vel[0] - pv[0], vel[1] - pv[1]) * 60 < 1000, 'pan jerk'); pv = vel; } prev = cur; }
   }
 });
 test('every camera mode looks at the pitch from outside it and keeps a sane field of view', () => {

@@ -14,7 +14,7 @@ import { situZoom } from '../render/camera.js';
 export const MODES3D = ['tv', 'high', 'near', 'top', 'end', 'endR', 'endL', 'rep', 'repEnd'];
 /** Horizontal metres visible at the focus for zoom 0..2, per mode. tv: the main-stand broadcast camera (metres across
  * at the centre spot; players about 6-7.5 % of the frame height at zoom 1); rep / repEnd: the replay close-ups (low side, low behind the goal). */
-const VIS = { tv: [72, 52, 40], high: [62, 46, 34], near: [26, 18, 12.5], top: [128, 88, 60], endR: [62, 46, 34], endL: [62, 46, 34], rep: [24, 17, 12], repEnd: [34, 25, 18] };
+const VIS = { tv: [64, 45, 35], high: [62, 46, 34], near: [26, 18, 12.5], top: [128, 88, 60], endR: [62, 46, 34], endL: [62, 46, 34], rep: [24, 17, 12], repEnd: [34, 25, 18] };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 /** Critically damped spring step of c[k] (velocity c[kv]) toward target, in place (no allocation). */
 function springIn(c, k, kv, target, omega, dt) {
@@ -110,7 +110,7 @@ function tvShot(out, fx, fy, vis, aspect, B) {
   // lens: horizontal half-angle from the metres across at the reference distance, partly compensated for distance
   let th = vis / 2 / g.d0 * Math.pow(g.d0 / Math.hypot(dB, pz), 0.4); let tv = th / Math.max(0.3, aspect);
   // pan: yaw toward the ball, capped; the ball may then sit off-centre (it must stay inside 80 % of the half-width)
-  const yawB = Math.atan2(bx - px, py - by); const YAW = 16 * D2R; const yaw = clamp(yawB, -YAW, YAW);
+  const yawB = Math.atan2(bx - px, py - by); const YAW = 16 * D2R; const ya = Math.abs(yawB), yaw = Math.sign(yawB) * (ya < 0.8 * YAW ? ya : YAW * (0.8 + 0.2 * Math.tanh((ya - 0.8 * YAW) / (0.2 * YAW))));   // soft cap (no kink in the pan)
   const offH = Math.abs(yawB - yaw); let wide = Math.max(1, Math.tan(offH) / (0.8 * th));
   // tilt (depression angle of the centre ray): the far touchline sits at 0.6 of the half-height above centre (a strip
   // of the far stand and the boards above it), held between 0.40 and 0.80; the ball stays within -0.70..+0.62
@@ -118,15 +118,15 @@ function tvShot(out, fx, fy, vis, aspect, B) {
   const aB = Math.atan2(pz - 1, dB), aF = Math.atan2(pz, (py - 0) / cy);
   const corner = (bx < 14 || bx > 91) && by > 56;
   const solve = (hv) => {
-    let lo = Math.max(aB - 0.7 * hv, aF + 0.40 * hv), hi = corner ? aB + 0.62 * hv : Math.min(aB + 0.62 * hv, aF + 0.8 * hv);
+    let lo = Math.max(aB - 0.58 * hv, aF + 0.40 * hv), hi = corner ? aB + 0.62 * hv : Math.min(aB + 0.62 * hv, aF + 0.8 * hv);
     if (corner) lo = aB - 0.7 * hv;
     return [lo, hi];
   };
   let hv = Math.atan(tv); let [lo, hi] = solve(hv);
-  if (lo > hi) { // widen until the constraints meet (bounded)
-    let k = 1; while (lo > hi && k < 1.6) { k += 0.025; [lo, hi] = solve(hv * k); } wide = Math.max(wide, k);
+  if (lo > hi && !corner) { // widen exactly as far as the constraints need (continuous: a stepped search made the frame twitch)
+    const hvMin = Math.max((aF - aB) / 0.22, (aB - aF) / 1.38) * 1.0005; wide = Math.max(wide, Math.tan(hvMin) / Math.tan(hv));
   }
-  wide = Math.min(1.6, wide); hv = Math.atan(Math.tan(hv) * wide); th = th * wide;
+  wide = Math.min(1.8, wide); hv = Math.atan(Math.tan(hv) * wide); th = th * wide;
   [lo, hi] = solve(hv); const c = clamp(aF + 0.6 * hv, lo, Math.max(lo, hi));
   const gd = pz / Math.tan(Math.max(4 * D2R, c));               // ground distance of the centre ray's hit
   out.px = px; out.py = py; out.pz = pz;
@@ -224,7 +224,13 @@ export function follow3d(c, f, dt, o = {}) {
     if (Math.abs(ex) > dzx) c.ax += ex - Math.sign(ex) * dzx; if (Math.abs(ey) > dzy) c.ay += ey - Math.sign(ey) * dzy; tx = c.ax; ty = c.ay; }
   if (snap) { c.x = tx; c.y = ty; c.vx = c.vy = 0; c.z = c.zoom; c.zv = 0; c.b = tb; c.bv = 0; c.init = true; }
   else {
-    springIn(c, 'x', 'vx', tx, wx, dt); springIn(c, 'y', 'vy', ty, wy, dt);
+    // leash (wide cameras): on a fast switch of play the spring lags and the ball could leave the frame; as the gap to
+    // the ball grows past a margin the spring stiffens (smoothly: the frame speeds up, it never jumps)
+    let lx = 1, ly = 1;
+    if (!near) { const vw = (VIS[mode] || VIS.tv)[1], mx = vw * (mode === 'top' ? 0.3 : 0.2), my = vw * (mode === 'top' ? 0.2 : 0.11);
+      const rx = Math.max(0, Math.abs(f.x - c.x) / mx - 1), ry = Math.max(0, Math.abs(f.y - c.y) / my - 1);
+      lx = 1 + 2 * Math.min(1, rx * rx + rx); ly = 1 + 2 * Math.min(1, ry * ry + ry); }
+    springIn(c, 'x', 'vx', tx, wx * lx, dt); springIn(c, 'y', 'vy', ty, wy * ly, dt);
     springIn(c, 'z', 'zv', c.zoom, 3, dt); springIn(c, 'b', 'bv', tb, 1.6, dt);
   }
   // situational zoom (wider on a long ball, tighter by the box), low-passed so the frame breathes rather than pumps

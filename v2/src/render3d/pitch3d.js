@@ -111,6 +111,39 @@ export function createPitch3d(canvas, o) {
   const blob = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
   const blobM = new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
   const ballBlob = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), blobM); ballBlob.rotation.x = -Math.PI / 2; scene.add(ballBlob);
+  // the ball's own contact shadow: a tight dark core right under it (reads at broadcast distance), fading as it rises
+  const ballCt = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.9)'); gr.addColorStop(0.4, 'rgba(0,0,0,.6)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+  const ctM = new THREE.MeshBasicMaterial({ map: ballCt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5 });
+  const ballCtM = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), ctM); ballCtM.rotation.x = -Math.PI / 2; scene.add(ballCtM);
+  // a faint trail behind a fast ball (camera-facing ribbon over the last ~0.15 s, one draw; hidden below 13 m/s)
+  const TRN = 16, TRT = 0.15; const trP = new Float32Array(TRN * 6), trA = new Float32Array(TRN * 2); const trH = [];   // history: [x, y(up), z, dt]
+  const trG = new THREE.BufferGeometry(); trG.setAttribute('position', new THREE.BufferAttribute(trP, 3).setUsage(THREE.DynamicDrawUsage)); trG.setAttribute('a', new THREE.BufferAttribute(trA, 1).setUsage(THREE.DynamicDrawUsage));
+  { const ix = []; for (let i = 0; i < TRN - 1; i++) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } trG.setIndex(ix); trG.setDrawRange(0, 0); }
+  const trM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uO: { value: 0 }, uC: { value: new THREE.Color(night ? 0xdfe6f0 : 0xfffbf0) } },
+    vertexShader: 'attribute float a; varying float vA; void main(){ vA = a; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 uC; uniform float uO; varying float vA; void main(){ gl_FragColor = vec4(uC, vA * uO); }' });
+  const trail = new THREE.Mesh(trG, trM); trail.frustumCulled = false; trail.renderOrder = 2; scene.add(trail);
+  const tv0 = new THREE.Vector3(), tv1 = new THREE.Vector3(), tvS = new THREE.Vector3(), tvC = new THREE.Vector3();
+  let trSp = 0;
+  function updateTrail(dt, r, show) {
+    if (!show) { trH.length = 0; trG.setDrawRange(0, 0); trSp = 0; return; }
+    const h = trH.length ? trH[0] : null; const p = [ball.x, ball.z + r, ball.y, dt];
+    if (h && dt > 0) { const sp = Math.hypot(p[0] - h[0], p[1] - h[1], p[2] - h[2]) / dt; trSp += (sp - trSp) * Math.min(1, dt * 14); }
+    trH.unshift(p); if (trH.length > TRN) trH.length = TRN;
+    const k = clamp((trSp - 13) / 9, 0, 1); trM.uniforms.uO.value = 0.42 * k;
+    if (k <= 0 || trH.length < 2) { trG.setDrawRange(0, 0); return; }
+    // walk back in time up to TRT seconds; the last segment is cut to length
+    let t = 0, n = 0; const pts = []; pts.push(trH[0]);
+    for (let i = 1; i < trH.length && t < TRT; i++) { const seg = trH[i - 1][3]; if (t + seg > TRT) { const f = (TRT - t) / Math.max(1e-6, seg); const a = trH[i - 1], b = trH[i]; pts.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]); t = TRT; break; } t += seg; pts.push(trH[i]); }
+    n = pts.length; if (n < 2) { trG.setDrawRange(0, 0); return; }
+    for (let i = 0; i < n; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; tv0.set(a[0] - b[0], a[1] - b[1], a[2] - b[2]); tvC.set(camera.position.x - pts[i][0], camera.position.y - pts[i][1], camera.position.z - pts[i][2]);
+      tvS.crossVectors(tv0, tvC); const l = tvS.length() || 1; const u = i / (n - 1); const w = r * 0.85 * (1 - u * 0.8); tvS.multiplyScalar(w / l);
+      tv1.set(pts[i][0], pts[i][1], pts[i][2]); trP.set([tv1.x + tvS.x, tv1.y + tvS.y, tv1.z + tvS.z, tv1.x - tvS.x, tv1.y - tvS.y, tv1.z - tvS.z], i * 6);
+      const al = (1 - u) * (1 - u) * (i === 0 ? 0.6 : 1); trA[i * 2] = al; trA[i * 2 + 1] = al;
+    }
+    trG.attributes.position.needsUpdate = true; trG.attributes.a.needsUpdate = true; trG.setDrawRange(0, (n - 1) * 6);
+  }
   // contact shadows under every figure (soft, one instanced draw): grounds the players even where the key light's shadow is faint
   const footM = new THREE.MeshBasicMaterial({ map: blob, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
   const feet = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), footM, 40); feet.count = 0; feet.frustumCulled = false; scene.add(feet);
@@ -364,7 +397,9 @@ export function createPitch3d(canvas, o) {
     if (destroyed) return; const t0 = performance.now(); adaptQuality();
     const S = view.s; if (!S) return; dt = Math.min(0.1, Math.max(0, dt || 0)); frame.n++;
     // tactical camera: figures drawn larger than life (as the 2D view does) so shirts read from high up
-    figK = view.cine ? 1 : cam.mode === 'top' ? 2.5 - 0.45 * cam.z : cam.mode === 'high' ? 1.5 - 0.14 * cam.z : 1.1 + 0.12 * Math.max(0, 1 - cam.z);   // a touch larger than life so shirts read at broadcast distance
+    // broadcast (the shot actually taken, not the viewer's choice: a director's cut to a close angle keeps life size-ish):
+    // about 1.2x so the run cycle, kicks and shirt numbers read at that distance; close angles stay near life size
+    figK = view.cine ? 1 : cam.mode === 'top' ? 2.5 - 0.45 * cam.z : cam.mode === 'high' ? 1.5 - 0.14 * cam.z : cam.eff === 'tv' ? 1.2 + 0.1 * Math.max(0, 1 - cam.z) : 1.1 + 0.12 * Math.max(0, 1 - cam.z);
     byId.clear(); for (const q of S.players) byId.set(q.id, q);
     view.ball = S.ball; view.owner = S.ball.owner; { const oq = S.ball.owner != null ? byId.get(S.ball.owner) : null; frame.defSide = oq ? 1 - oq.side : -1; }
     if (view.holder == null && view.track && S.ball.owner != null && view.track.holding && view.track.holding(S.ball.owner, view.t)) view.holder = S.ball.owner;
@@ -380,11 +415,14 @@ export function createPitch3d(canvas, o) {
     for (const [id, v] of vis) if (v.seen !== frame.n) { if (frame.n - v.seen > 120) { v.fig.dispose(); vis.delete(id); } else v.fig.root.visible = false; }
     // ball
     S0 = S; const b = ballTarget(view, byId, frame);
-    if (!ball.init || view.jumped || Math.hypot(b[0] - ball.x, b[1] - ball.y) > 6) { ball.x = b[0]; ball.y = b[1]; ball.z = b[2]; ball.init = true; }
+    let bJump = false; if (!ball.init || view.jumped || Math.hypot(b[0] - ball.x, b[1] - ball.y) > 6) { ball.x = b[0]; ball.y = b[1]; ball.z = b[2]; ball.init = true; bJump = true; }
     else { const k = 1 - Math.exp(-dt / 0.035); const ox = ball.x, oy = ball.y; ball.x += (b[0] - ball.x) * k; ball.y += (b[1] - ball.y) * k; ball.z += (b[2] - ball.z) * k;
       const dx = ball.x - ox, dy = ball.y - oy, d = Math.hypot(dx, dy); ballSpin(dx, dy, d, dt, view); }
-    ballM.position.set(ball.x, ball.z + 0.135, ball.y); ballM.quaternion.copy(ball.q);
-    ballBlob.position.set(ball.x, 0.012, ball.y); const bs = 1 + ball.z * 0.25; ballBlob.scale.set(bs, bs, bs); blobM.opacity = clamp(1 - ball.z * 0.22, 0.15, 1);
+    // the ball grows with the figures on the wide cameras (broadcast: about 1.3x) so it reads at that distance
+    const bK = view.cine ? 1 : 1 + (figK - 1) * 1.6, bR = 0.135 * bK;
+    ballM.scale.setScalar(bK); ballM.position.set(ball.x, ball.z + bR, ball.y); ballM.quaternion.copy(ball.q);
+    ballBlob.position.set(ball.x, 0.012, ball.y); const bs = bK * (1 + ball.z * 0.25); ballBlob.scale.set(bs, bs, bs); blobM.opacity = clamp(1 - ball.z * 0.22, 0.15, 1);
+    ballCtM.position.set(ball.x, 0.014, ball.y); ballCtM.scale.setScalar(bK * (1 + ball.z * 0.5)); ctM.opacity = clamp(1 - ball.z * 0.9, 0, 1); ballCtM.visible = ctM.opacity > 0.02;
     const ov0 = view.owner != null ? vis.get(view.owner) : null;
     ring.visible = !!(ov0 && !view.cere && view.owner !== view.holder); if (ring.visible) ring.position.set(ov0.px, 0.015, ov0.py);
     updateOfficials(view, dt, live); updateDust(dt);
@@ -412,6 +450,7 @@ export function createPitch3d(canvas, o) {
       cam.dir = director(view, S);
       applyShot(follow3d(cam, f, dt, { snap: !!view.jumped, zoomBoost: (view.zoomBoost || 0) * 0.7 }));
     }
+    updateTrail(dt, bR, !bJump && !view.cere && view.holder == null && dt > 0);
     // shadow box follows play (crisp player shadows without a huge map)
     const fx = Math.round(cam.shot.lx), fz = Math.round(cam.shot.ly); key.target.position.set(fx, 0, fz); key.position.set(fx + KEYDIR.x * 120, KEYDIR.y * 120, fz + KEYDIR.z * 120);
     renderer.toneMappingExposure = EXPO * (view.cere ? 0.25 + 0.75 * clamp(view.cere.lights, 0, 1) : 1);
@@ -481,11 +520,11 @@ export function createPitch3d(canvas, o) {
     /** test hook (lab pages): the scene, camera and the drawn ball; not used by the game */
     debug3d: () => ({ THREE, scene, camera, ball }),
     tier: TIER.name,
-    stats() { const s = stats.p95.slice().sort((a, b) => a - b); const I = renderer.info.render; return { cpu: +(stats.cpu || 0).toFixed(2), avg: +stats.avg.toFixed(2), p95: +(s[Math.floor(s.length * 0.95)] || 0).toFixed(2), frames: stats.frames, quality: ql, tier: TIER.name, dpr, calls: I.calls, tris: I.triangles, mem: null }; },
+    stats() { const s = stats.p95.slice().sort((a, b) => a - b); const I = renderer.info.render; return { cpu: +(stats.cpu || 0).toFixed(2), avg: +stats.avg.toFixed(2), p95: +(s[Math.floor(s.length * 0.95)] || 0).toFixed(2), frames: stats.frames, quality: ql, tier: TIER.name, dpr, calls: I.calls, tris: I.triangles, mem: null, trail: +trM.uniforms.uO.value.toFixed(2) }; },
     destroy() {
       if (destroyed) return; destroyed = true;
       for (const v of vis.values()) v.fig.dispose(); vis.clear(); for (const a of offi) if (a) a.fig.dispose();
-      stadium.dispose(); ballM.geometry.dispose(); ballM.material.dispose(); ballTex.dispose(); blob.dispose(); blobM.dispose(); ring.geometry.dispose(); ringM.dispose(); feet.geometry.dispose(); footM.dispose(); feet.dispose(); flood.geometry.dispose(); floodM.dispose(); streak.dispose(); flood.dispose(); ballBlob.geometry.dispose(); dust.geometry.dispose(); dustM.dispose(); dust.dispose();
+      stadium.dispose(); ballM.geometry.dispose(); ballM.material.dispose(); ballTex.dispose(); blob.dispose(); blobM.dispose(); ring.geometry.dispose(); ringM.dispose(); feet.geometry.dispose(); footM.dispose(); feet.dispose(); flood.geometry.dispose(); floodM.dispose(); streak.dispose(); flood.dispose(); ballBlob.geometry.dispose(); ballCtM.geometry.dispose(); ctM.dispose(); ballCt.dispose(); trG.dispose(); trM.dispose(); dust.geometry.dispose(); dustM.dispose(); dust.dispose();
       ov.remove(); if (post) post.dispose(); envRT.dispose(); renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) { /* already lost */ }
     },
   };
