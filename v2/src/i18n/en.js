@@ -4417,4 +4417,11 @@ export const EN = {
 "{0}/9 oyuncu":"{0}/9 players",
 "Yedek kulübesi boş. Yardımcın doldurabilir ya da taktik ekranından kendin seçebilirsin.":"The bench is empty. Your assistant can fill it, or you can pick it yourself on the tactics screen.",
 " Yedek kulübesi boş.":" The bench is empty.",
+"Gol beklentisi ve oyunun akışı":"Expected goals and match flow",
+"Gol beklentisi (xG)":"Expected goals (xG)",
+"Topla oynama %{0} – %{1}":"Possession {0}% – {1}%",
+"Maç başlamadı":"Match not started",
+" · {0} baskıda":" · {0} on top",
+"Şu an maçın en iyisi":"Best on the pitch so far",
+"Güç {0}":"Overall {0}",
 };
