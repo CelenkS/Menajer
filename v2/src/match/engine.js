@@ -415,7 +415,11 @@ export class Match {
 
   movePlayers() {
     const sep = this.tickN % 2 === 0;
-    for (const pl of this.ps) {
+    // the update order alternates each tick: players moved first in a tick see the other side's old positions
+    // (a fixed home-first order handed the home side ~10% more xG between identical teams on a neutral ground)
+    const ps = this.ps, nP = ps.length, rev = (this.tickN >> 1) & 1;
+    for (let k = 0; k < nP; k++) {
+      const pl = ps[rev ? nP - 1 - k : k];
       if (pl.off) continue;
       if (pl.lockT > 0) { pl.lockT -= DT; pl.vx *= 0.7; pl.vy *= 0.7; pl.x += pl.vx * DT; pl.y += pl.vy * DT; continue; }
       // visual pass: a low-urgency off-ball target (shape, cover, zonal marking) is low-pass filtered (~0.5 s) so a player
