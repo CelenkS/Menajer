@@ -59,12 +59,12 @@ export function createPitch3d(canvas, o) {
 
   // ---------- lights ----------
   const hemi = new THREE.HemisphereLight(night ? 0x9fb4d6 : 0xcfe3ff, night ? 0x1d2b22 : 0x3d4a36, night ? 0.9 : 1.1); scene.add(hemi);
-  const key = new THREE.DirectionalLight(night ? 0xfff3e2 : 0xffe6c2, night ? 2.4 : 3.3); key.castShadow = true;
+  const key = new THREE.DirectionalLight(night ? 0xfff3e2 : 0xffc58c, night ? 2.4 : 3.5); key.castShadow = true;
   const SM = TIER.shadow; key.shadow.mapSize.set(SM, SM); const SB = 40; Object.assign(key.shadow.camera, { left: -SB, right: SB, top: SB, bottom: -SB, near: 20, far: 260 });
   key.shadow.camera.layers.enable(SHADOW_LAYER);   // the players' coarse shadow casters (athlete.js shadowProxy)
   key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03; key.shadow.radius = 2.5; key.shadow.intensity = night ? 0.85 : 0.95;
   scene.add(key); scene.add(key.target);
-  const KEYDIR = night ? new THREE.Vector3(-0.42, 0.85, 0.6).normalize() : new THREE.Vector3(-0.45, 0.6, -0.66).normalize();   // day: an afternoon sun behind the far stand, low enough to throw its shadow (render3d/sunshade.js)
+  const KEYDIR = night ? new THREE.Vector3(-0.42, 0.85, 0.6).normalize() : new THREE.Vector3(-0.45, 0.5, -0.66).normalize();   // day: a warm late-afternoon sun (~34° up) behind the far stand, low enough to throw its shadow (render3d/sunshade.js)
   const fill = new THREE.DirectionalLight(night ? 0xd8e4ff : 0xbfd6ff, night ? 0.9 : 0.5); fill.position.set(140, 60, -60); scene.add(fill);
   if (night) { const f2 = new THREE.DirectionalLight(0xfff0dd, 0.55); f2.position.set(-40, 50, -80); scene.add(f2); }
   // image-based light: a small procedural sky (day) or a dark bowl with floodlight banks (night), prefiltered once, so

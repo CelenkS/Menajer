@@ -54,7 +54,7 @@ export function shotFor(mode, zoom, fx, fy, aspect, boost = 0, out = {}, lead = 
     // replay reverse angle: low behind the net, a little off-centre, looking back up at the ball
     const s = fx > 52.5 ? 1 : -1; const gx = s > 0 ? 105 : 0;
     out.px = gx + s * 7.5; out.py = 34 + (clamp(fy, 8, 60) - 34) * 0.35 + 5; out.pz = 2.4;
-    out.lx = clamp(fx, 4, 101); out.ly = clamp(fy, 2, 66); out.lz = 1.0;
+    out.lx = clamp(fx, 4, 101); out.ly = clamp(fy, 2, 66); out.lz = 3.4;   // looks a little up: the far stand, its roof edge and the sky over it frame the players
     if (Math.abs(out.lx - out.px) < 6) out.lx = out.px - s * 6;
   } else if (mode === 'near' || mode === 'rep') {
     // close follow: low (6 m) and ~16 m off the ball on the near side, trailing play a little so the runner is seen

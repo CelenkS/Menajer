@@ -836,7 +836,8 @@ export function buildStadium(THREE, o) {
         float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * sn(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
         void main(){ vec3 d = normalize(vp); float y = d.y; float h = clamp(y * 1.3, 0.0, 1.0); vec3 c = mix(hor, top, pow(h, 0.6)); c += glw * gk * exp(-max(y, 0.0) * 7.0) * 0.55;
           if (day > 0.5) {
-            float sd = max(dot(d, sunD), 0.0); c += vec3(1.0, 0.93, 0.8) * (pow(sd, 8.0) * 0.18 + pow(sd, 64.0) * 0.35 + pow(sd, 900.0) * 2.0);
+            float sd = max(dot(d, sunD), 0.0); c = mix(c, vec3(1.0, 0.78, 0.55), pow(sd, 3.0) * 0.32 * (1.0 - h));   /* warm low sun: the sky round it goes gold towards the horizon */
+            c += vec3(1.0, 0.86, 0.64) * (pow(sd, 8.0) * 0.24 + pow(sd, 64.0) * 0.4 + pow(sd, 900.0) * 2.2);
             if (y > 0.0) { vec2 cp = d.xz / (y + 0.08) * 1.6; float n = fbm(cp + vec2(0.0, 3.0)); float cov = smoothstep(1.0 - cloud - 0.12, 1.0 - cloud + 0.25, n) * smoothstep(0.0, 0.12, y);
               float lit = 0.75 + 0.25 * fbm(cp * 1.7 + sunD.xz * 0.6) + 0.2 * pow(sd, 4.0);
               c = mix(c, mix(vec3(0.66, 0.7, 0.76), vec3(1.0, 0.98, 0.95), lit), cov * 0.85); }
