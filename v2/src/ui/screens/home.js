@@ -10,7 +10,7 @@ import { linkify } from '../ds/linkify.js';
 import { catalogue } from './training-data.js';
 import { jobHub, isJobless, acceptOffer as acceptJob, rejectOffer as rejectJob } from './jobs.js';
 import { compLogo } from '../ds/complogo.js';
-import { monthCalendar, requestAdvance } from '../calendar.js';
+import { monthCalendar, requestAdvance, outcomeOf, compTag } from '../calendar.js';
 import { ctxOn, ctxBtn } from '../ds/ctxmenu.js';
 import { toast } from '../ds/overlay.js';
 import { flag } from '../ds/flags.js';
@@ -617,16 +617,124 @@ function newsFans() {
 }
 
 // ------------------------------------------------------------------ calendar
-/** Takvim: the month view (src/ui/calendar.js); a future day offers "Bu güne git", a match day "Maça git". */
+const CAL_EV_ICON = { deadline: 'clock', window: 'transfer', intl: 'flag', winter: 'flag', youth: 'squad', league: 'comps' };
+const calLast = (first) => { const d = new Date(first + 'T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); return d.toISOString().slice(0, 10); };
+const calMon = (d) => addDays(d, -((new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7));
+const calTry = (f, v = null) => { try { return f(); } catch { return v; } };
+const calTrKey = 'menajer2_cal_training';
+const calShowTr = () => { try { return localStorage.getItem(calTrKey) !== '0'; } catch { return true; } };
+/** League row of a club in a competition (null outside leagues or before a ball is kicked). */
+function calRow(f, oppId) {
+  const c = calTry(() => sel.comp(f.compId)); if (!c || c.kind !== 'league') return null;
+  const r = calTry(() => sel.table(c.id).find((x) => x.clubId === oppId)); return r && (r.p || 0) > 0 ? r : null;
+}
+/** Right-click / long-press menu of an agenda match. */
+function calFxMenu(f) {
+  const me = sel.me().club?.id; const opp = sel.club(f.home === me ? f.away : f.home); const today = sel.date();
+  return [
+    f.date > today ? { l: `${fmt.dm(f.date)} gününe git`, icon: 'next', run: () => requestAdvance('date', f.date) } : null,
+    { l: 'Maç önü', icon: 'whistle', href: `#/mac/${f.id}` },
+    { l: 'Rakip raporu', icon: 'tactic', href: '#/taktik/rakip' },
+    opp ? { l: `${opp.name} kulüp sayfası`, icon: 'club', href: `#/kulupler/${opp.id}` } : null,
+    '-',
+    { l: 'Takvimde göster', icon: 'calendar', run: () => { ui.calMonth = f.date.slice(0, 8) + '01'; ui.calSel = f.date; refresh(); } },
+  ].filter(Boolean);
+}
+/** Next match: who, where, when, how they stand, and the two things to do before it. */
+function calNext(today) {
+  const nx = sel.me().club ? sel.nextFixture() : null;
+  if (!nx) return h('section', { class: 'k-pn cl6-pn cl6-next' }, empty('calendar', 'Takvimde maç yok', 'Yeni fikstür sezon başında açıklanır. Önemli tarihler aşağıda.'));
+  const me = sel.me().club.id; const home = nx.home === me; const opp = sel.club(home ? nx.away : nx.home);
+  const comp = calTry(() => sel.comp(nx.compId)); const row = calRow(nx, opp.id); const n = fmt.diff(today, nx.date);
+  const form = calTry(() => sel.form(opp.id, 5), []) || [];
+  return h('section', { class: 'k-pn cl6-pn cl6-next', 'aria-label': 'Sonraki maç' },
+    h('header', { class: 'cl6-pn__h' }, h('h2', null, 'Sonraki maç'), h('small', { class: 'num' }, n === 0 ? 'Bugün' : n === 1 ? 'Yarın' : `${n} gün`)),
+    h('a', { class: 'cl6-next__m', href: `#/mac/${nx.id}` }, crest(opp, 44),
+      h('span', { class: 'cl6-next__t' }, h('b', null, opp.name), h('small', null, `${home ? 'İç saha' : 'Deplasman'} · ${fmt.dayName(nx.date)}, ${fmt.dm(nx.date)}`), comp ? h('small', { class: 'cl6-next__c' }, comp.name) : null)),
+    h('dl', { class: 'cl6-next__k' },
+      h('div', null, h('dt', null, 'Sıra'), h('dd', { class: 'num' }, row ? `${row.pos}.` : '–')),
+      h('div', null, h('dt', null, 'Puan'), h('dd', { class: 'num' }, row ? String(row.pts) : '–')),
+      h('div', null, h('dt', null, 'Form'), h('dd', null, form.length ? formRow(form.map((x) => x.r)) : '–'))),
+    h('div', { class: 'cl6-next__a' },
+      n > 0 ? btn('Maça git', { kind: 'pri', size: 's', icon: 'whistle', onClick: () => requestAdvance('match') }) : null,
+      h('a', { class: 'k-btn k-btn--ghost k-btn--s', href: '#/taktik/rakip' }, h('span', null, 'Rakip raporu')),
+      h('a', { class: 'k-btn k-btn--ghost k-btn--s', href: '#/taktik' }, h('span', null, 'Taktik'))));
+}
+/** The shown month in numbers: games, results, goals, venues, competitions; a season strip jumps between months. */
+function calMonthPanel(first, today) {
+  const me = sel.me().club?.id; const last = calLast(first);
+  const list = me != null ? calTry(() => sel.fixtures({ clubId: me, from: first, to: last }), []) || [] : [];
+  const played = list.filter((f) => f.result); const left = list.length - played.length;
+  const rec = { G: 0, B: 0, M: 0 }; let gf = 0, ga = 0;
+  for (const f of played) { const o = outcomeOf(f, me); if (o) rec[o]++; const us = f.home === me ? 0 : 1; gf += f.result[us]; ga += f.result[1 - us]; }
+  const hm = list.filter((f) => f.home === me).length;
+  const byComp = {}; for (const f of list) { const t = compTag(f) || 'Lig'; byComp[t] = (byComp[t] || 0) + 1; }
+  const keys = calTry(() => sel.keyDates(fmt.diff(first, last), first), []) || [];
+  // season strip: every month that holds a game of ours this season
+  const all = me != null ? calTry(() => sel.fixtures({ clubId: me }), []) || [] : [];
+  const months = {}; for (const f of all) { const k = f.date.slice(0, 8) + '01'; (months[k] = months[k] || { n: 0, G: 0, B: 0, M: 0 }).n++; const o = outcomeOf(f, me); if (o) months[k][o]++; }
+  const mk = Object.keys(months).sort(); const max = Math.max(1, ...mk.map((k) => months[k].n));
+  const nm = `${fmt.monthName(first)} ${first.slice(0, 4)}`;
+  return h('section', { class: 'k-pn cl6-pn cl6-mon', 'aria-label': 'Ay özeti' },
+    h('header', { class: 'cl6-pn__h' }, h('h2', null, 'Ay özeti'), h('small', null, nm)),
+    list.length ? [
+      h('dl', { class: 'cl6-mon__k' },
+        h('div', null, h('dt', null, 'Maç'), h('dd', { class: 'num' }, String(list.length)), h('small', null, left ? `${left} oynanacak` : 'hepsi oynandı')),
+        h('div', null, h('dt', null, 'G-B-M'), h('dd', { class: 'num' }, played.length ? `${rec.G}-${rec.B}-${rec.M}` : '–'), h('small', null, played.length ? `${Math.round(((rec.G * 3 + rec.B) / (played.length * 3)) * 100)}% puan` : 'henüz oynanmadı')),
+        h('div', null, h('dt', null, 'Gol'), h('dd', { class: 'num' }, played.length ? `${gf}–${ga}` : '–'), h('small', null, played.length ? `averaj ${gf - ga > 0 ? '+' : ''}${gf - ga}` : '')),
+        h('div', null, h('dt', null, 'İç / dış'), h('dd', { class: 'num' }, `${hm} / ${list.length - hm}`), h('small', null, Object.entries(byComp).map(([k, v]) => `${k} ${v}`).join(' · ')))),
+      played.length ? h('div', { class: 'cl6-mon__bar', role: 'img', 'aria-label': `${rec.G} galibiyet, ${rec.B} beraberlik, ${rec.M} mağlubiyet` },
+        h('i', { class: 'is-g', style: `flex:${rec.G}` }), h('i', { class: 'is-b', style: `flex:${rec.B}` }), h('i', { class: 'is-m', style: `flex:${rec.M}` })) : null]
+      : h('p', { class: 'cl6-mute' }, me != null ? 'Bu ay maçımız yok.' : 'Bir kulüpte görev alınca maçlar burada görünür.'),
+    keys.length ? h('ul', { class: 'cl6-keys', role: 'list' }, keys.map((k) => h('li', { class: k.date < today ? 'is-past' : null }, icon(CAL_EV_ICON[k.kind] || 'flag', { size: 14 }), h('span', { class: 'num' }, fmt.dm(k.date)), h('span', { class: 'ell' }, k.label)))) : null,
+    mk.length > 1 ? h('div', { class: 'cl6-ssn' }, h('p', { class: 'cl6-ssn__l' }, 'Sezon ritmi'),
+      h('ol', { class: 'cl6-ssn__b', 'data-hscroll': '' }, mk.map((k) => { const m = months[k]; const pl = m.G + m.B + m.M;
+        return h('li', null, h('button', { type: 'button', class: [k === first && 'is-on', k === today.slice(0, 8) + '01' && 'is-now'], 'aria-label': `${fmt.monthName(k)}: ${m.n} maç${pl ? `, ${m.G}-${m.B}-${m.M}` : ''}`, 'aria-pressed': String(k === first), onclick: () => { ui.calMonth = k; ui.calSel = null; refresh(); } },
+          h('span', { class: 'cl6-ssn__c' }, h('i', { style: `height:${Math.round((m.n / max) * 100)}%` }, pl ? [h('b', { class: 'is-g', style: `flex:${m.G}` }), h('b', { class: 'is-b', style: `flex:${m.B}` }), h('b', { class: 'is-m', style: `flex:${m.M}` }), m.n > pl ? h('b', { class: 'is-n', style: `flex:${m.n - pl}` }) : null] : null)),
+          h('small', null, fmt.mon3(k)), h('em', { class: 'num' }, String(m.n)))); }))) : null);
+}
+/** Agenda: the next 45 days by week — matches and key dates; a week with three games or more is flagged. */
+function calAgenda(today) {
+  const me = sel.me().club?.id; const to = addDays(today, 45);
+  const fx = me != null ? calTry(() => sel.fixtures({ clubId: me, played: false, from: today, to }), []) || [] : [];
+  const keys = (calTry(() => sel.keyDates(45, today), []) || []).filter((k) => k.date >= today);
+  const brk = (calTry(() => sel.intlBreaks(), []) || []).filter((b) => b.start >= today && b.start <= to && !keys.some((k) => k.kind === 'intl' && k.date === b.start));
+  const items = [...fx.map((f) => ({ d: f.date, f })), ...keys.map((k) => { const b = k.kind === 'intl' ? (calTry(() => sel.intlBreaks(), []) || []).find((x) => x.start === k.date) : null; return { d: k.date, k: b ? { ...k, label: `${k.label} (${fmt.dm(b.start)} – ${fmt.dm(b.end)})` } : k }; }), ...brk.map((b) => ({ d: b.start, k: { kind: 'intl', label: `${b.name} (${fmt.dm(b.start)} – ${fmt.dm(b.end)})` } }))].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.f ? -1 : 1));
+  const weeks = []; for (const it of items) { const w = calMon(it.d); let g = weeks.find((x) => x.w === w); if (!g) weeks.push(g = { w, items: [] }); g.items.push(it); }
+  const busy = weeks.filter((g) => g.items.filter((x) => x.f).length >= 3).length;
+  return h('section', { class: 'k-pn cl6-pn cl6-ag', 'aria-label': 'Yaklaşanlar' },
+    h('header', { class: 'cl6-pn__h' }, h('h2', null, 'Yaklaşanlar'), h('small', null, `${fx.length} maç · 45 gün`)),
+    busy ? h('p', { class: 'cl6-warn' }, icon('alert', { size: 14 }), h('span', null, `${busy} yoğun hafta: rotasyon ve dinlenme günlerini planla.`), h('a', { class: 'k-link', href: '#/antrenman' }, 'Antrenman')) : null,
+    weeks.length ? h('ol', { class: 'cl6-ag__w', role: 'list' }, weeks.map((g) => { const nm = g.items.filter((x) => x.f).length;
+      return h('li', { class: nm >= 3 && 'is-busy' },
+        h('p', { class: 'cl6-ag__wh' }, h('span', null, g.w <= today ? 'Bu hafta' : `${fmt.dm(g.w)} – ${fmt.dm(addDays(g.w, 6))}`), nm ? h('small', { class: 'num' }, nm >= 3 ? `${nm} maç · yoğun` : `${nm} maç`) : null),
+        h('ul', { role: 'list' }, g.items.map((it) => {
+          const day = h('span', { class: 'cl6-ag__d' }, h('b', { class: 'num' }, fmt.dayNum(it.d)), h('small', null, fmt.day3(it.d)));
+          if (it.k) return h('li', { class: 'cl6-ag__e' }, day, icon(CAL_EV_ICON[it.k.kind] || 'flag', { size: 14 }), h('span', { class: 'ell' }, it.k.label));
+          const f = it.f; const home = f.home === me; const opp = sel.club(home ? f.away : f.home); const row = calRow(f, opp.id); const tag = compTag(f);
+          return ctxOn(h('li', { class: 'cl6-ag__m' }, h('a', { href: `#/mac/${f.id}` }, day, crest(opp, 24),
+            h('span', { class: 'cl6-ag__t' }, h('b', { class: 'ell' }, opp.name), h('small', null, home ? 'İç saha' : 'Deplasman', tag ? ` · ${tag}` : '', row ? ` · ${row.pos}. sırada` : '')),
+            h('small', { class: 'cl6-ag__n num' }, fmt.rel(today, f.date))), ctxBtn(() => calFxMenu(f), { title: opp.name })), () => calFxMenu(f), { title: opp.name });
+        })));
+    })) : empty('calendar', 'Önümüzdeki 45 gün sakin', 'Maç ya da önemli tarih yok. Antrenman planını gözden geçirmek için iyi bir zaman.', h('a', { class: 'k-btn k-btn--ghost k-btn--s', href: '#/antrenman' }, h('span', null, 'Antrenman'))));
+}
+/** Takvim: month grid (src/ui/calendar.js) beside the next match, the month in numbers and the agenda. */
 function calendar() {
   const today = sel.date();
   const nx = sel.me().club ? sel.nextFixture() : null;
+  const first = ui.calMonth || today.slice(0, 8) + '01';
+  const tr = calShowTr();
+  const cal = monthCalendar({ month: first, tools: () => chip('Antrenman', { on: tr, icon: 'train', title: 'Antrenmanı takvimde göster', onClick: () => { try { localStorage.setItem(calTrKey, tr ? '0' : '1'); } catch { /* private mode */ } refresh(); } }), selected: ui.calSel || undefined, training: tr,
+    onMonth: (m, d) => { ui.calMonth = m; ui.calSel = d || null; refresh(); }, onSelect: (d) => { ui.calSel = d; } });
   return h('div', null, pageHead({ title: 'Takvim', sub: `Bugün ${fmt.long(today)}`, actions: [
     btn('1 gün', { kind: 'ghost', size: 's', icon: 'next', onClick: () => requestAdvance('day') }),
     btn('Sonraki olay', { kind: 'ghost', size: 's', icon: 'flag', onClick: () => requestAdvance('event') }),
     nx && nx.date > today ? btn('Maça git', { kind: 'sec', size: 's', icon: 'whistle', onClick: () => requestAdvance('match') }) : null].filter(Boolean) }),
-    monthCalendar({ month: ui.calMonth || undefined }));
+    h('div', { class: 'cl6' },
+      h('div', { class: 'cl6-main' }, cal),
+      h('aside', { class: 'cl6-side', 'aria-label': 'Takvim özeti' }, calNext(today), calAgenda(today), calMonthPanel(first, today))));
 }
+if (typeof window !== 'undefined') window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/takvim')) { ui.calMonth = null; ui.calSel = null; } });
 
 register({ id: 'home', path: 'merkez', section: 'home', title: 'Genel bakış', render: home });
 register({ id: 'inbox', path: 'gelen', section: 'home', title: 'Gelen kutusu', render: inbox, scrollGroup: 'inbox' });

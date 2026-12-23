@@ -743,3 +743,74 @@ a.gx-scs__i{color:inherit;text-decoration:none} a.gx-scs__i:hover b{color:var(--
 }
 .nw5-it>.nw-art{align-self:start}
 .nw5-it .nw5-sc,.nw5-lead .nw5-sc{grid-template-columns:auto auto auto;justify-content:start}
+
+/* ---------------------------------------------------------------- Takvim (cl6-*; month grid mc-* in shell.css) */
+.cl6{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}
+.cl6-main{min-width:0;display:grid;gap:10px}
+.cl6-side{display:grid;gap:14px;min-width:0;position:sticky;top:12px}
+.cl6-pn{background:var(--glass);border:1px solid var(--glass-line);box-shadow:var(--glass-sh);border-radius:20px;padding:14px 16px;min-width:0}
+.cl6-pn__h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}
+.cl6-pn__h h2{margin:0;font:600 18px/1.2 var(--f-serif);color:var(--tx)}
+.cl6-pn__h small{font:600 12px/1 var(--f-sans);color:var(--tx3,var(--mu))}
+.cl6-mute{margin:0;color:var(--tx3,var(--mu));font-size:13.5px}
+.cl6-next__m{display:flex;align-items:center;gap:12px;color:inherit;text-decoration:none;padding:4px 0 10px}
+.cl6-next__m:hover b{text-decoration:underline}
+.cl6-next__t{display:grid;gap:2px;min-width:0}
+.cl6-next__t b{font:600 17px/1.2 var(--f-serif)}
+.cl6-next__t small{font-size:12.5px;color:var(--tx2,var(--mu))}
+.cl6-next__c{color:var(--gold,var(--acc-tx))!important;font-weight:600}
+.cl6-next__k,.cl6-mon__k{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.cl6-mon__k{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cl6-next__k div,.cl6-mon__k div{background:var(--s2);border-radius:12px;padding:8px 10px;min-width:0}
+.cl6-next__k dt,.cl6-mon__k dt{font:600 10.5px/1 var(--f-sans);letter-spacing:.06em;text-transform:uppercase;color:var(--tx3,var(--mu))}
+.cl6-next__k dd,.cl6-mon__k dd{margin:6px 0 0;font:700 17px/1 var(--f-data);color:var(--tx)}
+.cl6-mon__k small{display:block;margin-top:4px;font-size:11.5px;color:var(--tx3,var(--mu));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl6-next__a{display:flex;gap:6px;flex-wrap:wrap}
+.cl6-mon__bar{display:flex;height:8px;border-radius:99px;overflow:hidden;gap:2px;margin:-2px 0 12px}
+.cl6-mon__bar i,.cl6-ssn__c b{display:block;min-width:0}
+.is-g{--r:var(--acc)} .is-b{--r:var(--s4)} .is-m{--r:var(--neg)} .is-n{--r:var(--hair,var(--rule2))}
+.cl6-mon__bar i,.cl6-ssn__c b{background:var(--r)}
+.cl6-keys{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px;font-size:13px}
+.cl6-keys li{display:grid;grid-template-columns:16px 48px minmax(0,1fr);align-items:center;gap:6px;color:var(--tx2,var(--tx))}
+.cl6-keys li.is-past{opacity:.55}
+.cl6-keys svg{color:var(--warn)}
+.cl6-ssn__l{margin:0 0 6px;font:600 10.5px/1 var(--f-sans);letter-spacing:.06em;text-transform:uppercase;color:var(--tx3,var(--mu))}
+.cl6-ssn__b{list-style:none;margin:0;padding:0;display:flex;gap:4px;overflow-x:auto}
+.cl6-ssn__b li{flex:1 0 26px}
+.cl6-ssn__b button{width:100%;display:grid;justify-items:center;gap:3px;padding:4px 2px;border:1px solid transparent;border-radius:10px;background:none;color:var(--tx3,var(--mu));font:inherit;cursor:pointer}
+.cl6-ssn__b button:hover{background:var(--s2)}
+.cl6-ssn__b button.is-on{border-color:var(--gold,var(--acc));color:var(--tx)}
+.cl6-ssn__b button.is-now small{color:var(--gold,var(--acc-tx))}
+.cl6-ssn__c{height:44px;width:12px;display:flex;align-items:flex-end;background:var(--s2);border-radius:4px;overflow:hidden}
+.cl6-ssn__c i{width:100%;display:flex;flex-direction:column-reverse;gap:1px;background:var(--hair,var(--rule2))}
+.cl6-ssn__b small{font:600 10.5px/1 var(--f-sans)}
+.cl6-ssn__b em{font:700 11px/1 var(--f-data);font-style:normal;color:var(--tx2,var(--tx))}
+.cl6-warn{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:8px 10px;border-radius:12px;background:var(--warn-soft);color:var(--warn-tx);font-size:13px}
+.cl6-warn span{flex:1}
+.cl6-ag__w{list-style:none;margin:0;padding:0;display:grid;gap:10px;max-height:520px;overflow:auto}
+.cl6-ag__w>li.is-busy{border-left:3px solid var(--warn);padding-left:8px}
+.cl6-ag__wh{display:flex;justify-content:space-between;margin:0 0 4px;font:600 11px/1 var(--f-sans);letter-spacing:.05em;text-transform:uppercase;color:var(--tx3,var(--mu))}
+.cl6-ag__w>li.is-busy .cl6-ag__wh small{color:var(--warn-tx)}
+.cl6-ag__w ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.cl6-ag__m{display:flex;align-items:center;border-radius:12px}
+.cl6-ag__m:hover{background:var(--s2)}
+.cl6-ag__m>a{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:6px 4px;color:inherit;text-decoration:none}
+.cl6-ag__e{display:flex;align-items:center;gap:8px;padding:5px 4px;font-size:13px;color:var(--tx2,var(--tx))}
+.cl6-ag__e svg{color:var(--warn);flex:none}
+.cl6-ag__d{display:grid;justify-items:center;width:32px;flex:none}
+.cl6-ag__d b{font:700 15px/1 var(--f-data)}
+.cl6-ag__d small{font-size:10.5px;color:var(--tx3,var(--mu))}
+.cl6-ag__t{display:grid;min-width:0;flex:1}
+.cl6-ag__t b{font-weight:600;font-size:14px}
+.cl6-ag__t small{font-size:12px;color:var(--tx3,var(--mu))}
+.cl6-ag__n{flex:none;font-size:11.5px;color:var(--tx3,var(--mu))}
+/* month grid additions: result tone, competition tag, key */
+.mc-m__r{display:inline-flex;align-items:center;gap:4px}
+.mc-m__r i{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:4px;font:800 9.5px/1 var(--f-head);font-style:normal;background:var(--s4);color:var(--tx)}
+.mc-m__r.is-g i{background:var(--acc);color:var(--acc-on)} .mc-m__r.is-m i{background:var(--neg);color:var(--neg-on,#fff)}
+.mc-m__c{display:block;font:700 9.5px/1.2 var(--f-sans);font-style:normal;letter-spacing:.05em;text-transform:uppercase;color:var(--gold,var(--acc-tx))}
+.mc-d--g{box-shadow:inset 0 -3px 0 var(--acc)} .mc-d--m{box-shadow:inset 0 -3px 0 var(--neg)} .mc-d--b{box-shadow:inset 0 -3px 0 var(--s4)}
+.mc-key__w{background:linear-gradient(90deg,var(--acc) 0 33%,var(--s4) 33% 66%,var(--neg) 66%)}
+.mc-sel__c{display:block;font-size:12px;color:var(--tx3,var(--mu))}
+@media (max-width:1180px){ .cl6{grid-template-columns:minmax(0,1fr)} .cl6-side{position:static;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))} .cl6-ag__w{max-height:none} }
+@media (max-width:640px){ .cl6-side{grid-template-columns:minmax(0,1fr)} .cl6-pn{padding:12px} .mc-m__c{display:none} }
