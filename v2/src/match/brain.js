@@ -377,6 +377,9 @@ function defendShape(m, T, c) {
   line = Math.max(line, P.lineMin);
   // never stand upfield of the ball when it is near our goal (wide balls: hold the six-yard line)
   line = clamp(Math.min(line, Math.abs(by - CY) > 18 ? Math.max(bd - 6, 6) : bd - 6), 3, 52);
+  // ball inside ~40 m of our goal: the back line drops towards the edge of the box instead of standing 6 m off the ball
+  // (a real back four defends the box edge against a carrier at 25–30 m, it does not stand at 20–24 m)
+  if (bd < 40 && m.poss !== side) line = Math.min(line, Math.max(bd - 6 - (m.kLDrop ?? 0) * clamp((40 - bd) / 15, 0, 1), 12));
   // ball wide in our final third: the back line drops to protect the box (penalty-spot to box-edge depth) instead of
   // standing level with the winger — which also held every attacker outside the box on the offside line
   const wideDanger = bd < 34 && Math.abs(by - CY) > 14 && m.poss !== side;
@@ -615,6 +618,20 @@ function defendShape(m, T, c) {
         let zx = f[4], zy = f[5]; const dz = hyp(zx - bd, zy - by);
         if (dz < 9) { const ux = dz > 0.1 ? (zx - bd) / dz : -1, uy = dz > 0.1 ? (zy - by) / dz : 0; zx = bd + ux * 9; zy = by + uy * 9; }
         f[1] = Math.min(zx, Math.max(f[1], zx - 4)); f[2] = zy; f[0].press = false;
+      }
+    }
+  }
+  // back line discipline: a full-back never leaves his channel by more than 15 m (no full-back marking in the centre circle);
+  // with the ball central near our box one centre-back steps out to block, the other holds at penalty-spot depth behind him
+  if (!m.restart) {
+    for (const f of fin) { const g = f[0].sd.g; if ((g === 'FB' || g === 'WB') && !pressers.has(f[0])) f[2] = clamp(f[2], f[5] - (m.kFbLeash ?? 99), f[5] + (m.kFbLeash ?? 99)); }
+    if (carrier && bd < 28 && Math.abs(by - CY) < 16 && (m.kCbStep ?? 0) > 0) {
+      const cbs = fin.filter((f) => f[0].sd.g === 'CB' && !f[0].press);
+      if (cbs.length >= 2) {
+        cbs.sort((a, b) => hyp(a[0].fx - bd, a[0].fy - by) - hyp(b[0].fx - bd, b[0].fy - by));
+        const st = cbs[0]; const gx = -bd, gy = CY - by, gn = hyp(gx, gy) || 1;
+        if (!pressers.size || bd < 22) { st[1] = bd + gx / gn * 2.8; st[2] = by + gy / gn * 2.8; st[3] = Math.max(st[3], 0.9); }
+        for (const f of cbs.slice(1)) { f[1] = Math.min(f[1], Math.max(9, Math.min(12, bd - 9))); f[3] = Math.max(f[3], 0.75); }
       }
     }
   }
