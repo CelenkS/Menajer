@@ -143,7 +143,10 @@ export function interestIn(W, p, club, opts = {}) {
   if (cur && cur.rivals && cur.rivals.includes(club.id)) { v -= 0.25; reasons.push('Ezeli rakibe geçmek istemiyor'); }
   if (opts.continental) { v += 0.05; reasons.push('Avrupa kupalarında oynamak istiyor'); }
   v = clamp(v, 0, 1);
-  return { v, reasons: reasons.slice(0, 3), refuses: v < 0.18 };
+  const refuses = v < 0.18;
+  // a refusal lists only what puts him off, not what attracts him
+  const POS = ['Daha büyük bir kulübe gitmek istiyor', 'İlk 11 şansı görüyor', 'Kulübünden ayrılmak istiyor', 'Serbest; kulüp arıyor', 'Avrupa kupalarında oynamak istiyor'];
+  return { v, reasons: (refuses ? reasons.filter((r) => !POS.includes(r)) : reasons).slice(0, 3), refuses };
 }
 export const INTEREST_TR = (v) => (v < 0.18 ? 'Reddediyor' : v < 0.35 ? 'İsteksiz' : v < 0.55 ? 'Kararsız' : v < 0.75 ? 'İlgili' : 'Çok istekli');
 

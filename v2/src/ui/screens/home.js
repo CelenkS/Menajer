@@ -412,7 +412,7 @@ function mailActions(m) {
     // blocking contract talks: open the desk from here; Devam waits until this ends
     const d = act.dealState?.(oid);
     if (d && d.open) acts.push(btn('Görüşmeye başla', { kind: 'pri', icon: 'pen', attrs: { 'data-test': 'open-deal' }, onClick: () => tr('openDeal').then((f) => f && f(oid)) }), btn('Oyuncu profili', { kind: 'ghost', href: `#/oyuncu/${d.pid}` }));
-    else if (d) acts.push(tag(d.stage === 'done' ? 'Transfer tamamlandı' : d.stage === 'waiting' ? `Anlaşma tamam, ${d.completeOn || 'dönem açılınca'} katılacak` : 'Görüşme kapandı', d.stage === 'done' || d.stage === 'waiting' ? 'acc' : 'mu'));
+    else if (d) acts.push(tag(d.stage === 'done' ? 'Transfer tamamlandı' : d.stage === 'waiting' ? `Anlaşma tamam, ${d.completeOn || 'dönem açılınca'} katılacak` : 'Görüşme kapandı', d.stage === 'done' || d.stage === 'waiting' ? 'acc' : 'mu'), ...(d.stage !== 'done' && d.stage !== 'waiting' && d.reason ? [h('p', { class: 'ib-p' }, h('b', null, 'Neden: '), d.reason)] : []));
   } else if (oid != null) {
     const o = sel.offers().find((x) => x.id === oid);
     if (o && o.kind === 'in' && o.status === 'open') acts.push(btn('Teklifi kabul et', { kind: 'pri', onClick: () => act.respondOffer(o.id, 'accept') }), btn('Pazarlık et', { kind: 'sec', onClick: () => tr('openIncoming').then((f) => (f ? f(o.id) : (location.hash = '#/transfer/teklifler'))) }), btn('Reddet', { kind: 'ghost', onClick: () => act.respondOffer(o.id, 'reject') }));

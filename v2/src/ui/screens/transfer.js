@@ -152,7 +152,8 @@ export function openBid(pid, o = {}) {
           relPaid || closed ? null : btn('Bedeli öde', { kind: 'pri', size: 's', onClick: () => { st.fee = info.release; st.parts = 0; draw(); } })) : null,
         info.notForSale && !relPaid && !L ? h('div', { class: 'bd2-nfs' }, icon('info', { size: 16 }), h('span', null, h('b', null, 'Kulübü satmak istemiyor. '), info.reason || 'Normal bir teklif büyük ihtimalle reddedilir; ancak çok yüksek bir rakam masaya oturtabilir.')) : null,
         st.swap ? h('div', { class: 'lv-swap' }, icon('swap', { size: 16 }), h('span', null, h('b', null, `Takas: ${st.swap.name}`), ` teklife dahil (değeri ${fmt.money(st.swap.value)}). Anlaşma olursa sözleşmesiyle birlikte ${p.club?.name || 'kulübe'} geçer.`), btn('Çıkar', { kind: 'ghost', size: 's', onClick: () => { st.swap = null; draw(); } })) : null,
-        it && !L ? h('div', { class: ['bd2-int', it.refuses ? 'is-neg' : it.v > 0.48 ? 'is-ok' : 'is-warn'] }, h('b', null, `Oyuncunun ilgisi: ${itW}`), (it.reasons || []).length ? h('small', null, it.reasons.slice(0, 2).join(', ')) : null) : null),
+        it && (!L || it.refuses) ? h('div', { class: ['bd2-int', it.refuses ? 'is-neg' : it.v > 0.48 ? 'is-ok' : 'is-warn'] }, h('b', null, `Oyuncunun ilgisi: ${itW}`), (it.reasons || []).length ? h('small', null, it.reasons.slice(0, 2).join(', ')) : null,
+          it.refuses ? h('small', null, 'Oyuncu kulübünüzle sözleşme görüşmeyi reddediyor. Bonservis anlaşması olsa bile imza atmaz, bu yüzden teklif gönderilemiyor.') : null) : null),
       h('div', { class: 'bd2-cmp' },
         h('section', { class: 'bd2-card is-me' }, h('small', null, L ? 'Yeni teklifin' : 'Senin teklifin'),
           h('div', { class: 'ng2-num' },
@@ -194,7 +195,7 @@ export function openBid(pid, o = {}) {
       balance),
       dossier(p),
       h('div', { class: 'k-sh__f bd2-foot' }, btn(L && !closed ? 'Kapat (teklif masada kalır)' : 'Vazgeç', { kind: 'ghost', onClick: () => sh.close() }),
-        closed ? null : btn(sendLabel, { kind: 'pri', icon: 'euro', disabled: over || st.fee <= 0, attrs: { 'data-test': 'send-bid' }, onClick: send }))].filter(Boolean));
+        closed ? null : btn(sendLabel, { kind: 'pri', icon: 'euro', disabled: over || st.fee <= 0 || !!it?.refuses, attrs: { 'data-test': 'send-bid' }, onClick: send }))].filter(Boolean));
   };
   const send = () => {
     const r = typeof act.liveBid === 'function' ? act.liveBid(pid, termsOf()) : null;

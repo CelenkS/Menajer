@@ -96,7 +96,7 @@ export function openTalk(W, ctx, pid, clubId, kind, extra = {}) {
   const p = W.players[pid]; const club = W.clubs[clubId];
   W.career.talks = W.career.talks || {};
   const interest = kind === 'renew' ? null : interestIn(W, p, club, extra);
-  if (interest && interest.refuses) return { ok: false, msg: `${p.name} kulübünüzle görüşmek istemiyor: ${interest.reasons.join(', ').toLowerCase() || 'ilgilenmiyor'}.`, interest };
+  if (interest && interest.refuses) return { ok: false, msg: `${p.name} kulübünüzle görüşmek istemiyor: ${interest.reasons.join(', ').toLocaleLowerCase('tr') || 'ilgilenmiyor'}.`, interest };
   if (kind === 'renew' && p.happy?.wantAway && (p.hid?.amb ?? 10) >= 14) return { ok: false, msg: `${p.name} sözleşme konuşmak istemiyor; ayrılmak istiyor. Seçenekler: satış listesine koymak, birebir görüşmede söz vermek ya da rolünü değiştirmek.`, paths: ['list', 'talk', 'role'] };
   const d = demand(W, p, club, kind === 'precontract' ? 'precontract' : kind, extra.fee || 0);
   const a = agentOf(W, p);
