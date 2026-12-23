@@ -183,6 +183,28 @@ function hairShell(out, R, st, v, hi) {
   for (let k = 0; k < ROWS; k++) for (let i = 0; i < SEG; i++) { const q = base + k * n + i; out.ix.push(q, q + n, q + 1, q + 1, q + n, q + n + 1); }
 }
 
+/**
+ * Sculpt the face on the head loft's vertices (bind metres, before the head scale): a brow ridge, eye sockets set in
+ * under it, cheekbones, a slight hollow below them, a fuller mouth area, the chin forward, temples and the jaw corner,
+ * each a soft gaussian push along the vertex's direction from the head axis. Only the front of the head moves. In place.
+ */
+const FACE = [   // [x, y, σx, σy, push m]
+  [0.03, 1.703, 0.024, 0.0075, 0.0045], [-0.03, 1.703, 0.024, 0.0075, 0.0045], [0, 1.7, 0.012, 0.01, 0.002],
+  [0.031, 1.684, 0.014, 0.008, -0.0075], [-0.031, 1.684, 0.014, 0.008, -0.0075],
+  [0.054, 1.658, 0.02, 0.013, 0.0025], [-0.054, 1.658, 0.02, 0.013, 0.0025],
+  [0.05, 1.622, 0.018, 0.014, -0.002], [-0.05, 1.622, 0.018, 0.014, -0.002],
+  [0, 1.612, 0.022, 0.014, 0.0035], [0, 1.578, 0.02, 0.011, 0.006],
+  [0.072, 1.716, 0.012, 0.014, -0.003], [-0.072, 1.716, 0.012, 0.014, -0.003],
+  [0.066, 1.59, 0.016, 0.012, 0.0035], [-0.066, 1.59, 0.016, 0.012, 0.0035],
+];
+function sculptFace(P, i0, i1) {
+  for (let i = i0; i < i1; i += 3) {
+    const x = P[i], y = P[i + 1], z = P[i + 2]; if (z < 0.01) continue;
+    let d = 0; for (const [fx, fy, sx, sy, k] of FACE) { const u = (x - fx) / sx, w = (y - fy) / sy; d += k * Math.exp(-0.5 * (u * u + w * w)); }
+    if (!d) continue; const ox = x, oz = z + 0.01; const l = Math.hypot(ox, oz) || 1; const f = smoothstep(0.01, 0.05, z) * d;
+    P[i] += (ox / l) * f; P[i + 2] += (oz / l) * f;
+  }
+}
 /** Build the bind-pose geometry arrays (an athletic build: V-shaped torso, deltoids, quads and calves). @param {{gk?:boolean, style?:string}} o */
 function buildArrays(o) {
   const out = { p: [], n: [], uv: [], si: [], sw: [], ix: [] };
@@ -203,16 +225,21 @@ function buildArrays(o) {
   const hd = [[1.5, 0.058, 0.054, 0.058, 0, B.neck], [1.548, 0.06, 0.06, 0.06, 0.004, B.head, B.neck, 0.3], [1.572, 0.068, 0.08, 0.064, 0.008, B.head], [1.6, 0.077, 0.09, 0.076, 0.007, B.head],
     [1.63, 0.082, 0.096, 0.09, 0.005, B.head], [1.66, 0.085, 0.098, 0.1, 0.003, B.head], [1.69, 0.087, 0.097, 0.104, 0.001, B.head], [1.72, 0.087, 0.093, 0.104, 0, B.head], [1.75, 0.082, 0.083, 0.098, -0.004, B.head],
     [1.78, 0.069, 0.066, 0.082, -0.008, B.head], [1.803, 0.046, 0.042, 0.056, -0.01, B.head], [1.818, 0.014, 0.012, 0.016, -0.01, B.head]];
-  LF(hd.map(([y, rx, rf, rb, cz, b, b2, w2]) => ring(y, rx, rf, b, { rb, cz, b2, w2, px: headPx(y), sq: y > 1.56 && y < 1.77 ? 2.5 : 2 })), 14, 'y', [[hd.length - 1, false]]);
+  // (hi: a finer head, so the sculpted face below has the vertices to show its brow, sockets and cheekbones)
+  const h0 = out.p.length;
+  { const r = smooth(hd.map(([y, rx, rf, rb, cz, b, b2, w2]) => ring(y, rx, rf, b, { rb, cz, b2, w2, px: headPx(y), sq: y > 1.56 && y < 1.77 ? 2.22 : 2 })), hi ? 2 : 0); loft(out, r, hi ? 34 : 16, 'y', [[r.length - 1, false]]); }
+  sculptFace(out.p, h0, out.p.length);
   // ears
-  for (const s of [1, -1]) LF([ring(1.64, 0.008, 0.014, B.head, { cx: s * 0.084, cz: -0.012, row: ROW.skin }), ring(1.67, 0.014, 0.024, B.head, { cx: s * 0.088, cz: -0.014, row: ROW.skin }), ring(1.705, 0.008, 0.014, B.head, { cx: s * 0.085, cz: -0.016, row: ROW.skin })], 6, 'y', [[0, true], [2, false]]);
+  // ears: thin, rounded, set a little back and flared at the top (the rim catches the light)
+  for (const s of [1, -1]) LF([ring(1.632, 0.004, 0.008, B.head, { cx: s * 0.082, cz: -0.01, row: ROW.skin }), ring(1.645, 0.008, 0.015, B.head, { cx: s * 0.085, cz: -0.012, row: ROW.skin }),
+    ring(1.67, 0.009, 0.019, B.head, { cx: s * 0.088, cz: -0.015, row: ROW.skin }), ring(1.695, 0.009, 0.018, B.head, { cx: s * 0.09, cz: -0.018, row: ROW.skin }), ring(1.712, 0.004, 0.01, B.head, { cx: s * 0.088, cz: -0.019, row: ROW.skin })], 8, 'y', [[0, true], [4, false]]);
   const st = o.style || 'short';
   if (st !== 'bald') {
     const flow = st === 'long' || st === 'locks';
     // hair: a surface grown from the scalp (the head's own rings, offset along their normal by a per-style thickness
     // with clumps), ending on a shaped hairline (forehead, temples, sideburns, round the ears, the nape) where it
     // thins to nothing, so it reads as hair on a head and not a helmet
-    hairShell(out, smooth(hd.map(([y, rx, rf, rb, cz]) => ({ cy: y, rx, rr: rf, rb, cz, sq: y > 1.56 && y < 1.77 ? 2.5 : 2, b: B.head, px: 0 })), 3), st, o.hv || 0, hi);
+    hairShell(out, smooth(hd.map(([y, rx, rf, rb, cz]) => ({ cy: y, rx, rr: rf, rb, cz, sq: y > 1.56 && y < 1.77 ? 2.22 : 2, b: B.head, px: 0 })), 3), st, o.hv || 0, hi);
     // long hair and locks: a fall behind the head, from the crown down past the nape to the shoulders, framing the face
     // from behind (the shell alone reads as a bowl cut); strands of the hair band run down it
     if (flow) {
@@ -223,8 +250,11 @@ function buildArrays(o) {
   }
   // nose (a small wedge), so the head reads which way it faces
   // (rounded: nostril wings, a soft tip, the bridge running up between the eyes)
-  LF([ring(1.631, 0.014, 0.005, B.head, { px: headPx(1.64), cz: 0.095 }), ring(1.64, 0.016, 0.011, B.head, { px: headPx(1.645), cz: 0.096 }), ring(1.652, 0.012, 0.012, B.head, { px: headPx(1.652), cz: 0.098 }),
-    ring(1.668, 0.008, 0.006, B.head, { px: headPx(1.665), cz: 0.097 }), ring(1.688, 0.006, 0.003, B.head, { px: headPx(1.68), cz: 0.094 })], 8, 'y', [[0, true], [4, false]]);
+  // (no contour on the nose: the outline hull would draw a dark line down its side; see aOL)
+  const n0 = out.p.length / 3;
+  LF([ring(1.631, 0.014, 0.005, B.head, { row: ROW.skin, cz: 0.095 }), ring(1.64, 0.016, 0.011, B.head, { row: ROW.skin, cz: 0.096 }), ring(1.652, 0.012, 0.012, B.head, { row: ROW.skin, cz: 0.098 }),
+    ring(1.668, 0.008, 0.006, B.head, { row: ROW.skin, cz: 0.097 }), ring(1.688, 0.006, 0.003, B.head, { row: ROW.skin, cz: 0.094 })], 8, 'y', [[0, true], [4, false]]);
+  out.noOL = [n0, out.p.length / 3];
   // arms: deltoid cap, sleeve, biceps, elbow, forearm taper; hands flattened like a relaxed palm (gloves for keepers)
   for (const s of [1, -1]) {
     const A = s > 0 ? [B.armL, B.foreL, B.handL] : [B.armR, B.foreR, B.handR]; const x0 = s * SH;
@@ -275,7 +305,7 @@ function buildArrays(o) {
 }
 const CACHE = new Map();
 /** Hair variant 0..2 of a look (fringe volume, parting side, hairline): from its colours, stable per player. */
-function hairVariant(look) { let h = 5; for (const ch of `${look.hair || ''}${look.skin || ''}${look.tall || ''}`) h = (h * 33 + ch.charCodeAt(0)) >>> 0; return h % 3; }
+function hairVariant(look) { let h = 5; for (const ch of `${look.hair || ''}${look.style || ''}${look.tall || ''}`) h = (h * 33 + ch.charCodeAt(0)) >>> 0; return h % 3; }
 
 /** Shade a hex colour by k (−1 darker .. 1 lighter). */
 function shade(hex, k) {
@@ -292,46 +322,60 @@ function shade(hex, k) {
 function faceBand(g, o, r) {
   const skin = o.look.skin || '#C68E66', hair = o.look.hair || '#2E1E14', st = o.look.style || 'short';
   g.fillStyle = skin; g.fillRect(0, 256, 256, 64);
-  const sh = g.createLinearGradient(0, 0, 256, 0); sh.addColorStop(0, 'rgba(255,255,255,.07)'); sh.addColorStop(0.18, 'rgba(0,0,0,.05)'); sh.addColorStop(0.3, 'rgba(0,0,0,.12)'); sh.addColorStop(0.5, 'rgba(0,0,0,.08)'); sh.addColorStop(0.7, 'rgba(0,0,0,.12)'); sh.addColorStop(0.82, 'rgba(0,0,0,.05)'); sh.addColorStop(1, 'rgba(255,255,255,.07)');
+  // broad modelling round the head: the face lit, the sides a touch darker (the geometry does the rest)
+  const sh = g.createLinearGradient(0, 0, 256, 0); sh.addColorStop(0, 'rgba(255,240,225,.05)'); sh.addColorStop(0.2, 'rgba(0,0,0,.05)'); sh.addColorStop(0.5, 'rgba(0,0,0,.08)'); sh.addColorStop(0.8, 'rgba(0,0,0,.05)'); sh.addColorStop(1, 'rgba(255,240,225,.05)');
   g.fillStyle = sh; g.fillRect(0, 256, 256, 64);
-  const dark = shade(skin, -0.55), lip = shade(skin, -0.32), lipLo = shade(skin, -0.18);
   const both = (fn) => { fn(0); fn(256); };
   const ell = (x, y, rx, ry, col, rot = 0) => { g.fillStyle = col; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); g.fill(); };
   let hsh = 7; for (const ch of `${skin}${hair}${st}${o.num ?? ''}${o.name || ''}`) hsh = (hsh * 31 + ch.charCodeAt(0)) >>> 0;
   const beard = hsh % 5 === 0 ? 2 : hsh % 5 === 1 ? 1 : 0;   // 2 full beard, 1 stubble
-  const Y = headPx;
+  const Y = headPx; const L = lum(skin); const deep = L < 0.4;
+  // soft tonal modelling (blurred, low alpha, so nothing reads as a painted disc): warmth across the cheeks and nose,
+  // shadow in the eye sockets and under the brow, under the nose, below the lower lip and under the jaw; the forehead
+  // and the cheekbone tops catch the light
+  g.filter = 'blur(2.2px)';
   both((x) => {
-    // modelling: warm cheeks, eye sockets, a lit forehead and nose bridge, darker temples and under the jaw
-    for (const d of [-24, 24]) ell(x + d, Y(1.632), 13, 7, 'rgba(190,70,60,.10)');
-    for (const d of [-17, 17]) ell(x + d, Y(1.688), 11, 5.5, 'rgba(40,20,10,.13)');
-    ell(x, Y(1.725), 26, 8, 'rgba(255,255,255,.07)'); ell(x, Y(1.665), 4, 10, 'rgba(255,255,255,.08)');
-    ell(x, Y(1.575), 30, 6, 'rgba(0,0,0,.10)');
+    ell(x, Y(1.645), 30, 8, deep ? 'rgba(120,30,20,.08)' : 'rgba(200,70,55,.09)');
+    for (const d of [-16, 16]) ell(x + d, Y(1.688), 9, 4.2, `rgba(40,18,10,${deep ? 0.2 : 0.16})`);
+    ell(x, Y(1.732), 24, 6, 'rgba(255,245,230,.06)'); for (const d of [-20, 20]) ell(x + d, Y(1.662), 7, 3, 'rgba(255,245,230,.07)');
+    ell(x, Y(1.636), 7, 2, 'rgba(30,12,6,.16)'); ell(x, Y(1.594), 6, 2, 'rgba(30,12,6,.12)'); ell(x, Y(1.568), 34, 4, 'rgba(0,0,0,.05)');
   });
+  g.filter = 'none';
   // beard: a full beard follows the jaw up to the sideburns; stubble is a speckle of the hair colour
   if (beard) {
     const by = (y) => Y(y); const path = (x) => { g.beginPath(); g.moveTo(x - 42, by(1.655)); g.quadraticCurveTo(x - 40, by(1.6), x - 22, by(1.565)); g.quadraticCurveTo(x, by(1.545), x + 22, by(1.565)); g.quadraticCurveTo(x + 40, by(1.6), x + 42, by(1.655)); g.lineTo(x + 37, by(1.652)); g.quadraticCurveTo(x + 28, by(1.63), x + 14, by(1.64)); g.quadraticCurveTo(x, by(1.648), x - 14, by(1.64)); g.quadraticCurveTo(x - 28, by(1.63), x - 37, by(1.652)); g.closePath(); };
-    if (beard === 2) { g.fillStyle = hair; g.globalAlpha = 0.78; g.filter = 'blur(1.4px)'; both((x) => { path(x); g.fill(); }); g.filter = 'none'; g.globalAlpha = 1; }
-    g.fillStyle = beard === 2 ? shade(hair, 0.15) : hair; const rr = ((n) => () => { n = (n * 48271) % 2147483647; return n / 2147483647; })(hsh % 9973 + 3);
+    const bc = lum(hair) > 0.3 ? shade(hair, -0.35) : hair;
+    if (beard === 2) { g.fillStyle = bc; g.globalAlpha = 0.5; g.filter = 'blur(1.4px)'; both((x) => { path(x); g.fill(); }); g.filter = 'none'; g.globalAlpha = 1; }
+    g.fillStyle = beard === 2 ? shade(bc, 0.15) : bc; const rr = ((n) => () => { n = (n * 48271) % 2147483647; return n / 2147483647; })(hsh % 9973 + 3);
     for (let i = 0; i < (beard === 2 ? 140 : 260); i++) { const dx = (rr() - 0.5) * 84, y = 1.55 + rr() * 0.11; const lim = 1.6 + 0.07 * Math.abs(dx) / 42; if (y > lim) continue;
       g.globalAlpha = beard === 2 ? 0.35 : 0.22; both((x) => g.fillRect(x + dx, Y(y), 1, 1.4)); }
     g.globalAlpha = 1;
   }
+  // features, drawn small and soft so they sit in the face: lips with no outline (upper in shade, lower lit), the mouth
+  // line, nostrils; eyes a slit of sclera under a lid shadow with a dark iris, no lash; brows short soft strokes
+  const lip = shade(skin, deep ? -0.22 : -0.2), lipLo = shade(skin, deep ? -0.08 : -0.06);
+  const browC = shade(hair, -0.2); const eyeW = deep ? '#D9CFC4' : '#E4DCD3';
   both((x) => {
-    // lips (upper darker, lower lit) and the corners
     const my = Y(1.607);
-    g.fillStyle = lip; g.beginPath(); g.moveTo(x - 9, my); g.quadraticCurveTo(x - 4, my - 2.6, x, my - 1.2); g.quadraticCurveTo(x + 4, my - 2.6, x + 9, my); g.quadraticCurveTo(x, my + 0.8, x - 9, my); g.fill();
-    g.fillStyle = lipLo; g.beginPath(); g.moveTo(x - 7.5, my + 0.4); g.quadraticCurveTo(x, my + 4.2, x + 7.5, my + 0.4); g.closePath(); g.fill();
-    g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x - 8, my - 0.2, 16, 0.9);
-    // nostrils and the shadow under the nose
-    ell(x, Y(1.644), 6, 1.8, 'rgba(0,0,0,.14)'); for (const d of [-3, 3]) ell(x + d, Y(1.646), 1.4, 1, 'rgba(30,12,8,.55)');
-    // eyes: sclera, iris + pupil, catch-light, upper lid line with a lash flick; brows shaped (thicker inside)
-    for (const d of [-17, 17]) {
-      const ex = x + d, ey = Y(1.684); const sgn = Math.sign(d);
-      ell(ex, ey, 5.6, 2.7, '#F1EEE8'); ell(ex - sgn * 0.4, ey + 0.2, 2.5, 2.5, '#3B2A1E'); ell(ex - sgn * 0.4, ey + 0.2, 1.2, 1.2, '#0C0907'); ell(ex - sgn * 0.4 + 0.9, ey - 0.6, 0.6, 0.6, 'rgba(255,255,255,.9)');
-      g.strokeStyle = '#1D140E'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(ex - 6.2, ey + 0.6); g.quadraticCurveTo(ex, ey - 4.2, ex + 6.2, ey + 0.6); g.lineTo(ex + 7.2 * sgn * sgn, ey - 0.4); g.stroke();
-      g.fillStyle = shade(hair, -0.15); g.beginPath(); const bx0 = ex - sgn * 7.5, bx1 = ex + sgn * 7.5, by0 = Y(1.703), by1 = Y(1.706);
-      g.moveTo(bx0, by0 + 1.8); g.quadraticCurveTo(ex, by1 - 3.6, bx1, by1 + 1.4); g.quadraticCurveTo(ex, by1 - 1.2, bx0, by0 + 3.6); g.closePath(); g.fill();
+    g.filter = 'blur(0.5px)';
+    g.fillStyle = lip; g.beginPath(); g.moveTo(x - 8, my); g.quadraticCurveTo(x - 3.5, my - 2.4, x, my - 1.3); g.quadraticCurveTo(x + 3.5, my - 2.4, x + 8, my); g.closePath(); g.fill();
+    g.fillStyle = lipLo; g.beginPath(); g.moveTo(x - 6.5, my + 0.3); g.quadraticCurveTo(x, my + 3.6, x + 6.5, my + 0.3); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(30,10,6,.38)'; g.fillRect(x - 7.5, my - 0.25, 15, 0.8);
+    for (const d of [-3.2, 3.2]) ell(x + d, Y(1.645), 1.5, 0.9, 'rgba(25,10,6,.5)');
+    for (const d of [-16.5, 16.5]) {
+      const ex = x + d, ey = Y(1.685); const sg = Math.sign(d);
+      g.save(); g.beginPath(); g.ellipse(ex, ey + 0.3, 4.6, 1.75, 0, 0, Math.PI * 2); g.clip();
+      g.fillStyle = eyeW; g.fillRect(ex - 6, ey - 3, 12, 6);
+      ell(ex - sg * 0.5, ey + 0.4, 1.9, 1.9, '#2A1D14'); ell(ex - sg * 0.5, ey + 0.4, 0.9, 0.9, '#090605');
+      g.fillStyle = 'rgba(30,14,8,.45)'; g.fillRect(ex - 6, ey - 2.2, 12, 1.4);   // lid shadow on the eyeball
+      g.restore();
+      ell(ex - sg * 0.5 + 0.7, ey - 0.2, 0.45, 0.45, 'rgba(255,255,255,.75)');
+      g.strokeStyle = 'rgba(22,12,8,.85)'; g.lineWidth = 0.9; g.beginPath(); g.moveTo(ex - 4.8, ey + 0.5); g.quadraticCurveTo(ex, ey - 2.2, ex + 4.8, ey + 0.4); g.stroke();   // upper lid line
+      g.strokeStyle = 'rgba(40,18,10,.22)'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(ex - 4.4, ey - 2.4); g.quadraticCurveTo(ex, ey - 4.4, ex + 4.4, ey - 2.4); g.stroke();   // lid crease
+      g.fillStyle = browC; g.globalAlpha = 0.9; g.beginPath(); const bi = ex - sg * 6, bo = ex + sg * 7, by = Y(1.702);
+      g.moveTo(bi, by + 0.6); g.quadraticCurveTo(ex - sg * 0.5, by - 2.2, bo, by + 1.0); g.quadraticCurveTo(ex, by - 0.4, bi, by + 2.3); g.closePath(); g.fill(); g.globalAlpha = 1;
     }
+    g.filter = 'none';
   });
   // hairline under the hair surface's thin edge (same line, hairEdge): hair colour above it, a soft fringe of fine
   // hair just below, and clipper stipple on the sides and back
@@ -371,7 +415,16 @@ function hairBand(g, hair, st, seed) {
 
 /** Per-player atlas: shirt wrap with stripes, collar and the number on the back; flat colour rows below. */
 const lum = (h) => { const n = parseInt(String(h).slice(1, 7), 16); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255; };
+/** A player's own skin: the look's tone with a slight shift in warmth (redder / more olive) and lightness. Pure. */
+function skinTint(hex, seed) {
+  const n = parseInt(String(hex).slice(1, 7), 16); const w = ((seed % 1000) / 1000) * 2 - 1, l = (((seed >>> 10) % 1000) / 1000) * 2 - 1;
+  const c = (v) => Math.max(0, Math.min(255, Math.round(v))); const k = 1 + l * 0.035;
+  const R = c(((n >> 16) + w * 7) * k), G = c((((n >> 8) & 255) + w * 1.5) * k), Bc = c(((n & 255) - w * 6) * k);
+  return '#' + ((1 << 24) | (R << 16) | (G << 8) | Bc).toString(16).slice(1);
+}
 function atlas(o) {
+  { let h = 11; for (const ch of `${o.name || ''}${o.num ?? ''}${o.look.hair || ''}`) h = (h * 131 + ch.charCodeAt(0)) >>> 0;
+    o = Object.assign({}, o, { look: Object.assign({}, o.look, { skin: skinTint(o.look.skin || '#C68E66', h) }) }); }
   const S = o.hi ? 512 : 256; const c = document.createElement('canvas'); c.width = S; c.height = S * AH / 256; const g = c.getContext('2d'); g.scale(S / 256, S / 256);
   const k = o.kit; const shirt = o.gk ? k.gk : k.main; const sec = o.gk ? (k.gkSec || '#14181F') : (k.sec || '#FFFFFF');
   g.fillStyle = shirt; g.fillRect(0, 0, 256, 128);
@@ -510,11 +563,11 @@ function outlineMat(THREE) {
   if (OUTLINE) return OUTLINE;
   OUTLINE = new THREE.MeshBasicMaterial({ color: 0x0c1410, side: THREE.BackSide });
   OUTLINE.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-      vec3 oN = normalize(normalMatrix * objectNormal); float oW = min(0.0014 * -mvPosition.z, 0.018);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aOL;').replace('#include <project_vertex>', `#include <project_vertex>
+      vec3 oN = normalize(normalMatrix * objectNormal); float oW = min(0.0014 * -mvPosition.z, 0.018) * aOL;
       gl_Position = projectionMatrix * vec4(mvPosition.xyz + oN * oW, 1.0);`);
   };
-  OUTLINE.customProgramCacheKey = () => 'fig-outline-2';
+  OUTLINE.customProgramCacheKey = () => 'fig-outline-3';
   return OUTLINE;
 }
 
@@ -528,6 +581,7 @@ export function createFigure(THREE, o) {
   if (!geo) {
     const a = buildArrays({ gk: o.gk, style: look.style, hv, hi: !!hi }); geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(a.p, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(a.n, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(a.uv, 2));
+    { const ol = new Float32Array(a.p.length / 3).fill(1); if (a.noOL) ol.fill(0, a.noOL[0], a.noOL[1]); geo.setAttribute('aOL', new THREE.BufferAttribute(ol, 1)); }
     geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(a.si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(a.sw, 4)); geo.setIndex(a.ix);
     geo.computeVertexNormals(); weldNormals(geo); geo.computeBoundingSphere(); CACHE.set(key, geo); geo.userData.refs = 0;
   }
