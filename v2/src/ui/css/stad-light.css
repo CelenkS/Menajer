@@ -331,3 +331,10 @@
 :root[data-skin=stad][data-theme=light] .st-cap__q{color:#FFFFFF}
 :root[data-skin=stad][data-theme=light] .st-cap__q small{color:rgba(255,255,255,.88)}
 :root[data-skin=stad][data-theme=light] .st-cap__yr{-webkit-text-stroke-color:rgba(255,255,255,.55);text-shadow:none}
+/* Haberler v5 (nw5-*) */
+:root[data-skin=stad][data-theme=light] .nw5-bars__t{background:rgba(20,32,74,.08)}
+:root[data-skin=stad][data-theme=light] .nw5-bars__b:hover,:root[data-skin=stad][data-theme=light] .nw5-bars__b:focus-visible,:root[data-skin=stad][data-theme=light] .nw5-who button:hover,:root[data-skin=stad][data-theme=light] .nw5-who button:focus-visible,:root[data-skin=stad][data-theme=light] .nw5-res li:hover,:root[data-skin=stad][data-theme=light] .nw5-res li:focus-visible{background:rgba(20,32,74,.05)}
+:root[data-skin=stad][data-theme=light] .nw5-sc__r{background:rgba(255,255,255,.7)}
+:root[data-skin=stad][data-theme=light] .nw5-it .nw-art{background:rgba(255,255,255,.6)}
+:root[data-skin=stad][data-theme=light] .nw5-res li.is-mine{background:linear-gradient(90deg,rgba(148,104,26,.14),transparent 70%)}
+:root[data-skin=stad][data-theme=light] .nw5-new{color:#fff}

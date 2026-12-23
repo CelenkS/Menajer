@@ -1,6 +1,6 @@
 // Merkez (v4 Stad; inbox v3): the manager's desk, inbox (list + reading pane, search, decisions first), news + fan feed, calendar.
-// Desk and inbox styles: src/ui/css/kurmay.css (kx-*); news keeps fm-portal.css until it is rebuilt.
-import { h, icon, btn, chip, panel, pageHead, crest, face, formRow, meter10, tag, empty, posChip, seg, clubVars } from '../ds/ui.js';
+// Desk and inbox styles: src/ui/css/kurmay.css (kx-*); news (nw5-*): src/ui/css/stad-more.css.
+import { h, icon, btn, chip, panel, pageHead, crest, face, formRow, meter10, tag, empty, posChip, seg, clubVars, select } from '../ds/ui.js';
 import { table } from '../ds/table.js';
 import { fmt, addDays, expText, teamMood, clubShort, POS } from '../ds/football.js';
 import { sel, act } from '../port.js';
@@ -11,6 +11,10 @@ import { catalogue } from './training-data.js';
 import { jobHub, isJobless, acceptOffer as acceptJob, rejectOffer as rejectJob } from './jobs.js';
 import { compLogo } from '../ds/complogo.js';
 import { monthCalendar, requestAdvance } from '../calendar.js';
+import { ctxOn, ctxBtn } from '../ds/ctxmenu.js';
+import { toast } from '../ds/overlay.js';
+import { flag } from '../ds/flags.js';
+import { natName } from './player.js';
 
 // mailF: message filter shared by the portal list and the inbox; folded: rail cards the user closed this session
 const ui = { newsTab: 'all', calMonth: null, mailF: 'all', folded: new Set() };
@@ -446,11 +450,11 @@ function mailActions(m) {
 }
 
 // ------------------------------------------------------------------ news + fans
-const NEWS_TABS = [{ v: 'all', l: 'Tümü' }, { v: 'mine', l: 'Kulübüm' }, { v: 'match', l: 'Maçlar' }, { v: 'transfer', l: 'Transfer' }, { v: 'job', l: 'Hocalar' }];
+const NEWS_TABS = [{ v: 'all', l: 'Tümü' }, { v: 'mine', l: 'Kulübüm' }, { v: 'match', l: 'Maçlar' }, { v: 'transfer', l: 'Transfer' }, { v: 'job', l: 'Hocalar' }, { v: 'cmp', l: 'Turnuva ve ödüller' }];
 const NEWS_KIND_X = { ...NEWS_KIND, award: 'Ödül', record: 'Rekor', job: 'Teknik direktörler', jobRumour: 'Söylenti', jobVacancy: 'Teknik direktörler', jobOffer: 'Teknik direktörler', rumour: 'Söylenti', season: 'Sezon', derby: 'Derbi', stadium: 'Stadyum', facility: 'Tesisler', career: 'Kariyer' };
 /** Our club in the story: the engine's flag when it sets one, else our club among the tagged clubs. */
 const newsMine = (n) => !!(n.mine || (n.clubIds || []).includes(sel.me().club?.id));
-const newsIn = (n, tab) => (tab === 'mine' ? newsMine(n) : tab === 'match' ? n.kind === 'match' || n.kind === 'derby' : tab === 'transfer' ? n.kind === 'transfer' || n.kind === 'rumour' : tab === 'job' ? /^job/.test(n.kind || '') : true);
+const newsIn = (n, tab) => (tab === 'mine' ? newsMine(n) : tab === 'match' ? n.kind === 'match' || n.kind === 'derby' : tab === 'transfer' ? n.kind === 'transfer' || n.kind === 'rumour' : tab === 'job' ? /^job/.test(n.kind || '') : tab === 'cmp' ? ['award', 'competition', 'record', 'season'].includes(n.kind) : true);
 /** Lead story picture: the club's own colours behind its crest; a match splits the plate between both sides; a player stands in front of his club. */
 function leadPlate(n) {
   const cl = (n.clubIds || []).map((id) => sel.club(id)).filter(Boolean).slice(0, 2);
@@ -463,33 +467,153 @@ function leadPlate(n) {
   return h('div', { class: 'nw-plate', 'aria-hidden': 'true' }, side(c, crest(c, 112)));
 }
 const newsKicker = (n, withDate, mineTag) => h('p', { class: 'nw-kick' }, h('b', null, NEWS_KIND_X[n.kind] || 'Gündem'), withDate ? h('span', { class: 'num' }, fmt.long(n.date)) : null, mineTag && newsMine(n) ? h('span', { class: 'nw-mine' }, 'Kulübüm') : null);
-const reportLink = (n) => (n.fixtureId && sel.fixture(n.fixtureId)?.events ? h('a', { class: 'k-link', href: `#/mac/${n.fixtureId}/sonuc` }, 'Maç raporu', icon('right', { size: 14 })) : null);
+const reportLink = (n) => ((n.fixtureId ?? n.refs?.fixtureId) != null && sel.fixture(n.fixtureId ?? n.refs?.fixtureId)?.events ? h('a', { class: 'k-link', href: `#/mac/${n.fixtureId ?? n.refs?.fixtureId}/sonuc` }, 'Maç raporu', icon('right', { size: 14 })) : null);
+// News v5 (Stad): filters (category, region, importance, watch list, club/player focus, search), "new since last visit",
+// results grouped per day, a context menu on every story, and a side column (last 7 days by topic, who is in the news, supporters' mood).
+const NEWS_SEEN_KEY = 'menajer2_news_seen';
+const newsNum = (n) => Number(String(n.id || '').replace(/\D/g, '')) || 0;
+const newsFx = (n) => { const id = n.fixtureId ?? n.refs?.fixtureId; return id != null ? sel.fixture(id) : null; };
+const NEWS_CAT = (n) => (n.kind === 'match' || n.kind === 'derby' ? 'match' : n.kind === 'transfer' || n.kind === 'rumour' ? 'transfer' : /^job/.test(n.kind || '') ? 'job' : ['award', 'competition', 'record', 'season'].includes(n.kind) ? 'cmp' : 'other');
+const NEWS_CAT_L = { match: 'Maçlar', transfer: 'Transfer', job: 'Hocalar', cmp: 'Turnuva ve ödüller', other: 'Diğer' };
+if (typeof window !== 'undefined') window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/haberler')) ui.newsBase = null; });
+/** Story ids above the base were published since the last visit; the base is taken once per visit and the store moves on. */
+function newsBase(all) {
+  const max = all.reduce((m, n) => Math.max(m, newsNum(n)), 0);
+  if (ui.newsBase == null) {
+    let s = null; try { s = Number(localStorage.getItem(NEWS_SEEN_KEY)); } catch { /* private mode */ }
+    ui.newsBase = s && s <= max ? s : max;
+    try { localStorage.setItem(NEWS_SEEN_KEY, String(max)); } catch { /* ignore */ }
+  }
+  return ui.newsBase;
+}
+function newsMenu(n) {
+  const fx = newsFx(n); const pl = (n.playerIds || []).map((id) => sel.player(id)).filter(Boolean); const cl = (n.clubIds || []).map((id) => sel.club(id)).filter(Boolean);
+  const me = sel.me().club?.id; const sl = new Set((sel.shortlist?.() || []).map((p) => p.id));
+  const out = [];
+  if (fx?.result && fx.events) out.push({ l: 'Maç raporu', icon: 'whistle', href: `#/mac/${fx.id}/sonuc` });
+  for (const p of pl.slice(0, 2)) {
+    out.push({ l: `${p.name}: profil`, icon: 'user', href: `#/oyuncu/${p.id}` });
+    if (p.clubId !== me && act.toggleShortlist) out.push({ l: sl.has(p.id) ? `${p.name}: takipten çıkar` : `${p.name}: takibe al`, icon: 'eye', run: () => { const on = act.toggleShortlist(p.id); toast(on ? `${p.name} takip listesine eklendi` : `${p.name} takipten çıkarıldı`); refresh(); } });
+  }
+  for (const c of cl.slice(0, 2)) if (c.id !== me) out.push({ l: `${c.name} kulübünü aç`, icon: 'shield', href: `#/kulupler/${c.id}` });
+  if (out.length) out.push('-');
+  for (const c of cl.slice(0, 2)) out.push({ l: `Yalnız ${clubShort(c)} haberleri`, icon: 'filter', run: () => { ui.newsClub = c.id; ui.newsPl = null; ui.newsN = 30; refresh(); } });
+  if (pl[0]) out.push({ l: `Yalnız ${pl[0].name} haberleri`, icon: 'filter', run: () => { ui.newsPl = pl[0].id; ui.newsClub = null; ui.newsN = 30; refresh(); } });
+  return out;
+}
+/** Score line for a match story: home crest, result, away crest. */
+function newsScore(fx, sz = 26) {
+  const a = sel.club(fx.home), b = sel.club(fx.away); if (!a || !b) return null;
+  const r = fx.result; const me = sel.me().club?.id;
+  return h('span', { class: 'nw5-sc' }, h('span', { class: ['nw5-sc__t', a.id === me && 'is-me'] }, h('span', { class: 'ell' }, clubShort(a)), crest(a, sz)),
+    h('b', { class: 'num nw5-sc__r' }, r ? `${r[0]}–${r[1]}` : '–'), h('span', { class: ['nw5-sc__t', 'is-r', b.id === me && 'is-me'] }, crest(b, sz), h('span', { class: 'ell' }, clubShort(b))));
+}
+function newsStory(n, o) {
+  const L = { players: n.playerIds, clubs: n.clubIds }; const fx = newsFx(n); const art = fx?.result ? null : newsArt(n, false);
+  const el = h('article', { class: ['nw5-it', art && 'has-art', o.isNew && 'is-new', newsMine(n) && 'is-mine'], tabindex: '0' }, art,
+    h('div', { class: 'nw5-it__b' }, h('p', { class: 'nw-kick' }, h('b', null, NEWS_KIND_X[n.kind] || 'Gündem'), n.country && n.country !== o.home ? h('span', { class: 'nw5-cn' }, flag(n.country, 14), natName(n.country)) : null,
+      o.isNew ? h('span', { class: 'nw5-new' }, 'Yeni') : null, o.mineTag && newsMine(n) ? h('span', { class: 'nw-mine' }, 'Kulübüm') : null),
+      h('h2', null, linkify(n.title, L)), fx?.result ? newsScore(fx, 20) : null, n.body ? h('p', { class: 't-prose' }, linkify(n.body, L)) : null, reportLink(n)),
+    ctxBtn(() => newsMenu(n), { title: () => n.title, label: 'Diğer işlemler' }));
+  return ctxOn(el, () => newsMenu(n), { title: n.title });
+}
+/** Bodiless match stories of a day, as one results card. */
+function newsResults(list, base) {
+  return h('section', { class: 'nw5-res', 'aria-label': 'Maç sonuçları' }, h('h3', null, 'Sonuçlar', h('small', { class: 'num' }, String(list.length))),
+    h('ul', { role: 'list' }, list.map((n) => { const fx = newsFx(n);
+      const li = h('li', { class: [newsNum(n) > base && 'is-new', newsMine(n) && 'is-mine'], tabindex: '0' }, fx ? newsScore(fx, 22) : h('span', { class: 'nw5-sc' }, newsArt(n, false)),
+        h('span', { class: 'nw5-res__h ell' }, n.title), fx?.result && fx.events ? h('a', { class: 'k-link', href: `#/mac/${fx.id}/sonuc`, 'aria-label': `Maç raporu: ${n.title}` }, icon('right', { size: 14 })) : h('span'));
+      return ctxOn(li, () => newsMenu(n), { title: n.title }); })));
+}
 function news(params, ctx) {
   const tab = NEWS_TABS.some((t) => t.v === ctx.query?.t) ? ctx.query.t : ui.newsTab;
-  const items = sel.news().filter((n) => newsIn(n, tab));
-  const fans = fanFeed();
-  // lead: the newest day's story about our club if there is one, otherwise the newest story
-  const li = Math.max(0, items.findIndex((n, i) => n.date === items[0]?.date && newsMine(n) && i < 12));
-  const lead = items[li]; const rest = items.filter((_, i) => i !== li);
+  const all = sel.news(); const base = newsBase(all);
+  const myClub = sel.me().club; const home = myClub ? sel.club(myClub.id)?.country : null;
+  const watch = new Set((sel.shortlist?.() || []).map((p) => p.id));
+  const q = (ui.newsQ || '').trim().toLocaleLowerCase('tr');
+  const fClub = ui.newsClub != null ? sel.club(ui.newsClub) : null, fPl = ui.newsPl != null ? sel.player(ui.newsPl) : null;
+  const keep = (n) => newsIn(n, tab) && (ui.newsReg !== 'home' || !home || !n.country || n.country === home) && (ui.newsReg && ui.newsReg !== 'home' && ui.newsReg !== 'all' ? n.country === ui.newsReg : true)
+    && (!ui.newsImp || (n.importance ?? n.imp ?? 1) >= 2 || newsMine(n)) && (!ui.newsWatch || (n.playerIds || []).some((id) => watch.has(id)))
+    && (!fClub || (n.clubIds || []).includes(fClub.id)) && (!fPl || (n.playerIds || []).includes(fPl.id))
+    && (!q || `${n.title} ${n.body || ''}`.toLocaleLowerCase('tr').includes(q));
+  const items = all.filter(keep);
+  const fresh = all.filter((n) => newsNum(n) > base).length;
+  const countries = [...new Set(all.map((n) => n.country).filter(Boolean))].map((c) => ({ v: c, l: natName(c), n: all.filter((x) => x.country === c).length })).sort((a, b) => (b.v === home) - (a.v === home) || b.n - a.n);
+  // within a day: our club first, then our country, then the bigger story; the lead is the top of the newest two days
+  const weight = (n) => (newsMine(n) ? 100 : 0) + (home && n.country === home ? 10 : 0) + (n.importance ?? n.imp ?? 1) + (n.body ? 1 : 0);
+  const ordered = items.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : weight(b) - weight(a)));
+  const d2 = [...new Set(ordered.map((n) => n.date))].slice(0, 2);
+  const lead = ordered.filter((n) => d2.includes(n.date)).reduce((m, n) => (!m || weight(n) > weight(m) ? n : m), null);
+  const rest = ordered.filter((n) => n !== lead);
   const limit = ui.newsN || 30; const shown = rest.slice(0, limit);
-  let lastDay = null; const rows = [];
-  for (const n of shown) {
-    if (n.date !== lastDay) { lastDay = n.date; rows.push(h('h3', { class: 'nw-day num' }, n.date === sel.date() ? 'Bugün' : fmt.long(n.date))); }
-    const L = { players: n.playerIds, clubs: n.clubIds }; const art = newsArt(n, false);
-    rows.push(h('article', { class: ['nw-item', art && 'has-art'] }, art, h('div', { class: 'nw-item__b' }, newsKicker(n, false, tab !== 'mine'),
-      h('h2', null, linkify(n.title, L)), h('p', { class: 't-prose' }, linkify(n.body, L)), reportLink(n))));
-  }
-  const LL = lead ? { players: lead.playerIds, clubs: lead.clubIds } : null; const plate = lead ? leadPlate(lead) : null;
-  return h('div', null, pageHead({ title: 'Haberler', sub: 'Lig, transfer ve kulüp gündemi' }),
+  const days = []; for (const n of shown) { const d = days[days.length - 1]; if (d && d.date === n.date) d.list.push(n); else days.push({ date: n.date, list: [n] }); }
+  const rows = days.map((d) => { const res = d.list.filter((n) => NEWS_CAT(n) === 'match' && !n.body); const st = d.list.filter((n) => !res.includes(n));
+    return h('div', { class: 'nw5-day' }, h('h3', { class: 'nw-day num' }, d.date === sel.date() ? 'Bugün' : fmt.long(d.date), h('small', null, `${d.list.length} haber`)),
+      st.map((n) => newsStory(n, { isNew: newsNum(n) > base, mineTag: tab !== 'mine', home })), res.length ? newsResults(res, base) : null); });
+  const set = (k, v) => { ui[k] = v; ui.newsN = 30; refresh(); };
+  const focus = [fClub ? chip(`Kulüp: ${fClub.name}`, { on: true, icon: 'x', onClick: () => set('newsClub', null), title: 'Süzgeci kaldır' }) : null,
+    fPl ? chip(`Oyuncu: ${fPl.name}`, { on: true, icon: 'x', onClick: () => set('newsPl', null), title: 'Süzgeci kaldır' }) : null].filter(Boolean);
+  const anyF = focus.length || q || ui.newsImp || ui.newsWatch || (ui.newsReg && ui.newsReg !== 'all') || tab !== 'all';
+  const search = h('input', { class: 'kx-search nw5-q', type: 'search', placeholder: 'Haberlerde ara', 'aria-label': 'Haberlerde ara', value: ui.newsQ || '',
+    oninput: debounceIb((e) => { ui.newsQ = e.target.value; ui.newsN = 30; refresh(); requestAnimationFrame(() => { const el = document.querySelector('.nw5-q'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }); }) });
+  const reg = select([{ v: 'all', l: 'Tüm ülkeler' }, ...(home ? [{ v: 'home', l: `Yalnız ${natName(home)}` }] : []), ...countries.filter((c) => c.v !== home).map((c) => ({ v: c.v, l: `${c.l} (${c.n})` }))], ui.newsReg || 'all', (v) => set('newsReg', v), { label: 'Ülke' });
+  const LL = lead ? { players: lead.playerIds, clubs: lead.clubIds } : null; const plate = lead ? leadPlate(lead) : null; const lfx = lead ? newsFx(lead) : null;
+  const leadEl = lead ? ctxOn(h('article', { class: ['nw-lead', 'nw5-lead', plate && 'has-plate', newsNum(lead) > base && 'is-new'], 'aria-label': 'Manşet', tabindex: '0' }, plate,
+    h('div', { class: 'nw-lead__b' }, h('p', { class: 'nw-kick' }, h('b', null, NEWS_KIND_X[lead.kind] || 'Gündem'), h('span', { class: 'num' }, fmt.long(lead.date)), newsNum(lead) > base ? h('span', { class: 'nw5-new' }, 'Yeni') : null),
+      h('h2', null, linkify(lead.title, LL)), lfx?.result ? newsScore(lfx, 28) : null, lead.body ? h('p', { class: 'nw-lead__sf' }, linkify(lead.body, LL)) : null, reportLink(lead)),
+    ctxBtn(() => newsMenu(lead), { title: () => lead.title, label: 'Diğer işlemler' })), () => newsMenu(lead), { title: lead.title }) : null;
+  return h('div', { class: 'nw5' }, pageHead({ title: 'Haberler', sub: fresh ? `Son ziyaretinden beri ${fresh} yeni haber` : 'Lig, transfer ve kulüp gündemi' }),
     h('div', { class: 'nw' },
-      h('div', { class: 'nw-main' }, h('div', { class: 'nw-filt' }, seg(NEWS_TABS, tab, (v) => { ui.newsTab = v; ui.newsN = 30; go(`#/haberler?t=${v}`); }, { label: 'Haber filtresi' })),
-        lead ? h('article', { class: ['nw-lead', plate && 'has-plate'], 'aria-label': 'Manşet' }, plate,
-          h('div', { class: 'nw-lead__b' }, newsKicker(lead, true), h('h2', null, linkify(lead.title, LL)), h('p', { class: 'nw-lead__sf' }, linkify(lead.body, LL)), reportLink(lead))) : null,
-        rows.length ? h('div', { class: 'nw-list' }, rows) : null,
+      h('div', { class: 'nw-main' },
+        h('div', { class: 'nw5-bar' }, h('div', { class: 'nw5-bar__r', 'data-hscroll': '' }, seg(NEWS_TABS, tab, (v) => { ui.newsTab = v; ui.newsN = 30; go(`#/haberler?t=${v}`); }, { label: 'Haber filtresi' })),
+          h('div', { class: 'nw5-bar__r nw5-bar__f' }, search, reg,
+            chip('Önemli', { on: !!ui.newsImp, icon: 'star', onClick: () => set('newsImp', !ui.newsImp), title: 'Yalnız büyük haberler ve kulübün' }),
+            chip('Takip listem', { on: !!ui.newsWatch, icon: 'eye', count: watch.size || null, onClick: () => set('newsWatch', !ui.newsWatch), title: 'Takip ettiğin oyuncuların haberleri' }),
+            ...focus, anyF ? h('button', { type: 'button', class: 'k-link nw5-clr', onclick: () => { Object.assign(ui, { newsQ: '', newsImp: false, newsWatch: false, newsReg: 'all', newsClub: null, newsPl: null, newsTab: 'all', newsN: 30 }); go('#/haberler?t=all'); } }, 'Süzgeçleri temizle') : null),
+          h('p', { class: 'nw5-sum t-xs' }, `${items.length} haber`, items.length !== all.length ? ` · toplam ${all.length}` : null)),
+        leadEl,
+        rows.length ? h('div', { class: 'nw-list nw5-list' }, rows) : null,
         rest.length > limit ? h('div', { class: 'nw-more' }, btn(`Daha eski haberler (${rest.length - limit})`, { kind: 'ghost', icon: 'down', onClick: () => { ui.newsN = limit + 30; refresh(); } })) : null,
-        !items.length ? empty('news', tab === 'all' ? 'Haber yok' : 'Bu başlıkta haber yok', tab === 'all' ? 'Maçlar oynandıkça ve transferler yapıldıkça gündem dolacak.' : 'Başka bir başlık seç ya da günleri ilerlet.') : null),
-      h('aside', { class: 'nw-fans', 'aria-label': 'Taraftar akışı' }, h('h2', { class: 't-h' }, 'Tribünden'), h('p', { class: 't-xs' }, 'Taraftarların ne düşündüğü maç sonuçları ve kararlarınla değişir.'),
-        fans.length ? h('ul', { class: 'hm-fans' }, fans.slice(0, 20).map((p) => fanPost(p, { full: true }))) : empty('heart', 'Tribün sessiz', 'İlk maçtan sonra taraftarlar konuşmaya başlar.'))));
+        !items.length ? (all.length
+          ? empty('news', 'Bu süzgeçlerle haber yok', ui.newsWatch && !watch.size ? 'Takip listen boş: Gözlem ya da arama ekranından oyuncu takibe al.' : 'Süzgeçleri gevşet ya da günleri ilerlet.', btn('Süzgeçleri temizle', { kind: 'ghost', onClick: () => { Object.assign(ui, { newsQ: '', newsImp: false, newsWatch: false, newsReg: 'all', newsClub: null, newsPl: null, newsTab: 'all' }); go('#/haberler?t=all'); } }))
+          : empty('news', 'Henüz haber yok', 'Maçlar oynandıkça ve transferler yapıldıkça gündem dolacak.', btn('Devam et', { kind: 'sec', icon: 'next', onClick: () => requestAdvance('event') }))) : null),
+      h('aside', { class: 'nw5-side', 'aria-label': 'Gündem özeti' }, newsWeek(all, tab), newsWho(all), newsFans())));
+}
+/** Last seven days by topic, as bars that filter the feed. */
+function newsWeek(all, tab) {
+  const from = addDays(sel.date(), -7); const wk = all.filter((n) => n.date > from);
+  const cnt = {}; for (const n of wk) { const c = NEWS_CAT(n); cnt[c] = (cnt[c] || 0) + 1; }
+  const mine = wk.filter(newsMine).length; const mx = Math.max(1, ...Object.values(cnt), mine);
+  const row = (v, l, n) => h('li', null, h('button', { type: 'button', class: ['nw5-bars__b', tab === v && 'is-on'], onclick: () => { ui.newsTab = v; ui.newsN = 30; go(`#/haberler?t=${v}`); }, 'aria-label': `${l}: ${n}` },
+    h('span', { class: 'nw5-bars__l' }, l), h('span', { class: 'nw5-bars__t' }, h('i', { style: `width:${Math.round((n / mx) * 100)}%` })), h('b', { class: 'num' }, String(n))));
+  return h('section', { class: 'nw5-pn', 'aria-label': 'Son 7 gün' }, h('header', null, h('h2', null, 'Son 7 gün'), h('small', { class: 'num' }, `${wk.length} haber`)),
+    wk.length ? h('ul', { class: 'nw5-bars', role: 'list' }, row('mine', 'Kulübüm', mine), ...['match', 'transfer', 'job', 'cmp'].filter((c) => cnt[c]).map((c) => row(c, NEWS_CAT_L[c], cnt[c]))) : h('p', { class: 't-xs mu' }, 'Bu hafta gündem sakin.'));
+}
+/** Clubs and players named most often in the last 14 days; a click narrows the feed to them. */
+function newsWho(all) {
+  const from = addDays(sel.date(), -14); const me = sel.me().club?.id; const cc = new Map(), pc = new Map();
+  for (const n of all) if (n.date > from) { for (const id of n.clubIds || []) if (id !== me) cc.set(id, (cc.get(id) || 0) + 1); for (const id of n.playerIds || []) pc.set(id, (pc.get(id) || 0) + 1); }
+  const top = (m, k) => [...m].sort((a, b) => b[1] - a[1]).slice(0, k);
+  const clubs = top(cc, 5).map(([id, n]) => ({ c: sel.club(id), n })).filter((x) => x.c), pls = top(pc, 4).map(([id, n]) => ({ p: sel.player(id), n })).filter((x) => x.p);
+  if (!clubs.length && !pls.length) return null;
+  return h('section', { class: 'nw5-pn', 'aria-label': 'Gündemdekiler' }, h('header', null, h('h2', null, 'Gündemdekiler'), h('small', null, 'Son 14 gün')),
+    h('ul', { class: 'nw5-who', role: 'list' }, clubs.map((x) => h('li', null, h('button', { type: 'button', onclick: () => { ui.newsClub = x.c.id; ui.newsPl = null; ui.newsN = 30; refresh(); }, title: 'Bu kulübün haberleri' }, crest(x.c, 22), h('span', { class: 'ell' }, x.c.name), h('b', { class: 'num' }, String(x.n))))),
+      pls.map((x) => h('li', null, h('button', { type: 'button', onclick: () => { ui.newsPl = x.p.id; ui.newsClub = null; ui.newsN = 30; refresh(); }, title: 'Bu oyuncunun haberleri' }, face(x.p, undefined, 22), h('span', { class: 'ell' }, x.p.name), h('b', { class: 'num' }, String(x.n)))))));
+}
+/** Supporters: the split of moods over the recent feed, then the newest posts (all on demand). */
+function newsFans() {
+  const feed = sel.fanFeed ? sel.fanFeed(60) : fanFeed(); const list = Array.isArray(feed) ? feed : [];
+  const c = { happy: 0, neutral: 0, angry: 0 }; for (const p of list) c[p.tone || 'neutral'] = (c[p.tone || 'neutral'] || 0) + 1;
+  const tot = list.length || 1; const pc = (k) => Math.round((c[k] / tot) * 100);
+  const mood = c.happy > c.angry * 1.5 ? 'Tribün memnun' : c.angry > c.happy * 1.5 ? 'Tribün huzursuz' : 'Tribün kararsız';
+  const n = ui.fansAll ? 20 : 6;
+  return h('section', { class: 'nw5-pn nw5-fans', 'aria-label': 'Tribünden' }, h('header', null, h('h2', null, 'Tribünden'), list.length ? h('small', null, mood) : null),
+    list.length ? [h('div', { class: 'nw5-mood', role: 'img', 'aria-label': `Mutlu %${pc('happy')}, nötr %${pc('neutral')}, öfkeli %${pc('angry')}` },
+      h('i', { class: 'is-happy', style: `flex:${c.happy}` }), h('i', { class: 'is-neutral', style: `flex:${c.neutral}` }), h('i', { class: 'is-angry', style: `flex:${c.angry}` })),
+    h('p', { class: 'nw5-mood__l t-xs num' }, h('span', { class: 'is-happy' }, `Mutlu %${pc('happy')}`), h('span', null, `Nötr %${pc('neutral')}`), h('span', { class: 'is-angry' }, `Öfkeli %${pc('angry')}`)),
+    h('ul', { class: 'hm-fans' }, list.slice(0, n).map((p) => fanPost(p, { full: true }))),
+    list.length > 6 ? h('button', { type: 'button', class: 'k-link nw5-more', onclick: () => { ui.fansAll = !ui.fansAll; refresh(); } }, ui.fansAll ? 'Daha az göster' : `Tümünü göster (${Math.min(20, list.length)})`) : null]
+      : empty('heart', 'Tribün sessiz', 'İlk maçtan sonra taraftarlar konuşmaya başlar.'));
 }
 
 // ------------------------------------------------------------------ calendar
