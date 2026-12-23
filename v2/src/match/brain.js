@@ -529,7 +529,7 @@ function defendShape(m, T, c) {
       // tight, goal-side and slightly ball-side
       const gx = -qa, gy = CY - qy; const gn = hyp(gx, gy) || 1;
       // late in the game tired / less focused markers leave more room (concentration and condition)
-      const slack = (m.kSlack ?? 1) * 1.1 + (m.period === 2 ? clamp((m.clock - 4200) / 1200, 0, 1) : m.period >= 3 ? 1 : 0) * (2.2 - 1.2 * p.e.con) * (1.3 - clamp(p.cond / 100, 0, 1));
+      const slack = (m.kSlack ?? 1) * 1.1 + (m.period === 2 ? clamp((m.clock - 4200) / 1200, 0, 1) : m.period >= 3 ? 1 : 0) * (m.kLateSlack ?? 1) * (2.2 - 1.2 * p.e.con) * (1.3 - clamp(p.cond / 100, 0, 1));
       ax = qa + gx / gn * slack + (bd - qa) * 0.04; ay = qy + gy / gn * slack + (by - qy) * 0.05;
       urg = 0.8; // box marking: stays with his man; a sprint only when the man is moving (urgency below follows the gap)
       if (hyp(mq.vx, mq.vy) > 4) urg = 1;

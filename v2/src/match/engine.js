@@ -37,7 +37,7 @@ const FATIGUE_K = 2.1;
  * MSET: mentality in a settled attack (box-edge bodies, final-ball risk, quicker circulation in the final third).
  * FIT: attribute loss of a player out of position (decisions, positioning, first touch; × misfit 0..1). FITD: misfit added to his shape deficits (positional error, run timing, press reaction). FITN: posFit gap that counts as a full misfit, FITS: wrong-flank misfit.
  */
-export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.4, PB: 1.2, LONG: 1.6, TKO: 0.2, KSHOT: 0.09, FAT: FATIGUE_K, LATE: 0.3, LREC: 0.4, SPEN: 0.09, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.01, BOXR: 1.2, BOXC: 1, TKB: 1.1, FBL: 15, CBS: 1, LDROP: 5, MLAG: 0.7, CLR0: 0.8, CLRW: 1.8, PRB: 0.5, PRP: 0.5, ZPEN: 1, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.35, CDEF: 0.3, OFFS: 0.06, BIGB: 0.35, CLR: 0.8, HDX: 0.95, FOUL: 0.062, FKX: 0.7, DEFL: 0, DMC: 1, LOSE: 2.5, CLB: 0, LSB: 1.7, MATK: 1, PEX: 1.25, MSET: 2, FIT: 0.4, FITD: 1, FITS: 0.3, FITN: 0.6, HOME: HOME_ADV };
+export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.4, PB: 1.2, LONG: 1.75, TKO: 0.1, KSHOT: 0.09, FAT: FATIGUE_K, LATE: 0.1, LREC: 0.2, SPEN: 0.09, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.01, BOXR: 1.2, BOXC: 1, TKB: 1.0, FBL: 15, CBS: 1, LDROP: 5, MLAG: 0.7, LSLK: 0.3, SKC: 0, URG: 0.5, CLR0: 0.8, CLRW: 1.8, PRB: 0.5, PRP: 0.5, ZPEN: 1, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.35, CDEF: 0.3, OFFS: 0.06, BIGB: 0.35, CLR: 0.75, HDX: 0.95, FOUL: 0.062, FKX: 0.7, DEFL: 0, DMC: 1, LOSE: 2.5, CLB: 0, LSB: 1.7, MATK: 1, PEX: 1.25, MSET: 2, FIT: 0.4, FITD: 1, FITS: 0.3, FITN: 0.6, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -64,7 +64,7 @@ let EV_ID = 0;
 export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
-    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kTkb = K.TKB; this.kFbLeash = K.FBL; this.kCbStep = K.CBS; this.kLDrop = K.LDROP; this.kMLag = K.MLAG; this.kBoxCrowd = K.BOXC; this.kPrimeB = K.PRB; this.kPrimeP = K.PRP; this.kZonePen = K.ZPEN; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC; this.kLose = K.LOSE ?? 1; this.kPsd = K.PSD ?? 1; this.kClb = K.CLB ?? 1; this.kLsb = K.LSB ?? 1; this.kMentAtk = K.MATK ?? 0; this.kMentSet = K.MSET ?? 0;
+    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kTkb = K.TKB; this.kFbLeash = K.FBL; this.kCbStep = K.CBS; this.kLDrop = K.LDROP; this.kMLag = K.MLAG; this.kLateSlack = K.LSLK; this.kBoxCrowd = K.BOXC; this.kPrimeB = K.PRB; this.kPrimeP = K.PRP; this.kZonePen = K.ZPEN; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC; this.kLose = K.LOSE ?? 1; this.kPsd = K.PSD ?? 1; this.kClb = K.CLB ?? 1; this.kLsb = K.LSB ?? 1; this.kMentAtk = K.MATK ?? 0; this.kMentSet = K.MSET ?? 0;
     this.seed = o.seed ?? 1;
     this.rng = makeRng(this.seed);
     this.neutral = !!o.neutral;
@@ -317,7 +317,7 @@ export class Match {
     for (const T of this.teams) {
       const diff = this.score[T.side] - this.score[1 - T.side] + (this.comp.agg ? this.comp.agg[T.side] - this.comp.agg[1 - T.side] : 0);
       const ramp = this.period === 2 || this.period === 4 ? clamp((this.clock - (this.period === 2 ? 4200 : 6600)) / 900, 0, 1) : 0;
-      T.urgency = diff < 0 ? ramp : diff > 0 ? -0.6 * ramp : 0;
+      T.urgency = (diff < 0 ? ramp : diff > 0 ? -0.6 * ramp : 0) * (K.URG ?? 1);
     }
     // before anyone has had the ball (kick-off), possession is an even 50/50, not 0/100; possN = seconds sampled
     const tot = this.possT[0] + this.possT[1]; this.state.possN = tot; this.state.possPct[0] = tot > 0 ? Math.round(100 * this.possT[0] / tot) : 50; this.state.possPct[1] = 100 - this.state.possPct[0];
@@ -1152,7 +1152,7 @@ export class Match {
     if (!header && !ctx.kind && p.weakPen) s *= 1 - 0.5 * p.weakPen; // shown onto the weaker foot
     const k = gk ? (gk.emergencyGK ? 0.15 : 0.52 * gk.e.ref + 0.18 * gk.e.pos + 0.15 * (d < 12 && pBlock < 0.1 ? gk.e.one : gk.e.han) + 0.15 * gk.e.agi) : 0;
     // shooter vs keeper: relative skill, league-level independent
-    const sk = Math.exp(gk ? 1.15 * (s - k) + 0.06 : 0.8);
+    const sk = Math.exp(gk ? 1.15 * (s - k) + (K.SKC ?? 0.06) : 0.8);
     // consistency/pressure (big match) noise
     let pg = clamp(xg * sk, 0.003, ctx.kind === 'pen' ? 0.93 : 0.9);
     if (ctx.kind === 'pen') pg = clamp(PEN_BASE * Math.exp(1.0 * (s - 0.6) - 0.8 * (k - 0.6)) * (this.phase === 'pens' ? (0.93 + 0.1 * p.src.pres) : 1), 0.5, 0.93);
