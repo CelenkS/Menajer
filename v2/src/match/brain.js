@@ -91,6 +91,8 @@ function attackShape(m, T, c) {
   const shift = clamp((sby - CY) * 0.18, -6, 6) + (P.focus === 'left' ? -3 : P.focus === 'right' ? 3 : 0);
   const wideFinal = bax > 70 && Math.abs(bay - CY) > 14;
   const boxSlots = wideFinal ? boxTargets(bay, P) : null; let bi = 0;
+  const mAtk = P.m * (m.kMentAtk ?? 0); // mentality's attacking output (bodies in the box, runs)
+  const boxCap = boxSlots ? clamp(Math.round(boxSlots.length + 2 * Math.min(0, mAtk)), 2, boxSlots.length) : 0;
   const carrierFree = c.carrierPress > 3.5;
   const counter = T.counterUntil > m.clock;
   let nSupport = 0;
@@ -136,7 +138,7 @@ function attackShape(m, T, c) {
     // in possession wide midfielders of a flat midfield push up to join the attack; a strike pair splits
     const d = sd.g === 'WM' ? Math.max(sd.d, 0.7) : sd.d;
     let ax = back + d * (front - back);
-    ax += (rp.push + (P.push > 0 ? P.push * 0.3 : 0)) * (0.35 + 0.65 * clamp(bax / 70, 0, 1));
+    ax += (rp.push + (P.push > 0 ? P.push * 0.3 : 3 * Math.min(0, mAtk))) * (0.35 + 0.65 * clamp(bax / 70, 0, 1)); // a defensive side's supporting players arrive later
     ax -= rp.drop;
     let l = sd.g === 'ST' && Math.abs(sd.l) > 0.1 ? sd.l * 1.8 : sd.l;
     if (hbOn && !rp.legacy) { if (sd.g === 'CB' && !rp.wideCB) l = clamp(l * 1.6 + Math.sign(l || (p.si % 2 ? 1 : -1)) * 0.12, -0.9, 0.9); if (sd.g === 'FB' || sd.g === 'WB') ax += 4; }
@@ -183,14 +185,16 @@ function attackShape(m, T, c) {
       else if (tk.when === 'all' || (tk.when === 'build' ? bax < 62 : bax >= 50)) { ax = back + tk.d * (front - back) + (tk.d > 0.6 ? (rp.push || 0) * 0.5 : 0); ay = CY + Math.sign(sd.l) * tk.l * halfW + shift * 0.5; }
     }
     // rest-defence: holders stay behind the ball (mentality reduces it)
-    const rest = clamp(rp.rest + P.restBias, 0, 1);
+    const rest = clamp(rp.rest + P.restBias + 0.25 * Math.max(0, -mAtk), 0, 1); // a very defensive side keeps more men behind the ball
     if (rest > 0.5) ax = Math.min(ax, Math.max(bax - 8 - 8 * rest, 12)); // rest defence stays goal-side, but never on its own goal line when the ball is deep
     // counter: everybody with forward roles sprints
     let urg = 0.45 + (counter ? 0.4 : 0);
     // poacher: once the ball is in the final third he lives between the penalty spot and the six-yard box, central
     if (rp.box && bax > 62 && !(p.run && p.run.go)) { ax = Math.max(ax, L - 10 - 4 * clamp((88 - bax) / 26, 0, 1)); ay = CY + (ay - CY) * 0.35; urg = Math.max(urg, 0.7); }
     // box presence when crossing
-    if (boxSlots && (sd.g === 'ST' || ((sd.g === 'W' || sd.g === 'WM' || sd.g === 'AM') && Math.abs(m.ay(p) - bay) > 15) || (p.duty === 'at' && sd.g === 'CM') || rp.runType === 'box' || rp.runType === 'late') && bi < boxSlots.length) {
+    // mentality decides how many arrive: a very attacking side also sends a supporting central midfielder, a very defensive one
+    // keeps two of the five box slots empty (the rest stays behind the ball)
+    if (boxSlots && (sd.g === 'ST' || ((sd.g === 'W' || sd.g === 'WM' || sd.g === 'AM') && Math.abs(m.ay(p) - bay) > 15) || (p.duty === 'at' && sd.g === 'CM') || (mAtk > 0.4 && sd.g === 'CM' && p.duty !== 'de' && rest <= 0.5) || rp.runType === 'box' || rp.runType === 'late') && bi < boxCap) {
       const [bx, by] = rp.box ? boxSlots[0] : boxSlots[bi++]; if (rp.box && bi === 0) bi++; ax = bx; ay = by; urg = 0.85;
     }
     // S3 (false 9 + inside forwards): the wingers leave the touchline, so the full-backs push on and hold the width
@@ -208,7 +212,7 @@ function attackShape(m, T, c) {
       const run = p.run;
       const rt = rp.runType || 'behind';
       const startOk = rt === 'late' ? bax > 60 && m.ax(p) < bax + 2 : rt === 'box' ? bax > 55 && m.ax(p) > bax - 20 : bax > 35 && m.ax(p) > bax - 15;
-      if (!run && carrierFree && startOk && r() < rp.run * 0.03 * (m.kRun ?? 1) * (P.runMul || 1) * (1 - 0.3 * Math.max(0, -P.m) * (m.kDefMent || 0)) * (counter ? 2 : 1) * (T.shout === 'attack' ? 1.3 : 1) * (rp.legacy ? 1 : capMul * (lm.runMul || 1))) {
+      if (!run && carrierFree && startOk && r() < rp.run * 0.03 * (m.kRun ?? 1) * (P.runMul || 1) * (1 - 0.3 * Math.max(0, -P.m) * (m.kDefMent || 0) - 0.25 * Math.max(0, -mAtk) + 0.4 * Math.max(0, mAtk)) * (counter ? 2 : 1) * (T.shout === 'attack' ? 1.3 : 1) * (rp.legacy ? 1 : capMul * (lm.runMul || 1))) {
         const timing = 0.45 * p.e.otb + 0.35 * p.e.ant + 0.2 * p.e.dec;
         const side = Math.sign(sd.l || (m.ay(p) - CY) || 1);
         if (rt === 'late' || rt === 'box') p.run = { type: rt, t0: m.clock, go: true, goT: m.clock, early: false, ay: CY + side * (rt === 'late' ? 4 : 3) };
@@ -569,6 +573,9 @@ function defendShape(m, T, c) {
       const tired = (m.period === 2 ? clamp((m.clock - 4200) / 1200, 0, 1) : 1) * clamp((78 - p.cond) / 38, 0, 1) * (1.25 - 0.5 * p.e.wor) * m.kLateRec;
       if (tired > 0) urg *= 1 - clamp(tired, 0, 0.6);
     }
+    // a very attacking side has men committed upfield when it loses the ball: the midfielders and forwards caught beyond it
+    // get back a beat later (the cost of bodies forward), so the counter meets fewer men around the box
+    if (P.m > 0 && dD > 0.15 && m.poss !== side && m.clock - m.lastPossChange < 6 && meOwn > bd + 3) urg *= 1 - 0.3 * P.m * (m.kMentAtk ?? 0);
     // back-line defenders do not follow their man out of the line while the ball is wide near our box (they mark goal-side
     // from the line; a winger's cross is defended from the box, not from 22 m)
     if (wideDanger && dD <= 0.15 && !pressers.has(p)) ax = Math.min(ax, line + 2.5);
@@ -634,11 +641,13 @@ export function decide(m, p, o = {}) {
       // blockers in the cone (perceived)
       let nb = 0; for (const dd of m.teams[1 - p.side].xi) { if (dd.off || dd.isGK) continue; const [bx, by] = m.tf(p.side, dd.x, dd.y); if (bx <= ax) continue; const [s] = segDist(bx, by, ax, ay, L, CY); if (s < 1.2 + 3.66 * (bx - ax) / (L - ax)) nb++; }
       const xgEff = xg * (d < 17 ? (nb === 0 ? 1.3 : Math.pow(0.85, nb)) : Math.pow(0.85, nb)); // a clear sight of goal is worth taking; a crowded one is worked
-      let mul = m.kShot * p.rp.shoot * P.shoot * (T.shout === 'attack' ? 1.1 : 1);
+      // mentality's shooting appetite is about getting shots off in and around the box; from distance it matters far less
+      const shM = d > 17 ? (P.shoot / (1 + 0.2 * P.m)) * (1 + 0.2 * P.m * (1 - 0.7 * (m.kMentAtk ?? 0))) : P.shoot;
+      let mul = m.kShot * p.rp.shoot * shM * (T.shout === 'attack' ? 1.1 : 1);
       if (d > 20) mul *= 0.75 * p.rp.long * (0.55 + 0.9 * p.e.lon) * (press < 3 ? 0.8 : 1.15) * (P.longShot ?? 1) * (p.rp.flair ? 1.3 : 1);
       else mul *= 0.75 + 0.5 * p.e.fin;
       // long-range shooting: a real option when the box is crowded (players do shoot from 20-28 m)
-      const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? clamp((30 - d) / 6, 0, 1) * 0.017 * p.rp.long * (0.4 + 1.2 * p.e.lon) * P.shoot * (nb <= 1 ? 1.3 : 1) * (P.longShot ?? 1) * (p.rp.flair ? 1.25 : 1) : 0;
+      const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? clamp((30 - d) / 6, 0, 1) * 0.017 * (m.kLsb ?? 1) * p.rp.long * (0.4 + 1.2 * p.e.lon) * shM * (nb <= 1 ? 1.3 : Math.pow(0.8, nb - 1)) * (P.longShot ?? 1) * (p.rp.flair ? 1.25 : 1) : 0;
       const v = xgEff * mul * 1.0 + longBonus - (1 - xgEff) * (d > 17 ? (m.kLongPen ?? 0.007) : m.kShotPen * (P.boxPatience ?? 1) * (nb >= 2 ? 1.3 : 1) * (d < 12 && Math.abs(ay - CY) < 9 ? 0.5 : 1)); // close in, a blocked lane still gets a shot away // low-value blocked-lane shots inside the box are worked rather than snatched
       opts.push({ k: 'shoot', v: v + (m.kClb ?? 1) * (d < 12 && Math.abs(ay - CY) < 9 ? 0.02 + (12 - d) * 0.007 * (press < 2.5 ? 1.4 : 1) : d < 9 ? 0.05 : 0) }); // in front of goal: hit it, especially when a defender is closing
     }

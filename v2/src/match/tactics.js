@@ -131,11 +131,11 @@ export function teamParams(t) {
     m,
     // Risk appetite in decisions: forward value vs turnover cost. Cost: more turnovers, exposed rest-defence.
     risk: 1 + (m > 0 ? 0.22 : 0.12) * m,
-    loseCost: 1 - 0.4 * m,
+    loseCost: 1 - 0.45 * m,
     // Bodies forward in possession (m). Cost: fewer players behind the ball on turnovers.
     push: 10 * m, restBias: (m > 0 ? -0.8 : -0.35) * m,
     // Tempo: decision speed and hold time. Cost: lower pass accuracy, more stamina drain.
-    hold: 1 - 0.28 * tp, passErr: 1 + 0.22 * tp + (m > 0 ? 0.05 * m : 0), rush: 1 + 0.25 * tp, staminaT: 1 + 0.08 * tp + 0.06 * Math.max(0, en) + 0.05 * Math.max(0, ln) + 0.05 * Math.max(0, m) + (t.cpress ? 0.04 : 0) + 0.06 * Math.max(0, pr) - 0.03 * Math.max(0, -pr), // aggressive set-ups tire the whole team (pressing: every player covers more ground)
+    hold: 1 - 0.28 * tp, passErr: 1 + 0.22 * tp + (m > 0 ? 0.05 * m : 0), rush: 1 + 0.25 * tp, staminaT: 1 + 0.08 * tp + 0.06 * Math.max(0, en) + 0.05 * Math.max(0, ln) + 0.05 * Math.max(0, m) + (t.cpress ? 0.04 : 0) + 0.09 * Math.max(0, pr) - 0.03 * Math.max(0, -pr), // aggressive set-ups tire the whole team (pressing: every player covers more ground)
     // Width in possession. Cost: longer passes between lines, more vulnerable to central counters.
     width: 1 + 0.13 * wd,
     // Directness: longer, more vertical passing. Cost: lower completion, less control.

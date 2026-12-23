@@ -59,13 +59,14 @@ export async function labMatch(name, i, variants = LAB) {
   const home = i % 2 === 0, s = home ? 0 : 1, o = 1 - s;
   const api = createMatch({ home: home ? me : op, away: home ? op : me, tactics: home ? { home: tv, away: opT } : { home: opT, away: tv }, seed: 'lab' + i, lite: false, ...(process.env.LAB_TUNE ? { tune: JSON.parse(process.env.LAB_TUNE) } : {}) });
   const m = api.match;
-  const A = { pLen: 0, pN: 0, oppPassOwn: 0, defAct: 0, shotD: 0, shotN: 0, ctrG: 0, ctrS: 0, fRecv: 0, fShot: 0, fAer: 0, fDrib: 0, fCross: 0, fKey: 0 };
+  const A = { saBox: 0, pLen: 0, pN: 0, oppPassOwn: 0, defAct: 0, shotD: 0, shotN: 0, ctrG: 0, ctrS: 0, fRecv: 0, fShot: 0, fAer: 0, fDrib: 0, fCross: 0, fKey: 0 };
   let fid = null;
   const ax = (side, x) => (m.dirOf(side) > 0 ? x : 105 - x);
   m.listeners.push((e) => {
     if (e.type === 'pass' && e.side === s && e.tx != null) { A.pLen += Math.hypot(e.tx - e.x, e.ty - e.y); A.pN++; if (fid && e.to === fid && e.ok) A.fRecv++; }
     if (e.type === 'pass' && e.side === o && ax(o, e.x) < 63) A.oppPassOwn++;
     if ((e.type === 'tackle' || e.type === 'interception' || e.type === 'foul') && e.side === s && e.x != null && ax(s, e.x) > 42) A.defAct++;
+    if (e.type === 'shot' && e.side === o && !e.out) A.saBox++; // conceded from inside the box
     if (e.type === 'shot' && e.side === s) {
       if (e.kind !== 'pen') { A.shotD += e.dist || 0; A.shotN++; }
       const ctr = e.t - (e.chainT ?? -99) < 12 && !['corner', 'fk', 'pen', 'setpiece'].includes(e.kind);
@@ -95,7 +96,7 @@ export async function labMatch(name, i, variants = LAB) {
   const res = m.result(); const S = res.stats;
   const cond = m.teams[s].xi.filter((p) => !p.off).reduce((a, p) => a + p.cond, 0) / m.teams[s].xi.filter((p) => !p.off).length;
   const gf = s ? res.ag : res.hg, ga = s ? res.hg : res.ag;
-  return { v: name, gf, ga, xf: S[s].xg, xa: S[o].xg, sf: S[s].shots, sa: S[o].shots, poss: S[s].poss, pass: S[s].passes, pacc: S[s].passOk / Math.max(1, S[s].passes),
+  return { v: name, gf, ga, xf: S[s].xg, xa: S[o].xg, sf: S[s].shots, sa: S[o].shots, saBox: A.saBox, poss: S[s].poss, pass: S[s].passes, pacc: S[s].passOk / Math.max(1, S[s].passes),
     pLen: A.pLen / Math.max(1, A.pN), pps: S[s].passes / Math.max(1, Sm.seq), ppda: A.oppPassOwn / Math.max(1, A.defAct), regHigh: S[s].regHigh || 0,
     line: Sm.lineOOP / Math.max(1, Sm.nO), block: Sm.blockOOP / Math.max(1, Sm.nO), width: Sm.widthIP / Math.max(1, Sm.nI), height: Sm.heightIP / Math.max(1, Sm.nI),
     shotD: A.shotD / Math.max(1, A.shotN), cross: S[s].crosses, drib: S[s].dribbles, fouls: S[s].fouls, yel: S[s].yel, red: S[s].red, ctrG: A.ctrG, ctrS: A.ctrS, cond,
@@ -103,7 +104,7 @@ export async function labMatch(name, i, variants = LAB) {
     pts: gf > ga ? 3 : gf === ga ? 1 : 0, focus: _focus ? 1 : 0 };
 }
 
-export const COLS = [['xf', 'xG+', 2], ['xa', 'xG-', 2], ['sf', 'Şut+', 1], ['sa', 'Şut-', 1], ['poss', 'Topa sah.%', 1], ['pass', 'Pas', 0], ['pacc', 'Pas%', 3], ['pLen', 'Pas boyu m', 1],
+export const COLS = [['xf', 'xG+', 2], ['xa', 'xG-', 2], ['sf', 'Şut+', 1], ['sa', 'Şut-', 1], ['saBox', 'Şut- (ceza s.)', 1], ['poss', 'Topa sah.%', 1], ['pass', 'Pas', 0], ['pacc', 'Pas%', 3], ['pLen', 'Pas boyu m', 1],
   ['pps', 'Pas/seri', 2], ['ppda', 'PPDA', 1], ['regHigh', 'Yüks. kazanma', 1], ['line', 'Sav. hattı m', 1], ['block', 'Blok boyu m', 1], ['width', 'Hücum gen. m', 1], ['height', 'Hücum yüks. m', 1],
   ['shotD', 'Şut mes. m', 1], ['cross', 'Orta', 1], ['drib', 'Çalım', 1], ['fouls', 'Faul', 1], ['yel', 'Sarı', 2], ['red', 'Kırmızı', 2], ['ctrS', 'Kontra şut', 1], ['ctrG', 'Kontra gol', 2], ['cond', 'Kondisyon', 0], ['pts', 'Puan', 2]];
 export const FCOLS = [['fAx', 'Odak x', 1], ['fY', 'Odak |y-orta|', 1], ['fRecv', 'Odak pas al.', 1], ['fShot', 'Odak şut', 2], ['fAer', 'Odak hava', 2], ['fDrib', 'Odak çalım', 2], ['fCross', 'Odak orta', 2]];
