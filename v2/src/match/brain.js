@@ -466,6 +466,7 @@ function defendShape(m, T, c) {
   const runners = []; for (const q of O.xi) if (!q.off && q.run && q.run.go) runners.push(q);
   let stayUp = null;
   const stayers = xi.filter((q) => q.rpO && !q.rpO.legacy && q.rpO.stayUp >= 0.5).sort((a, b) => b.rpO.stayUp - a.rpO.stayUp || a.si - b.si).slice(0, 2);
+  const fin = [];
   for (const p of xi) {
     if (m.ball.flight && m.ball.flight.res && m.ball.flight.res.inter === p) continue;
     if (p.isGK) { gkPos(m, p, c, line); continue; }
@@ -600,9 +601,25 @@ function defendShape(m, T, c) {
     // back-line defenders do not follow their man out of the line while the ball is wide near our box (they mark goal-side
     // from the line; a winger's cross is defended from the box, not from 22 m)
     if (wideDanger && dD <= 0.15 && !pressers.has(p)) ax = Math.min(ax, line + 2.5);
-    // set target: convert our-frame (own goal at 0) to attacking frame (ax' = L - ax)
-    setT(m, p, clamp(ax, 1, L - 1), clamp(ay, 1.2, W - 1.2), urg);
+    fin.push([p, ax, ay, urg, line + Math.max(0, dD) * (front - line), CY + sd.l * halfW + shift]);
   }
+  // no swarming: around the ball one man presses, one covers (plus a lane cutter at most); everybody else whose job drew him
+  // within 8 m of the ball (zonal marking, a second lane, the step-out) holds his zone. Box markers on a man inside the box stay.
+  if (carrier && m.phase === 'play' && bd < 55) { // (in their half a pressing side may swarm: counter-press, high regains)
+    const cap = bd < 30 ? 3 : P.pressers >= 3 || cpress ? 4 : 3;
+    const near = fin.filter((f) => hyp(f[1] - bd, f[2] - by) < 8 && !(boxMark.has(f[0]) && boxMark.get(f[0])[0] < 16.5 && Math.abs(boxMark.get(f[0])[1] - CY) < 20.16));
+    if (near.length > cap) {
+      const rank = (f) => (f[0] === primary ? -100 : pressers.has(f[0]) ? -50 : 0) + hyp(f[1] - bd, f[2] - by);
+      near.sort((a, b) => rank(a) - rank(b));
+      for (const f of near.slice(cap)) {
+        let zx = f[4], zy = f[5]; const dz = hyp(zx - bd, zy - by);
+        if (dz < 9) { const ux = dz > 0.1 ? (zx - bd) / dz : -1, uy = dz > 0.1 ? (zy - by) / dz : 0; zx = bd + ux * 9; zy = by + uy * 9; }
+        f[1] = Math.min(zx, Math.max(f[1], zx - 4)); f[2] = zy; f[0].press = false;
+      }
+    }
+  }
+  // set target: convert our-frame (own goal at 0) to attacking frame (ax' = L - ax)
+  for (const [p, ax, ay, urg] of fin) setT(m, p, clamp(ax, 1, L - 1), clamp(ay, 1.2, W - 1.2), urg);
 }
 
 function gkPos(m, p, c, line) {
@@ -785,7 +802,7 @@ export function decide(m, p, o = {}) {
       // take-ons follow the instruction and the role clearly: 'less' all but stops them, 'more' makes them a habit; a
       // plain carry into space only leans on it. Non-dribbling roles rarely try to beat a man.
       v += def ? (dribMul - 1.32) * 0.016 + (p.e.dri - 0.6) * 0.01 : (dribMul - 1) * 0.004;
-      if (def && crowd >= 3) v -= 0.008 * (crowd - 2) * (1.3 - p.e.dec * 0.6);
+      if (crowd >= 3) v -= (def ? 0.012 : 0.006) * (crowd - 2) * (1.3 - p.e.dec * 0.6); // into three men: a real player lays it off
       if (counter && !def) v += P.counter ? 0.007 : 0.004;
       if (!def && press > 3 && dx > -0.2) v += 0.003; // free space ahead: real players run with it instead of laying it off at once
       if (p.rp.carry && !def && dx > 0.7 && ax < 70) v += 0.007 * p.rp.carry * (press > 3 ? 1 : 0.35); // ball-carrying defender: steps into the space in front
