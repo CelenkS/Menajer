@@ -1,6 +1,7 @@
 // Oyuncu profili: hero, attributes (exact / scouted range / unknown), position map, role suitability,
 // personality, season stats, contract, history; actions (shortlist, scout, bid, talk) and side-by-side compare.
-import { h, icon, btn, panel, face, ovr, pot, posChip, tag, empty, attr, crest, meter10, facts, formRow } from '../ds/ui.js';
+import { h, icon, btn, panel, face, ovr, pot, posChip, tag, empty, attr, crest, meter10, facts, formRow, clubVars } from '../ds/ui.js';
+import { ctxBtn } from '../ds/ctxmenu.js';
 import { positionMap } from '../ds/charts.js';
 import { fmt, GROUPS, ATTR, KEY_ATTR, POS, clubShort } from '../ds/football.js';
 import { sheet, toast } from '../ds/overlay.js';
@@ -8,7 +9,7 @@ import { playerProgressPanel } from './progress.js';
 import { starsEl, starsOf, starsKey, starRow } from '../ds/stars.js';
 import { sel, act } from '../port.js';
 import { register, refresh } from '../router.js';
-import { devBar, statusTags, moraleWord, slotOf } from './squad.js';
+import { devBar, statusTags, moraleWord, slotOf, playerMenu } from './squad.js';
 import { openBid, scoutPlayer } from './transfer.js';
 import { cmpAdd } from './compare.js';
 import { roleFamWord } from './familiarity.js';
@@ -93,10 +94,45 @@ function roleFit(p) {
   return out.sort((a, b) => b.v - a.v).slice(0, 5);
 }
 
+/** Line of a position code (gk/def/mid/att), for "best at his line" in the report card. */
+const LINE = (x) => (x === 'GK' ? 'gk' : /^(D|WB)/.test(x) ? 'def' : /^(DM|M|AMC)/.test(x) ? 'mid' : 'att');
+/**
+ * Report card: a staff verdict built from what is known: standing in our squad at his line (own) or against our
+ * players there (others), career phase from age and potential, the best role with its fit, and the top strengths.
+ */
+function reportCard(p) {
+  if (fogHidden(p)) return null;
+  const me = sel.me()?.club; const sq = me ? sel.squad() : [];
+  const line = LINE(p.pos[0]); const mates = sq.filter((x) => LINE(x.pos[0]) === line && x.id !== p.id);
+  const o = p.ovrR ? (p.ovrR[0] + p.ovrR[1]) / 2 : p.ovr; const pv = p.pot ?? (p.potR ? (p.potR[0] + p.potR[1]) / 2 : null);
+  const rank = 1 + mates.filter((x) => x.ovr > o).length;
+  const need = line === 'gk' ? 1 : line === 'def' ? 4 : line === 'mid' ? 4 : 2;
+  const level = !me ? null : rank <= need ? ['İlk 11 seviyesi', 'ok'] : rank <= need + 2 ? ['Rotasyon seviyesi', 'md'] : ['Kadroyu tamamlar', 'info'];
+  const LN = { gk: 'kaleciler', def: 'savunmacılar', mid: 'orta sahalar', att: 'hücumcular' }[line];
+  const phase = p.age <= 21 && pv != null && pv - o >= 6 ? 'Gelişiyor: önünde ciddi bir yol var' : p.age <= 24 && pv != null && pv > o ? 'Gelişimini sürdürüyor'
+    : p.age >= 32 ? 'Kariyerinin son dönemi: düşüş yakın' : p.age >= 30 ? 'Tecrübeli: seviyesini koruyor' : 'Zirve yaşlarında';
+  const best = roleFit(p)[0]; const pct = best ? Math.round(Math.max(0, Math.min(100, (best.v - 6) / 12 * 100))) : null;
+  return panel('Rapor kartı', { sub: p.own ? 'Teknik ekibin değerlendirmesi' : 'Gözlem bilgisine göre', cls: 'pl-rc' },
+    h('div', { class: 'pl-rc__top' },
+      pct != null ? h('div', { class: 'gx-ring', style: `--v:${pct};--c:${pct >= 70 ? 'var(--good)' : pct >= 45 ? 'var(--gold)' : 'var(--warn)'}` }, h('b', null, pct), h('small', null, 'rol uyumu')) : null,
+      h('div', { class: 'pl-rc__v' }, best ? h('b', null, best.r.name) : null, h('span', null, phase),
+        level ? h('span', { class: ['gx-due', `gx-due--${level[1]}`] }, level[0]) : null)),
+    me ? h('p', { class: 'pl-rc__p' }, p.own ? `Kadrodaki ${LN} arasında güçte ${rank}. sırada (${mates.length + 1} oyuncu).` : `Bizim ${LN} arasına katılsa güçte ${rank}. sırada olurdu (${mates.length + 1} oyuncu).`) : null);
+}
+/** This season at a glance (appearances, goals, assists, average rating). */
+function seasonStrip(p) {
+  const st = p.stats; if (!st) return null;
+  const cell = (l, v, tone) => h('div', { class: ['pl-ss__c', tone] }, h('b', { class: 'num' }, v), h('small', null, l));
+  return h('div', { class: 'pl-ss', 'aria-label': 'Bu sezon' }, cell('Maç', st.apps || 0), cell('Gol', st.g || 0), cell('Asist', st.a || 0),
+    cell('Ort. puan', st.apps ? fmt.dec(st.avgR, 2) : '–', st.apps && st.avgR >= 7.2 ? 'is-hi' : null), cell('Dakika', fmt.int(st.min || 0)));
+}
+
 function profile(params, ctx) {
   const p = sel.player(+params.id);
   if (!p) return empty('user', 'Oyuncu bulunamadı', 'Bu oyuncu emekli olmuş ya da veritabanından çıkarılmış olabilir.', btn('Kadroya dön', { kind: 'sec', href: '#/kadro' }));
-  const tab = ctx.query?.t || ui.tab;
+  // ?t=talk (the squad's player menu "Konuş"): open the one-to-one talk over the general tab, once
+  if (ctx.query?.t === 'talk' && p.own) { history.replaceState(null, '', `#/oyuncu/${p.id}`); setTimeout(() => openTalk(p)); }
+  const tab = ['gen', 'car', 'con'].includes(ctx.query?.t) ? ctx.query.t : ui.tab;
   const key = KEY_ATTR[p.pos[0]] || [];
   const groups = GROUPS.filter((g) => (p.pos[0] === 'GK' ? g.k !== 'tech' || true : g.k !== 'gk'));
   const shownGroups = p.pos[0] === 'GK' ? [GROUPS[3], GROUPS[1], GROUPS[2]] : groups.filter((g) => g.k !== 'gk');
@@ -106,12 +142,13 @@ function profile(params, ctx) {
   const jobless = !sel.me()?.club; // no club: nothing to bid with, no scouts to send, no shortlist to keep
   const actions = jobless ? [btn('Karşılaştır', { kind: 'ghost', icon: 'columns', onClick: () => cmpAdd(p.id, { open: true }) })]
     : p.own
-    ? [btn('Konuş', { kind: 'sec', icon: 'mic', onClick: () => openTalk(p) }), btn(p.listed ? 'Listeden çıkar' : 'Transfer listesine koy', { kind: 'ghost', icon: 'swap', onClick: () => { act.setListed?.(p.id, !p.listed); toast(p.listed ? 'Transfer listesinden çıkarıldı' : 'Transfer listesine konuldu'); } }), btn('Karşılaştır', { kind: 'ghost', icon: 'columns', onClick: () => cmpAdd(p.id, { open: true }) })]
+    ? [btn('Konuş', { kind: 'sec', icon: 'mic', onClick: () => openTalk(p) }), btn(p.listed ? 'Listeden çıkar' : 'Transfer listesine koy', { kind: 'ghost', icon: 'swap', onClick: () => { act.setListed?.(p.id, !p.listed); toast(p.listed ? 'Transfer listesinden çıkarıldı' : 'Transfer listesine konuldu'); } }), btn('Karşılaştır', { kind: 'ghost', icon: 'columns', onClick: () => cmpAdd(p.id, { open: true }) }),
+      ctxBtn(() => playerMenu(p).filter((x) => x === '-' || !/^(Profili aç|Konuş|Karşılaştır)$/.test(x.l)), { title: p.name, label: 'Diğer işlemler' })]
     : [btn('Teklif yap', { kind: 'pri', icon: 'euro', onClick: () => openBid(p.id), attrs: { 'data-test': 'bid' } }), btn(p.shortlisted ? 'Takipten çıkar' : 'Takibe al', { kind: 'sec', icon: p.shortlisted ? 'check' : 'eye', onClick: () => { const on = act.toggleShortlist(p.id); toast(on ? 'Takip listesine eklendi' : 'Takip listesinden çıkarıldı'); } }),
       btn('Gözlemci gönder', { kind: 'ghost', icon: 'scout', onClick: () => scoutPlayer(p.id) }), btn('Karşılaştır', { kind: 'ghost', icon: 'columns', onClick: () => cmpAdd(p.id, { open: true }) })];
   const fog = !p.own && p.kn < 100;
   return h('div', { class: 'pl' },
-    h('section', { class: 'pl-hero k-pn--stage' },
+    h('section', { class: 'pl-hero k-pn--stage', style: p.club ? clubVars(p.club) : null },
       h('div', { class: 'pl-hero__face' }, face(p, p.club, 150), p.squadNo ? h('b', { class: 'pl-no' }, p.squadNo) : null),
       h('div', { class: 'pl-hero__t' },
         h('div', { class: 'row pl-chips' }, p.pos.map((x) => posChip(x)), sl?.name ? tag('İlk 11', 'acc') : null, p.role === 'star' ? tag('Yıldız oyuncu') : null, statusTags(p)),
@@ -124,7 +161,7 @@ function profile(params, ctx) {
           p.own ? h('div', null, h('dt', null, 'Moral'), h('dd', null, moraleWord(p.morale))) : null,
           p.until ? h('div', null, h('dt', null, 'Sözleşme'), h('dd', { class: fmt.diff(sel.date(), p.until) < 200 ? 'neg' : fmt.diff(sel.date(), p.until) < 400 ? 'warn' : null }, fmt.until(p.until))) : null,
           h('div', null, h('dt', null, 'Kişilik'), h('dd', null, fog && p.kn < 50 ? 'Bilinmiyor' : pers))),
-        h('div', { class: 'pl-acts' }, actions)),
+        h('div', { class: 'pl-acts' }, actions), p.stats && (p.stats.apps || p.own) ? seasonStrip(p) : null),
       h('dl', { class: 'pl-kpi' },
         h('div', null, h('dt', null, 'Güç'), h('dd', { class: 'num' }, p.ovrR ? `${p.ovrR[0]}–${p.ovrR[1]}` : p.ovr), fog ? h('small', null, `Bilgi %${p.kn}`) : null),
         h('div', null, h('dt', null, 'Potansiyel'), h('dd', { class: 'num' }, p.pot ?? (p.potR ? `${p.potR[0]}–${p.potR[1]}` : '?')), h('small', null, p.pot != null ? (p.own ? 'Antrenör değerlendirmesi' : 'Gözlemci raporu') : jobless ? 'Kulüpsüzken okunamaz' : 'Gözlemci gerekli')),
@@ -137,7 +174,7 @@ function profile(params, ctx) {
         attrSummary(p, shownGroups),
         h('div', { class: 'pl-acols' }, shownGroups.map((g) => attrColumn(g, p, key))),
         h('div', { class: 'pa-leg' }, [[5, '17–20'], [4, '14–16'], [3, '10–13'], [2, '6–9'], [1, '1–5']].map(([b, l]) => h('span', null, h('i', { class: `pa-l${b}` }), l)), h('span', null, h('i', { class: 'pa-lr' }), 'Tahmini aralık'), h('span', null, h('i', { class: 'pa-lk' }), 'Mevki için kritik'))),
-      h('div', { class: 'pl-side' }, playerProgressPanel(p),
+      h('div', { class: 'pl-side' }, reportCard(p), playerProgressPanel(p),
         p.own ? null : scoutPanel(p),
         panel('Mevki', { sub: 'Doğal ve oynayabildiği; yıldızlar o mevkideki en iyi rol uyumu' }, positionMap(p.pos, { stars: posStars(p) })),
         panel('Rol uyumu', {}, h('ul', { class: 'pl-roles' }, roleFit(p).map(({ r, v }) => { const pct = Math.round(Math.max(0, Math.min(100, (v - 6) / 12 * 100))); return h('li', null, h('span', null, r.name), meter10(pct, { tone: 'acc', label: r.name }), h('b', { class: 'num' }, pct)); }))),
