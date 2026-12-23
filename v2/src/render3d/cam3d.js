@@ -60,8 +60,8 @@ export function shotFor(mode, zoom, fx, fy, aspect, boost = 0, out = {}, lead = 
     // from behind his shoulder; aims at chest height so figures fill the frame. rep: the replay's version, lower and tighter
     const r = mode === 'rep'; const lx = clamp(fx, 2, 103), ly = clamp(fy, 1, 67) - 0.5;
     out.lx = lx; out.ly = ly; out.lz = r ? 1.0 : 0.9;
-    out.px = clamp(lx - clamp(lead, -1, 1) * (r ? 8 : 6.5), -6, 111); out.py = Math.min(ly + (r ? 11 : 14.5 + 2 * (1 - zi / 2)), 77);
-    out.pz = (r ? 3.4 : 6.2 - 0.6 * zi / 2) + Math.max(0, ly - 60) * 0.25;   // by the near touchline: stay over the track (dugouts), a little higher
+    out.px = clamp(lx - clamp(lead, -1, 1) * (r ? 8 : 6.5), -6, 111); out.py = Math.min(ly + (r ? 17 : 14.5 + 2 * (1 - zi / 2)), 79);
+    out.pz = (r ? 4.4 : 6.2 - 0.6 * zi / 2) + Math.max(0, ly - 60) * 0.25;   // by the near touchline: stay over the track (dugouts), a little higher
   } else {
     return tvShot(out, fx, fy, vis, aspect, B || SHELL0);
   }

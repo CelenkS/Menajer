@@ -16,14 +16,23 @@ import { OutputPass } from '../../vendor/three/addons/postprocessing/OutputPass.
 import { ShaderPass } from '../../vendor/three/addons/postprocessing/ShaderPass.js';
 
 const GRADE = {
-  uniforms: { tDiffuse: { value: null }, uContrast: { value: 1.06 }, uSat: { value: 1.08 }, uVig: { value: 0.22 }, uLift: { value: 0.0 }, uWarm: { value: new Float32Array([1.025, 1.0, 0.965]) } },
+  uniforms: { tDiffuse: { value: null }, uContrast: { value: 1.06 }, uSat: { value: 1.08 }, uVig: { value: 0.22 }, uLift: { value: 0.0 }, uWarm: { value: new Float32Array([1.025, 1.0, 0.965]) },
+    uShadowTint: { value: new Float32Array([1, 1, 1]) }, uHiTint: { value: new Float32Array([1, 1, 1]) } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uContrast, uSat, uVig, uLift; uniform vec3 uWarm; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uContrast, uSat, uVig, uLift; uniform vec3 uWarm, uShadowTint, uHiTint; varying vec2 vUv;
     void main() { vec4 c = texture2D(tDiffuse, vUv); vec3 x = c.rgb;
-      x *= uWarm;   // slight broadcast warmth
-      x = mix(x, (x - 0.5) * uContrast + 0.5, smoothstep(0.0, 0.25, x)) + uLift;   // contrast without crushing the shadows to black float l = dot(x, vec3(0.2126, 0.7152, 0.0722)); x = mix(vec3(l), x, uSat);
+      x *= uWarm;   // overall white balance
+      float l0 = dot(x, vec3(0.2126, 0.7152, 0.0722));
+      x *= mix(uShadowTint, uHiTint, smoothstep(0.08, 0.7, l0));   // split tone: shadows / highlights
+      x = mix(x, (x - 0.5) * uContrast + 0.5, smoothstep(0.0, 0.25, x)) + uLift;   // contrast without crushing the shadows to black
+      float l = dot(x, vec3(0.2126, 0.7152, 0.0722)); x = mix(vec3(l), x, uSat);
       vec2 d = vUv - 0.5; x *= 1.0 - uVig * smoothstep(0.35, 0.95, length(d * vec2(1.25, 1.0)));
       gl_FragColor = vec4(clamp(x, 0.0, 1.0), c.a); }`,
+};
+/** Day and night presets (neutral-leaning technical defaults: white balance and contrast only, no palette choice). */
+const GRADES = {
+  day: { uContrast: 1.07, uSat: 1.06, uVig: 0.2, uWarm: [1.03, 1.0, 0.955], uShadowTint: [0.97, 0.99, 1.04], uHiTint: [1.02, 1.0, 0.97] },
+  night: { uContrast: 1.1, uSat: 1.04, uVig: 0.3, uWarm: [1.0, 1.0, 1.0], uShadowTint: [0.94, 0.98, 1.08], uHiTint: [1.03, 1.0, 0.95] },
 };
 
 /**
@@ -39,7 +48,7 @@ export function createPost(THREE, renderer, scene, camera, tier, o = {}) {
   let bloom = null;
   if (P.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), o.night ? 0.42 : 0.18, 0.55, o.night ? 0.92 : 1.0); comp.addPass(bloom); }
   comp.addPass(new OutputPass());
-  let grade = null; if (P.grade) { grade = new ShaderPass(GRADE); comp.addPass(grade); }
+  let grade = null; if (P.grade) { grade = new ShaderPass(GRADE); const G = GRADES[o.night ? 'night' : 'day']; for (const k in G) { const u = grade.uniforms[k]; if (Array.isArray(G[k])) u.value = Float32Array.from(G[k]); else u.value = G[k]; } comp.addPass(grade); }
   return {
     enabled: true, bloom, grade,
     render() { comp.render(); },

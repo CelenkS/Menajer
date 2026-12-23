@@ -21,6 +21,7 @@ import { gfxTier } from './quality.js';
 import { buildStadium, rng } from './stadium.js';
 import { curlFlight, curlAt } from './curl.js';
 import { boardPanels } from '../render/pitch.js';
+import { sunShade, setSunShade } from './sunshade.js';
 import { actionFocus } from '../render/focus.js';
 const FOC = { x: 52.5, y: 34, vx: 0, vy: 0 };
 import { createCarrierLabel } from '../render/carrier.js';
@@ -58,11 +59,11 @@ export function createPitch3d(canvas, o) {
 
   // ---------- lights ----------
   const hemi = new THREE.HemisphereLight(night ? 0x9fb4d6 : 0xcfe3ff, night ? 0x1d2b22 : 0x3d4a36, night ? 0.9 : 1.1); scene.add(hemi);
-  const key = new THREE.DirectionalLight(night ? 0xfff3e2 : 0xfff1dc, night ? 2.4 : 3.0); key.castShadow = true;
+  const key = new THREE.DirectionalLight(night ? 0xfff3e2 : 0xffe6c2, night ? 2.4 : 3.3); key.castShadow = true;
   const SM = TIER.shadow; key.shadow.mapSize.set(SM, SM); const SB = 40; Object.assign(key.shadow.camera, { left: -SB, right: SB, top: SB, bottom: -SB, near: 20, far: 260 });
   key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03; key.shadow.radius = 2.5; key.shadow.intensity = night ? 0.85 : 0.95;
   scene.add(key); scene.add(key.target);
-  const KEYDIR = night ? new THREE.Vector3(-0.42, 0.85, 0.6).normalize() : new THREE.Vector3(-0.62, 0.72, -0.42).normalize();
+  const KEYDIR = night ? new THREE.Vector3(-0.42, 0.85, 0.6).normalize() : new THREE.Vector3(-0.45, 0.6, -0.66).normalize();   // day: an afternoon sun behind the far stand, low enough to throw its shadow (render3d/sunshade.js)
   const fill = new THREE.DirectionalLight(night ? 0xd8e4ff : 0xbfd6ff, night ? 0.9 : 0.5); fill.position.set(140, 60, -60); scene.add(fill);
   if (night) { const f2 = new THREE.DirectionalLight(0xfff0dd, 0.55); f2.position.set(-40, 50, -80); scene.add(f2); }
   // image-based light: a small procedural sky (day) or a dark bowl with floodlight banks (night), prefiltered once, so
@@ -91,12 +92,14 @@ export function createPitch3d(canvas, o) {
     seats: o.seats || C0.seats || (o.big ? 42000 : 24000), colors: o.colors || C0.colors || [C0.hc || kits[0].main, C0.hc2 || kits[0].sec],
     roof: SD.roof, pitch: SD.pitch, kind: SD.kind, name: C0.name, city: o.city, country: o.country || C0.country || '', clubId: o.clubId ?? C0.clubId, style: o.style || C0.style });
   // the national weather sets the air: fog colour/range and exposure (render3d/stadium.js stadiumStyleFor)
-  const applyEnv = (E) => { if (!E) return; scene.fog.color.setHex(E.fog); scene.fog.near = E.near; scene.fog.far = E.far; scene.background.setHex(E.fog); renderer.toneMappingExposure = night ? E.exposure : 1.0; };
-  let stadium = buildStadium(THREE, stOpts()); applyEnv(stadium.env); cam.shell = stadium.shell;
+  let EXPO = night ? 1.05 : 1.0;
+  const applyEnv = (E) => { if (!E) return; scene.fog.color.setHex(E.fog); scene.fog.near = E.near; scene.fog.far = E.far; scene.background.setHex(E.fog); EXPO = night ? E.exposure : 1.0; renderer.toneMappingExposure = EXPO; };
+  const SHADE = sunShade(THREE);
+  let stadium = buildStadium(THREE, stOpts()); applyEnv(stadium.env); cam.shell = stadium.shell; setSunShade(SHADE, KEYDIR, stadium.shell, !night);
   scene.add(stadium.group);
   fontsReady().then(() => { if (destroyed) return; /* boards were drawn with the fallback font: rebuild once with the page font */
     const nx = buildStadium(THREE, stOpts());
-    stadium.dispose(); stadium = nx; cam.shell = nx.shell; scene.add(stadium.group); }, () => {});
+    stadium.dispose(); stadium = nx; cam.shell = nx.shell; setSunShade(SHADE, KEYDIR, nx.shell, !night); scene.add(stadium.group); }, () => {});
 
   // ---------- ball ----------
   const ballTex = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#F4F5F2'; g.fillRect(0, 0, 256, 128);
@@ -112,7 +115,20 @@ export function createPitch3d(canvas, o) {
   const feet = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), footM, 40); feet.count = 0; feet.frustumCulled = false; scene.add(feet);
   const fM = new THREE.Matrix4(), fQ = new THREE.Quaternion(), fS = new THREE.Vector3(), fP = new THREE.Vector3(), fUp = new THREE.Vector3(0, 1, 0);
   let feetN = 0;
-  function footShadow(x, y, ang, lying, k) { if (feetN >= 40) return; fP.set(x, 0.01, y); fQ.setFromAxisAngle(fUp, -ang); fS.set(lying ? 2.0 * k : 0.95 * k, 1, lying ? 0.8 * k : 0.75 * k); fM.compose(fP, fQ, fS); feet.setMatrixAt(feetN++, fM); }
+  // night: the four floodlight banks each throw a faint long shadow away from their corner (the star of shadows under
+  // every player in a floodlit match); the key light's real shadow is only one of them. One instanced draw.
+  const streak = (() => { const c = document.createElement('canvas'); c.width = 32; c.height = 128; const g = c.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.1, 'rgba(0,0,0,.9)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 128);
+    g.globalCompositeOperation = 'destination-in'; const gx = g.createLinearGradient(0, 0, 32, 0); gx.addColorStop(0, 'rgba(0,0,0,0)'); gx.addColorStop(0.5, 'rgba(0,0,0,1)'); gx.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gx; g.fillRect(0, 0, 32, 128);
+    return new THREE.CanvasTexture(c); })();
+  const floodM = new THREE.MeshBasicMaterial({ map: streak, transparent: true, opacity: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const FLOODN = night && !lite ? 4 : 0;
+  const flood = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5), floodM, Math.max(1, 40 * FLOODN)); flood.count = 0; flood.frustumCulled = false; flood.visible = FLOODN > 0; scene.add(flood);
+  const LAMPS = [[-14, -22], [119, -22], [-14, 90], [119, 90]];
+  let floodN = 0;
+  function footShadow(x, y, ang, lying, k) { if (feetN >= 40) return; fP.set(x, 0.01, y); fQ.setFromAxisAngle(fUp, -ang); fS.set(lying ? 2.0 * k : 0.95 * k, 1, lying ? 0.8 * k : 0.75 * k); fM.compose(fP, fQ, fS); feet.setMatrixAt(feetN++, fM);
+    if (!FLOODN || lying) return;
+    for (const [lx, ly] of LAMPS) { const dx = x - lx, dy = y - ly, d = Math.hypot(dx, dy); fP.set(x, 0.008, y); fQ.setFromAxisAngle(fUp, Math.atan2(dx, dy)); fS.set(0.55 * k, 1, (1.7 + 40 / d) * k); fM.compose(fP, fQ, fS); flood.setMatrixAt(floodN++, fM); } }
   // carrier ring under the player on the ball
   const ringM = new THREE.MeshBasicMaterial({ color: 0x38D3B7, transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.74, 40), ringM); ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring);
@@ -354,7 +370,7 @@ export function createPitch3d(canvas, o) {
     if (view.holder == null && S.ball.held && S.ball.owner != null) view.holder = S.ball.owner;
     const rs = S.frame && S.frame.restart; frame.throwTaker = null;
     if (rs && /^thr/.test(String(rs.kind || '')) && rs.taker != null) { const id = rs.taker.id ?? rs.taker; const q = byId.get(id); if (q && Math.hypot(q.x - S.ball.x, q.y - S.ball.y) < 2.5) frame.throwTaker = id; }
-    live.length = 0; feetN = 0;
+    live.length = 0; feetN = 0; floodN = 0;
     for (const q of S.players) {
       const info = view.info(q.id) || { side: q.side, gk: !!q.gk, num: q.num, look: lookFor(q) };
       const v = figFor(q.id, { side: q.side ?? info.side, gk: info.gk, num: info.num ?? q.num, name: info.short || q.short || null, look: info.look });
@@ -371,7 +387,7 @@ export function createPitch3d(canvas, o) {
     const ov0 = view.owner != null ? vis.get(view.owner) : null;
     ring.visible = !!(ov0 && !view.cere && view.owner !== view.holder); if (ring.visible) ring.position.set(ov0.px, 0.015, ov0.py);
     updateOfficials(view, dt, live); updateDust(dt);
-    feet.count = feetN; feet.instanceMatrix.needsUpdate = true;
+    feet.count = feetN; feet.instanceMatrix.needsUpdate = true; if (FLOODN) { flood.count = floodN; flood.instanceMatrix.needsUpdate = true; }
     stadium.update(view.t, dt, { x: ball.x, y: ball.y, z: ball.z });
     // camera
     if (view.cine) {
@@ -384,13 +400,20 @@ export function createPitch3d(canvas, o) {
       applyShot(sh);
     }
     else {
-      const f = view.focus || actionFocus(S, FOC);
+      let f = view.focus || actionFocus(S, FOC);
+      // a replay tape runs on past the goal into the reset for the kick-off: the ball jumps back to the centre spot
+      // there, and the close-up would chase it across the pitch; hold the last frame of the action instead
+      if (view.replay) {
+        const jump = REPF.bx != null && Math.hypot(S.ball.x - REPF.bx, S.ball.y - REPF.by) > 7;
+        if (view.jumped && !jump) REPF.lock = null; else if (jump && REPF.last) REPF.lock = REPF.last;
+        REPF.bx = S.ball.x; REPF.by = S.ball.y; if (REPF.lock) f = REPF.lock; else REPF.last = { x: f.x, y: f.y, vx: 0, vy: 0 };
+      } else { REPF.lock = REPF.last = null; REPF.bx = REPF.by = null; }
       cam.dir = director(view, S);
       applyShot(follow3d(cam, f, dt, { snap: !!view.jumped, zoomBoost: (view.zoomBoost || 0) * 0.7 }));
     }
     // shadow box follows play (crisp player shadows without a huge map)
     const fx = Math.round(cam.shot.lx), fz = Math.round(cam.shot.ly); key.target.position.set(fx, 0, fz); key.position.set(fx + KEYDIR.x * 120, KEYDIR.y * 120, fz + KEYDIR.z * 120);
-    renderer.toneMappingExposure = (night ? 1.05 : 1.0) * (view.cere ? 0.25 + 0.75 * clamp(view.cere.lights, 0, 1) : 1);
+    renderer.toneMappingExposure = EXPO * (view.cere ? 0.25 + 0.75 * clamp(view.cere.lights, 0, 1) : 1);
     const tCpu = performance.now() - t0; stats.cpu = stats.cpu ? stats.cpu * 0.95 + tCpu * 0.05 : tCpu;
     renderer.info.reset(); if (post) post.render(); else renderer.render(scene, camera);
     // labels
@@ -417,6 +440,7 @@ export function createPitch3d(canvas, o) {
    * the viewer picked are left alone (apart from replays).
    */
   const DIR = { goal: 0, hold: 0 };
+  const REPF = { lock: null, last: null, bx: null, by: null };
   function director(view, S) {
     if (view.replay) return cam.mode === 'tv' || cam.mode === 'high' ? (cam.zoom >= 1.5 ? 'rep' : null) : cam.mode === 'endR' || cam.mode === 'endL' ? 'repEnd' : null;
     if (cam.mode !== 'tv' && cam.mode !== 'high') { DIR.hold = 0; return null; }
@@ -460,7 +484,7 @@ export function createPitch3d(canvas, o) {
     destroy() {
       if (destroyed) return; destroyed = true;
       for (const v of vis.values()) v.fig.dispose(); vis.clear(); for (const a of offi) if (a) a.fig.dispose();
-      stadium.dispose(); ballM.geometry.dispose(); ballM.material.dispose(); ballTex.dispose(); blob.dispose(); blobM.dispose(); ring.geometry.dispose(); ringM.dispose(); feet.geometry.dispose(); footM.dispose(); feet.dispose(); ballBlob.geometry.dispose(); dust.geometry.dispose(); dustM.dispose(); dust.dispose();
+      stadium.dispose(); ballM.geometry.dispose(); ballM.material.dispose(); ballTex.dispose(); blob.dispose(); blobM.dispose(); ring.geometry.dispose(); ringM.dispose(); feet.geometry.dispose(); footM.dispose(); feet.dispose(); flood.geometry.dispose(); floodM.dispose(); streak.dispose(); flood.dispose(); ballBlob.geometry.dispose(); dust.geometry.dispose(); dustM.dispose(); dust.dispose();
       ov.remove(); if (post) post.dispose(); envRT.dispose(); renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) { /* already lost */ }
     },
   };

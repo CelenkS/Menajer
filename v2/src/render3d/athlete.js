@@ -13,6 +13,7 @@
  */
 import { kitAtlas, ROW, AH, SHORTS_PX, BOOT_PX, GLOVE_PX, PARENT, BONES, figureLight } from './body.js';
 import { STAND_Y, LEG } from './pose.js';
+import { sunShade, SUNSHADE_GLSL } from './sunshade.js';
 
 /** shirt hem on the torso (bind metres): matches the build's garment line */
 export const HEM = 0.94;
@@ -161,11 +162,12 @@ function athleteMaterial(THREE, A, tex, gk, look, faceV) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0 });
   const uni = { uAtlas: { value: tex }, uGK: { value: gk ? 1 : 0 }, uHair: { value: new THREE.Color(look.hair || '#2E1E14') }, uFace: { value: faceV }, uIris: { value: new THREE.Color(faceV.z > 0.75 ? 0x4a6a7a : faceV.z > 0.55 ? 0x5a4630 : 0x2e1d12) } };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uni, { uRim: U.uRim, uAO: U.uAO });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 kit;\nvarying vec3 vB; varying vec4 vK;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = position; vK = kit;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform float uAO;\n' + KIT_GLSL(A))
-      .replace('#include <map_fragment>', `float reg; vec3 kc = kitColor(reg); diffuseColor.rgb = kc;`)
+    Object.assign(sh.uniforms, uni, { uRim: U.uRim, uAO: U.uAO }, sunShade(THREE));
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 kit;\nvarying vec3 vB; varying vec4 vK; varying vec3 vSW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = position; vK = kit;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvSW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform float uAO; varying vec3 vSW;\n' + SUNSHADE_GLSL + KIT_GLSL(A))
+      .replace('#include <map_fragment>', `float reg; vec3 kc = kitColor(reg); if (reg < 0.5 || reg > 6.5) kc *= vec3(1.06, 0.98, 0.9); diffuseColor.rgb = kc; /* skin: warmer */`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness;
         if (reg < 0.5) roughnessFactor = 0.52; else if (reg < 1.5) roughnessFactor = 0.68; else if (reg < 2.5) roughnessFactor = 0.6; else if (reg < 3.5) roughnessFactor = 0.85; else if (reg < 4.5) roughnessFactor = 0.32; else if (reg < 5.5) roughnessFactor = 0.7; else if (reg < 6.5) roughnessFactor = 0.08; else roughnessFactor = 0.4;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -174,6 +176,7 @@ function athleteMaterial(THREE, A, tex, gk, look, faceV) {
           float amt = 0.06 * (1.0 - smoothstep(0.0006, 0.002, fw));
           normal = normalize(normal + amt * vec3(dFdx(k), dFdy(k), 0.0) * 40.0);
         }`)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n        { float sSh = sunShadeAt(vSW); reflectedLight.directDiffuse *= mix(0.12, 1.0, sSh); reflectedLight.directSpecular *= sSh; }')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         float fAO = 1.0 - uAO * (1.0 - smoothstep(0.0, 0.62, vB.y));
         float armIn = vK.x > 0.5 ? 1.0 - 0.25 * smoothstep(0.1, 0.0, abs(vB.x) - 0.17) : 1.0;   // inner arm / armpit occlusion
@@ -183,7 +186,7 @@ function athleteMaterial(THREE, A, tex, gk, look, faceV) {
         totalEmissiveRadiance += uRim * (fFr * fFr * fFr) * (0.35 + 0.65 * saturate(normal.y + 0.45)) * (0.25 + diffuseColor.rgb) * 0.8;
         if (reg < 0.5 || reg > 6.5) { float sss = pow(saturate(1.0 - abs(dot(normal, normalize(vViewPosition)))), 2.0); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.5, 0.18, 0.1) * sss * 0.18; }`);
   };
-  m.customProgramCacheKey = () => 'athlete-1';
+  m.customProgramCacheKey = () => 'athlete-2';
   return m;
 }
 /** Hairline height above the eyes (m) at angle a round the head (0 front, ±π back), per style. Pure. */

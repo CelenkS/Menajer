@@ -13,6 +13,7 @@
  * World mapping: match (x, y, z-up) → three (x, z, y). Main thread only.
  * @module render3d/stadium
  */
+import { sunShade, SUNSHADE_GLSL } from './sunshade.js';
 
 const TAU = Math.PI * 2;
 /** Deterministic PRNG (mulberry32). */
@@ -305,10 +306,10 @@ function grassDetail() {
 function grassShading(THREE, m, det, lite, night) {
   det.wrapS = det.wrapT = THREE.RepeatWrapping; det.anisotropy = lite ? 2 : 8; det.colorSpace = THREE.NoColorSpace;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uDet = { value: det };
+    sh.uniforms.uDet = { value: det }; Object.assign(sh.uniforms, sunShade(THREE));
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D uDet; varying vec3 vGW;
+      uniform sampler2D uDet; varying vec3 vGW;${SUNSHADE_GLSL}
       float gh(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
       float gn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -323,9 +324,10 @@ function grassShading(THREE, m, det, lite, night) {
       { float hx = dFdx(dH), hy = dFdy(dH); vec3 dpx = dFdx(vViewPosition), dpy = dFdy(vViewPosition);
         vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
         vec3 grad = sign(det) * (hx * r1 + hy * r2); normal = normalize(abs(det) * normal - grad * ${lite ? '0.2' : '0.35'}); }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(0.8 + 0.18 * (1.0 - dH), 0.6, 1.0);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(0.8 + 0.18 * (1.0 - dH), 0.6, 1.0);')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n      { float sSh = sunShadeAt(vGW); reflectedLight.directDiffuse *= mix(0.1, 1.0, sSh); reflectedLight.directSpecular *= sSh; }');
   };
-  m.customProgramCacheKey = () => 'turf-hq-1';
+  m.customProgramCacheKey = () => 'turf-hq-2';
 }
 
 export function buildStadium(THREE, o) {
