@@ -18,7 +18,7 @@ import { openCalendar } from './calendar.js';
 export const SECTIONS = [
   { k: 'home', l: 'Merkez', i: 'home', href: '#/merkez', tabs: [['#/merkez', 'Genel bakış'], ['#/gelen', 'Gelen kutusu', 'unread'], ['#/haberler', 'Haberler'], ['#/takvim', 'Takvim']] },
   { k: 'squad', l: 'Kadro', i: 'squad', href: '#/kadro', tabs: [['#/kadro', 'Oyuncular'], ['#/kadro/dinamik', 'Takım dinamikleri'], ['#/altyapi', 'Altyapı']] },
-  { k: 'tactics', l: 'Taktik', i: 'tactic', href: '#/taktik', tabs: [['#/taktik', 'Diziliş ve roller'], ['#/taktik/hucum', 'Top bizdeyken'], ['#/taktik/gecis', 'Geçişler'], ['#/taktik/savunma', 'Top rakipteyken'], ['#/taktik/oyuncu', 'Oyuncu talimatları'], ['#/taktik/duran', 'Duran toplar'], ['#/taktik/rakip', 'Rakip'], ['#/taktik/analiz', 'Analiz'], ['#/taktik/kayitli', 'Kayıtlı']] },
+  { k: 'tactics', l: 'Taktik', i: 'tactic', href: '#/taktik', tabs: [['#/taktik', 'Diziliş ve roller'], ['#/taktik/hucum', 'Takım talimatları', null, ['#/taktik/gecis', '#/taktik/savunma', '#/taktik/talimat']], ['#/taktik/oyuncu', 'Oyuncu talimatları'], ['#/taktik/duran', 'Duran toplar'], ['#/taktik/rakip', 'Rakip raporu'], ['#/taktik/analiz', 'Analiz'], ['#/taktik/kayitli', 'Kayıtlı planlar']] },
   { k: 'training', l: 'Antrenman', i: 'train', href: '#/antrenman', tabs: [['#/antrenman', 'Haftalık plan'], ['#/antrenman/bireysel', 'Bireysel'], ['#/antrenman/gelisim', 'Gelişim'], ['#/altyapi', 'Altyapı']] },
   { k: 'comps', l: 'Maçlar', i: 'comps', href: '#/maclar', tabs: [['#/maclar', 'Fikstür'], ['#/maclar/lig', 'Puan durumu'], ['#/maclar/kupa', 'Kupa'], ['#/maclar/avrupa', 'Avrupa'], ['#/maclar/katsayi', 'Katsayılar'], ['#/maclar/milli', 'Milli takımlar']] },
   { k: 'transfer', l: 'Transfer', i: 'transfer', href: '#/transfer', tabs: [['#/transfer', 'Transfer merkezi'], ['#/transfer/arama', 'Oyuncu arama'], ['#/transfer/takip', 'Takip listesi'], ['#/transfer/gozlem', 'Gözlem'], ['#/transfer/teklifler', 'Teklifler'], ['#/transfer/son-gun', 'Son gün'], ['#/karsilastir', 'Karşılaştır']] },
@@ -167,8 +167,9 @@ function renderShell(sc, hash) {
     h('button', { type: 'button', class: 'sh-date', onclick: () => openCalendar(), 'aria-label': `${fmt.long(sel.date())}, ${fmt.dayName(sel.date())}: takvimi aç`, 'data-tip': 'Takvim' }, h('b', { class: 'sh-date__l' }, fmt.long(sel.date())), h('b', { class: 'sh-date__s' }, fmt.dm(sel.date())), h('small', null, fmt.dayName(sel.date()))),
     devamButton(sc, 'top'));
 
-  const tabs = sec && sec.tabs.length ? h('nav', { class: 'sh-tabs', 'aria-label': `${sec.l} alt sayfaları` }, h('div', { class: 'sh-tabs__in' }, sec.tabs.map(([href, l, badge]) => {
-    const on = hash.split('?')[0] === href || (href !== sec.href && hash.startsWith(href + '/'));
+  const tabs = sec && sec.tabs.length ? h('nav', { class: 'sh-tabs', 'aria-label': `${sec.l} alt sayfaları` }, h('div', { class: 'sh-tabs__in' }, sec.tabs.map(([href, l, badge, also]) => {
+    const h0 = hash.split('?')[0];
+    const on = h0 === href || (href !== sec.href && hash.startsWith(href + '/')) || (also || []).some((a) => h0 === a || hash.startsWith(a + '/'));
     return h('a', { href, class: on ? 'is-on' : '', 'aria-current': on ? 'page' : null }, l, badge === 'unread' && unread ? h('span', { class: 'sh-tabs__n' }, unread) : null);
   })), h('button', { type: 'button', class: 'sh-save', onclick: async () => { const r = await act.save(); toast(r?.msg || 'Kariyer kaydedildi', { tone: r && r.ok === false ? 'neg' : '' }); } }, icon('save', { size: 15 }), h('span', null, 'Kaydet'))) : h('nav', { class: 'sh-tabs sh-tabs--empty' });
 

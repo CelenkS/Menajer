@@ -236,6 +236,8 @@ function analysisNotes() {
   if (!good.length && run != null && run >= 13) good.push(['Kondisyonlu kadro', 'Yoğun maç takvimini kaldırabilir.']);
   return { good, bad };
 }
+const famCol = (v) => (v >= 65 ? 'var(--good)' : v >= 50 ? 'var(--gold)' : v >= 35 ? 'var(--warn)' : 'var(--neg)');
+function famList() { try { return famData().areas.slice(0, 6); } catch (e) { return []; } }
 function analysis() {
   const t = tac(); const xi = xiPlayers(); const ps = xi.map((x) => x.p); const { good, bad } = analysisNotes(); const fam = famData().overall ?? 0;
   const bars = [['Pas ve teknik', ['pas', 'fir', 'tec']], ['Hız', ['pac', 'acc']], ['Dayanıklılık', ['sta', 'wor']], ['Hava topu', ['hea', 'jum']], ['Savunma', ['tck', 'mar', 'pos']], ['Bitiricilik', ['fin', 'cmp']], ['Karar', ['dec', 'ant']]].map(([l, k]) => [l, avgAt(ps, k)]);
@@ -243,8 +245,12 @@ function analysis() {
   return h('div', null, tacticsHead('Analiz: bu ayarlar bu kadroya uyuyor mu?'),
     h('div', { class: 'tc-an' },
       h('div', { class: 'tc-an__l' },
-        panel('Taktik uyumu', { cls: 'k-pn--club' }, h('div', { class: 'tc-fam' }, h('b', { class: 'num' }, `%${fam}`), meter10(fam, { label: 'Taktik uyumu' }),
-          h('p', { class: 't-s mu' }, fam >= 85 ? 'Oyuncular sistemi ezbere biliyor.' : fam >= 60 ? 'Sistem oturuyor; birkaç hafta daha çalışılmalı.' : 'Oyuncular hâlâ yeni sisteme alışıyor; maçta kararsız kalabilirler.'), btn('Alan alan ayrıntılar', { kind: 'ghost', size: 's', icon: 'right', onClick: openFamiliarity }))),
+        panel('Taktik uyumu', { cls: 'k-pn--club', sub: 'Antrenman ve maçlarla artar' }, h('div', { class: 'tc-famx' },
+          h('span', { class: 'gx-ring', style: { '--v': fam, '--c': famCol(fam) }, role: 'img', 'aria-label': `Taktik uyumu yüzde ${fam}` }, h('b', null, fam), h('small', null, famWord(fam))),
+          h('div', { class: 'tc-famx__t' },
+            h('p', { class: 't-s' }, fam >= 85 ? 'Oyuncular sistemi ezbere biliyor.' : fam >= 60 ? 'Sistem oturuyor; birkaç hafta daha çalışılmalı.' : 'Oyuncular hâlâ yeni sisteme alışıyor; maçta kararsız kalabilirler.'),
+            h('ul', { class: 'tc-famx__a' }, famList().map((a) => h('li', null, h('span', null, a.l), h('b', null, `%${a.v}`), h('i', { style: { '--w': `${a.v}%`, '--c': famCol(a.v) } })))),
+            h('div', { class: 'row' }, btn('Alan alan ayrıntılar', { kind: 'ghost', size: 's', icon: 'right', onClick: openFamiliarity }), btn('Antrenmanda çalış', { kind: 'ghost', size: 's', href: '#/antrenman' }))))),
         panel('İlk 11 profili', { sub: 'Özellik ortalamaları (1–20)' }, h('ul', { class: 'tc-prof' }, bars.map(([l, v]) => h('li', null, h('span', null, l), h('i', { style: { '--w': `${v == null ? 0 : (v / 20) * 100}%` } }), h('b', { class: 'num' }, v == null ? '?' : fmt.dec(v, 1)))))),
         (() => { const n = v2(); const ls = laneStatic(n); return panel('Koridorlar', { sub: 'Top bizdeyken oyuncuların kullandığı alanlar', cls: 'tc-lanes-pn' }, laneHeat(ls), h('div', { class: 'tc-lanes__v' }, validator(n, ls))); })(),
         h('div', { class: 'k-grid2' },
@@ -309,7 +315,7 @@ function gauges(n) {
   const fam = famData().overall ?? 0;
   const pips = (k, tone) => h('span', { class: ['fmt-pips', tone && `is-${tone}`], 'aria-hidden': 'true' }, [0, 1, 2].map((i) => h('i', { class: i <= k ? 'on' : '' })));
   const loadK = load < 0.35 ? 0 : load < 0.6 ? 1 : 2; const offK = off <= 3 ? 0 : off <= 7 ? 1 : 2;
-  const g = (label, val, tip, extra = {}) => h(extra.onclick ? 'button' : 'span', { type: extra.onclick ? 'button' : null, class: ['fmt-g', extra.cls], 'data-tip': tip, 'aria-label': extra.aria || null, onclick: extra.onclick || null }, h('small', null, label), val);
+  const g = (label, val, tip, extra = {}) => h(extra.onclick ? 'button' : 'span', { type: extra.onclick ? 'button' : null, class: ['fmt-g', ...[].concat(extra.cls || [])], 'data-tip': tip, 'aria-label': extra.aria || null, onclick: extra.onclick || null }, h('small', null, label), val);
   return [
     fit != null ? g('Taktiğe yatkınlık', fitRow(fit, 'Taktiğe yatkınlık'), 'İlk 11\'in sahipken ve rakipteyken rollerine ortalama uyumu') : null,
     g('Yoğunluk', h('span', { class: 'fmt-g__v' }, pips(loadK, loadK === 2 ? 'warn' : ''), h('b', null, ['Düşük', 'Orta', 'Yüksek'][loadK])), 'Pres, karşılama çizgisi, savunma çizgisi, tempo ve top kaybında baskıdan hesaplanır: oyuncuların ne kadar yorulacağını gösterir.'),
@@ -342,17 +348,15 @@ function strip(active, sub) {
   const n = v2(); const t = tac(); const probs = xiProblems();
   const curS = STYLES.find((x) => styleOn({ patch: x.patch }));
   const mm = teamMeta().find((m) => m.id === 'mentality');
-  const tab = (href, l, on) => h('a', { href, class: ['fmt-tab', on && 'is-on'], 'aria-current': on ? 'page' : null }, l);
   return h('header', { class: 'fmt-strip' }, h('h1', { class: 'sr' }, 'Taktik'),
     h('div', { class: 'fmt-strip__a' },
       slotsCtl(),
       formationPills(n, styleFit()),
       h('button', { type: 'button', class: 'fmt-pick', onclick: openStyles, 'aria-label': `Oyun tarzı: ${curS ? curS.n : 'özel'}. Değiştir` }, h('small', null, 'Oyun tarzı'), h('b', null, curS ? curS.n : 'Özel'), icon('down', { size: 14 })),
       mm ? h('div', { class: 'fmt-pick fmt-pick--sel' }, h('small', null, 'Mentalite'), select(mm.values.map((x) => ({ v: String(x.v), l: x.l })), String(t.mentality ?? 3), (v) => { const x = mm.values.find((y) => String(y.v) === v); act.setTactics({ mentality: x ? x.v : +v }); }, { label: 'Mentalite' })) : null,
-      h('div', { class: 'fmt-gs' }, gauges(n)),
       btn('Taktik kur', { kind: 'sec', size: 's', icon: 'tactic', title: 'Kadroya göre adım adım yeni taktik', onClick: openWizard })),
     h('div', { class: 'fmt-strip__b' },
-      h('nav', { class: 'fmt-tabs', 'aria-label': 'Taktik görünümü' }, tab('#/taktik', 'Takım yapısı', active === 'ts'), tab('#/taktik/talimat', 'Takım talimatları', active === 'ti')),
+      h('div', { class: 'fmt-gs' }, gauges(n)),
       h('span', { class: 'fmt-strip__sub' }, sub || nextText()),
       probs.length ? h('span', { class: ['tc-prob', 'fmt-prob', probs.some((p) => !p.soft) && 'is-bad'], 'data-tip': probs.map((p) => p.text).join('\n'), tabindex: '0' }, icon('alert', { size: 16 }), `${probs.length} uyarı`) : null,
       btn('En iyi 11', { kind: 'sec', size: 's', icon: 'bolt', onClick: async () => { const ch = sel.suggestXI(); if (!ch.length) { toast('Yardımcın: mevcut 11\'de değiştirmeye değer bir fark görmüyorum.'); return; } if (await confirmBox({ title: 'En iyi 11 kurulsun mu?', text: `Yardımcın ${ch.length} değişiklik öneriyor. ${ch.map((c) => c.reason || sel.player(c.pid)?.name).join(' ')} Diğer oyuncular yerinde kalır.`, ok: 'Değiştir' })) { act.applyBestXI(); toast('İlk 11 güncellendi'); } } })));
@@ -682,7 +686,7 @@ function oppShapePanel(opp) {
   const vf = vsFormation(of, vsCache.plans); const P = vf?.pick ? vsCache.plans.find((x) => x.id === vf.pick) : null;
   const better = P && vf.byId[P.id].score > now.score && P.oop !== curF;
   const tone = now.score > 0 ? 'acc' : now.score < 0 ? 'warn' : 'mid';
-  return panel('Dizilişine karşı', { cls: 'k-span2', sub: `${opp.short || opp.name} muhtemelen ${of} oynayacak: ${vf?.read || ''}` },
+  return panel('Dizilişine karşı', { sub: `${opp.short || opp.name} muhtemelen ${of} oynayacak: ${vf?.read || ''}` },
     h('div', { class: 'op-vs' },
       h('div', { class: ['op-vs__now', `is-${tone}`] }, h('small', null, `Bizim dizilişimiz, ${curF}`),
         h('b', null, now.score > 0 ? 'Bu dizilişe karşı avantajlı' : now.score < 0 ? 'Bu dizilişe karşı dezavantajlı' : 'Bu dizilişe karşı dengede'),
@@ -855,14 +859,14 @@ function opposition() {
   return h('div', null, tacticsHead(`${opp.name} için rakip raporu`),
     h('div', { class: 'op-head k-pn k-pn--stage' }, crest(opp, 64), h('div', { class: 'grow' }, h('h2', { class: 't-d2' }, h('a', { href: `#/kulupler/${opp.id}`, class: 'op-ln' }, opp.name)), h('p', { class: 'mu' }, `${fmt.long(f.date)}, ${f.home === me ? 'iç saha' : 'deplasman'}`)),
       h('dl', { class: 'op-facts' }, h('div', null, h('dt', null, 'Sıra'), h('dd', null, row ? h('a', { href: '#/maclar/lig', class: 'op-ln' }, `${row.pos || tbl.indexOf(row) + 1}.`) : '–')), h('div', null, h('dt', null, 'Form'), h('dd', null, form.length ? formRow(form.map((x) => x.r)) : '–')),
-        h('div', null, h('dt', null, 'Diziliş'), h('dd', null, opp.tactics?.formation || '4-4-2')), h('div', null, h('dt', null, 'Teknik direktör'), h('dd', null, mgr ? h('a', { href: `#/kulupler/${opp.id}`, class: 'op-ln', 'data-tip': `${mgr.name}: ${opp.name} profili` }, mgr.name) : '–')), h('div', null, h('dt', null, 'Oyun tarzı'), h('dd', null, styleOf(mgr) || 'Dengeli')))),
+        h('div', null, h('dt', null, 'Diziliş'), h('dd', null, (() => { try { return sel.oppTactics(opp.id)?.formation; } catch (e) { return null; } })() || opp.tactics?.formation || '4-4-2')), h('div', null, h('dt', null, 'Teknik direktör'), h('dd', null, mgr ? h('a', { href: `#/kulupler/${opp.id}`, class: 'op-ln', 'data-tip': `${mgr.name}: ${opp.name} profili` }, mgr.name) : '–')), h('div', null, h('dt', null, 'Oyun tarzı'), h('dd', null, styleOf(mgr) || 'Dengeli')))),
     h('div', { class: 'k-grid2' },
-      h('div', { class: 'tc-col' }, panel('Zayıf ve güçlü yönleri', { sub: `Rapor güveni %${kn}` }, notes.length ? h('ul', { class: 'op-notes' }, notes.map(([tone, ti, tx, patch]) => h('li', { class: `is-${tone}` }, h('b', null, ti), h('p', null, tx), btn('Bunu uygula', { kind: 'ghost', size: 's', onClick: () => { act.setTactics(patch); toast('Talimat güncellendi'); } }))))
+      panel('Zayıf ve güçlü yönleri', { sub: `Rapor güveni %${kn}` }, notes.length ? h('ul', { class: 'op-notes' }, notes.map(([tone, ti, tx, patch]) => h('li', { class: `is-${tone}` }, h('b', null, ti), h('p', null, tx), btn('Bunu uygula', { kind: 'ghost', size: 's', onClick: () => { act.setTactics(patch); toast('Talimat güncellendi'); } }))))
         : empty('scout', 'Belirgin bir açık bulunmadı', kn < 40 ? 'Rakip hakkında bilgimiz az. Analist ya da gözlemci göndererek raporu netleştirebilirsin.' : 'Dengeli bir takım. Kendi oyununa odaklan.', kn < 40 ? btn('Gözlemci gönder', { kind: 'sec', size: 's', onClick: () => { const r = act.scout({ kind: 'nextOpp', target: opp.id, clubId: opp.id }); toast(r?.msg || 'Gözlemci yola çıktı', { tone: r?.ok === false ? 'neg' : '' }); } }) : null)),
       panel('Dikkat edilecek oyuncular', { flush: true }, known.length ? h('ul', { class: 'op-key' }, known.slice(0, 5).map((p) => h('li', null, h('a', { href: `#/oyuncu/${p.id}` }, face(p, opp, 36), h('span', { class: 'grow ell' }, h('b', null, p.name), h('small', null, `${p.age} yaş, ${p.stats.g} gol`)), posChip(p.pos[0]), ovr(p)))))
-        : h('div', { class: 'k-pn__b' }, empty('eye', 'Oyuncuları tanımıyoruz', 'Gözlemci raporu gelince en tehlikeli oyuncular burada listelenir.')))),
-      oppShapePanel(opp),
+        : h('div', { class: 'k-pn__b' }, empty('eye', 'Oyuncuları tanımıyoruz', 'Gözlemci raporu gelince en tehlikeli oyuncular burada listelenir.'))),
       oppXIBoard(opp),
+      oppShapePanel(opp),
       oppInstrPanel(opp, ps),
       panel('Kadrosu', { flush: true, cls: 'k-span2', sub: `${ps.length} oyuncu; bir isme dokun, profili açılır` }, h('div', { class: 'op-sq' }, [['gk', 'Kaleciler'], ['def', 'Savunma'], ['mid', 'Orta saha'], ['att', 'Hücum']].map(([k, l]) => {
         const list = ps.filter((p) => lineOf(p) === k); if (!list.length) return null;

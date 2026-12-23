@@ -3337,4 +3337,8 @@ export const EN = {
 "orta sahalar":"midfielders",
 "hücumcular":"forwards",
 "Ort. puan":"Avg rating",
+"Takım talimatları":"Team instructions",
+"Kayıtlı planlar":"Saved plans",
+"Antrenman ve maçlarla artar":"Grows with training and matches",
+"Antrenmanda çalış":"Work on it in training",
 };
