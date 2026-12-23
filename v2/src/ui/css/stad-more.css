@@ -973,3 +973,5 @@ a.gx-scs__i{color:inherit;text-decoration:none} a.gx-scs__i:hover b{color:var(--
 .cmpx-bar__t{height:8px;border-radius:4px;background:var(--s3);overflow:hidden} .cmpx-bar__t i{display:block;height:100%;border-radius:4px;background:var(--c)}
 .cmpx-bar b{text-align:right;color:var(--tx1)}
 @media (max-width:760px){ .cmpx-key{display:none} :root[data-skin=stad] .cmpx-heads{grid-template-columns:repeat(var(--n),minmax(0,1fr))} .cmpx-acts .k-btn{display:none} .cmpx-card{padding:12px 6px 10px!important} }
+.pm-bench li.is-out a{color:var(--tx3,var(--tx2));text-decoration:line-through}
+@media (max-width:760px){.pm .pm-main>.k-grid2>:last-child{order:-1}}

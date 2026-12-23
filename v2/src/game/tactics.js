@@ -68,7 +68,18 @@ export function repairTactics(W, clubId, fill = true) {
     for (const s of t.slots) if (s.pid == null) { const p = players.find(x => !taken.has(x.id)); if (p) { s.pid = p.id; taken.add(p.id); } }
     t.bench = t.bench.filter(id => !taken.has(id));
   }
+  // asked to fill and nobody is on the bench (a fresh XI built by hand or by the assistant): the assistant names the
+  // substitutes too, otherwise the match is played without any change possible. A bench the user picked is kept.
+  if (fill && !t.bench.length) t.bench = benchFor(W, clubId, t);
   return t;
+}
+
+/** The assistant's bench for a set XI: a keeper first, then the strongest free players (at most 9). */
+export function benchFor(W, clubId, t) {
+  const used = new Set(t.slots.map(s => s.pid).filter(x => x != null));
+  const rest = availablePlayers(W, clubId).filter(p => !used.has(p.id)).sort((a, b) => b.ca - a.ca);
+  const gk = rest.find(p => p.pos[0] === 'GK');
+  return (gk ? [gk] : []).concat(rest.filter(p => p !== gk)).slice(0, 9).map(p => p.id);
 }
 
 /**

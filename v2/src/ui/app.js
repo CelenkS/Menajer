@@ -161,7 +161,7 @@ function renderShell(sc, hash) {
     h('button', { type: 'button', class: 'k-ibtn sh-more', 'aria-label': 'Menü', 'data-tip': 'Menü', onclick: () => openMore() }, icon('menu')),
     h('button', { type: 'button', class: 'k-ibtn sh-back', 'aria-label': 'Geri', 'data-tip': 'Geri (Alt+←)', onclick: back }, icon('back')),
     h('button', { type: 'button', class: 'k-ibtn sh-fwd', 'aria-label': 'İleri', 'data-tip': 'İleri (Alt+→)', onclick: () => history.forward() }, icon('next')),
-    h('div', { class: 'sh-crumb ell' }, crumbHead ? h('span', null, crumbHead) : null, h(stad ? 'h1' : 'b', { class: 'ell sh-crumb__t' }, title)),
+    h('div', { class: 'sh-crumb ell' }, crumbHead ? h('span', null, crumbHead) : null, h(stad ? 'h1' : 'b', { class: 'ell sh-crumb__t', 'data-len': titleLen(title) }, title)),
     h('button', { type: 'button', class: 'sh-search', onclick: openSearch, 'aria-label': 'Ara: oyuncu, kulüp, kişi' }, icon('search', { size: 16 }), h('span', null, 'Oyuncu, kulüp, kişi ara'), kbd('/')),
     h('button', { type: 'button', class: 'k-ibtn sh-search-i', onclick: openSearch, 'aria-label': 'Ara', 'data-tip': 'Ara (/)' }, icon('search')),
     h('button', { type: 'button', class: 'k-ibtn sh-bell', onclick: openNotifications, 'aria-label': `Bildirimler${unread ? `: ${unread} okunmamış` : ''}`, 'data-tip': 'Bildirimler' }, icon('bell'), unread ? h('span', { class: 'k-badge k-badge--live' }, unread) : null),
@@ -481,13 +481,16 @@ function masthead(sc, body, tabs, topBar) {
   t?.querySelector('h1')?.classList.replace('t-d2', 'sh-mast__h');
   // Stad: the page head's title is the page name in the header (the mast keeps its line, KPIs and actions)
   const ttl = t?.querySelector('h1')?.textContent; const top = topBar?.querySelector('.sh-crumb__t');
-  if (ttl && top && document.documentElement.dataset.skin === 'stad') { top.textContent = ttl; top.title = ttl; }
+  if (ttl && top && document.documentElement.dataset.skin === 'stad') { top.textContent = ttl; top.title = ttl; const L = titleLen(ttl); if (L) top.dataset.len = L; else delete top.dataset.len; }
   const act = ac ? h('div', { class: 'sh-mast__act' }, ...ac.childNodes) : null;
   // A page head: a kit tab (the club's two colours, a mark not a wash), the title and its line, KPIs, actions; sub-tabs under it.
   return h('header', { class: ['sh-mast', noTabs && 'sh-mast--notabs'], 'data-screen': sc.id },
     h('div', { class: 'sh-mast__row' }, mk ? h('span', { class: 'sh-mast__crest is-mark' }, ...mk.childNodes) : h('span', { class: 'sh-mast__kit', 'aria-hidden': 'true' }), t ? h('div', { class: 'sh-mast__tx' }, ...t.childNodes) : null, kp, act),
     noTabs ? null : tabs);
 }
+
+/** Title length class for the top bar: on a phone a long page name gets a smaller size and may wrap to two lines instead of being cut. */
+function titleLen(t) { const n = String(t || '').length; return n > 15 ? 'xl' : n > 11 ? 'l' : null; }
 
 // ------------------------------------------------------------------ render loop
 export function rerender() { render(false); }

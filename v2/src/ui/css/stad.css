@@ -375,3 +375,9 @@ a.gx-fc:hover small{color:var(--gold2)}
 @media (prefers-reduced-motion:reduce){ :root[data-skin=stad] .sh-devam,:root[data-skin=stad] .k-btn{transition:none} }
 :root[data-skin=stad] .sh-main:focus-visible{box-shadow:none}
 :root[data-skin=stad] .sh-main,:root[data-skin=stad] .sh-main:focus{outline:none!important;box-shadow:none!important}
+/* phone: long page names in the top bar shrink, then wrap to two lines (eyebrow hidden) instead of "Oyuncu kar…" */
+@media (max-width:760px){
+  :root[data-skin=stad] .sh-crumb .sh-crumb__t[data-len=l]{font-size:19px}
+  :root[data-skin=stad] .sh-crumb:has(.sh-crumb__t[data-len=xl]) span{display:none}
+  :root[data-skin=stad] .sh-crumb .sh-crumb__t[data-len=xl]{font-size:17px;line-height:1.08;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:break-word}
+}
