@@ -27,3 +27,8 @@ Sol menü 248px: kulüp arması + adı (marka yerine), gruplu menü, seçili ö�
 ## Merkez (home.js, stad-screens.css hm4-*)
 Maç günü kartı (armalar, kulüp renginde hale, ışık huzmesi, saat plakası, tahmin çubuğu) · Yapılacaklar (ikon karosu + süre çipi; sakin günlerde pencere, sıradaki maç, yönetim istekleri) · Son form (oynanmamışlar rakip armasıyla) · Kadro durumu · Gündem (3 haber kartı) · Puan durumu · Kulüp nabzı (halkalar, beklenti durumu, başkanın sözü) · altta Fikstür, Bütçe, yıldızlar.
 Not: oyunda maç saati tutulmadığı için plakadaki saat tarihe göre tutarlı biçimde türetilir (hafta sonu öğleden sonra/akşam, hafta içi gece).
+
+## Açık tema (Stad · gündüz)
+`<html data-skin="stad" data-theme="light">`, kurallar `src/ui/css/stad-light.css` (her kural `:root[data-skin=stad][data-theme=light]` kapsamında; koyu tema değişmez). Ayarlar > Görünüm > Tema: Koyu / Açık / Sistem (varsayılan Koyu, `settings.theme`); üst çubukta güneş/ay düğmesi (`src/ui/theme-toggle.js`, telefonda gizli).
+Zemin: soluk gök mavisinden (#D2E0EC) sıcak taşa (#EAE6DC) gradyan, sağ üstte güneş, iki ışık huzmesi, alta doğru soluk çim şeritleri. Panel: buzlu fildişi (~#F7F5EF), ince lacivert kenar, yumuşak lacivert gölge. Yazı derin lacivert: tx #14204A · tx2 #3A4568 · mu #5A6380. Altın: --gold #94681A (bağlantı/çizgi), --gold2 #83570E (altın yazı); Devam ve birincil düğme aynı altın oyun düğmesi, pirinç kenar ve sıcak gölgeyle. Skorbord plakası koyu kalır (statta bir nesne). Kontrast (panelde): tx 14.4, tx2 8.6, mu 5.45, gold2 5.8, gold 4.5.
+Ekranların koyu sabit renkleri (tablo başlıkları, opak tablolar, XI şeridi, menüler) aynı dosyada açık karşılıklarıyla ezilir; maç tuvali (2D/3D) değişmez, çevresindeki arayüz temaya uyar.

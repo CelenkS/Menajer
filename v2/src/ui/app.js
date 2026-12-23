@@ -13,6 +13,7 @@ import { wizardPending } from './screens/start.js';
 import { advancePanel, nextKeyDate } from './advance.js';
 import { runAdvance, ADV_PACE } from './advance-run.js';
 import { openCalendar } from './calendar.js';
+import { themeToggle } from './theme-toggle.js';
 
 /** Sections: rail/top order, icon, landing hash, context tabs. */
 export const SECTIONS = [
@@ -164,6 +165,7 @@ function renderShell(sc, hash) {
     h('button', { type: 'button', class: 'sh-search', onclick: openSearch, 'aria-label': 'Ara: oyuncu, kulüp, kişi' }, icon('search', { size: 16 }), h('span', null, 'Oyuncu, kulüp, kişi ara'), kbd('/')),
     h('button', { type: 'button', class: 'k-ibtn sh-search-i', onclick: openSearch, 'aria-label': 'Ara', 'data-tip': 'Ara (/)' }, icon('search')),
     h('button', { type: 'button', class: 'k-ibtn sh-bell', onclick: openNotifications, 'aria-label': `Bildirimler${unread ? `: ${unread} okunmamış` : ''}`, 'data-tip': 'Bildirimler' }, icon('bell'), unread ? h('span', { class: 'k-badge k-badge--live' }, unread) : null),
+    themeToggle(),
     h('button', { type: 'button', class: 'sh-date', onclick: () => openCalendar(), 'aria-label': `${fmt.long(sel.date())}, ${fmt.dayName(sel.date())}: takvimi aç`, 'data-tip': 'Takvim' }, h('b', { class: 'sh-date__l' }, fmt.long(sel.date())), h('b', { class: 'sh-date__s' }, fmt.dm(sel.date())), h('small', null, fmt.dayName(sel.date()))),
     devamButton(sc, 'top'));
 

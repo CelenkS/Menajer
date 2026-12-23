@@ -1,0 +1,209 @@
+/* ==========================================================================
+   STAD · AÇIK (light variant of the v4 "Stad" skin): a daytime stadium.
+   <html data-skin="stad" data-theme="light">. Same type, layout and components as stad.css; only the theme changes.
+   Pale sky-to-mist backdrop with warm sunlight instead of floodlights, faint pitch stripes, frosted ivory panels
+   with soft navy shadows, deep navy ink, a deeper brass gold (the Devam button stays a gold game button).
+   Contrast on the panel tone (~#F5F5F1): --tx 15:1, --tx2 8.4:1, --mu 5.0:1, --gold2 (text gold) 5.3:1.
+   Loaded after stad-screens.css; every rule is scoped to :root[data-skin=stad][data-theme=light] so it wins over
+   the dark rules by specificity, and the dark skin is untouched. Spec: docs/studio/ui-v4-stad.md (Açık tema).
+   ========================================================================== */
+:root[data-skin=stad][data-theme=light]{
+  color-scheme:light;
+  --bg:#E7ECF0; --s1:#F6F5F1; --s2:#EEEEEA; --s3:#E5E8EB; --s4:#D9DEE5; --rule:#D8DDE4; --rule2:#C5CCD7;
+  --tx:#14204A; --tx2:#3A4568; --mu:#5A6380; --dim:#8D93A8;
+  --acc:#A0742A; --acc-tx:#83570E; --acc-on:#1A1306; --acc-soft:rgba(176,132,47,.14); --acc-line:rgba(160,116,36,.45);
+  --gold:#94681A; --gold2:#83570E; --gold-dk:#6E4A10; --claret:#9B2347; --sky:#2F7FB8; --amber:#D99A0B;
+  --good:#1E9A62; --good-tx:#0F6B43; --good-soft:rgba(30,154,98,.13); --draw:#7A8296;
+  --neg:#D94848; --neg-tx:#B32F2F; --neg-on:#FFFFFF; --neg-soft:rgba(217,72,72,.12);
+  --warn:#E07B22; --warn-tx:#A3520B; --warn-on:#2A1404; --warn-soft:rgba(224,123,34,.14);
+  --q0:#EEEEEA; --q1:#EDE6D6; --q2:#E4D3AC; --q3:#D2B577; --q4:#BC9549; --q5:#A97A24;
+  --at1-tx:#B32F2F; --at2-tx:#3A4568; --at3-tx:#14204A; --at4-bg:rgba(176,132,47,.18); --at4-tx:#83570E;
+  --c1:#A97A24; --c2:#2F7FB8; --c3:#7B5CD6; --c4:#D94848; --c5:#14204A;
+  --heat-0:rgba(47,127,184,0); --heat-1:rgba(47,127,184,.30); --heat-2:rgba(201,148,52,.55); --heat-3:rgba(217,72,72,.8);
+  --glass:linear-gradient(180deg,rgba(255,253,247,.82),rgba(248,246,239,.66)); --glass-line:rgba(30,46,90,.11); --hair:rgba(30,46,90,.10);
+  --glass-in:inset 0 1px 0 rgba(255,255,255,.95);
+  --glass-sh:inset 0 1px 0 rgba(255,255,255,.95),0 1px 2px rgba(20,32,74,.05),0 22px 44px -26px rgba(20,32,74,.32);
+  --e-pop:0 18px 44px rgba(20,32,74,.22),0 0 0 1px rgba(30,46,90,.12); --e-sheet:0 30px 80px rgba(20,32,74,.28); --scrim:rgba(30,40,70,.32);
+  --focus:0 0 0 2px #F6F5F1,0 0 0 4px var(--gold);
+  --chalk-line:rgba(20,32,74,.06);
+  /* light-only tokens */
+  --l-fill:rgba(30,46,90,.045); --l-fill2:rgba(30,46,90,.08); --l-line:rgba(30,46,90,.14); --l-line2:rgba(30,46,90,.22);
+  --l-panel:#F7F6F2; --l-panel2:#EFEFEB; --l-head:#F1F1ED;
+  --night:
+   radial-gradient(760px 480px at 90% -14%,rgba(255,212,140,.55),transparent 68%),
+   radial-gradient(1100px 560px at 38% -22%,rgba(150,194,234,.80),transparent 70%),
+   radial-gradient(900px 620px at 14% 112%,rgba(150,196,160,.30),transparent 70%),
+   radial-gradient(700px 500px at 96% 104%,color-mix(in srgb,var(--club-1,#9B2347) 10%,transparent),transparent 70%),
+   linear-gradient(180deg,#D2E0EC 0%,#E2E8EC 40%,#EAE6DC 100%);
+}
+:root[data-skin=stad][data-theme=light],:root[data-skin=stad][data-theme=light] body{background:#E7ECF0;color:var(--tx)}
+:root[data-skin=stad][data-theme=light] ::selection{background:#E9CF8F;color:#14204A}
+
+/* ---------- backdrop: sky, sunlight, pitch stripes ---------- */
+:root[data-skin=stad][data-theme=light] .sh::before{
+  background:
+   linear-gradient(118deg,transparent 52%,rgba(255,247,226,.42) 58%,transparent 66%),
+   linear-gradient(118deg,transparent 64%,rgba(255,247,226,.30) 69%,transparent 75%),
+   radial-gradient(520px 760px at 4% -6%,rgba(255,255,255,.45),transparent 70%),
+   radial-gradient(240px 120px at 86% 0,rgba(255,236,196,.65),transparent 70%)}
+:root[data-skin=stad][data-theme=light] .sh::after{opacity:1;
+  background:repeating-linear-gradient(90deg,rgba(64,140,88,.085) 0 90px,rgba(64,140,88,0) 90px 180px)}
+:root[data-skin=stad][data-theme=light] body::after{opacity:.05;mix-blend-mode:multiply;filter:invert(1)}
+:root[data-skin=stad][data-theme=light] body::before{box-shadow:0 0 10px color-mix(in srgb,var(--club-1) 35%,transparent)}
+
+/* ---------- shell ---------- */
+:root[data-skin=stad][data-theme=light] .sh-rail{background:linear-gradient(180deg,rgba(255,255,255,.62),rgba(250,249,245,.42));border-right:1px solid var(--hair);box-shadow:1px 0 0 rgba(255,255,255,.6),12px 0 30px -24px rgba(20,32,74,.25);
+  --tx:#14204A;--tx2:#3A4568;--mu:#5A6380;--s2:rgba(30,46,90,.05);--s3:rgba(30,46,90,.08);--rule:rgba(30,46,90,.10)}
+:root[data-skin=stad][data-theme=light] .sh-club .k-crest,:root[data-skin=stad][data-theme=light] .sh-club>svg{filter:drop-shadow(0 4px 10px color-mix(in srgb,var(--club-1) 35%,transparent))}
+:root[data-skin=stad][data-theme=light] .sh-nav__gh{opacity:1}
+:root[data-skin=stad][data-theme=light] .sh-nav__i:hover{background:var(--l-fill2)}
+:root[data-skin=stad][data-theme=light] .sh-nav__i.is-on{color:var(--gold2);background:linear-gradient(90deg,rgba(201,148,52,.22),rgba(201,148,52,.05));box-shadow:inset 0 0 0 1px rgba(169,122,36,.28)}
+:root[data-skin=stad][data-theme=light] .sh-nav__n{color:#1B1405;background:linear-gradient(180deg,#F6DFA8,#D6AE60);box-shadow:inset 0 -1px 0 rgba(122,84,26,.35)}
+:root[data-skin=stad][data-theme=light] .sh-me .k-face,:root[data-skin=stad][data-theme=light] .sh-me>svg,:root[data-skin=stad][data-theme=light] .sh-me>span:first-child:not(.ell){box-shadow:0 0 0 2px rgba(169,122,36,.55)}
+:root[data-skin=stad][data-theme=light] .sh-rail__f .k-ibtn:hover{background:var(--l-fill2)}
+
+:root[data-skin=stad][data-theme=light] .sh-top .k-ibtn,:root[data-skin=stad][data-theme=light] .sh-search{background:rgba(255,255,255,.62);box-shadow:inset 0 0 0 1px var(--l-line),0 6px 14px -10px rgba(20,32,74,.35);color:var(--tx2)}
+:root[data-skin=stad][data-theme=light] .sh-top .k-ibtn:hover,:root[data-skin=stad][data-theme=light] .sh-search:hover{background:rgba(255,255,255,.9);color:var(--tx)}
+:root[data-skin=stad][data-theme=light] .sh-top .sh-back{background:transparent;box-shadow:none;color:var(--mu)}
+:root[data-skin=stad][data-theme=light] .sh-crumb span{color:var(--gold2)}
+:root[data-skin=stad][data-theme=light] .sh-bell .k-badge{box-shadow:0 0 0 2px #F6F5F1}
+:root[data-skin=stad][data-theme=light] .sh-date,:root[data-skin=stad][data-theme=light] button.sh-date{background:rgba(255,255,255,.62);border:1px solid var(--l-line);box-shadow:0 6px 14px -10px rgba(20,32,74,.35)}
+:root[data-skin=stad][data-theme=light] button.sh-date:hover{background:rgba(255,255,255,.9)}
+:root[data-skin=stad][data-theme=light] .sh-date::before{color:var(--gold)}
+
+/* Devam: still the gold game button; on light it gets a brass rim and a warm drop shadow so it pops */
+:root[data-skin=stad][data-theme=light] .sh-devam{
+  background:linear-gradient(180deg,#FBE3A6 0%,#E2B65E 48%,#B98A36 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.8),inset 0 -4px 0 rgba(122,84,26,.55),0 0 0 1px rgba(150,104,28,.75),0 0 0 5px rgba(201,148,52,.16),0 0 26px 2px rgba(226,178,80,.40),0 14px 26px -10px rgba(110,72,16,.55)}
+:root[data-skin=stad][data-theme=light] .sh-devam:active{box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(122,84,26,.55),inset 0 3px 8px rgba(90,60,15,.35),0 0 0 1px rgba(150,104,28,.7),0 0 14px rgba(226,178,80,.3),0 6px 14px -8px rgba(110,72,16,.5)}
+:root[data-skin=stad][data-theme=light] .sh-devam__go{color:#F2D9A0;box-shadow:inset 0 0 0 1px rgba(242,217,160,.3),0 2px 6px rgba(60,40,8,.35)}
+:root[data-skin=stad][data-theme=light] .sh-devam.is-match{background:linear-gradient(180deg,#FFEFC8 0%,#EEC473 45%,#C8963F 100%)}
+:root[data-skin=stad][data-theme=light] .sh-devam__more{background:rgba(255,255,255,.62);color:var(--gold2);box-shadow:inset 0 0 0 1px rgba(169,122,36,.45),0 6px 14px -10px rgba(20,32,74,.35)}
+:root[data-skin=stad][data-theme=light] .sh-devam.is-match+.sh-devam__more{background:rgba(255,255,255,.62);color:var(--gold2)}
+:root[data-skin=stad][data-theme=light] .sh-devam__more:hover{background:rgba(201,148,52,.18)}
+
+:root[data-skin=stad][data-theme=light] .sh-tabs a{background:rgba(255,255,255,.55);box-shadow:inset 0 0 0 1px var(--l-line)}
+:root[data-skin=stad][data-theme=light] .sh-tabs a:hover{background:rgba(255,255,255,.85)}
+:root[data-skin=stad][data-theme=light] .sh-tabs a.is-on,:root[data-skin=stad][data-theme=light] .pl-tabs button.is-on{color:var(--gold2);background:linear-gradient(180deg,rgba(236,201,128,.42),rgba(236,201,128,.18));box-shadow:inset 0 0 0 1px rgba(169,122,36,.5)}
+:root[data-skin=stad][data-theme=light] .sh-mast:not(:has(.sh-mast__row)){background:linear-gradient(180deg,rgba(231,236,240,.7),rgba(231,236,240,0))}
+@media (max-width:760px){
+  :root[data-skin=stad][data-theme=light] .sh-bot{background:linear-gradient(180deg,rgba(250,250,247,.9),rgba(238,240,240,.97));border-top:1px solid var(--l-line);box-shadow:0 -10px 30px -18px rgba(20,32,74,.35)}
+  :root[data-skin=stad][data-theme=light] .sh-bot>a.is-on{background:rgba(201,148,52,.16)}
+  :root[data-skin=stad][data-theme=light] .sh-devam__more--bot{background:#1A1306;color:#F2D9A0;box-shadow:0 0 0 2px #F6F5F1,inset 0 0 0 1px rgba(217,180,106,.5)}
+}
+
+/* quick theme toggle in the top bar (sun / moon) */
+.sh-theme{display:none}
+:root[data-skin=stad] .sh-theme{display:grid;place-items:center}
+:root[data-skin=stad] .sh-theme svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+:root[data-skin=stad] .sh-theme:hover{color:var(--gold2)!important}
+:root[data-skin=stad][data-theme=light] .sh-theme{color:var(--gold)}
+@media (max-width:760px){ :root[data-skin=stad] .sh-theme{display:none} }
+
+/* ---------- shared components ---------- */
+:root[data-skin=stad][data-theme=light] .k-pn,:root[data-skin=stad][data-theme=light] .kx-pn,:root[data-skin=stad][data-theme=light] .gx-g{background:var(--glass);border-color:var(--glass-line);box-shadow:var(--glass-sh)}
+:root[data-skin=stad][data-theme=light] .k-pn--stage{border-color:rgba(169,122,36,.35)}
+:root[data-skin=stad][data-theme=light] .k-btn{color:var(--tx);background:rgba(255,255,255,.6);box-shadow:inset 0 0 0 1px var(--l-line2)}
+:root[data-skin=stad][data-theme=light] .k-btn:hover{background:rgba(255,255,255,.95)}
+:root[data-skin=stad][data-theme=light] .k-btn--pri,:root[data-skin=stad][data-theme=light] .k-btn--pri:hover{color:#1A1306;background:linear-gradient(180deg,#FBE3A6 0%,#E2B65E 50%,#B98A36 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.75),inset 0 -3px 0 rgba(122,84,26,.5),0 0 0 1px rgba(150,104,28,.7),0 0 16px rgba(226,178,80,.3),0 8px 16px -8px rgba(110,72,16,.5)}
+:root[data-skin=stad][data-theme=light] .k-btn--pri:active{box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 2px 6px rgba(90,60,15,.35),0 0 0 1px rgba(150,104,28,.65)}
+:root[data-skin=stad][data-theme=light] .k-btn--sec{background:rgba(236,201,128,.22);color:var(--gold2);box-shadow:inset 0 0 0 1px rgba(169,122,36,.55)}
+:root[data-skin=stad][data-theme=light] .k-btn--sec:hover{background:rgba(236,201,128,.38)}
+:root[data-skin=stad][data-theme=light] .k-btn--ghost,:root[data-skin=stad][data-theme=light] .k-btn--quiet{background:transparent;color:var(--tx);box-shadow:inset 0 0 0 1px var(--l-line2)}
+:root[data-skin=stad][data-theme=light] .k-btn--quiet{box-shadow:none;color:var(--tx2)}
+:root[data-skin=stad][data-theme=light] .k-btn--ghost:hover,:root[data-skin=stad][data-theme=light] .k-btn--quiet:hover{background:var(--l-fill2);color:var(--tx)}
+:root[data-skin=stad][data-theme=light] .k-btn--neg{box-shadow:inset 0 0 0 1px rgba(217,72,72,.45)}
+:root[data-skin=stad][data-theme=light] .k-ibtn:hover{background:var(--l-fill2)}
+
+:root[data-skin=stad][data-theme=light] .k-chip,:root[data-skin=stad][data-theme=light] .kx-chip{color:var(--tx2);background:rgba(255,255,255,.55);box-shadow:inset 0 0 0 1px var(--l-line)}
+:root[data-skin=stad][data-theme=light] .k-chip:hover,:root[data-skin=stad][data-theme=light] .kx-chip:hover{color:var(--tx);background:rgba(255,255,255,.9)}
+:root[data-skin=stad][data-theme=light] .k-chip.is-on,:root[data-skin=stad][data-theme=light] .kx-chip.is-on{color:var(--gold2);background:linear-gradient(180deg,rgba(236,201,128,.42),rgba(236,201,128,.18));box-shadow:inset 0 0 0 1px rgba(169,122,36,.5)}
+:root[data-skin=stad][data-theme=light] .k-seg{background:rgba(255,255,255,.5);box-shadow:inset 0 0 0 1px var(--l-line)}
+:root[data-skin=stad][data-theme=light] .k-seg button.is-on,:root[data-skin=stad][data-theme=light] .sq-main .kx-bar:first-of-type .kx-chips .kx-chip.is-on{color:#1A1306;background:linear-gradient(180deg,#F8DD9E,#D9AE5C);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 0 0 1px rgba(150,104,28,.45),0 3px 8px -4px rgba(110,72,16,.5)}
+:root[data-skin=stad][data-theme=light] .k-tag{background:var(--l-fill2);color:var(--tx2)}
+:root[data-skin=stad][data-theme=light] .k-tag--acc{background:rgba(236,201,128,.32);color:var(--gold2)}
+:root[data-skin=stad][data-theme=light] .k-kbd{background:rgba(255,255,255,.7);box-shadow:inset 0 0 0 1px var(--l-line)}
+:root[data-skin=stad][data-theme=light] .k-pos{background:rgba(255,255,255,.6);color:var(--tx2);box-shadow:inset 0 0 0 1px var(--l-line)}
+:root[data-skin=stad][data-theme=light] .k-pos--gk{color:var(--gold2);box-shadow:inset 0 0 0 1px rgba(169,122,36,.5)}
+
+/* tables */
+:root[data-skin=stad][data-theme=light] .k-tbl th,:root[data-skin=stad][data-theme=light] .kx-t th{background:var(--l-head);color:var(--mu)}
+:root[data-skin=stad][data-theme=light] .k-tbl tbody tr:hover td,:root[data-skin=stad][data-theme=light] .kx-t tbody tr:hover td{background:rgba(30,46,90,.04)}
+:root[data-skin=stad][data-theme=light] .k-tbl tr.is-own td,:root[data-skin=stad][data-theme=light] .kx-t tbody tr.is-own td,:root[data-skin=stad][data-theme=light] .hm4-lt tr.is-you td{background:linear-gradient(90deg,rgba(236,201,128,.45),rgba(236,201,128,.14));border-bottom-color:rgba(169,122,36,.35);border-top-color:rgba(169,122,36,.35)}
+:root[data-skin=stad][data-theme=light] .hm4-lt tr.is-you+tr td{border-top-color:rgba(169,122,36,.35)}
+:root[data-skin=stad][data-theme=light] .k-tbl tr.is-sel td,:root[data-skin=stad][data-theme=light] .kx-t tbody tr.is-sel td{background:rgba(47,127,184,.08)}
+:root[data-skin=stad][data-theme=light] .k-tbl td.is-sticky,:root[data-skin=stad][data-theme=light] .k-tbl th.is-sticky,:root[data-skin=stad][data-theme=light] .kx-t .kx-stk{background:var(--l-panel)}
+
+/* inputs */
+:root[data-skin=stad][data-theme=light] .k-in,:root[data-skin=stad][data-theme=light] .k-sel,:root[data-skin=stad][data-theme=light] .kx-search{background-color:rgba(255,255,255,.7);border:1px solid var(--l-line2);color:var(--tx)}
+:root[data-skin=stad][data-theme=light] .k-sel option{background:#F7F6F2;color:#14204A}
+:root[data-skin=stad][data-theme=light] .k-in:focus,:root[data-skin=stad][data-theme=light] .k-sel:focus,:root[data-skin=stad][data-theme=light] .kx-search:focus{border-color:rgba(169,122,36,.7);box-shadow:0 0 0 3px rgba(201,148,52,.2)}
+:root[data-skin=stad][data-theme=light] .k-in::placeholder,:root[data-skin=stad][data-theme=light] .kx-search::placeholder{color:var(--mu)}
+
+/* sheets, menus, toasts, tooltips: frosted ivory */
+:root[data-skin=stad][data-theme=light] .k-sh{background:linear-gradient(180deg,#FBFAF6,#F1F1EC);border:1px solid var(--l-line);box-shadow:var(--e-sheet),inset 0 1px 0 #fff}
+:root[data-skin=stad][data-theme=light] .k-toast{background:linear-gradient(180deg,#FFFDF7,#F4F1E8);color:var(--tx);border:1px solid rgba(169,122,36,.45)}
+:root[data-skin=stad][data-theme=light] .k-toast--neg{background:linear-gradient(180deg,#FFF3F1,#FBE4E1);border-color:rgba(217,72,72,.5);color:#7A1C1C}
+:root[data-skin=stad][data-theme=light] .k-tip{background:#14204A;color:#F4EFE5}
+:root[data-skin=stad][data-theme=light] .kx-ctx,:root[data-skin=stad][data-theme=light] .sh-advm,:root[data-skin=stad][data-theme=light] .kx-colpick__m,:root[data-skin=stad][data-theme=light] .kx-legend__m{background:linear-gradient(180deg,rgba(253,252,248,.97),rgba(242,242,237,.97));border:1px solid var(--l-line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+:root[data-skin=stad][data-theme=light] .kx-ctx__h{color:var(--gold2)}
+:root[data-skin=stad][data-theme=light] .kx-ctx button:hover,:root[data-skin=stad][data-theme=light] .kx-ctx a:hover,:root[data-skin=stad][data-theme=light] .kx-ctx button:focus-visible,:root[data-skin=stad][data-theme=light] .kx-ctx a:focus-visible{background:rgba(236,201,128,.3);color:var(--gold2)}
+
+/* kx building blocks */
+:root[data-skin=stad][data-theme=light] a.kx-row:hover,:root[data-skin=stad][data-theme=light] button.kx-row:hover{background:var(--l-fill)}
+:root[data-skin=stad][data-theme=light] .kx-meter{background:var(--l-fill2)}
+:root[data-skin=stad][data-theme=light] .kx-ha{box-shadow:inset 0 0 0 1px var(--l-line2)}
+:root[data-skin=stad][data-theme=light] .kx-at.b4{background:rgba(236,201,128,.35);box-shadow:inset 0 0 0 1px rgba(169,122,36,.45)}
+:root[data-skin=stad][data-theme=light] .kx-form i,:root[data-skin=stad][data-theme=light] .kx-form i.is-D,:root[data-skin=stad][data-theme=light] .gx-fc i{background:rgba(122,130,150,.10);color:#5A6380;box-shadow:inset 0 0 0 1.5px rgba(122,130,150,.5)}
+:root[data-skin=stad][data-theme=light] .kx-form i.is-W,:root[data-skin=stad][data-theme=light] .gx-fc i.is-W{background:radial-gradient(circle at 50% 30%,rgba(255,255,255,.7),rgba(30,154,98,.14));color:var(--good-tx);box-shadow:inset 0 0 0 1.5px rgba(30,154,98,.65),0 4px 10px -6px rgba(30,154,98,.6)}
+:root[data-skin=stad][data-theme=light] .kx-form i.is-L,:root[data-skin=stad][data-theme=light] .gx-fc i.is-L{background:radial-gradient(circle at 50% 30%,rgba(255,255,255,.7),rgba(217,72,72,.12));color:var(--neg-tx);box-shadow:inset 0 0 0 1.5px rgba(217,72,72,.6),0 4px 10px -6px rgba(217,72,72,.6)}
+:root[data-skin=stad][data-theme=light] .gx-fc i.is-0{background:rgba(255,255,255,.5);box-shadow:inset 0 0 0 1.5px var(--l-line)}
+:root[data-skin=stad][data-theme=light] .kx-res{background:rgba(122,130,150,.12);color:#4A5370}
+:root[data-skin=stad][data-theme=light] .kx-res.is-W{background:var(--good-soft);color:var(--good-tx)} :root[data-skin=stad][data-theme=light] .kx-res.is-L{background:var(--neg-soft);color:var(--neg-tx)}
+
+/* ring gauge: track and centre follow the panel */
+:root[data-skin=stad][data-theme=light] .gx-ring{background:conic-gradient(var(--c) calc(var(--v)*1%),rgba(30,46,90,.09) 0);filter:drop-shadow(0 6px 12px rgba(20,32,74,.12))}
+:root[data-skin=stad][data-theme=light] .gx-ring::before{background:radial-gradient(circle at 50% 30%,#FFFFFF,#F1F0EB);box-shadow:inset 0 1px 3px rgba(20,32,74,.08)}
+:root[data-skin=stad][data-theme=light] .gx-ring b{color:var(--tx)}
+/* status chips and icon tiles: deeper ink for contrast on light */
+:root[data-skin=stad][data-theme=light] .gx-due{background:rgba(47,127,184,.13);color:#1D5E8C}
+:root[data-skin=stad][data-theme=light] .gx-due--hi{background:rgba(217,72,72,.12);color:#A82A2A}
+:root[data-skin=stad][data-theme=light] .gx-due--md{background:rgba(236,201,128,.38);color:#7A500C}
+:root[data-skin=stad][data-theme=light] .gx-due--ok{background:rgba(30,154,98,.13);color:#11714A}
+:root[data-skin=stad][data-theme=light] .gx-ico{background:rgba(47,127,184,.12);color:#1D5E8C}
+:root[data-skin=stad][data-theme=light] .gx-ico--hi{background:rgba(217,72,72,.11);color:#A82A2A}
+:root[data-skin=stad][data-theme=light] .gx-ico--md{background:rgba(236,201,128,.35);color:#7A500C}
+:root[data-skin=stad][data-theme=light] .gx-ico--lo{background:rgba(30,154,98,.12);color:#11714A}
+:root[data-skin=stad][data-theme=light] .gx-chip{background:rgba(236,201,128,.32);color:#7A500C;border-color:rgba(169,122,36,.4)}
+/* scoreboard plate stays a dark board: it is an object in the stadium, not a surface */
+:root[data-skin=stad][data-theme=light] .gx-plate{background:linear-gradient(180deg,#1A2550,#0E1634);border-color:rgba(169,122,36,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 8px 18px -8px rgba(20,32,74,.55)}
+:root[data-skin=stad][data-theme=light] .gx-plate span{color:#C3BBAC}
+:root[data-skin=stad][data-theme=light] .gx-plate b{color:#F2D9A0}
+:root[data-skin=stad][data-theme=light] .gx-quote{border-left-color:var(--gold)}
+
+/* ---------- Merkez ---------- */
+:root[data-skin=stad][data-theme=light] .hm4-hero{border-color:rgba(169,122,36,.32)!important;
+  background:radial-gradient(420px 260px at 14% 55%,color-mix(in srgb,var(--hh,#9B2347) 38%,transparent),transparent 70%),
+   radial-gradient(420px 260px at 86% 55%,color-mix(in srgb,var(--ha,#F2B705) 30%,transparent),transparent 70%),
+   radial-gradient(500px 200px at 50% -10%,rgba(255,236,196,.8),transparent 70%),
+   linear-gradient(180deg,rgba(255,254,250,.9),rgba(246,245,240,.78))!important;
+  box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(20,32,74,.06),0 30px 60px -30px rgba(20,32,74,.4)!important}
+:root[data-skin=stad][data-theme=light] .hm4-hero::before{border-color:rgba(30,46,90,.09)}
+:root[data-skin=stad][data-theme=light] .hm4-hero::after{background:linear-gradient(180deg,rgba(255,226,160,.38),rgba(255,236,196,.12) 55%,transparent 90%)}
+:root[data-skin=stad][data-theme=light] .hm4-cw{filter:drop-shadow(0 0 24px color-mix(in srgb,var(--h1) 40%,transparent)) drop-shadow(0 12px 14px rgba(20,32,74,.28))}
+:root[data-skin=stad][data-theme=light] .hm4-fm i{background:rgba(30,46,90,.14)}
+:root[data-skin=stad][data-theme=light] .hm4-mid em{color:var(--gold)}
+:root[data-skin=stad][data-theme=light] .hm4-date{text-shadow:0 1px 0 #fff}
+:root[data-skin=stad][data-theme=light] .hm4-prob__bar i{background:rgba(122,130,150,.4)}
+:root[data-skin=stad][data-theme=light] .hm4-prob__bar i.is-h{background:linear-gradient(90deg,var(--hh),color-mix(in srgb,var(--hh) 70%,#fff))}
+:root[data-skin=stad][data-theme=light] .hm4-prob__bar i.is-a{background:linear-gradient(90deg,color-mix(in srgb,var(--ha) 70%,#fff),var(--ha))}
+:root[data-skin=stad][data-theme=light] .hm4-td:hover,:root[data-skin=stad][data-theme=light] .hm4-lt tr:hover td{background:var(--l-fill)}
+:root[data-skin=stad][data-theme=light] .hm4-sq__c.is-neg b{color:var(--neg-tx)}
+:root[data-skin=stad][data-theme=light] .hm4-th{box-shadow:inset 0 0 0 1px rgba(30,46,90,.08)}
+:root[data-skin=stad][data-theme=light] .hm4-th>span:first-child{background:rgba(255,253,246,.88);color:#7A500C}
+:root[data-skin=stad][data-theme=light] .hm4-th--lg{background:linear-gradient(180deg,rgba(255,255,255,.18),transparent),repeating-linear-gradient(90deg,#4FA06C 0 28px,#5CAD78 28px 56px)}
+:root[data-skin=stad][data-theme=light] .hm4-th--lg::after,:root[data-skin=stad][data-theme=light] .hm4-th--lg::before{border-color:rgba(255,255,255,.75)}
+:root[data-skin=stad][data-theme=light] .hm4-th--lg::before{background:rgba(255,255,255,.75)}
+:root[data-skin=stad][data-theme=light] .hm4-th--tr{background:radial-gradient(120px 80px at 30% 30%,rgba(255,240,200,.8),transparent),linear-gradient(135deg,#E8C77E,#B98A36)}
+:root[data-skin=stad][data-theme=light] .hm4-th--cl{background:radial-gradient(120px 80px at 75% 60%,color-mix(in srgb,var(--b,#7CC6F0) 45%,transparent),transparent),linear-gradient(135deg,color-mix(in srgb,var(--a,#9B2347) 55%,#fff),var(--a,#9B2347))}
+:root[data-skin=stad][data-theme=light] .hm4-th__cr{filter:drop-shadow(0 4px 8px rgba(20,32,74,.3))}
