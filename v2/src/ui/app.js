@@ -39,7 +39,6 @@ export function jobless() {
   const u = sel.unemployed?.();
   return !!(u && u.unemployed) && !wizardPending();
 }
-const navSections = () => (jobless() ? SECTIONS.filter((s) => !CLUB_SECTIONS.has(s.k)) : SECTIONS);
 
 const state = { current: null, scrollKey: '', devamBusy: false, scrollMem: {}, adv: null, renderDue: false, goal: null, pageMem: {}, histIdx: 0, histSeq: 0 };
 /** A "Şu güne git" target that a match (or a decision) interrupted: Devam carries on to it. Null when none is pending. */
@@ -53,7 +52,7 @@ function pendingGoal() {
 export function applySettings(st = sel.settings()) {
   const r = document.documentElement;
   r.dataset.theme = st.theme === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : st.theme;
-  const skin = st.skin || 'gece'; if (skin !== 'cini') r.dataset.skin = skin; else delete r.dataset.skin;   // look: typeface + colours (skins.css)
+  const skin = st.skin || 'kurmay'; if (skin !== 'cini') r.dataset.skin = skin; else delete r.dataset.skin;   // look: typeface + colours (skins.css)
   if (st.cb) r.dataset.cb = 'on'; else delete r.dataset.cb;
   r.dataset.nav = st.nav;
   r.dataset.density = st.density;
@@ -101,8 +100,6 @@ function applyClub() {
   if (!clash(cu)) r.style.setProperty('--club-ui', cu);
   r.style.setProperty('--kit', kitPattern(c2, crestDiv(club)));
 }
-/** Masthead pitch-line motif (centre circle and box corner in chalk). */
-const MAST_LINES = '<svg class="sh-mast__lines" viewBox="0 0 1200 140" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><g fill="none" stroke="var(--chalk-line)" stroke-width="2"><circle cx="880" cy="70" r="118"/><path d="M880 -60V200"/><circle cx="880" cy="70" r="4" fill="var(--chalk-line)"/><path d="M1220 -10H1090V150H1220"/></g></svg>';
 /** League position line for the club card ("Süper Lig, 4. sırada"). */
 function leagueLine(me) {
   try { const t = sel.table(me.comp.id); const i = t.findIndex((x) => x.clubId === me.club.id); if (i >= 0 && t.some((x) => x.p > 0 || x.pld > 0 || x.played > 0)) return `${me.comp.name}, ${t[i].pos || i + 1}. sırada`; } catch { /* no table yet */ }
@@ -113,47 +110,67 @@ function leagueLine(me) {
 const root = () => /** @type {HTMLElement} */ (document.getElementById('app'));
 function sectionOf(sc) { return SECTIONS.find((s) => s.k === sc.section); }
 
+/** Left menu: grouped like a staff room's day (Oyun, Takım, Rekabet, Piyasa, Kulüp, Kariyer). Each item is one landing hash;
+ * `sec` ties it to a SECTIONS entry (sub-tabs), `on` lists extra hash prefixes that light it up. */
+export const NAV = [
+  { g: 'Oyun', items: [{ k: 'home', l: 'Merkez', i: 'home', href: '#/merkez', on: ['#/haberler'] }, { k: 'inbox', l: 'Gelen kutusu', i: 'mail', href: '#/gelen', badge: 'unread' }, { k: 'cal', l: 'Takvim', i: 'calendar', href: '#/takvim' }] },
+  { g: 'Takım', club: true, items: [{ k: 'squad', l: 'Kadro', i: 'squad', href: '#/kadro', on: ['#/oyuncu', '#/karsilastir'] }, { k: 'tactics', l: 'Taktik', i: 'tactic', href: '#/taktik' }, { k: 'training', l: 'Antrenman', i: 'train', href: '#/antrenman' }, { k: 'youth', l: 'Gelişim ve altyapı', i: 'chart', href: '#/altyapi' }] },
+  { g: 'Rekabet', items: [{ k: 'comps', l: 'Maçlar', i: 'whistle', href: '#/maclar', on: ['#/mac/', '#/sezon'] }, { k: 'table', l: 'Puan durumu', i: 'comps', href: '#/maclar/lig' }] },
+  { g: 'Piyasa', club: true, items: [{ k: 'transfer', l: 'Transfer', i: 'transfer', href: '#/transfer' }, { k: 'scout', l: 'Gözlem', i: 'scout', href: '#/transfer/gozlem' }] },
+  { g: 'Kulüp', club: true, items: [{ k: 'club', l: 'Kulüp', i: 'club', href: '#/kulup', on: ['#/kulupler'] }, { k: 'fin', l: 'Finans', i: 'euro', href: '#/finans' }, { k: 'staff', l: 'Teknik ekip', i: 'staff', href: '#/ekip' }] },
+  { g: 'Kariyer', items: [{ k: 'career', l: 'Menajer', i: 'briefcase', href: '#/kariyer' }, { k: 'jobs', l: 'İş piyasası', i: 'scout', href: '#/kariyer/isler' }] },
+];
+/** The menu item a hash belongs to: exact landing hash first, then the longest prefix, then the screen's section landing. */
+function navItemFor(hash, sc) {
+  const path = hash.split('?')[0]; const all = NAV.flatMap((g) => g.items);
+  let best = all.find((it) => it.href === path); if (best) return best;
+  let len = 0;
+  for (const it of all) for (const pre of [it.href, ...(it.on || [])]) if (path.startsWith(pre + (pre.endsWith('/') ? '' : '/')) && pre.length > len && !(it.k === 'table' && sc.section !== 'comps')) { best = it; len = pre.length; }
+  if (best) return best;
+  const sec = sectionOf(sc); return sec ? all.find((it) => it.href === sec.href) || null : null;
+}
+const navGroups = () => (jobless() ? NAV.filter((g) => !g.club) : NAV);
+
 function renderShell(sc, hash) {
   const me = sel.me(); const club = me.club;
   // jobless on a free route inside a club section (a player profile): no club tabs or crumb to dead pages
   const sec0 = sectionOf(sc);
   const sec = sec0 && jobless() && CLUB_SECTIONS.has(sec0.k) ? { ...sec0, l: '', tabs: [] } : sec0;
   const unread = sel.unread();
-  const navItem = (s) => h('a', { class: ['sh-nav__i', sec && sec.k === s.k && 'is-on'], href: s.href, 'aria-current': sec && sec.k === s.k ? 'page' : null, 'data-tip': s.l }, icon(s.i), h('span', null, s.l), s.k === 'home' && unread ? h('span', { class: 'sh-nav__n' }, unread) : null);
-  const rail = h('aside', { class: 'sh-rail grain', 'aria-label': 'Ana menü' },
-    h('a', { class: 'sh-brand', href: '#/merkez', translate: 'no', 'aria-label': 'Futbol Menajer 26: Merkez' }, h('img', { src: 'assets/brand/mark.svg', alt: '', width: 30, height: 30 }), h('span', null, h('b', null, 'Menajer'), h('i', null, '26'))),
-    club && h('a', { class: 'sh-club', href: '#/kulup', 'data-tip': club.name }, h('span', { class: 'sh-club__in' }, crest(club, 48), h('span', { class: 'ell' }, h('b', { class: 'ell' }, clubShort(club, 16)), h('small', { class: 'ell' }, leagueLine(me)))), h('span', { class: 'sh-club__st', 'aria-hidden': 'true' }, h('i'), h('i'))),
-    h('nav', { class: 'sh-nav' }, navSections().map(navItem)),
+  const cur = navItemFor(hash, sc);
+  const navItem = (it) => h('a', { class: ['sh-nav__i', cur && cur.k === it.k && 'is-on'], href: it.href, 'aria-current': cur && cur.k === it.k ? 'page' : null, 'data-tip': it.l },
+    icon(it.i, { size: 18 }), h('span', { class: 'ell' }, it.l), it.badge === 'unread' && unread ? h('span', { class: 'sh-nav__n' }, unread) : null);
+  const rail = h('aside', { class: 'sh-rail', 'aria-label': 'Ana menü' },
+    h('a', { class: 'sh-brand', href: '#/merkez', translate: 'no', 'aria-label': 'Futbol Menajer 26: Merkez' }, h('i', { class: 'sh-brand__m', 'aria-hidden': 'true' }), h('b', null, 'MENAJER'), h('span', null, '26')),
+    club && h('a', { class: 'sh-club', href: '#/kulup', 'data-tip': club.name }, crest(club, 34), h('span', { class: 'sh-club__t' }, h('b', { class: 'ell' }, clubShort(club, 22)), h('small', { class: 'ell' }, leagueLine(me))), h('span', { class: 'sh-club__kit', 'aria-hidden': 'true' })),
+    h('nav', { class: 'sh-nav' }, navGroups().map((g) => h('div', { class: 'sh-nav__g' }, h('p', { class: 'sh-nav__gh' }, g.g), g.items.map(navItem)))),
     h('div', { class: 'sh-rail__f' },
-      h('a', { class: 'sh-me', href: '#/kariyer' }, face(me.person.id, club, 34, me.person.ext?.look || me.person.look || {}), h('span', { class: 'ell' }, h('b', { class: 'ell' }, me.person.name), h('small', null, `Teknik direktör${me.season > 1 ? `, ${me.season}. sezon` : ''}`))),
-      h('a', { class: 'k-ibtn', href: '#/ayarlar', 'aria-label': 'Ayarlar', 'data-tip': 'Ayarlar' }, icon('gear'))));
+      h('a', { class: 'sh-me', href: '#/kariyer' }, face(me.person.id, club, 28, me.person.ext?.look || me.person.look || {}), h('span', { class: 'ell' }, h('b', { class: 'ell' }, me.person.name), h('small', null, `Teknik direktör${me.season > 1 ? `, ${me.season}. sezon` : ''}`))),
+      h('a', { class: 'k-ibtn', href: '#/ayarlar', 'aria-label': 'Ayarlar', 'data-tip': 'Ayarlar' }, icon('gear', { size: 18 }))));
 
-  const topSections = h('nav', { class: 'sh-topnav', 'aria-label': 'Bölümler' }, navSections().map((s) => h('a', { href: s.href, class: sec && sec.k === s.k ? 'is-on' : '', 'aria-current': sec && sec.k === s.k ? 'page' : null }, s.l)));
   const title = typeof sc.title === 'function' ? sc.title(state.current?.params || {}) : sc.title;
+  const crumbHead = cur && cur.l !== title ? cur.l : sec && sec.l && sec.l !== title ? sec.l : '';
   const top = h('header', { class: 'sh-top' },
+    h('button', { type: 'button', class: 'k-ibtn sh-more', 'aria-label': 'Menü', 'data-tip': 'Menü', onclick: () => openMore() }, icon('menu')),
     h('button', { type: 'button', class: 'k-ibtn sh-back', 'aria-label': 'Geri', 'data-tip': 'Geri (Alt+←)', onclick: back }, icon('back')),
-    h('a', { class: 'sh-topbrand', href: '#/merkez', 'aria-label': 'Merkez' }, h('img', { src: 'assets/brand/mark.svg', alt: '', width: 28, height: 28 }), club && crest(club, 26)),
-    topSections,
-    h('div', { class: 'sh-crumb ell' }, sec && sec.l && sec.l !== title ? h('span', null, sec.l) : null, h('b', { class: 'ell' }, title)),
-    h('button', { type: 'button', class: 'sh-search', onclick: openSearch, 'aria-label': 'Ara: oyuncu, kulüp, kişi' }, icon('search', { size: 18 }), h('span', null, 'Oyuncu, kulüp, kişi ara'), kbd('/')),
+    h('button', { type: 'button', class: 'k-ibtn sh-fwd', 'aria-label': 'İleri', 'data-tip': 'İleri (Alt+→)', onclick: () => history.forward() }, icon('next')),
+    h('div', { class: 'sh-crumb ell' }, crumbHead ? h('span', null, crumbHead) : null, h('b', { class: 'ell' }, title)),
+    h('button', { type: 'button', class: 'sh-search', onclick: openSearch, 'aria-label': 'Ara: oyuncu, kulüp, kişi' }, icon('search', { size: 16 }), h('span', null, 'Oyuncu, kulüp, kişi ara'), kbd('/')),
     h('button', { type: 'button', class: 'k-ibtn sh-search-i', onclick: openSearch, 'aria-label': 'Ara', 'data-tip': 'Ara (/)' }, icon('search')),
-    h('button', { type: 'button', class: 'k-ibtn', onclick: openNotifications, 'aria-label': `Bildirimler${unread ? `: ${unread} okunmamış` : ''}`, 'data-tip': 'Bildirimler' }, icon('bell'), unread ? h('span', { class: 'k-badge k-badge--live' }, unread) : null),
-    h('a', { class: 'k-ibtn sh-gear', href: '#/ayarlar', 'aria-label': 'Ayarlar', 'data-tip': 'Ayarlar' }, icon('gear')),
+    h('button', { type: 'button', class: 'k-ibtn sh-bell', onclick: openNotifications, 'aria-label': `Bildirimler${unread ? `: ${unread} okunmamış` : ''}`, 'data-tip': 'Bildirimler' }, icon('bell'), unread ? h('span', { class: 'k-badge k-badge--live' }, unread) : null),
     h('button', { type: 'button', class: 'sh-date', onclick: () => openCalendar(), 'aria-label': `${fmt.long(sel.date())}, ${fmt.dayName(sel.date())}: takvimi aç`, 'data-tip': 'Takvim' }, h('b', null, fmt.long(sel.date())), h('small', null, fmt.dayName(sel.date()))),
     devamButton(sc, 'top'));
 
-  const tabs = sec ? h('nav', { class: 'sh-tabs', 'aria-label': `${sec.l} alt sayfaları` }, h('div', { class: 'sh-tabs__in' }, sec.tabs.map(([href, l, badge]) => {
+  const tabs = sec && sec.tabs.length ? h('nav', { class: 'sh-tabs', 'aria-label': `${sec.l} alt sayfaları` }, h('div', { class: 'sh-tabs__in' }, sec.tabs.map(([href, l, badge]) => {
     const on = hash.split('?')[0] === href || (href !== sec.href && hash.startsWith(href + '/'));
     return h('a', { href, class: on ? 'is-on' : '', 'aria-current': on ? 'page' : null }, l, badge === 'unread' && unread ? h('span', { class: 'sh-tabs__n' }, unread) : null);
-  })), h('button', { type: 'button', class: 'sh-save', onclick: async () => { const r = await act.save(); toast(r?.msg || 'Kariyer kaydedildi', { tone: r && r.ok === false ? 'neg' : '' }); } }, icon('save', { size: 16 }), h('span', null, 'Kaydet'))) : h('nav', { class: 'sh-tabs sh-tabs--empty' });
+  })), h('button', { type: 'button', class: 'sh-save', onclick: async () => { const r = await act.save(); toast(r?.msg || 'Kariyer kaydedildi', { tone: r && r.ok === false ? 'neg' : '' }); } }, icon('save', { size: 15 }), h('span', null, 'Kaydet'))) : h('nav', { class: 'sh-tabs sh-tabs--empty' });
 
   const MT = jobless() ? JOBLESS_TABS : MOBILE_TABS;
-  const more = navSections().filter((s) => !MT.includes(s.k));
   const tab = (k) => { if (k === 'jobs') { const on = hash.startsWith('#/kariyer/isler'); return h('a', { href: '#/kariyer/isler', class: on ? 'is-on' : '', 'aria-current': on ? 'page' : null }, icon('scout'), h('span', null, 'İş piyasası')); }
     const s = SECTIONS.find((x) => x.k === k); return h('a', { href: s.href, class: sec && sec.k === k ? 'is-on' : '', 'aria-current': sec && sec.k === k ? 'page' : null }, icon(s.i), h('span', null, s.l)); };
-  // Phone: Merkez, Kadro, [Devam], Taktik, Transfer. The other sections open from the menu button in the top bar.
+  // Phone: Merkez, Kadro, [Devam], Taktik, Transfer. Everything else is in the menu (top-left).
   const bot = h('nav', { class: 'sh-bot', 'aria-label': 'Ana menü' }, tab(MT[0]), tab(MT[1]), devamButton(sc, 'bot'), tab(MT[2]), tab(MT[3]));
-  top.insertBefore(h('button', { type: 'button', class: ['k-ibtn', 'sh-more', more.some((s) => sec && s.k === sec.k) && 'is-on'], 'aria-label': 'Diğer bölümler', 'data-tip': 'Diğer bölümler', onclick: () => openMore(more) }, icon('menu')), top.firstChild);
   return { rail, top, tabs, bot };
 }
 
@@ -362,10 +379,11 @@ function onboardingSheet() {
       h('button', { type: 'button', class: 'k-btn k-btn--pri', onclick: () => { sh.close(); devam({ ignoreOnboarding: true }); } }, h('span', null, 'Yine de devam et'))));
 }
 
-function openMore(list) {
-  const sh = sheet({ title: 'Menü', size: 's' }, h('nav', { class: 'sh-more' }, list.map((s) => h('a', { href: s.href, onclick: () => sh.close() }, icon(s.i), h('span', null, s.l))),
-    h('a', { href: '#/gelen', onclick: () => sh.close() }, icon('mail'), h('span', null, 'Gelen kutusu')), h('a', { href: '#/ayarlar', onclick: () => sh.close() }, icon('gear'), h('span', null, 'Ayarlar')),
-    h('a', { href: '#/lisanslar', onclick: () => sh.close() }, icon('doc'), h('span', null, 'Veri ve lisanslar'))));
+function openMore() {
+  const hash = location.hash || ''; const sc = state.current?.sc; const cur = sc ? navItemFor(hash, sc) : null; const unread = sel.unread();
+  const sh = sheet({ title: 'Menü', size: 's' }, h('nav', { class: 'sh-menu' }, navGroups().map((g) => h('div', { class: 'sh-menu__g' }, h('p', null, g.g),
+    g.items.map((it) => h('a', { href: it.href, class: cur && cur.k === it.k ? 'is-on' : '', onclick: () => sh.close() }, icon(it.i, { size: 18 }), h('span', null, it.l), it.badge === 'unread' && unread ? h('em', null, unread) : null)))),
+  h('div', { class: 'sh-menu__g' }, h('p', null, 'Diğer'), h('a', { href: '#/ayarlar', onclick: () => sh.close() }, icon('gear', { size: 18 }), h('span', null, 'Ayarlar')), h('a', { href: '#/lisanslar', onclick: () => sh.close() }, icon('doc', { size: 18 }), h('span', null, 'Veri ve lisanslar')))));
 }
 
 // ------------------------------------------------------------------ global search
@@ -419,6 +437,7 @@ function installKeys() {
     if ((e.key === '/' || (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey))) && sel.active()) { e.preventDefault(); openSearch(); return; }
     if (e.key === '?' && !topSheet()) { shortcutsHelp(); return; }
     if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); back(); return; }
+    if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); history.forward(); return; }
     if (e.altKey && /^[1-8]$/.test(e.key) && sel.active()) { e.preventDefault(); go(SECTIONS[+e.key - 1].href); }
   });
 }
@@ -430,21 +449,18 @@ function installKeys() {
  * @param {any} sc @param {Node} body @param {HTMLElement} tabs
  */
 function masthead(sc, body, tabs) {
-  const club = sel.me()?.club;
   const ph = body instanceof Element ? body.querySelector('.k-ph') : null;
   const own = ph && !ph.closest('.k-pn,.k-sh,[data-sheet-screen]') ? ph : null;
   tabs.classList.add('sh-mast__tabs');
-  if (!own) return h('header', { class: ['sh-mast', 'sh-mast--c', 'grain'] }, h('div', { class: 'sh-mast__kit' }), tabs);
+  const noTabs = tabs.classList.contains('sh-tabs--empty');
+  if (!own) return noTabs ? h('header', { class: ['sh-mast', 'sh-mast--c', 'sh-mast--none'] }) : h('header', { class: ['sh-mast', 'sh-mast--c'] }, tabs);
   own.remove();
   const t = own.querySelector('.k-ph__tx'); const kp = own.querySelector('.k-kpis'); const ac = own.querySelector('.k-ph__act'); const mk = own.querySelector('.k-ph__mark');
   t?.querySelector('h1')?.classList.replace('t-d2', 'sh-mast__h');
-  const me = sel.me(); const wm = club ? h('div', { class: 'sh-mast__wm', 'aria-hidden': 'true' }, crest(club, 300)) : null;
-  const lines = h('div', { class: 'sh-mast__l', 'aria-hidden': 'true' }); lines.innerHTML = MAST_LINES;
   const act = ac ? h('div', { class: 'sh-mast__act' }, ...ac.childNodes) : null;
-  const noTabs = tabs.classList.contains('sh-tabs--empty');
-  return h('header', { class: ['sh-mast', 'grain', noTabs && 'sh-mast--notabs'], 'data-screen': sc.id },
-    h('div', { class: 'sh-mast__kit' }), lines, wm,
-    h('div', { class: 'sh-mast__row' }, mk ? h('span', { class: 'sh-mast__crest is-mark' }, ...mk.childNodes) : h('span', { class: ['sh-mast__crest', !club && 'is-face'] }, club ? crest(club, 66) : face(me.person.id, null, 66, me.person.ext?.look || me.person.look || {})), h('div', { class: 'sh-mast__tx' }, ...(t ? t.childNodes : [])), kp, act),
+  // A page head: a kit tab (the club's two colours, a mark not a wash), the title and its line, KPIs, actions; sub-tabs under it.
+  return h('header', { class: ['sh-mast', noTabs && 'sh-mast--notabs'], 'data-screen': sc.id },
+    h('div', { class: 'sh-mast__row' }, mk ? h('span', { class: 'sh-mast__crest is-mark' }, ...mk.childNodes) : h('span', { class: 'sh-mast__kit', 'aria-hidden': 'true' }), t ? h('div', { class: 'sh-mast__tx' }, ...t.childNodes) : null, kp, act),
     noTabs ? null : tabs);
 }
 

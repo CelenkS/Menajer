@@ -78,3 +78,50 @@
 /* phones: Outfit runs wider than the condensed default; dense tables and figures keep the narrow face so nothing clips */
 @media (max-width:560px){ :root[data-skin=saha],:root[data-skin=gece]{ --f-data:"Sofia Sans Semi Condensed","Outfit",system-ui,sans-serif; --f-head:"Sofia Sans Condensed","Outfit",system-ui,sans-serif; } }
 @media (max-width:560px){ :root[data-skin] .hm-pst__t{min-width:0} :root[data-skin] .hm-pst__n{max-width:100%;overflow-wrap:anywhere;font-size:.86em} :root[data-skin] .hm-pst__stage{padding:22px 18px;gap:var(--sp-2)} }
+
+/* ==========================================================================
+   KURMAY (v3, default): the staff room. Chalk ink on graphite, one phosphor accent (a training bib), sharp corners.
+   Saira Condensed carries headings and figures, Barlow the interface and tables, Newsreader long reading.
+   Plan: docs/studio/ui-v3-kurmay.md
+   ========================================================================== */
+:root[data-skin=kurmay]{
+  --f-display:"Saira Condensed","Barlow Condensed",system-ui,sans-serif; --f-head:"Saira Condensed","Barlow Condensed",system-ui,sans-serif;
+  --f-data:"Barlow",system-ui,sans-serif; --f-sans:"Barlow",system-ui,sans-serif; --f-serif:"Newsreader",Georgia,serif;
+  --ty-mast:700 30px/1 var(--f-display); --ty-hero:800 64px/.9 var(--f-display); --ty-d1:700 34px/1 var(--f-display); --ty-d2:700 26px/1 var(--f-display);
+  --ty-h1:700 20px/1.1 var(--f-head); --ty-h2:600 16px/1.15 var(--f-head); --ty-body:400 15px/1.45 var(--f-sans); --ty-ui:500 14px/1.3 var(--f-sans);
+  --ty-data:500 13.5px/1.2 var(--f-data); --ty-label:600 12px/1.2 var(--f-head); --ty-prose:400 16.5px/1.55 var(--f-serif);
+  --fs-d1:34px; --fs-d2:26px; --fs-d3:20px; --fs-h:16px;
+  --r-xs:1px; --r-s:2px; --r-m:3px; --r-l:5px; --r-k:3px; --korner:3px; --korner-s:3px; --korner-btn:3px;
+  --rail-w:224px; --rail-w-compact:60px; --top-h:52px; --tab-h:40px; --row:32px; --row-dense:28px;
+  --content-max:1640px; --pad-page:24px; --gutter:14px;
+  --grain-o:0; --grain-op:0; --edge:none; --chalk-line:transparent;
+}
+:root[data-skin=kurmay],:root[data-skin=kurmay][data-theme=dark]{
+  color-scheme:dark;
+  --bg:#0F1113; --s1:#15181B; --s2:#1B1F23; --s3:#23282D; --s4:#2D333A; --rule:#24292E; --rule2:#343A41;
+  --tx:#ECE9E2; --tx2:#B8B4AB; --mu:#8D8A83; --dim:#5C5A55;
+  --acc:#C4EE4B; --acc-tx:#CFF26A; --acc-on:#172005; --acc-soft:rgba(196,238,75,.12); --acc-line:rgba(196,238,75,.42);
+  --neg:#FF6A55; --neg-tx:#FF8A78; --neg-on:#2A0802; --neg-soft:rgba(255,106,85,.13);
+  --warn:#F0BF4C; --warn-tx:#F4CF73; --warn-on:#241900; --warn-soft:rgba(240,191,76,.13);
+  --q0:#1B1F23; --q1:#283219; --q2:#3B4D1E; --q3:#5A7524; --q4:#8DB536; --q5:#C4EE4B;
+  --at1-bg:transparent; --at1-tx:#FF8A78; --at2-bg:transparent; --at2-tx:#B8B4AB; --at3-bg:transparent; --at3-tx:#ECE9E2; --at4-bg:#C4EE4B; --at4-tx:#172005;
+  --c1:#C4EE4B; --c2:#F0BF4C; --c3:#8FA8FF; --c4:#FF6A55; --c5:#ECE9E2;
+  --heat-0:rgba(196,238,75,0); --heat-1:rgba(196,238,75,.32); --heat-2:rgba(240,191,76,.6); --heat-3:rgba(255,106,85,.85);
+  --e-pop:0 12px 32px rgba(0,0,0,.55),0 0 0 1px var(--rule2); --e-sheet:0 24px 64px rgba(0,0,0,.6); --scrim:rgba(5,6,7,.7);
+  --focus:0 0 0 2px var(--bg),0 0 0 4px var(--acc);
+  --rail-bg:#0B0D0F; --top-bg:#0F1113;
+}
+:root[data-skin=kurmay][data-theme=light]{
+  color-scheme:light;
+  --bg:#ECEAE5; --s1:#FFFFFF; --s2:#F5F4F0; --s3:#E5E2DB; --s4:#D7D3CA; --rule:#DCD8D0; --rule2:#BDB8AD;
+  --tx:#15171A; --tx2:#3D3F43; --mu:#65666A; --dim:#A09D96;
+  --acc:#B5E03A; --acc-tx:#4E7A00; --acc-on:#172005; --acc-soft:rgba(110,160,0,.12); --acc-line:rgba(78,122,0,.45);
+  --neg:#D9452F; --neg-tx:#B23420; --neg-on:#FFFFFF; --neg-soft:rgba(217,69,47,.10);
+  --warn:#D99A12; --warn-tx:#8A5F00; --warn-on:#221800; --warn-soft:rgba(217,154,18,.14);
+  --q0:#F5F4F0; --q1:#E6F2C6; --q2:#CBE58C; --q3:#A3CC4A; --q4:#77A515; --q5:#4E7A00;
+  --at1-tx:#B23420; --at2-tx:#55575B; --at3-tx:#15171A; --at4-bg:#4E7A00; --at4-tx:#FFFFFF;
+  --c1:#4E7A00; --c2:#D99A12; --c3:#3F5BD6; --c4:#D9452F; --c5:#15171A;
+  --e-pop:0 10px 28px rgba(21,23,26,.14),0 0 0 1px var(--rule2); --e-sheet:0 24px 60px rgba(21,23,26,.2); --scrim:rgba(21,23,26,.4);
+  --focus:0 0 0 2px var(--bg),0 0 0 4px var(--acc-tx);
+  --rail-bg:#15171A; --top-bg:#ECEAE5;
+}

@@ -28,7 +28,7 @@ function settingsScreen() {
     h('div', { class: 'set-grid' },
       panel('Görünüm', {},
         row('Dil · Language', 'Arayüz dili; maç anlatımı ve haberler şimdilik Türkçe', seg([{ v: 'tr', l: 'Türkçe' }, { v: 'en', l: 'English' }], LANG, (v) => { if (v !== LANG) setLang(v); }, { label: 'Dil' })),
-        row('Stil', 'Yazı tipi ve renk paleti', seg([{ v: 'cini', l: 'Çini' }, { v: 'gece', l: 'Gece' }, { v: 'saha', l: 'Saha' }, { v: 'gunduz', l: 'Gündüz' }], s.skin || 'gece', (v) => set({ skin: v }), { label: 'Stil' })),
+        row('Stil', 'Yazı tipi ve renk paleti', seg([{ v: 'kurmay', l: 'Kurmay' }, { v: 'cini', l: 'Çini' }, { v: 'gece', l: 'Gece' }, { v: 'saha', l: 'Saha' }, { v: 'gunduz', l: 'Gündüz' }], s.skin || 'kurmay', (v) => set({ skin: v }), { label: 'Stil' })),
         row('Tema', 'Otomatik, cihazın ayarını izler', seg([{ v: 'dark', l: 'Koyu' }, { v: 'light', l: 'Açık' }, { v: 'auto', l: 'Otomatik' }], s.theme, (v) => set({ theme: v }), { label: 'Tema' })),
         row('Gezinme', 'Sol menü ya da üst çubuk', seg([{ v: 'rail', l: 'Sol menü' }, { v: 'top', l: 'Üst çubuk' }], s.nav, (v) => set({ nav: v }), { label: 'Gezinme' })),
         row('Yoğunluk', 'Sıkı görünüm tablolara daha çok satır sığdırır', seg([{ v: 'comfortable', l: 'Rahat' }, { v: 'compact', l: 'Sıkı' }], s.density, (v) => set({ density: v }), { label: 'Yoğunluk' })),
@@ -57,7 +57,7 @@ function settingsScreen() {
       panel('Hakkında', {},
         h('p', { class: 'set-about' }, 'Futbol Menajer 26, sürüm 0.1. Oyun çevrimdışı çalışır; kariyerler yalnızca bu cihazda saklanır.'),
         h('div', { class: 'set-act' }, btn('Yapımcılar ve lisanslar', { kind: 'sec', icon: 'info', href: '#/lisanslar' }),
-          btn('Varsayılan ayarlara dön', { kind: 'ghost', onClick: () => { act.setSettings({ skin: 'gece', theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', cb: false, music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly', advMode: 'event', advPace: 'normal', continueStops: { mail: 'important', scout: true, deadline: true }, matchHighlights: 'key' }); toast('Ayarlar varsayılana döndü'); } })))));
+          btn('Varsayılan ayarlara dön', { kind: 'ghost', onClick: () => { act.setSettings({ skin: 'kurmay', theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', cb: false, music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly', advMode: 'event', advPace: 'normal', continueStops: { mail: 'important', scout: true, deadline: true }, matchHighlights: 'key' }); toast('Ayarlar varsayılana döndü'); } })))));
 }
 
 /** Career backup: download the open career as a file, or bring a file back as a new career (survives a cleared browser). */
