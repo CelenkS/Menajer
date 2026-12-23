@@ -227,3 +227,25 @@ a.kx-fx:hover{background:var(--s2)}
 .kx-read__acts{display:flex;flex-wrap:wrap;gap:8px;padding:12px 22px;border-top:1px solid var(--rule);background:var(--s2)}
 .kx-read__empty{display:grid;place-content:center;justify-items:center;gap:8px;color:var(--mu);flex:1;padding:40px}
 @media (max-width:900px){ .kx-inbox{grid-template-columns:1fr;min-height:0} .kx-inbox__list{max-height:none} .kx-inbox.has-open .kx-inbox__l{display:none} .kx-inbox:not(.has-open) .kx-read{display:none} .kx-inbox__l{border-right:0} .kx-read__h,.kx-read__b,.kx-read__acts{padding-left:14px;padding-right:14px} }
+
+/* kx table helpers: row menu button, sort rank, column picker, marker legend (functional; visual pass pending) */
+.kx-more{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:var(--r-m);color:var(--mu)}
+.kx-more:hover,.kx-more:focus-visible{background:var(--s3);color:var(--tx)}
+.kx-t th.kx-t__x,.kx-t td.kx-t__x{width:32px;padding:0 4px;text-align:center}
+.kx-t__n{font-size:9px;margin-left:2px;color:var(--acc-tx)}
+.kx-t tr[hidden]{display:none}
+.kx-colpick,.kx-legend{position:relative}
+.kx-colpick>summary,.kx-legend>summary{list-style:none;cursor:pointer}
+.kx-colpick>summary::-webkit-details-marker,.kx-legend>summary::-webkit-details-marker{display:none}
+.kx-colpick__m,.kx-legend__m{position:absolute;right:0;top:calc(100% + 6px);z-index:var(--z-pop);background:var(--s1);border-radius:var(--r-l);box-shadow:var(--e-pop);padding:10px 12px}
+.kx-colpick__m{width:min(720px,80vw);max-height:70vh;overflow:auto;display:grid;gap:10px}
+.kx-colpick__g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 16px}
+.kx-colpick fieldset{border:0;margin:0;padding:0;display:grid;gap:2px;align-content:start}
+.kx-colpick legend{font:var(--lbl);letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-bottom:4px}
+.kx-colpick label{display:flex;gap:6px;align-items:center;font-size:13px;min-height:24px;cursor:pointer}
+.kx-colpick__f{display:flex;justify-content:flex-end;border-top:1px solid var(--rule);padding-top:8px}
+.kx-legend__m{display:grid;gap:4px;min-width:240px;margin:0}
+.kx-legend__m div{display:flex;gap:8px;align-items:center;font-size:13px}
+.kx-legend__m dd{margin:0}
+.sq-card__t .kx-st{margin-top:2px}
+.kx-t .k-astrip{display:inline-flex;gap:8px;flex-wrap:nowrap}.kx-t .k-astrip__i{display:inline-flex;flex-direction:row;align-items:center;gap:3px}

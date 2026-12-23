@@ -35,7 +35,7 @@ const OVERFLOW_CHECK = () => {
     const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || +cs.opacity === 0 || e.closest('.sr, [hidden], .tc-disc__tip') || clipped(e)) continue;
     out.push(`${name(e)} crosses the edge`); if (out.length > 4) return out;
   }
-  const SCROLLERS = '.sr, .sr *, [data-hscroll], .sh-tabs, .sh-tabs__in, .k-tbls, .cp-scroll, .k-tabs, .k-seg, .tn-scroll, .cp-bar, .sh-mast';
+  const SCROLLERS = '.sr, .sr *, [data-hscroll], .sh-tabs, .sh-tabs__in, .k-tbls, .cp-scroll, .k-tabs, .k-seg, .tn-scroll, .cp-bar, .sh-mast, .kx-tw, .kx-chips';
   for (const e of document.querySelectorAll('body *')) {
     const cs = getComputedStyle(e); if (cs.overflowX === 'visible' || cs.display === 'none' || e.clientWidth < 3) continue;
     if (e.scrollWidth <= e.clientWidth + 2 || cs.textOverflow === 'ellipsis' || e.matches(SCROLLERS) || e.closest('.sr')) continue;
@@ -98,6 +98,21 @@ test('every screen opens without errors and a match plays through to the result'
       }
     }
     await page.setViewportSize({ width: 1440, height: 900 });
+
+    // Act 1c: Kadro view presets from links (?v=), header sort, and the player menu moving a starter to the bench.
+    await page.evaluate(() => { location.hash = '#/kadro?v=contract'; }); await page.waitForTimeout(400);
+    assert.equal(await page.getAttribute('.kx-chip.is-on[data-view]', 'data-view'), 'contract');
+    await page.evaluate(() => { location.hash = '#/kadro?v=fit'; }); await page.waitForTimeout(400);
+    assert.equal(await page.getAttribute('.kx-chip.is-on[data-view]', 'data-view'), 'fit');
+    await page.click('th.is-sort:has-text("Moral")'); await page.waitForTimeout(200);
+    assert.ok(await page.locator('th.is-on:has-text("Moral")').count(), 'clicked header sorts');
+    const [slot, starter] = await page.evaluate(async () => { const m = await import('/src/ui/port.js'); if (!m.sel.tactics().slots.some((s) => s.pid != null)) m.act.applyBestXI(); const s = m.sel.tactics().slots.find((x) => x.pid != null); return [s.slot, s.pid]; });
+    await page.evaluate(() => { location.hash = '#/kadro?v=fit&r=1'; }); await page.waitForTimeout(300);
+    await page.click(`tr[data-key="${starter}"]`, { button: 'right' }); await page.waitForTimeout(150);
+    await page.click('.kx-ctx [role=menuitem]:has-text("Yedeğe al")'); await page.waitForTimeout(250);
+    const moved = await page.evaluate(async (pid) => { const m = await import('/src/ui/port.js'); const t = m.sel.tactics(); return { xi: t.slots.some((s) => s.pid === pid), bench: t.bench.includes(pid) }; }, starter);
+    assert.deepEqual(moved, { xi: false, bench: true }, 'player menu moves a starter to the bench');
+    await page.evaluate(async ([sl, pid]) => { const m = await import('/src/ui/port.js'); m.act.setSlot(sl, pid); }, [slot, starter]);
 
     // Act 2: play the next match and open its result.
     const hash = await page.evaluate(async () => {

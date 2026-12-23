@@ -110,3 +110,27 @@ test('per-player role familiarity has four words', async () => {
   // Act / Assert
   assert.deepEqual([10, 39, 40, 64, 65, 84, 85, 100].map(roleFamWord), ['Yeni', 'Yeni', 'Öğreniyor', 'Öğreniyor', 'Alışık', 'Alışık', 'Ustalaştı', 'Ustalaştı']);
 });
+
+test('kx table: multi-column sort keeps missing values last and ties stable', async () => {
+  const { sortRows, nextSort, toggleCol, loadCols, saveCols, resetCols } = await import('../src/ui/ds/kxsort.js');
+  const cols = [{ k: 'a', sort: (r) => r.a }, { k: 'b', sort: (r) => r.b }, { k: 'n', sort: (r) => r.n }, { k: 'x', sticky: true }];
+  const rows = [{ id: 1, a: 2, b: 1, n: 'Çağrı' }, { id: 2, a: 1, b: 5, n: 'Ali' }, { id: 3, a: 2, b: 3, n: 'Zeki' }, { id: 4, a: null, b: 9, n: 'Can' }];
+  assert.deepEqual(sortRows(rows, cols, [{ k: 'a', dir: -1 }, { k: 'b', dir: -1 }]).map((r) => r.id), [3, 1, 2, 4]);
+  assert.deepEqual(sortRows(rows, cols, [{ k: 'a', dir: 1 }]).map((r) => r.id), [2, 1, 3, 4]);
+  assert.deepEqual(sortRows(rows, cols, [{ k: 'n', dir: 1 }]).map((r) => r.n), ['Ali', 'Can', 'Çağrı', 'Zeki']);
+  // header clicks: plain replaces, again flips, shift adds (max three), shift on a key flips it
+  assert.deepEqual(nextSort([], 'a', { num: true }), [{ k: 'a', dir: -1 }]);
+  assert.deepEqual(nextSort([{ k: 'a', dir: -1 }], 'a'), [{ k: 'a', dir: 1 }]);
+  assert.deepEqual(nextSort([{ k: 'a', dir: -1 }], 'b', { shift: true }), [{ k: 'a', dir: -1 }, { k: 'b', dir: 1 }]);
+  assert.deepEqual(nextSort([{ k: 'a', dir: -1 }, { k: 'b', dir: 1 }], 'b', { shift: true }), [{ k: 'a', dir: -1 }, { k: 'b', dir: -1 }]);
+  assert.equal(nextSort([{ k: 'a', dir: 1 }, { k: 'b', dir: 1 }, { k: 'n', dir: 1 }], 'x', { shift: true }).length, 3);
+  assert.deepEqual(nextSort([{ k: 'a', dir: 1 }, { k: 'b', dir: 1 }], 'b'), [{ k: 'b', dir: 1 }]);
+  // column sets: on goes back to catalogue order, sticky cannot go off, saved sets drop unknown keys
+  assert.deepEqual(toggleCol(['a', 'n'], 'b', true, cols), ['a', 'b', 'n']);
+  assert.deepEqual(toggleCol(['a', 'x'], 'x', false, cols), ['a', 'x']);
+  assert.deepEqual(toggleCol(['a', 'b'], 'a', false, cols), ['b']);
+  const mem = new Map(); const store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+  assert.deepEqual(loadCols(store, 't', ['a'], cols), ['a']);
+  saveCols(store, 't', ['b', 'gone']); assert.deepEqual(loadCols(store, 't', ['a'], cols), ['b']);
+  resetCols(store, 't'); assert.deepEqual(loadCols(store, 't', ['a'], cols), ['a']);
+});
