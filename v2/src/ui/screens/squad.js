@@ -77,10 +77,13 @@ function xiStrip() {
       filled < 11 && (act.applyBestXI || act.fillXI) ? btn(filled ? 'Boşları doldur' : 'En iyi 11', { kind: 'sec', size: 's', icon: 'squad', onClick: () => { if (!filled && act.applyBestXI) act.applyBestXI(); else act.fillXI(); toast(filled ? 'Boş mevkiler dolduruldu' : 'En iyi 11 yerleştirildi'); refresh(); } }) : null,
       btn('Taktik', { kind: 'ghost', size: 's', href: '#/taktik' })),
     h('ol', { class: 'sq-xi__row' }, order.map(({ s }) => { const p = s.pid != null ? sel.player(s.pid) : null;
-      return h('li', null, h('button', { type: 'button', class: ['sq-xi__s', !p && 'is-empty', ui.slot === s.slot && 'is-on'], onclick: () => pickSlot(s.slot), 'data-tip': slotLong(s.slot), 'aria-pressed': ui.slot === s.slot ? 'true' : 'false' },
+      const bad = p && (p.inj || p.ban); const tired = p && !bad && p.cond < 80;
+      return h('li', null, h('button', { type: 'button', class: ['sq-xi__s', !p && 'is-empty', ui.slot === s.slot && 'is-on', bad && 'is-bad', tired && 'is-tired'], onclick: () => pickSlot(s.slot),
+        'data-tip': p ? `${slotLong(s.slot)}: ${p.name}, güç ${p.ovr}, kondisyon %${p.cond}${p.inj ? ', sakat' : p.ban ? ', cezalı' : ''}` : slotLong(s.slot), 'aria-pressed': ui.slot === s.slot ? 'true' : 'false' },
         h('span', { class: 'sq-xi__a' }, slotAbbr(s.slot)),
         p ? face(p, p.club, 40) : h('span', { class: 'sq-xi__plus' }, '+'),
         h('span', { class: 'sq-xi__n' }, p ? p.name.split(' ').slice(-1)[0] : 'Boş'),
+        p ? h('span', { class: 'sq-xi__m' }, h('b', { class: 'num' }, p.ovr), h('i', { style: `--c:${Math.max(0, Math.min(100, p.cond))}%`, 'aria-hidden': 'true' })) : null,
         p ? h('span', { class: 'sq-xi__x', role: 'button', 'aria-label': 'Mevkiden çıkar', onclick: (e) => { e.stopPropagation(); act.clearSlot(s.slot); refresh(); } }, '×') : null)); })));
 }
 
@@ -334,13 +337,13 @@ function squad(params = {}, ctx = {}) {
   const shown = q ? rows.filter((p) => p.name.toLocaleLowerCase('tr').includes(q)) : rows;
   const main = h('div', { class: 'sq-main' },
     xiStrip(),
-    h('div', { class: 'kx-bar', role: 'toolbar', 'aria-label': 'Görünüm' },
+    h('div', { class: 'kx-bar', role: 'toolbar', 'aria-label': 'Görünüm', 'data-hscroll': '' },
       h('div', { class: 'kx-chips', role: 'tablist', 'aria-label': 'Görünüm' }, VIEWS.map((x) => h('button', { type: 'button', role: 'tab', class: ['kx-chip', view === x.v && 'is-on'], 'aria-selected': String(view === x.v), 'data-view': x.v, onclick: () => setView(x.v) }, x.l))),
       h('span', { class: 'kx-bar__sp' }),
       colPicker({ id: `squad-${view}`, cols: env.cols, show, def: VIEW_COLS[view], open: ui.colOpen, onToggle: (o) => { ui.colOpen = o; }, onChange: () => refresh() }),
       h('details', { class: 'kx-legend k-nophone' }, h('summary', { class: 'kx-chip' }, 'İşaretler'),
         h('dl', { class: 'kx-legend__m' }, MARK_LEGEND.map(([c, k, t]) => h('div', null, h('dt', { class: 'kx-st' }, h('i', { class: k }, c)), h('dd', null, t)))))),
-    h('div', { class: 'kx-bar' },
+    h('div', { class: 'kx-bar', 'data-hscroll': '' },
       seg([{ v: 'all', l: 'Tümü' }, { v: 'gk', l: 'Kaleci' }, { v: 'def', l: 'Savunma' }, { v: 'mid', l: 'Orta saha' }, { v: 'att', l: 'Hücum' }], ui.line, (v) => { ui.line = v; refresh(); }, { label: 'Hat' }),
       h('div', { class: 'kx-chips', role: 'group', 'aria-label': 'Kadro durumu' }, FILTERS.map((f) => { const n = f.v === 'all' ? null : count(f.v);
         return f.v !== 'all' && !n && ui.flt !== f.v ? null : h('button', { type: 'button', class: ['kx-chip', ui.flt === f.v && 'is-on'], 'aria-pressed': String(ui.flt === f.v), 'data-flt': f.v, onclick: () => { ui.flt = f.v; refresh(); } }, f.l, n != null ? h('em', null, String(n)) : null); })),

@@ -98,6 +98,8 @@
   -webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'><rect x='3.5' y='5' width='17' height='15.5' rx='2.5'/><path d='M3.5 10h17M8 3v4M16 3v4'/></svg>") center/contain no-repeat;
   mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'><rect x='3.5' y='5' width='17' height='15.5' rx='2.5'/><path d='M3.5 10h17M8 3v4M16 3v4'/></svg>") center/contain no-repeat;color:var(--gold)}
 :root[data-skin=stad] .sh-date b{font:600 13.5px/1 var(--f-sans);color:var(--tx)}
+.sh-date__s{display:none}
+@media (max-width:760px){ :root[data-skin=stad] .sh-date .sh-date__l{display:none} :root[data-skin=stad] .sh-date .sh-date__s{display:inline} }
 :root[data-skin=stad] .sh-date small{font-size:13.5px;color:var(--tx2)}
 :root[data-skin=stad] button.sh-date:hover{background:rgba(255,255,255,.10)} :root[data-skin=stad] button.sh-date:hover b{color:var(--gold2)}
 

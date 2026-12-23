@@ -33,39 +33,10 @@ const MAIL_CAT = {
   job: ['Kariyer', 'mu'], jobOffer: ['Kariyer', 'mu'], career: ['Kariyer', 'mu'], interview: ['Basın', 'mu'], info: ['Kulüp', 'mu'],
 };
 const mailCat = (m) => MAIL_CAT[m.kind] || ['Kulüp', 'mu'];
-const catTag = (m) => { const [l, t] = mailCat(m); return h('span', { class: ['fp-cat', `fp-cat--${t}`] }, l); };
 /** Short day label for lists: Bugün, Dün, else "12 Eyl". Mails carry a date but no clock time. */
 const dayShort = (d) => { const n = fmt.diff(d, sel.date()); return n === 0 ? 'Bugün' : n === 1 ? 'Dün' : fmt.dm(d); };
 const dayGroup = (d) => { const n = fmt.diff(d, sel.date()); return `${n === 0 ? 'Bugün, ' : n === 1 ? 'Dün, ' : ''}${fmt.day3(d)} ${fmt.dm(d)}`; };
 const mailLinks = (m) => ({ players: [m.refs?.playerId, m.refs?.reportPid, m.refs?.pid].filter((x) => x != null), clubs: [m.refs?.clubId].filter((x) => x != null) });
-
-/** Filter chips shared by the portal list and the inbox: Hepsi, Okunmamış, then each category present. */
-function mailFilter(mails) {
-  const f = ui.mailF || 'all';
-  const cats = [...new Set(mails.map((m) => mailCat(m)[0]))];
-  if (f !== 'all' && f !== 'unread' && !cats.includes(f)) ui.mailF = 'all';
-  const unread = mails.filter((m) => !m.read).length;
-  const set = (v) => { ui.mailF = v; refresh(); };
-  const chips = h('div', { class: 'fp-flt', role: 'toolbar', 'aria-label': 'Mesaj filtresi' },
-    chip('Hepsi', { on: ui.mailF === 'all', onClick: () => set('all') }),
-    chip('Okunmamış', { on: ui.mailF === 'unread', count: unread || null, onClick: () => set('unread') }),
-    cats.map((c) => chip(c, { on: ui.mailF === c, onClick: () => set(c) })));
-  const shown = mails.filter((m) => (ui.mailF === 'all' ? true : ui.mailF === 'unread' ? !m.read : mailCat(m)[0] === ui.mailF));
-  return { chips, shown };
-}
-/** Mail rows grouped under day headers. @param {any[]} mails @param {any} [cur] */
-function mailRows(mails, cur) {
-  const out = []; let last = null;
-  for (const m of mails) {
-    if (m.date !== last) { out.push(h('li', { class: 'fp-ml__g', role: 'presentation' }, dayGroup(m.date))); last = m.date; }
-    out.push(h('li', { class: ['fp-ml__i', !m.read && 'is-new', cur && cur.id === m.id && 'is-on'] },
-      h('a', { href: `#/gelen/${m.id}`, 'aria-current': cur && cur.id === m.id ? 'true' : null },
-        h('span', { class: 'fp-ml__top' }, h('small', { class: 'ell' }, m.from || 'Kulüp'), catTag(m)),
-        h('span', { class: 'fp-ml__sub' }, h('b', { class: 'fp-ml__s' }, !m.read ? h('i', { class: 'fp-dot', 'aria-label': 'Okunmamış' }) : null, m.subject),
-          m.important && !m.read ? tag('Yanıt bekliyor', 'warn') : h('small', { class: 'fp-ml__d num' }, dayShort(m.date))))));
-  }
-  return out;
-}
 
 const NEWS_KIND = { match: 'Maç', transfer: 'Transfer', board: 'Yönetim', youth: 'Altyapı', staff: 'Teknik ekip', injury: 'Sakatlık', competition: 'Turnuva', general: 'Gündem', press: 'Basın', fans: 'Taraftar' };
 /** One supporter post: tone colours the left rule (angry = c3, happy = c1), rival fans are marked. */
@@ -302,14 +273,14 @@ function mailArt(m, size = 36) {
 function mailCard(m) {
   const x = mailSubject(m);
   if (x.p) { const p = x.p;
-    return h('a', { class: 'ib-card', href: `#/oyuncu/${p.id}` }, face(p, undefined, 84),
+    return h('a', { class: 'ib-card', href: `#/oyuncu/${p.id}`, style: p.club && clubVars ? clubVars(p.club) : null }, h('span', { class: 'ib-card__av' }, face(p, undefined, 84)),
       h('span', { class: 'ib-card__t' }, h('b', null, p.name), h('span', { class: 'row' }, (p.pos || []).slice(0, 2).map((q) => posChip(q)), p.age ? h('small', null, `${p.age} yaş`) : null),
         p.club ? h('span', { class: 'row ib-card__club' }, crest(p.club, 18), h('small', null, p.club.name)) : h('small', null, 'Serbest oyuncu')),
-      h('span', { class: 'ib-card__o' }, h('small', null, 'Güç'), h('b', { class: 'num' }, p.ovrR ? `${p.ovrR[0]}–${p.ovrR[1]}` : p.ovr ?? '–'))); }
+      h('span', { class: 'ib-card__o' }, h('small', null, 'Güç'), h('b', { class: 'num' }, p.ovrR ? `${p.ovrR[0]}–${p.ovrR[1]}` : p.ovr ?? '–'), h('small', { class: 'ib-card__go' }, 'Profil', icon('right', { size: 12 })))); }
   if (x.c && !x.own) { const c = x.c;
     return h('a', { class: 'ib-card', href: `#/kulupler/${c.id}`, style: clubVars ? clubVars(c) : null }, crest(c, 84),
       h('span', { class: 'ib-card__t' }, h('b', null, c.name), ((lg) => lg ? h('span', { class: 'row ib-card__club' }, compLogo(lg, 18), h('small', null, lg.name)) : null)(c.compId != null ? sel.comp(c.compId) : null), c.city ? h('small', null, c.city) : null, c.stadium?.name || c.stadium ? h('small', null, c.stadium?.name || c.stadium) : null),
-      h('span', { class: 'ib-card__o' }, h('small', null, 'Kulüp sayfası'), icon('right', { size: 16 }))); }
+      h('span', { class: 'ib-card__o' }, h('small', { class: 'ib-card__go' }, 'Kulüp sayfası', icon('right', { size: 12 })))); }
   return null;
 }
 /** Thumbnail for a news item: the players and clubs it mentions. */
@@ -364,48 +335,86 @@ function trainingBlock(m) {
   return h('div', { class: 'fp-tr' }, tr.avg != null ? h('p', { class: 'fp-tr__avg' }, 'Ortalama antrenman puanı ', h('b', { class: 'num' }, typeof tr.avg === 'number' ? fmt.dec(tr.avg, 1) : tr.avg)) : null,
     h('div', { class: 'fp-tr__cols' }, best.length ? list('En iyi performans gösterenler', best, 'good') : null, worst.length ? list('En kötü performans gösterenler', worst, 'bad') : null));
 }
-// Inbox v3: the list (search, folders by category, unread and decisions first if asked) and the reading pane with the
-// subject card, the rich blocks and the actions the mail carries. Decisions are marked KARAR in the list.
-const ibx = { q: '', sort: 'date' };
+// Inbox v4 (Stad): a list pane (search, sort, quick folders Hepsi/Okunmamış/Karar + a category menu, avatar rows with
+// unread and decision marks) and a reading pane (category tile, subject card, rich blocks, actions, previous/next).
+// J/K or the arrow keys step through the shown list when focus is not in a field.
+const ibx = { q: '', sort: 'date', order: [], auto: null };
+const CAT_ICON = { Transfer: 'swap', Menajerler: 'swap', Yönetim: 'briefcase', Sözler: 'briefcase', Sağlık: 'cross', Sözleşme: 'doc', Gözlem: 'scout', 'Teknik ekip': 'staff',
+  Altyapı: 'squad', Antrenman: 'train', 'Rakip analizi': 'tactic', Maç: 'whistle', Turnuva: 'shield', Takvim: 'calendar', Kadro: 'squad', Lig: 'shield', Taraftar: 'heart', Oyuncular: 'user', Kariyer: 'briefcase', Basın: 'mic', Kulüp: 'club' };
+const CAT_TONE = { c1: 'md', c2: '', c3: 'hi', c4: 'hi', c5: 'lo', mu: '' };
+const needsAct = (m) => !!(m.important && !m.read) || (m.actions || []).length > 0 && !m.done;
+function inboxKeys(e) {
+  if (!/^#\/gelen/.test(location.hash) || e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = /** @type {HTMLElement} */ (e.target); if (t && (t.closest('input,textarea,select,[contenteditable],.k-sh,.kx-ctx'))) return;
+  const d = e.key === 'j' || e.key === 'ArrowDown' ? 1 : e.key === 'k' || e.key === 'ArrowUp' ? -1 : 0; if (!d || !ibx.order.length) return;
+  const curId = (location.hash.match(/^#\/gelen\/([^?]+)/) || [])[1];
+  const i = ibx.order.indexOf(curId); const n = ibx.order[Math.max(0, Math.min(ibx.order.length - 1, i < 0 ? 0 : i + d))];
+  if (n != null && n !== curId) { e.preventDefault(); go(`#/gelen/${n}`); }
+}
+if (typeof document !== 'undefined' && !globalThis.__ibKeys) { globalThis.__ibKeys = true; document.addEventListener('keydown', inboxKeys); }
 function inbox(params) {
   const mails = sel.inbox();
-  const { chips, shown: byCat } = mailFilter(mails);
+  const cats = [...new Set(mails.map((m) => mailCat(m)[0]))];
+  const f = ui.mailF || 'all'; if (f !== 'all' && f !== 'unread' && f !== 'act' && !cats.includes(f)) ui.mailF = 'all';
+  const unread = mails.filter((m) => !m.read).length, acts = mails.filter(needsAct).length;
+  const byCat = mails.filter((m) => (ui.mailF === 'all' ? true : ui.mailF === 'unread' ? !m.read : ui.mailF === 'act' ? needsAct(m) : mailCat(m)[0] === ui.mailF));
   const q = ibx.q.trim().toLocaleLowerCase('tr');
   let shown = q ? byCat.filter((m) => `${m.subject} ${m.from || ''} ${m.body || ''}`.toLocaleLowerCase('tr').includes(q)) : byCat;
-  if (ibx.sort === 'act') shown = shown.slice().sort((a, b) => (+(b.important && !b.read) - +(a.important && !a.read)) || (+!b.read - +!a.read));
+  if (ibx.sort === 'act') shown = shown.slice().sort((a, b) => (+needsAct(b) - +needsAct(a)) || (+!b.read - +!a.read));
+  ibx.order = shown.map((m) => String(m.id));
   let cur = params.id ? mails.find((m) => String(m.id) === params.id) : null;
   // wide screens have room for the reader: open the newest unread (else newest) message instead of a blank pane
-  if (!cur && !params.id && shown.length && globalThis.matchMedia?.('(min-width: 901px)').matches) cur = shown.find((m) => !m.read) || shown[0];
+  // (sticky: marking it read re-renders, and picking "the newest unread" again would read the whole box one by one)
+  if (!cur && !params.id && shown.length && globalThis.matchMedia?.('(min-width: 901px)').matches) cur = shown.find((m) => String(m.id) === ibx.auto) || shown.find((m) => !m.read) || shown[0];
+  if (cur && !params.id) ibx.auto = String(cur.id);
   if (cur && !cur.read) setTimeout(() => act.markRead(cur.id));
+  const setF = (v) => { ui.mailF = v; refresh(); };
   const rows = []; let last = null;
   for (const m of shown) {
     if (ibx.sort === 'date' && m.date !== last) { rows.push(h('div', { class: 'kx-inbox__day' }, dayGroup(m.date))); last = m.date; }
-    rows.push(h('a', { class: ['kx-mail', !m.read && 'is-new', m.important && !m.read && 'is-act'], href: `#/gelen/${m.id}`, 'aria-current': cur && cur.id === m.id ? 'true' : null },
-      h('i', { class: 'kx-dot', 'aria-label': m.read ? null : 'Okunmamış' }), h('span', { class: 'kx-mail__f' }, m.from || 'Kulüp', h('span', { class: 'kx-mail__cat' }, mailCat(m)[0])),
-      h('span', { class: 'kx-mail__d' }, dayShort(m.date)), h('span', { class: 'kx-mail__s' }, m.subject)));
+    const [cl, tone] = mailCat(m); const on = cur && cur.id === m.id;
+    rows.push(h('a', { class: ['kx-mail', 'gx-mail', !m.read && 'is-new', needsAct(m) && 'is-act'], href: `#/gelen/${m.id}`, 'aria-current': on ? 'true' : null },
+      h('span', { class: 'gx-mail__av' }, mailArt(m, 34), !m.read ? h('i', { class: 'kx-dot', 'aria-label': 'Okunmamış' }) : null),
+      h('span', { class: 'gx-mail__tx' },
+        h('span', { class: 'gx-mail__top' }, h('span', { class: ['gx-cat', `gx-cat--${tone}`] }, cl), h('span', { class: 'kx-mail__f' }, m.from || 'Kulüp'), h('span', { class: 'kx-mail__d' }, dayShort(m.date))),
+        h('span', { class: 'kx-mail__s' }, needsAct(m) ? h('span', { class: 'gx-cat gx-cat--act' }, 'Karar') : null, m.subject))));
   }
   const search = h('input', { class: 'kx-search', type: 'search', placeholder: 'Mesajlarda ara', value: ibx.q, 'aria-label': 'Mesajlarda ara',
     oninput: debounceIb((e) => { ibx.q = e.target.value; refresh(); requestAnimationFrame(() => { const el = document.querySelector('.kx-inbox .kx-search'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }); }) });
+  const catSel = h('select', { class: ['k-sel', 'gx-ib__cat', cats.includes(ui.mailF) && 'is-on'], 'aria-label': 'Kategori', onchange: (e) => setF(e.target.value || 'all') },
+    h('option', { value: '', selected: !cats.includes(ui.mailF) || null }, 'Kategori'),
+    cats.map((c) => h('option', { value: c, selected: ui.mailF === c || null }, `${c} (${mails.filter((m) => mailCat(m)[0] === c).length})`)));
   const list = h('nav', { class: 'kx-inbox__l', 'aria-label': 'Mesaj listesi' },
-    h('div', { class: 'kx-inbox__tools' }, h('div', { class: 'row', style: 'gap:6px' }, search, h('span', { class: 'grow' }),
-      seg([{ v: 'date', l: 'Tarih' }, { v: 'act', l: 'Önce karar' }], ibx.sort, (v) => { ibx.sort = v; refresh(); }, { label: 'Sıralama' })), mails.length ? chips : null),
+    h('div', { class: 'kx-inbox__tools' },
+      h('div', { class: 'gx-ib__row' }, search, seg([{ v: 'date', l: 'Tarih' }, { v: 'act', l: 'Karar' , tip: 'Önce karar bekleyenler' }], ibx.sort, (v) => { ibx.sort = v; refresh(); }, { label: 'Sıralama' })),
+      mails.length ? h('div', { class: 'gx-ib__row', role: 'toolbar', 'aria-label': 'Mesaj filtresi' },
+        chip('Hepsi', { on: ui.mailF === 'all', onClick: () => setF('all') }),
+        chip('Okunmamış', { on: ui.mailF === 'unread', count: unread || null, onClick: () => setF('unread') }),
+        chip('Karar', { on: ui.mailF === 'act', count: acts || null, onClick: () => setF('act') }), catSel) : null),
     rows.length ? h('div', { class: 'kx-inbox__list', 'data-keep-scroll': 'inbox' }, rows)
       : h('div', { class: 'kx-read__empty' }, h('b', null, mails.length ? 'Bu filtrede mesaj yok' : 'Gelen kutusu boş'), h('small', null, mails.length ? 'Filtreyi ya da aramayı değiştir.' : 'Yönetim, ekip ve menajerlerden gelen mesajlar burada.')));
   let reader;
   if (cur) {
-    const L = mailLinks(cur); const rich = [reviewBlock(cur), trainingBlock(cur)].filter(Boolean); const acts = mailActions(cur);
+    const L = mailLinks(cur); const rich = [reviewBlock(cur), trainingBlock(cur)].filter(Boolean); const actsEl = mailActions(cur);
+    const [cl, tone] = mailCat(cur); const i = ibx.order.indexOf(String(cur.id));
+    const prev = i > 0 ? ibx.order[i - 1] : null, next = i >= 0 && i < ibx.order.length - 1 ? ibx.order[i + 1] : null;
+    const navB = (id, ic, lab) => h(id != null ? 'a' : 'span', { class: ['k-ibtn', 'gx-ib__nav', id == null && 'is-off'], href: id != null ? `#/gelen/${id}` : null, 'aria-label': lab, 'data-tip': lab, 'aria-disabled': id == null ? 'true' : null }, icon(ic, { size: 16, cls: lab.startsWith('Önceki') ? 'gx-flip' : null }));
     reader = h('article', { class: 'kx-read', 'aria-label': cur.subject },
-      h('header', { class: 'kx-read__h' },
+      h('header', { class: 'kx-read__h gx-read__h' },
         h('a', { class: 'kx-lnk k-onphone', href: '#/gelen' }, icon('left', { size: 12 }), 'Mesajlar'),
-        h('div', { class: 'kx-read__meta' }, h('span', { class: 'kx-lbl' }, mailCat(cur)[0]), h('span', null, fmt.long(cur.date)), cur.important ? h('span', { class: 'kx-warn' }, 'Önemli') : null),
-        h('h2', null, linkify(cur.subject, L)),
-        h('div', { class: 'kx-read__meta' }, h('span', null, 'Gönderen ', h('b', null, linkify(`${cur.from || 'Kulüp'}${cur.role ? `, ${cur.role}` : ''}`, L))))),
-      h('div', { class: 'kx-read__b' }, (() => { const c = mailCard(cur); if (c) c.style.margin = '0 0 16px'; return c; })(),
-        h('div', { class: 't-prose' }, String(cur.body || '').split(/\n{2,}/).filter((x) => x.trim()).map((para) => h('p', null, linkify(para, L)))), rich),
-      acts ? h('div', { class: 'kx-read__acts' }, acts) : null);
-  } else reader = h('div', { class: 'kx-read' }, h('div', { class: 'kx-read__empty' }, icon('mail', { size: 28 }), h('b', null, mails.length ? 'Bir mesaj seç' : 'Gelen kutusu boş'), h('small', null, 'Önemli mesajlar Devam düğmesini durdurur.')));
-  return h('div', null, pageHead({ title: 'Gelen kutusu', sub: `${mails.length} mesaj, ${sel.unread()} okunmamış`, actions: btn('Tümünü okundu say', { kind: 'ghost', size: 's', icon: 'check', onClick: () => act.markAllRead() }) }),
-    h('div', { class: ['kx-inbox', cur && params.id && 'has-open'] }, list, reader));
+        h('div', { class: 'gx-read__top' }, h('span', { class: ['gx-ico', CAT_TONE[tone] && `gx-ico--${CAT_TONE[tone]}`] }, icon(CAT_ICON[cl] || 'mail', { size: 20 })),
+          h('div', { class: 'gx-read__tt' },
+            h('div', { class: 'kx-read__meta' }, h('span', { class: 'gx-cap' }, cl), h('span', null, fmt.long(cur.date)), cur.important ? h('span', { class: 'gx-cat gx-cat--act' }, 'Önemli') : null),
+            h('h2', null, linkify(cur.subject, L)),
+            h('div', { class: 'kx-read__meta' }, h('span', null, 'Gönderen ', h('b', null, linkify(`${cur.from || 'Kulüp'}${cur.role ? `, ${cur.role}` : ''}`, L))))),
+          h('div', { class: 'gx-read__nav' }, i >= 0 ? h('small', { class: 'num' }, `${i + 1} / ${ibx.order.length}`) : null, navB(prev, 'down', 'Önceki mesaj (K)'), navB(next, 'down', 'Sonraki mesaj (J)')))),
+      h('div', { class: 'kx-read__b' }, mailCard(cur),
+        h('div', { class: 't-prose gx-read__p' }, String(cur.body || '').split(/\n{2,}/).filter((x) => x.trim()).map((para) => h('p', null, linkify(para, L)))), rich,
+        actsEl ? h('div', { class: 'kx-read__acts' }, actsEl) : null,
+        !actsEl && next != null ? h('div', { class: 'gx-read__nx' }, btn('Sonraki mesaj', { kind: 'ghost', size: 's', iconRight: 'down', href: `#/gelen/${next}` })) : null));
+  } else reader = h('div', { class: 'kx-read' }, h('div', { class: 'kx-read__empty' }, h('span', { class: 'gx-ico gx-ico--md' }, icon('mail', { size: 22 })), h('b', null, mails.length ? 'Bir mesaj seç' : 'Gelen kutusu boş'), h('small', null, 'Önemli mesajlar Devam düğmesini durdurur.')));
+  return h('div', null, pageHead({ title: 'Gelen kutusu', sub: `${mails.length} mesaj · ${unread} okunmamış${acts ? ` · ${acts} karar bekliyor` : ''}`, actions: btn('Tümünü okundu say', { kind: 'ghost', size: 's', icon: 'check', onClick: () => act.markAllRead() }) }),
+    h('div', { class: ['kx-inbox', 'gx-ib', cur && params.id && 'has-open'] }, list, reader));
 }
 let ibT = 0; function debounceIb(f) { return (e) => { clearTimeout(ibT); ibT = setTimeout(() => f(e), 220); }; }
 function mailActions(m) {
