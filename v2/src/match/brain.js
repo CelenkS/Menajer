@@ -268,6 +268,13 @@ function attackShape(m, T, c) {
       const j = famJitter(m, p, p.famD?.ip, FAM_JIT); if (j && !p.ovl) { ax += j.dx; ay += j.dy; }
       ax = Math.min(ax, c.offL - onsideMargin(m, p)); if (m.ax(p) > c.offL - 0.3 && r() < 0.35 + 0.6 * offTiming(p)) urg = Math.max(urg, 0.8); // step back onside briskly (not a sprint)
     }
+    // keeper holding the ball in his hands: build-up shape — centre-backs split towards the corners of the box, the full-backs
+    // push high and wide (instead of the open-play shape compressed around the keeper)
+    if (owner && owner.isGK && m.ball.held && bax < 20 && !m.restart) {
+      const g = sd.g, sg = Math.sign(sd.l || (p.si % 2 ? 1 : -1));
+      if (g === 'CB' && !rp.wideCB && Math.abs(sd.l) > 0.1) { ax = 10; ay = CY + sg * 16; urg = Math.max(urg, 0.7); }
+      else if ((g === 'FB' || g === 'WB') && !rp.tuck) { ax = Math.max(ax, 26); ay = CY + sg * 27; urg = Math.max(urg, 0.7); }
+    }
     // the block moves up with the ball: a player left far behind his spot (centre-backs after a quick break) steps up briskly
     { const gap = ax - m.ax(p); if (gap > 8 && !(p.run && p.run.go)) urg = Math.max(urg, clamp(0.45 + gap / 40, 0.45, 0.8)); }
     placed.push([p, ax, ay, urg]);
@@ -723,6 +730,7 @@ export function decide(m, p, o = {}) {
     if (q === p || q.off) continue;
     if (q.isGK && (ax > 45 || press > 4 || throwIn)) continue;
     if (o.gkHands && open(q.x, q.y, p.side) < 7 && hyp(q.x - p.x, q.y - p.y) < 40) continue; // keeper won't throw to a marked man
+    if (restartType === 'gk' && open(q.x, q.y, p.side) < 5 && hyp(q.x - p.x, q.y - p.y) < 35) continue; // nor play a short goal kick to one
     // players see (most) offside positions; poor vision/decisions sometimes miss it
     if (!throwIn && !gkRestart && restartType !== 'corner' && m.isOffside(q, p) && r() < (q.run && q.run.go ? 0.55 : 0.78) + 0.25 * Math.max(p.e.dec, p.e.vis) + (m.kOffSee ?? 0)) continue; // a runner on the move is hard to judge
     const variants = [];
