@@ -116,6 +116,17 @@ function attackShape(m, T, c) {
     const free = slots.slice(flC.target ? 1 : 0);
     for (const q of cand) { if (!free.length) break; let bk = 0, bd = 1e9; for (let k = 0; k < free.length; k++) { const d = hyp(m.ax(q) - free[k][0], m.ay(q) - free[k][1]); if (d < bd) { bd = d; bk = k; } } crossJob.set(q, free[bk]); free.splice(bk, 1); }
   }
+  // ball deep in a wide channel (cut-back moment): one central midfielder / No. 10 arrives late at the penalty spot,
+  // away from the defenders running at their own goal (the classic cut-back chance), instead of joining the crowd at the line
+  let spotRun = null;
+  if (owner && owner.side === T.side && bax > L - 22 && Math.abs(bay - CY) > 8 && !counter) {
+    let bd = 1e9;
+    for (const q of T.xi) {
+      if (q.off || q.isGK || q === owner) continue; const g = (q.sdI || q.sd).g;
+      if (!(g === 'CM' || g === 'AM' || (g === 'DM' && mAtk > 0.4)) || q.duty === 'de' || clamp(q.rp.rest + P.restBias, 0, 1) > 0.5) continue;
+      const dd = hyp(m.ax(q) - (L - 12), m.ay(q) - CY); if (dd < bd && dd < 30) { bd = dd; spotRun = q; }
+    }
+  }
   // support: the three nearest outfielders (centre-backs only in build-up) offer the carrier a short angle
   const supSet = new Set();
   if (owner && owner.side === T.side) {
@@ -238,6 +249,7 @@ function attackShape(m, T, c) {
         else if ((sd.g === 'AM' || (sd.g === 'CM' && p.duty !== 'de')) && m.ax(p) < bax + 6) { ax = Math.max(ax, Math.min(L - 17, bax + 4 + 6 * mSet)); urg = Math.max(urg, 0.75); }
       } else if (sd.g === 'CM' || sd.g === 'AM' || sd.g === 'WM') ax = Math.min(ax, bax - 4 + 6 * (1 + mSet));
     }
+    if (p === spotRun) { const nr = bay < CY ? -1 : 1; ax = L - 12.5; ay = CY - nr * 1.5; urg = Math.max(urg, 0.9); }
     // ball in the final third: the attackers (not the rest defence) get there at a run, not a jog
     if (bax > 62 && sd.d > 0.45 && rest <= 0.5) urg = Math.max(urg, 0.68);
     // centre-forwards play on the shoulder of the last defender once the ball is in the final third (they do not wait 15 m short of it)
@@ -245,7 +257,7 @@ function attackShape(m, T, c) {
     // stay onside (non-runners)
     if (!(p.run && p.run.go)) ax = Math.min(ax, c.offL - onsideMargin(m, p));
     // support: nearest players offer a short option
-    if (owner && !p.run && !boxSlots && nSupport < 3 && supSet.has(p)) {
+    if (owner && !p.run && !boxSlots && nSupport < 3 && supSet.has(p) && p !== spotRun) {
       nSupport++;
       // the angle is re-read every ~0.8 s for the same carrier (it is sticky anyway; halves the cost of the search)
       const ps0 = p.supSpot && p.supSpot.o === owner ? p.supSpot : null;
@@ -789,7 +801,7 @@ export function decide(m, p, o = {}) {
         const crossMul = (1 + 0.22 * wd + 0.25 * ofb) * (m.kCross ?? 1) * p.rp.cross * P.cross * (0.6 + 0.6 * p.e.cro) * focusMul * (ax < 68 ? 0.85 : 1);
         const types = P.crossType === 'low' ? ['low', 'cutback'] : P.crossType === 'high' ? ['high'] : P.crossType === 'whipped' ? ['whip', 'cutback'] : ['high', 'low', 'cutback'];
         for (const k of types) {
-          if (k === 'cutback' && ax < L - 14) continue;
+          if (k === 'cutback') continue; // the cut-back is weighed below, to a chosen man
           // a lofted ball into a box with one man in it is a hopeful punt: a real winger checks back, cuts in or waits for the runners
           let lone = inBox.att <= 1 ? (k === 'high' || k === 'whip' ? 0.3 : k === 'low' ? 0.6 : 0.9) : 1;
           if (lone < 1 && (wd > 0 || ofb)) lone += (1 - lone) * 0.35 * Math.max(wd, ofb); // a wide side plays for the cross: the runners are expected to arrive
@@ -797,6 +809,21 @@ export function decide(m, p, o = {}) {
           opts.push({ k: 'cross', v, kind: k });
         }
       }
+    }
+    // cut-back: from the byline or the wide channel of the box (from ~18 m out), pulled back to the free man arriving at the
+    // penalty spot / edge of the six-yard box — the defenders are running towards their own goal, so it is the cleanest chance
+    if (ax > L - 18 && Math.abs(ay - CY) > 8 && P.crossType !== 'high') {
+      let best = null, bv = 0;
+      for (const q of mates) {
+        if (q === p || q.off || q.isGK) continue;
+        const qa = m.ax(q), qy = m.ay(q); if (qa < L - 18 || qa > L - 4 || Math.abs(qy - CY) > 10 || qa > ax + 1) continue;
+        const [tx, ty] = [q.x + q.vx * 0.4, q.y + q.vy * 0.4]; const dd = hyp(tx - p.x, ty - p.y); if (dd < 4 || dd > 26) continue;
+        const qo = open(tx, ty, p.side); if (qo < 1.8) continue;
+        const ps = passProb(m, p, q, tx, ty, dd, false, false, press, false);
+        const v = ps * xgBase(qa, qy, false) * shotScale * clamp((qo - 1) / 4, 0.2, 1) * 1.25 - (1 - ps) * lc(ax, ay) * 0.5;
+        if (v > bv) { bv = v; best = { q, x: tx, y: ty }; }
+      }
+      if (best) opts.push({ k: 'cross', v: bv * (P.crossType === 'low' || P.crossType === 'whipped' ? 1.1 : 1), kind: 'cutback', to: best.q, x: best.x, y: best.y });
     }
     // clearance in own third under pressure
     // only when really closed down: a composed defender looks for a pass first, a panicky one hoofs it
@@ -886,6 +913,7 @@ function execute(m, p, ch, o) {
     case 'cross': {
       const ay = m.ay(p); const near = ay < CY ? -1 : 1; const ax = m.ax(p);
       let tx, ty;
+      if (ch.kind === 'cutback' && ch.to) return m.doPass(p, { to: ch.to, x: ch.x, y: ch.y, lofted: false, kind: 'cutback' });
       if (ch.kind === 'cutback') { tx = L - 11 - r() * 4; ty = CY + near * (r() * 4); }
       else if (ch.kind === 'low') { tx = L - 5 - r() * 3; ty = CY + near * (r() * 4 - 1); }
       else { const zone = r(); tx = zone < 0.4 ? L - 6 : zone < 0.75 ? L - 7 : L - 11; ty = zone < 0.4 ? CY + near * 3 : zone < 0.75 ? CY - near * 4 : CY; }

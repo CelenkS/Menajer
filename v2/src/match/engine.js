@@ -31,12 +31,13 @@ const FATIGUE_K = 2.1;
 /**
  * Calibration knobs. TCMP/ACMP: team-gap compression and individual spread (see compressAttrs).
  * DENS: chance-quality base for bodies in front of the shooter (×0.92 each). XGS: open-play xG scale inside 16 m.
+ * CLR: xG scale of a clean chance (empty cone, no defender within ~3.5 m, close and central) instead of XGS·DENS.
  * PB: shot-block base probability. KSHOT: shot propensity in decisions. LOSE: weight of a misplaced pass in pass choice
  * (dribble/hold get 60% of the extra). CLB: forced-shot bonus in front of goal (0 = shot taken on its value only). PSD/PBAD: pass error scale. PEX: execution-only pass error scale (the passer's own estimate does not see it). LSB: long-shot desire. MATK: mentality's attacking output (bodies in the box, runs, rest defence).
  * MSET: mentality in a settled attack (box-edge bodies, final-ball risk, quicker circulation in the final third).
  * FIT: attribute loss of a player out of position (decisions, positioning, first touch; × misfit 0..1). FITD: misfit added to his shape deficits (positional error, run timing, press reaction). FITN: posFit gap that counts as a full misfit, FITS: wrong-flank misfit.
  */
-export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.6, PB: 1.2, LONG: 1.6, TKO: 0.55, KSHOT: 0.09, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.01, BOXR: 1.2, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.35, CDEF: 0.3, OFFS: 0.1, BIGB: 0.35, FOUL: 0.058, FKX: 0.7, DEFL: 0, DMC: 1, LOSE: 2.5, CLB: 0, LSB: 1.5, MATK: 1, PEX: 1.25, MSET: 2, FIT: 0.4, FITD: 1, FITS: 0.3, FITN: 0.6, HOME: HOME_ADV };
+export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.56, PB: 1.2, LONG: 1.6, TKO: 0.55, KSHOT: 0.09, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.01, BOXR: 1.2, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.35, CDEF: 0.3, OFFS: 0.1, BIGB: 0.35, CLR: 0.85, FOUL: 0.058, FKX: 0.7, DEFL: 0, DMC: 1, LOSE: 2.5, CLB: 0, LSB: 1.5, MATK: 1, PEX: 1.25, MSET: 2, FIT: 0.4, FITD: 1, FITS: 0.3, FITN: 0.6, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -1117,6 +1118,11 @@ export class Match {
       const big = d < 16 && Math.abs(ay - CY) < 10 ? 1 + (K.BIGB ?? 0.5) * clamp((16 - d) / 7, 0, 1) : 1;
       const dens = nb === 0 ? K.DENS * big : clamp(0.5 * Math.pow(0.88, nb) * (d < 10 ? (K.CLOSE ?? 1.1) : 1), 0.34, 1.2);
       xg *= d < 17 ? dens : d < 22 ? dens + (1 - dens) * (d - 17) / 5 : 1; // long shots are already priced by blocks
+      // a clean chance (nobody in the cone, no defender within ~3.5 m, close and central: a cut-back to a free man, a 1v1) keeps
+      // most of its geometric value instead of the crowded-box scale (real football: ~3 big chances a match, ~40% scored);
+      // the scale for every other shot stays, so the crowded scrambles are not worth more
+      const clr = nb === 0 && d < 16 && Math.abs(ay - CY) < 10 ? clamp((pd - 1.2) / 2.3, 0, 1) * clamp((16 - d) / 6, 0, 1) : 0;
+      if (clr > 0) xg *= 1 - clr + clr * (K.CLR ?? 0) / (K.XGS * dens);
     }
     const clearCh = ctx.kind !== 'pen' && ctx.kind !== 'fk' && !header && d < 14 && Math.abs(ay - CY) < 9 && pBlock < 0.05;
     // keeper positioning / 1v1 / out of goal
