@@ -12,6 +12,7 @@ const EXTRA = [
   SYM('dunya', '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.2 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.2-3.5-8.5S9.6 5.9 12 3.5Z"/>'),
   SYM('tut', '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="2.6"/>'),
   SYM('daha', '<path d="M12 6h.01M12 12h.01M12 18h.01" stroke-width="3"/>'),
+  SYM('geriAl', '<path d="M4.5 9.5h10a5 5 0 0 1 0 10H9"/><path d="M8 5.5 4.5 9.5 8 13.5"/>'),
   SYM('sutun', '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9.2 4.5v15M14.8 4.5v15"/>'),
 ].join('');
 
@@ -23,7 +24,7 @@ const MAP = { home: 'merkez', squad: 'kadro', tactic: 'taktik', train: 'antrenma
   card: 'kart', sub: 'degisiklik', sound: 'ses', music: 'muzik', lock: 'kilit', doc: 'sozlesme', chart: 'form', book: 'tarih', door: 'soyunma', heart: 'taraftar',
   shield: 'kupa', briefcase: 'yonetim', whistle: 'mac', target: 'duran', user: 'konus',
   check: 'onay', minus: 'eksi', trash: 'sil', bell: 'bildirim', globe: 'dunya', grip: 'tut', columns: 'sutun', swap: 'transfer', bolt: 'hiz', home: 'merkez',
-  squad: 'kadro', tactic: 'taktik', train: 'antrenman', star: 'kupa', flag: 'duran', alertTri: 'uyari', edit: 'taktik', pen: 'sozlesme', link: 'ileri', up: 'ileri', plus2: 'arti', more: 'daha' };
+  squad: 'kadro', tactic: 'taktik', train: 'antrenman', star: 'kupa', flag: 'duran', alertTri: 'uyari', edit: 'taktik', pen: 'sozlesme', link: 'ileri', up: 'ileri', plus2: 'arti', more: 'daha', undo: 'geriAl' };
 const SPRITE = new Set('merkez kadro taktik antrenman transfer rekabet kulup ekip gelen haber finans ara ayarlar devam takvim gozlemci sozlesme liste goz sakatlik kart gol degisiklik mac tarih basin soyunma konus filtre sirala kapat geri ileri asagi arti menu kilit uyari bilgi form ses muzik hiz oynat duraklat tamekran altyapi kaydet tema kupa gorunum saat duran yonetim taraftar'.split(' '));
 let spriteState = 0;
 /** Fetch the sprite (plus EXTRA) into the document. Awaited once at boot; later calls are no-ops. */
