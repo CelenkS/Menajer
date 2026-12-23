@@ -79,7 +79,7 @@ function xiStrip() {
       h('select', { class: 'sq-xi__f', 'aria-label': 'Diziliş', onchange: (e) => { act.setFormation(e.target.value); refresh(); } }, (sel.formations ? sel.formations() : [t.formation]).map((f) => h('option', { value: f, selected: f === t.formation }, f))),
       filled < 11 && (act.applyBestXI || act.fillXI) ? btn(filled ? 'Boşları doldur' : 'En iyi 11', { kind: 'sec', size: 's', icon: 'squad', onClick: () => { if (!filled && act.applyBestXI) act.applyBestXI(); else act.fillXI(); toast(filled ? 'Boş mevkiler dolduruldu' : 'En iyi 11 yerleştirildi'); refresh(); } }) : null,
       btn('Taktik', { kind: 'ghost', size: 's', href: '#/taktik' })),
-    h('ol', { class: 'sq-xi__row' }, order.map(({ s }) => { const p = s.pid != null ? sel.player(s.pid) : null;
+    h('ol', { class: 'sq-xi__row', 'data-hscroll': '' }, order.map(({ s }) => { const p = s.pid != null ? sel.player(s.pid) : null;
       const bad = p && (p.inj || p.ban); const tired = p && !bad && p.cond < 80;
       return h('li', null, h('button', { type: 'button', class: ['sq-xi__s', !p && 'is-empty', ui.slot === s.slot && 'is-on', bad && 'is-bad', tired && 'is-tired'], onclick: () => pickSlot(s.slot),
         'data-tip': p ? `${slotLong(s.slot)}: ${p.name}, güç ${p.ovr}, kondisyon %${p.cond}${p.inj ? ', sakat' : p.ban ? ', cezalı' : ''}` : slotLong(s.slot), 'aria-pressed': ui.slot === s.slot ? 'true' : 'false' },
