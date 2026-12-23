@@ -225,3 +225,12 @@ test('ball curl: drawn path bends sideways but meets the engine at the strike an
   // the ball the view draws while a player owns it, or a short pass, never bends
   assert.equal(curlFlight(F, 2), null);
 });
+test('behind the goal looking far up the pitch tilts up to the far stand but keeps the ball in the lower frame', () => {
+  const near = shotFor('endR', 1, 92, 34, 16 / 9), far = shotFor('endR', 1, 40, 34, 16 / 9);
+  assert.ok(near.lz < 1.5, `near look stays low ${near.lz}`); assert.ok(far.lz > 3, `far look tilts up ${far.lz}`);
+  const f = [far.lx - far.px, far.ly - far.py, far.lz - far.pz]; const fl = Math.hypot(...f);
+  const b = [40 - far.px, 34 - far.py, 0 - far.pz]; const bl = Math.hypot(...b);
+  const down = Math.asin(f[2] / fl) - Math.asin(b[2] / bl);   // ball below the view axis (radians)
+  const ndc = Math.tan(down) / Math.tan(far.fov * Math.PI / 360);
+  assert.ok(ndc > 0.2 && ndc < 0.8, `ball at ${ndc.toFixed(2)} below centre`);
+});

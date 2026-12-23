@@ -16,6 +16,7 @@ export const MODES3D = ['tv', 'high', 'near', 'top', 'end', 'endR', 'endL', 'rep
  * at the centre spot; players about 6-7.5 % of the frame height at zoom 1); rep / repEnd: the replay close-ups (low side, low behind the goal). */
 const VIS = { tv: [64, 45, 35], high: [62, 46, 34], near: [26, 18, 12.5], top: [128, 88, 60], endR: [62, 46, 34], endL: [62, 46, 34], rep: [24, 17, 12], repEnd: [34, 25, 18] };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const smooth01 = (t) => { const u = clamp(t, 0, 1); return u * u * (3 - 2 * u); };
 /** Critically damped spring step of c[k] (velocity c[kv]) toward target, in place (no allocation). */
 function springIn(c, k, kv, target, omega, dt) {
   const e = Math.exp(-omega * dt), d = c[k] - target, v = c[kv];
@@ -68,9 +69,14 @@ export function shotFor(mode, zoom, fx, fy, aspect, boost = 0, out = {}, lead = 
   if (B && (mode === 'endR' || mode === 'endL' || mode === 'repEnd')) keepInBowl(out, B, true);
   // the broadcast lens is set between play at the middle of the pitch and the actual distance: when play comes to the
   // near touchline the players grow (as on television) instead of the lens going wide-angle to keep the same metres in frame
-  let d = Math.hypot(out.px - out.lx, out.py - out.ly, out.pz - out.lz);
-  const hfov = 2 * Math.atan(vis / 2 / d); out.fov = 2 * Math.atan(Math.tan(hfov / 2) / Math.max(0.3, aspect)) * 180 / Math.PI;
+  let d = Math.hypot(out.px - out.lx, out.py - out.ly, out.pz - out.lz); let visE = vis;
+  // behind the goal looking far up the pitch: a wider lens tilted up, the ball drops towards the lower third and the far
+  // stand, its roof and (at night) the floodlit sky come into the top of the frame instead of only the advertising boards
+  const far = mode === 'endR' || mode === 'endL' ? smooth01((Math.abs(out.px - out.lx) - 36) / 40) : 0;
+  if (far > 0) visE = vis * (1 + 0.16 * far);
+  const hfov = 2 * Math.atan(visE / 2 / d); out.fov = 2 * Math.atan(Math.tan(hfov / 2) / Math.max(0.3, aspect)) * 180 / Math.PI;
   out.fov = clamp(out.fov, 6, 75);
+  if (far > 0) { const dh = Math.hypot(out.px - out.lx, out.py - out.ly); const a = Math.atan2(out.lz - out.pz, dh) + 0.64 * far * out.fov * D2R / 2; out.lz = out.pz + dh * Math.tan(a); }
   return out;
 }
 
