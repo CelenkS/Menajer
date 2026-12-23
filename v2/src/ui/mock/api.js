@@ -473,6 +473,7 @@ export const act = {
   promote(pid) { const c = C(myClubId()); c.youthSquad = c.youthSquad.filter((x) => x !== pid); if (!c.squad.includes(pid)) c.squad.push(pid); const p = P(pid); p.youth = false; p.con.role = 'backup'; p.squadNo = Math.max(...c.squad.map((x) => P(x).squadNo || 0)) + 1; C(myClubId()).tactics.bench.push(pid); emit('world'); },
   setSession(day, i, sid) { W.training.week[day][i] = sid; emit('world'); },
   setIntensity(v) { W.training.intensity = v; emit('world'); },
+  setTrainingAuto(on) { W.training.auto = !!on; emit('world'); },
   setIndividual(pid, o) { W.training.individual[pid] = { ...(W.training.individual[pid] || {}), ...o }; emit('world'); },
   // transfers
   toggleShortlist(pid) { const s = W.ui.shortlist; const i = s.indexOf(pid); if (i >= 0) s.splice(i, 1); else s.push(pid); emit('world'); return i < 0; },

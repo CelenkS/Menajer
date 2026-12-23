@@ -810,6 +810,8 @@ export const act = {
   // training
   setSession(day, i, sid) { const c = C(myId()); training.ensure(c); const eff = c.training.auto || c.training.plan ? sel.training().eff : null; const sch = c.training.schedule.map((d, k) => (eff && eff[k] && eff[k][0] !== 'match' ? eff[k] : d).slice()); sch[day][i] = sid; training.setSchedule(c, sch); c.training.auto = false; delegM.takeBack(W, 'training'); touch(); },
   setIntensity(v) { const c = C(myId()); training.ensure(c); c.training.intensity = v; delegM.takeBack(W, 'training'); touch(); },
+  /** Match-aware adjustment of the weekly template (training.sessionsToday auto rules) on/off. */
+  setTrainingAuto(on) { const c = C(myId()); training.ensure(c); c.training.auto = !!on; delegM.takeBack(W, 'training'); touch(); },
   setIndividual(pid, o) { const c = C(myId()); training.setIndividual(c, pid, o); delegM.takeBack(W, 'individual'); touch(); },
   // scouting & search
   toggleShortlist(pid) { const s = W.ui.shortlist; const i = s.indexOf(pid); if (i >= 0) s.splice(i, 1); else s.push(pid); touch(); return i < 0; },
