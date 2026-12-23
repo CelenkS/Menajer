@@ -83,7 +83,7 @@ export function createPitch3d(canvas, o) {
   })();
   scene.environment = envRT.texture; scene.environmentIntensity = night ? 0.3 : 0.65; hemi.intensity *= night ? 0.32 : 0.55;   // night: the dark bowl gives little ambient, the floodlights carry the scene
   // figures: a soft fresnel rim (floodlight / sky tint) lifts them off the grass; a little height occlusion grounds them
-  figureLight(THREE, night ? { color: 0xcfe0ff, rim: 0.58, ao: 0.36 } : { color: 0xfff4e0, rim: 0.48, ao: 0.34 });
+  figureLight(THREE, night ? { color: 0xcfe0ff, rim: 0.9, ao: 0.36 } : { color: 0xfff4e0, rim: 0.42, ao: 0.34 });   // night: a soft cool rim from the floodlights behind
 
   // ---------- stadium ----------
   // the ground: capacity (tiers), the club's colours (seats) and its design choices (club.design.stadium {roof, pitch}),
@@ -149,6 +149,13 @@ export function createPitch3d(canvas, o) {
   const feet = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), footM, 40); feet.count = 0; feet.frustumCulled = false; scene.add(feet);
   const fM = new THREE.Matrix4(), fQ = new THREE.Quaternion(), fS = new THREE.Vector3(), fP = new THREE.Vector3(), fUp = new THREE.Vector3(0, 1, 0);
   let feetN = 0;
+  // ambient-occlusion contact under each boot: a tight dark spot that shrinks as the foot lifts (two per player, one draw)
+  const soleM = new THREE.MeshBasicMaterial({ map: blob, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3.5 });
+  const soles = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), soleM, 80); soles.count = 0; soles.frustumCulled = false; soles.visible = !lite; scene.add(soles);
+  let solesN = 0; const sV = new THREE.Vector3();
+  function soleShadows(fig, ang, k) { if (lite || !fig.bonePos) return; fig.root.updateMatrixWorld(true);
+    for (const b of ['footL', 'footR']) { if (solesN >= 80) return; fig.bonePos(b, sV); const h = Math.max(0, sV.y - 0.06 * k); if (h > 0.3) continue;
+      const sz = (0.34 - h * 0.6) * k; fP.set(sV.x + Math.cos(ang) * 0.05 * k, 0.011, sV.z + Math.sin(ang) * 0.05 * k); fQ.setFromAxisAngle(fUp, -ang); fS.set(sz * 1.3, 1, sz * 0.8); fM.compose(fP, fQ, fS); soles.setMatrixAt(solesN++, fM); } }
   // night: the four floodlight banks each throw a faint long shadow away from their corner (the star of shadows under
   // every player in a floodlit match); the key light's real shadow is only one of them. One instanced draw.
   const streak = (() => { const c = document.createElement('canvas'); c.width = 32; c.height = 128; const g = c.getContext('2d');
@@ -239,7 +246,7 @@ export function createPitch3d(canvas, o) {
     const R = v.fig.root; R.position.set(px, 0, py); R.scale.setScalar(v.fig.scale * figK); R.rotation.y = Math.atan2(Math.cos(v.ang), Math.sin(v.ang)); R.visible = true;
     if (v.fig.setLod) { const d = Math.hypot(camera.position.x - px, camera.position.y, camera.position.z - py) / Math.max(0.3, Math.tan(camera.fov * Math.PI / 360) / 0.27); v.fig.setLod(Math.max(TIER.lod, d > 70 ? 2 : d > 32 ? 1 : 0)); }   // detail by on-screen size
     v.seen = frame.n; v.owner = owner; v.clip = useClip ? clip : null;
-    footShadow(px, py, v.ang, v.Po[CH.y] < 0.5, figK);
+    footShadow(px, py, v.ang, v.Po[CH.y] < 0.5, figK); if (v.Po[CH.y] >= 0.5) soleShadows(v.fig, v.ang, figK);
     return v;
   }
 
@@ -406,7 +413,7 @@ export function createPitch3d(canvas, o) {
     if (view.holder == null && S.ball.held && S.ball.owner != null) view.holder = S.ball.owner;
     const rs = S.frame && S.frame.restart; frame.throwTaker = null;
     if (rs && /^thr/.test(String(rs.kind || '')) && rs.taker != null) { const id = rs.taker.id ?? rs.taker; const q = byId.get(id); if (q && Math.hypot(q.x - S.ball.x, q.y - S.ball.y) < 2.5) frame.throwTaker = id; }
-    live.length = 0; feetN = 0; floodN = 0;
+    live.length = 0; feetN = 0; floodN = 0; solesN = 0;
     for (const q of S.players) {
       const info = view.info(q.id) || { side: q.side, gk: !!q.gk, num: q.num, look: lookFor(q) };
       const v = figFor(q.id, { side: q.side ?? info.side, gk: info.gk, num: info.num ?? q.num, name: info.short || q.short || null, look: info.look });
@@ -426,7 +433,7 @@ export function createPitch3d(canvas, o) {
     const ov0 = view.owner != null ? vis.get(view.owner) : null;
     ring.visible = !!(ov0 && !view.cere && view.owner !== view.holder); if (ring.visible) ring.position.set(ov0.px, 0.015, ov0.py);
     updateOfficials(view, dt, live); updateDust(dt);
-    feet.count = feetN; feet.instanceMatrix.needsUpdate = true; if (FLOODN) { flood.count = floodN; flood.instanceMatrix.needsUpdate = true; }
+    feet.count = feetN; feet.instanceMatrix.needsUpdate = true; soles.count = solesN; soles.instanceMatrix.needsUpdate = true; if (FLOODN) { flood.count = floodN; flood.instanceMatrix.needsUpdate = true; }
     stadium.update(view.t, dt, { x: ball.x, y: ball.y, z: ball.z });
     // camera
     if (view.cine) {
@@ -524,7 +531,7 @@ export function createPitch3d(canvas, o) {
     destroy() {
       if (destroyed) return; destroyed = true;
       for (const v of vis.values()) v.fig.dispose(); vis.clear(); for (const a of offi) if (a) a.fig.dispose();
-      stadium.dispose(); ballM.geometry.dispose(); ballM.material.dispose(); ballTex.dispose(); blob.dispose(); blobM.dispose(); ring.geometry.dispose(); ringM.dispose(); feet.geometry.dispose(); footM.dispose(); feet.dispose(); flood.geometry.dispose(); floodM.dispose(); streak.dispose(); flood.dispose(); ballBlob.geometry.dispose(); ballCtM.geometry.dispose(); ctM.dispose(); ballCt.dispose(); trG.dispose(); trM.dispose(); dust.geometry.dispose(); dustM.dispose(); dust.dispose();
+      stadium.dispose(); ballM.geometry.dispose(); ballM.material.dispose(); ballTex.dispose(); blob.dispose(); blobM.dispose(); ring.geometry.dispose(); ringM.dispose(); feet.geometry.dispose(); footM.dispose(); feet.dispose(); soles.geometry.dispose(); soleM.dispose(); soles.dispose(); flood.geometry.dispose(); floodM.dispose(); streak.dispose(); flood.dispose(); ballBlob.geometry.dispose(); ballCtM.geometry.dispose(); ctM.dispose(); ballCt.dispose(); trG.dispose(); trM.dispose(); dust.geometry.dispose(); dustM.dispose(); dust.dispose();
       ov.remove(); if (post) post.dispose(); envRT.dispose(); renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) { /* already lost */ }
     },
   };

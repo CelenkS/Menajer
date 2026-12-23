@@ -157,18 +157,29 @@ vec3 kitColor(out float region) {
 }
 `;
 };
+/** Per-player skin undertone on top of the palette tone: olive, rosy, golden or neutral, a touch lighter or darker
+ * (u in 0..1 from the player's hash). Pure apart from the Color. */
+function skinUndertone(THREE, u) {
+  const T = [[0.97, 1.0, 0.9], [1.05, 0.95, 0.93], [1.05, 0.99, 0.85], [1.0, 0.99, 0.97]][Math.min(3, Math.floor(u * 4))];
+  const l = 0.93 + 0.14 * ((u * 7.31) % 1); return new THREE.Color(T[0] * l, T[1] * l, T[2] * l);
+}
 function athleteMaterial(THREE, A, tex, gk, look, faceV) {
   const U = figureLight(THREE);
   const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0 });
-  const uni = { uAtlas: { value: tex }, uGK: { value: gk ? 1 : 0 }, uHair: { value: new THREE.Color(look.hair || '#2E1E14') }, uFace: { value: faceV }, uIris: { value: new THREE.Color(faceV.z > 0.75 ? 0x4a6a7a : faceV.z > 0.55 ? 0x5a4630 : 0x2e1d12) } };
+  const uni = { uAtlas: { value: tex }, uGK: { value: gk ? 1 : 0 }, uHair: { value: new THREE.Color(look.hair || '#2E1E14') }, uFace: { value: faceV }, uIris: { value: new THREE.Color(faceV.z > 0.75 ? 0x4a6a7a : faceV.z > 0.55 ? 0x5a4630 : 0x2e1d12) }, uSkinT: { value: skinUndertone(THREE, faceV.w) } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni, { uRim: U.uRim, uAO: U.uAO }, sunShade(THREE));
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 kit;\nvarying vec3 vB; varying vec4 vK; varying vec3 vSW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = position; vK = kit;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvSW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform float uAO; varying vec3 vSW;\n' + SUNSHADE_GLSL + KIT_GLSL(A))
-      .replace('#include <map_fragment>', `float reg; vec3 kc = kitColor(reg); if (reg < 0.5 || reg > 6.5) kc *= vec3(1.06, 0.98, 0.9); /* skin: warmer */
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform float uAO; uniform vec3 uSkinT; varying vec3 vSW;\n' + SUNSHADE_GLSL + KIT_GLSL(A))
+      .replace('#include <map_fragment>', `float reg; vec3 kc = kitColor(reg); if (reg < 0.5 || reg > 6.5) kc *= vec3(1.06, 0.98, 0.9) * uSkinT; /* skin: warmer, with the player's own undertone */
         else if (reg < 5.5) { float kl = dot(kc, vec3(0.2126, 0.7152, 0.0722)); kc = max(mix(vec3(kl), kc, 1.14), 0.0); }   /* kit: keeps its colour through the filmic curve */
+        /* cloth: soft folds that read at broadcast distance (horizontal creases on the shirt, gathering at the waist and
+           under the arms; vertical drape on the shorts), shading both the colour and the normal below */
+        float fold = 0.0;
+        if (reg > 0.5 && reg < 2.5) { vec3 fq = reg < 1.5 ? vB * vec3(7.0, 16.0, 7.0) : vB * vec3(15.0, 6.0, 15.0);
+          fold = (vnoise(fq) - 0.5) * (reg < 1.5 ? 0.6 + 0.8 * smoothstep(1.2, 1.02, vB.y) : 0.9); kc *= 1.0 + 0.16 * fold; }
         diffuseColor.rgb = kc;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness;
         if (reg < 0.5) roughnessFactor = 0.52; else if (reg < 1.5) roughnessFactor = 0.68; else if (reg < 2.5) roughnessFactor = 0.6; else if (reg < 3.5) roughnessFactor = 0.85; else if (reg < 4.5) roughnessFactor = 0.32; else if (reg < 5.5) roughnessFactor = 0.7; else if (reg < 6.5) roughnessFactor = 0.08; else roughnessFactor = 0.4;`)
@@ -177,6 +188,7 @@ function athleteMaterial(THREE, A, tex, gk, look, faceV) {
           vec3 q = vB * 520.0; float k = vnoise(q) - 0.5; vec3 dx = dFdx(vB), dy = dFdy(vB); float fw = length(dx) + length(dy);
           float amt = 0.06 * (1.0 - smoothstep(0.0006, 0.002, fw));
           normal = normalize(normal + amt * vec3(dFdx(k), dFdy(k), 0.0) * 40.0);
+          normal = normalize(normal + vec3(dFdx(fold), dFdy(fold), 0.0) * 3.0 * (1.0 - smoothstep(0.008, 0.035, fw)));   // folds, until they shrink below a pixel
         }`)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n        { float sSh = sunShadeAt(vSW); reflectedLight.directDiffuse *= mix(0.12, 1.0, sSh); reflectedLight.directSpecular *= sSh; }')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
@@ -185,10 +197,11 @@ function athleteMaterial(THREE, A, tex, gk, look, faceV) {
         float fUp = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
         reflectedLight.indirectDiffuse *= fAO * armIn * (0.6 + 0.4 * smoothstep(-0.8, 0.6, fUp)); reflectedLight.directDiffuse *= mix(1.0, fAO, 0.4);
         float fFr = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
-        totalEmissiveRadiance += uRim * (fFr * fFr * fFr) * (0.35 + 0.65 * saturate(normal.y + 0.45)) * (0.25 + diffuseColor.rgb) * 0.8;
+        if (reg > 0.5 && reg < 3.5) reflectedLight.directDiffuse *= 1.0 + 0.45 * fFr * fFr;   /* cloth sheen: woven fabric stays bright towards the silhouette */
+        totalEmissiveRadiance += uRim * pow(fFr, 2.4) * (0.35 + 0.65 * saturate(normal.y + 0.45)) * (0.25 + diffuseColor.rgb) * 0.8;
         if (reg < 0.5 || reg > 6.5) { float sss = pow(saturate(1.0 - abs(dot(normal, normalize(vViewPosition)))), 2.0); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.5, 0.18, 0.1) * sss * 0.18; }`);
   };
-  m.customProgramCacheKey = () => 'athlete-3';
+  m.customProgramCacheKey = () => 'athlete-4';
   return m;
 }
 /** Hairline height above the eyes (m) at angle a round the head (0 front, ±π back), per style. Pure. */
@@ -241,7 +254,7 @@ export function createAthlete(THREE, A, o) {
   const tex = new THREE.CanvasTexture(kitAtlas({ kit: o.kit, gk: o.gk, num: o.num, name: o.name, look, boot: o.boot, hi: true }));
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const seed = `${o.name || ''}|${o.num ?? ''}|${look.skin || ''}|${look.hair || ''}`;
-  const faceV = new THREE.Vector4(h01(seed, 3) < 0.45 ? h01(seed, 4) : 0, h01(seed, 5), h01(seed, 6), 0);   // beard amount, density, iris
+  const faceV = new THREE.Vector4(h01(seed, 3) < 0.45 ? h01(seed, 4) : 0, h01(seed, 5), h01(seed, 6), h01(seed, 9));   // beard amount, density, iris, skin undertone
   const mat = athleteMaterial(THREE, A, tex, !!o.gk, look, faceV);
   const rest = restJoints(A.J); const bind = bindJoints(THREE, A.J);
   const bones = BONES.map((n) => { const b = new THREE.Bone(); b.name = n; return b; });

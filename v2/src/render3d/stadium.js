@@ -215,7 +215,9 @@ function turfCanvas(night, lite, pattern, tone) {
   const sx = W / (GX1 - GX0), sy = H / (GY1 - GY0); const X = (x) => (x - GX0) * sx, Y = (y) => (y - GY0) * sy;
   const worn = pattern === 'worn';
   const TONE = { lush: ['#439449', '#2F7036', '#4E9B4D', '#387A3B'], deep: ['#33903F', '#226532', '#3D9C47', '#287238'], dry: ['#6E9244', '#557236', '#7EA04E', '#62823E'], cold: ['#4E8654', '#386641', '#5A905E', '#41714A'] }[tone || 'lush'] || null;
-  const A = worn ? '#4A7A3C' : night ? TONE[0] : TONE[2], Bc = worn ? '#41703A' : night ? TONE[1] : TONE[3];
+  // painted stripe contrast is kept soft: the shader adds the view-dependent part (blade lean), strongest at grazing angles
+  const mixHex = (a, b, t) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
+  const A = worn ? '#4A7A3C' : night ? TONE[0] : TONE[2], Bc = worn ? '#41703A' : mixHex(night ? TONE[1] : TONE[3], A, 0.28);
   g.fillStyle = Bc; g.fillRect(0, 0, W, H);
   const band = 105 / 18; for (let i = -3; i < 22; i++) { if (i % 2) continue; g.fillStyle = A; g.fillRect(X(i * band), 0, band * sx, H); }
   // cross-cut: faint perpendicular bands (strong on a hybrid pitch: a checkerboard)
@@ -229,8 +231,8 @@ function turfCanvas(night, lite, pattern, tone) {
   g.putImageData(img, 0, 0);
   const wear = (x, y, rx, ry, a) => { const gr = g.createRadialGradient(X(x), Y(y), 0, X(x), Y(y), rx * sx); gr.addColorStop(0, `rgba(120,96,58,${a})`); gr.addColorStop(1, 'rgba(120,96,58,0)'); g.fillStyle = gr; g.save(); g.translate(X(x), Y(y)); g.scale(1, ry / rx); g.translate(-X(x), -Y(y)); g.beginPath(); g.arc(X(x), Y(y), rx * sx, 0, TAU); g.fill(); g.restore(); };
   const wk = worn ? 1.7 : 1;
-  for (const x of [2.5, 102.5]) { wear(x, 34, 4.5 * wk, 6 * wk, 0.5); wear(x === 2.5 ? 11 : 94, 34, 1.4 * wk, 1.4 * wk, 0.35); }
-  wear(52.5, 34, 6 * wk, 4 * wk, worn ? 0.35 : 0.18);
+  for (const x of [2.5, 102.5]) { wear(x, 34, 4.5 * wk, 6 * wk, worn ? 0.5 : 0.22); wear(x === 2.5 ? 11 : 94, 34, 1.4 * wk, 1.4 * wk, worn ? 0.35 : 0.15); }   // soft tint only: the turf shader adds the patchy bare ground
+  wear(52.5, 34, 6 * wk, 4 * wk, worn ? 0.35 : 0.1);
   if (worn) for (let i = 0; i < 26; i++) wear(8 + r() * 89, 6 + r() * 56, 2 + r() * 4, 1.5 + r() * 3, 0.12 + r() * 0.15);
   g.fillStyle = 'rgba(120,96,58,.12)'; g.fillRect(X(52.5), Y(-1.8), 52.5 * sx, 0.9 * sy); g.fillRect(X(0), Y(68.9), 52.5 * sx, 0.9 * sy);
   return c;
@@ -319,17 +321,37 @@ function grassShading(THREE, m, det, lite, night) {
       float clump = gn(gp * 0.9) * 0.6 + gn(gp * 3.1) * 0.4;
       diffuseColor.rgb *= (0.93 + 0.14 * dH) * (0.93 + 0.14 * dH2) * (0.92 + 0.16 * clump);
       { float gl = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(vec3(gl), diffuseColor.rgb, ${night ? '0.9' : '0.8'}) * ${night ? 'vec3(1.0)' : 'vec3(1.03, 1.0, 0.9)'}; }   // real turf: less candy green, a little straw in daylight
-      float band = floor(gp.x / ${(105 / 18).toFixed(5)}); float par = mod(band, 2.0) * 2.0 - 1.0;
+      // micro variation: soft 3-10 m patches, a little yellower or bluer (feeding, drainage, shade history)
+      float hv = gn(gp * 0.11 + 3.7) * 0.6 + gn(gp * 0.37 + 1.3) * 0.4;
+      diffuseColor.rgb *= mix(vec3(0.94, 1.0, 1.03), vec3(1.06, 1.01, 0.86), smoothstep(0.25, 0.75, hv));
+      // wear: goalmouths (keeper's strip on the line, the six-yard box), penalty spots, centre spot and circle;
+      // patchy, not a smooth blob: noise lifts some spots to dry straw and a few to bare soil
+      float gm = 0.0;
+      for (int k = 0; k < 2; k++) { float dx = k == 0 ? gp.x : 105.0 - gp.x, dz = gp.y - 34.0; float inP = smoothstep(-0.4, 0.15, dx);   // pitch side of the goal line only
+        float a = dx - 0.7, b = dz / 3.3, c = (dx - 2.6) / 2.4, e = dz / 3.6, f = dx - 11.0;   // squares, not pow(): pow of a negative is undefined in GLSL
+        gm = max(gm, inP * exp(-a * a - b * b * b * b));
+        gm = max(gm, inP * 0.68 * exp(-c * c - e * e));
+        gm = max(gm, 0.7 * exp(-(f * f + dz * dz) / 0.9)); }
+      { vec2 dc = gp - vec2(52.5, 34.0); float r2 = dot(dc, dc); gm = max(gm, max(0.6 * exp(-r2 / 1.4), 0.3 * exp(-r2 / 45.0))); }
+      float pn = gn(gp * 1.7) * 0.5 + gn(gp * 5.3) * 0.3 + dH * 0.35;
+      float dry = smoothstep(0.12, 0.5, gm * (0.45 + pn)), bare = smoothstep(0.42, 0.78, gm * (0.3 + pn));
+      { float wl = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(wl * 1.25, wl * 1.12, wl * 0.55), dry * 0.55);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.19, 0.12) * (0.8 + 0.4 * dH), bare * 0.85); }
+      // mowing stripes: blades in a light stripe lean away from the main stand, in a dark one towards it; the contrast
+      // follows the view azimuth along the mowing direction (z) and grows at grazing angles (far side of the pitch)
+      float lt = clamp(sin(gp.x * ${(Math.PI / (105 / 18)).toFixed(5)}) * 7.0 + (gn(gp * vec2(0.5, 0.12)) - 0.5) * 2.0, -1.0, 1.0);
       vec3 Vw = normalize(cameraPosition - vGW);
-      diffuseColor.rgb *= 1.0 + ${night ? '0.06' : '0.08'} * par * clamp(Vw.x * 2.2, -1.0, 1.0);`)
+      float along = Vw.z / max(0.2, length(Vw.xz)), graze = 1.0 - Vw.y;
+      diffuseColor.rgb *= 1.0 + ${night ? '0.11' : '0.14'} * lt * along * (0.3 + 0.7 * graze * graze) * (1.0 - bare);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { float hx = dFdx(dH), hy = dFdy(dH); vec3 dpx = dFdx(vViewPosition), dpy = dFdy(vViewPosition);
         vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
-        vec3 grad = sign(det) * (hx * r1 + hy * r2); normal = normalize(abs(det) * normal - grad * ${lite ? '0.2' : '0.35'}); }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(0.8 + 0.18 * (1.0 - dH), 0.6, 1.0);')
+        vec3 grad = sign(det) * (hx * r1 + hy * r2); normal = normalize(abs(det) * normal - grad * ${lite ? '0.2' : '0.35'} * (1.0 - 0.6 * bare)); }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(0.8 + 0.18 * (1.0 - dH), 0.6, 1.0), 1.0, bare);')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n      { float sSh = sunShadeAt(vGW); reflectedLight.directDiffuse *= mix(0.1, 1.0, sSh); reflectedLight.directSpecular *= sSh; }');
   };
-  m.customProgramCacheKey = () => 'turf-hq-3' + (night ? 'n' : 'd');
+  m.customProgramCacheKey = () => 'turf-hq-4' + (night ? 'n' : 'd');
 }
 
 /**
@@ -402,21 +424,39 @@ export function buildStadium(THREE, o) {
   plaza.rotation.x = -Math.PI / 2; plaza.position.set(52.5, -0.05, 34); group.add(plaza);
 
   // ---------- lines ----------
-  { const pos = []; const w = 0.06;
+  // Analytic anti-aliasing: each strip carries its across-line direction and side; the vertex shader widens it by
+  // about two pixels at its distance and the fragment shader cuts the true 12 cm edge with a one-pixel ramp (fwidth).
+  // Far lines thinner than a pixel keep a one-pixel core and fade in intensity instead of breaking up into dashes.
+  { const pos = [], aL = []; const w = 0.06;
+    const tri = (p, q, r, lp, lq, lr) => { const up = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) < 0;   // (x, y) → three (x, z): CCW from above
+      for (const [v, l] of up ? [[p, lp], [q, lq], [r, lr]] : [[p, lp], [r, lr], [q, lq]]) { pos.push(v[0], 0.006, v[1]); aL.push(...l); } };
     for (const L of pitchLines()) for (let i = 0; i < L.length - 1; i++) {
-      const [x0, y0] = L[i], [x1, y1] = L[i + 1]; const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1; const nx = -dy / l * w, ny = dx / l * w; const ex = dx / l * w * 0.5, ey = dy / l * w * 0.5;
+      const [x0, y0] = L[i], [x1, y1] = L[i + 1]; const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1; const ux = -dy / l, uy = dx / l, nx = ux * w, ny = uy * w; const ex = dx / l * w * 0.5, ey = dy / l * w * 0.5;
       const a = [x0 - ex + nx, y0 - ey + ny], b = [x0 - ex - nx, y0 - ey - ny], c = [x1 + ex - nx, y1 + ey - ny], d = [x1 + ex + nx, y1 + ey + ny];
-      const up = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) < 0;   // (x, y) → three (x, z): CCW from above
-      for (const [p, q, r] of [[a, b, c], [a, c, d]]) for (const v of up(p, q, r) ? [p, q, r] : [p, r, q]) pos.push(v[0], 0.006, v[1]);
+      const La = [ux, uy, 1, w], Lb = [-ux, -uy, -1, w];
+      tri(a, b, c, La, Lb, Lb); tri(a, c, d, La, Lb, La);
     }
-    for (const [x, y] of [[52.5, 34], [11, 34], [94, 34]]) for (let i = 0; i < 16; i++) { const a0 = i / 16 * TAU, a1 = (i + 1) / 16 * TAU; pos.push(x, 0.006, y, x + Math.cos(a1) * 0.2, 0.006, y + Math.sin(a1) * 0.2, x + Math.cos(a0) * 0.2, 0.006, y + Math.sin(a0) * 0.2); }
-    for (let i = 0; i < pos.length; i += 9) { const ax = pos[i + 3] - pos[i], az = pos[i + 5] - pos[i + 2], bx = pos[i + 6] - pos[i], bz = pos[i + 8] - pos[i + 2]; if (az * bx - ax * bz < 0) for (let k = 0; k < 3; k++) { const t = pos[i + 3 + k]; pos[i + 3 + k] = pos[i + 6 + k]; pos[i + 6 + k] = t; } }
-    const gl = keep(new THREE.BufferGeometry()); gl.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gl.computeVertexNormals();
-    const uvs = []; for (let i = 0; i < pos.length; i += 3) uvs.push(pos[i] * 0.7, pos[i + 2] * 0.7); gl.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    const n = gl.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+    for (const [x, y] of [[52.5, 34], [11, 34], [94, 34]]) for (let i = 0; i < 16; i++) { const a0 = i / 16 * TAU, a1 = (i + 1) / 16 * TAU;
+      tri([x, y], [x + Math.cos(a1) * 0.2, y + Math.sin(a1) * 0.2], [x + Math.cos(a0) * 0.2, y + Math.sin(a0) * 0.2], [0, 0, 0, 0.2], [Math.cos(a1), Math.sin(a1), 1, 0.2], [Math.cos(a0), Math.sin(a0), 1, 0.2]); }
+    const gl = keep(new THREE.BufferGeometry()); gl.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gl.setAttribute('aL', new THREE.Float32BufferAttribute(aL, 4));
+    const nrm = []; for (let i = 0; i < pos.length; i += 3) nrm.push(0, 1, 0); gl.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    const uvs = []; for (let i = 0; i < pos.length; i += 3) uvs.push(pos[i] * 0.7, pos[i + 2] * 0.7); gl.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); gl.computeBoundingSphere();
     const chalk = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128); const r = rng(3);
       for (let i = 0; i < 900; i++) { const v = 150 + Math.floor(r() * 90); g.fillStyle = `rgb(${v},${v + 8},${v})`; g.fillRect(r() * 128, r() * 128, 1 + r() * 3, 1 + r() * 2); } const t = keep(new THREE.CanvasTexture(c)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
-    const lm = new THREE.Mesh(gl, std({ color: 0xF2F5F1, map: chalk, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.FrontSide }));
+    const lmM = std({ color: 0xF2F5F1, map: chalk, roughness: 0.8, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.FrontSide });
+    lmM.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aL; varying float vLD; varying float vLW;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          { vec3 wp0 = (modelMatrix * vec4(transformed, 1.0)).xyz; vec3 tc = cameraPosition - wp0; float dist = length(tc);
+            float px = dist * 0.0016 / max(0.2, tc.y / dist);   // ~ a pixel's footprint across the line on the ground
+            float ex = 2.0 * px; transformed.xz += aL.xy * ex; vLD = aL.z * (aL.w + ex); vLW = aL.w; }`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLD; varying float vLW;')
+        .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
+          { float fw = max(fwidth(vLD), 1e-4); float wE = max(vLW, fw * 0.75);
+            diffuseColor.a *= clamp((wE - abs(vLD)) / fw + 0.5, 0.0, 1.0) * (vLW / wE); if (diffuseColor.a < 0.004) discard; }`);
+    };
+    lmM.customProgramCacheKey = () => 'lines-aa-1';
+    const lm = new THREE.Mesh(gl, lmM); lm.renderOrder = 1;
     lm.receiveShadow = true; group.add(lm); }
 
   // ---------- goals ----------
