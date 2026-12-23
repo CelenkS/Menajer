@@ -1,16 +1,17 @@
 <!DOCTYPE html>
-<html lang="tr" data-theme="dark" data-skin="kurmay">
+<html lang="tr" data-theme="dark" data-skin="stad">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0F1113">
+<meta name="theme-color" content="#070D22">
 <meta name="description" content="Futbol Menajer 26: gerçek kulüplerle ya da sanal bir dünyada futbol menajerliği.">
 <title>Futbol Menajer 26</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="assets/brand/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
-<link rel="preload" href="assets/fonts/sofia-sans-condensed-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/source-serif-4-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/instrument-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="src/ui/ds/tokens.css">
 <link rel="stylesheet" href="src/ui/ds/skins.css">
 <link rel="stylesheet" href="src/ui/css/base.css">
@@ -28,7 +29,9 @@
 <link rel="stylesheet" href="src/ui/css/fm-wizard.css">
 <link rel="stylesheet" href="src/ui/css/fm-season.css">
 <link rel="stylesheet" href="src/ui/css/kurmay.css">
-<script>try{var s=JSON.parse(localStorage.getItem('menajer2_settings')||'{}');if(s.theme)document.documentElement.dataset.theme=s.theme==='auto'?(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):s.theme;if(s.nav)document.documentElement.dataset.nav=s.nav;document.documentElement.dataset.skin=(s.skinV||0)<3?'kurmay':(s.skin&&s.skin!=='cini'?s.skin:'')}catch(e){}</script>
+<link rel="stylesheet" href="src/ui/css/stad.css">
+<link rel="stylesheet" href="src/ui/css/stad-screens.css">
+<script>try{var s=JSON.parse(localStorage.getItem('menajer2_settings')||'{}');if(s.theme)document.documentElement.dataset.theme=s.theme==='auto'?(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):s.theme;if(s.nav)document.documentElement.dataset.nav=s.nav;document.documentElement.dataset.skin=(s.skinV||0)<4?'stad':(s.skin&&s.skin!=='cini'?s.skin:'')}catch(e){}</script>
 </head>
 <body>
 <div id="app" class="sh sh--bare" aria-live="off"><div class="sh-boot" role="status"><img src="assets/brand/mark.svg" alt="" width="56" height="56"><b>Futbol Menajer 26</b><span>Yükleniyor</span><i aria-hidden="true"></i></div><noscript>Futbol Menajer 26 için JavaScript gerekir.</noscript></div>

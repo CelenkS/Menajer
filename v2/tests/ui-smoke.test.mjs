@@ -124,7 +124,8 @@ test('every screen opens without errors and a match plays through to the result'
       m.act.playMatch(f.id); location.hash = `#/mac/${f.id}/sonuc`; return location.hash;
     });
     await page.waitForTimeout(1500);
-    const resultText = await page.evaluate(() => document.querySelector('main')?.innerText || '');
+    // v4: the page title (Galibiyet, Beraberlik…) sits in the shell header, outside main
+    const resultText = await page.evaluate(() => document.querySelector('#app')?.innerText || '');
 
     // Assert
     assert.deepEqual(failed, [], `screens with problems: ${failed.join(', ')}`);

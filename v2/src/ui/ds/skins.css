@@ -125,3 +125,39 @@
   --focus:0 0 0 2px var(--bg),0 0 0 4px var(--acc-tx);
   --rail-bg:#15171A; --top-bg:#ECEAE5;
 }
+
+/* ==========================================================================
+   STAD (v4, default): stadium night. Navy-to-claret night sky, floodlight glow, glass panels, one gold accent,
+   club colours as glows. Source Serif 4 for titles and figures, Instrument Sans for the interface.
+   Plan: docs/studio/ui-v4-stad.md · components: src/ui/css/stad.css
+   ========================================================================== */
+:root[data-skin=stad],:root[data-skin=stad][data-theme=light],:root[data-skin=stad][data-theme=dark]{
+  color-scheme:dark;
+  --f-display:"Source Serif 4",Georgia,"Times New Roman",serif; --f-title:"Source Serif 4",Georgia,"Times New Roman",serif;
+  --f-head:"Instrument Sans","Segoe UI",Roboto,Arial,sans-serif; --f-data:"Instrument Sans","Segoe UI",Roboto,Arial,sans-serif;
+  --f-sans:"Instrument Sans","Segoe UI",Roboto,Arial,sans-serif; --f-serif:"Source Serif 4",Georgia,"Times New Roman",serif;
+  --ty-mast:600 34px/1 var(--f-title); --ty-hero:700 64px/.95 var(--f-title); --ty-d1:600 36px/1.02 var(--f-title); --ty-d2:600 28px/1.05 var(--f-title);
+  --ty-h1:600 22px/1.15 var(--f-title); --ty-h2:600 18px/1.2 var(--f-title); --ty-body:400 14.5px/1.5 var(--f-sans); --ty-ui:500 14px/1.35 var(--f-sans);
+  --ty-data:500 14px/1.2 var(--f-data); --ty-label:700 10.5px/1.2 var(--f-head); --ty-prose:400 16.5px/1.6 var(--f-serif); --ty-voice:italic 400 19px/1.4 var(--f-serif);
+  --fs-d1:36px; --fs-d2:28px; --fs-d3:22px; --fs-h:18px;
+  --r-xs:4px; --r-s:8px; --r-m:12px; --r-l:20px; --r-k:20px; --korner:20px; --korner-s:12px; --korner-btn:999px;
+  --rail-w:248px; --rail-w-compact:72px; --top-h:88px; --tab-h:44px; --row:44px; --row-dense:36px;
+  --content-max:1640px; --pad-page:28px; --gutter:24px;
+  --bg:#070D22; --s1:#0E1734; --s2:#142043; --s3:#1B2952; --s4:#253561; --rule:#1C2747; --rule2:#2C3A64;
+  --tx:#F4EFE5; --tx2:#C3BBAC; --mu:#938D86; --dim:#5D6079;
+  --acc:#D9B46A; --acc-tx:#F2D9A0; --acc-on:#1A1306; --acc-soft:rgba(217,180,106,.16); --acc-line:rgba(217,180,106,.45);
+  --gold:#D9B46A; --gold2:#F2D9A0; --gold-dk:#8C6A2E; --claret:#9B2347; --sky:#7CC6F0; --amber:#F2B705;
+  --good:#3CC48B; --good-tx:#5FD7A2; --good-soft:rgba(60,196,139,.14); --draw:#A9B1C2;
+  --neg:#F06363; --neg-tx:#F58A8A; --neg-on:#2A0707; --neg-soft:rgba(240,99,99,.14);
+  --warn:#F09A4B; --warn-tx:#F5B27A; --warn-on:#2A1404; --warn-soft:rgba(240,154,75,.14);
+  --q0:#142043; --q1:#2A2C3E; --q2:#4A4232; --q3:#86703F; --q4:#B8944F; --q5:#D9B46A;
+  --at1-bg:transparent; --at1-tx:#F58A8A; --at2-bg:transparent; --at2-tx:#C3BBAC; --at3-bg:transparent; --at3-tx:#F4EFE5; --at4-bg:rgba(217,180,106,.22); --at4-tx:#F2D9A0;
+  --c1:#D9B46A; --c2:#7CC6F0; --c3:#B79CFF; --c4:#F06363; --c5:#F4EFE5;
+  --heat-0:rgba(124,198,240,0); --heat-1:rgba(124,198,240,.35); --heat-2:rgba(217,180,106,.6); --heat-3:rgba(240,99,99,.85);
+  --glass:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.03)); --glass-line:rgba(255,255,255,.10); --hair:rgba(255,255,255,.09);
+  --glass-in:inset 0 1px 0 rgba(255,255,255,.09); --glass-sh:inset 0 1px 0 rgba(255,255,255,.09),0 24px 50px -24px rgba(0,0,0,.7);
+  --e-pop:0 18px 44px rgba(2,5,16,.7),0 0 0 1px rgba(255,255,255,.12); --e-sheet:0 30px 80px rgba(2,5,16,.75); --scrim:rgba(4,7,20,.72);
+  --focus:0 0 0 2px #070D22,0 0 0 4px var(--gold);
+  --grain-o:0; --grain-op:0; --edge:none; --chalk-line:rgba(255,255,255,.06);
+  --rail-bg:transparent; --top-bg:transparent;
+}

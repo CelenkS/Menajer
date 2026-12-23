@@ -71,12 +71,12 @@ async function refreshCareers() {
 }
 refreshCareers();
 
-const DEF_SETTINGS = { skin: 'kurmay', theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly', advMode: 'event', advPace: 'normal',
+const DEF_SETTINGS = { skin: 'stad', theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8, autosave: 'weekly', advMode: 'event', advPace: 'normal',
   continueStops: { mail: 'important', scout: true, deadline: true }, matchHighlights: 'key', currency: 'EUR', pinned: ['#/kadro', '#/taktik', '#/transfer/arama'] };
 function settings() {
   try {
     const st = { ...DEF_SETTINGS, ...JSON.parse(globalThis.localStorage?.getItem('menajer2_settings') || '{}') };
-    if ((st.skinV || 0) < 3) { st.skin = 'kurmay'; st.skinV = 3; } // v3 interface: the default look is Kurmay (graphite, phosphor accent, Saira + Barlow)
+    if ((st.skinV || 0) < 4) { st.skin = 'stad'; st.skinV = 4; } // v4 interface: the default look is Stad (stadium night, glass panels, gold, Source Serif 4 + Instrument Sans)
     if (st.advV !== 2) { st.advMode = 'event'; st.advV = 2; } // Devam now runs to the next event (days flow, a message stops it) by default
     return st;
   } catch { return { ...DEF_SETTINGS }; }

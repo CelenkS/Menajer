@@ -52,7 +52,7 @@ function pendingGoal() {
 export function applySettings(st = sel.settings()) {
   const r = document.documentElement;
   r.dataset.theme = st.theme === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : st.theme;
-  const skin = st.skin || 'kurmay'; if (skin !== 'cini') r.dataset.skin = skin; else delete r.dataset.skin;   // look: typeface + colours (skins.css)
+  const skin = st.skin || 'stad'; if (skin !== 'cini') r.dataset.skin = skin; else delete r.dataset.skin;   // look: typeface + colours (skins.css)
   if (st.cb) r.dataset.cb = 'on'; else delete r.dataset.cb;
   r.dataset.nav = st.nav;
   r.dataset.density = st.density;
@@ -148,13 +148,19 @@ function renderShell(sc, hash) {
       h('a', { class: 'sh-me', href: '#/kariyer' }, face(me.person.id, club, 28, me.person.ext?.look || me.person.look || {}), h('span', { class: 'ell' }, h('b', { class: 'ell' }, me.person.name), h('small', null, `Teknik direktör${me.season > 1 ? `, ${me.season}. sezon` : ''}`))),
       h('a', { class: 'k-ibtn', href: '#/ayarlar', 'aria-label': 'Ayarlar', 'data-tip': 'Ayarlar' }, icon('gear', { size: 18 }))));
 
-  const title = typeof sc.title === 'function' ? sc.title(state.current?.params || {}) : sc.title;
-  const crumbHead = cur && cur.l !== title ? cur.l : sec && sec.l && sec.l !== title ? sec.l : '';
+  const title0 = typeof sc.title === 'function' ? sc.title(state.current?.params || {}) : sc.title;
+  // Stad: the header carries the page name (the menu item on its landing page) under a gold eyebrow line
+  const stad = document.documentElement.dataset.skin === 'stad';
+  const landing = cur && cur.href === hash.split('?')[0];
+  const title = stad && landing ? cur.l : title0;
+  const grp = cur ? NAV.find((g) => g.items.includes(cur)) : null;
+  const crumbHead = stad ? (sc.id === 'home' ? homeEyebrow() : [grp && grp.g !== cur.l ? grp.g : '', cur && cur.l !== title ? cur.l : ''].filter(Boolean).join(' · ') || (sec && sec.l !== title ? sec.l : ''))
+    : cur && cur.l !== title ? cur.l : sec && sec.l && sec.l !== title ? sec.l : '';
   const top = h('header', { class: 'sh-top' },
     h('button', { type: 'button', class: 'k-ibtn sh-more', 'aria-label': 'Menü', 'data-tip': 'Menü', onclick: () => openMore() }, icon('menu')),
     h('button', { type: 'button', class: 'k-ibtn sh-back', 'aria-label': 'Geri', 'data-tip': 'Geri (Alt+←)', onclick: back }, icon('back')),
     h('button', { type: 'button', class: 'k-ibtn sh-fwd', 'aria-label': 'İleri', 'data-tip': 'İleri (Alt+→)', onclick: () => history.forward() }, icon('next')),
-    h('div', { class: 'sh-crumb ell' }, crumbHead ? h('span', null, crumbHead) : null, h('b', { class: 'ell' }, title)),
+    h('div', { class: 'sh-crumb ell' }, crumbHead ? h('span', null, crumbHead) : null, h(stad ? 'h1' : 'b', { class: 'ell sh-crumb__t' }, title)),
     h('button', { type: 'button', class: 'sh-search', onclick: openSearch, 'aria-label': 'Ara: oyuncu, kulüp, kişi' }, icon('search', { size: 16 }), h('span', null, 'Oyuncu, kulüp, kişi ara'), kbd('/')),
     h('button', { type: 'button', class: 'k-ibtn sh-search-i', onclick: openSearch, 'aria-label': 'Ara', 'data-tip': 'Ara (/)' }, icon('search')),
     h('button', { type: 'button', class: 'k-ibtn sh-bell', onclick: openNotifications, 'aria-label': `Bildirimler${unread ? `: ${unread} okunmamış` : ''}`, 'data-tip': 'Bildirimler' }, icon('bell'), unread ? h('span', { class: 'k-badge k-badge--live' }, unread) : null),
@@ -198,12 +204,25 @@ function devamButton(sc, where) {
   const main = h('button', { type: 'button', class: ['sh-devam', `sh-devam--${where}`, matchToday && 'is-match', goal && 'is-goal'], 'data-goal': goal ? goal.until : null, 'aria-keyshortcuts': 'Space', 'data-tip': where === 'bot' ? null : tl('{l} (Boşluk)', '{l} (Space)', { l: tx(label) }),
     onclick: () => (custom ? custom.run() : devam()), id: where === 'top' ? 'devam' : null, 'aria-label': `${tx(label)}${sub ? `, ${sub}` : ''}`,
     oncontextmenu: custom ? null : (e) => { e.preventDefault(); openAdvMenu(e.currentTarget); } },
-  h('span', { class: 'sh-devam__l' }, label, where === 'bot' ? null : icon('next', { size: 18 })), h('small', { class: where === 'bot' ? null : 'ell' }, where === 'bot' ? botSub : sub));
+  h('span', { class: 'sh-devam__tx' }, h('span', { class: 'sh-devam__l' }, label, where === 'bot' ? null : icon('next', { size: 18 })), h('small', { class: where === 'bot' ? null : 'ell' }, where === 'bot' ? botSub : sub)),
+  where === 'bot' ? null : h('span', { class: 'sh-devam__chev', 'aria-hidden': 'true' }, [0, 1, 2].map(() => svgChev())),
+  where === 'bot' ? null : h('span', { class: 'sh-devam__go', 'aria-hidden': 'true' }, icon('next', { size: 18 })));
   if (custom || !sel.me()?.club && !jobless()) return main;
   // long press on the phone button opens the menu too
   if (where === 'bot') { let t = 0; main.addEventListener('pointerdown', () => { t = setTimeout(() => { t = -1; openAdvMenu(main); }, 500); }); main.addEventListener('pointerup', () => clearTimeout(t)); main.addEventListener('pointerleave', () => clearTimeout(t)); main.addEventListener('click', (e) => { if (t === -1) { e.stopImmediatePropagation(); e.preventDefault(); t = 0; } }, true); }
   const more = h('button', { type: 'button', class: ['sh-devam__more', `sh-devam__more--${where}`, matchToday && 'is-match'], 'aria-haspopup': 'menu', 'aria-label': 'İlerleme seçenekleri', 'data-tip': where === 'bot' ? null : 'İlerleme seçenekleri', 'data-test': where === 'top' ? 'adv-menu' : null, onclick: (e) => openAdvMenu(e.currentTarget) }, icon('down', { size: where === 'bot' ? 14 : 18 }));
   return h('div', { class: ['sh-devam-w', `sh-devam-w--${where}`] }, main, more);
+}
+
+/** Three chevrons for the Devam button (Stad skin shows them; other skins hide them). */
+function svgChev() { const NS = 'http://www.w3.org/2000/svg'; const v = document.createElementNS(NS, 'svg'); v.setAttribute('viewBox', '0 0 14 20'); const p = document.createElementNS(NS, 'path'); p.setAttribute('d', 'M4 4l6 6-6 6'); v.append(p); return v; }
+/** Merkez eyebrow: the weekday and where the season stands ("Pazartesi · Sezon öncesi", "Cumartesi · Maç günü"). */
+function homeEyebrow() {
+  const d = sel.date(); const me = sel.me(); const parts = [fmt.dayName(d)];
+  const nf = me.club ? sel.nextFixture() : null;
+  if (nf && nf.date === d) parts.push(tl('Maç günü', 'Match day'));
+  else if (me.comp) { let t = []; try { t = sel.table(me.comp.id); } catch { t = []; } parts.push(t.some((x) => x.p > 0) ? tl('{n}. hafta', 'Week {n}', { n: Math.max(...t.map((x) => x.p)) + 1 }) : tl('Sezon öncesi', 'Pre-season')); }
+  return parts.join(' · ');
 }
 
 /** The advance options: one day, go to a date (calendar), go to the match, until the next event; default and pace. */
@@ -448,15 +467,18 @@ function installKeys() {
  * with the club crest, the kit pattern, a chalk pitch-line motif and the context tabs. Screens without a page head get the tab strip only.
  * @param {any} sc @param {Node} body @param {HTMLElement} tabs
  */
-function masthead(sc, body, tabs) {
+function masthead(sc, body, tabs, topBar) {
   const ph = body instanceof Element ? body.querySelector('.k-ph') : null;
   const own = ph && !ph.closest('.k-pn,.k-sh,[data-sheet-screen]') ? ph : null;
   tabs.classList.add('sh-mast__tabs');
   const noTabs = tabs.classList.contains('sh-tabs--empty');
-  if (!own) return noTabs ? h('header', { class: ['sh-mast', 'sh-mast--c', 'sh-mast--none'] }) : h('header', { class: ['sh-mast', 'sh-mast--c'] }, tabs);
+  if (!own) return noTabs ? h('header', { class: ['sh-mast', 'sh-mast--c', 'sh-mast--none'], 'data-screen': sc.id }) : h('header', { class: ['sh-mast', 'sh-mast--c'], 'data-screen': sc.id }, tabs);
   own.remove();
   const t = own.querySelector('.k-ph__tx'); const kp = own.querySelector('.k-kpis'); const ac = own.querySelector('.k-ph__act'); const mk = own.querySelector('.k-ph__mark');
   t?.querySelector('h1')?.classList.replace('t-d2', 'sh-mast__h');
+  // Stad: the page head's title is the page name in the header (the mast keeps its line, KPIs and actions)
+  const ttl = t?.querySelector('h1')?.textContent; const top = topBar?.querySelector('.sh-crumb__t');
+  if (ttl && top && document.documentElement.dataset.skin === 'stad') { top.textContent = ttl; top.title = ttl; }
   const act = ac ? h('div', { class: 'sh-mast__act' }, ...ac.childNodes) : null;
   // A page head: a kit tab (the club's two colours, a mark not a wash), the title and its line, KPIs, actions; sub-tabs under it.
   return h('header', { class: ['sh-mast', noTabs && 'sh-mast--notabs'], 'data-screen': sc.id },
@@ -519,7 +541,7 @@ function render(isNav) {
   else {
     const { rail, top, tabs, bot } = renderShell(m.sc, hash);
     app.className = 'sh';
-    mount(app, rail, top, h('main', { id: 'main', class: 'sh-main', tabindex: -1 }, masthead(m.sc, body, tabs), h('div', { class: 'sh-page', 'data-screen': m.sc.id }, body)), bot);
+    mount(app, rail, top, h('main', { id: 'main', class: 'sh-main', tabindex: -1 }, masthead(m.sc, body, tabs, top), h('div', { class: 'sh-page', 'data-screen': m.sc.id }, body)), bot);
   }
   const t = typeof m.sc.title === 'function' ? m.sc.title(m.params) : m.sc.title;
   document.title = `${t} | Futbol Menajer 26`;
