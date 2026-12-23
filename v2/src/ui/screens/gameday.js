@@ -423,6 +423,190 @@ function mapsPanel(f, home, away, mine, us) {
   draw();
   return panel('Saha haritaları', { sub: 'Konum verisi maç motorundan', cls: 'rs-maps' }, body);
 }
+/** Per-player match marks from the event list: goals, assists, cards, injury, minute on / off. */
+function marksOf(ev) {
+  const m = {}; const at = (id) => (m[id] = m[id] || { g: 0, a: 0, y: 0, r: 0, inj: 0, on: null, off: null });
+  for (const e of ev) {
+    if (e.by == null) continue;
+    if (e.t === 'goal') { at(e.by).g++; if (e.as != null) at(e.as).a++; }
+    else if (e.t === 'yellow') at(e.by).y++;
+    else if (e.t === 'red') at(e.by).r++;
+    else if (e.t === 'inj') at(e.by).inj = e.min;
+    else if (e.t === 'sub') { at(e.by).on = e.min; if (e.as != null) at(e.as).off = e.min; }
+  }
+  return m;
+}
+/** Small glyph row next to a player's name: ball per goal, A per assist, card, cross, minute on / off. */
+function markEls(k, pom) {
+  if (!k && !pom) return null; k = k || {}; const out = [];
+  if (pom) out.push(h('i', { class: 'rs5-mk rs5-mk--pom', 'data-tip': 'Maçın oyuncusu', 'aria-label': 'Maçın oyuncusu' }, icon('star', { size: 12 })));
+  for (let i = 0; i < k.g; i++) out.push(h('i', { class: 'rs5-mk rs5-mk--g', 'data-tip': 'Gol', 'aria-label': 'Gol' }, icon('ball', { size: 12 })));
+  if (k.a) out.push(h('i', { class: 'rs5-mk rs5-mk--a', 'data-tip': k.a > 1 ? `${k.a} asist` : 'Asist', 'aria-label': k.a > 1 ? `${k.a} asist` : 'Asist' }, k.a > 1 ? `A${k.a}` : 'A'));
+  if (k.r) out.push(h('i', { class: 'rs5-mk ev-r', 'data-tip': 'Kırmızı kart', 'aria-label': 'Kırmızı kart' }));
+  else if (k.y) out.push(h('i', { class: 'rs5-mk ev-y', 'data-tip': 'Sarı kart', 'aria-label': 'Sarı kart' }));
+  if (k.inj) out.push(h('i', { class: 'rs5-mk rs5-mk--inj', 'data-tip': `${k.inj}' sakatlandı`, 'aria-label': 'Sakatlandı' }, icon('cross', { size: 12 })));
+  if (k.on != null) out.push(h('small', { class: 'rs5-mk rs5-mk--on num', 'data-tip': `${k.on}' oyuna girdi` }, `▲${k.on}'`));
+  if (k.off != null) out.push(h('small', { class: 'rs5-mk rs5-mk--off num', 'data-tip': `${k.off}' oyundan çıktı` }, `▼${k.off}'`));
+  return out.length ? h('span', { class: 'rs5-mks' }, out) : null;
+}
+const rsv = { rt: null, rtFid: null, mom: 'all', cmp: 'match' };
+/** Both teams' ratings (team switch), starters then the substitutes who came on, with match marks. */
+function ratingsPanel(f, home, away, lu, rt, marks, us, pomId) {
+  if (rsv.rtFid !== f.id) { rsv.rtFid = f.id; rsv.rt = us; }
+  const body = h('div', { class: 'rs5-rt' }); const clubs = [home, away];
+  const avg = (ids) => { const v = ids.map((id) => rt[id]).filter(Boolean); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const draw = () => {
+    const ids = (rsv.rt === 0 ? lu.home : lu.away) || []; const xi = ids.slice(0, 11), bench = ids.slice(11);
+    const row = (id) => { const p = sel.player(id); if (!p) return null; const r = rt[id];
+      return h('li', { class: id === pomId && 'is-pom' }, posChip(p.pos[0]), h('span', { class: 'rs5-rt__n grow' }, h('a', { href: `#/oyuncu/${p.id}`, class: 'ell' }, p.name), markEls(marks[id], id === pomId)),
+        h('b', { class: ['num', 'rs5-rt__r', r >= 7.5 ? 'rt-hi' : r < 6.5 ? 'rt-lo' : 'rt-mid'] }, r ? fmt.dec(r, 1) : '–')); };
+    const byR = (a, b) => (rt[b] || 0) - (rt[a] || 0);
+    const a = avg(ids);
+    body.replaceChildren(
+      h('div', { class: 'rs5-rt__bar' }, seg([0, 1].map((x) => ({ v: x, l: clubShort(clubs[x]) })), rsv.rt, (x) => { rsv.rt = x; draw(); }, { label: 'Takım' }),
+        a ? h('span', { class: 'rs5-rt__avg' }, 'Ort. ', h('b', { class: 'num' }, fmt.dec(a, 2))) : null),
+      h('ul', { class: 'rs-rt' }, xi.slice().sort(byR).map(row)),
+      bench.length ? h('p', { class: 'rs5-rt__h' }, 'Oyuna girenler') : null,
+      bench.length ? h('ul', { class: 'rs-rt' }, bench.slice().sort(byR).map(row)) : null);
+  };
+  draw();
+  return panel('Oyuncu puanları', { flush: true, cls: 'rs5-rtp' }, body);
+}
+/** Key moments: a 0–90 strip (home above, away below) and the filtered list under it with the running score. */
+function momentsPanel(f, home, away, ev) {
+  const chances = (vizOf(f)?.shots || []).filter((x) => x.o !== 'g' && x.xg >= 0.3).map((x) => ({ t: 'ch', min: x.min, side: x.side, by: x.by, xg: x.xg, o: x.o }));
+  const all = [...ev, ...chances].sort((a, b) => a.min - b.min || (a.t === 'goal' ? -1 : 1));
+  const end = Math.max(90, ...all.map((e) => e.min)); const nm = (id) => sel.player(id)?.name || '';
+  const OUT = { s: 'kurtarıldı', o: 'dışarı', b: 'blok' };
+  const sc = [0, 0]; const score = new Map(); for (const e of all) if (e.t === 'goal') { sc[e.side]++; score.set(e, `${sc[0]}–${sc[1]}`); }
+  const what = (e) => e.t === 'goal' ? `Gol: ${nm(e.by)}${e.as != null ? ` (asist ${lastName(nm(e.as))})` : ''}`
+    : e.t === 'yellow' ? `Sarı kart: ${nm(e.by)}` : e.t === 'red' ? `Kırmızı kart: ${nm(e.by)}` : e.t === 'inj' ? `Sakatlık: ${nm(e.by)}`
+      : e.t === 'sub' ? `Değişiklik: ${nm(e.by)} girdi${e.as != null ? `, ${lastName(nm(e.as))} çıktı` : ''}` : `Net fırsat: ${nm(e.by) || 'şut'} (${fmt.dec(e.xg)} gol beklentisi, ${OUT[e.o] || 'kaçtı'})`;
+  const glyph = (e) => e.t === 'goal' ? icon('ball', { size: 14 }) : e.t === 'inj' ? icon('cross', { size: 14 }) : e.t === 'sub' ? icon('sub', { size: 14 }) : e.t === 'ch' ? h('i', { class: 'rs5-ch' }) : h('i', { class: e.t === 'red' ? 'ev-r' : 'ev-y' });
+  const kinds = { all: () => true, goals: (e) => e.t === 'goal' || e.t === 'ch', cards: (e) => e.t === 'yellow' || e.t === 'red' || e.t === 'inj', subs: (e) => e.t === 'sub' };
+  const strip = h('div', { class: 'rs5-tl', role: 'img', 'aria-label': `Önemli anlar: ${all.filter((e) => e.t !== 'ch').length} olay, ${chances.length} net fırsat` },
+    h('span', { class: 'rs5-tl__team is-h' }, clubShort(home)), h('span', { class: 'rs5-tl__team is-a' }, clubShort(away)),
+    h('div', { class: 'rs5-tl__track' },
+      h('i', { class: 'rs5-tl__ht', style: { left: `${(45 / end) * 100}%` } }),
+      [0, 15, 30, 45, 60, 75, 90].map((m) => h('small', { class: 'rs5-tl__tick num', style: { left: `${(m / end) * 100}%` } }, `${m}'`)),
+      all.map((e) => h('span', { class: ['rs5-tl__ev', e.side ? 'is-a' : 'is-h', `is-${e.t}`], style: { left: `${(e.min / end) * 100}%` }, 'data-tip': `${e.min}' ${what(e)}${score.has(e) ? `, ${score.get(e)}` : ''}` }, glyph(e)))));
+  const list = h('ol', { class: 'rs-ev rs5-ev' });
+  const draw = () => {
+    const xs = all.filter(kinds[rsv.mom]);
+    list.replaceChildren(...(xs.length ? xs.map((e) => h('li', { class: [e.side ? 'is-a' : 'is-h', `is-${e.t}`] }, h('span', { class: 'num' }, `${e.min}'`), glyph(e),
+      h('span', { class: 'rs5-ev__t' }, h('small', { class: 'rs5-ev__c' }, clubShort(e.side ? away : home)), ' ', what(e)), score.has(e) ? h('b', { class: 'num rs5-ev__s' }, score.get(e)) : h('span')))
+      : [h('li', { class: 'rs5-ev__none' }, h('span'), h('span'), h('span', { class: 'mu' }, 'Bu türde olay yok.'))]));
+    const sg = seg([{ v: 'all', l: 'Tümü' }, { v: 'goals', l: 'Gol ve fırsat' }, { v: 'cards', l: 'Kart ve sakatlık' }, { v: 'subs', l: 'Değişiklik' }], rsv.mom, (k) => { rsv.mom = k; draw(); fbox.querySelector('[aria-checked=true]')?.focus(); }, { label: 'Olay türü', size: 's' });
+    fbox.replaceChildren(sg);
+  };
+  const fbox = h('div', { class: 'rs5-mom__f', 'data-hscroll': '' });
+  draw();
+  return panel('Önemli anlar', { flush: true, cls: 'rs5-mom', sub: chances.length ? `${chances.length} net fırsat golsüz kaldı` : null },
+    h('div', { class: 'rs5-mom__top' }, strip, fbox), list);
+}
+/** Our season averages over the other played matches that carry stats, for the comparison column. */
+function seasonAvg(f, us) {
+  const me = meId(); const xs = sel.fixtures({ clubId: me, played: true }).filter((x) => x.id !== f.id && x.events?.stats);
+  if (!xs.length) return null;
+  const out = { n: xs.length };
+  for (const k of ['poss', 'shots', 'onT', 'xg', 'corners', 'fouls', 'passes', 'passPct', 'bigCh']) { const v = xs.map((x) => x.events.stats[k]?.[x.home === me ? 0 : 1]).filter((v) => v != null); out[k] = v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; }
+  const cards = xs.map((x) => (x.events.ev || []).filter((e) => (e.t === 'yellow' || e.t === 'red') && e.side === (x.home === me ? 0 : 1)).length); out.cards = cards.reduce((a, b) => a + b, 0) / xs.length;
+  return out;
+}
+/** Stats comparison: both teams side by side, or ours against our season average. */
+function statsPanel(f, s, ev, home, away, mine, us) {
+  const cards = [0, 1].map((sd) => ev.filter((e) => (e.t === 'yellow' || e.t === 'red') && e.side === sd).length);
+  const perShot = [0, 1].map((sd) => (s.shots[sd] ? s.xg[sd] / s.shots[sd] : 0));
+  const st = { ...s, cards, perShot };
+  // the quick simulation does not count passes or big chances: rows with no data on either side are left out instead of showing 0–0
+  const ROWS = [['Topa sahip olma', 'poss', (v) => `%${Math.round(v)}`], ['Şut', 'shots'], ['İsabetli şut', 'onT'], ['Gol beklentisi', 'xg', fmt.dec], ['Şut başına gol beklentisi', 'perShot', (v) => fmt.dec(v, 2)], ['Net pozisyon', 'bigCh'], ['Korner', 'corners'], ['Pas', 'passes'], ['Pas isabeti', 'passPct', (v) => `%${Math.round(v)}`], ['Faul', 'fouls', null, true], ['Kart', 'cards', null, true]]
+    .filter(([, k]) => st[k] && (st[k][0] || st[k][1] || k === 'shots'));
+  const avg = mine ? seasonAvg(f, us) : null; const season = rsv.cmp === 'season' && avg;
+  const body = season ? h('div', { class: 'rs5-cmpt', role: 'table', 'aria-label': 'Bu maç ve sezon ortalaması' },
+    h('div', { class: 'rs5-cmpt__h', role: 'row' }, h('span', { role: 'columnheader' }, 'Ölçüt'), h('span', { role: 'columnheader' }, 'Bu maç'), h('span', { role: 'columnheader' }, `Sezon ort. (${avg.n} maç)`), h('span', { role: 'columnheader' }, 'Fark')),
+    ROWS.filter(([, k]) => (k === 'perShot' ? avg.xg != null && avg.shots : avg[k] != null)).map(([l, k, fm, low]) => {
+      const a = k === 'perShot' ? avg.xg / avg.shots : avg[k]; const v = st[k][us]; const d = v - a; const fmx = fm || ((x) => fmt.dec(x, Number.isInteger(x) ? 0 : 1));
+      const tone = Math.abs(d) < (k === 'xg' || k === 'perShot' ? 0.05 : 0.5) ? 'mu' : (d > 0) !== !!low ? 'acc' : 'neg';
+      return h('div', { role: 'row' }, h('span', { role: 'cell' }, l), h('b', { class: 'num', role: 'cell' }, fmx(v)), h('span', { class: 'num mu', role: 'cell' }, fmx(a)),
+        h('span', { class: ['num', tone], role: 'cell' }, tone === 'mu' ? '≈' : `${d > 0 ? '+' : '−'}${(fm ? fm(Math.abs(d)) : fmt.dec(Math.abs(d), 1)).replace('%', '').replace(/[,.]0$/, '')}`));
+    }))
+    : h('div', { class: 'rs-duels' }, ROWS.map(([l, k, fm, low]) => duel(l, st[k][0], st[k][1], { fmt: fm || undefined, lowerBetter: !!low })));
+  let pn = null;
+  const sw = avg ? seg([{ v: 'match', l: 'İki takım' }, { v: 'season', l: 'Sezon ortalamamız' }], rsv.cmp, (k) => { rsv.cmp = k; pn.replaceWith(statsPanel(f, s, ev, home, away, mine, us)); }, { label: 'Karşılaştırma', size: 's' }) : null;
+  pn = panel('İstatistik karşılaştırması', { cls: 'rs5-stats', sub: season ? clubShort(us ? away : home) : `${clubShort(home)} – ${clubShort(away)}`, action: sw }, body);
+  return pn;
+}
+const daysTo = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+/** Who got hurt, who is running low, who is banned, and how long until the next match. */
+function fitnessPanel(f, ev, lu, us) {
+  const nf = sel.nextFixture(); const gap = nf ? daysTo(sel.date(), nf.date) : null;
+  const injured = ev.filter((e) => e.t === 'inj' && e.side === us).map((e) => ({ e, p: sel.player(e.by) })).filter((x) => x.p);
+  const theirs = ev.filter((e) => e.t === 'inj' && e.side !== us).length;
+  const played = new Set((us === 0 ? lu?.home : lu?.away) || []);
+  const tired = sel.squad().filter((p) => played.has(p.id) && !p.inj && p.cond < 80).sort((a, b) => a.cond - b.cond).slice(0, 5);
+  const banned = sel.squad().filter((p) => p.ban > 0);
+  const dur = (inj) => { if (!inj) return 'Durumu inceleniyor'; const d = inj.until ? daysTo(sel.date(), inj.until) : inj.days; return d == null ? (inj.name || 'Sakat') : `${inj.name ? `${inj.name}, ` : ''}${d >= 14 ? `${Math.round(d / 7)} hafta` : `${d} gün`}`; };
+  const rows = [
+    ...injured.map(({ e, p }) => h('li', { class: 'is-inj' }, icon('cross', { size: 14 }), h('span', { class: 'rs5-fit__n grow' }, h('a', { href: `#/oyuncu/${p.id}`, class: 'ell' }, p.name), h('small', { class: 'neg' }, `${e.min}' sakatlandı · ${dur(p.inj)}`)))),
+    ...banned.map((p) => h('li', { class: 'is-ban' }, h('i', { class: 'ev-r' }), h('a', { href: `#/oyuncu/${p.id}`, class: 'ell grow' }, p.name), h('small', { class: 'neg' }, `${p.ban} maç ceza`))),
+    ...tired.map((p) => h('li', null, posChip(p.pos[0]), h('a', { href: `#/oyuncu/${p.id}`, class: 'ell grow' }, p.name),
+      h('span', { class: 'rs5-cond', role: 'img', 'aria-label': `Kondisyon %${p.cond}` }, h('i', { class: p.cond < 70 ? 'is-lo' : 'is-mid', style: { width: `${p.cond}%` } })), h('small', { class: ['num', p.cond < 70 ? 'neg' : 'warn'] }, `%${p.cond}`))),
+  ];
+  const note = gap == null ? null : gap <= 3 ? `Sıradaki maça ${gap} gün var: yorgunlar için hafif antrenman ya da rotasyon düşün.` : `Sıradaki maça ${gap} gün var; toparlanmaya yeter.`;
+  return panel('Sakatlık ve kondisyon', { flush: true, cls: 'rs5-fit', sub: theirs ? `Rakipte ${theirs} sakatlık` : null },
+    rows.length ? h('ul', { class: 'rs5-fit__l' }, rows) : h('div', { class: 'k-pn__b' }, empty('check', 'Herkes sağlam', 'Sakatlanan, cezalı ya da kondisyonu düşen oyuncu yok.')),
+    note ? h('p', { class: ['rs5-note', gap <= 3 && tired.length && 'is-warn'] }, note) : null);
+}
+const moodWord = (m) => (m >= 75 ? 'Coşkulu' : m >= 60 ? 'Memnun' : m >= 45 ? 'Kararsız' : m >= 30 ? 'Huzursuz' : 'Öfkeli');
+/** Board and fans: the confidence trail point this match left, fan mood, what the stands posted. */
+function reactionPanel(r) {
+  if (!r) return null;
+  const sign = (d) => (d > 0 ? `▲${fmt.dec(d, 1)}` : d < 0 ? `▼${fmt.dec(-d, 1)}` : '±0');
+  // the sack line joins the scale only when it is near the trail, otherwise the line would flatten
+  const tr = r.trail; const vs = tr.map((x) => x.v); const near = vs.length && Math.min(...vs) - r.threshold < 12;
+  const lo = Math.min(...vs, near ? r.threshold : Infinity) - 2, hi = Math.max(...vs) + 2;
+  const X = (i) => (tr.length > 1 ? (i / (tr.length - 1)) * 100 : 50), Y = (v) => 36 - ((v - lo) / Math.max(1, hi - lo)) * 32;
+  const spark = tr.length > 1 ? s('svg', { class: 'rs5-spark', viewBox: '0 0 100 40', preserveAspectRatio: 'none', role: 'img', 'aria-label': `Yönetim güveni, son ${tr.length} nokta` },
+    near ? s('line', { x1: 0, x2: 100, y1: Y(r.threshold), y2: Y(r.threshold), class: 'rs5-spark__th' }) : null,
+    s('polyline', { points: tr.map((x, i) => `${X(i)},${Y(x.v)}`).join(' '), class: 'rs5-spark__l' }),
+    ...tr.map((x, i) => (x.r ? s('circle', { cx: X(i), cy: Y(x.v), r: i === tr.length - 1 ? 2.6 : 1.6, class: `rs5-spark__p is-${x.r}` }) : null))) : null;
+  const expTx = `Beklenti ${fmt.dec(r.exp, 1)} puandı, ${r.pts} puan aldık.`;
+  return panel('Yönetim ve taraftar', { cls: 'rs5-rx', sub: r.derby ? 'Derbi' : r.cup ? 'Kupa maçı' : null },
+    h('div', { class: 'rs5-rx__l' },
+      h('div', { class: 'rs5-rx__g' },
+        h('div', { class: 'rs5-rx__k' }, h('small', null, 'Yönetim güveni'), h('b', { class: 'num' }, `%${Math.round(r.confAfter ?? r.conf)}`,
+          r.confDelta != null ? h('em', { class: r.confDelta > 0 ? 'acc' : r.confDelta < 0 ? 'neg' : 'mu' }, ` ${sign(r.confDelta)}`) : null), h('span', { class: 'mu' }, `Kovulma sınırı %${r.threshold}`)),
+        h('div', { class: 'rs5-rx__k' }, h('small', null, 'Taraftar havası'), h('b', null, moodWord(r.fanMood), h('em', { class: r.fanDelta > 0 ? 'acc' : r.fanDelta < 0 ? 'neg' : 'mu', 'data-tip': 'Sonuç ile beklentinin farkından tahmin' }, ` ${r.fanDelta > 0 ? '▲' : r.fanDelta < 0 ? '▼' : '±'}${Math.abs(r.fanDelta) || ''}`)),
+          h('span', { class: 'mu num' }, `${r.fanMood}/100`))),
+      spark ? h('figure', { class: 'rs5-rx__sp' }, spark, h('figcaption', { class: 'mu' }, `Güven izi, son ${tr.length} nokta${near ? '; kesikli çizgi kovulma sınırı' : ''}`)) : null,
+      h('p', { class: 'rs5-note' }, `${expTx}${r.derby ? ' Derbide tepki iki kat sert.' : ''}${r.cup ? ' Kupa maçı güveni ligden az etkiler.' : ''}`)),
+    h('div', { class: 'rs5-rx__r' },
+      r.posts.length ? h('ul', { class: 'rs5-posts' }, r.posts.slice(0, 3).map((p) => h('li', { class: `is-${p.tone || 'neutral'}` }, h('div', { class: 'rs5-posts__h' }, h('b', { class: 'ell' }, p.name), h('small', { class: 'ell mu' }, p.handle)), h('p', null, p.text), h('small', { class: 'mu num' }, `♥ ${fmt.int(p.likes || 0)}`))))
+        : h('p', { class: 'mu rs5-note' }, 'Tribünden henüz ses yok.'),
+      btn('Tribün akışı', { kind: 'ghost', size: 's', href: '#/haberler', icon: 'flag' })));
+}
+/** What to do next: press, dressing room, the next opponent, training before it. */
+function nextPanel(f) {
+  const nf = sel.nextFixture(); const isLast = f.id === sel.lastMatch()?.id; const items = [];
+  if (isLast) {
+    const pressed = ui.pressed[`${f.id}:post`]; const talked = ui.talked[`ft:${f.id}`];
+    items.push(h('li', { class: pressed && 'is-done' }, icon('mic', { size: 16 }), h('span', { class: 'grow' }, h('b', null, 'Basın toplantısı'), h('small', null, pressed ? 'Tamamlandı' : 'Yönetim ve taraftar tepkisini etkiler')), pressed ? icon('check', { size: 16 }) : btn('Başla', { kind: 'sec', size: 's', href: `#/basin/${f.id}?k=post` })));
+    items.push(h('li', { class: talked && 'is-done' }, icon('door', { size: 16 }), h('span', { class: 'grow' }, h('b', null, 'Soyunma odası'), h('small', null, talked ? 'Konuşma yapıldı' : 'Takım moralini etkiler')), talked ? icon('check', { size: 16 }) : btn('Konuş', { kind: 'sec', size: 's', onClick: () => openTeamTalk('ft', f.id, { onDone: () => refresh() }) })));
+  }
+  let opp = null;
+  if (nf) {
+    const o = oppClub(nf); const gap = daysTo(sel.date(), nf.date);
+    const row = nf.compId ? (sel.table(nf.compId) || []).find((x) => x.clubId === o.id) : null;
+    const form = sel.form(o.id, 5).map((x) => x.r);
+    opp = h('a', { class: 'rs5-opp', href: `#/mac/${nf.id}` }, crest(o, 40),
+      h('span', { class: 'rs5-opp__t' }, h('small', null, `Sıradaki · ${gap <= 0 ? 'bugün' : gap === 1 ? 'yarın' : `${gap} gün sonra`}`), h('b', { class: 'ell' }, clubName(o)),
+        h('small', { class: 'ell' }, `${nf.home === meId() ? 'İç saha' : 'Deplasman'}, ${compName(nf)}${row ? `, ${row.pos}. sırada` : ''}`)),
+      form.length ? formRow(form) : null);
+    items.push(h('li', null, icon('train', { size: 16 }), h('span', { class: 'grow' }, h('b', null, 'Antrenman'), h('small', null, gap <= 3 ? 'Maç yakın: yükü hafiflet, yorgunları dinlendir' : 'Sıradaki rakibe göre haftayı planla')), btn('Plan', { kind: 'sec', size: 's', href: '#/antrenman' })));
+  }
+  if (!items.length && !opp) return null;
+  return panel('Sonraki adımlar', { cls: 'rs5-next' }, opp, h('ul', { class: 'rs5-next__l' }, items));
+}
 function result(params) {
   const f = sel.fixture(+params.id);
   if (!f) return empty('calendar', 'Maç bulunamadı', '', btn('Merkeze dön', { kind: 'sec', href: '#/merkez' }));
@@ -435,32 +619,34 @@ function result(params) {
   const goals = (side) => ev.filter((e) => e.t === 'goal' && e.side === side).map((e) => `${lastName(sel.player(e.by)?.name || '')} ${e.min}'`).join(', ');
   const rt = f.events?.ratings || {};
   const lu = f.events?.lineups;
-  const rows = (ids) => (ids || []).map((id) => ({ p: sel.player(id), r: rt[id] })).filter((x) => x.p).sort((a, b) => (b.r || 0) - (a.r || 0));
+  const marks = marksOf(ev);
   const pom = f.events?.pom ? sel.player(f.events.pom) : null;
+  const pk = pom ? marks[pom.id] : null;
+  const pomWhy = pk ? [pk.g && (pk.g > 1 ? `${pk.g} gol` : 'gol'), pk.a && (pk.a > 1 ? `${pk.a} asist` : 'asist')].filter(Boolean).join(', ') : '';
   const shots = shotsOf(f);
   const week = mine ? sel.weekSummary() : null;
-  return h('div', { class: 'rs' },
+  const rx = mine && typeof sel.matchReaction === 'function' ? sel.matchReaction(f.id) : null;
+  return h('div', { class: 'rs rs5' },
     pageHead({ title: mine ? (d > 0 ? 'Galibiyet' : d < 0 ? 'Yenilgi' : 'Beraberlik') : 'Maç raporu', eyebrow: compEyebrow(f), sub: `${compName(f)}, ${roundName(f)}, ${fmt.long(f.date)}${f.att ? (globalThis.MJ_LANG === 'en' ? `, ${f.att.toLocaleString('en-GB')} spectators` : `, ${fmt.int(f.att)} seyirci`) : ''}${f.atmo != null && globalThis.MJ_LANG !== 'en' ? `, atmosfer: ${atmoWord(f.atmo).toLocaleLowerCase('tr')}` : ''}`,
-      actions: mine && f.id === sel.lastMatch()?.id ? [btn('Basın toplantısı', { kind: 'ghost', icon: 'mic', href: `#/basin/${f.id}?k=post` }), btn('Soyunma odası', { kind: 'ghost', icon: 'door', onClick: () => openTeamTalk('ft', f.id) })] : null }),
+      actions: mine && f.id === sel.lastMatch()?.id ? [btn('Basın toplantısı', { kind: 'ghost', icon: 'mic', href: `#/basin/${f.id}?k=post` }), btn('Soyunma odası', { kind: 'ghost', icon: 'door', onClick: () => openTeamTalk('ft', f.id, { onDone: () => refresh() }) })] : null }),
     h('section', { class: ['rs-board', 'k-pn--stage', mine && (d > 0 ? 'is-w' : d < 0 ? 'is-l' : 'is-d')] },
       h('div', { class: 'rs-t' }, crest(home, 72), h('b', null, clubName(home)), h('small', null, goals(0))),
-      h('div', { class: 'rs-s num' }, h('span', null, f.result[0]), h('i', null, '–'), h('span', null, f.result[1])),
+      h('div', { class: 'rs-s num' }, h('span', null, f.result[0]), h('i', null, '–'), h('span', null, f.result[1]), s ? h('small', { class: 'rs5-xg' }, `Gol beklentisi ${fmt.dec(s.xg[0])} – ${fmt.dec(s.xg[1])}`) : null),
       h('div', { class: 'rs-t' }, crest(away, 72), h('b', null, clubName(away)), h('small', null, goals(1)))),
     s ? h('div', { class: 'rs-grid' },
       h('div', { class: 'rs-main' },
         mine ? panel(d > 0 ? 'Neden kazandık?' : d < 0 ? 'Neden kaybettik?' : 'Maçın hikâyesi', {}, h('ul', { class: 'rs-why' }, reasons(f).map(([tone, ti, tx]) => h('li', { class: `is-${tone}` }, h('b', null, ti), h('p', null, tx))))) : null,
+        momentsPanel(f, home, away, ev),
         panel('Gol beklentisi akışı', { sub: `${clubShort(home)} ${fmt.dec(s.xg[0])}, ${clubShort(away)} ${fmt.dec(s.xg[1])}` }, xgTimeline(shots, [clubShort(home), clubShort(away)], { colors: mine ? (usSide(f) === 0 ? ['var(--club-ui)', 'var(--opp)'] : ['var(--opp)', 'var(--club-ui)']) : undefined })),
-        mapsPanel(f, home, away, mine, us),
-        panel('İstatistikler', {}, h('div', { class: 'rs-duels' },
-          // the quick simulation does not count passes or big chances: rows with no data on either side are left out instead of showing 0–0
-          [['Topa sahip olma', 'poss', (v) => `%${v}`], ['Şut', 'shots'], ['İsabetli şut', 'onT'], ['Gol beklentisi', 'xg', fmt.dec], ['Net pozisyon', 'bigCh'], ['Korner', 'corners'], ['Pas', 'passes'], ['Pas isabeti', 'passPct', (v) => `%${v}`], ['Faul', 'fouls']]
-            .filter(([, k]) => s[k] && (s[k][0] || s[k][1] || k === 'shots')).map(([l, k, fm]) => duel(l, s[k][0], s[k][1], fm ? { fmt: fm } : undefined)))),
-        panel('Olaylar', { flush: true }, ev.length ? h('ol', { class: 'rs-ev' }, ev.map((e) => h('li', { class: e.side ? 'is-a' : 'is-h' }, h('span', { class: 'num' }, `${e.min}'`), e.t === 'goal' ? icon('ball', { size: 14 }) : e.t === 'inj' ? icon('cross', { size: 14 }) : h('i', { class: e.t === 'red' ? 'ev-r' : 'ev-y' }), h('span', null, `${sel.player(e.by)?.name || ''}${e.t === 'goal' && e.as ? ` (asist ${lastName(sel.player(e.as)?.name || '')})` : ''}`))))
-          : h('div', { class: 'k-pn__b' }, empty('whistle', 'Olay yok', 'Gol ya da kart çıkmadı.')))),
+        statsPanel(f, s, ev, home, away, mine, us),
+        reactionPanel(rx),
+        mapsPanel(f, home, away, mine, us)),
       h('aside', { class: 'rs-side' },
-        pom ? h('section', { class: 'k-pn rs-pom' }, h('small', null, 'Maçın oyuncusu'), h('a', { href: `#/oyuncu/${pom.id}` }, face(pom, pom.club, 56), h('span', null, h('b', null, pom.name), h('small', null, pom.club?.name))), h('b', { class: 'rs-pom__r num' }, fmt.dec(rt[pom.id] || 0, 1))) : null,
-        lu ? panel('Oyuncu puanları', { flush: true, sub: mine ? clubShort(sel.me().club) : clubShort(home) }, h('ul', { class: 'rs-rt' }, rows(mine ? (us === 0 ? lu.home : lu.away) : lu.home).map(({ p, r }) => h('li', null, posChip(p.pos[0]), h('a', { href: `#/oyuncu/${p.id}`, class: 'ell grow' }, p.name), h('b', { class: ['num', r >= 7.5 ? 'rt-hi' : r < 6.5 ? 'rt-lo' : 'rt-mid'] }, r ? fmt.dec(r, 1) : '–'))))) : null,
-        week ? weekPanel(week) : null,
+        pom ? h('section', { class: 'k-pn rs-pom' }, h('small', null, 'Maçın oyuncusu'), h('a', { href: `#/oyuncu/${pom.id}` }, face(pom, pom.club, 56), h('span', null, h('b', null, pom.name), h('small', null, [pom.club?.name, pomWhy].filter(Boolean).join(' · ')))), h('b', { class: 'rs-pom__r num' }, fmt.dec(rt[pom.id] || 0, 1))) : null,
+        mine ? nextPanel(f) : null,
+        lu ? ratingsPanel(f, home, away, lu, rt, marks, us, pom?.id) : null,
+        mine ? fitnessPanel(f, ev, lu, us) : null,
+        week ? weekPanel({ ...week, hideNext: true, hideConf: !!rx }) : null,
         mine ? btn('Merkeze dön', { kind: 'sec', icon: 'home', href: '#/merkez' }) : null)) : empty('chart', 'Ayrıntılı rapor yok', 'Bu maç hızlı simüle edildi; sadece skor kaydedildi.'));
 }
 /** Week summary panel (table move, board, morale, who is out, what's next). */
@@ -472,10 +658,10 @@ function weekPanel(w) {
   const moodW = (m) => (m >= 75 ? 'Çok yüksek' : m >= 60 ? 'İyi' : m >= 45 ? 'Orta' : 'Düşük');
   return panel('Haftanın özeti', {}, h('ul', { class: 'rs-week' },
     h('li', null, h('span', null, 'Lig sırası'), h('b', null, `${w.pos}.`, moved ? h('small', { class: moved > 0 ? 'acc' : 'neg' }, ` ${moved > 0 ? '▲' : '▼'}${Math.abs(moved)}`) : null)),
-    conf != null ? h('li', null, h('span', null, 'Yönetim güveni'), h('b', null, `%${Math.round(conf)}`)) : null,
+    conf != null && !w.hideConf ? h('li', null, h('span', null, 'Yönetim güveni'), h('b', null, `%${Math.round(conf)}`)) : null,
     mor != null ? h('li', null, h('span', null, 'Takım morali'), h('b', null, `${moodW(mor)} (${mor})`)) : null,
     w.unavailable?.length ? h('li', null, h('span', null, 'Forma giyemeyecek'), h('b', null, w.unavailable.map((id) => lastName(sel.player(id)?.name || '')).join(', '))) : null,
-    nf ? h('li', null, h('span', null, 'Sıradaki'), h('a', { href: `#/mac/${nf.id}` }, h('b', null, `${clubShort(oppClub(nf))}, ${fmt.dm(nf.date)}`))) : null));
+    nf && !w.hideNext ? h('li', null, h('span', null, 'Sıradaki'), h('a', { href: `#/mac/${nf.id}` }, h('b', null, `${clubShort(oppClub(nf))}, ${fmt.dm(nf.date)}`))) : null));
 }
 
 // ------------------------------------------------------------------ press conference
@@ -513,7 +699,7 @@ function press(params, ctx) {
   const total = st.qs.length;
   const sumFx = (e) => { for (const k of Object.keys(fxWord)) if (e && e[k]) st.fx[k] = (st.fx[k] || 0) + e[k]; };
   const done = !q;
-  if (done && !st.applied) { st.applied = true; if (!st.game) act.pressDone(st.fx); ui.pressed[f.id] = true; }
+  if (done && !st.applied) { st.applied = true; if (!st.game) act.pressDone(st.fx); ui.pressed[phase === 'post' ? `${f.id}:post` : f.id] = true; }
   const answer = (ai) => {
     const a = q.a[ai];
     if (st.game) { const r = act.pressAnswer(st.i, ai); if (r && r.ok === false) { toast(r.msg || 'Cevap verilemedi', { tone: 'warn' }); return; } sumFx(r?.fx); }

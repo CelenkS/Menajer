@@ -387,6 +387,30 @@ export const sel = {
     const c = C(myId()), p = board.panel(W, myId());
     return { confidence: p.confidence, threshold: Math.round(board.threshold(W, c)), ultimatum: p.ultimatum, patienceText: p.patienceText, fans: p.fans, trail: (c.board?.trail || []).slice() };
   },
+  /**
+   * Board and fan reaction to one of the user's played matches: points against the pre-match expectation, the confidence
+   * trail point the match left (and its change from the point before), fan mood now and the post-match fan posts.
+   * fanDelta is derived from the same points-against-expectation rule the board uses (board.afterMatch), so it is an estimate.
+   */
+  matchReaction(fid) {
+    const f = W.fixtures[+fid]; const me = myId();
+    if (!f || !f.result || me == null || (f.home !== me && f.away !== me)) return null;
+    const c = C(me); const home = f.home === me; const opp = home ? f.away : f.home;
+    const gf = home ? f.result.hg : f.result.ag, ga = home ? f.result.ag : f.result.hg; const pts = gf > ga ? 3 : gf === ga ? 1 : 0;
+    const exp = board.expectedPoints(W, me, opp, home);
+    const tr = c.board?.trail || []; let i = -1;
+    for (let k = tr.length - 1; k >= 0; k--) if (tr[k].r && tr[k].d === f.date && tr[k].o === opp) { i = k; break; }
+    const pt = i >= 0 ? tr[i] : null; const prev = i > 0 ? tr[i - 1] : null;
+    const cup = W.comps[f.compId]?.kind !== 'league'; const derby = !!(W.clubs[f.home].rivals || []).includes(f.away);
+    const conf = c.board?.confidence ?? null;
+    const posts = fans.feed(W, 30).filter((x) => x.date === f.date && x.type !== 'preMatch');
+    return {
+      pts, exp: Math.round(exp * 100) / 100, cup,
+      confAfter: pt ? pt.v : null, confDelta: pt && prev ? Math.round((pt.v - prev.v) * 10) / 10 : null, conf: conf == null ? null : Math.round(conf),
+      threshold: Math.round(board.threshold(W, c)), trail: tr.slice(Math.max(0, i - 7), i + 1).map((x) => ({ d: x.d, v: x.v, r: x.r || null })),
+      fanMood: c.fans ? Math.round(c.fans.mood) : null, fanDelta: Math.round((pts - exp) * (derby ? 6 : 3) + (gf - ga >= 3 ? 2 : 0)), derby, posts,
+    };
+  },
   /** Head coaches of a league (compId) or of every league: club, person, reputation, board confidence against the sack line, ultimatum, contract. */
   managers({ compId = null, limit = 0 } = {}) {
     const rows = [];
