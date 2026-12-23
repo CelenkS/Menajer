@@ -32,7 +32,7 @@ const GRADE = {
 /** Day and night presets (neutral-leaning technical defaults: white balance and contrast only, no palette choice). */
 const GRADES = {
   day: { uContrast: 1.07, uSat: 1.06, uVig: 0.2, uWarm: [1.03, 1.0, 0.955], uShadowTint: [0.97, 0.99, 1.04], uHiTint: [1.02, 1.0, 0.97] },
-  night: { uContrast: 1.15, uSat: 1.02, uVig: 0.42, uWarm: [0.99, 1.0, 1.02], uShadowTint: [0.88, 0.95, 1.12], uHiTint: [1.04, 1.01, 0.95] },   // floodlit: cool, deep surroundings, warm highlights, a heavier vignette
+  night: { uContrast: 1.18, uSat: 1.0, uVig: 0.55, uWarm: [0.99, 1.0, 1.02], uShadowTint: [0.88, 0.95, 1.12], uHiTint: [1.04, 1.01, 0.95] },   // floodlit: cool, deep surroundings, warm highlights, a heavier vignette
 };
 
 /**
@@ -46,7 +46,7 @@ export function createPost(THREE, renderer, scene, camera, tier, o = {}) {
   const comp = new EffectComposer(renderer, rt);
   comp.addPass(new RenderPass(scene, camera));
   let bloom = null;
-  if (P.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), o.night ? 0.42 : 0.18, 0.55, o.night ? 0.92 : 1.0); comp.addPass(bloom); }
+  if (P.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), o.night ? 0.62 : 0.18, o.night ? 0.6 : 0.55, o.night ? 0.62 : 1.0); comp.addPass(bloom); }   // night: lines, white kits and the lit boards bloom softly
   comp.addPass(new OutputPass());
   let grade = null; if (P.grade) { grade = new ShaderPass(GRADE); const G = GRADES[o.night ? 'night' : 'day']; for (const k in G) { const u = grade.uniforms[k]; if (Array.isArray(G[k])) u.value = Float32Array.from(G[k]); else u.value = G[k]; } comp.addPass(grade); }
   return {

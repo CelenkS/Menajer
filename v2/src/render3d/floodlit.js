@@ -14,7 +14,7 @@
 let U = null;
 /** @param {any} THREE @returns {{uFlOn:{value:number}, uFlAmb:{value:number}}} shared uniforms */
 export function floodLit(THREE) {
-  if (!U) U = { uFlOn: { value: 0 }, uFlAmb: { value: 0.3 } };
+  if (!U) U = { uFlOn: { value: 0 }, uFlAmb: { value: 0.16 } };
   return U;
 }
 /** @param {any} u floodLit() @param {boolean} on night only */
@@ -23,24 +23,27 @@ export function setFloodLit(u, on) { u.uFlOn.value = on ? 1 : 0; }
 /** The light field (pure maths, mirrored by floodAtJs for tests). World: three axes, x 0..105 along, z 0..68 across. */
 export const FLOODLIT_GLSL = `
 uniform float uFlOn; uniform float uFlAmb;
+float flPool(vec2 p, vec2 c, float s) { vec2 d = p - c; return exp(-dot(d, d) / s); }
 float floodAt(vec3 w) {
   if (uFlOn < 0.5) return 1.0;
   vec2 o = max(max(vec2(-w.x, -w.z), vec2(w.x - 105.0, w.z - 68.0)), 0.0); float d = length(o);
-  // soft pools: each bank (four corners) lights its quarter a little more; the middle is where they overlap
+  // pools: the four corner banks and the two roof banks over halfway each throw a bright oval on the turf; where they
+  // do not reach (the touchline between them, the corners' outer edge) the grass falls darker
   vec2 p = w.xz;
-  float pool = exp(-dot(p - vec2(24.0, 15.0), p - vec2(24.0, 15.0)) / 700.0) + exp(-dot(p - vec2(81.0, 15.0), p - vec2(81.0, 15.0)) / 700.0)
-             + exp(-dot(p - vec2(24.0, 53.0), p - vec2(24.0, 53.0)) / 700.0) + exp(-dot(p - vec2(81.0, 53.0), p - vec2(81.0, 53.0)) / 700.0);
-  float f = 0.8 + 0.28 * clamp(pool, 0.0, 1.0);
-  f *= 1.0 - 0.86 * smoothstep(1.0, 26.0, d);             // spill falls off outside the pitch
-  f *= 1.0 - 0.45 * smoothstep(6.0, 28.0, w.y);           // the banks aim down: high rows and the roof get less
+  float pool = flPool(p, vec2(22.0, 13.0), 330.0) + flPool(p, vec2(83.0, 13.0), 330.0) + flPool(p, vec2(22.0, 55.0), 330.0) + flPool(p, vec2(83.0, 55.0), 330.0)
+             + 0.85 * flPool(p, vec2(52.5, 20.0), 260.0) + 0.85 * flPool(p, vec2(52.5, 48.0), 260.0);
+  float f = 0.42 + 0.8 * (1.0 - exp(-1.4 * pool));
+  f *= 1.0 - 0.88 * smoothstep(0.0, 11.0, d);             // spill dies quickly outside the pitch: the stands sit in the dark
+  f *= 1.0 - 0.6 * smoothstep(3.0, 20.0, w.y);            // the banks aim down: high rows and the roof get almost nothing
   return f;
 }`;
 /** JS mirror of floodAt (tests, tools). @param {number} x @param {number} y height @param {number} z */
 export function floodAtJs(x, y, z) {
   const sm = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   const ox = Math.max(-x, x - 105, 0), oz = Math.max(-z, z - 68, 0); const d = Math.hypot(ox, oz);
-  let pool = 0; for (const [cx, cz] of [[24, 15], [81, 15], [24, 53], [81, 53]]) pool += Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / 700);
-  return (0.8 + 0.28 * Math.min(1, pool)) * (1 - 0.86 * sm(1, 26, d)) * (1 - 0.45 * sm(6, 28, y));
+  const pl = (cx, cz, s) => Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / s);
+  const pool = pl(22, 13, 330) + pl(83, 13, 330) + pl(22, 55, 330) + pl(83, 55, 330) + 0.85 * pl(52.5, 20, 260) + 0.85 * pl(52.5, 48, 260);
+  return (0.42 + 0.8 * (1 - Math.exp(-1.4 * pool))) * (1 - 0.88 * sm(0, 11, d)) * (1 - 0.6 * sm(3, 20, y));
 }
 
 /**

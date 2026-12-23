@@ -80,7 +80,7 @@ export function createPitch3d(canvas, o) {
     else { const sun = new THREE.Mesh(pg, lamp); sun.scale.set(5, 5, 1); sun.position.copy(KEYDIR).multiplyScalar(45); sun.lookAt(0, 0, 0); es.add(sun); }
     const pm = new THREE.PMREMGenerator(renderer); const rt = pm.fromScene(es, 0.02); pm.dispose(); sg.dispose(); pg.dispose(); sky.material.dispose(); lamp.dispose(); return rt;
   })();
-  scene.environment = envRT.texture; scene.environmentIntensity = night ? 0.5 : 0.65; hemi.intensity *= 0.55;
+  scene.environment = envRT.texture; scene.environmentIntensity = night ? 0.3 : 0.65; hemi.intensity *= night ? 0.32 : 0.55;   // night: the dark bowl gives little ambient, the floodlights carry the scene
   // figures: a soft fresnel rim (floodlight / sky tint) lifts them off the grass; a little height occlusion grounds them
   figureLight(THREE, night ? { color: 0xcfe0ff, rim: 0.58, ao: 0.36 } : { color: 0xfff4e0, rim: 0.48, ao: 0.34 });
 
@@ -93,7 +93,7 @@ export function createPitch3d(canvas, o) {
     roof: SD.roof, pitch: SD.pitch, kind: SD.kind, name: C0.name, city: o.city, country: o.country || C0.country || '', clubId: o.clubId ?? C0.clubId, style: o.style || C0.style });
   // the national weather sets the air: fog colour/range and exposure (render3d/stadium.js stadiumStyleFor)
   let EXPO = night ? 1.05 : 1.0;
-  const applyEnv = (E) => { if (!E) return; scene.fog.color.setHex(E.fog); scene.fog.near = E.near; scene.fog.far = E.far; scene.background.setHex(E.fog); EXPO = night ? E.exposure : 1.0; renderer.toneMappingExposure = EXPO; };
+  const applyEnv = (E) => { if (!E) return; scene.fog.color.setHex(E.fog); scene.fog.near = E.near; scene.fog.far = E.far; scene.background.setHex(E.fog); EXPO = night ? E.exposure * 0.86 : 1.0; renderer.toneMappingExposure = EXPO; };
   const SHADE = sunShade(THREE);
   let stadium = buildStadium(THREE, stOpts()); applyEnv(stadium.env); cam.shell = stadium.shell; setSunShade(SHADE, KEYDIR, stadium.shell, !night);
   scene.add(stadium.group);
@@ -121,14 +121,14 @@ export function createPitch3d(canvas, o) {
     const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.1, 'rgba(0,0,0,.9)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 128);
     g.globalCompositeOperation = 'destination-in'; const gx = g.createLinearGradient(0, 0, 32, 0); gx.addColorStop(0, 'rgba(0,0,0,0)'); gx.addColorStop(0.5, 'rgba(0,0,0,1)'); gx.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gx; g.fillRect(0, 0, 32, 128);
     return new THREE.CanvasTexture(c); })();
-  const floodM = new THREE.MeshBasicMaterial({ map: streak, transparent: true, opacity: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const floodM = new THREE.MeshBasicMaterial({ map: streak, transparent: true, opacity: 0.46, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   const FLOODN = night && !lite ? 4 : 0;
   const flood = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5), floodM, Math.max(1, 40 * FLOODN)); flood.count = 0; flood.frustumCulled = false; flood.visible = FLOODN > 0; scene.add(flood);
   const LAMPS = [[-14, -22], [119, -22], [-14, 90], [119, 90]];
   let floodN = 0;
   function footShadow(x, y, ang, lying, k) { if (feetN >= 40) return; fP.set(x, 0.01, y); fQ.setFromAxisAngle(fUp, -ang); fS.set(lying ? 2.0 * k : 0.95 * k, 1, lying ? 0.8 * k : 0.75 * k); fM.compose(fP, fQ, fS); feet.setMatrixAt(feetN++, fM);
     if (!FLOODN || lying) return;
-    for (const [lx, ly] of LAMPS) { const dx = x - lx, dy = y - ly, d = Math.hypot(dx, dy); fP.set(x, 0.008, y); fQ.setFromAxisAngle(fUp, Math.atan2(dx, dy)); fS.set(0.55 * k, 1, (1.7 + 40 / d) * k); fM.compose(fP, fQ, fS); flood.setMatrixAt(floodN++, fM); } }
+    for (const [lx, ly] of LAMPS) { const dx = x - lx, dy = y - ly, d = Math.hypot(dx, dy); fP.set(x, 0.008, y); fQ.setFromAxisAngle(fUp, Math.atan2(dx, dy)); fS.set(0.6 * k, 1, (2.2 + 46 / d) * k); fM.compose(fP, fQ, fS); flood.setMatrixAt(floodN++, fM); } }
   // carrier ring under the player on the ball
   const ringM = new THREE.MeshBasicMaterial({ color: 0x38D3B7, transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.74, 40), ringM); ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring);
