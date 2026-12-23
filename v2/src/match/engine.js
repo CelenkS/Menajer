@@ -37,7 +37,7 @@ const FATIGUE_K = 2.1;
  * MSET: mentality in a settled attack (box-edge bodies, final-ball risk, quicker circulation in the final third).
  * FIT: attribute loss of a player out of position (decisions, positioning, first touch; × misfit 0..1). FITD: misfit added to his shape deficits (positional error, run timing, press reaction). FITN: posFit gap that counts as a full misfit, FITS: wrong-flank misfit.
  */
-export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.57, PB: 1.2, LONG: 1.6, TKO: 0.55, KSHOT: 0.09, FAT: FATIGUE_K, LATE: 0.3, LREC: 0.4, SPEN: 0.07, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.01, BOXR: 1.2, BOXC: 1, PRB: 0.5, PRP: 0.5, ZPEN: 1, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.35, CDEF: 0.3, OFFS: 0.1, BIGB: 0.35, CLR: 0.85, FOUL: 0.058, FKX: 0.7, DEFL: 0, DMC: 1, LOSE: 2.5, CLB: 0, LSB: 1.5, MATK: 1, PEX: 1.25, MSET: 2, FIT: 0.4, FITD: 1, FITS: 0.3, FITN: 0.6, HOME: HOME_ADV };
+export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.57, PB: 1.2, LONG: 1.6, TKO: 0.2, KSHOT: 0.09, FAT: FATIGUE_K, LATE: 0.3, LREC: 0.4, SPEN: 0.07, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.01, BOXR: 1.2, BOXC: 1, TKB: 1.1, PRB: 0.5, PRP: 0.5, ZPEN: 1, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.35, CDEF: 0.3, OFFS: 0.1, BIGB: 0.35, CLR: 0.85, FOUL: 0.062, FKX: 0.7, DEFL: 0, DMC: 1, LOSE: 2.5, CLB: 0, LSB: 1.5, MATK: 1, PEX: 1.25, MSET: 2, FIT: 0.4, FITD: 1, FITS: 0.3, FITN: 0.6, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -64,7 +64,7 @@ let EV_ID = 0;
 export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
-    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kBoxCrowd = K.BOXC; this.kPrimeB = K.PRB; this.kPrimeP = K.PRP; this.kZonePen = K.ZPEN; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC; this.kLose = K.LOSE ?? 1; this.kPsd = K.PSD ?? 1; this.kClb = K.CLB ?? 1; this.kLsb = K.LSB ?? 1; this.kMentAtk = K.MATK ?? 0; this.kMentSet = K.MSET ?? 0;
+    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kTkb = K.TKB; this.kBoxCrowd = K.BOXC; this.kPrimeB = K.PRB; this.kPrimeP = K.PRP; this.kZonePen = K.ZPEN; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC; this.kLose = K.LOSE ?? 1; this.kPsd = K.PSD ?? 1; this.kClb = K.CLB ?? 1; this.kLsb = K.LSB ?? 1; this.kMentAtk = K.MATK ?? 0; this.kMentSet = K.MSET ?? 0;
     this.seed = o.seed ?? 1;
     this.rng = makeRng(this.seed);
     this.neutral = !!o.neutral;
@@ -460,8 +460,15 @@ export class Match {
       if (a > amax) { ax = ax / a * amax; ay = ay / a * amax; }
       pl.vx += ax; pl.vy += ay;
       pl.x += pl.vx * DT; pl.y += pl.vy * DT;
+      // soft bodies: team-mates keep ~1.3 m apart with a push of half the overlap (the old 0.25 × raw offset lost to the run:
+      // two team-mates on one spot stood inside each other for seconds)
       if (sep) {
-        for (const q of pl.T.xi) { if (q === pl || q.off) continue; const ex = pl.x - q.x, ey = pl.y - q.y, dd = ex * ex + ey * ey; if (dd < 1.69 && dd > 1e-6) { const k = (1.3 - Math.sqrt(dd)) * 0.25; pl.x += ex * k; pl.y += ey * k; } }
+        for (const q of pl.T.xi) {
+          if (q === pl || q.off) continue;
+          const ex = pl.x - q.x, ey = pl.y - q.y, dd = ex * ex + ey * ey; if (dd >= 1.69) continue;
+          const d0 = Math.sqrt(dd); const ux = d0 > 1e-3 ? ex / d0 : Math.cos(pl.si || 1), uy = d0 > 1e-3 ? ey / d0 : Math.sin(pl.si || 1);
+          const k = Math.min((1.3 - d0) * 0.5, 0.2); pl.x += ux * k; pl.y += uy * k;
+        }
       }
       pl.x = clamp(pl.x, -1.5, L + 1.5); pl.y = clamp(pl.y, -1.5, W + 1.5);
     }
@@ -478,7 +485,8 @@ export class Match {
     const b = this.ball; const prevSide = this.poss;
     b.owner = pl; b.flight = null; b.vx = b.vy = b.vz = 0; b.z = 0; b.held = false; b.loose = false;
     // a player collecting the ball just over a line (stretching for an interception) steps back onto the pitch with it
-    if (how !== 'restart') { pl.x = clamp(pl.x, 0.3, L - 0.3); pl.y = clamp(pl.y, 0.3, W - 0.3); b.x = clamp(b.x, 0.3, L - 0.3); b.y = clamp(b.y, 0.3, W - 0.3); }
+    if (how !== 'restart') { pl.x += clamp(clamp(pl.x, 0.3, L - 0.3) - pl.x, -0.5, 0.5); pl.y += clamp(clamp(pl.y, 0.3, W - 0.3) - pl.y, -0.5, 0.5); // a step, not a jump (the carry target is on the pitch)
+      b.x = clamp(b.x, 0.3, L - 0.3); b.y = clamp(b.y, 0.3, W - 0.3); }
     if (b.last && b.last !== pl) b.prev = b.last;
     b.last = pl; b.lastSide = pl.side;
     if (prevSide !== pl.side || how === 'restart') this.possChange(pl.side, how);
@@ -1335,7 +1343,7 @@ export class Match {
       if (r() < claimP) {
         const catchP = low ? 0.9 : 0.45 + 0.45 * gk.e.han;
         this.emit({ type: 'cross', side: att, by: f.by.id, ok: false, kind: f.ck, x: f.from.x, y: f.from.y, tx: b.x, ty: b.y });
-        if (r() < catchP) { this.emit({ type: 'keeper', side: gk.side, by: gk.id, k: 'claim' }); if (gd > 1.2) { const k = (gd - 1.2) / gd; gk.x += (b.x - gk.x) * k; gk.y += (b.y - gk.y) * k; } b.x = gk.x; b.y = gk.y; this.setOwner(gk, 'gk'); b.held = true; gk.decT = (2 + r() * 2.5 * this.wasteMul(gk.T)) * gk.T.P.gkHold; this.gkRelease(gk.T); return; }
+        if (r() < catchP) { this.emit({ type: 'keeper', side: gk.side, by: gk.id, k: 'claim' }); if (gd > 1.2) { const k = Math.min(gd - 1.2, 0.5) / gd; /* the keeper reaches for it (arm + step), no 2 m jump in a tenth of a second */ gk.x += (b.x - gk.x) * k; gk.y += (b.y - gk.y) * k; } b.x = gk.x; b.y = gk.y; this.setOwner(gk, 'gk'); b.held = true; gk.decT = (2 + r() * 2.5 * this.wasteMul(gk.T)) * gk.T.P.gkHold; this.gkRelease(gk.T); return; }
         this.emit({ type: 'keeper', side: gk.side, by: gk.id, k: 'punch' });
         const dirx = -this.dirOf(att);
         this.looseFrom(b.x, b.y, dirx * (8 + r() * 8), (r() - 0.5) * 12, 4, gk); return;
