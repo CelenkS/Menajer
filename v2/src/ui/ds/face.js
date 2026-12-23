@@ -18,6 +18,15 @@ export const SHAPES = ['oval', 'square', 'long'];
 export const HAIR_TR = { buzz: 'Kazınmış', crew: 'Asker tıraşı', side: 'Yandan ayrık', slick: 'Geriye taranmış', quiff: 'Kabarık perçem', crop: 'Kısa dağınık', fade: 'Üstü uzun', curlys: 'Kısa kıvırcık', afro: 'Afro', wavy: 'Dalgalı', bun: 'Topuz', reced: 'Açılmış', bald: 'Kel', baldsides: 'Yanları var', pomp: 'Pompadur', braids: 'Örgülü' };
 export const BEARD_TR = { none: 'Sakalsız', stub: 'Hafif kirli', stub2: 'Kirli sakal', box: 'Kısa sakal', full: 'Sakallı', long: 'Uzun sakal', goatee: 'Keçi sakalı', strap: 'Çene hattı', mous: 'Bıyık', vandyke: 'Bıyık ve keçi', horse: 'Nal bıyık', mutton: 'Favori' };
 export const SHAPE_TR = { oval: 'Oval', square: 'Köşeli', long: 'Uzun' };
+/** Eye colours a chosen look can set (look.eyes = index); without it the colour comes from the seed as before. */
+export const IRIS = ['#3B2416', '#5A3A22', '#7A6234', '#4F7F5A', '#3F6E9A', '#6E7A82'];
+export const IRIS_TR = ['Koyu kahve', 'Kahverengi', 'Ela', 'Yeşil', 'Mavi', 'Gri'];
+/** Clothes (look.outfit): knit is the classic jumper every face had before; suit and tracksuit are new. */
+export const OUTFITS = ['knit', 'suit', 'track'];
+export const OUTFIT_TR = { knit: 'Kazak', suit: 'Takım elbise', track: 'Eşofman' };
+/** Clothes colours (look.outfitc = index; -1 or none = the club's colours). */
+export const OUTFITC = ['#1D2740', '#2A2E35', '#5A2230', '#24473A', '#666B74', '#E6E1D6', '#1F5AA6', '#9A7A3A'];
+export const OUTFITC_TR = ['Lacivert', 'Antrasit', 'Bordo', 'Koyu yeşil', 'Gri', 'Krem', 'Mavi', 'Hardal'];
 const HAIR_ALIAS = { short: 'crew', curly: 'curlys', long: 'wavy' };
 const BEARD_ALIAS = { stubble: 'stub' };
 
@@ -181,6 +190,25 @@ function beardArt(type, g, bc, id) {
   return { svg, defs, lip };
 }
 
+/** Torso: under = body (drawn before the neck), over = collar parts drawn on top of it. */
+function outfitArt(o, k1, k2) {
+  const kind = OUTFITS.includes(o.outfit) ? o.outfit : 'knit';
+  const own = o.outfitc != null && o.outfitc >= 0 ? OUTFITC[o.outfitc] : null;
+  const body = 'M8 104C10 82 26 74 50 74s40 8 42 30Z', lit = '<path d="M8 104C10 82 26 74 50 74c-14 2-30 8-33 30Z" fill="#fff" opacity=".1"/>';
+  if (kind === 'suit') {
+    const j = own || '#1D2740', jd = shade(j, -0.3), tie = k1 === j ? k2 : k1;
+    return { under: `<path d="${body}" fill="${j}"/>${lit}<path d="M40.5 74.5 50 96 59.5 74.5Z" fill="#F2F0EA"/><path d="M49 80h2l1.6 3.2-1.4 13h-2.4l-1.4-13Z" fill="${tie}"/><path d="M48.4 77.6h3.2l.8 2.8h-4.8Z" fill="${shade(tie, -0.2)}"/>`
+      + `<path d="M39.5 74.2 50 98 45 84 37 80Z" fill="${jd}"/><path d="M60.5 74.2 50 98 55 84 63 80Z" fill="${jd}"/><path d="M40 75 50 98M60 75 50 98" stroke="${shade(j, 0.18)}" stroke-width=".6" fill="none" opacity=".6"/>`,
+      over: `<path d="M43 79.5 49.4 82.6 46.2 85.8 41.6 77.6Z" fill="#FBFAF6"/><path d="M57 79.5 50.6 82.6 53.8 85.8 58.4 77.6Z" fill="#FBFAF6"/>` };
+  }
+  if (kind === 'track') {
+    const c = own || k1, cd = shade(c, -0.22), st = own ? '#F2F0EA' : k2;
+    return { under: `<path d="${body}" fill="${c}"/>${lit}<path d="M14 92C17 82 27 77 39 75.6M86 92C83 82 73 77 61 75.6" stroke="${st}" stroke-width="2.2" fill="none" opacity=".9"/><path d="M50 84V104" stroke="${cd}" stroke-width="1.4"/>`,
+      over: `<path d="M41.5 75.6C44 81.6 56 81.6 58.5 75.6L59.6 81C56 86.4 44 86.4 40.4 81Z" fill="${cd}"/><path d="M50 83.4V104" stroke="#DADDE0" stroke-width=".9" opacity=".85"/><circle cx="50" cy="85" r="1" fill="#DADDE0"/>` };
+  }
+  return { under: `<path d="${body}" fill="${own || k1}"/>${lit}<path d="M38 75 50 90 62 75" fill="none" stroke="${own ? shade(own, 0.25) : k2}" stroke-width="4.5" stroke-linejoin="round"/>`, over: '' };
+}
+
 function glassesArt(kind, ex1, ex2, g) {
   if (!kind) return '';
   const thick = kind === 2, c = thick ? '#1C2326' : '#2A2F33', sw = thick ? 1.7 : 0.85, w = thick ? 10.4 : 9.6, h = thick ? 7.6 : 7;
@@ -222,17 +250,18 @@ export function faceSvg(seed, club, size = 40, o = {}) {
   const browD = `M${n(ex1 - 3.9)} 42.2Q${n(ex1)} ${n(40.2 - bw * 0.15)} ${n(ex1 + 3.6)} 41.6M${n(ex2 + 3.9)} 42.2Q${n(ex2)} ${n(40.2 - bw * 0.15)} ${n(ex2 - 3.6)} 41.6`;
   // eyes: white, coloured iris, pupil, catch-light and an upper lid line (own stream so the other draws stay put)
   const e = rng(`e${seed}`); const skinI = SKIN.indexOf(skin);
-  const iris = skinI >= 3 || e() < 0.55 ? pick(e, ['#4A2E1C', '#3B2416', '#5A3A22']) : pick(e, ['#3F6E9A', '#4F7F5A', '#7A6234', '#5B7F9E']);
+  const iris = o.eyes != null && IRIS[o.eyes] ? IRIS[o.eyes] : skinI >= 3 || e() < 0.55 ? pick(e, ['#4A2E1C', '#3B2416', '#5A3A22']) : pick(e, ['#3F6E9A', '#4F7F5A', '#7A6234', '#5B7F9E']);
   const lid = shade(skin, -0.5);
   const eye = (cx) => `<ellipse cx="${n(cx)}" cy="46.6" rx="2.95" ry="2.05" fill="#F3EEE8"/><circle cx="${n(cx + 0.15)}" cy="46.7" r="1.7" fill="${iris}"/><circle cx="${n(cx + 0.15)}" cy="46.7" r=".85" fill="#120E0C"/><circle cx="${n(cx + 0.75)}" cy="46" r=".55" fill="#fff" opacity=".9"/><path d="M${n(cx - 3.2)} 46.4Q${n(cx)} 43.7 ${n(cx + 3.2)} 46.2" stroke="${lid}" stroke-width="1.15" fill="none" stroke-linecap="round"/>`;
+  const fit = outfitArt(o, k1, k2);
   const vb = o.crop === 'hair' ? '15 5 70 70' : o.crop === 'beard' ? '23 30 54 54' : '0 0 100 100';
   const cast = H.cast ? `<path d="${H.cast}" transform="translate(0 1.6)" fill="#000" opacity=".16"/>` : '';
   const scalp = hair === 'bald' || hair === 'baldsides' || hair === 'reced' ? `<ellipse cx="${n(50 - g.W * 0.3)}" cy="${hair === 'reced' ? 30 : 29}" rx="${n(g.W * 0.32)}" ry="3" transform="rotate(-14 ${n(50 - g.W * 0.3)} 29)" fill="#fff" opacity=".16"/>` : '';
   return `<svg class="k-face${o.cls ? ` ${o.cls}` : ''}" viewBox="${vb}" width="${size}" height="${size}" aria-hidden="true"><defs><clipPath id="${id}"><rect width="100" height="100"/></clipPath><clipPath id="${id}hd"><path d="${g.head}"/></clipPath><clipPath id="${id}all"><rect width="100" height="100"/></clipPath>
 <radialGradient id="${id}g" cx=".3" cy=".2" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".10"/><stop offset="1" stop-color="#000" stop-opacity=".10"/></radialGradient>${H.defs}${B.defs}</defs>
 <g clip-path="url(#${id})"><rect width="100" height="100" fill="var(--s3, #1E2A2E)"/><rect width="100" height="100" fill="${k1}" opacity=".16"/><rect width="100" height="100" fill="url(#${id}g)"/>${H.back}
-<path d="M8 104C10 82 26 74 50 74s40 8 42 30Z" fill="${k1}"/><path d="M8 104C10 82 26 74 50 74c-14 2-30 8-33 30Z" fill="#fff" opacity=".1"/><path d="M38 75 50 90 62 75" fill="none" stroke="${k2}" stroke-width="4.5" stroke-linejoin="round"/>
-<path d="M43 ${g.chin - 6}h14v${n(82 - g.chin)}c-3 3-11 3-14 0Z" fill="${dark}"/><path d="M43 ${g.chin - 1}c3 3.4 11 3.4 14 0" fill="${shade(skin, -0.3)}" opacity=".35"/>
+${fit.under}
+<path d="M43 ${g.chin - 6}h14v${n(82 - g.chin)}c-3 3-11 3-14 0Z" fill="${dark}"/><path d="M43 ${g.chin - 1}c3 3.4 11 3.4 14 0" fill="${shade(skin, -0.3)}" opacity=".35"/>${fit.over}
 <ellipse cx="${L}" cy="46" rx="3.5" ry="5.5" fill="${dark}"/><ellipse cx="${R}" cy="46" rx="3.5" ry="5.5" fill="${skin}"/><path d="M${R + 0.6} 43.2q1.6 2.8 0 5.6" stroke="${dark}" stroke-width=".9" fill="none" opacity=".7"/>
 <path d="${g.head}" fill="${skin}"/><path d="${g.head}" fill="none" stroke="${shade(skin, -0.5)}" stroke-width=".9" opacity=".5"/>
 <g clip-path="url(#${id}hd)"><ellipse cx="${R + 4}" cy="49" rx="${n(g.W * 0.72)}" ry="27" fill="${dark}" opacity=".3"/><ellipse cx="${n(ex1 - 1)}" cy="52.5" rx="4" ry="2.4" fill="#E0796A" opacity=".1"/>${cast}${scalp}</g>

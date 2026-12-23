@@ -17,7 +17,7 @@ import { openStore } from '../core/store.js';
 import { addDays, windowState, formatDate } from '../core/time.js';
 import { ageOn, clamp } from '../core/util.js';
 import { POS_LABEL } from '../world/schema.js';
-import { autoTactics, predictOpponent, repairTactics, xiComplete } from './tactics.js';
+import { autoTactics, blankTactics, predictOpponent, repairTactics, xiComplete } from './tactics.js';
 import { xiAdvice } from './xi-advice.js';
 import { FORMATIONS, ROLES, roleRating, posFit, buildShape, registerShape } from '../match/roles.js';
 import { defaultTactics, normTactics } from '../match/tactics.js';
@@ -32,6 +32,7 @@ import * as scouting from '../career/scouting.js';
 import * as training from '../career/training.js';
 import * as morale from '../career/morale.js';
 import * as jobs from '../career/jobs.js';
+import { LICENCES } from '../career/config.js';
 import * as staffFx from '../career/staff.js';
 import * as fans from '../career/fans.js';
 import * as starsM from '../career/stars.js';
@@ -90,15 +91,55 @@ const touch = () => { G.dirty = true; emit('world'); };
 
 const newOnboarding = () => ({ active: true, squad: false, tactics: false, training: false, done: false });
 /** Wizard values onto the user's person: name, nat, born, look, style, lic, past (shared by takeJob and startUnemployed). */
+/**
+ * New-career profile effects (wizard "Geçmiş" and "Menajer tarzı"). Starting attributes mirror game.js newCareer; the
+ * wizard sends only choices, the numbers are made here so a repeated call gives the same manager.
+ */
+const MGR_BASE = { tactical: 12, motivation: 12, manMgmt: 12, attacking: 11, defending: 11, judgingAbility: 11, judgingPotential: 11, discipline: 11, adaptability: 12, determination: 13, youth: 10, mental: 11, fitness: 10 };
+/** Attributes the wizard lets the user raise with its point budget. */
+export const MGR_ALLOC = ['tactical', 'motivation', 'manMgmt', 'attacking', 'defending', 'youth', 'fitness', 'judgingPotential'];
+const MGR_POINTS = 8, MGR_MAX_ADD = 4;
+/** Coaching focus → attribute bonus. */
+const MGR_FOCUS = { attack: { attacking: 2, tactical: 1 }, defence: { defending: 2, discipline: 1 }, youth: { youth: 2, judgingPotential: 1 }, fitness: { fitness: 2, determination: 1 }, people: { manMgmt: 2, motivation: 1 } };
+const PAST_RESPECT = { none: 0, amat: 0, semi: 1, pro: 2, intl: 3 };
+const PAST_BOARD = { none: 0, amat: 0, semi: 1, pro: 3, intl: 5 };
+const LIC_BOARD = { none: -3, c: -1, b: 0, a: 1, pro: 3 };
+/** What the background changes at the start: player respect (+man-management/motivation) and the board's first confidence. */
+export function managerStartFx(lic, past) {
+  const k = licenceKey(lic);
+  return { respect: PAST_RESPECT[past] ?? 0, board: (PAST_BOARD[past] ?? 0) + (LIC_BOARD[k] ?? 0), points: MGR_POINTS, maxAdd: MGR_MAX_ADD, alloc: MGR_ALLOC, base: { ...MGR_BASE }, focus: JSON.parse(JSON.stringify(MGR_FOCUS)) };
+}
+/** Starting attributes from the wizard choices (alloc: points per MGR_ALLOC key, capped by the budget). */
+function managerSat(m) {
+  const sat = { ...MGR_BASE };
+  let left = MGR_POINTS;
+  for (const k of MGR_ALLOC) { const v = Math.max(0, Math.min(MGR_MAX_ADD, Math.round(+(m.alloc?.[k]) || 0), left)); sat[k] += v; left -= v; }
+  for (const [k, v] of Object.entries(MGR_FOCUS[m.focus] || {})) sat[k] = (sat[k] || 10) + v;
+  const r = PAST_RESPECT[m.past] ?? 0; sat.manMgmt += r; sat.motivation += Math.ceil(r / 2);
+  for (const k in sat) sat[k] = clamp(sat[k], 1, 20);
+  return sat;
+}
 function applyManager(person, m = {}) {
-  if (m.name) { const parts = String(m.name).trim().split(/\s+/); person.first = parts.length > 1 ? parts.slice(0, -1).join(' ') : ''; person.last = parts[parts.length - 1]; person.name = parts.join(' '); W.me.name = person.name; }
+  const nm = m.first || m.last ? [m.first, m.last].map((x) => String(x || '').trim()).filter(Boolean).join(' ') : m.name;
+  if (nm) { const parts = String(nm).trim().split(/\s+/); person.first = m.last ? String(m.first || '').trim() : parts.length > 1 ? parts.slice(0, -1).join(' ') : ''; person.last = m.last ? String(m.last).trim() : parts[parts.length - 1]; person.name = parts.join(' '); W.me.name = person.name; }
   if (m.nat) person.nat = m.nat;
+  if (m.nat2 !== undefined) person.nat2 = m.nat2 && m.nat2 !== person.nat ? m.nat2 : null;
   if (m.born) person.born = m.born;
   if (m.look) (person.ext ||= {}).look = m.look;
   if (m.style) person.style = { ...(person.style || {}), philosophy: m.style };
+  if (m.formation || m.focus || m.play) person.style = { ...(person.style || {}), ...(m.formation ? { formation: m.formation } : {}), ...(m.focus ? { focus: m.focus } : {}), ...(m.play ? { play: m.play } : {}) };
   if (m.lic || m.past) person.bg = { ...(person.bg || {}), badge: m.lic || person.bg?.badge || 'A', playedAt: m.past || person.bg?.playedAt || null };
   if (m.lic || !person.licence) person.licence = licenceKey(m.lic ?? person.bg?.badge);
+  if (m.alloc || m.focus || m.past) person.sat = { ...(person.sat || {}), ...managerSat(m) };
+  if (Number.isFinite(m.rep) && W.me.clubId == null) person.rep = clamp(Math.round(m.rep), 1, 99);
   person.achievements ||= { titles: 0, promotions: 0, cups: 0, seasons: 0 };
+}
+/** Wizard "Menajer tarzı" at the first club: formation and play-style instructions (no players picked: onboarding does that). */
+function applyStartTactics(club, m) {
+  const f = m.tactics?.formation; if (!f || !FORMATIONS[f]) return;
+  const t = blankTactics(f);
+  for (const [k, v] of Object.entries(m.tactics.patch || {})) if (k in t && (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') && typeof t[k] === typeof v) t[k] = v;
+  club.tactics = t;
 }
 function bind(game) {
   G = game; W = game.W;
@@ -207,6 +248,10 @@ function tacticsView(clubId = myId()) {
 // ------------------------------------------------------------------------------------------ selectors
 export const sel = {
   careers: () => careerList,
+  /** New-career wizard: start effects of licence and playing past (respect, board), attribute budget. */
+  managerStartFx: (lic, past) => managerStartFx(lic, past),
+  /** Coaching licences: {k, n, maxClubRep} (the club reputation each one allows). */
+  licences: () => LICENCES.map((l) => ({ ...l })),
   active: () => !!W,
   world: () => W,
   game: () => G,
@@ -581,6 +626,9 @@ export const act = {
     const person = W.people[W.me.personId]; if (!person || !C(clubId)) return false;
     applyManager(person, m);
     gameTakeJob(W, G.ctx, person, +clubId);
+    const club = W.clubs[+clubId];
+    applyStartTactics(club, m);
+    if (club.board && (m.lic || m.past)) { const fx = managerStartFx(m.lic ?? person.licence, m.past ?? person.bg?.playedAt); club.board.confidence = clamp((club.board.confidence ?? 60) + fx.board, 0, 100); }
     W.ui.onboarding = newOnboarding();
     G.dirty = true;
     await G.save();
@@ -609,6 +657,8 @@ export const act = {
   },
   async load(id) { const game = await loadCareer(id, { store: await getStore(), onProgress: (f, label) => emit('progress', { kind: 'load', f, label }) }); if (!game) return false; bind(game); emit('world'); return true; },
   async del(id) { await (await getStore()).remove(id); await refreshCareers(); },
+  /** Name a save on the load list; '' restores the club name. @returns {Promise<boolean>} */
+  async renameCareer(id, label) { const st = await getStore(); const m = st.rename ? await st.rename(id, label) : null; await refreshCareers(); return !!m; },
   /** Career backup as a gzip file (.mj2): saves the open career first. @returns {Promise<{bytes:Uint8Array, name:string}|null>} */
   async exportCareer(id) {
     const st = await getStore(); const slot = id || (G && G.slot) || (W && W.me && W.me.slot); if (!slot) return null;

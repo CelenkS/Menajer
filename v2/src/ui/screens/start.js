@@ -1,282 +1,221 @@
-// Start menu (continue / new / load / delete / settings / credits) and the new-career wizard ("contract" preview).
-import { h, mount, icon, btn, crest, face, field, select, seg, tag, SKIN, HAIRC, HAIRS, BEARDS, SHAPES, HAIR_TR, BEARD_TR, SHAPE_TR } from '../ds/ui.js';
+// Start screen (title, Devam et, Yeni kariyer, Kayıtlar, Ayarlar) over a stadium scene that turns to day in the light
+// theme (CSS only, stad-start.css). The new-career wizard lives in new-career.js.
+import { h, mount, icon, btn, crest, face, tag } from '../ds/ui.js';
 import { confirmBox, toast, sheet, closeAllSheets } from '../ds/overlay.js';
 import { fmt } from '../ds/football.js';
-import { sel, act, meta } from '../port.js';
+import { sel, act } from '../port.js';
 import { busy } from '../app.js';
 import { register, go, refresh } from '../router.js';
 import { LANG, setLang } from '../../i18n/i18n.js';
+import { wizard, wizardPending, resetWizard } from './new-career.js';
 
+export { wizardPending };
 const VERSION = '0.1';
-import { CLUBS, LEAGUE_META, COUNTRY } from '../mock/names.js';
-import { flag } from '../ds/flags.js';
-import { canCreateClub, openCreateClub, resetCreateClub } from './create-club.js';
 
-/** Night corner-flag scene (pure SVG, original art; mirrors the director's start mockup). */
-function cornerScene(light) {
-  const W = 900, H = 900;
+// ------------------------------------------------------------------ scene
+/**
+ * The stadium from the upper tier behind the halfway line, looking at the far goal (original art, pure SVG).
+ * Night and day parts are both drawn; stad-start.css shows one of them per theme (.sb-n night, .sb-d day).
+ * Pitch geometry is a small pinhole projection: X = half-widths of the pitch (1 = touchline), d = depth.
+ */
+function stadiumScene() {
+  const W = 1600, H = 1000, F = 2320, K = 720, Y0 = 380;
+  const P = (X, d) => [Math.round((800 + X * F / d) * 10) / 10, Math.round((Y0 + K / d) * 10) / 10];
+  const pt = (X, d) => P(X, d).join(' ');
+  const poly = (pts) => `M${pts.map(([X, d]) => pt(X, d)).join('L')}Z`;
+  const line = (pts) => `M${pts.map(([X, d]) => pt(X, d)).join('L')}`;
+  const D0 = 4, D1 = 1.08;
+  // mowing stripes across the pitch (bands of depth)
   let stripes = '';
-  for (let i = 0; i < 9; i++) { const x0 = -400 + i * 190, x1 = x0 + 190; stripes += `<path d="M${450 + (x0 - 450) * 0.18} 300L${450 + (x1 - 450) * 0.18} 300L${x1 * 1.6 - 230} 900L${x0 * 1.6 - 230} 900Z" fill="${i % 2 ? '#1E5436' : '#1A4A30'}"/>`; }
-  const crowd = Array.from({ length: 240 }, (_, i) => { const x = (i * 37) % 900, y = 226 + ((i * 53) % 70) - x * 0.03; return `<circle cx="${x}" cy="${y}" r="${i % 7 ? 1 : 1.6}" fill="${i % 11 ? '#2A3A3E' : '#62E2CB'}" opacity="${i % 11 ? 0.8 : 0.55}"/>`; }).join('');
-  const lamps = Array.from({ length: 12 }, (_, i) => `<circle cx="${708 + (i % 6) * 18}" cy="${26 + Math.floor(i / 6) * 24}" r="6.5" fill="#F4FFFC"/>`).join('');
+  const cuts = [4, 3.62, 3.28, 2.98, 2.7, 2.46, 2.24, 2.04, 1.86, 1.69, 1.53, 1.38, 1.24, D1];
+  for (let i = 0; i < cuts.length - 1; i++) stripes += `<path class="${i % 2 ? 'sb-g2' : 'sb-g1'}" d="${poly([[-1.06, cuts[i]], [1.06, cuts[i]], [1.06, cuts[i + 1]], [-1.06, cuts[i + 1]]])}"/>`;
+  const circle = Array.from({ length: 49 }, (_, i) => { const a = (i / 48) * Math.PI * 2; return [Math.cos(a) * 0.27, 2.46 + Math.sin(a) * 0.27]; });
+  const arc = Array.from({ length: 21 }, (_, i) => { const a = Math.PI * (0.2 + 0.6 * (i / 20)); return [Math.cos(a) * 0.27, 3.32 - Math.sin(a) * 0.27 * -1]; }).filter(([, d]) => d < 3.32);
+  const lines = [line([[-1, D0], [1, D0]]), line([[-1, D0], [-1, D1]]), line([[1, D0], [1, D1]]), line([[-1, 2.46], [1, 2.46]]), line(circle),
+    line([[-0.59, D0], [-0.59, 3.52], [0.59, 3.52], [0.59, D0]]), line([[-0.27, D0], [-0.27, 3.84], [0.27, 3.84], [0.27, D0]]), arc.length > 1 ? line(arc) : ''].filter(Boolean)
+    .map((d) => `<path d="${d}"/>`).join('');
+  const spot = (X, d, r) => { const [x, y] = P(X, d); return `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 0.4}"/>`; };
+  // goal: posts 0.107 apart, 2.44 m high (0.072 units), net back 0.06 deep
+  const gh = 0.072 * F / D0, [gl, gy] = P(-0.107, D0), [gr] = P(0.107, D0), [nl, ny] = P(-0.107, D0 + 0.06), [nr] = P(0.107, D0 + 0.06), nh = 0.072 * F / (D0 + 0.06);
+  let net = ''; for (let i = 1; i < 9; i++) { const x = gl + (gr - gl) * i / 9; net += `M${x} ${gy - gh}L${nl + (nr - nl) * i / 9} ${ny - nh * 0.9}`; }
+  for (let i = 1; i < 4; i++) { const y = gy - gh * i / 4; net += `M${gl} ${y}L${gr} ${y}`; }
+  // stands: far stand behind the goal, side stands as perspective walls past the touchlines
+  const [fl, fy] = P(-1.5, D0 + 0.25), [fr] = P(1.5, D0 + 0.25);
+  const side = (s) => { const a = P(s * 1.14, D0 + 0.2), b = P(s * 1.14, D1 - 0.4), up = (d) => 0.62 * F / d; return `M${a[0]} ${a[1]}L${b[0]} ${b[1]}L${b[0]} ${b[1] - up(D1 - 0.4)}L${a[0]} ${a[1] - up(D0 + 0.2)}Z`; };
+  const roofSide = (s) => { const a = P(s * 1.14, D0 + 0.2), b = P(s * 1.14, D1 - 0.4), up = (d) => 0.62 * F / d; return `M${a[0]} ${a[1] - up(D0 + 0.2)}L${b[0]} ${b[1] - up(D1 - 0.4)}L${b[0] + s * 400} ${b[1] - up(D1 - 0.4) - 120}L${a[0] + s * 40} ${a[1] - up(D0 + 0.2) - 30}Z`; };
+  const surround = `M0 ${fy}H${W}V${H}H0Z`;
+  const lamps = (cx, cy) => Array.from({ length: 15 }, (_, i) => `<circle cx="${cx - 44 + (i % 5) * 22}" cy="${cy - 18 + Math.floor(i / 5) * 18}" r="7"/>`).join('');
+  const tower = (x, top) => `<path class="sb-mast" d="M${x - 5} ${fy - 40}L${x - 2} ${top + 40}H${x + 2}L${x + 5} ${fy - 40}Z"/><rect class="sb-mast" x="${x - 62}" y="${top - 6}" width="124" height="70" rx="6"/><g class="sb-lamp">${lamps(x, top + 28)}</g>`;
   const t = document.createElement('template');
-  t.innerHTML = `<svg class="st-scene__svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-<defs><radialGradient id="stfl" cx=".82" cy=".02" r=".9"><stop offset="0" stop-color="#E9FFF8" stop-opacity=".55"/><stop offset=".25" stop-color="#9FE9DA" stop-opacity=".16"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
-<linearGradient id="stsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05090A"/><stop offset="1" stop-color="#0B1719"/></linearGradient>
-<linearGradient id="stfade" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient>
-<linearGradient id="stlf" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0E1416"/><stop offset=".22" stop-color="#0E1416" stop-opacity="0"/></linearGradient></defs>
-<rect width="${W}" height="${H}" fill="url(#stsky)"/><path d="M0 300H900V220L0 250Z" fill="#0C1416"/>${crowd}
-<rect x="0" y="292" width="${W}" height="10" fill="#101B1D"/><g>${stripes}</g>
-<g class="st-chalk" fill="none" stroke="rgba(244,248,246,.85)" stroke-width="5" stroke-linecap="round"><path d="M170 900 L640 318" pathLength="1"/><path d="M640 318 L900 318" pathLength="1"/><path d="M595 374 Q 640 392 690 318" stroke-width="4.5" pathLength="1"/><path d="M900 470 L560 470 L470 900" stroke-width="4" pathLength="1"/></g>
-<g><path d="M640 318V170" stroke="#DDE6E3" stroke-width="5" stroke-linecap="round"/><path class="st-flag" d="M642 172L712 196L642 222Z" fill="#38D3B7"/><ellipse cx="640" cy="319" rx="10" ry="3" fill="#000" opacity=".4"/></g>
-<g opacity=".9"><path d="M752 70V300" stroke="#0A1214" stroke-width="7"/><rect x="694" y="8" width="116" height="62" rx="4" fill="#0A1214"/>${lamps}</g>
-<rect width="${W}" height="${H}" fill="url(#stfl)"/><rect width="${W}" height="${H}" fill="url(#stfade)"/>${light ? '' : `<rect width="${W}" height="${H}" fill="url(#stlf)"/>`}</svg>`;
+  t.innerHTML = `<svg class="sb-scene__svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<defs>
+<linearGradient id="sbSkyN" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050A1C"/><stop offset=".55" stop-color="#0E1636"/><stop offset="1" stop-color="#3A1530"/></linearGradient>
+<linearGradient id="sbSkyD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6FA6D6"/><stop offset=".6" stop-color="#B4D2EA"/><stop offset="1" stop-color="#E9EFF0"/></linearGradient>
+<radialGradient id="sbGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FFF6DE" stop-opacity=".9"/><stop offset=".25" stop-color="#FFE9B8" stop-opacity=".35"/><stop offset="1" stop-color="#FFE9B8" stop-opacity="0"/></radialGradient>
+<radialGradient id="sbSun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FFFBEA"/><stop offset=".2" stop-color="#FFF3CC" stop-opacity=".8"/><stop offset="1" stop-color="#FFF3CC" stop-opacity="0"/></radialGradient>
+<linearGradient id="sbCone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF4DA" stop-opacity=".22"/><stop offset="1" stop-color="#FFF4DA" stop-opacity="0"/></linearGradient>
+<linearGradient id="sbHaze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient>
+<linearGradient id="sbShade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0B2A18" stop-opacity=".38"/><stop offset="1" stop-color="#0B2A18" stop-opacity="0"/></linearGradient>
+<pattern id="sbCrowd" width="14" height="11" patternUnits="userSpaceOnUse"><rect class="sb-cw0" width="14" height="11"/><circle class="sb-cw1" cx="3" cy="4" r="2.4"/><circle class="sb-cw2" cx="10" cy="8" r="2.4"/><circle class="sb-cw3" cx="10.5" cy="2.5" r="1.6"/></pattern>
+<pattern id="sbCrowd2" width="38" height="23" patternUnits="userSpaceOnUse"><circle class="sb-cw4" cx="7" cy="6" r="2.2"/><circle class="sb-cw5" cx="26" cy="17" r="2.2"/><circle class="sb-cw6" cx="31" cy="4" r="1.5"/></pattern>
+</defs>
+<rect class="sb-n" width="${W}" height="${H}" fill="url(#sbSkyN)"/><rect class="sb-d" width="${W}" height="${H}" fill="url(#sbSkyD)"/>
+<circle class="sb-d" cx="1320" cy="120" r="260" fill="url(#sbSun)"/>
+<g class="sb-d sb-cloud"><ellipse cx="260" cy="150" rx="150" ry="22"/><ellipse cx="340" cy="136" rx="90" ry="20"/><ellipse cx="900" cy="96" rx="120" ry="16"/></g>
+<path class="sb-roof" d="M${fl - 60} ${fy - 236}L${fr + 60} ${fy - 236}L${fr + 40} ${fy - 214}L${fl - 40} ${fy - 214}Z"/>
+<rect x="${fl - 40}" y="${fy - 214}" width="${fr - fl + 80}" height="214" fill="url(#sbCrowd)"/><rect x="${fl - 40}" y="${fy - 214}" width="${fr - fl + 80}" height="214" fill="url(#sbCrowd2)"/>
+<rect class="sb-tier" x="${fl - 40}" y="${fy - 118}" width="${fr - fl + 80}" height="7"/>
+<path class="sb-roofside" d="${roofSide(-1)}"/><path class="sb-roofside" d="${roofSide(1)}"/>
+<path d="${side(-1)}" fill="url(#sbCrowd)"/><path d="${side(-1)}" fill="url(#sbCrowd2)"/><path class="sb-sidesh" d="${side(-1)}"/>
+<path d="${side(1)}" fill="url(#sbCrowd)"/><path d="${side(1)}" fill="url(#sbCrowd2)"/><path class="sb-sidesh" d="${side(1)}"/>
+<path class="sb-track" d="${surround}"/>
+<rect class="sb-board" x="${fl - 40}" y="${fy - 14}" width="${fr - fl + 80}" height="12"/>
+<g>${stripes}</g>
+<path class="sb-d" d="${poly([[-1.06, 4], [1.06, 4], [1.06, 3.2], [-1.06, 3.2]])}" fill="url(#sbShade)"/>
+<g class="sb-chalk">${lines}</g><g class="sb-spot">${spot(0, 2.46, 5)}${spot(0, 3.4, 3)}</g>
+<g class="sb-goal"><path d="${net}" class="sb-net"/><path d="M${gl} ${gy}V${gy - gh}H${gr}V${gy}" class="sb-post"/></g>
+${tower(110, 40)}${tower(1490, 40)}
+<g class="sb-n sb-cones"><path d="M70 90L-300 1000H700Z" fill="url(#sbCone)"/><path d="M1530 90L1900 1000H900Z" fill="url(#sbCone)"/></g>
+<g class="sb-n sb-glows"><circle cx="110" cy="68" r="190" fill="url(#sbGlow)"/><circle cx="1490" cy="68" r="190" fill="url(#sbGlow)"/></g>
+<rect class="sb-n" width="${W}" height="${H}" fill="url(#sbHaze)"/></svg>`;
   return t.content.firstElementChild;
 }
 
-/** Saved careers list (used in the load sheet). */
-/** Every saved career, club-less ones too (started out of work or sacked): none is hidden. */
-const playable = () => sel.careers();
-const clubOf = (sv) => sv.club || 'Kulüpsüz: iş arıyor';
-function savesList(onChange) {
-  const saves = playable();
-  if (!saves.length) return h('p', { class: 'st-saves__e' }, 'Henüz kayıtlı kariyer yok. İlk kariyerin birkaç dakikada hazır.');
-  return h('div', { class: 'st-saves' }, saves.map((sv) => h('div', { class: 'st-save' },
-    h('button', { type: 'button', class: 'st-save__open', onclick: async () => { closeAllSheets(); if (await busy('Kariyer yükleniyor', () => act.load(sv.id))) go('#/merkez'); } },
-      crest({ id: sv.clubId || 0, name: sv.club, abbr: sv.club?.slice(0, 3), colors: sv.colors || ['#566664', '#E9F0EE'] }, 36),
-      h('span', { class: 'ell' }, h('b', { class: 'ell' }, clubOf(sv)), h('small', null, [sv.manager || sv.name, sv.date && fmt.long(sv.date)].filter(Boolean).join(', '))),
-      tag(sv.mode === 'real' ? 'Gerçek takımlar' : 'Sanal dünya', 'mu')),
-    h('button', { type: 'button', class: 'k-ibtn', 'aria-label': `${clubOf(sv)} kariyerini sil`, 'data-tip': 'Kariyeri sil', onclick: async () => {
-      if (await confirmBox({ title: 'Kariyer silinsin mi?', text: `${sv.club || sv.name}. Bu işlem geri alınamaz.`, ok: 'Sil', danger: true })) { await act.del(sv.id); toast('Kariyer silindi'); onChange(); }
-    } }, icon('trash')))));
+// ------------------------------------------------------------------ saves
+const playable = () => sel.careers() || [];
+const clubOf = (sv) => sv.club || 'Kulüpsüz';
+const titleOf = (sv) => sv.label || clubOf(sv);
+const modeOf = (sv) => (sv.mode === 'real' ? 'Gerçek takımlar' : 'Sanal dünya');
+const crestOf = (sv, size) => (sv.club ? crest({ id: sv.clubId ?? 0, name: sv.club, abbr: sv.abbr || sv.club.slice(0, 3), short: sv.short, founded: sv.founded, design: sv.design || undefined, colors: sv.colors || ['#566664', '#E9F0EE'] }, size)
+  : h('span', { class: 'sb-nocrest', style: { width: `${size}px`, height: `${size}px` } }, icon('briefcase', { size: Math.round(size * 0.46) })));
+/** "3. sıra · 18 takım" from the save's league record (older saves have none). */
+function standing(sv) {
+  const L = sv.league; if (!L) return null;
+  if (L.pos) return `${L.pos}. sırada, ${L.pts} puan`;
+  return 'Sezon başlamadı';
 }
-function loadSheet() {
-  const body = h('div');
-  const draw = () => mount(body, savesList(() => { draw(); refresh(); }));
+/** How long ago a save was written. */
+function ago(ms) {
+  if (!ms) return null;
+  const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
+  if (m < 1) return 'Az önce kaydedildi';
+  if (m < 60) return `${m} dakika önce kaydedildi`;
+  const hr = Math.round(m / 60); if (hr < 24) return `${hr} saat önce kaydedildi`;
+  return `${Math.round(hr / 24)} gün önce kaydedildi`;
+}
+const sizeOf = (b) => (b ? (b > 1e6 ? `${(b / 1e6).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`) : null);
+async function openSave(sv) { closeAllSheets(); if (await busy('Kariyer yükleniyor', () => act.load(sv.id))) go('#/merkez'); }
+
+/** One row of the Kayıtlar list: open, rename in place, back up to a file, delete. */
+function saveRow(sv, redraw) {
+  let editing = false;
+  const row = h('li', { class: 'sb-slot' });
+  const draw = () => {
+    const name = editing ? h('input', { class: 'k-in sb-slot__in', value: sv.label || '', maxlength: 40, placeholder: clubOf(sv), 'aria-label': 'Kayıt adı',
+      onkeydown: (e) => { if (e.key === 'Enter') save(e.target.value); if (e.key === 'Escape') { e.stopPropagation(); editing = false; draw(); } } }) : null;
+    const save = async (v) => { await act.renameCareer?.(sv.id, v); sv.label = String(v || '').trim() || undefined; editing = false; toast(v ? 'Kayıt adı değişti' : 'Kayıt adı kulüp adına döndü'); redraw(); };
+    mount(row,
+      h('button', { type: 'button', class: 'sb-slot__open', onclick: () => openSave(sv), disabled: editing, 'aria-label': `${titleOf(sv)} kariyerini yükle` },
+        crestOf(sv, 44),
+        h('span', { class: 'sb-slot__t' },
+          h('b', { class: 'ell' }, titleOf(sv)),
+          h('small', { class: 'ell' }, [sv.label && sv.club, sv.manager, sv.league?.name].filter(Boolean).join(' · ')),
+          h('small', { class: 'sb-slot__m' }, [sv.date && fmt.long(sv.date), standing(sv), modeOf(sv)].filter(Boolean).join(' · ')))),
+      editing ? h('div', { class: 'sb-slot__edit' }, name, btn('Kaydet', { kind: 'pri', size: 's', onClick: () => save(name.value) }), btn('Vazgeç', { kind: 'ghost', size: 's', onClick: () => { editing = false; draw(); } }))
+        : h('div', { class: 'sb-slot__a' },
+          h('span', { class: 'sb-slot__ago' }, [ago(sv.savedAt), sizeOf(sv.bytes)].filter(Boolean).join(' · ')),
+          act.renameCareer && h('button', { type: 'button', class: 'k-ibtn', 'aria-label': 'Yeniden adlandır', 'data-tip': 'Yeniden adlandır', onclick: () => { editing = true; draw(); row.querySelector('input')?.focus(); } }, icon('edit')),
+          act.exportCareer && h('button', { type: 'button', class: 'k-ibtn', 'aria-label': 'Dosyaya yedekle', 'data-tip': 'Dosyaya yedekle', onclick: () => backup(sv) }, icon('save')),
+          h('button', { type: 'button', class: 'k-ibtn sb-slot__del', 'aria-label': `${titleOf(sv)} kariyerini sil`, 'data-tip': 'Kariyeri sil', onclick: async () => {
+            if (await confirmBox({ title: 'Kariyer silinsin mi?', text: `${titleOf(sv)}, ${sv.manager || ''}. Yedekleriyle birlikte silinir; bu işlem geri alınamaz.`, ok: 'Sil', danger: true })) { await act.del(sv.id); toast('Kariyer silindi'); redraw(); }
+          } }, icon('trash'))));
+  };
   draw();
-  sheet({ title: 'Kariyer yükle', size: 'm' }, body);
+  return row;
+}
+async function backup(sv) {
+  const r = await act.exportCareer(sv.id); if (!r) { toast('Yedek alınamadı', { tone: 'warn' }); return; }
+  const a = h('a', { href: URL.createObjectURL(new Blob([r.bytes], { type: 'application/octet-stream' })), download: r.name });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('Yedek dosyası indirildi');
+}
+async function importFile() {
+  const inp = h('input', { type: 'file', accept: '.mj2,.json,application/json,application/gzip', hidden: true });
+  document.body.append(inp);
+  inp.onchange = async () => {
+    const f = inp.files?.[0]; inp.remove(); if (!f) return;
+    try { await busy('Yedek açılıyor', async () => act.importCareer(await f.arrayBuffer())); toast('Kariyer kayıtlara eklendi'); loadSheet(); refresh(); }
+    catch (e) { console.warn(e); toast('Bu dosya bir kariyer yedeği değil', { tone: 'warn' }); }
+  };
+  inp.click();
+}
+/** Kayıtlar: every save with its details, newest first. */
+function loadSheet() {
+  closeAllSheets();
+  const body = h('div', { class: 'sb-slots-w' });
+  const draw = () => {
+    const saves = playable();
+    mount(body,
+      saves.length ? h('ul', { class: 'sb-slots' }, saves.map((sv) => saveRow(sv, () => { draw(); refresh(); })))
+        : h('div', { class: 'sb-slots__e' }, icon('kaydet', { size: 28 }), h('b', null, 'Henüz kayıtlı kariyer yok'), h('p', null, 'İlk kariyerin birkaç dakikada hazır.'), btn('Yeni kariyer', { kind: 'pri', href: '#/yeni', onClick: () => closeAllSheets() })),
+      h('div', { class: 'sb-slots__f' }, h('small', null, `${saves.length} kayıt · her kayıt son üç kaydını yedek olarak tutar`),
+        act.importCareer && btn('Dosyadan yükle', { kind: 'ghost', size: 's', icon: 'kaydet', onClick: importFile })));
+  };
+  draw();
+  sheet({ title: 'Kayıtlar', size: 'l', cls: 'sb-sheet' }, body);
 }
 
+// ------------------------------------------------------------------ screen
+function continueCard(last) {
+  const look = last.look || null;
+  const L = last.league;
+  return h('section', { class: 'sb-cont', style: { '--sb-club': last.colors?.[0] || '#9B2347' }, 'aria-label': 'Kaldığın yerden devam et' },
+    h('div', { class: 'sb-cont__crest' }, crestOf(last, 76)),
+    h('div', { class: 'sb-cont__t' },
+      h('small', { class: 'sb-eyebrow' }, 'Kaldığın yerden devam et'),
+      h('h2', { class: 'ell' }, titleOf(last)),
+      h('p', { class: 'sb-cont__who' }, look && face(1, last.colors ? { colors: last.colors } : null, 26, look), h('span', { class: 'ell' }, [last.manager, last.club ? null : 'iş arıyor'].filter(Boolean).join(', '))),
+      h('dl', { class: 'sb-cont__facts' },
+        h('div', null, h('dt', null, 'Tarih'), h('dd', null, last.date ? fmt.long(last.date) : '–')),
+        L ? h('div', null, h('dt', null, L.name || 'Lig'), h('dd', null, L.pos ? h('span', null, h('b', { class: 'num' }, `${L.pos}.`), ` / ${L.n || '–'}`) : 'Sezon başlamadı')) : null,
+        L && L.pos ? h('div', null, h('dt', null, 'Puan'), h('dd', { class: 'num' }, String(L.pts))) : null,
+        h('div', null, h('dt', null, 'Dünya'), h('dd', null, modeOf(last))))),
+    h('button', { type: 'button', class: 'k-btn k-btn--pri sb-cont__go', 'data-test': 'continue', onclick: () => openSave(last) }, h('span', null, 'Devam et'), icon('devam', { size: 22 })),
+    h('small', { class: 'sb-cont__ago' }, ago(last.savedAt)));
+}
+function firstCard() {
+  return h('section', { class: 'sb-cont sb-cont--first' },
+    h('div', { class: 'sb-cont__t' }, h('small', { class: 'sb-eyebrow' }, 'İlk sezonun'), h('h2', null, 'Teknik direktör koltuğu boş'),
+      h('p', { class: 'sb-cont__lede' }, 'Kendini oluştur, kulübünü seç, 1 Temmuz’da hazırlık başlasın. Gerçek ülkeler, her kariyerde yeniden kurulan kulüpler ve oyuncular.')),
+    h('a', { class: 'k-btn k-btn--pri sb-cont__go', href: '#/yeni', 'data-test': 'new-career-hero' }, h('span', null, 'Yeni kariyer'), icon('ileri', { size: 22 })));
+}
 function startScreen() {
   const saves = playable();
   const last = saves[0];
   const light = document.documentElement.dataset.theme === 'light';
   const theme = sel.settings().theme;
-  const item = (ic, t, sub, o) => h(o.href ? 'a' : 'button', { class: 'st-menu__i', href: o.href || null, type: o.href ? null : 'button', onclick: o.onClick || null, 'data-test': o.test || null },
-    icon(ic, { size: 22 }), h('span', null, h('b', null, t), h('small', null, sub)), icon('ileri', { size: 18, cls: 'st-menu__ar' }));
-  return h('div', { class: 'st' },
-    h('section', { class: 'st-left' },
-      h('h1', { class: 'st-logo' }, h('img', { src: `assets/brand/logo-${light ? 'light' : 'dark'}.svg`, alt: 'Futbol Menajer 26' })),
-      h('p', { class: 'st-lede' }, 'Kulübünü seç, kadronu kur, sezonu sahada kazan. Gerçek kadrolarla ya da her kariyerde yeniden kurulan sanal bir futbol dünyasıyla.'),
-      last && h('button', { type: 'button', class: 'st-save-card', 'data-test': 'continue', onclick: async () => { if (await busy('Kariyer yükleniyor', () => act.load(last.id))) go('#/merkez'); } },
-        crest({ id: last.clubId || 0, name: last.club, abbr: last.club?.slice(0, 3), colors: last.colors || ['#566664', '#E9F0EE'] }, 48),
-        h('span', { class: 'st-save-card__t' }, h('small', null, 'Kaldığın yerden devam et'), h('b', { class: 'ell' }, clubOf(last)), h('span', null, [last.manager || last.name, last.date && fmt.long(last.date)].filter(Boolean).join(', '))),
-        h('span', { class: 'st-save-card__go' }, icon('devam', { size: 24 }))),
-      h('nav', { class: 'st-menu', 'aria-label': 'Ana menü' },
-        item('arti', 'Yeni kariyer', 'Gerçek takımlar ya da sanal dünya', { href: '#/yeni', test: 'new-career' }),
-        item('kaydet', 'Kariyer yükle', saves.length ? `${saves.length} kayıtlı kariyer` : 'Henüz kayıtlı kariyer yok', { onClick: loadSheet }),
-        item('ayarlar', 'Ayarlar', 'Görünüm, ses, müzik, kısayollar', { href: '#/ayarlar' }),
-        item('bilgi', 'Yapımcılar ve lisanslar', 'Yazı tipleri, sesler, veri kaynakları', { href: '#/lisanslar' })),
-      h('footer', { class: 'st-foot' },
-        h('button', { type: 'button', class: 'k-btn k-btn--quiet k-btn--s st-theme', 'aria-pressed': String(light), onclick: () => act.setSettings({ theme: theme === 'light' ? 'dark' : 'light' }) },
-          icon('tema', { size: 18 }), h('span', null, light ? 'Koyu temaya geç' : 'Açık temaya geç')),
-        h('button', { type: 'button', class: 'k-btn k-btn--quiet k-btn--s', translate: 'no', onclick: () => setLang(LANG === 'en' ? 'tr' : 'en') }, icon('globe', { size: 18 }), h('span', null, LANG === 'en' ? 'Türkçe' : 'English')),
-        h('span', null, 'Çevrimdışı oynanabilir'), h('span', { class: 'st-foot__v' }, `Sürüm ${VERSION}`))),
-    h('section', { class: 'st-scene' }, cornerScene(light),
-      h('div', { class: 'st-cap' }, h('p', { class: 'st-cap__q' }, '“Plan sende, son vuruş sahada.”', h('small', null, 'Yeni sezon 1 Temmuz’da başlıyor')), h('span', { class: 'st-cap__yr', 'data-yr': '26', 'aria-hidden': 'true' }))));
-}
-
-// ------------------------------------------------------------------ wizard
-const W8 = { step: 0, club: null, built: null, mode: 'virtual', name: '', born: '1986', nat: 'TR', look: { skin: 2, hairc: 1, hair: 'side', beard: 'stub', beardc: -1, shape: 'oval', brow: 1, glasses: 0 }, lic: 'a', past: 'semi', league: 'TR1' };
-const STEPS = ['Dünya', 'Teknik direktör', 'Geçmiş', 'Kulüp', 'İmza'];
-const LIC = [['none', 'Lisans yok', 'Alt liglerden başlarsın'], ['c', 'C lisansı', 'Amatör ve alt lig kulüpleri'], ['b', 'B lisansı', 'Orta sıra kulüpler'], ['a', 'A lisansı', 'Üst lig kulüplerinin çoğu'], ['pro', 'Pro lisans', 'Her kulüp kapını çalabilir']];
-const PAST = [['none', 'Hiç oynamadım', 'Saygıyı sahada kazanırsın'], ['amat', 'Amatör', 'Yerel tanınırlık'], ['semi', 'Yarı profesyonel', 'Soyunma odası seni dinler'], ['pro', 'Profesyonel', 'Oyuncular baştan güvenir'], ['intl', 'Milli oyuncu', 'Basın ve yönetim seni tanır']];
-const repOf = () => 30 + ({ none: 0, c: 5, b: 10, a: 16, pro: 24 }[W8.lic]) + ({ none: 0, amat: 3, semi: 6, pro: 12, intl: 20 }[W8.past]);
-/** "Boşta başla" is offered when the port can start a club-less career. */
-const canFree = () => meta.kind === 'game' && typeof act.startUnemployed === 'function';
-const isFree = () => W8.free && canFree();
-/** Starting reputation: T4's start reputation when starting without a club, otherwise the wizard's club-start estimate. */
-const repNow = () => { if (isFree()) { const r = sel.startReputation?.(W8.lic, W8.past); if (Number.isFinite(r)) return Math.round(r); } return repOf(); };
-/** True while a world built by the wizard has not been signed yet (the shell sends club-less visits back here). */
-export const wizardPending = () => !!W8.built;
-const needRep = (rep) => Math.max(20, Math.round((rep - 40) * 0.95));
-
-const expText = (rep) => (rep > 80 ? 'Şampiyonluk' : rep > 74 ? 'İlk 3' : rep > 62 ? 'İlk yarı' : rep > 50 ? 'Ligde kalmak' : 'Üst sıralar');
-/** Leagues and clubs to choose from: the built world (game port) or the bundled name pools (mock). */
-function clubSource() {
-  if (meta.kind !== 'game') {
-    return { leagues: Object.keys(CLUBS).map((k) => ({ k, label: LEAGUE_META[k].name.replace('Türkiye ', '').replace(' Birinci Lig', ' 1').replace(' İkinci Lig', ' 2'), comp: { id: k, name: LEAGUE_META[k].name, country: LEAGUE_META[k].country, tier: LEAGUE_META[k].tier, teams: CLUBS[k] },
-      clubs: CLUBS[k].map((c) => ({ key: c[2], abbr: c[2], name: c[0], short: c[1], city: c[3], colors: [c[4], c[5]], rep: c[6], seats: c[7], exp: expText(c[6]) })) })) };
-  }
-  if (!sel.active()) return { leagues: [] };
-  const comps = sel.comps().filter((c) => c.kind === 'league' && c.teams?.length);
-  comps.sort((a, b) => (a.country === 'TR' ? 0 : 1) - (b.country === 'TR' ? 0 : 1) || String(a.country).localeCompare(String(b.country)) || a.tier - b.tier);
-  const W = sel.world?.(); let rank = null; try { rank = Object.fromEntries((sel.coefficients?.() || []).filter((c) => c.pts > 0).map((c) => [c.code, c.rank])); } catch { rank = null; }
-  return { countries: W?.countries, rank, leagues: comps.map((cp) => ({ k: String(cp.id), label: cp.name, comp: cp,
-    clubs: cp.teams.map((id) => sel.club(id)).filter(Boolean).map((c) => { const e = c.board?.expectation;
-      return { key: c.id, id: c.id, abbr: c.abbr, name: c.name, short: c.short, city: c.city, colors: c.colors, rep: c.rep, seats: c.stadium?.seats, exp: e?.text || (e?.league ? `${e.league}. sıra ve üstü` : expText(c.rep)) }; }) })) };
-}
-/** Country list with flags on the left; that country's leagues, tier by tier, on the right. */
-function leaguePicker(src, lg, pickLeague) {
-  const cname = (k) => src.countries?.[k]?.name || COUNTRY[k] || k;
-  const strength = (k) => (src.rank && src.rank[k] != null ? 1000 - src.rank[k] : 0) * 1000 + (src.countries?.[k]?.rep ?? 0);
-  const by = new Map(); for (const l of src.leagues) { const k = l.comp.country; if (!by.has(k)) by.set(k, []); by.get(k).push(l); }
-  const keys = [...by.keys()].sort((a, b) => (a === 'TR' ? -1 : b === 'TR' ? 1 : strength(b) - strength(a) || cname(a).localeCompare(cname(b), 'tr')));
-  const cur = W8.country && by.has(W8.country) ? W8.country : lg.comp.country;
-  const ls = by.get(cur).slice().sort((a, b) => (a.comp.tier || 1) - (b.comp.tier || 1));
-  const pickCountry = (k) => { W8.country = k; const first = by.get(k).slice().sort((a, b) => (a.comp.tier || 1) - (b.comp.tier || 1))[0]; pickLeague(first.k); };
-  return h('div', { class: 'wz-lg2' },
-    h('div', { class: 'wz-lg2__c', role: 'listbox', 'aria-label': 'Ülke' }, keys.map((k) => h('button', { type: 'button', role: 'option', 'aria-selected': String(k === cur), class: ['wz-cty', k === cur && 'is-on'], onclick: () => pickCountry(k) },
-      flag(k, 22), h('span', { class: 'ell' }, cname(k)), h('small', null, `${by.get(k).length} lig`)))),
-    h('div', { class: 'wz-lg2__l' }, h('h3', null, flag(cur, 26), cname(cur)),
-      ls.map((l) => h('button', { type: 'button', class: ['wz-tier', l.k === W8.league && 'is-on'], 'aria-pressed': String(l.k === W8.league), onclick: () => pickLeague(l.k) },
-        h('span', { class: 'wz-tier__n' }, String(l.comp.tier || 1)), h('span', { class: 'ell' }, h('b', { class: 'ell' }, l.comp.name), h('small', null, `${l.comp.tier || 1}. kademe, ${l.clubs.length} kulüp`))))));
-}
-const managerOf = () => ({ name: W8.name.trim(), born: `${W8.born}-04-12`, nat: W8.nat, look: W8.look, lic: W8.lic, past: W8.past, style: meta.kind === 'game' ? 'balanced' : 'Dengeli', /* oyun tarzı kulüpte, kadroyu görünce seçilir (Taktik kur) */ rep: repNow() });
-/** Game port: the world is built before the club step (its clubs are generated). */
-async function buildWorld() {
-  if (meta.kind !== 'game' || (W8.built && W8.built.mode === W8.mode && sel.active())) return;
-  const old = W8.built;
-  await busy('Dünya kuruluyor', async () => {
-    const slot = await act.newCareer({ mode: W8.mode, manager: managerOf() });
-    W8.built = { mode: W8.mode, slot };
-    resetCreateClub();
-    if (old && old.slot && old.slot !== slot) await act.del(old.slot);
-  }, { progress: true });
-  W8.club = null; W8.league = '';
-}
-async function signCareer() {
-  if (meta.kind !== 'game') {
-    await act.newCareer({ mode: W8.mode, clubAbbr: W8.club.abbr, manager: managerOf() });
-    return;
-  }
-  if (isFree()) {
-    await busy('Kariyer başlıyor', async () => { const r = await act.startUnemployed(managerOf()); if (r && r.ok === false) toast(r.msg || 'Kariyer başlatılamadı', { tone: 'warn' }); });
-    W8.built = null; return;
-  }
-  await busy('Sözleşme imzalanıyor', async () => {
-    if (act.takeJob) { await act.takeJob(W8.club.id, managerOf()); return; }
-    // until the port offers takeJob: start again on the same world with the chosen club, drop the club-less slot
-    const prev = W8.built?.slot;
-    await act.newCareer({ mode: W8.mode, clubId: W8.club.id, manager: managerOf(), world: sel.world() });
-    if (prev) await act.del(prev);
-  });
-  W8.built = null;
-}
-
-function wizard() {
-  const root = h('div', { class: 'wz' });
-  const draw = () => mount(root, h('header', { class: 'wz-top' },
-    h('a', { class: 'k-btn k-btn--quiet', href: '#/baslangic' }, icon('back', { size: 18 }), h('span', null, 'Başlangıç')),
-    h('ol', { class: 'wz-steps', 'aria-label': 'Adımlar' }, STEPS.map((t, i) => h('li', { class: [i === W8.step && 'is-on', i < W8.step && 'is-done'], 'aria-current': i === W8.step ? 'step' : null },
-      h('button', { type: 'button', disabled: i > W8.step, onclick: () => { W8.step = i; draw(); } }, h('span', { class: 'num' }, i < W8.step ? '✓' : i + 1), h('b', null, t)))))),
-  h('div', { class: 'wz-body' }, h('section', { class: 'wz-form' }, stepBody(draw)), contractPreview()));
-  draw();
-  // sticky children (the look preview) sit below the sticky top bar, whatever its height
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { const t = root.querySelector('.wz-top'); if (t) root.style.setProperty('--wz-top-h', `${t.offsetHeight}px`); }).observe(root);
-  return root;
-}
-function stepNav(draw, canNext = true, nextLabel = 'Sonraki adım', reason = '') {
-  return h('div', { class: 'wz-nav' }, W8.step > 0 && btn('Geri', { kind: 'ghost', onClick: () => { W8.step--; draw(); } }),
-    h('span', { class: 'grow' }), reason && h('span', { class: 'wz-why', id: 'wz-why', hidden: canNext }, reason), btn(nextLabel, { kind: 'pri', iconRight: 'next', disabled: !canNext, onClick: async () => { if (W8.step === 2) await buildWorld(); W8.step++; draw(); }, attrs: { 'data-test': 'wz-next' } }));
-}
-const lookRow = (label, control) => h('div', { class: 'wz-lrow' }, h('span', { class: 'wz-lrow__l' }, label), control);
-function swatches(list, value, onPick, label) {
-  return h('div', { class: 'wz-sw', role: 'radiogroup', 'aria-label': label }, list.map((c, i) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(i === value), 'aria-label': `${label} ${i + 1}`, class: i === value ? 'is-on' : '', style: { background: c }, onclick: () => onPick(i) })));
-}
-function thumbs(list, value, onPick, label, o = {}) {
-  return h('div', { class: ['wz-th', o.cls], role: 'radiogroup', 'aria-label': label }, list.map((x) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(x.v === value), 'aria-label': x.l, class: x.v === value ? 'is-on' : '', onclick: () => onPick(x.v) },
-    face(1, null, o.size || 60, { ...x.look, crop: o.crop }), h('span', { class: 'wz-th__l' }, x.l))));
-}
-const BEARDC = [[-1, 'Saçla aynı'], [6, 'Kır'], [7, 'Ak']];
-function choice(list, value, onPick, cls = '') {
-  return h('div', { class: ['wz-choices', cls], role: 'radiogroup' }, list.map(([v, t, d]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(v === value), class: v === value ? 'is-on' : '', onclick: () => onPick(v) }, h('b', null, t), d && h('small', null, d))));
-}
-function stepBody(draw) {
-  const re = () => draw();
-  if (W8.step === 0) return [h('h1', { class: 't-d2' }, 'Hangi dünyada başlayacaksın?'), h('p', { class: 'wz-lede' }, 'İki dünyada da aynı ülkeler, aynı kurallar ve aynı derinlik var. Fark kulüplerde ve oyuncularda.'),
-    h('div', { class: 'wz-worlds' },
-      worldCard('real', 'Gerçek takımlar', 'Gerçek ülkeler, ligler ve kulüpler. Oyuncu verisi açık veriden ayarlanır; lisanslı turnuva adı ve arma yoktur.', ['Tanıdık kadrolar', 'Derbiler ve rekabetler hazır', 'Veritabanı düzenlenebilir'], re),
-      worldCard('virtual', 'Sanal dünya', 'Gerçek ülkeler ve şehirler, ama kulüpler, oyuncular ve teknik adamlar her kariyerde yeniden üretilir.', ['Her kariyer farklı', 'Kimseyi tanımadan keşfet', 'Gözlem ağı çok daha değerli'], re)),
-    stepNav(draw)];
-  if (W8.step === 1) {
-    const name = h('input', { class: 'k-in', value: W8.name, placeholder: 'Ad Soyad', autocomplete: 'off', 'aria-label': 'Ad soyad', oninput: (e) => { W8.name = e.target.value; document.querySelector('.ct-name')?.replaceChildren(W8.name || 'Adınız'); const b = document.querySelector('[data-test=wz-next]'); if (b) b.disabled = W8.name.trim().length < 3; const w = document.getElementById('wz-why'); if (w) w.hidden = W8.name.trim().length >= 3; } });
-    return [h('h1', { class: 't-d2' }, 'Teknik direktörü tanıyalım'), h('p', { class: 'wz-lede' }, 'Adın sözleşmede, basında ve tribünde böyle geçecek.'),
-      h('div', { class: 'wz-grid' }, field('Ad soyad', name, 'En az üç harf.'),
-        field('Doğum yılı', select(Array.from({ length: 36 }, (_, i) => ({ v: String(1996 - i), l: String(1996 - i) })), W8.born, (v) => { W8.born = v; re(); }, { label: 'Doğum yılı' })),
-        field('Uyruk', select(Object.entries(COUNTRY).map(([v, l]) => ({ v, l, icon: () => flag(v, 20) })), W8.nat, (v) => { W8.nat = v; re(); }, { label: 'Uyruk' }))),
-      h('h2', { class: 't-h wz-sub' }, 'Görünüm'),
-      h('div', { class: 'wz-look' }, h('div', { class: 'wz-look__pv' }, face(1, null, 176, W8.look)),
-        h('div', { class: 'wz-look__opts' },
-          lookRow('Ten rengi', swatches(SKIN, W8.look.skin, (i) => { W8.look.skin = i; re(); }, 'Ten rengi')),
-          lookRow('Saç rengi', swatches(HAIRC, W8.look.hairc, (i) => { W8.look.hairc = i; re(); }, 'Saç rengi')),
-          lookRow('Saç modeli', thumbs(HAIRS.map((v) => ({ v, l: HAIR_TR[v], look: { ...W8.look, hair: v, beard: 'none', glasses: 0 } })), W8.look.hair, (v) => { W8.look.hair = v; re(); }, 'Saç modeli', { crop: 'hair' })),
-          lookRow('Sakal', thumbs(BEARDS.map((v) => ({ v, l: BEARD_TR[v], look: { ...W8.look, beard: v, glasses: 0 } })), W8.look.beard, (v) => { W8.look.beard = v; re(); }, 'Sakal', { crop: 'beard' })),
-          lookRow('Sakal rengi', h('div', { class: 'wz-sw wz-sw--l', role: 'radiogroup', 'aria-label': 'Sakal rengi' }, BEARDC.map(([v, l]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String((W8.look.beardc ?? -1) === v), 'aria-label': l, class: (W8.look.beardc ?? -1) === v ? 'is-on' : '', onclick: () => { W8.look.beardc = v; re(); } }, h('i', { style: { background: v < 0 ? HAIRC[W8.look.hairc] : HAIRC[v] } }), l)))),
-          lookRow('Yüz şekli', thumbs(SHAPES.map((v) => ({ v, l: SHAPE_TR[v], look: { ...W8.look, shape: v } })), W8.look.shape || 'oval', (v) => { W8.look.shape = v; re(); }, 'Yüz şekli', { cls: 'wz-th--s' })),
-          lookRow('Kaşlar', thumbs([[0, 'İnce'], [1, 'Normal'], [2, 'Kalın']].map(([v, l]) => ({ v, l, look: { ...W8.look, brow: v } })), W8.look.brow ?? 1, (v) => { W8.look.brow = v; re(); }, 'Kaşlar', { cls: 'wz-th--s', crop: 'hair' })),
-          lookRow('Gözlük', thumbs([[0, 'Yok'], [1, 'İnce çerçeve'], [2, 'Kalın çerçeve']].map(([v, l]) => ({ v, l, look: { ...W8.look, glasses: v } })), W8.look.glasses ?? 0, (v) => { W8.look.glasses = v; re(); }, 'Gözlük', { cls: 'wz-th--s', crop: 'hair' })))),
-      stepNav(draw, W8.name.trim().length >= 3, 'Sonraki adım', 'Ad en az üç harf')];
-  }
-  if (W8.step === 2) return [h('h1', { class: 't-d2' }, 'Futbol geçmişin'), h('p', { class: 'wz-lede' }, 'Lisans ve oyunculuk geçmişi başlangıç itibarını belirler. İtibar, hangi kulüplerin seninle görüşeceğini etkiler.'),
-    h('h2', { class: 't-h wz-sub' }, 'Antrenörlük lisansı'), choice(LIC, W8.lic, (v) => { W8.lic = v; re(); }),
-    h('h2', { class: 't-h wz-sub' }, 'Oyunculuk geçmişi'), choice(PAST, W8.past, (v) => { W8.past = v; re(); }),
-    stepNav(draw)];
-  if (W8.step === 3) {
-    const rep = repOf();
-    const src = clubSource();
-    if (!src.leagues.length) return [h('h1', { class: 't-d2' }, 'Kulübünü seç'), h('p', { class: 'wz-lede' }, 'Dünya henüz kurulmadı. Bir adım geri dönüp yeniden dene.'), stepNav(draw, false)];
-    if (!src.leagues.some((l) => l.k === W8.league)) W8.league = src.leagues[0].k;
-    const lg = src.leagues.find((l) => l.k === W8.league);
-    const clubs = [...lg.clubs].sort((x, y) => y.rep - x.rep);
-    const pickLeague = (v) => { W8.league = v; W8.club = null; W8.free = false; re(); };
-    const free = canFree() ? h('button', { type: 'button', class: ['wz-free', isFree() && 'is-on'], 'aria-pressed': String(isFree()), 'data-test': 'wz-free', onclick: () => { W8.free = !isFree(); if (W8.free) W8.club = null; re(); } },
-      h('span', { class: 'wz-free__i' }, icon('briefcase', { size: 22 })),
-      h('span', { class: 'wz-free__t' }, h('b', null, 'Boşta başla'), h('small', null, 'Kulüpsüz başla; ilk işini iş piyasasından bul. İlk teklifler genelde alt liglerden ve küçük kulüplerden gelir.')),
-      h('span', { class: 'wz-free__r' }, h('small', null, 'Başlangıç itibarı'), h('b', { class: 'num' }, String(Math.round(sel.startReputation?.(W8.lic, W8.past) ?? rep))))) : null;
-    // "Kendi takımını kur": found a club of your own in place of one of the league's clubs (create-club.js)
-    const own = canCreateClub() ? h('button', { type: 'button', class: 'wz-free wz-own', 'data-test': 'wz-own', onclick: () => openCreateClub({ manager: managerOf, country: lg.comp.country,
-      onDone: () => { W8.step = 0; W8.built = null; W8.free = false; W8.club = null; } }) },
-      h('span', { class: 'wz-free__i' }, icon('shield', { size: 22 })),
-      h('span', { class: 'wz-free__t' }, h('b', null, 'Kendi takımını kur'), h('small', null, 'Adını, armasını, formasını, stadyumunu ve mali durumunu sen belirle; istediğin ligde bir kulübün yerini alsın.')),
-      icon('ileri', { size: 20 })) : null;
-    return [h('h1', { class: 't-d2' }, 'Kulübünü seç'), h('p', { class: 'wz-lede' }, `İtibarın ${rep}. Kilitli kulüpler daha yüksek itibar istiyor; bir sezon başarıyla ilerleyince kapılar açılır.`), own, free,
-      src.leagues.length > 6 ? leaguePicker(src, lg, pickLeague)
-        : h('div', { class: 'wz-leagues' }, seg(src.leagues.map((l) => ({ v: l.k, l: l.label })), W8.league, pickLeague, { label: 'Lig' })),
-      h('div', { class: 'wz-clubs' }, clubs.map((c) => { const need = needRep(c.rep); const ok = rep >= need; const on = W8.club?.key === c.key;
-        return h('button', { type: 'button', class: ['wz-club', on && 'is-on', !ok && 'is-lock'], disabled: !ok, 'aria-pressed': String(on), onclick: () => { W8.club = c; W8.free = false; re(); } },
-          crest(c, 36),
-          h('span', { class: 'ell' }, h('b', { class: 'ell' }, c.name), h('small', null, [c.city, c.seats ? `${fmt.int(c.seats)} koltuk` : ''].filter(Boolean).join(', '))),
-          h('span', { class: 'wz-club__x' }, ok ? h('span', null, h('small', null, 'Beklenti'), h('b', null, c.exp)) : h('span', { class: 'wz-lock' }, icon('lock', { size: 14 }), `${need} itibar`))); })),
-      stepNav(draw, !!W8.club || isFree(), 'Sonraki adım', 'Bir kulüp seç ya da boşta başla')];
-  }
-  // step 4: sign
-  const c = W8.club;
-  return [h('h1', { class: 't-d2' }, isFree() ? 'İş arayışı başlıyor' : 'Sözleşme hazır'), h('p', { class: 'wz-lede' }, isFree() ? 'Bilgileri kontrol et. Başladığında ilk günün açılır; iş ilanları ve teklifler gelen kutuna düşer.' : 'Bilgileri kontrol et. İmzaladığında dünya kurulur, ilk günün başlar.'),
-    h('dl', { class: 'wz-sum' }, [['Dünya', W8.mode === 'real' ? 'Gerçek takımlar' : 'Sanal dünya'], ['Teknik direktör', W8.name], ['Doğum yılı', W8.born], ['Uyruk', COUNTRY[W8.nat]], ['Lisans', LIC.find((x) => x[0] === W8.lic)[1]], ['Geçmiş', PAST.find((x) => x[0] === W8.past)[1]], ['Kulüp', isFree() ? 'Boşta (iş arıyor)' : c ? c.name : '–'], ['Başlangıç itibarı', String(repNow())]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
-    h('div', { class: 'wz-nav' }, btn('Geri', { kind: 'ghost', onClick: () => { W8.step--; draw(); } }), h('span', { class: 'grow' }),
-      btn(isFree() ? 'İş aramaya başla' : 'İmzala ve başla', { kind: 'pri', size: 'l', icon: 'check', attrs: { 'data-test': 'wz-sign' }, onClick: async (e) => {
-        const b = /** @type {HTMLButtonElement} */ (e.currentTarget); b.disabled = true; b.querySelector('span').textContent = isFree() ? 'Başlıyor…' : 'Dünya kuruluyor…';
-        await signCareer();
-        W8.step = 0; W8.built = null; W8.free = false; W8.club = null; go('#/merkez');
-      } }))];
-}
-function worldCard(mode, title, text, bullets, re) {
-  return h('button', { type: 'button', class: ['wz-world', W8.mode === mode && 'is-on'], role: 'radio', 'aria-checked': String(W8.mode === mode), onclick: () => { W8.mode = mode; re(); } },
-    h('span', { class: 'wz-world__i' }, icon(mode === 'real' ? 'globe' : 'bolt', { size: 22 })), h('b', { class: 't-d3' }, title), h('p', null, text), h('ul', null, bullets.map((x) => h('li', null, icon('check', { size: 14 }), x))));
-}
-/** Live contract document that fills in as the user chooses. */
-function contractPreview() {
-  const club = W8.club;
-  return h('aside', { class: 'ct', 'aria-label': 'Sözleşme önizlemesi' },
-    h('header', { class: 'ct-h' }, club ? crest(club, 44) : h('span', { class: 'ct-blank' }), h('div', null, h('small', null, isFree() ? 'Teknik direktör kaydı' : 'Teknik direktörlük sözleşmesi'), h('b', null, isFree() ? 'Kulüpsüz: iş arıyor' : club ? club.name : 'Kulüp seçilmedi'))),
-    h('div', { class: 'ct-p' }, face(1, club, 84, W8.look), h('div', null, h('b', { class: 'ct-name' }, W8.name || 'Adınız'), h('small', null, `${COUNTRY[W8.nat]}, ${W8.born} doğumlu`))),
-    h('ol', { class: 'ct-art' },
-      isFree() ? h('li', null, h('b', null, 'Madde 1. '), `Teknik direktör ${W8.mode === 'real' ? 'gerçek takımlar' : 'sanal dünya'} evreninde kulüpsüz olarak iş arayışına başlar.`) : h('li', null, h('b', null, 'Madde 1. '), `Taraflar, ${W8.mode === 'real' ? 'gerçek takımlar' : 'sanal dünya'} evreninde 2026/27 sezonu için anlaşmıştır.`),
-      h('li', null, h('b', null, 'Madde 2. '), `${W8.lic === 'none' ? 'Teknik direktörün henüz antrenörlük lisansı yoktur' : `Teknik direktör ${LIC.find((x) => x[0] === W8.lic)[1]} sahibidir`}; geçmişi: ${PAST.find((x) => x[0] === W8.past)[1].toLocaleLowerCase('tr')}.`),
-      h('li', null, h('b', null, 'Madde 3. '), isFree() ? 'İlk teklifler genelde alt liglerden ve küçük kulüplerden gelir; iş ilanları ve teklifler gelen kutusuna düşer.' : club ? `Yönetimin sezon beklentisi kulübe başlarken bildirilecektir.` : 'Kulüp seçildiğinde yönetimin beklentisi eklenecektir.')),
-    h('div', { class: 'ct-rep' }, h('span', null, 'Başlangıç itibarı'), h('b', { class: 'num' }, repNow()), h('span', { class: 'ct-rep__bar' }, h('i', { style: { width: `${repNow()}%` } }))),
-    h('div', { class: 'ct-sign' }, h('span', { class: ['ct-sig', W8.step === 4 && 'is-ready'] }, W8.step === 4 ? W8.name : ''), h('small', null, 'İmza')));
+  const tile = (ic, t, sub, o) => h(o.href ? 'a' : 'button', { class: ['sb-tile', o.cls], href: o.href || null, type: o.href ? null : 'button', onclick: o.onClick || null, 'data-test': o.test || null },
+    h('span', { class: 'sb-tile__i' }, icon(ic, { size: 22 })), h('span', { class: 'sb-tile__t' }, h('b', null, t), h('small', null, sub)), icon('ileri', { size: 18, cls: 'sb-tile__ar' }));
+  return h('div', { class: 'sb', style: last?.colors ? { '--sb-club': last.colors[0] } : null },
+    h('div', { class: 'sb-scene' }, stadiumScene(), h('div', { class: 'sb-scene__fade' })),
+    h('div', { class: 'sb-wrap' },
+      h('header', { class: 'sb-brand' },
+        h('img', { class: 'sb-brand__mark', src: 'assets/brand/mark.svg', alt: '', width: 52, height: 52 }),
+        h('div', null, h('small', { class: 'sb-eyebrow' }, 'Futbol menajerlik oyunu'), h('h1', { class: 'sb-title' }, 'Menajer', h('em', null, '26')))),
+      h('p', { class: 'sb-lede' }, 'Kulübünü seç, kadronu kur, sezonu sahada kazan.'),
+      last ? continueCard(last) : firstCard(),
+      h('nav', { class: 'sb-menu', 'aria-label': 'Ana menü' },
+        tile('arti', 'Yeni kariyer', last ? 'Menajerini oluştur, kulübünü seç' : 'Gerçek takımlar ya da sanal dünya', { href: '#/yeni', test: 'new-career', onClick: () => resetWizard() }),
+        tile('kaydet', 'Kayıtlar', saves.length ? `${saves.length} kayıtlı kariyer` : 'Kayıt yok, dosyadan yükleyebilirsin', { onClick: loadSheet, test: 'saves' }),
+        tile('ayarlar', 'Ayarlar', 'Görünüm, ses, kısayollar', { href: '#/ayarlar' })),
+      h('footer', { class: 'sb-foot' },
+        h('button', { type: 'button', class: 'sb-foot__b', 'aria-pressed': String(light), onclick: () => act.setSettings({ theme: theme === 'light' ? 'dark' : 'light' }) },
+          icon('tema', { size: 16 }), h('span', null, light ? 'Gece stadı' : 'Gündüz stadı')),
+        h('button', { type: 'button', class: 'sb-foot__b', translate: 'no', onclick: () => setLang(LANG === 'en' ? 'tr' : 'en') }, icon('globe', { size: 16 }), h('span', null, LANG === 'en' ? 'Türkçe' : 'English')),
+        h('a', { class: 'sb-foot__b', href: '#/lisanslar' }, icon('bilgi', { size: 16 }), h('span', null, 'Yapımcılar')),
+        h('span', { class: 'sb-foot__v' }, `Çevrimdışı oynanabilir · Sürüm ${VERSION}`))),
+    h('aside', { class: 'sb-plate', 'aria-hidden': 'true' },
+      h('span', { class: 'sb-plate__k' }, '2026/27'), h('span', { class: 'sb-plate__v' }, h('b', null, 'Yeni sezon'), h('small', null, 'Hazırlık 1 Temmuz’da başlıyor'))));
 }
 
 register({ id: 'start', path: 'baslangic', section: '', title: 'Başlangıç', render: startScreen, needsWorld: false, noShell: true });

@@ -263,11 +263,20 @@ export function migrate(W) {
   return W;
 }
 
-/** Slot metadata shown on the load screen. */
+/** Slot metadata shown on the load screen. Fields after v are display extras (older slot records lack them). */
 export function metaOf(W, slotId) {
   const club = W.me && W.me.clubId != null ? W.clubs[W.me.clubId] : null;
+  const me = W.me && W.me.personId != null && W.people ? W.people[W.me.personId] : null;
+  let lg = null;
+  try {
+    const comp = club && club.compId != null && W.comps ? W.comps[club.compId] : null;
+    const row = comp && Array.isArray(comp.table) ? comp.table.find((r) => r.clubId === club.id) : null;
+    if (comp) lg = { name: comp.name || null, tier: comp.tier || 1, n: (comp.teams || []).length || null, pos: row && row.p > 0 ? row.pos || null : null, p: row ? row.p || 0 : 0, pts: row ? row.pts || 0 : 0 };
+  } catch { lg = null; }
   return { id: slotId, name: W.me?.name || 'Kariyer', manager: W.me?.name || null, club: club ? club.name : null, clubId: club ? club.id : null, colors: club ? club.colors || null : null,
-    date: W.date, season: W.season, mode: W.mode, savedAt: Date.now(), playDays: W.meta?.playDays || 0, v: W.v };
+    date: W.date, season: W.season, mode: W.mode, savedAt: Date.now(), playDays: W.meta?.playDays || 0, v: W.v,
+    abbr: club ? club.abbr || null : null, short: club ? club.short || null : null, founded: club ? club.founded || null : null, design: club && club.design && club.design.crest ? { crest: club.design.crest } : null,
+    league: lg, look: me && me.ext && me.ext.look ? me.ext.look : null, rep: me && Number.isFinite(me.rep) ? Math.round(me.rep) : null };
 }
 
 // ------------------------------------------------------------------ backends
@@ -414,7 +423,8 @@ export class Store {
       for (let i = 0; i < BACKUPS; i++) { try { await this.be.del('backups', `${slotId}:${i}`); } catch { /* ignore */ } }
       await this.be.put('worlds', slotId, rec);
     }
-    const meta = { ...metaOf(W, slotId), bytes: rec.size };
+    const prevMeta = await this.be.get('slots', slotId).catch(() => null);
+    const meta = { ...metaOf(W, slotId), bytes: rec.size, ...(prevMeta && prevMeta.label ? { label: prevMeta.label } : {}) };
     await this.be.put('slots', slotId, meta);
     return { ms: Date.now() - t0, meta };
   }
@@ -430,8 +440,17 @@ export class Store {
     if (!b) return false;
     await this.be.put('worlds', slotId, b);
     const W = migrate(await unpackSave(b));
-    await this.be.put('slots', slotId, metaOf(W, slotId));
+    const prevMeta = await this.be.get('slots', slotId).catch(() => null);
+    await this.be.put('slots', slotId, { ...metaOf(W, slotId), ...(prevMeta && prevMeta.label ? { label: prevMeta.label } : {}) });
     return true;
+  }
+  /** Name a save on the load list (label kept across later saves; empty clears it). @returns {Promise<Object|null>} meta */
+  async rename(slotId, label) {
+    const m = await this.be.get('slots', slotId); if (!m) return null;
+    const t = String(label || '').trim().slice(0, 40);
+    const next = { ...m }; if (t) next.label = t; else delete next.label;
+    await this.be.put('slots', slotId, next);
+    return next;
   }
   async remove(slotId) {
     await this.be.del('worlds', slotId); await this.be.del('slots', slotId);
