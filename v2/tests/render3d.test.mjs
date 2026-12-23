@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { shotFor, createCam3d, follow3d, cineShot } from '../src/render3d/cam3d.js';
 import { newPose, locomotion, clipPose, cycleLen, legDrop, legReach, dribbleOffset, CH, NCH, STAND_Y, CLIPS, kf, mirror } from '../src/render3d/pose.js';
 
-test('broadcast camera: a fixed gantry high and far back in the main stand, about 57 m wide at the default zoom, tighter with zoom', () => {
+test('broadcast camera: a fixed gantry high and far back in the main stand, about 51 m wide at the default zoom, tighter with zoom', () => {
   const w = (z) => { const s = shotFor('tv', z, 52.5, 34, 16 / 9); const d = Math.hypot(s.px - s.lx, s.py - s.ly, s.pz - s.lz); return 2 * d * Math.tan(Math.atan(Math.tan(s.fov * Math.PI / 360) * 16 / 9)); };
   const s = shotFor('tv', 1, 52.5, 34, 16 / 9); assert.ok(s.pz >= 18 && s.pz <= 30, `height ${s.pz}`); assert.ok(s.py > 85, 'behind the near touchline');
-  assert.ok(Math.abs(w(1) - 57.5) < 3, `width ${w(1)}`); assert.ok(w(0) > w(1) && w(1) > w(2));
+  assert.ok(Math.abs(w(1) - 51) < 3, `width ${w(1)}`); assert.ok(w(0) > w(1) && w(1) > w(2));
 });
 test('broadcast camera keeps one framing in open play: rail fixed, yaw capped, far touchline and ball always in frame', () => {
   const A = 16 / 9; const s0 = shotFor('tv', 1, 52.5, 34, A);

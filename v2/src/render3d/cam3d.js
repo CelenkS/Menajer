@@ -13,8 +13,8 @@ import { situZoom } from '../render/camera.js';
 
 export const MODES3D = ['tv', 'high', 'near', 'top', 'end', 'endR', 'endL', 'rep', 'repEnd'];
 /** Horizontal metres visible at the focus for zoom 0..2, per mode. tv: the main-stand broadcast camera (metres across
- * at the centre spot; players about 5-6 % of the frame height at zoom 1); rep / repEnd: the replay close-ups (low side, low behind the goal). */
-const VIS = { tv: [80, 62, 46], high: [62, 46, 34], near: [26, 18, 12.5], top: [128, 88, 60], endR: [62, 46, 34], endL: [62, 46, 34], rep: [24, 17, 12], repEnd: [34, 25, 18] };
+ * at the centre spot; players about 6-7.5 % of the frame height at zoom 1); rep / repEnd: the replay close-ups (low side, low behind the goal). */
+const VIS = { tv: [72, 52, 40], high: [62, 46, 34], near: [26, 18, 12.5], top: [128, 88, 60], endR: [62, 46, 34], endL: [62, 46, 34], rep: [24, 17, 12], repEnd: [34, 25, 18] };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 /** Critically damped spring step of c[k] (velocity c[kv]) toward target, in place (no allocation). */
 function springIn(c, k, kv, target, omega, dt) {
@@ -99,7 +99,7 @@ function gantry(B) {
  * The broadcast shot (pure): the camera rides a fixed rail (height and distance never change), slides a little along it
  * (36 % of the pan, at most 16 m) and pans; the yaw is capped at 16 degrees so the picture never turns diagonal. The
  * tilt keeps the far touchline with a strip of the far stand in the top of the frame and the ball in the frame; the lens
- * only widens (at most 1.45x) when both cannot hold (deep corners: there the far stand is let go first). Players grow a
+ * only widens (at most 1.45x) when both cannot hold (deep corners: there the far stand is let go first; at most 1.6x). Players grow a
  * little toward the near touchline (lens 40 % distance-compensated: about 4 % far side, 5 % midfield, 6.5 % near side), as on television.
  */
 function tvShot(out, fx, fy, vis, aspect, B) {
@@ -124,9 +124,9 @@ function tvShot(out, fx, fy, vis, aspect, B) {
   };
   let hv = Math.atan(tv); let [lo, hi] = solve(hv);
   if (lo > hi) { // widen until the constraints meet (bounded)
-    let k = 1; while (lo > hi && k < 1.45) { k += 0.025; [lo, hi] = solve(hv * k); } wide = Math.max(wide, k);
+    let k = 1; while (lo > hi && k < 1.6) { k += 0.025; [lo, hi] = solve(hv * k); } wide = Math.max(wide, k);
   }
-  wide = Math.min(1.45, wide); hv = Math.atan(Math.tan(hv) * wide); th = th * wide;
+  wide = Math.min(1.6, wide); hv = Math.atan(Math.tan(hv) * wide); th = th * wide;
   [lo, hi] = solve(hv); const c = clamp(aF + 0.6 * hv, lo, Math.max(lo, hi));
   const gd = pz / Math.tan(Math.max(4 * D2R, c));               // ground distance of the centre ray's hit
   out.px = px; out.py = py; out.pz = pz;

@@ -14,6 +14,7 @@
  * @module render3d/stadium
  */
 import { sunShade, SUNSHADE_GLSL } from './sunshade.js';
+import { floodLit, setFloodLit, floodLitMaterial } from './floodlit.js';
 
 const TAU = Math.PI * 2;
 /** Deterministic PRNG (mulberry32). */
@@ -316,7 +317,8 @@ function grassShading(THREE, m, det, lite, night) {
       vec2 gp = vGW.xz;
       float dH = texture2D(uDet, gp * 1.66).r; float dH2 = texture2D(uDet, gp * 0.41 + 0.37).r;
       float clump = gn(gp * 0.9) * 0.6 + gn(gp * 3.1) * 0.4;
-      diffuseColor.rgb *= (0.94 + 0.12 * dH) * (0.96 + 0.08 * dH2) * (0.93 + 0.14 * clump);
+      diffuseColor.rgb *= (0.93 + 0.14 * dH) * (0.93 + 0.14 * dH2) * (0.92 + 0.16 * clump);
+      { float gl = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(vec3(gl), diffuseColor.rgb, ${night ? '0.9' : '0.8'}) * ${night ? 'vec3(1.0)' : 'vec3(1.03, 1.0, 0.9)'}; }   // real turf: less candy green, a little straw in daylight
       float band = floor(gp.x / ${(105 / 18).toFixed(5)}); float par = mod(band, 2.0) * 2.0 - 1.0;
       vec3 Vw = normalize(cameraPosition - vGW);
       diffuseColor.rgb *= 1.0 + ${night ? '0.06' : '0.08'} * par * clamp(Vw.x * 2.2, -1.0, 1.0);`)
@@ -327,7 +329,7 @@ function grassShading(THREE, m, det, lite, night) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(0.8 + 0.18 * (1.0 - dH), 0.6, 1.0);')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n      { float sSh = sunShadeAt(vGW); reflectedLight.directDiffuse *= mix(0.1, 1.0, sSh); reflectedLight.directSpecular *= sSh; }');
   };
-  m.customProgramCacheKey = () => 'turf-hq-2';
+  m.customProgramCacheKey = () => 'turf-hq-3' + (night ? 'n' : 'd');
 }
 
 export function buildStadium(THREE, o) {
@@ -726,9 +728,24 @@ export function buildStadium(THREE, o) {
     // the sky: at night a floodlit glow just above the roof line (the lit air over the bowl) fading into deep blue
     const glowC = new THREE.Color(SK[2]);
     const sky = new THREE.Mesh(keep(new THREE.SphereGeometry(700, 32, 16)), keep(new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: top }, hor: { value: hor }, glw: { value: glowC }, gk: { value: night ? 1 : 0.35 } },
+      uniforms: { top: { value: top }, hor: { value: hor }, glw: { value: glowC }, gk: { value: night ? 1 : 0.35 }, sunD: { value: new THREE.Vector3(...(o.sunDir || [-0.45, 0.6, -0.66])).normalize() }, day: { value: night ? 0 : 1 },
+        cloud: { value: sty.weather === 'mist' || sty.weather === 'snow' ? 0.75 : sty.weather === 'haze' ? 0.45 : sty.weather === 'cold' ? 0.55 : 0.35 } },
       vertexShader: 'varying vec3 vp; void main(){ vp = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'uniform vec3 top; uniform vec3 hor; uniform vec3 glw; uniform float gk; varying vec3 vp; void main(){ float y = normalize(vp).y; float h = clamp(y * 1.3, 0.0, 1.0); vec3 c = mix(hor, top, pow(h, 0.6)); c += glw * gk * exp(-max(y, 0.0) * 7.0) * 0.55; gl_FragColor = vec4(c, 1.0);\n#include <colorspace_fragment>\n}' })));
+      // day: a sky dome with the sun's halo and soft drifting cumulus (value-noise fbm projected on a cloud plane); night: the lit air over the bowl
+      fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 glw; uniform float gk; uniform vec3 sunD; uniform float day; uniform float cloud; varying vec3 vp;
+        float sh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float sn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(sh(i), sh(i + vec2(1, 0)), f.x), mix(sh(i + vec2(0, 1)), sh(i + vec2(1, 1)), f.x), f.y); }
+        float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * sn(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+        void main(){ vec3 d = normalize(vp); float y = d.y; float h = clamp(y * 1.3, 0.0, 1.0); vec3 c = mix(hor, top, pow(h, 0.6)); c += glw * gk * exp(-max(y, 0.0) * 7.0) * 0.55;
+          if (day > 0.5) {
+            float sd = max(dot(d, sunD), 0.0); c += vec3(1.0, 0.93, 0.8) * (pow(sd, 8.0) * 0.18 + pow(sd, 64.0) * 0.35 + pow(sd, 900.0) * 2.0);
+            if (y > 0.0) { vec2 cp = d.xz / (y + 0.08) * 1.6; float n = fbm(cp + vec2(0.0, 3.0)); float cov = smoothstep(1.0 - cloud - 0.12, 1.0 - cloud + 0.25, n) * smoothstep(0.0, 0.12, y);
+              float lit = 0.75 + 0.25 * fbm(cp * 1.7 + sunD.xz * 0.6) + 0.2 * pow(sd, 4.0);
+              c = mix(c, mix(vec3(0.66, 0.7, 0.76), vec3(1.0, 0.98, 0.95), lit), cov * 0.85); }
+          }
+          gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+        }` })));
     sky.position.set(52.5, 0, 34); group.add(sky);
     if (night) { const sp = []; const r = rng(5); for (let i = 0; i < 500; i++) { const a = r() * TAU, el = 0.25 + r() * 1.2; sp.push(52.5 + Math.cos(a) * Math.cos(el) * 650, Math.sin(el) * 650, 34 + Math.sin(a) * Math.cos(el) * 650); }
       const sg = keep(new THREE.BufferGeometry()); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
@@ -748,6 +765,9 @@ export function buildStadium(THREE, o) {
     { id: 'press', name: 'Basın tribünü', pos: eye(0, segs[0].len / 2, TIERS.length > 1 ? lastT0 : nR - 1), look: [52.5, 0, 40] },
   ];
 
+  // night (match view): the floodlit pitch is the stage, the stands and the surroundings fall into the dark (render3d/floodlit.js)
+  if (night && o.floodlit) { setFloodLit(floodLit(THREE), true); group.traverse((x) => { if (x.material) floodLitMaterial(THREE, x.material); }); }
+  else if (o.floodlit === false || !night) setFloodLit(floodLit(THREE), false);
   const hype = { base: 0.08, v: 0.08, side: [0, 0], wave: -1, waveT: 0 };
   return {
     group, crowdMeshes, plan, views, style: sty, shell: standShell(plan, G), stats: { seats: seatsL.length, fans: fans.length, seatInst: nSeat },

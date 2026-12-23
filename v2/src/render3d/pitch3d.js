@@ -82,13 +82,13 @@ export function createPitch3d(canvas, o) {
   })();
   scene.environment = envRT.texture; scene.environmentIntensity = night ? 0.5 : 0.65; hemi.intensity *= 0.55;
   // figures: a soft fresnel rim (floodlight / sky tint) lifts them off the grass; a little height occlusion grounds them
-  figureLight(THREE, night ? { color: 0xcfe0ff, rim: 0.42, ao: 0.32 } : { color: 0xfff4e0, rim: 0.32, ao: 0.28 });
+  figureLight(THREE, night ? { color: 0xcfe0ff, rim: 0.58, ao: 0.36 } : { color: 0xfff4e0, rim: 0.48, ao: 0.34 });
 
   // ---------- stadium ----------
   // the ground: capacity (tiers), the club's colours (seats) and its design choices (club.design.stadium {roof, pitch}),
   // whichever the screen passes (o.seats / o.stadium / o.colors, or the same keys on o.crowd); defaults by size otherwise
   const C0 = o.crowd || {}; const SD = o.stadium || C0.stadium || {};
-  const stOpts = () => ({ night, lite, kits, crowd: o.crowd, crowdK: TIER.crowdK, panels: boardPanels(o.city, C0.name, kits[0]), font: FONT, seed: 11,
+  const stOpts = () => ({ night, lite, floodlit: true, sunDir: [KEYDIR.x, KEYDIR.y, KEYDIR.z], kits, crowd: o.crowd, crowdK: TIER.crowdK, panels: boardPanels(o.city, C0.name, kits[0]), font: FONT, seed: 11,
     seats: o.seats || C0.seats || (o.big ? 42000 : 24000), colors: o.colors || C0.colors || [C0.hc || kits[0].main, C0.hc2 || kits[0].sec],
     roof: SD.roof, pitch: SD.pitch, kind: SD.kind, name: C0.name, city: o.city, country: o.country || C0.country || '', clubId: o.clubId ?? C0.clubId, style: o.style || C0.style });
   // the national weather sets the air: fog colour/range and exposure (render3d/stadium.js stadiumStyleFor)

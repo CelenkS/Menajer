@@ -124,12 +124,12 @@ for (let i = 0; i < N; i++) {
   let d = 0;
   const torso = (1 - Math.min(1, a)) * (1 - Math.min(1, l));
   if (y < NECK - 0.035) { // shirt on the torso (looser low down), shorts below the waist
-    const shirt = torso * sst(WAIST - 0.012, WAIST, y); d += shirt * (0.008 + 0.012 * (1 - sst(WAIST, WAIST + 0.3, y)) + 0.004 * Math.max(0, -nor[i * 3 + 2]) + 0.004 * (1 - sst(WAIST, WAIST + 0.03, y)));
-    d += torso * (1 - sst(WAIST - 0.012, WAIST, y)) * 0.009;
+    const shirt = torso * sst(WAIST - 0.012, WAIST, y); d += shirt * (0.006 + 0.006 * (1 - sst(WAIST, WAIST + 0.3, y)) + 0.003 * Math.max(0, -nor[i * 3 + 2]) + 0.003 * (1 - sst(WAIST, WAIST + 0.03, y)));   // a slim, tailored fit
+    d += torso * (1 - sst(WAIST - 0.012, WAIST, y)) * 0.007;
   }
-  if (a > 0.3) d += Math.min(1, a) * (t < 0.24 ? 0.007 + 0.016 * sst(0.0, 0.24, t) : t < 0.27 ? 0.023 * (1 - sst(0.24, 0.27, t)) : 0);   // short sleeve flaring to the hem
+  if (a > 0.3) d += Math.min(1, a) * (t < 0.24 ? 0.005 + 0.009 * sst(0.0, 0.24, t) : t < 0.27 ? 0.014 * (1 - sst(0.24, 0.27, t)) : 0);   // short sleeve flaring to the hem
   if (l > 0.3) { const L = Math.min(1, l);
-    if (t < 0.36) d += L * (0.008 + 0.017 * sst(0.0, 0.36, t)); else if (t < 0.39) d += L * 0.028 * (1 - sst(0.36, 0.39, t));   // shorts flare to the hem
+    if (t < 0.36) d += L * (0.006 + 0.009 * sst(0.0, 0.36, t)); else if (t < 0.39) d += L * 0.017 * (1 - sst(0.36, 0.39, t));   // shorts flare to the hem
     else if (t > 0.6 && t < 0.97) d += L * 0.004 * sst(0.6, 0.64, t);   // socks
     if (FOOT[i] > 0.4 || t > 0.97) d += 0.006 * Math.min(1, FOOT[i] + sst(0.95, 1.0, t)); }   // boots
   if (d > 0) for (let k = 0; k < 3; k++) pos[i * 3 + k] += nor[i * 3 + k] * d;

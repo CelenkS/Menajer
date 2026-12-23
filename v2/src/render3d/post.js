@@ -32,7 +32,7 @@ const GRADE = {
 /** Day and night presets (neutral-leaning technical defaults: white balance and contrast only, no palette choice). */
 const GRADES = {
   day: { uContrast: 1.07, uSat: 1.06, uVig: 0.2, uWarm: [1.03, 1.0, 0.955], uShadowTint: [0.97, 0.99, 1.04], uHiTint: [1.02, 1.0, 0.97] },
-  night: { uContrast: 1.1, uSat: 1.04, uVig: 0.3, uWarm: [1.0, 1.0, 1.0], uShadowTint: [0.94, 0.98, 1.08], uHiTint: [1.03, 1.0, 0.95] },
+  night: { uContrast: 1.15, uSat: 1.02, uVig: 0.42, uWarm: [0.99, 1.0, 1.02], uShadowTint: [0.88, 0.95, 1.12], uHiTint: [1.04, 1.01, 0.95] },   // floodlit: cool, deep surroundings, warm highlights, a heavier vignette
 };
 
 /**

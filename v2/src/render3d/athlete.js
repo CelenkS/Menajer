@@ -167,7 +167,9 @@ function athleteMaterial(THREE, A, tex, gk, look, faceV) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = position; vK = kit;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvSW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform float uAO; varying vec3 vSW;\n' + SUNSHADE_GLSL + KIT_GLSL(A))
-      .replace('#include <map_fragment>', `float reg; vec3 kc = kitColor(reg); if (reg < 0.5 || reg > 6.5) kc *= vec3(1.06, 0.98, 0.9); diffuseColor.rgb = kc; /* skin: warmer */`)
+      .replace('#include <map_fragment>', `float reg; vec3 kc = kitColor(reg); if (reg < 0.5 || reg > 6.5) kc *= vec3(1.06, 0.98, 0.9); /* skin: warmer */
+        else if (reg < 5.5) { float kl = dot(kc, vec3(0.2126, 0.7152, 0.0722)); kc = max(mix(vec3(kl), kc, 1.14), 0.0); }   /* kit: keeps its colour through the filmic curve */
+        diffuseColor.rgb = kc;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness;
         if (reg < 0.5) roughnessFactor = 0.52; else if (reg < 1.5) roughnessFactor = 0.68; else if (reg < 2.5) roughnessFactor = 0.6; else if (reg < 3.5) roughnessFactor = 0.85; else if (reg < 4.5) roughnessFactor = 0.32; else if (reg < 5.5) roughnessFactor = 0.7; else if (reg < 6.5) roughnessFactor = 0.08; else roughnessFactor = 0.4;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -186,7 +188,7 @@ function athleteMaterial(THREE, A, tex, gk, look, faceV) {
         totalEmissiveRadiance += uRim * (fFr * fFr * fFr) * (0.35 + 0.65 * saturate(normal.y + 0.45)) * (0.25 + diffuseColor.rgb) * 0.8;
         if (reg < 0.5 || reg > 6.5) { float sss = pow(saturate(1.0 - abs(dot(normal, normalize(vViewPosition)))), 2.0); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.5, 0.18, 0.1) * sss * 0.18; }`);
   };
-  m.customProgramCacheKey = () => 'athlete-2';
+  m.customProgramCacheKey = () => 'athlete-3';
   return m;
 }
 /** Hairline height above the eyes (m) at angle a round the head (0 front, ±π back), per style. Pure. */
