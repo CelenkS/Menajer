@@ -116,6 +116,19 @@ test('clip keys: motion flows through a key that is not a turning point and neve
   // after a slide the get-up starts on the back; new celebrations are finite
   clipPose(P, 'getup_b', 0, {}); assert.ok(P[CH.pitch] < -0.8); for (const seed of [5, 6]) { clipPose(P, 'celeb', 0.3, { seed, t: 1 }); for (let i = 0; i < NCH; i++) assert.ok(Number.isFinite(P[i])); }
 });
+test('driven shot: plant step, full backswing, a near-straight leg at the contact, a follow-through square to the target', () => {
+  // Arrange
+  const P = newPose(); const at = (u) => { clipPose(P, 'shot', u, {}); return Float64Array.from(P); };
+  // Act
+  const plant = at(0.2), back = at(0.36), hit = at(0.55), follow = at(0.72);
+  // Assert
+  assert.ok(plant[CH.thL] > 0.35, 'the last stride reaches forward onto the plant foot');
+  assert.ok(back[CH.knR] > 1.8 && back[CH.thR] < -0.6, 'backswing: heel up behind, thigh back');
+  assert.ok(back[CH.knR] - plant[CH.knR] > 0.8, 'the backswing builds up during the clip instead of starting wound up');
+  assert.ok(hit[CH.knR] < 0.3 && hit[CH.thR] > 0.3, 'the leg is almost straight and swinging through at the contact');
+  assert.ok(follow[CH.thR] > 1, 'high follow-through');
+  assert.ok(Math.abs(follow[CH.yaw]) + Math.abs(follow[CH.tw]) < 0.35, 'hips and shoulders stay square to the target (no spin round)');
+});
 test('near camera leads a fast ball: a 25 m/s pass stays in frame', () => {
   const c = createCam3d('near', 1); let x = 20; follow3d(c, { x, y: 30, vx: 0, vy: 0 }, 1 / 60, { snap: true });
   let worst = 0;

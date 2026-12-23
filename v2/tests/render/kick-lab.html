@@ -1,0 +1,50 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Şut animasyonu laboratuvarı</title>
+<style>html,body{margin:0;background:#0E0F11;height:100%;overflow:hidden}canvas{display:block;width:100vw;height:100vh}#cap{position:fixed;left:12px;top:10px;color:#E9F0EE;font:600 15px system-ui;background:rgba(9,15,16,.8);padding:4px 10px;border-radius:4px}</style></head>
+<body><canvas id="cv"></canvas><div id="cap"></div>
+<script type="module">
+// Shot lab: a striker runs onto the ball and shoots (real 3D renderer + animation track), frame-exact (window.__at(t)),
+// to check the plant step, backswing, contact and follow-through against the ball leaving the foot.
+// ?cam=side|back|front|tv  &sp=4.5 (run-up speed m/s)  &kind=shot|pass|longpass  &goal=1 (the keeper is beaten: dive)
+import { createPitch3d } from '../../src/render3d/pitch3d.js';
+import { createAnimTrack } from '../../src/render/anim.js';
+import { resolveKits, lookFor } from '../../src/render/sprites.js';
+import { HOME, AWAY } from '../fixtures/teams.js';
+const Q = new URLSearchParams(location.search);
+const kits = resolveKits(HOME, AWAY);
+const pr = createPitch3d(document.getElementById('cv'), { kits, night: Q.get('day') == null, city: 'MERSİN', crowd: { fill: 0.85, hc: kits[0].main, hc2: '#FFFFFF', name: 'Mersin' }, view: 'high', zoom: 1 });
+const TS = 2.0, SP = +(Q.get('sp') || 4.5), KIND = Q.get('kind') || 'shot';
+const X1 = 86, Y1 = 30;   // where he strikes it
+const TO = [Q.get('goal') ? 31.2 : 31.0, 0.6]; const FLY = 0.55;   // target at the goal line (y, z), flight time
+const GK = { id: 201, x: 104.2, y: 34.6 };
+const info = (id) => (id === 101 ? { side: 0, gk: false, num: 9, short: 'Yıldız', look: lookFor({ id: 1313 }) } : id === 201 ? { side: 1, gk: true, num: 1, short: 'Kaya', look: lookFor({ id: 2613 }) } : null);
+// striker: runs along a line toward (X1, Y1), slows into the last stride, then follows through 1.2 m and jogs on
+const dir = [0.93, 0.37]; const dl = Math.hypot(...dir); dir[0] /= dl; dir[1] /= dl;
+function striker(t) {
+  const sp = t < TS - 0.5 ? SP : t < TS ? SP * (0.75 + 0.25 * (TS - t) / 0.5) : Math.max(1.2, SP * 0.75 * Math.exp(-(t - TS) * 1.6));
+  const d = t < TS ? -(SP * 0.875 * 0.5 + SP * Math.max(0, TS - 0.5 - t)) + SP * 0.875 * Math.max(0, t - (TS - 0.5)) - (t > TS - 0.5 ? 0 : 0) : 0;
+  // integrate simply: position along the line, distance from the strike point
+  let s; if (t <= TS - 0.5) s = -(SP * 0.875 * 0.5) - SP * (TS - 0.5 - t); else if (t <= TS) { const u = t - (TS - 0.5); s = -(SP * 0.875 * 0.5) + SP * u - SP * 0.25 * u * u / 0.5 / 2 * 1; s = Math.min(s, 0); } else s = SP * 0.75 * (1 - Math.exp(-(t - TS) * 1.6)) / 1.6;
+  return { x: X1 - 0.35 * dir[0] + s * dir[0], y: Y1 - 0.35 * dir[1] + s * dir[1], vx: sp * dir[0], vy: sp * dir[1], odo: s + 100 };
+}
+const track = createAnimTrack({ isGK: (p) => p === 201, pos: (id, t) => (id === 201 ? [GK.x, GK.y] : (({ x, y }) => [x, y])(striker(t))), goalX: (s) => (s === 0 ? 105 : 0), teamOf: (p) => info(p).side, mates: (s) => (s === 0 ? [101] : [201]) });
+if (KIND === 'shot') track.add({ type: 'shot', by: 101, side: 0, t: TS, to: TO });
+else track.add({ type: 'pass', by: 101, side: 0, t: TS, kind: KIND === 'longpass' ? 'long' : 'short', x1: X1 + 30, y1: Y1 + 10 });
+if (Q.get('goal')) track.add({ type: 'goal', side: 0, by: 101, t: TS + FLY, net: { y: TO[0], z: TO[1] } });
+else if (KIND === 'shot') track.add({ type: 'save', by: 201, vs: 101, side: 1, t: TS + FLY - 0.05, kind: 'parry', catch: false, z: TO[1], ty: TO[0] });
+function sample(t) {
+  const s = striker(t); const players = [{ id: 101, side: 0, x: s.x, y: s.y, vx: s.vx, vy: s.vy, odo: s.odo, on: true }, { id: 201, side: 1, x: GK.x, y: GK.y, vx: 0, vy: 0, odo: 0, on: true, gk: true }];
+  let ball;
+  if (t < TS) { const k = striker(TS); ball = { x: X1, y: Y1, z: 0, owner: 101, vx: s.vx, vy: s.vy }; if (t < TS - 0.6) { ball.x = s.x + 0.9 * dir[0]; ball.y = s.y + 0.9 * dir[1]; } }
+  else { const u = Math.min(1, (t - TS) / FLY); ball = { x: X1 + (105 - X1) * u, y: Y1 + (TO[0] - Y1) * u, z: TO[1] * u + 1.2 * u * (1 - u) * (KIND === 'longpass' ? 4 : 0.6), owner: null, vx: 30, vy: 0 }; if (KIND !== 'shot') { ball.x = X1 + 30 * u * dir[0] / FLY * 0.4; ball.y = Y1 + 12 * u * 0.4; } }
+  return { players, ball, frame: { min: 63 } };
+}
+const SH = { side: { dx: 1.2, dy: 7, pz: 1.3, lz: 0.8, visW: 5 }, close: { dx: 0.6, dy: 4.2, pz: 0.9, lz: 0.6, visW: 3 }, back: { dx: -7, dy: -2.5, pz: 1.8, lz: 0.8, visW: 5 }, front: { dx: 6, dy: 3, pz: 1.5, lz: 0.8, visW: 5 }, tv: { dx: 4, dy: 26, pz: 13, lz: 0.5, visW: 26 }, gk: { dx: 12, dy: 12, pz: 4, lz: 1, visW: 26 } };
+const cam = SH[Q.get('cam') || 'side']; let first = true;
+window.__at = (t) => { const s = sample(t); const c = striker(Math.min(t, TS));
+  const fx = Q.get('cam') === 'gk' ? 98 : c.x, fy = Q.get('cam') === 'gk' ? 33 : c.y;
+  pr.render({ s, t, track, info, jumped: first, cine: { px: fx + cam.dx, py: fy + cam.dy, pz: cam.pz, lx: fx, ly: fy, lz: cam.lz, visW: cam.visW }, names: 'none' }, 1 / 30); first = false;
+  document.getElementById('cap').textContent = `t ${t.toFixed(2)} s · temas ${TS.toFixed(2)} s`; return pr.stats(); };
+await pr.ready;
+for (let t = 0; t < 0.5; t += 1 / 30) window.__at(t);
+window.__ready = true;
+</script></body></html>

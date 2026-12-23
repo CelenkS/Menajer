@@ -245,8 +245,10 @@ export function createPitch3d(canvas, o) {
       bt[0] = (tmpV.x + tmpV2.x) / 2 + Math.cos(v.ang) * 0.08; bt[1] = (tmpV.z + tmpV2.z) / 2 + Math.sin(v.ang) * 0.08; bt[2] = Math.max(0.11, (tmpV.y + tmpV2.y) / 2); return bt; } }
     if (B.owner != null && B.z < 0.4) {
       const q = byId.get(B.owner), v = vis.get(B.owner);
-      if (q && v && Math.hypot(q.x - B.x, q.y - B.y) < 2.2 && !(v.clip && /^(shot|pass|header|throwin|gkthrow|gkkick|longpass)$/.test(v.clip.anim) && v.clip.phase > 0.5)) {
+      // the ball stays at the boot until the clip's contact frame (a driven shot meets it at 0.55), then flies from there
+      if (q && v && Math.hypot(q.x - B.x, q.y - B.y) < 2.2 && !(v.clip && /^(shot|pass|header|throwin|gkthrow|gkkick|longpass)$/.test(v.clip.anim) && v.clip.phase > (/^(shot|gkkick|longpass)$/.test(v.clip.anim) ? 0.55 : 0.5))) {
         const a = v.ang; let off = 0.42, lat = 0;
+        if (v.clip && /^(shot|gkkick|longpass)$/.test(v.clip.anim)) { off = 0.36; lat = -0.11; }   // beside the plant foot, in line with the kicking (right) boot
         if (v.key === 'loco') { const d = dribbleOffset(v.ph, v.sp, v.seed % 5 === 0 ? 'L' : 'R', DOFF); const ks = v.fig.root.scale.x; off = d[0] * ks; lat = d[1] * ks; }   // the ball meets the touch foot (render3d/pose.js)
         bt[0] = q.x + Math.cos(a) * off + Math.sin(a) * lat; bt[1] = q.y + Math.sin(a) * off - Math.cos(a) * lat; bt[2] = 0; return bt;
       }
