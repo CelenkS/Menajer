@@ -7,14 +7,15 @@ import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 const SELF = fileURLToPath(import.meta.url);
 
-/** Her varyant: tactics üzerine yazılan alanlar. _v2/_roles: v2 rol düzeni ({slot:[ip,oop]}), _focus: rol ölçülecek mevki. */
+/** Her varyant: tactics üzerine yazılan alanlar. _v2/_roles: v2 rol düzeni ({slot:[ip,oop]}), _focus: rol ölçülecek mevki.
+ * _ref: farkın ölçüldüğü varyant (varsayılan base). 'Geri çekil' (cpress false) zaten varsayılan olduğu için regroup karşı prese göre ölçülür. */
 export const LAB = {
   base: {},
   'ment 1 çok savunma': { mentality: 1 }, 'ment 2': { mentality: 2 }, 'ment 4': { mentality: 4 }, 'ment 5 çok hücum': { mentality: 5 },
   'press 1': { press: 1 }, 'press 3': { press: 3 }, 'engage 1 (geri)': { engage: 1 }, 'engage 3 (önde)': { engage: 3 },
   'line 1 (derin)': { line: 1 }, 'line 3 (yüksek)': { line: 3 }, 'width 1 (dar)': { width: 1 }, 'width 3 (geniş)': { width: 3 },
   'tempo 1': { tempo: 1 }, 'tempo 3': { tempo: 3 }, 'direct 1 (kısa)': { direct: 1 }, 'direct 3 (direkt)': { direct: 3 },
-  playOut: { playOut: true }, counter: { counter: true }, 'regroup': { counter: false, regroup: true }, cpress: { cpress: true },
+  playOut: { playOut: true }, counter: { counter: true }, 'regroup (karşı prese göre)': { cpress: false, _ref: 'cpress' }, cpress: { cpress: true },
   'cross 0': { cross: 0 }, 'cross 2': { cross: 2 }, 'crossType high': { crossType: 'high' }, 'crossType low': { crossType: 'low' },
   'shoot 2 (gördüğün yerden)': { shoot: 2 }, 'workBox (kutuya kadar)': { workBox: true }, 'shoot 0': { shoot: 0 },
   'dribble 2': { dribble: 2 }, 'dribble 0': { dribble: 0 }, 'waste 2': { waste: 2 }, trap: { trap: true }, tightMark: { tightMark: true }, 'marking man': { marking: 'man' },
@@ -53,7 +54,7 @@ export async function labMatch(name, i, variants = LAB) {
   const r = makeRng('lab' + i);
   const lv = 10.5 + r() * 3, lo = lv + (r() - 0.5) * 1.5;
   const me = makeTeam(lv, 'lme' + i, { id: 1 }), op = makeTeam(lo, 'lop' + i, { id: 2 });
-  const { _v2, _roles, _focus, ...tvar } = variants[name];
+  const { _v2, _roles, _focus, _ref, ...tvar } = variants[name];
   const tv = _v2 ? await v2Tactic(tvar, _roles) : normTactics({ ...defaultTactics(), ...tvar });
   const opT = _v2 ? await v2Tactic({}, null) : defaultTactics();
   const home = i % 2 === 0, s = home ? 0 : 1, o = 1 - s;
@@ -139,7 +140,7 @@ if (isMainThread && process.argv[1] === SELF) {
   console.log(`\nTaktik laboratuvarı (n=${N}/varyant; parantez: base'e göre fark; rol satırları 'v2 base'e göre)\n`);
   console.log('| Varyant | ' + COLS.map((c) => c[1]).join(' | ') + ' |\n|' + '---|'.repeat(COLS.length + 1));
   for (const v of names) {
-    const a = agg[v]; const B = LAB[v]._v2 ? agg['v2 base'] : agg.base;
+    const a = agg[v]; const B = LAB[v]._ref && agg[LAB[v]._ref] ? agg[LAB[v]._ref] : LAB[v]._v2 ? agg['v2 base'] : agg.base;
     console.log(`| ${v} | ` + COLS.map(([k, , f]) => (a === B ? fmt(a[k], f) : `${fmt(a[k], f)} (${a[k] - B[k] >= 0 ? '+' : ''}${fmt(a[k] - B[k], f)})`)).join(' | ') + ' |');
   }
   const fr = names.filter((v) => LAB[v]._focus);

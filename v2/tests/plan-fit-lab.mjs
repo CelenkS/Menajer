@@ -1,8 +1,8 @@
 // Taktik–kadro uyumu deneyi: oluşturulmuş bir dünyanın gerçek kadrolarıyla, aynı rakip ve aynı tohumla
 // kadroya EN UYGUN rol planı (planFits ilk sırası) ile EN UYGUNSUZ plan oynatılır; xG farkı ölçülür.
 // Hedef: hissedilir ama ezici değil (en iyi − en kötü ≈ +0.15…0.3 xG/maç).
-// --same [grp|nb]: aynı plan (en uygun), aynı on bir; 'worst' = oyuncular grup içinde (nb: DM↔CM, W↔WM de) en kötü yerleşimle.
-// Kullanım: node tests/plan-fit-lab.mjs [N=40] [workers=4] [--log sonuc.jsonl] [--mode virtual|real] [--same grp|nb]
+// --same [grp|nb|far]: aynı plan (en uygun), aynı on bir; 'worst' = oyuncular grup içinde (nb: DM↔CM, W↔WM de; far: CB↔DM↔CM↔AM, FB↔WB↔WM↔W; dmam/fbw/cbdm: yalnız DM↔AM, bek↔kanat, stoper↔DM) en kötü yerleşimle.
+// Kullanım: node tests/plan-fit-lab.mjs [N=40] [workers=4] [--log sonuc.jsonl] [--mode virtual|real] [--same grp|nb|far|dmam|fbw|cbdm]
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 const SELF = fileURLToPath(import.meta.url);
@@ -27,18 +27,21 @@ async function planTactics(planned) {
 }
 
 const NB = { DM: 'M', CM: 'M', W: 'Wd', WM: 'Wd' }; // neighbouring groups that may swap in --same nb
+const FAR = { CB: 'C', DM: 'C', CM: 'C', AM: 'C', FB: 'F', WB: 'F', WM: 'F', W: 'F' }; // --same far: CB↔DM↔AM, FB↔W
+const SWAPS = { nb: NB, far: FAR, dmam: { DM: 'X', AM: 'X' }, fbw: { FB: 'F', WB: 'F', WM: 'F', W: 'F' }, cbdm: { CB: 'X', DM: 'X' } };
 /** Same plan, same eleven players, worst seating: within each position group (with --same nb also DM↔CM and W↔WM)
  * the permutation with the lowest summed slot rating. */
 async function misfit(plan, players, nb) {
+  const GM = SWAPS[nb] || {};
   const { FORMATIONS, IP_FORMATIONS, presetSlots, slotRating } = await import('../src/match/roles.js');
   const ps = presetSlots(plan.id), od = FORMATIONS[ps.formation], idf = IP_FORMATIONS[ps.ipFormation || ps.formation];
   const byId = Object.fromEntries(players.map((p) => [p.id, p]));
   const rate = (k, pid) => slotRating(byId[pid], od[k], idf.find((d) => d.slot === ps.slots[k].ipSlot) || od[k], ps.slots[k]);
-  const groups = {}; plan.xi.forEach((x, k) => { if (x.pid == null || x.g === 'GK') return; const g = nb ? NB[x.g] || x.g : x.g; (groups[g] ||= []).push(k); });
+  const groups = {}; plan.xi.forEach((x, k) => { if (x.pid == null || x.g === 'GK') return; const g = GM[x.g] || x.g; (groups[g] ||= []).push(k); });
   const xi = plan.xi.map((x) => ({ ...x }));
   const perms = (a) => (a.length <= 1 ? [a] : a.flatMap((v, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map((q) => [v, ...q])));
   for (const ks of Object.values(groups)) {
-    if (ks.length < 2 || ks.length > 6) continue;
+    if (ks.length < 2 || ks.length > 7) continue;
     const pids = ks.map((k) => plan.xi[k].pid); let best = null, bv = 1e9;
     for (const q of perms(pids)) { const v = q.reduce((a, pid, j) => a + rate(ks[j], pid), 0); if (v < bv) { bv = v; best = q; } }
     ks.forEach((k, j) => { xi[k].pid = best[j]; xi[k].r = rate(k, best[j]); });
@@ -55,13 +58,15 @@ export async function fitMatch(i, which, mode = 'virtual', same = null) {
   const me = i % 2 === 0 ? 'home' : 'away', op = me === 'home' ? 'away' : 'home';
   const players = o[me].players;
   const fits = planFits(players);
-  const pl = same ? (which === 'best' ? fits[0] : await misfit(fits[0], players, same === 'nb')) : which === 'best' ? fits[0] : which === 'worst' ? fits[fits.length - 1] : fits[Math.floor(fits.length / 2)];
+  const pl = same ? (which === 'best' ? fits[0] : await misfit(fits[0], players, same === 'grp' ? null : same)) : which === 'best' ? fits[0] : which === 'worst' ? fits[fits.length - 1] : fits[Math.floor(fits.length / 2)];
   const tac = await planTactics(pl);
   const team = { ...o[me], tactics: tac, xi: tac.slots.map((s) => s.pid), bench: undefined, ai: false, familiarity: undefined, familiarityFor: undefined };
-  const { result } = simulateMatch({ ...o, [me]: team, tactics: { [me]: tac, [op]: o[op].tactics }, lite: true });
+  const { result, match } = simulateMatch({ ...o, [me]: team, tactics: { [me]: tac, [op]: o[op].tactics }, lite: true, ...(process.env.LAB_TUNE ? { tune: JSON.parse(process.env.LAB_TUNE) } : {}) });
   const s = me === 'home' ? 0 : 1, S = result.stats;
   const gf = s ? result.ag : result.hg, ga = s ? result.hg : result.ag;
-  return { i, which, plan: pl.id, fit: pl.fit, avg: +pl.avg.toFixed(3), xf: S[s].xg, xa: S[1 - s].xg, gf, ga, pts: gf > ga ? 3 : gf === ga ? 1 : 0 };
+  const xiM = match.teams[me === 'home' ? 0 : 1].xi.filter((q) => q.minIn === 0 && !q.isGK);
+  const mis = xiM.reduce((a, q) => a + ((q.misI || 0) + (q.misO || 0)) / 2, 0) / Math.max(1, xiM.length);
+  return { i, which, plan: pl.id, fit: pl.fit, avg: +pl.avg.toFixed(3), mis: +mis.toFixed(3), xf: S[s].xg, xa: S[1 - s].xg, gf, ga, pts: gf > ga ? 3 : gf === ga ? 1 : 0 };
 }
 
 if (isMainThread && process.argv[1] === SELF) {
@@ -85,8 +90,8 @@ if (isMainThread && process.argv[1] === SELF) {
   });
   const by = (w) => rows.filter((r) => r.which === w); const m = (a, k) => a.reduce((x, r) => x + r[k], 0) / Math.max(1, a.length);
   console.log(`\nTaktik–kadro uyumu (n=${N} maç/plan, ${mode} dünya${same ? `, aynı plan, yanlış yerleşim: ${same}` : ''}; aynı rakip ve tohum)\n`);
-  console.log('| Plan | Uyum | XI ort. | xG+ | xG- | xGD | Gol+ | Gol- | Puan |\n|---|---|---|---|---|---|---|---|---|');
-  for (const w of WH) { const a = by(w); console.log(`| ${w} | ${m(a, 'fit').toFixed(0)} | ${m(a, 'avg').toFixed(3)} | ${m(a, 'xf').toFixed(2)} | ${m(a, 'xa').toFixed(2)} | ${(m(a, 'xf') - m(a, 'xa')).toFixed(2)} | ${m(a, 'gf').toFixed(2)} | ${m(a, 'ga').toFixed(2)} | ${m(a, 'pts').toFixed(2)} |`); }
+  console.log('| Plan | Uyum | XI ort. | Yanlış mevki | xG+ | xG- | xGD | Gol+ | Gol- | Puan |\n|---|---|---|---|---|---|---|---|---|---|');
+  for (const w of WH) { const a = by(w); console.log(`| ${w} | ${m(a, 'fit').toFixed(0)} | ${m(a, 'avg').toFixed(3)} | ${m(a, 'mis').toFixed(3)} | ${m(a, 'xf').toFixed(2)} | ${m(a, 'xa').toFixed(2)} | ${(m(a, 'xf') - m(a, 'xa')).toFixed(2)} | ${m(a, 'gf').toFixed(2)} | ${m(a, 'ga').toFixed(2)} | ${m(a, 'pts').toFixed(2)} |`); }
   const b = by('best'), w = by('worst');
   // paired difference (same match index) with its standard error
   const d = b.map((r) => { const q = w.find((x) => x.i === r.i); return q ? (r.xf - r.xa) - (q.xf - q.xa) : null; }).filter((x) => x != null);

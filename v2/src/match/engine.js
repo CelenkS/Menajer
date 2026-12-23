@@ -5,7 +5,7 @@
 import { L, W, CY, DT, GOAL_HW, BAR, BOX_D, BOX_HW, clamp, hyp, segDist, makeRng, sig } from './geom.js';
 import { STAFF_FX, staffDev, prepOf } from './staff-fx.js';
 import { xgBase, xT, goalDist, PEN_BASE } from './model.js';
-import { FORMATIONS, IP_FORMATIONS, IP_ROLES, OOP_ROLES, DEFAULT_IP, DEFAULT_OOP, ipParams, oopParams, laneStatic } from './roles.js';
+import { FORMATIONS, IP_FORMATIONS, IP_ROLES, OOP_ROLES, DEFAULT_IP, DEFAULT_OOP, ipParams, oopParams, laneStatic, posFit, slotSide } from './roles.js';
 import { normTactics, teamParams, SHOUTS } from './tactics.js';
 import { teamDebt, DEBT0 } from './shape.js';
 import { adaptTeam, ATTR_KEYS } from './adapt.js';
@@ -33,8 +33,10 @@ const FATIGUE_K = 2.1;
  * DENS: chance-quality base for bodies in front of the shooter (×0.92 each). XGS: open-play xG scale inside 16 m.
  * PB: shot-block base probability. KSHOT: shot propensity in decisions. LOSE: weight of a misplaced pass in pass choice
  * (dribble/hold get 60% of the extra). CLB: forced-shot bonus in front of goal (0 = shot taken on its value only). PSD/PBAD: pass error scale. PEX: execution-only pass error scale (the passer's own estimate does not see it). LSB: long-shot desire. MATK: mentality's attacking output (bodies in the box, runs, rest defence).
+ * MSET: mentality in a settled attack (box-edge bodies, final-ball risk, quicker circulation in the final third).
+ * FIT: attribute loss of a player out of position (decisions, positioning, first touch; × misfit 0..1). FITD: misfit added to his shape deficits (positional error, run timing, press reaction). FITN: posFit gap that counts as a full misfit, FITS: wrong-flank misfit.
  */
-export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.54, PB: 1.2, LONG: 1.6, TKO: 0.55, KSHOT: 0.095, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.01, BOXR: 1.2, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.35, CDEF: 0.3, OFFS: 0.1, BIGB: 0.35, FOUL: 0.058, FKX: 0.7, DEFL: 0, DMC: 1, LOSE: 2.5, CLB: 0, LSB: 1.5, MATK: 1, PEX: 1.25, HOME: HOME_ADV };
+export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.63, PB: 1.2, LONG: 1.6, TKO: 0.55, KSHOT: 0.09, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.01, BOXR: 1.2, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.35, CDEF: 0.3, OFFS: 0.1, BIGB: 0.35, FOUL: 0.058, FKX: 0.7, DEFL: 0, DMC: 1, LOSE: 2.5, CLB: 0, LSB: 1.5, MATK: 1, PEX: 1.25, MSET: 1, FIT: 0.4, FITD: 1, FITS: 0.3, FITN: 0.6, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -61,7 +63,7 @@ let EV_ID = 0;
 export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
-    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC; this.kLose = K.LOSE ?? 1; this.kPsd = K.PSD ?? 1; this.kClb = K.CLB ?? 1; this.kLsb = K.LSB ?? 1; this.kMentAtk = K.MATK ?? 0;
+    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC; this.kLose = K.LOSE ?? 1; this.kPsd = K.PSD ?? 1; this.kClb = K.CLB ?? 1; this.kLsb = K.LSB ?? 1; this.kMentAtk = K.MATK ?? 0; this.kMentSet = K.MSET ?? 0;
     this.seed = o.seed ?? 1;
     this.rng = makeRng(this.seed);
     this.neutral = !!o.neutral;
@@ -143,7 +145,10 @@ export class Match {
     const fl = sd.l < -0.5 ? T.P.ovl?.[0] : sd.l > 0.5 ? T.P.ovl?.[1] : 0;
     if (fl && (sd.g === 'FB' || sd.g === 'WB')) { rp.overlap = Math.max(rp.overlap, 0.85); rp.under = fl < 0 ? 1 : 0; rp.rest = clamp(rp.rest - 0.2, 0, 1); }
     pl.rp = rp; pl.isGK = sd.g === 'GK';
+    // out of position: misfit 0 (natural) .. 1 (stranger to the slot), separately for the IP and the OOP slot
+    pl.misI = slotMisfit(pl.src.pos, pl.sdI); pl.misO = slotMisfit(pl.src.pos, sd);
     pl.famD = playerFamD(T, pl);
+    if (pl.e && pl.e.dec != null) this.refreshEff(pl);
   }
 
   /**
@@ -198,6 +203,9 @@ export class Match {
     // late-game concentration lapses (both teams, tied to concentration & fitness): defenders drift after 60'
     const late = clamp((this.clock - 3300) / 2100, 0, 1) * (1.15 - n.con) * (1.3 - 0.6 * cf) * K.LATE;
     if (late > 0) for (const k of LATE_KEYS) e[k] *= 1 - late;
+    // a player out of position reads the game worse: with the ball (runs, vision, first touch) by his IP slot, without it
+    // (positioning, marking, anticipation) by his OOP slot. Physical attributes are untouched.
+    if (!pl.emergencyGK && (pl.misI > 0 || pl.misO > 0)) for (const [k, wi, wo] of FIT_W) e[k] *= 1 - K.FIT * (wi * pl.misI + wo * pl.misO);
     if (pl.T.shout === 'focus') e.con *= 1.06; if (pl.T.shout === 'calm') e.cmp *= 1.05;
     // goalkeeping coach: a well-coached keeper handles, positions himself and commands his area a little more reliably
     if (pl.isGK && !pl.emergencyGK) { const g = STAFF_FX.GK * staffDev(pl.T.staff?.gk); if (g) { e.han *= 1 + g; e.pos *= 1 + g; e.cmd *= 1 + 0.6 * g; } }
@@ -476,7 +484,8 @@ export class Match {
     pl.st.touches++; pl.gotAt = this.clock;
     const pressure = this.pressureOn(pl);
     // pressure, tempo and counter speed-ups never stack below 0.55 × the base decision time (old-engine lesson)
-    const speed = Math.max(0.55, (1 - 0.38 * clamp((3.6 - pressure) / 2.4, 0, 1)) * pl.T.P.hold * (pl.T.counterUntil > this.clock ? 0.85 : 1));
+    const ms = this.kMentSet * pl.T.P.m * (this.ax(pl) > 60 ? 1 : 0); // very attacking: the ball moves quicker around the box
+    const speed = Math.max(0.55, (1 - 0.38 * clamp((3.6 - pressure) / 2.4, 0, 1)) * pl.T.P.hold * (pl.T.counterUntil > this.clock ? 0.85 : 1) * (1 - 0.12 * ms));
     pl.decT = (how === 'restart' ? 0.3 : 0.25 + (1 - pl.e.fir) * 0.35 + (1 - pl.e.dec) * 0.25) * speed * (pl.rp.dwell ? 1.4 : 1) * (0.7 + 0.6 * this.rng());
     // K1: in a crowded wide lane the carrier needs longer to find the pass
     const k1 = pl.T.lane?.act?.K1; if (k1 && (k1[0] > 0 || k1[1] > 0)) { const dy = this.ay(pl) - CY; if (Math.abs(dy) > 18) pl.decT *= 1 + 0.12 * k1[dy < 0 ? 0 : 1]; }
@@ -1721,8 +1730,25 @@ function playerFamD(T, pl) {
   const D = T.famD || { pass: 0, press: 0, line: 0, tr: 0, shapeIn: 0, shapeOut: 0, tempo: 0 };
   const pp = T.famN?.players?.[pl.id];
   const ip = pp && pp.ip != null ? famDef(pp.ip) : D.shapeIn, oop = pp && pp.oop != null ? famDef(pp.oop) : D.shapeOut;
-  return { pass: 0.7 * D.pass + 0.3 * ip, ip: 0.5 * D.shapeIn + 0.5 * ip, oop: 0.5 * D.shapeOut + 0.5 * oop, press: 0.6 * D.press + 0.4 * oop, line: D.line, tr: D.tr, tempo: D.tempo };
+  // a player out of position does not know the slot's movements: his misfit adds to the shape deficits
+  const fd = pl.emergencyGK ? 0 : K.FITD ?? 0, mi = fd * (pl.misI || 0), mo = fd * (pl.misO || 0);
+  return { pass: 0.7 * D.pass + 0.3 * ip + 0.3 * mi, ip: clamp(0.5 * D.shapeIn + 0.5 * ip + mi, 0, 1), oop: clamp(0.5 * D.shapeOut + 0.5 * oop + mo, 0, 1), press: clamp(0.6 * D.press + 0.4 * oop + 0.6 * mo, 0, 1), line: D.line, tr: D.tr, tempo: D.tempo };
 }
+/** Attribute weights of the out-of-position loss: [key, IP weight, OOP weight]. */
+const FIT_W = [['dec', 0.5, 0.5], ['otb', 1, 0], ['vis', 1, 0], ['fir', 0.6, 0], ['cmp', 0.4, 0.2], ['tec', 0.3, 0], ['pas', 0.3, 0], ['cro', 0.3, 0],
+  ['pos', 0, 1], ['mar', 0, 1], ['ant', 0.4, 0.6], ['tea', 0.3, 0.6], ['con', 0, 0.5], ['tck', 0, 0.4]];
+/**
+ * Misfit 0..1 of a player (world position codes) for a slot: group suitability (posFit 1 natural, 0.85 close, 0.6 makeshift,
+ * 0.25 stranger) mapped (1 − fit) / FITN, plus FITS for the wrong flank (a natural left-sided player on the right).
+ */
+function slotMisfit(pos, sd) {
+  if (!sd || !pos || !pos.length) return 0;
+  const f = posFit(pos, sd.g); let mis = clamp((1 - f) / (K.FITN ?? 0.75), 0, 1);
+  const s = slotSide(sd.slot || '');
+  if (s && sd.g !== 'GK' && !pos.some((c) => slotSide(c) === s || (slotSide(c) === 0 && f >= 0.75 && (posFitOne(c, sd.g) >= f))) && pos.some((c) => slotSide(c) === -s)) mis = Math.min(1, mis + (K.FITS ?? 0.12));
+  return mis;
+}
+const posFitOne = (c, g) => posFit([c], g);
 
 function newStats() {
   return { regHigh: 0, transSum: 0, transN: 0, passes: 0, passOk: 0, keyPasses: 0, long: 0, through: 0, prog: 0, shots: 0, sot: 0, off: 0, blocked: 0, wood: 0, big: 0, outBox: 0, headers: 0, fkShots: 0, pens: 0, pensWon: 0, xg: 0,

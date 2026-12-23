@@ -92,6 +92,7 @@ function attackShape(m, T, c) {
   const wideFinal = bax > 70 && Math.abs(bay - CY) > 14;
   const boxSlots = wideFinal ? boxTargets(bay, P) : null; let bi = 0;
   const mAtk = P.m * (m.kMentAtk ?? 0); // mentality's attacking output (bodies in the box, runs)
+  const mSet = P.m * (m.kMentSet ?? 0); // mentality in a settled attack (box-edge bodies)
   const boxCap = boxSlots ? clamp(Math.round(boxSlots.length + 2 * Math.min(0, mAtk)), 2, boxSlots.length) : 0;
   const carrierFree = c.carrierPress > 3.5;
   const counter = T.counterUntil > m.clock;
@@ -228,6 +229,14 @@ function attackShape(m, T, c) {
           ax = c.offL - 0.3; ay = p.run.ay; urg = 0.95; if (!p.run.go) { p.run.go = true; p.run.goT = m.clock; }
         } else { ax = Math.min(L - 6, c.offL + 14); ay = p.run.ay; urg = 1; if (!p.run.go) { p.run.go = true; p.run.goT = m.clock; } }
       }
+    }
+    // settled central attack (no cross on): a very attacking side floods the box edge, the far-side wide man attacks the far post
+    // and a supporting central midfielder steps up to the D; a defensive side keeps them a line deeper
+    if (owner && !boxSlots && !counter && bax > 66 && Math.abs(bay - CY) < 20 && mSet !== 0 && !(p.run && p.run.go) && p.ovl <= m.clock && rest <= 0.5) {
+      if (mSet > 0) {
+        if ((sd.g === 'W' || sd.g === 'WM') && Math.abs(m.ay(p) - bay) > 12) { ax = Math.max(ax, Math.min(L - 12, c.offL - 1)); ay = CY + (ay - CY) * (1 - 0.5 * mSet); urg = Math.max(urg, 0.8); }
+        else if ((sd.g === 'AM' || (sd.g === 'CM' && p.duty !== 'de')) && m.ax(p) < bax + 6) { ax = Math.max(ax, Math.min(L - 17, bax + 4 + 6 * mSet)); urg = Math.max(urg, 0.75); }
+      } else if (sd.g === 'CM' || sd.g === 'AM' || sd.g === 'WM') ax = Math.min(ax, bax - 4 + 6 * (1 + mSet));
     }
     // ball in the final third: the attackers (not the rest defence) get there at a run, not a jog
     if (bax > 62 && sd.d > 0.45 && rest <= 0.5) urg = Math.max(urg, 0.68);
@@ -623,6 +632,7 @@ export function decide(m, p, o = {}) {
   const myOpen = clamp(press / 7, 0, 1);
   const V0 = xT(ax, ay) * (0.6 + 0.4 * myOpen);
   const counter = T.counterUntil > m.clock;
+  const mSetP = P.m * (m.kMentSet ?? 0); // mentality in a settled attack (final-ball risk)
   // patience runs out: the longer a possession stalls in our own half, the more forward options are valued
   const stall = m.clock - Math.max(m.lastPossChange, T.progT || 0);
   const stallBonus = ax < 55 ? clamp(stall - 8, 0, 25) * 0.00028 * (1.2 - 0.4 * P.m) : 0;
@@ -695,6 +705,8 @@ export function decide(m, p, o = {}) {
       // style: directness, tempo, risk, counters
       // directness graded by length: direct sides value the long forward ball, short-passing sides the short one (and recycle)
       v += P.direct * 0.0042 * clamp((d - 18) / 16, -0.6, 1) * (fwd > 0 ? 1 : 0.3) - 0.0018 * P.m * (d > 26 && fwd > 0 ? 1 : 0);
+      // settled attack: a very attacking side forces the final ball into the box (cut-backs, balls in behind), a defensive one recycles
+      if (mSetP && !counter && ax > 62 && ta > L - 18 && Math.abs(tyy - CY) < 20 && fwd > 0) v += 0.006 * mSetP * (mSetP > 0 ? 1 : 0.5);
       if (fwd > 8) v += 0.004 * (T.urgency || 0) + 0.018 * (P.risk - 1) * (P.risk < 1 ? 0.35 : 1) * (thr ? 1.5 : 1) * p.rp.risk + (counter ? (P.counter ? 0.008 : 0.004) : 0) + stallBonus;
       // a deep block has few bodies ahead of the ball: once the first counter window is gone it looks for the outlet ball rather than recycling
       if (P.lineX < 30 && ax < 55 && fwd > 18) v += 0.002 + clamp(stall - 3, 0, 10) * 0.0006;
