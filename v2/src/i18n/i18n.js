@@ -70,15 +70,20 @@ function pieces(core) {
   const parts = core.split(/(, |: | · | — | – | \| |\. |\/| \(|\) ?)/);
   if (parts.length < 3) return null;
   let hit = false;
-  const out = parts.map((p, i) => { if (i % 2 || !p.trim()) return p; const e = EXACT.get(p) ?? EXACT.get(p.trim()) ?? tpl(p.trim()); if (e != null) { hit = true; return e; } return p; });
+  const out = parts.map((p, i) => { if (i % 2 || !p.trim()) return p; const e = EXACT.get(p) ?? EXACT.get(p.trim()) ?? tpl(p.trim()) ?? rule(p.trim()); if (e != null) { hit = true; return e; } return p; });
   return hit ? out.join('') : null;
+}
+/** The pattern rules alone (league and cup names, matchdays) for one piece of a longer text. */
+function rule(core) {
+  for (const [re, en] of RULES) { const mm = re.exec(core); if (mm) return en.replace(/\$(\d)/g, (_, n) => { const x = mm[+n] || ''; return /^\d+$/.test(x) ? x : tx(x); }); }
+  return null;
 }
 function tpl(core) {
   for (const t of TPL) {
     if (!core.includes(t.lead)) continue;
     const mm = t.re.exec(core); if (!mm) continue;
     const vals = {}; t.order.forEach((n, i) => { vals[n] = mm[i + 1]; });
-    return t.en.replace(/\{(\d+)\}/g, (_, n) => { const x = vals[n] ?? ''; const e = EXACT.get(x.trim()); return e != null ? e : (x.length < 120 && TPL.length ? (tpl(x) ?? x) : x); });
+    return t.en.replace(/\{(\d+)\}/g, (_, n) => { const x = vals[n] ?? ''; const e = EXACT.get(x.trim()); if (e != null) return e; if (x.length >= 120) return x; const y = tpl(x); return y ?? (/[A-Za-zÇĞİÖŞÜçğıöşü]/.test(x) ? tx(x) : x); });
   }
   return null;
 }
