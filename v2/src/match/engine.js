@@ -37,7 +37,7 @@ const FATIGUE_K = 2.1;
  * MSET: mentality in a settled attack (box-edge bodies, final-ball risk, quicker circulation in the final third).
  * FIT: attribute loss of a player out of position (decisions, positioning, first touch; × misfit 0..1). FITD: misfit added to his shape deficits (positional error, run timing, press reaction). FITN: posFit gap that counts as a full misfit, FITS: wrong-flank misfit.
  */
-export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.4, PB: 1.2, LONG: 1.75, TKO: 0.1, KSHOT: 0.09, FAT: FATIGUE_K, LATE: 0.1, LREC: 0.2, SPEN: 0.09, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.01, BOXR: 1.2, BOXC: 1, TKB: 1.0, FBL: 15, CBS: 1, LDROP: 5, MLAG: 0.7, LSLK: 0.3, SKC: 0, URG: 0.5, CLR0: 0.8, CLRW: 1.8, PRB: 0.5, PRP: 0.5, ZPEN: 1, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.35, CDEF: 0.3, OFFS: 0.06, BIGB: 0.35, CLR: 0.75, HDX: 0.95, FOUL: 0.062, FKX: 0.7, DEFL: 0, DMC: 1, LOSE: 2.5, CLB: 0, LSB: 1.7, MATK: 1, PEX: 1.25, MSET: 2, FIT: 0.4, FITD: 1, FITS: 0.3, FITN: 0.6, HOME: HOME_ADV };
+export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.44, PB: 1.2, LONG: 1.75, TKO: 0.1, KSHOT: 0.09, FAT: FATIGUE_K, LATE: 0.1, LREC: 0.2, SPEN: 0.09, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.01, BOXR: 1.2, BOXC: 1, TKB: 1.0, FBL: 15, CBS: 1, LDROP: 5, MLAG: 0.7, LSLK: 0.3, SKC: 0, URG: 0.5, CLR0: 0.8, CLRW: 1.8, PRB: 0.5, PRP: 0.5, ZPEN: 1, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.35, CDEF: 0.3, OFFS: 0.06, BIGB: 0.35, CLR: 0.86, HDX: 0.95, FOUL: 0.062, FKX: 0.7, DEFL: 0, DMC: 1, LOSE: 2.5, CLB: 0, LSB: 1.7, MATK: 1, PEX: 1.25, MSET: 2, FIT: 0.4, FITD: 1, FITS: 0.3, FITN: 0.6, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -1212,7 +1212,7 @@ export class Match {
     }
     const lat = gy - ky; const dir = Math.abs(lat) < 0.9 ? 0 : Math.sign(lat);
     if (outcome === 'goal' && (Math.abs(lat) > 2.6 || r() < 0.25)) return { dive: 'none', dir };
-    return { dive: Math.abs(lat) < 0.9 && gz < 1.9 ? 'stand' : gz > 1.3 ? 'high' : 'low', dir };
+    return { dive: Math.abs(lat) < 0.6 && gz < 1.7 ? 'stand' : gz > 1.3 ? 'high' : 'low', dir }; // a keeper only stands for a ball straight at him (within ~0.6 m), otherwise he goes down or up
   }
 
   /** Where the keeper should stand for a shot from (ax, ay) in attacker frame (returns attacker-frame point). */

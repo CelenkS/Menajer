@@ -525,7 +525,7 @@ function defendShape(m, T, c) {
     } else if (boxMark.has(p)) {
       let [qa, qy, mq] = boxMark.get(p);
       // a marker reacts to his man's movement a beat late (anticipation): a run across or a check away buys the attacker a yard
-      if ((m.kMLag ?? 0) > 0 && m.ball.owner && hyp(mq.vx, mq.vy) > 2) { const lag = m.kMLag * (1.3 - p.e.ant); [qa, qy] = m.tf(side, mq.x - mq.vx * lag, mq.y - mq.vy * lag); }
+      if ((m.kMLag ?? 0) > 0 && m.ball.owner && hyp(mq.vx, mq.vy) > 2) { const lag = m.kMLag * (1.3 - p.e.ant) * (1 - 0.6 * dmk); /* a deep, defensive block marks the box tighter */ [qa, qy] = m.tf(side, mq.x - mq.vx * lag, mq.y - mq.vy * lag); }
       // tight, goal-side and slightly ball-side
       const gx = -qa, gy = CY - qy; const gn = hyp(gx, gy) || 1;
       // late in the game tired / less focused markers leave more room (concentration and condition)
