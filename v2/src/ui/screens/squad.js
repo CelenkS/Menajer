@@ -1,18 +1,21 @@
-// Kadro: player list (view presets, column picker, multi-sort, status markers, player context menu, side summary),
-// team dynamics, youth academy.
+// Kadro: player list (view presets, column picker, multi-sort, status markers, row status colours, last-five form, player
+// context menu, side summary), squad depth by position, squad planner strip; team dynamics, youth academy.
 import { h, icon, btn, panel, pageHead, face, ovr, pot, posChip, tag, seg, empty, meter10, attr, formRow, facts, attrStrip } from '../ds/ui.js';
 import { table } from '../ds/table.js';
 import { fmt, POS, LINE, LINE_NAME, POS_ORDER, KEY_ATTR, ATTR, ATTR3, LINE_KEYS, GROUPS, keysFor, teamMood } from '../ds/football.js';
 import { starsEl, starsOf, starsKey, starRow } from '../ds/stars.js';
 import { sel, act } from '../port.js';
 import { register, go, refresh } from '../router.js';
+import { tl } from '../../i18n/i18n.js';
 import { toast } from '../ds/overlay.js';
 import { kxTable, colPicker, filterRows } from '../ds/kxtable.js';
 import { sortRows, loadCols } from '../ds/kxsort.js';
 import { ctxOn, ctxBtn } from '../ds/ctxmenu.js';
+import { flag } from '../ds/flags.js';
+import * as D from './player-data.js';
 
 /** Local view state (kept across re-renders). */
-const ui = { line: 'all', view: 'gen', pick: null, yview: 'list', slot: null };
+const ui = { line: 'all', view: 'gen', pick: null, cmp: null, arm: false, yview: 'list', slot: null };
 
 const ROLE_WORD = { star: 'Yıldız', first: 'Düzenli ilk 11', rotation: 'Rotasyon', backup: 'Yedek', youth: 'Genç' };
 const lineOf = (p) => LINE[p.pos[0]] || 'mid';
@@ -131,26 +134,27 @@ function placeInSlot(p) {
 
 const VIEWS = [
   { v: 'gen', l: 'Genel' }, { v: 'tac', l: 'Taktik' }, { v: 'fit', l: 'Kondisyon' }, { v: 'contract', l: 'Sözleşme' },
-  { v: 'stats', l: 'İstatistik' }, { v: 'dev', l: 'Gelişim' }, { v: 'attr', l: 'Özellikler' },
+  { v: 'stats', l: 'İstatistik' }, { v: 'dev', l: 'Gelişim' }, { v: 'attr', l: 'Özellikler' }, { v: 'depth', l: 'Derinlik' },
 ];
 /** Older names still found in links and saves. */
-const VIEW_ALIAS = { phys: 'fit', con: 'contract', general: 'gen' };
+const VIEW_ALIAS = { phys: 'fit', con: 'contract', general: 'gen', derinlik: 'depth' };
 export const viewOf = (v) => { const x = VIEW_ALIAS[v] || v; return VIEWS.some((y) => y.v === x) ? x : null; };
 const ATTR_DEF = [...new Set([...LINE_KEYS.def, ...LINE_KEYS.mid, ...LINE_KEYS.att])];
 const VIEW_COLS = {
-  gen: ['no', 'pos', 'name', 'st', 'age', 'ovr', 'stars', 'pstars', 'cond', 'mor', 'form', 'keys'],
-  tac: ['pos', 'name', 'st', 'slot', 'posAll', 'ovr', 'cond', 'sharp', 'form', 'keys'],
+  gen: ['no', 'face', 'name', 'posAll', 'age', 'flag', 'stars', 'pstars', 'cond', 'sharp', 'morI', 'form5', 'avg', 'appsG', 'val', 'wage', 'until'],
+  tac: ['pos', 'name', 'st', 'slot', 'posAll', 'ovr', 'cond', 'sharp', 'form5', 'keys'],
+  depth: ['pos', 'name'],
   fit: ['pos', 'name', 'st', 'cond', 'sharp', 'mor', 'inj', 'apps', 'min', 'form'],
   contract: ['pos', 'name', 'st', 'age', 'role', 'wage', 'until', 'left', 'rel', 'val'],
   stats: ['pos', 'name', 'st', 'apps', 'min', 'g', 'a', 'ga90', 'pom', 'cards', 'avg'],
   dev: ['pos', 'name', 'age', 'ovr', 'pot', 'gap', 'dev', 'pstars'],
   attr: ['pos', 'name', 'ovr', ...ATTR_DEF.map((k) => `a:${k}`)],
 };
-const VIEW_SORT = { gen: [{ k: 'pos', dir: 1 }], tac: [{ k: 'pos', dir: 1 }], fit: [{ k: 'cond', dir: 1 }], contract: [{ k: 'until', dir: 1 }], stats: [{ k: 'apps', dir: -1 }, { k: 'avg', dir: -1 }], dev: [{ k: 'gap', dir: -1 }], attr: [{ k: 'pos', dir: 1 }] };
+const VIEW_SORT = { depth: [{ k: 'pos', dir: 1 }], gen: [{ k: 'pos', dir: 1 }], tac: [{ k: 'pos', dir: 1 }], fit: [{ k: 'cond', dir: 1 }], contract: [{ k: 'until', dir: 1 }], stats: [{ k: 'apps', dir: -1 }, { k: 'avg', dir: -1 }], dev: [{ k: 'gap', dir: -1 }], attr: [{ k: 'pos', dir: 1 }] };
 /** Who to show: whole squad, or one of the squad-status filters. */
 const FILTERS = [
-  { v: 'all', l: 'Tümü' }, { v: 'xi', l: 'İlk 11' }, { v: 'bench', l: 'Yedek' }, { v: 'out', l: 'Kadro dışı' },
-  { v: 'unav', l: 'Oynayamaz' }, { v: 'exp', l: 'Sözleşmesi bitiyor' }, { v: 'listed', l: 'Satışta' },
+  { v: 'all', l: 'Hepsi' }, { v: 'xi', l: 'İlk 11' }, { v: 'bench', l: 'Yedekler' }, { v: 'young', l: 'Gençler' }, { v: 'listed', l: 'Satışta' },
+  { v: 'loan', l: 'Kiralık' }, { v: 'inj', l: 'Sakat' }, { v: 'unav', l: 'Cezalı' }, { v: 'out', l: 'Kadro dışı' }, { v: 'exp', l: 'Sezon sonu bitiyor' },
 ];
 Object.assign(ui, { sortBy: {}, flt: 'all', q: '', colOpen: false });
 
@@ -170,13 +174,24 @@ export function marksOf(p, xi, bench, today) {
   if (p.wantsAway) out.push(['AYR', 'unh', 'Ayrılmak istiyor']); else if (p.morale != null && p.morale < 40) out.push(['MTS', 'unh', `Mutsuz: moral ${p.morale}`]);
   if (p.until && today && fmt.diff(today, p.until) <= 183) out.push(['SÖZ', 'ctr', `Sözleşmesi ${fmt.until(p.until)} bitiyor`]);
   if (p.listed) out.push(['LST', 'lst', 'Transfer listesinde']);
+  const ln = p.p?.con?.loan; if (ln) out.push(['KRL', 'loan', `Kiralık${ln.until ? `, ${fmt.dm(ln.until)} tarihine kadar` : ''}`]);
   if (p.shortlisted) out.push(['TKP', 'new', 'Takip listende']);
   return out;
 }
 export const MARK_LEGEND = [['İ11', 'xi', "İlk 11'de"], ['YDK', 'sub', 'Yedek kulübesinde'], ['SAK', 'inj', 'Sakat'], ['CEZ', 'ban', 'Cezalı'], ['YRG', 'tir', 'Kondisyonu %80 altında'],
-  ['MTS', 'unh', 'Mutsuz'], ['AYR', 'unh', 'Ayrılmak istiyor'], ['SÖZ', 'ctr', 'Sözleşmesi 6 ay içinde bitiyor'], ['LST', 'lst', 'Transfer listesinde'], ['TKP', 'new', 'Takip listende']];
+  ['MTS', 'unh', 'Mutsuz'], ['AYR', 'unh', 'Ayrılmak istiyor'], ['SÖZ', 'ctr', 'Sözleşmesi 6 ay içinde bitiyor'], ['LST', 'lst', 'Transfer listesinde'], ['KRL', 'loan', 'Kiralık oyuncu'], ['TKP', 'new', 'Takip listende']];
 const marksEl = (list) => h('span', { class: 'kx-st', 'aria-label': list.map((m) => m[2]).join(', ') || 'Durum normal' }, list.map(([c, k, t]) => h('i', { class: k, 'data-tip': t, 'aria-hidden': 'true' }, c)));
 
+/** Morale as a small coloured face-dot, word in the tooltip. */
+const moraleDot = (p) => { const m = p.morale ?? 60; const k = p.wantsAway || m < 40 ? 'lo' : m < 55 ? 'md' : m >= 70 ? 'hi' : 'ok';
+  return h('span', { class: `sq5-mor is-${k}`, role: 'img', 'aria-label': `Moral: ${moraleWord(m)}`, 'data-tip': `${moraleWord(m)}${p.wantsAway ? ', ayrılmak istiyor' : ''}` }, h('i', null, k === 'lo' ? '▼' : k === 'hi' ? '▲' : '●')); };
+/** Last five ratings as five small tiles (empty tiles for matches he did not play). */
+export function form5(f) {
+  const r = (f?.log || []).slice(-5); const pad = Array.from({ length: 5 - r.length }, () => null);
+  const tone = (v) => (v >= 7.5 ? 'hi' : v >= 6.8 ? 'ok' : v >= 6.2 ? 'md' : 'lo');
+  return h('span', { class: 'sq5-f5', role: 'img', 'aria-label': r.length ? `Son ${r.length} maç: ${r.map((m) => fmt.dec(m.rating, 1)).join(', ')}` : 'Son maçlarda oynamadı' },
+    [...pad, ...r].map((m) => (m ? h('i', { class: `is-${tone(m.rating)}`, 'data-tip': `${fmt.dm(m.date)}: ${fmt.dec(m.rating, 1)}${m.motm ? ', maçın oyuncusu' : ''}` }, fmt.dec(m.rating, 1)) : h('i', { class: 'is-none' }, ''))));
+}
 /** The full column catalogue for the squad table, grouped for the picker. */
 function squadCols(env) {
   const g1 = 'Genel', g2 = 'Durum', g3 = 'Sözleşme', g4 = 'İstatistik', g5 = 'Gelişim';
@@ -184,7 +199,9 @@ function squadCols(env) {
   const cols = [
     { k: 'no', g: g1, l: '#', tip: 'Forma numarası', num: true, w: '40px', phone: false, sort: (p) => p.squadNo ?? null, cell: (p) => h('span', { class: 'mu' }, p.squadNo || '') },
     { k: 'pos', g: g1, l: 'Mvk', tip: 'Mevki', w: '56px', sort: posIdx, cell: (p) => posChip(p.pos[0]) },
-    { k: 'name', g: g1, l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => [h('a', { href: `#/oyuncu/${p.id}` }, p.name), h('small', null, p.nat)] },
+    { k: 'face', g: g1, l: '', tip: 'Yüz', w: '40px', phone: false, cell: (p) => face(p, p.club, 28) },
+    { k: 'name', g: g1, l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => { const m = env.marks(p).filter((x) => x[1] !== 'xi' && x[1] !== 'sub'); return [h('a', { href: `#/oyuncu/${p.id}` }, p.name), m.length ? marksEl(m) : null]; } },
+    { k: 'flag', g: g1, l: 'Uyr.', tip: 'Uyruk', w: '48px', sort: (p) => p.nat, cell: (p) => h('span', { class: 'sq5-flag', 'data-tip': p.nat }, flag(p.nat, 20)) },
     { k: 'st', g: g1, l: 'Durum', tip: 'Durum işaretleri', sort: (p) => env.marks(p).filter((m) => m[1] !== 'xi' && m[1] !== 'sub').length || null, cell: (p) => marksEl(env.marks(p)) },
     { k: 'age', g: g1, l: 'Yaş', num: true, w: '44px', sort: (p) => p.age, cell: (p) => p.age },
     { k: 'nat', g: g1, l: 'Uyruk', w: '56px', sort: (p) => p.nat, cell: (p) => p.nat },
@@ -193,16 +210,18 @@ function squadCols(env) {
     { k: 'height', g: g1, l: 'Boy', num: true, sort: (p) => p.height ?? null, cell: (p) => (p.height ? `${p.height}` : '') },
     { k: 'ovr', g: g1, l: 'Güç', tip: 'Genel güç (1–100)', num: true, w: '52px', sort: (p) => p.ovr, cell: (p) => ovr(p) },
     { k: 'stars', g: g1, l: 'Yetenek', tip: 'Şu anki yetenek, kulübüne göre 5 yıldız', w: '78px', sort: starsKey, cell: (p) => starRow(p, 'ab', { size: 's' }) },
-    { k: 'pstars', g: g1, l: 'Pot. yıldızı', tip: 'Ulaşabileceği seviye, 5 yıldız', w: '84px', sort: (p) => starsOf(p).hi ?? null, cell: (p) => starRow(p, 'pot', { size: 's' }) },
+    { k: 'pstars', g: g1, l: 'Potansiyel', tip: 'Ulaşabileceği seviye, 5 yıldız', w: '84px', sort: (p) => starsOf(p).hi ?? null, cell: (p) => starRow(p, 'pot', { size: 's' }) },
     { k: 'slot', g: g1, l: 'Taktik rolü', sort: (p) => { const s = slotOf(p.id); return s?.name ? `0${s.name}` : s?.bench ? '1' : '2'; }, cell: (p) => { const s = slotOf(p.id); return s?.name ? s.name : s?.bench ? h('span', { class: 'mu' }, 'Yedek') : h('span', { class: 'dim' }, 'Kadro dışı'); } },
     { k: 'role', g: g1, l: 'Statü', tip: 'Sözleşmedeki takım içi statü', sort: (p) => ['star', 'first', 'rotation', 'backup', 'youth'].indexOf(p.role), cell: (p) => ROLE_WORD[p.role] || '' },
     { k: 'keys', g: g1, l: 'Kritik özellikler', tip: 'Mevkisi için en önemli dört özellik', cell: (p) => attrStrip(p, keysFor(p, 4)) },
     { k: 'cond', g: g2, l: 'Kond.', tip: 'Kondisyon', num: true, w: '58px', sort: (p) => p.cond, cell: (p) => h('span', { class: p.cond < 75 ? 'kx-down' : p.cond < 85 ? 'kx-warn' : '' }, `%${p.cond}`) },
-    { k: 'sharp', g: g2, l: 'Maç formu', tip: 'Maç keskinliği: oynadıkça artar', num: true, sort: (p) => p.sharp, cell: (p) => h('span', { class: p.sharp < 50 ? 'kx-warn' : '' }, `%${p.sharp}`) },
+    { k: 'sharp', g: g2, l: 'Keskinlik', tip: 'Maç keskinliği: oynadıkça artar', num: true, sort: (p) => p.sharp, cell: (p) => h('span', { class: p.sharp < 50 ? 'kx-warn' : '' }, `%${p.sharp}`) },
+    { k: 'morI', g: g2, l: 'Mrl', tip: 'Moral', w: '44px', sort: (p) => p.morale, cell: (p) => moraleDot(p) },
+    { k: 'form5', g: g2, l: 'Son 5', tip: 'Son 5 maçın puanları (eskiden yeniye)', w: '96px', sort: (p) => env.form(p.id).avg, cell: (p) => form5(env.form(p.id)) },
     { k: 'mor', g: g2, l: 'Moral', w: '84px', sort: (p) => p.morale, cell: (p) => h('span', { class: p.morale < 40 ? 'kx-down' : p.morale >= 70 ? 'kx-up' : '' }, moraleWord(p.morale)) },
     { k: 'form', g: g2, l: 'Form', tip: 'Son 5 maçın ortalama puanı', num: true, w: '52px', sort: (p) => formAvg(p), cell: formCell },
     { k: 'inj', g: g2, l: 'Sakatlık', sort: (p) => (p.inj?.until || (p.ban ? '0' : null)), cell: (p) => (p.inj ? `${p.inj.type || 'Sakat'}, ${fmt.dm(p.inj.until)}` : p.ban ? `${p.ban} maç ceza` : h('span', { class: 'dim' }, '–')) },
-    { k: 'wage', g: g3, l: 'Haftalık', num: true, sort: (p) => p.wage, cell: (p) => fmt.wage(p.wage) },
+    { k: 'wage', g: g3, l: 'Haftalık', tip: 'Haftalık maaş', num: true, sort: (p) => p.wage, cell: (p) => fmt.money(p.wage) },
     { k: 'until', g: g3, l: 'Bitiş', tip: 'Sözleşme bitişi', num: true, sort: (p) => p.until, cell: (p) => (p.until ? h('span', { class: untilTone(p.until) }, fmt.until(p.until)) : '') },
     { k: 'left', g: g3, l: 'Kalan', tip: 'Sözleşmede kalan ay', num: true, sort: (p) => mLeft(p.until), cell: (p) => { const m = mLeft(p.until); return m == null ? '' : h('span', { class: m <= 6 ? 'kx-down' : m <= 12 ? 'kx-warn' : '' }, `${Math.max(0, Math.round(m))} ay`); } },
     { k: 'rel', g: g3, l: 'Serbest kalma', num: true, sort: (p) => p.release ?? null, cell: (p) => (p.release ? fmt.money(p.release) : h('span', { class: 'mu' }, 'Yok')) },
@@ -214,6 +233,7 @@ function squadCols(env) {
     { k: 'ga90', g: g4, l: 'G+A/90', tip: '90 dakikada gol ve asist (en az 90 dakika)', num: true, sort: per90, cell: (p) => { const v = per90(p); return v == null ? h('span', { class: 'mu' }, '–') : fmt.dec(v, 2); } },
     { k: 'pom', g: g4, l: 'MO', tip: 'Maçın oyuncusu seçilme', num: true, sort: (p) => p.stats.pom || 0, cell: (p) => p.stats.pom || '' },
     { k: 'cards', g: g4, l: 'Kart', num: true, sort: (p) => p.stats.yc + p.stats.rc * 3, cell: (p) => (p.stats.yc || p.stats.rc ? h('span', { class: 'sq-cards' }, p.stats.yc ? h('span', null, h('i', { class: 'ev-y' }), p.stats.yc) : null, p.stats.rc ? h('span', null, h('i', { class: 'ev-r' }), p.stats.rc) : null) : '') },
+    { k: 'appsG', g: g4, l: 'Maç/Gol', tip: 'Bu sezon maç ve gol', num: true, sort: (p) => p.stats.apps * 100 + p.stats.g, cell: (p) => (p.stats.apps ? h('span', { class: 'num' }, `${p.stats.apps}`, h('small', { class: 'mu' }, ` / ${p.stats.g}`)) : h('span', { class: 'mu' }, '–')) },
     { k: 'avg', g: g4, l: 'Ort.', tip: 'Ortalama maç puanı', num: true, sort: (p) => (p.stats.apps ? p.stats.avgR : null), cell: (p) => (p.stats.apps ? h('b', null, fmt.dec(p.stats.avgR, 2)) : h('span', { class: 'mu' }, '–')) },
     { k: 'pot', g: g5, l: 'Pot.', tip: 'Potansiyel', num: true, sort: (p) => p.pot ?? (p.potR ? p.potR[1] : null), cell: (p) => pot(p) },
     { k: 'gap', g: g5, l: 'Gelişim payı', tip: 'Potansiyel eksi bugünkü güç', num: true, sort: (p) => (p.pot != null && p.ovr != null ? p.pot - p.ovr : null), cell: (p) => (p.pot != null && p.ovr != null ? h('span', { class: p.pot - p.ovr >= 8 ? 'kx-up' : '' }, `+${Math.max(0, p.pot - p.ovr)}`) : '') },
@@ -227,8 +247,11 @@ const filterOf = (f, p, env) => {
   if (f === 'xi') return env.xi.has(p.id);
   if (f === 'bench') return env.bench.has(p.id);
   if (f === 'out') return !env.xi.has(p.id) && !env.bench.has(p.id);
-  if (f === 'unav') return !!(p.inj || p.ban);
-  if (f === 'exp') { const m = mLeft(p.until); return m != null && m <= 6; }
+  if (f === 'unav') return !!p.ban;
+  if (f === 'inj') return !!p.inj;
+  if (f === 'young') return p.age <= 21;
+  if (f === 'loan') return !!env.loan(p);
+  if (f === 'exp') return env.exp.has(p.id);
   if (f === 'listed') return !!p.listed;
   return true;
 };
@@ -274,16 +297,50 @@ const menuFor = (p) => playerMenu(p, lastPt);
 function preview(p, env) {
   if (!p) return h('aside', { class: 'sq-pv' }, empty('user', 'Bir oyuncu seç', 'Satıra tıklayınca özet burada açılır. Sağ tık ya da uzun basış: işlemler.'));
   const key = (KEY_ATTR[p.pos[0]] || []).slice(0, 5);
-  const form = formList(p).slice(-5);
   return h('aside', { class: 'sq-pv', 'aria-label': `${p.name} özeti` },
+    h('button', { type: 'button', class: 'sq5-pvx', 'aria-label': 'Özeti kapat', 'data-tip': 'Özeti kapat', onclick: () => { ui.pick = null; refresh(); } }, '×'),
     h('div', { class: 'sq-pv__h' }, face(p, p.club, 76), h('div', null, posChip(p.pos[0]), h('h2', { class: 't-d3' }, p.name), h('p', { class: 'mu t-s' }, `${(slotOf(p.id)?.name) || ROLE_WORD[p.role] || ''}, ${p.age} yaş`), marksEl(env.marks(p)))),
     h('div', { class: 'sq-pv__k' }, h('div', null, h('small', null, 'Güç'), h('b', null, p.ovr)), h('div', null, h('small', null, 'Potansiyel'), h('b', null, p.pot ?? (p.potR ? p.potR.join('–') : '?'))), h('div', null, h('small', null, 'Değer'), h('b', null, fmt.money(p.value)))),
     h('div', null, h('small', { class: 'sq-pv__l' }, 'Gelişim çizgisi'), devBar(p)),
     h('div', null, h('small', { class: 'sq-pv__l' }, 'Mevkisi için kritik'), h('ul', { class: 'sq-pv__a' }, key.map((k) => h('li', null, h('span', null, ATTR[k]), attr(p.at[k]))))),
-    form.length ? h('div', null, h('small', { class: 'sq-pv__l' }, `Son ${form.length} maç puanı`), h('p', { class: 'num' }, form.map((x) => x.toFixed ? x.toFixed(1) : x).join('  '))) : null,
+    h('div', null, h('small', { class: 'sq-pv__l' }, 'Son 5 maç'), form5(env.form(p.id))),
     facts([['Sözleşme', fmt.until(p.until)], ['Haftalık maaş', fmt.wage(p.wage)], ['Moral', moraleWord(p.morale)]]),
     h('div', { class: 'sq-pv__f' }, putBtn(p, { cls: 'sq-put--big', label: 'Mevkiye koy' }), btn('Profili aç', { kind: 'pri', href: `#/oyuncu/${p.id}` }),
-      ctxBtn(() => playerMenu(p, lastPt), { title: () => p.name, label: 'Diğer işlemler' })));
+      ctxBtn(() => playerMenu(p, lastPt), { title: () => p.name, label: 'Diğer işlemler' })),
+    h('button', { type: 'button', class: ['sq5-arm', ui.arm && 'is-on'], 'aria-pressed': String(ui.arm), onclick: () => { ui.arm = !ui.arm; refresh(); } },
+      icon('columns', { size: 14 }), ui.arm ? 'Listeden ikinci oyuncuyu seç' : 'Yanına bir oyuncu koyup karşılaştır', h('small', null, ui.arm ? 'Vazgeçmek için tekrar bas' : 'Kısayol: Ctrl ya da Shift ile tıkla')));
+}
+
+/** Quick compare in the side pane: the selected player against a second one, headline figures and the first player's key attributes. */
+function comparePane(a, b, env) {
+  const fa = env.form(a.id), fb = env.form(b.id);
+  const val = (x) => (Array.isArray(x) ? (x[0] + x[1]) / 2 : x);
+  const row = (l, va, vb, o = {}) => { const na = o.n ? o.n(a) : va, nb = o.n ? o.n(b) : vb; const lo = o.lower;
+    const win = na == null || nb == null || na === nb ? 0 : (lo ? na < nb : na > nb) ? -1 : 1;
+    return h('tr', null, h('td', { class: ['r', win < 0 && 'is-win'] }, o.f ? o.f(a, va) : va ?? '–'), h('th', { scope: 'row' }, l), h('td', { class: win > 0 && 'is-win' }, o.f ? o.f(b, vb) : vb ?? '–')); };
+  const key = (KEY_ATTR[a.pos[0]] || []).slice(0, 6);
+  const sameLine = lineOf(a) === lineOf(b);
+  const keys = sameLine ? key : [...new Set([...key.slice(0, 3), ...(KEY_ATTR[b.pos[0]] || []).slice(0, 3)])];
+  const cell = (p) => h('div', { class: 'sq5-cmp__p' }, face(p, p.club, 56), h('a', { href: `#/oyuncu/${p.id}` }, p.name), h('span', null, posChip(p.pos[0]), ` ${p.age} yaş`));
+  return h('aside', { class: ['sq-pv', 'sq5-cmp'], 'aria-label': `${a.name} ve ${b.name} karşılaştırması` },
+    h('button', { type: 'button', class: 'sq5-pvx', 'aria-label': 'Karşılaştırmayı kapat', 'data-tip': 'Karşılaştırmayı kapat', onclick: () => { ui.cmp = null; refresh(); } }, '×'),
+    h('small', { class: 'sq-pv__l' }, 'Hızlı karşılaştırma'),
+    h('div', { class: 'sq5-cmp__h' }, cell(a), h('b', { class: 'sq5-cmp__vs' }, 'vs'), cell(b)),
+    h('table', { class: 'sq5-cmp__t' }, h('tbody', null,
+      row('Güç', a.ovr, b.ovr),
+      row('Potansiyel', a.pot ?? (a.potR ? a.potR.join('–') : '?'), b.pot ?? (b.potR ? b.potR.join('–') : '?'), { n: (p) => p.pot ?? (p.potR ? p.potR[1] : null) }),
+      row('Kondisyon', `%${a.cond}`, `%${b.cond}`, { n: (p) => p.cond }),
+      row('Keskinlik', `%${a.sharp}`, `%${b.sharp}`, { n: (p) => p.sharp }),
+      row('Son 5 ort.', fa.avg != null ? fmt.dec(fa.avg, 1) : null, fb.avg != null ? fmt.dec(fb.avg, 1) : null, { n: (p) => env.form(p.id).avg }),
+      row('Maç / gol', `${a.stats.apps} / ${a.stats.g}`, `${b.stats.apps} / ${b.stats.g}`, { n: (p) => p.stats.apps + p.stats.g }),
+      row('Moral', moraleWord(a.morale), moraleWord(b.morale), { n: (p) => p.morale }),
+      row('Değer', fmt.money(a.value), fmt.money(b.value), { n: (p) => p.value }),
+      row('Haftalık', fmt.money(a.wage), fmt.money(b.wage), { n: (p) => p.wage, lower: true }),
+      row('Sözleşme', a.until ? fmt.until(a.until) : null, b.until ? fmt.until(b.until) : null, { n: (p) => p.until || null }))),
+    h('small', { class: 'sq-pv__l' }, sameLine ? `${POS[a.pos[0]]?.[1] || a.pos[0]} için kritik` : 'Kritik özellikler'),
+    h('table', { class: 'sq5-cmp__t sq5-cmp__t--a' }, h('tbody', null, keys.map((k) => row(ATTR[k] || k, attr(a.at?.[k]), attr(b.at?.[k]), { n: (p) => val(p.at?.[k]) ?? null, f: (_, v) => v })))),
+    h('div', { class: 'sq-pv__f' }, btn('Tam karşılaştırma', { kind: 'pri', icon: 'columns', href: `#/karsilastir?p=${a.id},${b.id}` }),
+      btn('Yer değiştir', { kind: 'sec', onClick: () => { ui.pick = b.id; ui.cmp = a.id; refresh(); } })));
 }
 
 /** Phone: a card list; the second line follows the chosen view. Long press opens the player menu. */
@@ -307,9 +364,89 @@ function cardList(rows, env) {
   return h('div', { class: 'sq-cards' }, groups.map(({ g, list }) => h('section', null, g !== 'all' ? h('h2', { class: 'sq-cards__g', 'data-q-card': list.map((p) => p.name).join(' ').toLocaleLowerCase('tr') }, LINE_NAME[g], h('small', null, String(list.length))) : null,
     h('ul', null, list.map((p) => { const [tone, txt] = line(p);
       const a = h('a', { href: `#/oyuncu/${p.id}`, onclick: (e) => { if (placeInSlot(p)) e.preventDefault(); }, class: ['sq-card', (p.inj || p.ban) && 'is-dim'] }, face(p, p.club, 40),
-        h('span', { class: 'sq-card__t' }, h('b', null, p.name), h('small', { class: `is-${tone}` }, txt), marksEl(env.marks(p))), posChip(p.pos[0]), h('span', { class: 'sq-card__o' }, ovr(p), starsEl(p, { size: 's' })));
+        h('span', { class: 'sq-card__t' }, h('b', null, p.name), h('small', { class: `is-${tone}` }, txt), h('span', { class: 'sq5-cardx' }, marksEl(env.marks(p)), env.form(p.id).log.length ? form5(env.form(p.id)) : null)), posChip(p.pos[0]), h('span', { class: 'sq-card__o' }, ovr(p), starsEl(p, { size: 's' })));
       ctxOn(a, () => menuFor(p), { title: p.name });
       return h('li', { 'data-q-card': p.name.toLocaleLowerCase('tr') }, a, putBtn(p, { cls: 'sq-put--card', label: '+' })); })))));
+}
+
+/** Row status colour, strongest first: injured, banned, wants away / unhappy, transfer-listed, on loan. */
+function rowTone(p, env) {
+  if (p.inj) return 'is-inj';
+  if (p.ban) return 'is-ban';
+  if (p.wantsAway || p.morale < 40) return 'is-unh';
+  if (p.listed) return 'is-lst';
+  if (env.loan(p)) return 'is-loan';
+  return '';
+}
+
+/** Squad planner: size against registration limits, foreigners, ages, wage bill against budget, expiring deals, availability. */
+function planStrip(all, env, k) {
+  const pl = D.squadPlan();
+  const tile = (l, v, sub, tone, o = {}) => h(o.on ? 'button' : 'div', { class: ['sq5-pt', tone && `is-${tone}`, o.on && 'is-btn'], type: o.on ? 'button' : null, onclick: o.on || null, 'data-tip': o.tip || null },
+    h('small', null, l), h('b', { class: 'num' }, v), sub ? h('span', null, sub) : null, o.bar != null ? h('i', { class: 'sq5-pt__bar', 'aria-hidden': 'true' }, h('u', { style: { width: `${Math.min(100, o.bar)}%` } })) : null);
+  const flt = (v) => () => { ui.flt = v; ui.line = 'all'; if (ui.view === 'depth') ui.view = 'gen'; refresh(); };
+  if (!pl) return null;
+  const over = pl.max && pl.n > pl.max; const under = pl.min && pl.n < pl.min;
+  const wPct = pl.wageBudget ? pl.wages / pl.wageBudget * 100 : null;
+  return h('section', { class: 'sq5-plan', 'aria-label': 'Kadro planı', 'data-hscroll': '' },
+    tile('Kadro', `${pl.n}${pl.max ? `/${pl.max}` : ''}`, over ? tl('{n} fazla oyuncu', '{n} over the limit', { n: pl.n - pl.max }) : under ? tl('En az {n} gerekli', 'At least {n} needed', { n: pl.min }) : tl('Kayıt sınırı {n}', 'Registration limit {n}', { n: pl.max }), over || under ? 'neg' : '', { bar: pl.max ? pl.n / pl.max * 100 : null, tip: 'Lig kayıt kuralı: en çok ve en az oyuncu' }),
+    tile('Yabancı', `${pl.foreign}${pl.foreignMax != null ? `/${pl.foreignMax}` : ''}`, pl.foreignMax != null ? (pl.foreign > pl.foreignMax ? 'Sınır aşıldı' : 'Yabancı sınırı') : 'Sınır yok', pl.foreignMax != null && pl.foreign > pl.foreignMax ? 'neg' : ''),
+    tile('Ortalama yaş', fmt.dec(pl.avgAge, 1), tl('{u} genç · {o} otuz üstü', '{u} U21 · {o} over 30', { u: pl.u21, o: pl.over30 }), '', { on: flt('young'), tip: 'Gençleri göster' }),
+    tile('Haftalık maaş', fmt.money(pl.wages), pl.wageBudget ? tl('Bütçe {b} · %{p}', 'Budget {b} · {p}%', { b: fmt.money(pl.wageBudget), p: Math.round(wPct) }) : null, wPct > 100 ? 'neg' : wPct > 92 ? 'warn' : '', { bar: wPct }),
+    tile('Sezon sonu biten', String(pl.expiring.length), tl('{d} itibarıyla · {r} ilk 11', 'by {d} · {r} starters', { d: fmt.until(pl.expiringEnd), r: pl.expiring.filter((id) => env.xi.has(id)).length }), pl.expiring.filter((id) => env.xi.has(id)).length >= 3 ? 'warn' : '', { on: flt('exp'), tip: 'Sözleşmesi bu sezon sonunda bitenleri göster' }),
+    tile('Forma giyemez', String(pl.injured + pl.banned), tl('{i} sakat · {b} cezalı', '{i} injured · {b} banned', { i: pl.injured, b: pl.banned }), pl.injured + pl.banned ? 'neg' : 'ok', { on: flt(pl.injured || !pl.banned ? 'inj' : 'unav'), tip: 'Forma giyemeyenleri göster' }),
+    (() => { const thin = env.depth.filter((g) => g.state === 'thin'), hole = env.depth.filter((g) => g.state === 'hole'); const n = thin.length + hole.length;
+      return tile('Derinlik', n ? tl('{n} zayıf', '{n} weak', { n }) : 'Tam', n ? [...hole, ...thin].map((g) => POS[g.pos]?.[0] || g.pos).join(', ') : tl('{n} mevkide yedek var', 'Cover in all {n} positions', { n: env.depth.length }), hole.length ? 'neg' : thin.length ? 'warn' : 'ok',
+        { on: () => { ui.view = 'depth'; history.replaceState(null, '', '#/kadro?v=depth'); refresh(); }, tip: 'Mevki mevki derinliği göster' }); })());
+}
+
+/** Depth chart: the shape laid out on a pitch (own goal left), each position with its first, second and third choice, the
+ * quality drop to the cover, and thin spots flagged. Columns are lines of the shape; only lines the shape uses are drawn. */
+const DEPTH_COL = { GK: 1, DL: 2, DC: 2, DR: 2, WBL: 3, WBR: 3, DM: 3, ML: 4, MC: 4, MR: 4, AML: 5, AMC: 5, AMR: 5, ST: 6 };
+const DEPTH_ROW = { GK: 2, DL: 1, DC: 2, DR: 3, WBL: 1, WBR: 3, DM: 2, ML: 1, MC: 2, MR: 3, AML: 1, AMC: 2, AMR: 3, ST: 2 };
+const DEPTH_STATE = { ok: ['Yeterli', 'ok'], thin: ['İnce', 'warn'], hole: ['Eksik', 'neg'] };
+/** Depth groups for the current shape (shared by the depth view and the planner strip). */
+function depthGroups() {
+  const t = sel.tactics(); if (!t) return [];
+  let defs = []; try { defs = sel.formation(t.formation) || []; } catch { defs = []; }
+  return D.squadDepth(t.slots.map((s, i) => ({ slot: s.slot, g: s.g || defs[i]?.g })));
+}
+function depthView(env) {
+  const t = sel.tactics(); if (!t) return empty('squad', 'Taktik yok', 'Derinlik için önce bir diziliş seç.');
+  const groups = env.depth;
+  const xiOf = new Map(t.slots.filter((s) => s.pid != null).map((s) => [s.pid, s.slot]));
+  const holes = groups.filter((g) => g.state !== 'ok');
+  const usedCols = [...new Set(groups.map((g) => DEPTH_COL[g.pos] || 3))].sort((a, b) => a - b);
+  const colOf = (pos) => usedCols.indexOf(DEPTH_COL[pos] || 3) + 1;
+  /** Strength of the best available starter(s) and of the first available cover, per position. */
+  const cover = (g) => { const av = g.list.filter((x) => !x.out); const first = av.slice(0, g.need); const back = av[g.need];
+    const top = first.length ? Math.round(first.reduce((s, x) => s + x.ovr, 0) / first.length) : null;
+    return { top, back: back ? back.ovr : null, drop: top != null && back ? back.ovr - top : null }; };
+  const lineAvg = (line) => { const v = groups.filter((g) => (LINE[g.pos] || 'mid') === line).map(cover).filter((c) => c.top != null);
+    const b = v.filter((c) => c.back != null);
+    return v.length ? { top: Math.round(v.reduce((s, c) => s + c.top, 0) / v.length), back: b.length ? Math.round(b.reduce((s, c) => s + c.back, 0) / b.length) : null } : null; };
+  return h('section', { class: 'sq5-depth', 'aria-label': 'Kadro derinliği' },
+    h('header', { class: 'sq5-depth__h' }, h('b', null, `Kadro derinliği · ${t.formation}`),
+      h('small', null, holes.length ? tl('{n} mevkide yedek eksik: {p}', '{n} positions lack cover: {p}', { n: holes.length, p: holes.map((g) => POS[g.pos]?.[0] || g.pos).join(', ') }) : 'Her mevkide en az bir sağlam yedek var'),
+      h('span', { class: 'grow' }), h('span', { class: 'sq5-depth__leg' }, ['ok', 'thin', 'hole'].map((k) => h('span', { class: `is-${DEPTH_STATE[k][1]}` }, h('i'), DEPTH_STATE[k][0])))),
+    h('div', { class: 'sq5-depth__lines' }, LINE_ORD.map((ln) => { const a = lineAvg(ln); if (!a) return null; const d = a.back != null ? a.back - a.top : null;
+      return h('div', { class: 'sq5-dl' }, h('small', null, LINE_NAME[ln]), h('b', { class: 'num' }, a.top), h('span', null, 'İlk tercih'),
+        h('b', { class: ['num', 'is-back'] }, a.back ?? '–'), h('span', null, 'Yedek'),
+        d != null ? h('em', { class: d <= -8 ? 'is-neg' : d <= -4 ? 'is-warn' : 'is-ok', 'data-tip': 'İlk tercihten yedeğe geçince düşen güç' }, d > 0 ? `+${d}` : String(d)) : null); })),
+    h('div', { class: 'sq5-depth__g', style: { 'grid-template-columns': `repeat(${usedCols.length}, minmax(0, 1fr))` } }, groups.map((g) => {
+      const [w, tone] = DEPTH_STATE[g.state]; const cv = cover(g);
+      return h('article', { class: ['sq5-dc', `is-${tone}`], style: { 'grid-column': String(colOf(g.pos)), 'grid-row': String(DEPTH_ROW[g.pos] || 2) } },
+        h('header', null, posChip(g.pos), h('span', { 'data-tip': POS[g.pos]?.[1] || g.pos }, POS[g.pos]?.[1] || g.pos, g.need > 1 ? h('small', null, ` ×${g.need}`) : null), h('em', { class: `is-${tone}` }, w)),
+        h('ol', null, g.list.slice(0, Math.max(3, g.need + 1)).map((x, i) => { const p = sel.player(x.id); if (!p) return null;
+          return h('li', { class: [x.out && 'is-out', i < g.need && 'is-1st'] }, h('span', { class: 'sq5-dc__n' }, i + 1),
+            h('a', { href: `#/oyuncu/${p.id}`, 'data-tip': `${p.name}, ${p.age} yaş: ${D.COMP_TR[x.k] || ''}${xiOf.has(p.id) ? `, ilk 11'de (${slotAbbr(xiOf.get(p.id))})` : ''}${x.out ? (p.inj ? ', sakat' : ', cezalı') : ''}${!x.out && p.cond < 80 ? `, kondisyon %${p.cond}` : ''}` }, p.name.split(' ').slice(-1)[0]),
+            x.out ? h('i', { class: 'sq5-dc__x' }, p.inj ? 'SAK' : 'CEZ') : xiOf.has(p.id) ? h('i', { class: 'sq5-dc__xi' }, slotAbbr(xiOf.get(p.id))) : h('i', { class: 'sq5-dc__age' }, p.age),
+            h('span', { class: `sq5-dc__c is-${x.k}`, 'aria-label': D.COMP_TR[x.k] }), h('b', { class: 'num' }, x.ovr)); }),
+          g.list.length ? null : h('li', { class: 'is-empty' }, 'Bu mevkide oynayabilen yok')),
+        cv.drop != null ? h('footer', { class: cv.drop <= -8 ? 'is-neg' : cv.drop <= -4 ? 'is-warn' : '' }, h('span', null, 'Yedeğe geçince'), h('b', { class: 'num' }, cv.drop > 0 ? `+${cv.drop}` : String(cv.drop)))
+          : h('footer', { class: 'is-neg' }, h('span', null, 'Sağlam yedek yok')));
+    })),
+    h('p', { class: 'sq5-depth__f mu t-s' }, 'Sıralama: o mevkideki güç (mevki yetkinliği dahil). Nokta rengi: doğal, usta ya da yeterli. Rozet: ilk 11\'deki mevkisi ya da yaşı. Sakat ve cezalılar listede kalır ama sayılmaz.'));
 }
 
 function squad(params = {}, ctx = {}) {
@@ -320,13 +457,23 @@ function squad(params = {}, ctx = {}) {
   const all = sel.squad();
   const env = { xi: xiIds(), bench: benchIds(), today: sel.date() };
   env.marks = (p) => marksOf(p, env.xi, env.bench, env.today);
+  const forms = D.squadForms(all.map((p) => p.id), 5);
+  env.form = (id) => forms.get(id) || { log: [], ratings: [], avg: null };
+  env.loan = (p) => !!p.p?.con?.loan;
   env.cols = squadCols(env);
+  env.depth = depthGroups();
+  env.exp = new Set(D.squadPlan()?.expiring || []);
   const store = typeof localStorage !== 'undefined' ? localStorage : null;
   const show = loadCols(store, `squad-${view}`, VIEW_COLS[view], env.cols);
   env.sort = ui.sortBy[view] || VIEW_SORT[view];
+  /** With the side pane open, wide column sets drop their least needed columns so the table still fits beside it. */
+  const PANE_HIDE = new Set(['no', 'flag', 'pstars', 'sharp', 'appsG', 'wage', 'keys']);
+  const showT = ui.pick != null && view !== 'depth' && show.length > 11 ? show.filter((k) => !PANE_HIDE.has(k)) : show;
   const rows = all.filter((p) => (ui.line === 'all' || lineOf(p) === ui.line) && filterOf(ui.flt, p, env));
   if (ui.pick && !all.some((p) => p.id === ui.pick)) ui.pick = null;
-  const cur = all.find((p) => p.id === ui.pick) || null;
+  const cur = view === 'depth' ? null : all.find((p) => p.id === ui.pick) || null;
+  if (!cur || ui.cmp === ui.pick) ui.cmp = null;
+  const cmp = cur && ui.cmp != null ? all.find((p) => p.id === ui.cmp) || null : null; if (!cmp) ui.cmp = null;
   const totalVal = all.reduce((s, p) => s + p.value, 0); const wages = all.reduce((s, p) => s + p.wage, 0);
   const avgAge = all.reduce((s, p) => s + p.age, 0) / Math.max(1, all.length);
   const foreign = all.filter((p) => p.nat !== sel.me().club.country).length;
@@ -340,30 +487,34 @@ function squad(params = {}, ctx = {}) {
     h('div', { class: 'kx-bar', role: 'toolbar', 'aria-label': 'Görünüm', 'data-hscroll': '' },
       h('div', { class: 'kx-chips', role: 'tablist', 'aria-label': 'Görünüm' }, VIEWS.map((x) => h('button', { type: 'button', role: 'tab', class: ['kx-chip', view === x.v && 'is-on'], 'aria-selected': String(view === x.v), 'data-view': x.v, onclick: () => setView(x.v) }, x.l))),
       h('span', { class: 'kx-bar__sp' }),
-      colPicker({ id: `squad-${view}`, cols: env.cols, show, def: VIEW_COLS[view], open: ui.colOpen, onToggle: (o) => { ui.colOpen = o; }, onChange: () => refresh() }),
+      view === 'depth' ? null : colPicker({ id: `squad-${view}`, cols: env.cols, show, def: VIEW_COLS[view], open: ui.colOpen, onToggle: (o) => { ui.colOpen = o; }, onChange: () => refresh() }),
       h('details', { class: 'kx-legend k-nophone' }, h('summary', { class: 'kx-chip' }, 'İşaretler'),
         h('dl', { class: 'kx-legend__m' }, MARK_LEGEND.map(([c, k, t]) => h('div', null, h('dt', { class: 'kx-st' }, h('i', { class: k }, c)), h('dd', null, t)))))),
-    h('div', { class: 'kx-bar', 'data-hscroll': '' },
+    view === 'depth' ? null : h('div', { class: 'kx-bar', 'data-hscroll': '' },
       seg([{ v: 'all', l: 'Tümü' }, { v: 'gk', l: 'Kaleci' }, { v: 'def', l: 'Savunma' }, { v: 'mid', l: 'Orta saha' }, { v: 'att', l: 'Hücum' }], ui.line, (v) => { ui.line = v; refresh(); }, { label: 'Hat' }),
       h('div', { class: 'kx-chips', role: 'group', 'aria-label': 'Kadro durumu' }, FILTERS.map((f) => { const n = f.v === 'all' ? null : count(f.v);
         return f.v !== 'all' && !n && ui.flt !== f.v ? null : h('button', { type: 'button', class: ['kx-chip', ui.flt === f.v && 'is-on'], 'aria-pressed': String(ui.flt === f.v), 'data-flt': f.v, onclick: () => { ui.flt = f.v; refresh(); } }, f.l, n != null ? h('em', null, String(n)) : null); })),
       h('span', { class: 'kx-bar__sp' }),
       h('input', { type: 'search', class: 'kx-search', placeholder: 'Oyuncu ara', 'aria-label': 'Kadroda oyuncu ara', value: ui.q,
         oninput: (e) => { ui.q = /** @type {HTMLInputElement} */ (e.target).value; filterRows(main, ui.q); } })),
-    cardList(shown, env),
-    panel(null, { flush: true, cls: 'sq-tbl' }, kxTable({ id: `squad-${view}`, cols: env.cols, show, rows: shown, sort: env.sort,
+    view === 'depth' ? depthView(env) : cardList(shown, env),
+    view === 'depth' ? null : panel(null, { flush: true, cls: 'sq-tbl' }, kxTable({ id: `squad-${view}`, cols: env.cols, show: showT, rows: shown, sort: env.sort,
       onSort: (s) => { ui.sortBy[view] = s; refresh(); },
       group: lineOf, groupName: (g) => LINE_NAME[g], groupOn: env.sort[0]?.k === 'pos',
       rowKey: (p) => p.id, text: (p) => p.name,
-      rowClass: (p) => [p.id === ui.pick && 'is-sel', (p.inj || p.ban) && 'is-dim', env.xi.has(p.id) && 'is-xi'].filter(Boolean).join(' '),
-      onRow: (p) => { if (placeInSlot(p)) return; if (matchMedia('(max-width: 1100px)').matches) go(`#/oyuncu/${p.id}`); else { ui.pick = p.id; refresh(); } },
+      rowClass: (p) => [p.id === ui.pick && 'is-sel', p.id === ui.cmp && 'is-cmp', env.xi.has(p.id) && 'is-xi', rowTone(p, env)].filter(Boolean).join(' '),
+      onRow: (p, e) => { if (placeInSlot(p)) return; if (matchMedia('(max-width: 1100px)').matches) { go(`#/oyuncu/${p.id}`); return; }
+        // Ctrl/⌘/Shift click, or a click after "Karşılaştır", puts a second player beside the selected one.
+        if (ui.pick && ui.pick !== p.id && (ui.arm || e?.ctrlKey || e?.metaKey || e?.shiftKey)) { ui.cmp = p.id; ui.arm = false; refresh(); return; }
+        ui.pick = p.id; ui.cmp = null; ui.arm = false; refresh(); },
       onOpen: (p) => go(`#/oyuncu/${p.id}`),
       ctx: menuFor, ctxTitle: (p) => p.name,
       caption: `Kadro, ${VIEWS.find((x) => x.v === view).l} görünümü`,
       empty: empty('squad', 'Bu seçimde oyuncu yok', 'Hat ya da durum filtresini değiştir.', btn('Filtreyi temizle', { kind: 'sec', onClick: () => { ui.flt = 'all'; ui.line = 'all'; ui.q = ''; refresh(); } })) })));
   return h('div', null,
-    pageHead({ title: 'Kadro', sub: `${all.length} oyuncu, ${foreign} yabancı${out ? `, ${out} oyuncu forma giyemiyor` : ''}`, kpis: [{ l: 'Kadro değeri', v: fmt.money(totalVal) }, { l: 'Haftalık maaş', v: fmt.money(wages) }, { l: 'Ortalama yaş', v: avgAge.toFixed(1).replace('.', ',') }] }),
-    h('div', { class: 'sq' }, main, preview(cur || rows.slice().sort((a, b) => b.ovr - a.ovr)[0], env)));
+    pageHead({ title: 'Kadro', sub: tl('{n} oyuncu, {f} yabancı · kadro değeri {v}', '{n} players, {f} foreign · squad value {v}', { n: all.length, f: foreign, v: fmt.money(totalVal) }) + (out ? tl(' · {o} oyuncu forma giyemiyor', ' · {o} unavailable', { o: out }) : '') }),
+    planStrip(all, env, { totalVal, wages, avgAge, foreign }),
+    h('div', { class: ['sq', !cur && 'sq--wide'] }, main, cur ? (cmp ? comparePane(cur, cmp, env) : preview(cur, env)) : null));
 }
 
 // ------------------------------------------------------------------ dynamics

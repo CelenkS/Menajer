@@ -37,7 +37,7 @@ export function kxTable(o) {
     const tr = h('tr', {
       class: [o.rowClass && o.rowClass(r), (o.onRow || o.onOpen) && 'is-click'], tabindex: 0, 'data-key': o.rowKey ? o.rowKey(r) : null,
       'data-q': o.text ? o.text(r).toLocaleLowerCase('tr') : null, 'data-g': o.group ? o.group(r) : null,
-      onclick: o.onRow ? (e) => { if (/** @type {HTMLElement} */ (e.target).closest('button,a,input,select,label')) return; o.onRow(r); } : null,
+      onclick: o.onRow ? (e) => { if (/** @type {HTMLElement} */ (e.target).closest('button,a,input,select,label')) return; o.onRow(r, e); } : null,
       ondblclick: o.onOpen ? (e) => { if (/** @type {HTMLElement} */ (e.target).closest('button,a,input,select,label')) return; o.onOpen(r); } : null,
       onkeydown: (e) => {
         if (e.key === 'Enter') { (o.onOpen || o.onRow)?.(r); }

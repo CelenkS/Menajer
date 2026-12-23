@@ -7,7 +7,12 @@ import { POS, POS_XY } from './football.js';
  * @param {{series:{name:string, color:string, values:number[]}[], labels:string[], height?:number, fmt?:(v:number)=>string, label:string, zero?:boolean}} o
  */
 export function lineChart(o) {
-  const W = 640, H = o.height || 220, pl = 56, pr = 92, pt = 14, pb = 26;
+  // o.htmlAxis: the plot stretches to the box at a fixed CSS height and every label is HTML, so text keeps its size on any width.
+  const HX = !!o.htmlAxis;
+  const W = 640, H = o.height || 220, pl = HX ? 40 : 56, pr = HX ? 70 : 92, pt = 14, pb = 26;
+  const ax = []; const pct = (x, y) => ({ left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%` });
+  const txt = (x, y, cls, anchor, t) => { if (HX) ax.push(h('span', { class: `k-chart__h ${cls} is-${anchor}`, style: pct(x, y) }, t)); else return s('text', { x, y: y + 4, 'text-anchor': anchor, class: cls }, t); return null; };
+  const add = (el) => { if (el) g.appendChild(el); };
   const all = o.series.flatMap((x) => x.values);
   let lo = Math.min(...all), hi = Math.max(...all); if (o.zero !== false) lo = Math.min(0, lo);
   const pad = (hi - lo) * 0.08 || 1; hi += pad;
@@ -16,9 +21,9 @@ export function lineChart(o) {
   const Y = (v) => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb);
   const f = o.fmt || ((v) => String(Math.round(v)));
   const ticks = 4;
-  const g = s('svg', { class: 'k-chart', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.label, preserveAspectRatio: 'none' });
-  for (let i = 0; i <= ticks; i++) { const v = lo + ((hi - lo) * i) / ticks; const y = Y(v); g.appendChild(s('line', { x1: pl, x2: W - pr, y1: y, y2: y, class: 'k-chart__grid' })); g.appendChild(s('text', { x: pl - 8, y: y + 4, 'text-anchor': 'end', class: 'k-chart__ax' }, f(v))); }
-  o.labels.forEach((l, i) => { if (n > 8 && i % 2) return; g.appendChild(s('text', { x: X(i), y: H - 6, 'text-anchor': 'middle', class: 'k-chart__ax' }, l)); });
+  const g = s('svg', { class: HX ? 'k-chart k-chart--fix' : 'k-chart', style: HX ? `height:${H}px` : null, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.label, preserveAspectRatio: 'none' });
+  for (let i = 0; i <= ticks; i++) { const v = lo + ((hi - lo) * i) / ticks; const y = Y(v); g.appendChild(s('line', { x1: pl, x2: W - pr, y1: y, y2: y, class: 'k-chart__grid' })); add(txt(pl - 8, y, 'k-chart__ax', 'end', f(v))); }
+  o.labels.forEach((l, i) => { if (n > 8 && i % 2) return; add(HX ? txt(X(i), H - 10, `k-chart__ax${i % 2 && i !== n - 1 ? ' is-odd' : ''}`, 'middle', l) : s('text', { x: X(i), y: H - 6, 'text-anchor': 'middle', class: 'k-chart__ax' }, l)); });
   // end labels: nudge apart if close
   const ends = o.series.map((x) => ({ x, y: Y(x.values[x.values.length - 1]) })).sort((a, b) => a.y - b.y);
   for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
@@ -26,13 +31,14 @@ export function lineChart(o) {
     const d = sr.values.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('');
     g.appendChild(s('path', { d, fill: 'none', stroke: sr.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke' }));
     const e = ends.find((x) => x.x === sr); const li = sr.values.length - 1;
-    g.appendChild(s('circle', { cx: X(li), cy: Y(sr.values[li]), r: 4, fill: sr.color, stroke: 'var(--s1)', 'stroke-width': 2 }));
-    g.appendChild(s('text', { x: X(li) + 10, y: e.y + 4, class: 'k-chart__lbl' }, sr.name));
+    if (HX) ax.push(h('i', { class: 'k-chart__dot', style: { ...pct(X(li), Y(sr.values[li])), background: sr.color } }));
+    else g.appendChild(s('circle', { cx: X(li), cy: Y(sr.values[li]), r: 4, fill: sr.color, stroke: 'var(--s1)', 'stroke-width': 2 }));
+    add(HX ? txt(X(li) + 10, e.y, 'k-chart__lbl', 'start', sr.name) : s('text', { x: X(li) + 10, y: e.y + 4, class: 'k-chart__lbl' }, sr.name));
   }
   const cross = s('line', { y1: pt, y2: H - pb, class: 'k-chart__cross', visibility: 'hidden' });
   g.appendChild(cross);
   const tip = h('div', { class: 'k-ctip', hidden: true });
-  const wrap = h('div', { class: 'k-chartw' }, g, tip,
+  const wrap = h('div', { class: 'k-chartw' }, HX ? h('div', { class: 'k-chart__box' }, g, ax) : g, tip,
     h('div', { class: 'k-legend' }, o.series.map((x) => h('span', null, h('i', { style: { background: x.color } }), x.name))));
   g.addEventListener('pointermove', (e) => {
     const r = g.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * W;

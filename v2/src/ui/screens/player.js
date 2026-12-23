@@ -110,7 +110,21 @@ function compMap(p) {
   }
   return h('div', { class: 'pp-cmapw' }, wrap,
     h('ul', { class: 'pp-cleg' }, ['nat', 'acc', 'com', 'unc'].map((k) => h('li', null, h('i', { class: `is-${k}` }), D.COMP_TR[k]))),
-    known ? h('ul', { class: 'pp-cpos' }, list.filter((x) => x.k === 'nat' || x.k === 'acc' || x.k === 'com').sort((a, b) => b.ovr - a.ovr).slice(0, 4).map((x) => h('li', null, posChip(x.pos), h('span', null, D.COMP_TR[x.k]), h('b', { class: 'num' }, x.ovr)))) : null);
+    known ? posStrength(list) : null);
+}
+/** Strength at every position he can fill, strongest first, with a bar; and what playing off his natural spot costs. */
+function posStrength(list) {
+  const rows = list.filter((x) => x.k && x.ovr != null).sort((a, b) => b.ovr - a.ovr).slice(0, 7);
+  if (!rows.length) return null;
+  const nat = rows.find((x) => x.k === 'nat'); const best = rows[0];
+  const sc = (v) => `${Math.max(4, Math.min(100, (v - 30) / 0.65))}%`;
+  const off = rows.filter((x) => x.k !== 'nat');
+  const worst = off.length && nat ? off[off.length - 1] : null;
+  return h('div', { class: 'pp-cpos' },
+    h('ul', null, rows.map((x) => h('li', { class: `is-${x.k}` }, posChip(x.pos), h('span', null, POS[x.pos]?.[1] || x.pos, h('small', null, D.COMP_TR[x.k])),
+      h('i', { class: 'pp-cpos__bar', 'aria-hidden': 'true' }, h('u', { style: { width: sc(x.ovr) } })), h('b', { class: 'num' }, x.ovr)))),
+    nat && worst && worst.ovr < nat.ovr ? h('p', { class: 'mu t-s' }, tl('Doğal mevkisi dışında güç {a} ile {b} arasında düşer.', 'Away from his natural spot he loses {a} to {b} points.', { a: Math.max(0, nat.ovr - off[0].ovr), b: nat.ovr - worst.ovr }))
+      : best && best.k !== 'nat' ? h('p', { class: 'mu t-s' }, tl('En güçlü olduğu yer: {p}.', 'Strongest at: {p}.', { p: POS[best.pos]?.[1] || best.pos })) : null);
 }
 function rolesPanel(p) {
   if (fogHidden(p)) return null;
@@ -128,11 +142,14 @@ function starsFix(v) {
 /** Last n ratings as bars, with result and opponent under each. */
 export function ratingBars(log, o = {}) {
   if (!log.length) return empty('chart', 'Henüz maç yok', 'Oynadıkça maç puanları burada görünür.');
-  const pad = o.n ? Array.from({ length: Math.max(0, o.n - log.length) }, () => null) : [];
+  const left = o.n ? Math.max(0, o.n - log.length) : 0;
+  const pad = left && o.compact ? Array.from({ length: left }, () => null) : [];
+  // Fewer matches than slots: the played ones from the left, then one dashed slot for the rest, so the gap reads as "still to come".
+  const rest = left && !o.compact ? h('li', { class: 'pp-bars__rest', style: { 'grid-column': `span ${left}` } }, h('i', null, h('b', null, tl('{n} maç daha', '{n} more matches', { n: left })), h('small', null, 'Oynadıkça burada görünür'))) : null;
   return h('ol', { class: ['pp-bars', o.compact && 'is-compact'], 'aria-label': `Son ${log.length} maç puanı` }, [...pad, ...log].map((m) => (m == null ? h('li', { class: 'is-none', 'aria-hidden': 'true' }, h('i'), h('span', null, ''), h('small', null, ''))
     : h('li', { 'data-tip': `${fmt.dm(m.date)} · ${compN(m.compId)} · ${m.home ? '' : '@'}${clubN(m.opp)} ${m.gf}-${m.ga}${m.g ? ` · ${m.g} gol` : ''}${m.a ? ` · ${m.a} asist` : ''}${m.motm ? ' · maçın oyuncusu' : ''}${m.started ? '' : ' · yedekten'}` },
       h('i', { class: `is-${rTone(m.rating)}`, style: { height: `${Math.max(8, Math.min(100, (m.rating - 4.5) / 5 * 100))}%` } }, m.motm ? h('em', { 'aria-hidden': 'true' }, '★') : null),
-      h('span', { class: 'num' }, fmt.dec(m.rating, 1)), h('small', { class: `is-${m.res}` }, o.compact ? m.res === 'W' ? 'G' : m.res === 'L' ? 'M' : 'B' : clubN(m.opp))))));
+      h('span', { class: 'num' }, fmt.dec(m.rating, 1)), h('small', { class: `is-${m.res}` }, o.compact ? m.res === 'W' ? 'G' : m.res === 'L' ? 'M' : 'B' : clubN(m.opp))))), rest);
 }
 function formPanel(p) {
   const log = D.matchLog(p.id, 10);
@@ -364,7 +381,7 @@ function tabCon(p) {
 }
 function tabDev(p) {
   const ser = p.own ? D.abilitySeries(p.id) : null;
-  const chart = ser && ser.weeks.length >= 2 ? lineChart({ series: [{ name: 'Güç', color: 'var(--gold)', values: ser.ovr }, { name: 'Potansiyel', color: 'var(--good)', values: ser.weeks.map(() => ser.pot) }], labels: ser.weeks.map((w) => fmt.dm(w)), height: 200, zero: false, label: 'Güç gelişimi' })
+  const chart = ser && ser.weeks.length >= 2 ? lineChart({ series: [{ name: 'Güç', color: 'var(--gold)', values: ser.ovr }, { name: 'Potansiyel', color: 'var(--good)', values: ser.weeks.map(() => ser.pot) }], labels: ser.weeks.map((w) => fmt.dm(w)), height: 200, zero: false, label: 'Güç gelişimi', htmlAxis: true })
     : empty('chart', 'Henüz geçmiş yok', p.own ? 'Gelişim her pazartesi kaydedilir; birkaç hafta sonra eğri burada oluşur.' : 'Gelişim geçmişi yalnız kendi oyuncularımız için tutulur.');
   const m = ser?.months?.[ser.months.length - 1];
   const F = [['ptF', 'Forma süresi'], ['coachF', 'Antrenörler'], ['facF', 'Tesisler'], ['persF', 'Kişilik'], ['leagueF', 'Lig seviyesi'], ['intF', 'Antrenman yoğunluğu']];

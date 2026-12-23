@@ -114,6 +114,17 @@ test('every screen opens without errors and a match plays through to the result'
     assert.deepEqual(moved, { xi: false, bench: true }, 'player menu moves a starter to the bench');
     await page.evaluate(async ([sl, pid]) => { const m = await import('/src/ui/port.js'); m.act.setSlot(sl, pid); }, [slot, starter]);
 
+    // Act 1d: Kadro depth view, and every tab of a player profile renders without errors.
+    await page.evaluate(() => { location.hash = '#/kadro?v=depth'; }); await page.waitForTimeout(400);
+    assert.ok(await page.locator('.sq5-depth .sq5-dc').count() >= 5, 'depth view shows position cards');
+    await page.evaluate((pid) => { location.hash = `#/oyuncu/${pid}`; }, starter); await page.waitForTimeout(400);
+    const tabs = await page.$$eval('.pp-tabs [data-tab]', (b) => b.map((x) => x.getAttribute('data-tab')));
+    assert.ok(tabs.length >= 6, `profile has its tabs (${tabs.join(',')})`);
+    for (const t of tabs) {
+      await page.click(`.pp-tabs [data-tab="${t}"]`); await page.waitForTimeout(200);
+      assert.equal(await page.getAttribute('.pp-tabs [data-tab].is-on', 'data-tab'), t, `profile tab ${t} opens`);
+    }
+
     // Act 2: play the next match and open its result.
     const hash = await page.evaluate(async () => {
       const m = await import('/src/ui/port.js');
