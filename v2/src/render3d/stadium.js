@@ -332,6 +332,54 @@ function grassShading(THREE, m, det, lite, night) {
   m.customProgramCacheKey = () => 'turf-hq-3' + (night ? 'n' : 'd');
 }
 
+/**
+ * Impostor fan (one quad per fan, 2 triangles instead of a 32-triangle torso and head): the vertex shader turns the
+ * quad to face the camera about the vertical, keeps the crowd motion (bob, jump, stand, the wave) and passes the
+ * quad coordinates; the fragment shader cuts the silhouette (rounded shoulders, neck, head with hair, raised arms
+ * when the stand is up) with an anti-aliased edge (alpha to coverage under MSAA, a one-pixel fringe otherwise) and
+ * colours it: shirt from the instance colour, skin and hair from a hash of the seat position.
+ * @param {any} sh three.js shader @param {any} U shared crowd uniforms
+ */
+function impostorShader(sh, U) {
+  Object.assign(sh.uniforms, U);
+  sh.vertexShader = 'uniform float uTime; uniform float uHype; uniform float uWave; uniform vec2 uSideHype; uniform vec4 uEye; attribute float aAway;\nvarying vec2 vQ; varying vec3 vSkin; varying vec3 vHair; varying float vArm;\n' + sh.vertexShader
+    .replace('#include <beginnormal_vertex>', `
+      vec3 ip = vec3(instanceMatrix[3]); vec3 ipw = (modelMatrix * vec4(ip, 1.0)).xyz; vec3 toC = cameraPosition - ipw;
+      mat3 IM = mat3(modelMatrix) * mat3(instanceMatrix); vec3 iax = IM[0], iaz = IM[2];
+      vec2 cd = vec2(dot(toC, iax) / dot(iax, iax), dot(toC, iaz) / dot(iaz, iaz)); cd = normalize(cd + vec2(0.0, 1e-4));
+      vec3 bR = vec3(cd.y, 0.0, -cd.x), bD = vec3(cd.x, 0.0, cd.y);
+      vec3 objectNormal = normalize(bD + bR * (position.x / 0.27) * 0.6 + vec3(0.0, 0.3, 0.0));`)
+    .replace('#include <begin_vertex>', `
+      vec3 transformed = bR * position.x + vec3(0.0, position.y, 0.04) + bD * 0.12;
+      vQ = position.xy;
+      float ph = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453);
+      float hy = uHype + (aAway > 0.5 ? uSideHype.y : uSideHype.x);
+      float jump = hy * max(0.0, sin(uTime * (6.0 + ph * 5.0) + ph * 6.283)) * 0.32;
+      float ang = atan(ipw.z - 34.0, ipw.x - 52.5); float wv = uWave < 0.0 ? 0.0 : exp(-pow(mod(ang - uWave + 3.14159, 6.28318) - 3.14159, 2.0) * 30.0);
+      float stand = clamp(hy * 1.6 + wv, 0.0, 1.0);
+      transformed.y *= 1.0 + 0.45 * stand; transformed.y += jump + wv * 0.45 + 0.025 * sin(uTime * 1.3 + ph * 40.0);
+      vArm = clamp(stand * 1.4 - 0.25, 0.0, 1.0) * step(0.6, ph) + wv;
+      { float hh = fract(sin(dot(ip.xz, vec2(7.13, 3.71))) * 9631.7);
+        vSkin = mix(vec3(0.95, 0.76, 0.62), vec3(0.34, 0.21, 0.13), hh * hh) * 0.72;
+        float hv = fract(hh * 13.7); vHair = (hv < 0.62 ? vec3(0.05, 0.04, 0.035) : hv < 0.82 ? vec3(0.24, 0.15, 0.08) : hv < 0.92 ? vec3(0.62, 0.48, 0.27) : vec3(0.55, 0.55, 0.53)) * 0.8; }
+      if (distance(ip, uEye.xyz) < uEye.w) transformed *= 0.0;`);
+  sh.fragmentShader = 'varying vec2 vQ; varying vec3 vSkin; varying vec3 vHair; varying float vArm;\n' + sh.fragmentShader
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      vec2 fq = vQ;
+      float dH = (length((fq - vec2(0.0, 0.71)) / vec2(0.118, 0.135)) - 1.0) * 0.118;
+      float hw = mix(0.15, 0.205, smoothstep(0.15, 0.5, fq.y));
+      vec2 dq = abs(fq - vec2(0.0, 0.37)) - vec2(hw, 0.215) + 0.065; float dT = length(max(dq, 0.0)) + min(max(dq.x, dq.y), 0.0) - 0.065;
+      float dN = max(abs(fq.x) - 0.052, abs(fq.y - 0.6) - 0.06);
+      float dA = vArm > 0.3 ? max(abs(abs(fq.x) - 0.215) - 0.042, abs(fq.y - 0.8) - 0.24) : 1.0;
+      float dF = min(min(dH, dT), min(dN, dA));
+      float fwq = fwidth(dF) + 1e-5; float cov = clamp(0.5 - dF / fwq, 0.0, 1.0);
+      if (cov < 0.02) discard;
+      if (dH <= min(dT, dA) || dN <= min(dT, dA)) diffuseColor.rgb = (dH < dN && fq.y > 0.735 + 0.25 * fq.x * fq.x) ? vHair : vSkin;
+      else if (dA < dT && fq.y > 0.985) diffuseColor.rgb = vSkin;
+      diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.14, 0.42, fq.y)) * (1.0 - 0.18 * smoothstep(0.08, 0.2, abs(fq.x)) * step(fq.y, 0.6));
+      diffuseColor.a = cov;`);
+}
+
 export function buildStadium(THREE, o) {
   const night = o.night !== false, lite = !!o.lite;
   const sty = o.style || stadiumStyleFor(o.country || 'TR', { id: o.clubId, name: o.name, stadium: o.kind ? { kind: o.kind } : null });
@@ -546,7 +594,8 @@ export function buildStadium(THREE, o) {
   // ---------- seats and crowd (instanced) ----------
   const fill = o.crowd ? Math.max(0.03, Math.min(1, o.crowd.fill ?? 0.8)) : 0.8;
   // instance budget: per device (lite) and per graphics tier (o.crowdK, render3d/quality.js)
-  const CAP = Math.round((lite ? 12000 : 30000) * Math.max(0.3, Math.min(1, o.crowdK ?? 1)));
+  // (impostor fans cost 2 triangles, fewer than the 4 of a shirt-coloured seat, so that budget is far higher)
+  const CAP = Math.round((o.crowdImp ? (lite ? 24000 : 40000) : lite ? 12000 : 30000) * Math.max(o.crowdImp ? 0.6 : 0.3, Math.min(1, o.crowdK ?? 1)));
   const rr = rng((o.seed || 11) * 7 + 3);
   // occupancy leans toward the stands the cameras see: the far stand and the ends fill first (fans who would sit behind
   // the broadcast camera are, in effect, moved into view); the near (main) stand keeps a thinner crowd
@@ -590,7 +639,10 @@ export function buildStadium(THREE, o) {
   const seatDark = new THREE.Color(0x1b2024), seatTmp = new THREE.Color();
   const seatCol = (s, tc) => seatTmp.copy(seatCol0(s, tc)).multiplyScalar(sty.seats === 'mixed' || sty.seats === 'plain' ? 0.5 : 0.42).lerp(seatDark, 0.35);
   const seated = (L) => L.filter((x) => !x[9]);
-  const emptyS = seated(emptyL), fansS = seated(fans), impS = imp;   // capped-out fans still show as a shirt-coloured block
+  // impostor crowd (o.crowdImp, the match view): every fan is one camera-facing quad drawn by the shader, so the seat
+  // under an occupied place is never seen and is not drawn (the seat preview keeps the 3D fans and their seats)
+  const IMPF = !!o.crowdImp;
+  const emptyS = seated(emptyL), fansS = IMPF ? [] : seated(fans), impS = imp;   // capped-out fans still show as a shirt-coloured block
   const nSeat = emptyS.length + impS.length + fansS.length;   // every seated fan has a seat under them (seen when a near fan is hidden for the seat view)
   let seatMesh = null;
   if (nSeat) {
@@ -602,7 +654,12 @@ export function buildStadium(THREE, o) {
     for (const s of impS) { q.setFromAxisAngle(pv.set(0, 1, 0), s[3]); M.compose(pv.set(s[0], s[1] + 0.08, s[2]), q, sc.set(1, 1.25, 1)); seatMesh.setMatrixAt(i, M); seatMesh.setColorAt(i++, shirt(s).multiplyScalar(0.8)); }
     seatMesh.instanceMatrix.needsUpdate = true; seatMesh.instanceColor.needsUpdate = true; seatMesh.computeBoundingSphere(); group.add(seatMesh);
   }
-  const fig = (() => {
+  const fig = IMPF ? (() => {
+    // one quad (the shader turns it to face the camera about the vertical and cuts the silhouette): x across, y up
+    const geo = keep(new THREE.BufferGeometry()); const X = 0.27, Y0 = 0.13, Y1 = 1.08;
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([-X, Y0, 0, X, Y0, 0, X, Y1, 0, -X, Y1, 0], 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+    geo.setIndex([0, 1, 2, 0, 2, 3]); geo.boundingSphere = null; return geo; })() : (() => {
     // a seated fan: shoulders-and-torso block (shirt colour, per instance), a round head (skin from the instance's position
     // hash) with hair on top. The part id goes to the shader as an attribute.
     const torso = new THREE.BoxGeometry(0.4, 0.42, 0.24).translate(0, 0.36, 0.04); { const p = torso.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0.3) p.setX(i, p.getX(i) * 0.78); }
@@ -616,7 +673,8 @@ export function buildStadium(THREE, o) {
   const crowdU = { uTime: { value: 0 }, uHype: { value: 0.1 }, uWave: { value: -1 }, uSideHype: { value: new THREE.Vector2(0, 0) }, uEye: { value: new THREE.Vector4(0, -999, 0, 0) } };
   eyeU = crowdU.uEye;
   const crowdM = std({ roughness: 0.9 });
-  crowdM.onBeforeCompile = (sh) => {
+  if (IMPF) { crowdM.alphaToCoverage = true; crowdM.onBeforeCompile = (sh) => impostorShader(sh, crowdU); crowdM.customProgramCacheKey = () => 'crowd-imp-1'; }
+  else crowdM.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, crowdU);
     sh.vertexShader = 'uniform float uTime; uniform float uHype; uniform float uWave; uniform vec2 uSideHype; uniform vec4 uEye; attribute float aPart; attribute float aAway;\n' + sh.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
       { vec3 ipc = vec3(instanceMatrix[3]); float hh = fract(sin(dot(ipc.xz, vec2(7.13, 3.71))) * 9631.7);

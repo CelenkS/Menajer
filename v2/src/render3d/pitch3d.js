@@ -16,7 +16,7 @@ import * as THREE from '../../vendor/three/three.module.js';
 import { createCam3d, follow3d, cineShot, MODES3D } from './cam3d.js';
 import { newPose, locomotion, clipPose, blendPose, cycleLen, dribbleOffset, CH } from './pose.js';
 import { createFigure, applyPose, figureLight } from './body.js';
-import { loadAthlete, createAthlete } from './athlete.js';
+import { loadAthlete, createAthlete, SHADOW_LAYER } from './athlete.js';
 import { gfxTier } from './quality.js';
 import { buildStadium, rng } from './stadium.js';
 import { curlFlight, curlAt } from './curl.js';
@@ -61,6 +61,7 @@ export function createPitch3d(canvas, o) {
   const hemi = new THREE.HemisphereLight(night ? 0x9fb4d6 : 0xcfe3ff, night ? 0x1d2b22 : 0x3d4a36, night ? 0.9 : 1.1); scene.add(hemi);
   const key = new THREE.DirectionalLight(night ? 0xfff3e2 : 0xffe6c2, night ? 2.4 : 3.3); key.castShadow = true;
   const SM = TIER.shadow; key.shadow.mapSize.set(SM, SM); const SB = 40; Object.assign(key.shadow.camera, { left: -SB, right: SB, top: SB, bottom: -SB, near: 20, far: 260 });
+  key.shadow.camera.layers.enable(SHADOW_LAYER);   // the players' coarse shadow casters (athlete.js shadowProxy)
   key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03; key.shadow.radius = 2.5; key.shadow.intensity = night ? 0.85 : 0.95;
   scene.add(key); scene.add(key.target);
   const KEYDIR = night ? new THREE.Vector3(-0.42, 0.85, 0.6).normalize() : new THREE.Vector3(-0.45, 0.6, -0.66).normalize();   // day: an afternoon sun behind the far stand, low enough to throw its shadow (render3d/sunshade.js)
@@ -88,7 +89,7 @@ export function createPitch3d(canvas, o) {
   // the ground: capacity (tiers), the club's colours (seats) and its design choices (club.design.stadium {roof, pitch}),
   // whichever the screen passes (o.seats / o.stadium / o.colors, or the same keys on o.crowd); defaults by size otherwise
   const C0 = o.crowd || {}; const SD = o.stadium || C0.stadium || {};
-  const stOpts = () => ({ night, lite, floodlit: true, sunDir: [KEYDIR.x, KEYDIR.y, KEYDIR.z], kits, crowd: o.crowd, crowdK: TIER.crowdK, panels: boardPanels(o.city, C0.name, kits[0]), font: FONT, seed: 11,
+  const stOpts = () => ({ night, lite, floodlit: true, sunDir: [KEYDIR.x, KEYDIR.y, KEYDIR.z], kits, crowd: o.crowd, crowdK: TIER.crowdK, crowdImp: true, panels: boardPanels(o.city, C0.name, kits[0]), font: FONT, seed: 11,
     seats: o.seats || C0.seats || (o.big ? 42000 : 24000), colors: o.colors || C0.colors || [C0.hc || kits[0].main, C0.hc2 || kits[0].sec],
     roof: SD.roof, pitch: SD.pitch, kind: SD.kind, name: C0.name, city: o.city, country: o.country || C0.country || '', clubId: o.clubId ?? C0.clubId, style: o.style || C0.style });
   // the national weather sets the air: fog colour/range and exposure (render3d/stadium.js stadiumStyleFor)
@@ -141,7 +142,7 @@ export function createPitch3d(canvas, o) {
     if (v && (v.side !== info.side || v.gk !== !!info.gk)) { v.fig.dispose(); vis.delete(id); v = null; }
     if (v) return v;
     const look = info.look || lookFor({ id });
-    const fo = { kit: info.kit || kits[info.side] || kits[0], gk: !!info.gk, num: info.num, name: info.name, look, shadow: true, hi: !lite, lod: TIER.lod };
+    const fo = { kit: info.kit || kits[info.side] || kits[0], gk: !!info.gk, num: info.num, name: info.name, look, shadow: true, shadowProxy: true, hi: !lite, lod: TIER.lod };
     const fig = ATH ? createAthlete(THREE, ATH, fo) : createFigure(THREE, fo);
     scene.add(fig.root);
     v = { id, fig, side: info.side, gk: !!info.gk, P: newPose(), Pc: newPose(), Po: newPose(), Pf: newPose(), fade: 0, key: '', ph: Math.random() * TAU, odo: null, ang: 0, sp: 0, roll: 0, seen: 0, seed: (Number(id) * 2654435761 >>> 0) % 997, px: 0, py: 0, angInit: false, back: false, acc: 0, sp0: 0, dir: 0, lastClip: '', fadeD: 0.14 };

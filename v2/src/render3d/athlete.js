@@ -224,6 +224,11 @@ function hairMaterial(THREE, A, look, style) {
   m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2;
   return m;
 }
+/** Layer of the shadow-only caster meshes (enable it on the shadow camera: light.shadow.camera.layers.enable(SHADOW_LAYER)). */
+export const SHADOW_LAYER = 1;
+let SHM = null;
+/** shared material of the shadow casters (never drawn in the view: only its depth variant is used) */
+function shadowMat(THREE) { if (!SHM) SHM = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); return SHM; }
 /** a stable 0..1 hash of a string */
 const h01 = (s, k = 1) => { let h = 2166136261 ^ k; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return ((h >>> 0) % 10007) / 10007; };
 
@@ -246,8 +251,16 @@ export function createAthlete(THREE, A, o) {
   const skel = new THREE.Skeleton(bones, inv);
   const mesh = new THREE.SkinnedMesh(geometry(THREE, A, lod), mat); mesh.add(bones[0]); mesh.bind(skel, new THREE.Matrix4());
   mesh.morphTargetInfluences = [Math.max(0, h01(seed, 7) * 1.1 - 0.3), Math.max(0, h01(seed, 8) * 1.1 - 0.45)];
-  mesh.castShadow = o.shadow !== false; mesh.receiveShadow = true; mesh.frustumCulled = false;
+  mesh.receiveShadow = true; mesh.frustumCulled = false;
   const root = new THREE.Group(); root.add(mesh);
+  // shadow caster: the coarsest LOD on the same skeleton, on layer 1 only (the shadow camera renders layers 0 and 1, the
+  // view camera only 0; see SHADOW_LAYER), so the shadow pass never pays for the close-up mesh
+  let shadowMesh = null;
+  if (o.shadow !== false) {
+    if (o.shadowProxy) { shadowMesh = new THREE.SkinnedMesh(geometry(THREE, A, A.lods.length - 1), shadowMat(THREE)); shadowMesh.bind(skel, new THREE.Matrix4());
+      shadowMesh.morphTargetInfluences = mesh.morphTargetInfluences; shadowMesh.castShadow = true; shadowMesh.frustumCulled = false; shadowMesh.layers.set(SHADOW_LAYER); root.add(shadowMesh); }
+    else mesh.castShadow = true;
+  }
   const style = look.style || 'short'; let hair = null, hmat = null;
   const hg = style === 'bald' ? null : hairGeometry(THREE, A, A.hair[style] ? style : 'short');
   if (hg) { hmat = hairMaterial(THREE, A, look, style); hair = new THREE.SkinnedMesh(hg, hmat); hair.bind(skel, new THREE.Matrix4()); hair.castShadow = false; hair.morphTargetInfluences = mesh.morphTargetInfluences; hair.frustumCulled = false; root.add(hair); }
