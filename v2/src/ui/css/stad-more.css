@@ -445,3 +445,55 @@ a.gx-scs__i{color:inherit;text-decoration:none} a.gx-scs__i:hover b{color:var(--
 :root[data-skin=stad] .k-tbl th .k-th{font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;display:inline-flex;align-items:center;gap:4px}
 :root[data-skin=stad] .k-tbl th[aria-sort] .k-th{color:var(--gold2)}
 @media (max-width:900px){ .tn-band .gx-scs__i{flex:1 1 30%} .tn-band .gx-scs__i>span{display:none} .tn-band .gx-scs__i small{font-size:9.5px;letter-spacing:.1em} }
+/* ===== Maçlar: Fikstür, Puan durumu, Kupa, Avrupa (cpx-*) ===== */
+.cpx-scs .gx-scs__i{flex:1 1 0}
+.cpx-up{margin-bottom:var(--gutter,24px)}
+.cpx-up__l{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;padding:4px 22px 20px}
+.cpx-nx{display:grid;gap:10px;padding:14px 14px 12px;border-radius:16px;background:var(--s1);box-shadow:inset 0 0 0 1px var(--hair);color:var(--tx);text-decoration:none;position:relative;overflow:hidden}
+.cpx-nx::before{content:'';position:absolute;left:0;right:0;top:0;height:3px;background:var(--hair)}
+.cpx-nx.is-ok::before{background:var(--good)} .cpx-nx.is-md::before{background:var(--gold)} .cpx-nx.is-hi::before{background:var(--neg)}
+.cpx-nx:hover{box-shadow:inset 0 0 0 1px var(--gold)}
+.cpx-nx__t{display:flex;align-items:baseline;justify-content:space-between;gap:6px} .cpx-nx__t b{font:600 16px/1 var(--f-title)} .cpx-nx__t small{font-size:11.5px;color:var(--mu)}
+.cpx-nx__o{display:flex;align-items:center;gap:10px;min-width:0} .cpx-nx__o b{font:600 14px/1.2 var(--f-sans)}
+.cpx-nx__m{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;color:var(--tx2);min-width:0}
+.cpx-bar{flex-wrap:wrap;gap:10px}
+.cpx-fx .cp-fx__r{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;border-bottom:1px solid var(--hair)}
+.cpx-fx .cp-fx__r>a{grid-template-columns:48px 190px minmax(0,1fr) minmax(0,240px) auto;border-bottom:0;padding-right:6px}
+.cpx-fx .cp-fx__r>.kx-more{justify-self:center}
+.cpx-fx__m{display:flex;align-items:center;gap:10px;min-width:0;font-size:12px;color:var(--tx2)} .cpx-fx__m>span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap} .cpx-fx__m>.cpx-fx__sc{min-width:0} .cpx-fx__sc>.ell{min-width:0}
+.cpx-fx__m .k-form i{width:16px;height:16px;font-size:9px}
+.cpx-views{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:0 22px 12px}
+.cpx-views small{font-size:12px}
+.cpx-reset{margin-left:auto;font:600 12px/1 var(--f-sans);color:var(--gold);background:none;border:0;cursor:pointer;padding:6px 0} .cpx-reset:hover{color:var(--gold2)}
+.cpx-pred{display:inline-flex;align-items:center;gap:3px} .cpx-pred small{font-size:9px}
+.cpx-gd-up{color:var(--good-tx,var(--good))} .cpx-gd-dn{color:var(--neg)}
+.cpx-hint{margin-left:auto;font-size:11.5px}
+@media (min-width:901px){ :root[data-skin=stad] .cp-main .k-tbl td.is-sticky{background:transparent} }
+.cpx-st__b{display:grid;gap:14px}
+.cpx-st__top{display:flex;align-items:center;gap:14px} .cpx-st__top b.cpx-st__pos{font:600 44px/1 var(--f-title);color:var(--gold2)}
+.cpx-st__top>span{display:grid;gap:3px;flex:1;min-width:0} .cpx-st__top small{font:var(--lbl);letter-spacing:.16em;text-transform:uppercase;color:var(--mu)} .cpx-st__top b{font:600 15px/1.2 var(--f-sans)}
+.cpx-st__l{display:grid} .cpx-st__l li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--hair);font-size:13px;color:var(--tx2)}
+.cpx-st__l li:last-child{border-bottom:0} .cpx-st__l b{color:var(--tx);font-weight:600} .cpx-st__l b.is-ok{color:var(--good-tx,var(--good))} .cpx-st__l b.is-neg{color:var(--neg)}
+.cpx-pc{margin:0;display:grid;gap:4px} .cpx-pc svg{width:100%;height:auto;display:block}
+.cpx-pc__g{stroke:var(--hair);stroke-width:1} .cpx-pc__ax{font:500 9px var(--f-sans);fill:var(--mu)}
+.cpx-pc__l{fill:none;stroke:var(--gold);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.cpx-pc__dot{fill:var(--gold)} .cpx-pc__now{fill:var(--gold2);stroke:var(--s1);stroke-width:2}
+.cpx-pc figcaption{font-size:11.5px;color:var(--mu)}
+.cpx-ld__seg{padding:0 22px 10px}
+.cpx-sc li{grid-template-columns:24px minmax(0,1fr) 18px 44px} .cpx-sc li.is-me{background:color-mix(in srgb,var(--gold) 10%,transparent)}
+.cpx-sc__n{display:grid;min-width:0;line-height:1.25} .cpx-sc__n small{font-size:11px;color:var(--mu)}
+.cpx-rnav{display:inline-flex;gap:6px} .cpx-rnav .kx-more{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--s1);box-shadow:inset 0 0 0 1px var(--hair);color:var(--tx2);border:0;cursor:pointer}
+.cpx-rnav .kx-more:disabled{opacity:.35;cursor:default} .cpx-rnav .kx-more:not(:disabled):hover{color:var(--gold2)}
+.cpx-rd__s{text-align:center;color:inherit;text-decoration:none;font-weight:700} a.cpx-rd__s[href]:hover{color:var(--gold2)}
+.cpx-fx .kx-more{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:transparent;border:0;color:var(--mu);cursor:pointer} .cpx-fx .kx-more:hover{color:var(--gold2);background:var(--s1)}
+@media (max-width:1280px){ .cpx-fx .cp-fx__r>a{grid-template-columns:48px 150px minmax(0,1fr) auto} .cpx-fx__m{display:none} .cpx-up__l{grid-template-columns:repeat(3,minmax(0,1fr))} .cpx-up__l>:nth-child(n+4){display:none} }
+@media (max-width:900px){
+  .cpx-scs .gx-scs__i{flex:1 1 30%;min-width:0;padding:12px 14px} .cpx-scs .gx-scs__i b{font-size:20px} .cpx-scs .gx-scs__i>span{display:none} .cpx-scs .gx-scs__i small{font-size:9.5px;letter-spacing:.1em}
+  .cpx-up__l{display:flex;overflow-x:auto;padding:4px 14px 16px} .cpx-up__l>.cpx-nx{flex:0 0 150px;display:grid} .cpx-up__l>:nth-child(n+4){display:grid}
+  .cpx-bar{flex-wrap:nowrap;overflow-x:auto} .cpx-bar .k-seg{flex:none}
+  .cpx-fx .cp-fx__r{grid-template-columns:minmax(0,1fr) 36px}
+  .cpx-fx .cp-fx__r>a{grid-template-columns:40px minmax(0,1fr) auto;gap:10px;padding:10px 0 10px 14px}
+  .cpx-fx .cp-fx__c{grid-column:2;grid-row:2} .cpx-fx .cp-fx__o{grid-column:2;grid-row:1} .cpx-fx .cp-fx__d{grid-row:1/3} .cpx-fx .cp-fx__s{grid-column:3;grid-row:1/3}
+  .cpx-fx .cp-fx__o small{display:none}
+  .cpx-views{padding:0 14px 10px} .cpx-ld__seg{padding:0 14px 10px} .cpx-hint{display:none!important}
+}

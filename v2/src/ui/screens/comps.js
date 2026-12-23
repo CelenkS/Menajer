@@ -4,11 +4,13 @@ import { h, icon, btn, panel, pageHead, crest, seg, select, empty, formRow, tag,
 import { leagueChoices } from '../ds/leagues.js';
 import { compLogo, compTitle } from '../ds/complogo.js';
 import { table } from '../ds/table.js';
-import { fmt, clubShort } from '../ds/football.js';
+import { fmt, clubShort, expText } from '../ds/football.js';
+import { s } from '../ds/dom.js';
+import { ctxOn, ctxBtn } from '../ds/ctxmenu.js';
 import { sel } from '../port.js';
 import { register, go, refresh } from '../router.js';
 
-const ui = { fx: 'all', league: null, view: 'all', cont: null };
+const ui = { fx: 'all', fxSt: 'all', fxVen: 'all', league: null, view: 'all', lsort: null, lead: 'g', round: null, cont: null };
 /** The user's club; while out of work a stand-in that matches no fixture (tables and cups stay browsable). */
 const me = () => sel.me().club || { id: -1, country: sel.me().person?.nat || 'TR', compId: null };
 const isMine = (f) => f.home === me().id || f.away === me().id;
@@ -25,32 +27,133 @@ function outcome(f) {
 }
 const fxHref = (f) => (f.result ? `#/mac/${f.id}/sonuc` : `#/mac/${f.id}`);
 
+// ------------------------------------------------------------------ shared: opponent strength, aggregates
+/** League rank-like strength of a club: the media's pre-season rank blended with the current table position once a few rounds are in. */
+function strengthRank(clubId, tbl) {
+  const c = sel.club(clubId); const media = c?.board?.expectation?.rank ?? null;
+  const row = tbl ? tbl.find((r) => r.clubId === clubId) : null;
+  if (row && (row.p || 0) >= 3) return media != null ? (media + (row.pos || 0) * 2) / 3 : row.pos;
+  return media;
+}
+/** Kolay / Dengeli / Zor for one of our fixtures: league opponents by strength rank, the rest by reputation; playing away counts against us. */
+function difficulty(f, tbl) {
+  const o = oppOf(f); const away = f.away === me().id; const myc = sel.club(me().id);
+  let d;
+  const sameLeague = o && myc && o.compId != null && o.compId === myc.compId;
+  if (sameLeague) { const a = strengthRank(me().id, tbl), b = strengthRank(o.id, tbl); if (a == null || b == null) return null; d = (a - b) + (away ? 2 : -1); }
+  else { if (o?.rep == null || myc?.rep == null) return null; d = (o.rep - myc.rep) + (away ? 2 : -1); }
+  return d >= 4 ? { k: 'hi', l: 'Zor' } : d <= -5 ? { k: 'ok', l: 'Kolay' } : { k: 'md', l: 'Dengeli' };
+}
+/** Our goals in a played fixture as surnames ("Kaya 2, Demir"). */
+function ourScorers(f) {
+  const side = f.home === me().id ? 0 : 1; const n = new Map();
+  for (const e of f.events?.ev || []) if (e.t === 'goal' && e.side === side && !e.og && e.by != null) n.set(e.by, (n.get(e.by) || 0) + 1);
+  return [...n].map(([id, k]) => { const p = sel.player(id); const nm = p ? String(p.name).split(' ').slice(-1)[0] : '?'; return k > 1 ? `${nm} ${k}` : nm; }).join(', ');
+}
+const xgOf = (f, side) => { const v = f.events?.stats?.xg?.[side]; return typeof v === 'number' ? v : null; };
+/** One menu for a fixture row: preview or report, opponent, tactics against them, the table. */
+function fxMenu(f) {
+  const o = oppOf(f); const next = sel.nextFixture()?.id === f.id;
+  return [
+    f.result ? { l: 'Maç raporu', icon: 'doc', href: `#/mac/${f.id}/sonuc` } : { l: 'Maç önizlemesi', icon: 'whistle', href: `#/mac/${f.id}` },
+    next ? { l: 'Rakip taktiği', icon: 'columns', href: '#/taktik/rakip', hint: 'Taktik' } : null,
+    o ? { l: `${clubShort(o)} kulübünü aç`, icon: 'shield', href: `#/kulupler/${o.id}` } : null,
+    '-',
+    sel.comp(f.compId)?.kind === 'league' ? { l: 'Puan durumu', icon: 'comps', run: () => { ui.league = String(f.compId); go('#/maclar/lig'); } } : { l: 'Turnuva', icon: 'comps', href: sel.comp(f.compId)?.kind === 'continental' ? '#/maclar/avrupa' : '#/maclar/kupa' }];
+}
+
 // ------------------------------------------------------------------ fixtures
 function fixtures() {
   if (!sel.me().club) return h('div', null, pageHead({ title: 'Fikstür', sub: 'Kulübün yok' }), panel(null, {}, h('div', { class: 'k-pn__b' }, empty('calendar', 'Fikstür bir kulüple gelir', 'İşe başladığında takımının maçları burada sıralanır. Puan durumları ve kupalar şimdiden açık.', btn('Puan durumu', { kind: 'sec', href: '#/maclar/lig' })))));
   const all = sel.fixtures({ clubId: me().id });
   const kindOf = (f) => sel.comp(f.compId)?.kind || 'league';
-  const rows = all.filter((f) => ui.fx === 'all' || (ui.fx === 'league' ? kindOf(f) === 'league' : ui.fx === 'cup' ? ['cup', 'supercup'].includes(kindOf(f)) : kindOf(f) === 'continental'));
+  const myComp = sel.club(me().id)?.compId; let tbl = null; try { tbl = myComp != null ? sel.table(myComp) : null; } catch { tbl = null; }
+  const inKind = (f) => ui.fx === 'all' || (ui.fx === 'league' ? kindOf(f) === 'league' : ui.fx === 'cup' ? ['cup', 'supercup'].includes(kindOf(f)) : kindOf(f) === 'continental');
+  const inSt = (f) => ui.fxSt === 'all' || (ui.fxSt === 'left' ? !f.result : !!f.result);
+  const inVen = (f) => ui.fxVen === 'all' || (ui.fxVen === 'h' ? f.home === me().id : f.away === me().id);
+  const rows = all.filter((f) => inKind(f) && inSt(f) && inVen(f));
   const played = all.filter((f) => f.result);
   const rec = played.reduce((s, f) => { const o = outcome(f); s[o] = (s[o] || 0) + 1; return s; }, {});
   const next = all.find((f) => !f.result);
   const months = new Map();
   for (const f of rows) { const k = f.date.slice(0, 7); if (!months.has(k)) months.set(k, []); months.get(k).push(f); }
+  const nFilters = [ui.fx, ui.fxSt, ui.fxVen].filter((v) => v !== 'all').length;
   return h('div', null,
     pageHead({ title: 'Fikstür', sub: `${sel.seasonLabel ? sel.seasonLabel() : `${sel.season()}/${String(sel.season() + 1).slice(2)}`} sezonu, ${all.length} maç`, kpis: [
       { l: 'Oynanan', v: String(played.length) }, { l: 'G / B / M', v: `${rec.G || 0} / ${rec.B || 0} / ${rec.M || 0}` }, { l: 'Sıradaki', v: next ? fmt.dm(next.date) : 'Yok' }] }),
-    h('div', { class: 'cp-bar' }, seg([{ v: 'all', l: 'Tümü' }, { v: 'league', l: 'Lig' }, { v: 'cup', l: 'Kupa' }, { v: 'cont', l: 'Avrupa' }], ui.fx, (v) => { ui.fx = v; refresh(); }, { label: 'Turnuva' })),
-    rows.length ? h('div', { class: 'cp-months' }, [...months].map(([k, list]) => panel(`${fmt.monthName(`${k}-15`)} ${k.slice(0, 4)}`, { flush: true, sub: `${list.length} maç` },
-      h('ol', { class: 'cp-fx' }, list.map((f) => fxRow(f, f.id === next?.id))))))
-      : panel(null, {}, h('div', { class: 'k-pn__b' }, empty('calendar', 'Bu filtrede maç yok', 'Kura çekildiğinde ya da takım bu turnuvaya katıldığında maçlar burada görünür.'))));
+    played.length ? seasonStrip(played) : null,
+    upcoming(all, tbl),
+    h('div', { class: 'cp-bar cpx-bar', 'data-hscroll': '' },
+      seg([{ v: 'all', l: 'Tümü' }, { v: 'league', l: 'Lig' }, { v: 'cup', l: 'Kupa' }, { v: 'cont', l: 'Avrupa' }], ui.fx, (v) => { ui.fx = v; refresh(); }, { label: 'Turnuva' }),
+      seg([{ v: 'all', l: 'Hepsi' }, { v: 'left', l: 'Kalan' }, { v: 'done', l: 'Oynanan' }], ui.fxSt, (v) => { ui.fxSt = v; refresh(); }, { label: 'Durum' }),
+      seg([{ v: 'all', l: 'Her saha' }, { v: 'h', l: 'İç saha' }, { v: 'a', l: 'Deplasman' }], ui.fxVen, (v) => { ui.fxVen = v; refresh(); }, { label: 'Saha' })),
+    rows.length ? h('div', { class: 'cp-months' }, [...months].map(([k, list]) => panel(`${fmt.monthName(`${k}-15`)} ${k.slice(0, 4)}`, { flush: true, sub: monthSub(list) },
+      h('ol', { class: 'cp-fx cpx-fx' }, list.map((f) => fxRow(f, f.id === next?.id, tbl))))))
+      : panel(null, {}, h('div', { class: 'k-pn__b' }, empty('calendar', 'Bu süzgeçte maç yok', nFilters ? 'Süzgeçleri gevşet ya da tümünü göster.' : 'Kura çekildiğinde ya da takım bu turnuvaya katıldığında maçlar burada görünür.',
+        nFilters ? btn('Süzgeçleri temizle', { kind: 'sec', onClick: () => { ui.fx = 'all'; ui.fxSt = 'all'; ui.fxVen = 'all'; refresh(); } }) : null))));
 }
-function fxRow(f, isNext) {
-  const o = sel.club(f.home === me().id ? f.away : f.home); const home = f.home === me().id; const comp = sel.comp(f.compId); const r = outcome(f);
-  return h('li', { class: ['cp-fx__r', isNext && 'is-next'] }, h('a', { href: fxHref(f) },
+/** "5 maç, 2G 1B" for a month card. */
+function monthSub(list) {
+  const r = list.reduce((s, f) => { const o = outcome(f); if (o) s[o] = (s[o] || 0) + 1; return s; }, {});
+  const pl = (r.G || 0) + (r.B || 0) + (r.M || 0);
+  return pl ? `${list.length} maç · ${r.G || 0}G ${r.B || 0}B ${r.M || 0}M` : `${list.length} maç`;
+}
+/** Season numbers that are in the results but nowhere else: home/away records, goals, clean sheets, xG. */
+function seasonStrip(played) {
+  const my = me().id; const z = () => ({ G: 0, B: 0, M: 0 });
+  const hm = z(), aw = z(); let gf = 0, ga = 0, cs = 0, xf = 0, xa = 0, xn = 0, lp = 0, ln = 0;
+  for (const f of played) {
+    const o = outcome(f); const home = f.home === my; (home ? hm : aw)[o]++;
+    const a = f.result[home ? 0 : 1], b = f.result[home ? 1 : 0]; gf += a; ga += b; if (!b) cs++;
+    const x1 = xgOf(f, home ? 0 : 1), x2 = xgOf(f, home ? 1 : 0); if (x1 != null && x2 != null) { xf += x1; xa += x2; xn++; }
+    if (sel.comp(f.compId)?.kind === 'league') { ln++; lp += a > b ? 3 : a === b ? 1 : 0; }
+  }
+  const wdl = (r) => `${r.G}-${r.B}-${r.M}`;
+  const item = (l, v, s, cls) => h('div', { class: ['gx-scs__i', cls] }, h('small', null, l), h('b', { class: 'num' }, v), s ? h('span', null, s) : null);
+  return h('section', { class: 'gx-scs cpx-scs', 'aria-label': 'Sezon özeti' },
+    ln ? item('Lig puan ort.', fmt.dec(lp / ln, 2), `${lp} puan, ${ln} maç`, lp / ln >= 2 ? 'is-ok' : null) : null,
+    item('Gol', `${gf}–${ga}`, `averaj ${fmt.signed(gf - ga)}`),
+    item('Gol yemeden', String(cs), `${played.length} maçta`),
+    item('İç saha', wdl(hm), 'G-B-M'),
+    item('Deplasman', wdl(aw), 'G-B-M'),
+    xn ? item('xG maç başı', `${fmt.dec(xf / xn, 1)}–${fmt.dec(xa / xn, 1)}`, gf - xf > 2 ? 'beklenenin üstünde gol' : gf - xf < -2 ? 'fırsatlar harcanıyor' : 'beklentiye yakın', xf > xa ? 'is-ok' : null) : null);
+}
+/** The next five games as cards, each with how hard it looks and the opponent's place and form. */
+function upcoming(all, tbl) {
+  const list = all.filter((f) => !f.result).slice(0, 5);
+  if (!list.length) return null;
+  const cnt = { ok: 0, md: 0, hi: 0 }; const cards = list.map((f) => {
+    const o = oppOf(f); const d = difficulty(f, tbl); if (d) cnt[d.k]++;
+    const row = tbl && sel.comp(f.compId)?.kind === 'league' ? tbl.find((r) => r.clubId === o?.id) : null;
+    return h('a', { class: ['cpx-nx', d && `is-${d.k}`], href: fxHref(f) },
+      h('span', { class: 'cpx-nx__t' }, h('b', null, fmt.dm(f.date)), h('small', null, f.home === me().id ? 'İç saha' : 'Deplasman')),
+      h('span', { class: 'cpx-nx__o' }, crest(o, 30), h('b', { class: 'ell' }, clubShort(o))),
+      h('span', { class: 'cpx-nx__m' }, row && (row.p || 0) > 0 ? h('span', { class: 'num' }, `${row.pos}.`) : h('span', { class: 'ell' }, sel.comp(f.compId)?.short || sel.comp(f.compId)?.name || ''),
+        d ? h('i', { class: ['gx-due', `gx-due--${d.k}`] }, d.l) : null));
+  });
+  const word = cnt.hi >= 3 ? 'Zorlu bir seri geliyor' : cnt.ok >= 3 ? 'Puan toplama fırsatı' : 'Dengeli bir seri';
+  return h('section', { class: 'k-pn cpx-up', 'aria-label': 'Önümüzdeki maçlar' },
+    h('header', { class: 'k-pn__h' }, h('h2', { class: 't-h' }, 'Önümüzdeki maçlar'), h('small', { class: 'k-pn__sub' }, word)),
+    h('div', { class: 'cpx-up__l', 'data-hscroll': '' }, cards));
+}
+function fxRow(f, isNext, tbl) {
+  const o = oppOf(f); const home = f.home === me().id; const comp = sel.comp(f.compId); const r = outcome(f);
+  let meta = null;
+  if (f.result) {
+    const sc = ourScorers(f); const x1 = xgOf(f, home ? 0 : 1), x2 = xgOf(f, home ? 1 : 0);
+    meta = h('span', { class: 'cpx-fx__m' }, x1 != null ? h('span', { class: 'num', 'data-tip': 'Beklenen gol (biz–rakip)' }, `xG ${fmt.dec(x1, 1)}–${fmt.dec(x2, 1)}`) : null, sc ? h('span', { class: 'cpx-fx__sc', title: sc }, icon('ball', { size: 12 }), h('span', { class: 'ell' }, sc)) : null);
+  } else {
+    const row = tbl && comp?.kind === 'league' ? tbl.find((x) => x.clubId === o?.id) : null; const d = difficulty(f, tbl);
+    meta = h('span', { class: 'cpx-fx__m' }, row && (row.p || 0) > 0 ? h('span', { class: 'num' }, `${row.pos}. sırada`) : null, row && row.form?.length ? formRow(row.form.slice(-5)) : null, d ? h('i', { class: ['gx-due', `gx-due--${d.k}`] }, d.l) : null);
+  }
+  const li = h('li', { class: ['cp-fx__r', isNext && 'is-next'] }, h('a', { href: fxHref(f) },
     h('span', { class: 'cp-fx__d' }, h('b', null, fmt.dayNum(f.date)), h('small', null, fmt.day3(f.date))),
-    h('span', { class: 'cp-fx__c ell' }, comp ? compLogo(comp, 18) : null, h('small', { class: 'ell' }, [comp?.name, typeof f.round === 'number' ? `${f.round}. hafta` : (f.round || f.stageName)].filter(Boolean).join(', '))),
+    h('span', { class: 'cp-fx__c ell' }, comp ? compLogo(comp, 18) : null, h('small', { class: 'ell' }, [comp?.short || comp?.name, typeof f.round === 'number' ? `${f.round}. hafta` : (f.round || f.stageName)].filter(Boolean).join(', '))),
     h('span', { class: 'cp-fx__o ell' }, crest(o, 22), h('b', { class: 'ell' }, o.name), h('small', { class: 'mu' }, home ? 'İç saha' : 'Deplasman')),
-    h('span', { class: 'cp-fx__s' }, f.result ? [h('i', { class: ['cp-res', `k-form--${r}`] }, r), h('b', { class: 'num' }, `${f.result[0]}–${f.result[1]}`)] : isNext ? tag('Sıradaki', 'acc') : h('span', { class: 'mu' }, f.time || ''))));
+    meta,
+    h('span', { class: 'cp-fx__s' }, f.result ? [h('i', { class: ['cp-res', `k-form--${r}`] }, r), h('b', { class: 'num' }, `${f.result[0]}–${f.result[1]}`)] : isNext ? tag('Sıradaki', 'acc') : h('span', { class: 'mu' }, fmt.rel(sel.date(), f.date)))),
+    ctxBtn(() => fxMenu(f), { title: () => `${o.name}, ${fmt.dm(f.date)}`, label: 'Maç işlemleri' }));
+  return ctxOn(li, () => fxMenu(f), { title: `${o.name}, ${fmt.dm(f.date)}` });
 }
 
 // ------------------------------------------------------------------ league table
@@ -80,61 +183,208 @@ function zoneOf(comp, pos, n) {
   if (pl.relegatePlayoff && pos > n - pl.relegate - pl.relegatePlayoff) return { k: 'po', l: 'Baraj' };
   return null;
 }
+/**
+ * A table built from the played fixtures of a league: only home or away games, the last six, or expected goals.
+ * Ordered by points, goal difference, goals (xG view: by xG difference).
+ */
+function derivedTable(comp, view, base) {
+  const fxs = sel.fixtures({ compId: comp.id, played: true });
+  const T = new Map(base.map((r) => [r.clubId, { clubId: r.clubId, club: r.club, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0, xgf: 0, xga: 0, xn: 0, form: [], list: [] }]));
+  for (const f of fxs) for (const [id, side] of [[f.home, 0], [f.away, 1]]) {
+    const t = T.get(id); if (!t) continue;
+    if (view === 'home' && side !== 0) continue; if (view === 'away' && side !== 1) continue;
+    t.list.push({ f, side });
+  }
+  for (const t of T.values()) {
+    const list = view === 'form' ? t.list.slice(-6) : t.list;
+    for (const { f, side } of list) {
+      const a = f.result[side], b = f.result[1 - side]; t.p++; t.gf += a; t.ga += b;
+      if (a > b) { t.w++; t.pts += 3; t.form.push('G'); } else if (a === b) { t.d++; t.pts++; t.form.push('B'); } else { t.l++; t.form.push('M'); }
+      const x1 = xgOf(f, side), x2 = xgOf(f, 1 - side); if (x1 != null && x2 != null) { t.xgf += x1; t.xga += x2; t.xn++; }
+    }
+    delete t.list;
+  }
+  const rows = [...T.values()];
+  const key = view === 'xg' ? (r) => [r.xgf - r.xga, r.xgf] : (r) => [r.pts, r.gf - r.ga, r.gf];
+  rows.sort((a, b) => { const x = key(a), y = key(b); return y[0] - x[0] || y[1] - x[1] || (y[2] ?? 0) - (x[2] ?? 0); });
+  rows.forEach((r, i) => { r.pos = i + 1; r.real = base.find((x) => x.clubId === r.clubId)?.pos; });
+  return rows;
+}
+/** Our position after every played round (ties broken by goal difference, then goals). */
+function posHistory(comp, clubId) {
+  const fxs = sel.fixtures({ compId: comp.id, played: true }).filter((f) => typeof f.round === 'number');
+  const rounds = [...new Set(fxs.map((f) => f.round))].sort((a, b) => a - b);
+  const acc = new Map((comp.teams || []).map((id) => [id, { pts: 0, gd: 0, gf: 0 }]));
+  const out = [];
+  for (const r of rounds) {
+    for (const f of fxs.filter((x) => x.round === r)) for (const [id, s] of [[f.home, 0], [f.away, 1]]) {
+      const t = acc.get(id); if (!t) continue; const a = f.result[s], b = f.result[1 - s];
+      t.pts += a > b ? 3 : a === b ? 1 : 0; t.gd += a - b; t.gf += a;
+    }
+    const order = [...acc].sort((x, y) => y[1].pts - x[1].pts || y[1].gd - x[1].gd || y[1].gf - x[1].gf).map((x) => x[0]);
+    const i = order.indexOf(clubId); if (i >= 0) out.push({ r, pos: i + 1, pts: acc.get(clubId).pts });
+  }
+  return out;
+}
+/** Small inverted line of our position per round (1 at the top). */
+function posChart(hist, n) {
+  if (hist.length < 2) return null;
+  const W = 300, H = 92, pl = 22, pr = 10, pt = 8, pb = 18;
+  const X = (i) => pl + (i / (hist.length - 1)) * (W - pl - pr);
+  const Y = (p) => pt + ((p - 1) / Math.max(1, n - 1)) * (H - pt - pb);
+  const d = hist.map((x, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(x.pos).toFixed(1)}`).join('');
+  const best = Math.min(...hist.map((x) => x.pos)), worst = Math.max(...hist.map((x) => x.pos));
+  const last = hist[hist.length - 1];
+  return h('figure', { class: 'cpx-pc' },
+    s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Sıra grafiği: ${hist.map((x) => `${x.r}. hafta ${x.pos}.`).join(', ')}` },
+      [1, Math.ceil(n / 2), n].map((p) => [s('line', { x1: pl, x2: W - pr, y1: Y(p), y2: Y(p), class: 'cpx-pc__g' }), s('text', { x: pl - 6, y: Y(p) + 3, 'text-anchor': 'end', class: 'cpx-pc__ax' }, String(p))]).flat(),
+      s('path', { d, class: 'cpx-pc__l' }),
+      hist.map((x, i) => s('circle', { cx: X(i), cy: Y(x.pos), r: i === hist.length - 1 ? 4 : 2.2, class: i === hist.length - 1 ? 'cpx-pc__now' : 'cpx-pc__dot' }, s('title', null, `${x.r}. hafta: ${x.pos}. (${x.pts} puan)`))),
+      s('text', { x: pl, y: H - 4, class: 'cpx-pc__ax' }, `${hist[0].r}. hf`), s('text', { x: W - pr, y: H - 4, 'text-anchor': 'end', class: 'cpx-pc__ax' }, `${last.r}. hf`)),
+    h('figcaption', null, `En iyi ${best}. · en kötü ${worst}.`));
+}
+/** Our standing in words: target, gaps up and down, games left. */
+function standPanel(comp, rows, mine) {
+  const n = rows.length; const c = sel.club(me().id); const ex = c?.board?.expectation || {};
+  const total = sel.fixtures({ clubId: me().id, compId: comp.id }).length; const left = Math.max(0, total - (mine.p || 0));
+  const ptsAt = (pos) => rows.find((r) => r.pos === pos)?.pts ?? null;
+  const zMine = zoneOf(comp, mine.pos, n);
+  let up = null; for (let p = mine.pos - 1; p >= 1; p--) { const z = zoneOf(comp, p, n); if (z && z.k !== zMine?.k && z.k !== 'down' && z.k !== 'po') { up = { z, gap: ptsAt(p) - mine.pts }; break; } }
+  const relFirst = comp.places?.relegate ? n - comp.places.relegate + 1 : null;
+  const safe = relFirst && mine.pos < relFirst ? mine.pts - ptsAt(relFirst) : null;
+  const st = ex.pos ? (mine.pos <= ex.pos ? ['Hedefte', 'ok'] : mine.pos <= ex.pos + 3 ? ['Sınırda', 'md'] : ['Hedefin gerisinde', 'hi']) : null;
+  const line = (l, v, cls) => h('li', null, h('span', null, l), h('b', { class: ['num', cls] }, v));
+  const hist = posHistory(comp, me().id);
+  return panel('Durumumuz', { cls: 'cpx-st', sub: zMine ? zMine.l : `${mine.pos}. sıra` },
+    h('div', { class: 'cpx-st__b' },
+      h('div', { class: 'cpx-st__top' }, h('b', { class: 'cpx-st__pos num' }, `${mine.pos}.`), h('span', null, h('small', null, 'Yönetim hedefi'), h('b', null, expText(ex))), st ? h('i', { class: ['gx-due', `gx-due--${st[1]}`] }, st[0]) : null),
+      h('ul', { class: 'cpx-st__l' },
+        mine.pos > 1 ? line('Lidere fark', `${(rows[0].pts || 0) - (mine.pts || 0)} puan`) : line('İkinciyle fark', `${(mine.pts || 0) - (ptsAt(2) || 0)} puan`, 'is-ok'),
+        up ? line(up.z.l, up.gap > 0 ? `${up.gap} puan geride` : 'yarışın içinde', up.gap > 0 ? null : 'is-ok') : null,
+        safe != null ? line('Düşme hattına', `${safe} puan önde`, safe <= 3 ? 'is-neg' : null) : null,
+        ex.rank ? line('Sezon öncesi tahmin', `${ex.rank}.`, mine.pos < ex.rank ? 'is-ok' : mine.pos > ex.rank + 2 ? 'is-neg' : null) : null,
+        line('Kalan maç', `${left} (en çok ${left * 3} puan)`)),
+      posChart(hist, n)));
+}
+/** League leaders from this league's results: goals, assists, average rating, clean sheets by club. */
+function leadersPanel(comp) {
+  const k = ui.lead || 'g';
+  let list = [];
+  if (k === 'g' || k === 'a') {
+    const all = sel.topScorers ? sel.topScorers(comp.id, 400) : [];
+    list = all.filter((x) => (x[k] || 0) > 0).sort((a, b) => b[k] - a[k] || a.apps - b.apps).slice(0, 10).map((x) => ({ id: x.playerId, name: x.name, clubId: x.clubId, v: x[k], sub: `${x.apps} maç` }));
+  } else if (k === 'r') {
+    const acc = new Map(); const fxs = sel.fixtures({ compId: comp.id, played: true });
+    for (const f of fxs) for (const [id, r] of Object.entries(f.events?.ratings || {})) { const a = acc.get(id) || { s: 0, n: 0 }; a.s += r; a.n++; acc.set(id, a); }
+    const rounds = new Set(fxs.map((f) => f.round)).size; const min = Math.max(1, Math.ceil(rounds / 2));
+    list = [...acc].filter(([, a]) => a.n >= min).map(([id, a]) => ({ id: +id, avg: a.s / a.n, n: a.n })).sort((a, b) => b.avg - a.avg).slice(0, 10)
+      .map((x) => { const p = sel.player(x.id); return { id: x.id, name: p?.name || '?', clubId: p?.clubId, v: fmt.dec(x.avg, 2), sub: `${x.n} maç` }; });
+  } else {
+    const acc = new Map();
+    for (const f of sel.fixtures({ compId: comp.id, played: true })) { if (!f.result[1]) acc.set(f.home, (acc.get(f.home) || 0) + 1); if (!f.result[0]) acc.set(f.away, (acc.get(f.away) || 0) + 1); }
+    list = [...acc].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id, v]) => ({ club: true, id, name: sel.club(id)?.name, clubId: id, v }));
+  }
+  const L = { g: 'Gol', a: 'Asist', r: 'Puan ort.', cs: 'Gol yemeden' };
+  return panel('Liderler', { flush: true, cls: 'cpx-ld', sub: L[k] },
+    h('div', { class: 'cpx-ld__seg' }, seg([{ v: 'g', l: 'Gol' }, { v: 'a', l: 'Asist' }, { v: 'r', l: 'Puan', tip: 'Ortalama maç puanı, maçların en az yarısında oynayanlar' }, { v: 'cs', l: 'Kale', tip: 'Gol yemeden biten maçlar (takım)' }], k, (v) => { ui.lead = v; refresh(); }, { label: 'Liderler', size: 's' })),
+    list.length ? h('ol', { class: 'cp-sc cpx-sc' }, list.map((x, i) => { const c = sel.club(x.clubId);
+      return h('li', { class: x.clubId === me().id ? 'is-me' : null }, h('span', { class: 'num mu' }, i + 1),
+        h('span', { class: 'cpx-sc__n' }, h('a', { class: 'ell', href: x.club ? `#/kulupler/${x.id}` : `#/oyuncu/${x.id}` }, x.name), x.sub ? h('small', null, x.sub) : null),
+        c ? crest(c, 18) : h('span'), h('b', { class: 'num' }, x.v)); }))
+      : h('div', { class: 'k-pn__b' }, empty('ball', 'Henüz veri yok', 'Lig başladığında liderler burada sıralanır.')));
+}
+function clubMenu(r, comp) {
+  const id = r.clubId; const mine = id === me().id;
+  const h2h = mine ? [] : sel.fixtures({ clubId: me().id, compId: comp.id }).filter((f) => f.home === id || f.away === id);
+  const last = sel.fixtures({ clubId: id, compId: comp.id, played: true }).slice(-1)[0];
+  return [
+    { l: mine ? 'Kulübüm' : 'Kulübü aç', icon: 'shield', href: mine ? '#/kulup' : `#/kulupler/${id}` },
+    ...h2h.map((f) => ({ l: f.result ? `Aramızdaki maç: ${f.result[0]}–${f.result[1]}` : `Aramızdaki maç: ${fmt.dm(f.date)}`, icon: 'whistle', href: fxHref(f), hint: f.home === me().id ? 'İç saha' : 'Deplasman' })),
+    last ? { l: 'Son maçının raporu', icon: 'doc', href: `#/mac/${last.id}/sonuc` } : null];
+}
 function league() {
   const ls = leagueComps();
   if (!ls.length) return h('div', null, pageHead({ title: 'Puan durumu' }), empty('comps', 'Lig yok', 'Bu dünyada lig bulunamadı.'));
   if (!ui.league || !ls.some((c) => String(c.id) === String(ui.league))) ui.league = String(me().compId ?? ls[0].id);
   const comp = sel.comp(+ui.league) || ls[0];
-  const rows = sel.table(comp.id).map((r, i) => ({ ...r, pos: r.pos || i + 1, club: r.club || sel.club(r.clubId) }));
-  const n = rows.length;
-  const mine = rows.find((r) => r.clubId === me().id);
+  const base = sel.table(comp.id).map((r, i) => ({ ...r, pos: r.pos || i + 1, club: r.club || sel.club(r.clubId) }));
+  const n = base.length;
+  const started = base.some((r) => (r.p || 0) > 0);
+  const view = started ? ui.view : 'all';
+  const rows = view === 'all' ? base : derivedTable(comp, view, base);
+  const mine = base.find((r) => r.clubId === me().id);
   const nf = sel.nextFixture(); const nextOpp = nf && nf.compId === comp.id ? (nf.home === me().id ? nf.away : nf.home) : null;
-  const games = rows.reduce((s, r) => s + (r.p || 0), 0) / 2; const goals = rows.reduce((s, r) => s + (r.gf || 0), 0);
-  const view = ui.view === 'form' ? rows.slice().sort((a, b) => formPts(b) - formPts(a)) : rows;
+  const games = base.reduce((s, r) => s + (r.p || 0), 0) / 2; const goals = base.reduce((s, r) => s + (r.gf || 0), 0);
   const zones = new Map();
+  const xgv = view === 'xg';
+  const pred = (r) => r.club?.board?.expectation?.rank ?? null;
   const cols = [
-    { k: 'pos', l: '#', w: '44px', num: true, cell: (r) => { const z = zoneOf(comp, r.pos, n); if (z) zones.set(z.k, z.l); return h('span', { class: ['cp-pos', z && `cp-z--${z.k}`] }, r.pos); } },
-    { k: 'club', l: 'Takım', sticky: true, cell: (r) => h('a', { class: 'cp-club', href: `#/kulupler/${r.clubId}` }, crest(r.club, 22), h('span', { class: 'ell k-nophone', title: r.club?.name }, r.club?.name), h('span', { class: 'k-onphone', title: r.club?.name }, clubShort(r.club))) },
-    { k: 'p', l: 'O', num: true, tip: 'Oynanan', cell: (r) => r.p },
-    { k: 'w', l: 'G', num: true, phone: false, tip: 'Galibiyet', cell: (r) => r.w },
-    { k: 'd', l: 'B', num: true, phone: false, tip: 'Beraberlik', cell: (r) => r.d },
-    { k: 'l', l: 'M', num: true, phone: false, tip: 'Mağlubiyet', cell: (r) => r.l },
-    { k: 'gf', l: 'AG', num: true, tip: 'Atılan gol', phone: false, cell: (r) => r.gf },
-    { k: 'ga', l: 'YG', num: true, tip: 'Yenilen gol', phone: false, cell: (r) => r.ga },
-    { k: 'gd', l: 'AV', num: true, tip: 'Averaj', cell: (r) => fmt.signed((r.gf || 0) - (r.ga || 0)) },
-    { k: 'form', l: 'Form', phone: false, cell: (r) => ((r.form || []).length ? formRow((r.form || []).slice(-5)) : h('span', { class: 'mu' }, '–')) },
-    { k: 'pts', l: 'P', num: true, tip: 'Puan', cell: (r) => h('b', null, r.pts) },
-  ];
-  const tbl = table({ id: 'league', rows: view, cols, rowClass: (r) => [r.clubId === me().id && 'is-me', r.clubId === nextOpp && 'is-next'].filter(Boolean).join(' '), onRow: (r) => go(`#/kulupler/${r.clubId}`) });
-  const scorers = sel.topScorers ? sel.topScorers(comp.id, 10) : [];
+    { k: 'pos', l: '#', w: '44px', num: true, sort: (r) => r.pos, cell: (r) => { const z = view === 'all' ? zoneOf(comp, r.pos, n) : null; if (z) zones.set(z.k, z.l); return h('span', { class: ['cp-pos', z && `cp-z--${z.k}`] }, r.pos); } },
+    { k: 'club', l: 'Takım', sticky: true, sort: (r) => r.club?.name || '', cell: (r) => ctxOn(h('a', { class: 'cp-club', href: `#/kulupler/${r.clubId}` }, crest(r.club, 22), h('span', { class: 'ell k-nophone', title: r.club?.name }, r.club?.name), h('span', { class: 'k-onphone', title: r.club?.name }, clubShort(r.club))), () => clubMenu(r, comp), { title: r.club?.name }) },
+    { k: 'p', l: 'O', num: true, tip: 'Oynanan', sort: (r) => r.p, cell: (r) => r.p },
+    ...(xgv ? [
+      { k: 'xgf', l: 'xG', num: true, tip: 'Beklenen gol (atılan)', sort: (r) => r.xgf, cell: (r) => fmt.dec(r.xgf, 1) },
+      { k: 'xga', l: 'xGA', num: true, tip: 'Beklenen gol (yenilen)', sort: (r) => r.xga, cell: (r) => fmt.dec(r.xga, 1) },
+      { k: 'gf', l: 'AG', num: true, phone: false, tip: 'Atılan gol', sort: (r) => r.gf, cell: (r) => r.gf },
+      { k: 'luck', l: 'Fark', num: true, phone: false, tip: 'Atılan gol eksi xG: artı, fırsatları beklenenden iyi değerlendiriyor', sort: (r) => r.gf - r.xgf, cell: (r) => { const v = r.gf - r.xgf; return h('span', { class: v > 1.5 ? 'cpx-gd-up' : v < -1.5 ? 'cpx-gd-dn' : null }, (v > 0 ? '+' : '') + fmt.dec(v, 1)); } },
+      { k: 'xgd', l: 'xAV', num: true, tip: 'xG averajı', sort: (r) => r.xgf - r.xga, cell: (r) => h('b', null, (r.xgf - r.xga > 0 ? '+' : '') + fmt.dec(r.xgf - r.xga, 1)) },
+      { k: 'real', l: 'Gerçek', num: true, phone: false, tip: 'Puan tablosundaki sırası', sort: (r) => r.real, cell: (r) => `${r.real}.` }] : [
+      { k: 'w', l: 'G', num: true, phone: false, tip: 'Galibiyet', sort: (r) => r.w, cell: (r) => r.w },
+      { k: 'd', l: 'B', num: true, phone: false, tip: 'Beraberlik', sort: (r) => r.d, cell: (r) => r.d },
+      { k: 'l', l: 'M', num: true, phone: false, tip: 'Mağlubiyet', sort: (r) => r.l, cell: (r) => r.l },
+      { k: 'gf', l: 'AG', num: true, tip: 'Atılan gol', phone: false, sort: (r) => r.gf, cell: (r) => r.gf },
+      { k: 'ga', l: 'YG', num: true, tip: 'Yenilen gol', phone: false, sort: (r) => r.ga, cell: (r) => r.ga },
+      { k: 'gd', l: 'AV', num: true, tip: 'Averaj', sort: (r) => (r.gf || 0) - (r.ga || 0), cell: (r) => fmt.signed((r.gf || 0) - (r.ga || 0)) },
+      { k: 'form', l: 'Form', phone: false, cell: (r) => ((r.form || []).length ? formRow((r.form || []).slice(view === 'form' ? -6 : -5)) : h('span', { class: 'mu' }, '–')) },
+      view === 'all' ? { k: 'pred', l: 'Tahmin', num: true, phone: false, tip: 'Sezon öncesi medya tahmini; ok, şu anki sıranın tahmine göre farkı', sort: (r) => pred(r) ?? 99, cell: (r) => { const p = pred(r); if (p == null) return '–'; const d = started ? p - r.pos : 0;
+        return h('span', { class: ['cpx-pred', d >= 3 ? 'cpx-gd-up' : d <= -3 ? 'cpx-gd-dn' : null], 'data-tip': d ? `${Math.abs(d)} sıra ${d > 0 ? 'yukarıda' : 'aşağıda'}` : null }, `${p}.`, d ? h('small', null, d > 0 ? '▲' : '▼') : null); } } : null,
+      view !== 'all' ? { k: 'real', l: 'Gerçek', num: true, phone: false, tip: 'Puan tablosundaki sırası', sort: (r) => r.real, cell: (r) => `${r.real}.` } : null,
+      { k: 'pts', l: 'P', num: true, tip: 'Puan', sort: (r) => r.pts, cell: (r) => h('b', null, r.pts) }]),
+  ].filter(Boolean);
+  const sort = ui.lsort && cols.some((c) => c.k === ui.lsort.k) ? ui.lsort : null;
+  const tbl = table({ id: `league-${view}`, rows, cols, sort, onSort: (s2) => { ui.lsort = s2.k === 'pos' && s2.dir === 1 ? null : s2; refresh(); },
+    rowClass: (r) => [r.clubId === me().id && 'is-me', r.clubId === nextOpp && 'is-next'].filter(Boolean).join(' '), onRow: (r) => go(`#/kulupler/${r.clubId}`) });
+  const VIEWS = [{ v: 'all', l: 'Genel' }, { v: 'home', l: 'İç saha' }, { v: 'away', l: 'Deplasman' }, { v: 'form', l: 'Son 6', tip: 'Son altı maça göre' }, { v: 'xg', l: 'xG', tip: 'Beklenen gollere göre' }];
+  const VIEW_NOTE = { home: 'Yalnız iç saha maçları', away: 'Yalnız deplasman maçları', form: 'Her takımın son altı maçı', xg: 'Beklenen gol averajına göre; Fark sütunu bitiriciliği gösterir' };
   return h('div', null,
     pageHead({ title: compTitle(comp), sub: `${sel.seasonLabel ? sel.seasonLabel() : sel.season()}, ${n} takım`, kpis: mine ? [
-      { l: 'Sıramız', v: `${mine.pos}.` }, { l: 'Lider farkı', v: `${(rows[0].pts || 0) - (mine.pts || 0)}`, sub: 'puan' }, { l: 'Gol ortalaması', v: games ? fmt.dec(goals / games, 1) : '–' }] : [{ l: 'Gol ortalaması', v: games ? fmt.dec(goals / games, 1) : '–' }] }),
+      { l: 'Sıramız', v: `${mine.pos}.` }, { l: 'Lider farkı', v: `${(base[0].pts || 0) - (mine.pts || 0)}`, sub: 'puan' }, { l: 'Gol ortalaması', v: games ? fmt.dec(goals / games, 1) : '–' }] : [{ l: 'Gol ortalaması', v: games ? fmt.dec(goals / games, 1) : '–' }] }),
     h('div', { class: 'cp' },
       h('section', { class: 'k-pn cp-main' },
         h('header', { class: 'k-pn__h cp-main__h' }, h('h2', { class: 't-h' }, 'Puan tablosu'), h('span', { class: 'grow' }),
-          ls.length > 1 ? select(leagueChoices(ls, { countries: sel.world?.()?.countries, value: (c) => String(c.id) }), ui.league, (v) => { ui.league = v; refresh(); }, { label: 'Lig', showSub: true }) : null,
-          seg([{ v: 'all', l: 'Genel' }, { v: 'form', l: 'Son 5 maç' }], ui.view, (v) => { ui.view = v; refresh(); }, { label: 'Görünüm', size: 's' })),
+          ls.length > 1 ? select(leagueChoices(ls, { countries: sel.world?.()?.countries, value: (c) => String(c.id) }), ui.league, (v) => { ui.league = v; ui.round = null; refresh(); }, { label: 'Lig', showSub: true }) : null),
+        started ? h('div', { class: 'cpx-views', 'data-hscroll': '' }, seg(VIEWS, view, (v) => { ui.view = v; ui.lsort = null; refresh(); }, { label: 'Görünüm', size: 's' }),
+          VIEW_NOTE[view] ? h('small', { class: 'mu' }, VIEW_NOTE[view]) : null, sort ? h('button', { type: 'button', class: 'cpx-reset', onclick: () => { ui.lsort = null; refresh(); } }, 'Sıralamayı sıfırla') : null) : null,
         tbl,
-        h('ul', { class: 'cp-legend' }, [...zones].map(([k, l]) => h('li', null, h('i', { class: `cp-z--${k}` }), l)), nextOpp ? h('li', null, h('i', { class: 'cp-z--next' }), 'Sıradaki rakip') : null)),
+        h('ul', { class: 'cp-legend' }, [...zones].map(([k, l]) => h('li', null, h('i', { class: `cp-z--${k}` }), l)), nextOpp ? h('li', null, h('i', { class: 'cp-z--next' }), 'Sıradaki rakip') : null,
+          h('li', { class: 'mu cpx-hint k-nophone' }, 'Sağ tık: kulüp ve aramızdaki maçlar'))),
       h('aside', { class: 'cp-side' },
-        panel('Gol krallığı', { flush: true }, scorers.length ? h('ol', { class: 'cp-sc' }, scorers.map((x, i) => { const p = x.player || (x.pid != null ? sel.player(x.pid) : null) || x; const c = sel.club(x.clubId ?? p.clubId);
-          return h('li', null, h('span', { class: 'num mu' }, i + 1), h('a', { class: 'ell', href: `#/oyuncu/${x.pid ?? p.id}` }, x.name || p.name), c ? crest(c, 18) : null, h('b', { class: 'num' }, x.g ?? x.goals ?? 0)); }))
-          : h('div', { class: 'k-pn__b' }, empty('ball', 'Henüz gol yok', 'Lig başladığında golcüler burada sıralanır.'))),
+        mine && started ? standPanel(comp, base, mine) : null,
+        leadersPanel(comp),
         roundPanel(comp))));
 }
-const formPts = (r) => (r.form || []).slice(-5).reduce((s, x) => s + (x === 'G' ? 3 : x === 'B' ? 1 : 0), 0);
 function roundPanel(comp) {
-  const today = sel.date();
   const fxs = sel.fixtures({ compId: comp.id });
+  const rounds = [...new Set(fxs.map((f) => f.round).filter((r) => r != null))].sort((a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : 0));
   const last = fxs.filter((f) => f.result).slice(-1)[0];
-  const ref = last ? last.date : (fxs[0]?.date || today);
-  const round = last?.round ?? fxs[0]?.round;
-  const list = round != null ? fxs.filter((f) => f.round === round) : fxs.filter((f) => Math.abs(fmt.diff(ref, f.date)) <= 2);
-  if (!list.length) return null;
-  return panel(round != null ? `${round}. hafta` : 'Son hafta', { flush: true, sub: last ? 'Sonuçlar' : 'Program' },
-    h('ol', { class: 'cp-rd' }, list.slice(0, 12).map((f) => { const a = sel.club(f.home), b = sel.club(f.away);
-      return h('li', { class: isMine(f) ? 'is-me' : '' }, h('span', { class: 'ell ra' }, clubShort(a)), crest(a, 16), h('b', { class: 'num' }, f.result ? `${f.result[0]}–${f.result[1]}` : fmt.dm(f.date)), crest(b, 16), h('span', { class: 'ell' }, clubShort(b))); })));
+  if (!rounds.length) {
+    const ref = last ? last.date : (fxs[0]?.date || sel.date()); const list = fxs.filter((f) => Math.abs(fmt.diff(ref, f.date)) <= 2);
+    if (!list.length) return null;
+    return panel('Son hafta', { flush: true }, roundList(list));
+  }
+  const cur = last?.round ?? rounds[0];
+  if (ui.round == null || !rounds.includes(ui.round)) ui.round = cur;
+  const i = rounds.indexOf(ui.round); const list = fxs.filter((f) => f.round === ui.round);
+  const done = list.length && list.every((f) => f.result);
+  const nav = h('span', { class: 'cpx-rnav' },
+    h('button', { type: 'button', class: 'kx-more', 'aria-label': 'Önceki hafta', disabled: i <= 0, onclick: () => { ui.round = rounds[i - 1]; refresh(); } }, icon('left', { size: 14 })),
+    h('button', { type: 'button', class: 'kx-more', 'aria-label': 'Sonraki hafta', disabled: i >= rounds.length - 1, onclick: () => { ui.round = rounds[i + 1]; refresh(); } }, icon('right', { size: 14 })));
+  return panel(typeof ui.round === 'number' ? `${ui.round}. hafta` : String(ui.round), { flush: true, sub: done ? 'Sonuçlar' : list.some((f) => f.result) ? 'Sürüyor' : 'Program', action: nav }, roundList(list));
+}
+function roundList(list) {
+  return h('ol', { class: 'cp-rd' }, list.slice(0, 12).map((f) => { const a = sel.club(f.home), b = sel.club(f.away);
+    return h('li', { class: isMine(f) ? 'is-me' : '' }, h('span', { class: 'ell ra' }, clubShort(a)), crest(a, 16),
+      h('a', { class: 'num cpx-rd__s', href: f.result ? `#/mac/${f.id}/sonuc` : null }, f.result ? `${f.result[0]}–${f.result[1]}` : fmt.dm(f.date)), crest(b, 16), h('span', { class: 'ell' }, clubShort(b))); }));
 }
 
 // ------------------------------------------------------------------ knockout helpers
@@ -171,7 +421,7 @@ function bracket(comp) {
 function cupStatus(comp) {
   const id = me().id; const ko = (comp.stages || []).filter((s) => s.type === 'ko');
   if (!ko.length) return { text: 'Kupada yoldayız' };
-  const oppName = (t) => clubName(sel.club(t.a === id ? t.b : t.a));
+  const oppName = (t) => sel.club(t.a === id ? t.b : t.a)?.name || 'Belli değil'; // plain text: it goes into a sentence
   let k = -1; ko.forEach((s, i) => { if (s.ties?.some((t) => t.a === id || t.b === id)) k = i; });
   const drawOf = (s) => (s?.dates?.[0] ? `kura sonrası ${fmt.dm(s.dates[0])}` : 'kura bekleniyor');
   if (k < 0) {
@@ -184,6 +434,15 @@ function cupStatus(comp) {
   if (t.winner === id) return k === ko.length - 1 ? { text: 'Kupayı kazandık', kpi: { l: 'Sonuç', v: 'Şampiyon' } } : { text: `${s.name} geçildi; ${ko[k + 1].name}, ${drawOf(ko[k + 1])}`, kpi: { l: 'Sıradaki tur', v: ko[k + 1].name } };
   return { text: `${s.name}: ${oppName(t)}${v.date ? `, ${fmt.long(v.date)}` : ''}`, kpi: { l: 'Şu anki tur', v: s.name } };
 }
+/** Our games in a cup or continental competition as fixture rows (results, then what is next). */
+function ourRun(comp, title) {
+  if (!sel.me().club) return null;
+  const list = sel.fixtures({ clubId: me().id, compId: comp.id });
+  if (!list.length) return null;
+  const next = list.find((f) => !f.result);
+  const r = list.reduce((s2, f) => { const o = outcome(f); if (o) s2[o] = (s2[o] || 0) + 1; return s2; }, {});
+  return panel(title, { flush: true, sub: `${list.length} maç${list.some((f) => f.result) ? ` · ${r.G || 0}G ${r.B || 0}B ${r.M || 0}M` : ''}` }, h('ol', { class: 'cp-fx cpx-fx' }, list.map((f) => fxRow(f, f.id === next?.id, null))));
+}
 function cup() {
   const myC = me().country || sel.comp(me().compId)?.country;
   const cups = compsAll().filter((c) => (c.kind === 'cup' || c.kind === 'supercup') && (!c.country || c.country === myC)).sort((a, b) => (a.kind === 'cup' ? 0 : 1) - (b.kind === 'cup' ? 0 : 1));
@@ -192,6 +451,7 @@ function cup() {
   const st = cupStatus(cur);
   return h('div', null,
     pageHead({ title: compTitle(cur), sub: st.text, kpis: [st.kpi, { l: 'Tur sayısı', v: String(cur.stages ? cur.stages.filter((s) => s.type === 'ko').length : '–') }].filter(Boolean) }),
+    ourRun(cur, 'Kupadaki yolumuz'),
     cups.map((c) => panel(compTitle(c, c.name, 22), { flush: true, sub: kindWord[c.kind] }, h('div', { class: 'cp-scroll' }, bracket(c)))));
 }
 
@@ -223,7 +483,8 @@ function continental() {
   if (pots) lpTable = potsView(comp, lp, pots);
   return h('div', null,
     pageHead({ title: comp.name, mark: compLogo(comp, 66), sub: contSub(comp, mineC), kpis: myPot >= 0 ? [{ l: pots.final ? 'Torbamız' : 'Torbamız (tahmini)', v: `${myPot + 1}.` }] : null }),
-    h('div', { class: 'cp-bar' }, seg(cs.map((c) => ({ v: String(c.id), l: c.name })), ui.cont, (v) => { ui.cont = v; refresh(); }, { label: 'Turnuva' })),
+    h('div', { class: 'cp-bar', 'data-hscroll': '' }, seg(cs.map((c) => ({ v: String(c.id), l: c.name })), ui.cont, (v) => { ui.cont = v; refresh(); }, { label: 'Turnuva' })),
+    mineC && mineC.id === comp.id ? ourRun(comp, 'Maçlarımız') : null,
     pre.length ? panel('Ön eleme', { flush: true }, h('div', { class: 'cp-scroll' }, h('div', { class: ['cp-br', pre.length === 1 && 'cp-br--one'] }, pre.map((st) => stageCol(comp, st))))) : null,
     lp ? panel(lp.name, { flush: true, sub: pots ? (pots.final ? 'Kura çekildi' : 'Kura öncesi torbalar') : lp.teams?.length ? `${lp.teams.length} takım` : null }, lpTable) : null,
     post.length ? panel('Eleme turları', { flush: true }, h('div', { class: 'cp-scroll' }, h('div', { class: 'cp-br' }, post.map((st) => stageCol(comp, st))))) : null,
@@ -311,5 +572,5 @@ function contSub(comp, mineC) {
   const nx = fx.find((f) => !f.result);
   if (!nx) return fx.length ? 'Bu sezonki yolculuğumuz bitti' : 'Bu turnuvadayız; kura çekilince ilk rakibimiz belli olur';
   const opp = sel.club(nx.home === myId ? nx.away : nx.home);
-  return `Bu turnuvadayız. Sıradaki maçımız ${fmt.long(nx.date)}${opp ? `, rakip ${clubName(opp)} (${nx.home === myId ? 'iç saha' : 'deplasman'})` : ''}`;
+  return `Bu turnuvadayız. Sıradaki maçımız ${fmt.long(nx.date)}${opp ? `, rakip ${opp.name} (${nx.home === myId ? 'iç saha' : 'deplasman'})` : ''}`;
 }
