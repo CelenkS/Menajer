@@ -437,7 +437,7 @@ export function compare(W, clubId, personId) {
   const before = effects(W, clubId);
   const saved = { ids: club.staffIds.slice(), sClub: s.clubId, assign: club.staffAssign };
   const same = staffOf(W, clubId, s.role).sort((a, b) => quality(a) - quality(b));
-  if (same.length >= (limits(club)[s.role] ?? 1)) club.staffIds = club.staffIds.filter((x) => x !== same[0].id);
+  if (same.length && same.length >= (limits(club)[s.role] ?? 1)) club.staffIds = club.staffIds.filter((x) => x !== same[0].id);
   club.staffIds.push(s.id); s.clubId = clubId; club.staffAssign = {};
   const after = effects(W, clubId);
   club.staffIds = saved.ids; s.clubId = saved.sClub; club.staffAssign = saved.assign;
