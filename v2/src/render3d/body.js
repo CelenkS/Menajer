@@ -537,8 +537,8 @@ function weldNormals(geo) {
 let FIGU = null;
 /** @param {any} THREE @param {{rim?:number, color?:number, ao?:number, sat?:number}} [o] */
 export function figureLight(THREE, o) {
-  if (!FIGU) FIGU = { uRim: { value: new THREE.Color(0xffffff).multiplyScalar(0.35) }, uAO: { value: 0.3 }, uSat: { value: 1.14 } };
-  if (o) { if (o.color != null) FIGU.uRim.value.setHex(o.color); if (o.rim != null) FIGU.uRim.value.multiplyScalar(o.rim); if (o.ao != null) FIGU.uAO.value = o.ao; if (o.sat != null) FIGU.uSat.value = o.sat; }
+  if (!FIGU) FIGU = { uRim: { value: new THREE.Color(0xffffff).multiplyScalar(0.35) }, uAO: { value: 0.3 }, uSat: { value: 1.14 }, uRimS: { value: new THREE.Vector3(2.4, 0, 0.8) } };
+  if (o) { if (o.color != null) FIGU.uRim.value.setHex(o.color); if (o.rim != null) FIGU.uRim.value.multiplyScalar(o.rim); if (o.ao != null) FIGU.uAO.value = o.ao; if (o.sat != null) FIGU.uSat.value = o.sat; if (o.rimS) FIGU.uRimS.value.fromArray(o.rimS); }
   return FIGU;
 }
 function figureShading(THREE, mat) {

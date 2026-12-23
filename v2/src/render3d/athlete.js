@@ -168,11 +168,11 @@ function athleteMaterial(THREE, A, tex, gk, look, faceV) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0 });
   const uni = { uAtlas: { value: tex }, uGK: { value: gk ? 1 : 0 }, uHair: { value: new THREE.Color(look.hair || '#2E1E14') }, uFace: { value: faceV }, uIris: { value: new THREE.Color(faceV.z > 0.75 ? 0x4a6a7a : faceV.z > 0.55 ? 0x5a4630 : 0x2e1d12) }, uSkinT: { value: skinUndertone(THREE, faceV.w) } };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uni, { uRim: U.uRim, uAO: U.uAO }, sunShade(THREE));
+    Object.assign(sh.uniforms, uni, { uRim: U.uRim, uAO: U.uAO, uRimS: U.uRimS }, sunShade(THREE));
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 kit;\nvarying vec3 vB; varying vec4 vK; varying vec3 vSW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = position; vK = kit;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvSW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform float uAO; uniform vec3 uSkinT; varying vec3 vSW;\n' + SUNSHADE_GLSL + KIT_GLSL(A))
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform vec3 uRimS; uniform float uAO; uniform vec3 uSkinT; varying vec3 vSW;\n' + SUNSHADE_GLSL + KIT_GLSL(A))
       .replace('#include <map_fragment>', `float reg; vec3 kc = kitColor(reg); if (reg < 0.5 || reg > 6.5) kc *= vec3(1.06, 0.98, 0.9) * uSkinT; /* skin: warmer, with the player's own undertone */
         else if (reg < 5.5) { float kl = dot(kc, vec3(0.2126, 0.7152, 0.0722)); kc = max(mix(vec3(kl), kc, 1.14), 0.0); }   /* kit: keeps its colour through the filmic curve */
         /* cloth: soft folds that read at broadcast distance (horizontal creases on the shirt, gathering at the waist and
@@ -198,10 +198,12 @@ function athleteMaterial(THREE, A, tex, gk, look, faceV) {
         reflectedLight.indirectDiffuse *= fAO * armIn * (0.6 + 0.4 * smoothstep(-0.8, 0.6, fUp)); reflectedLight.directDiffuse *= mix(1.0, fAO, 0.4);
         float fFr = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
         if (reg > 0.5 && reg < 3.5) reflectedLight.directDiffuse *= 1.0 + 0.45 * fFr * fFr;   /* cloth sheen: woven fabric stays bright towards the silhouette */
-        totalEmissiveRadiance += uRim * pow(fFr, 2.4) * (0.35 + 0.65 * saturate(normal.y + 0.45)) * (0.25 + diffuseColor.rgb) * 0.8;
+        /* rim (uRimS: power, white share, gain): by day a faint sky edge tinted by the cloth; at night a hard, mostly white
+           backlight from the floodlights, strongest on shoulders and head, so players stand out from the grass */
+        totalEmissiveRadiance += uRim * pow(fFr, uRimS.x) * (0.3 + 0.7 * saturate(normal.y + 0.45)) * mix(0.25 + diffuseColor.rgb, vec3(1.0), uRimS.y) * uRimS.z;
         if (reg < 0.5 || reg > 6.5) { float sss = pow(saturate(1.0 - abs(dot(normal, normalize(vViewPosition)))), 2.0); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.5, 0.18, 0.1) * sss * 0.18; }`);
   };
-  m.customProgramCacheKey = () => 'athlete-4';
+  m.customProgramCacheKey = () => 'athlete-5';
   return m;
 }
 /** Hairline height above the eyes (m) at angle a round the head (0 front, ±π back), per style. Pure. */

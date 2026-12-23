@@ -3,5 +3,5 @@
   "private": true,
   "type": "module",
   "description": "Futbol Menajer 26 (no build step; native ES modules)",
-  "scripts": { "test": "node --test tests/" }
+  "scripts": { "test": "node --test tests/", "test:render": "node --test \"tests/render/*.test.mjs\"" }
 }

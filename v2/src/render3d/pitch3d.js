@@ -83,7 +83,7 @@ export function createPitch3d(canvas, o) {
   })();
   scene.environment = envRT.texture; scene.environmentIntensity = night ? 0.3 : 0.65; hemi.intensity *= night ? 0.32 : 0.55;   // night: the dark bowl gives little ambient, the floodlights carry the scene
   // figures: a soft fresnel rim (floodlight / sky tint) lifts them off the grass; a little height occlusion grounds them
-  figureLight(THREE, night ? { color: 0xcfe0ff, rim: 0.9, ao: 0.36 } : { color: 0xfff4e0, rim: 0.42, ao: 0.34 });   // night: a soft cool rim from the floodlights behind
+  figureLight(THREE, night ? { color: 0xd8e6ff, rim: 1.35, ao: 0.36, rimS: [3.6, 0.7, 2.3] } : { color: 0xfff4e0, rim: 0.42, ao: 0.34, rimS: [2.4, 0, 0.8] });   // night: a strong cool backlight from the floodlights
 
   // ---------- stadium ----------
   // the ground: capacity (tiers), the club's colours (seats) and its design choices (club.design.stadium {roof, pitch}),
