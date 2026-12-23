@@ -131,7 +131,7 @@ export function teamParams(t) {
     m,
     // Risk appetite in decisions: forward value vs turnover cost. Cost: more turnovers, exposed rest-defence.
     risk: 1 + (m > 0 ? 0.22 : 0.12) * m,
-    loseCost: 1 - 0.32 * m,
+    loseCost: 1 - 0.4 * m,
     // Bodies forward in possession (m). Cost: fewer players behind the ball on turnovers.
     push: 10 * m, restBias: (m > 0 ? -0.8 : -0.35) * m,
     // Tempo: decision speed and hold time. Cost: lower pass accuracy, more stamina drain.

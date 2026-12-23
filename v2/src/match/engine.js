@@ -31,9 +31,10 @@ const FATIGUE_K = 2.1;
 /**
  * Calibration knobs. TCMP/ACMP: team-gap compression and individual spread (see compressAttrs).
  * DENS: chance-quality base for bodies in front of the shooter (×0.92 each). XGS: open-play xG scale inside 16 m.
- * PB: shot-block base probability. KSHOT: shot propensity in decisions.
+ * PB: shot-block base probability. KSHOT: shot propensity in decisions. LOSE: weight of a misplaced pass in pass choice
+ * (dribble/hold get 60% of the extra). CLB: forced-shot bonus in front of goal (0 = shot taken on its value only). PSD/PBAD: pass error scale.
  */
-export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.45, PB: 1.2, LONG: 2.9, TKO: 0.55, KSHOT: 0.125, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.01, BOXR: 1.2, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.55, CDEF: 0.3, OFFS: 0.1, BIGB: 0.35, FOUL: 0.058, FKX: 0.7, DEFL: 0, DMC: 1, HOME: HOME_ADV };
+export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.54, PB: 1.2, LONG: 2.9, TKO: 0.55, KSHOT: 0.125, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.01, BOXR: 1.2, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.45, CDEF: 0.3, OFFS: 0.1, BIGB: 0.35, FOUL: 0.058, FKX: 0.7, DEFL: 0, DMC: 1, LOSE: 2.5, CLB: 0, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -60,7 +61,7 @@ let EV_ID = 0;
 export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
-    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC;
+    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC; this.kLose = K.LOSE ?? 1; this.kPsd = K.PSD ?? 1; this.kClb = K.CLB ?? 1;
     this.seed = o.seed ?? 1;
     this.rng = makeRng(this.seed);
     this.neutral = !!o.neutral;
@@ -224,7 +225,7 @@ export class Match {
   record(ev) {
     const S = ev.side != null ? this.teams[ev.side].stats : null;
     switch (ev.type) {
-      case 'pass': S.passes++; if (ev.ok) S.passOk++; if (ev.key) S.keyPasses++; if (ev.kind === 'long' || ev.kind === 'switch') S.long++; if (ev.kind === 'through') S.through++; if (ev.prog) S.prog++; break;
+      case 'pass': if (ev.kind === 'clear') break; S.passes++; if (ev.ok) S.passOk++; if (ev.key) S.keyPasses++; if (ev.kind === 'long' || ev.kind === 'switch') S.long++; if (ev.kind === 'through') S.through++; if (ev.prog) S.prog++; break;
       case 'shot': S.shots++; S.xg += ev.xg; if (ev.outcome === 'goal' || ev.outcome === 'saved') S.sot++; if (ev.outcome === 'blocked') S.blocked++; if (ev.outcome === 'off' || ev.outcome === 'post' || ev.outcome === 'bar') S.off++;
         if (ev.outcome === 'post' || ev.outcome === 'bar') S.wood++; if (ev.big) S.big++; if (ev.out) S.outBox++; if (ev.body === 'head') S.headers++; if (ev.kind === 'fk') S.fkShots++; if (ev.kind === 'pen') S.pens++; break;
       case 'goal': if (!ev.og) { if (ev.out) S.goalsOut++; if (ev.body === 'head') S.goalsHead++; if (ev.kind === 'fk') S.goalsFk++; if (ev.kind === 'pen') S.goalsPen++; if (ev.kind === 'corner' || ev.kind === 'setpiece') S.goalsSp++; if (ev.err) S.errGoals++; } break;
@@ -890,7 +891,7 @@ export class Match {
     // accuracy error
     const skill = lofted ? 0.5 * p.e.pas + 0.25 * p.e.tec + 0.25 * (opt.kind === 'through' || opt.kind === 'switch' ? p.e.vis : p.e.pas) : 0.62 * p.e.pas + 0.25 * p.e.tec + 0.13 * p.e.cmp;
     const pmul = press < 1.5 ? 1.55 : press < 3 ? 1.25 : 1;
-    let sd = PASS_SD * (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * pmul * T.P.passErr * (T.counterUntil > this.clock ? 1.06 : 1) * (p.isGK ? (1.3 - 0.4 * p.e.kic) * (this.gkHands && T.P.gkSpeed === 'quick' ? 1.2 : 1) : 1) * (this.restart ? 0.85 : 1) * (1 + (p.weakPen || 0));
+    let sd = this.kPsd * PASS_SD * (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * pmul * T.P.passErr * (T.counterUntil > this.clock ? 1.06 : 1) * (p.isGK ? (1.3 - 0.4 * p.e.kic) * (this.gkHands && T.P.gkSpeed === 'quick' ? 1.2 : 1) : 1) * (this.restart ? 0.85 : 1) * (1 + (p.weakPen || 0));
     // tactical familiarity: unfamiliar teams misjudge risky, progressive and quick combination passes (not simple short ones)
     const fd = p.famD ? p.famD.pass : 0;
     if (fd > 0) {
@@ -900,7 +901,7 @@ export class Match {
     }
     let ex = r.gauss() * sd, ey = r.gauss() * sd;
     // occasional badly hit pass (over/under-hit, slice): heavier tails, more balls out of play
-    const pBad = (0.02 + 0.09 * (1 - skill)) * (press < 2 ? 1.6 : 1) * (lofted ? 1.6 : 1) * T.P.passErr;
+    const pBad = (K.PBAD ?? 1) * (0.02 + 0.09 * (1 - skill)) * (press < 2 ? 1.6 : 1) * (lofted ? 1.6 : 1) * T.P.passErr;
     if (r() < pBad) { const k = 2.5 + r() * 3; ex *= k; ey *= k; }
     let tx = clamp(opt.x + ex, -2, L + 2), ty = clamp(opt.y + ey, -2, W + 2);
     const speed = lofted ? clamp(13 + d * 0.22, 14, 28) : clamp(12.5 + d * 0.36, 11, 27);   // ground passes are struck firmly
@@ -923,7 +924,7 @@ export class Match {
     if (opt.to) { opt.to.run = opt.to.run && opt.kind === 'through' ? opt.to.run : null; }
     this.launch(f);
     this.lastPass = { by: p, to: opt.to, t: this.clock, kind: opt.kind, fx: p.x, fy: p.y, key: false };
-    p.st.passes++;
+    if (opt.kind !== 'clear') p.st.passes++; // a clearance is a clearance (own event), not a pass
     void tot;
   }
 
@@ -1043,7 +1044,7 @@ export class Match {
     const p = f.by; if (!p) return;
     const [fa] = this.tf(p.side, f.from.x, f.from.y), [ta] = this.tf(p.side, f.to.x, f.to.y);
     const prog = ok && ta - fa > 10 && ta > 40;
-    if (ok) p.st.passOk++;
+    if (ok && f.pk !== 'clear') p.st.passOk++;
     if (f.kind === 'throw') { return; }
     // press broken: a pass out of our own half that bypasses three or more of their pressing roles leaves the pressers
     // stranded upfield, so we get a short counter window into the gaps behind them

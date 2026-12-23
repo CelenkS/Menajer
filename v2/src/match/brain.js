@@ -640,7 +640,7 @@ export function decide(m, p, o = {}) {
       // long-range shooting: a real option when the box is crowded (players do shoot from 20-28 m)
       const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? clamp((30 - d) / 6, 0, 1) * 0.017 * p.rp.long * (0.4 + 1.2 * p.e.lon) * P.shoot * (nb <= 1 ? 1.3 : 1) * (P.longShot ?? 1) * (p.rp.flair ? 1.25 : 1) : 0;
       const v = xgEff * mul * 1.0 + longBonus - (1 - xgEff) * (d > 17 ? (m.kLongPen ?? 0.007) : m.kShotPen * (P.boxPatience ?? 1) * (nb >= 2 ? 1.3 : 1) * (d < 12 && Math.abs(ay - CY) < 9 ? 0.5 : 1)); // close in, a blocked lane still gets a shot away // low-value blocked-lane shots inside the box are worked rather than snatched
-      opts.push({ k: 'shoot', v: v + (d < 12 && Math.abs(ay - CY) < 9 ? 0.02 + (12 - d) * 0.007 * (press < 2.5 ? 1.4 : 1) : d < 9 ? 0.05 : 0) }); // in front of goal: hit it, especially when a defender is closing
+      opts.push({ k: 'shoot', v: v + (m.kClb ?? 1) * (d < 12 && Math.abs(ay - CY) < 9 ? 0.02 + (12 - d) * 0.007 * (press < 2.5 ? 1.4 : 1) : d < 9 ? 0.05 : 0) }); // in front of goal: hit it, especially when a defender is closing
     }
   }
   // ─ passing
@@ -681,7 +681,7 @@ export function decide(m, p, o = {}) {
       if (q.isGK) vrec *= 0.5;
       // the loss point is about where defenders sit along the lane
       const la = (ax + ta) / 2, ly = (ay + tyy) / 2;
-      let v = ps * vrec - (1 - ps) * lc(la, ly);
+      let v = ps * vrec - (1 - ps) * lc(la, ly) * (m.kLose ?? 1); // a misplaced pass is weighed heavily: players keep the ball rather than force it
       const fwd = ta - ax;
       // style: directness, tempo, risk, counters
       // directness graded by length: direct sides value the long forward ball, short-passing sides the short one (and recycle)
@@ -748,7 +748,7 @@ export function decide(m, p, o = {}) {
       if (OP.force !== 'mixed' && OP.force && press < 4) { const inward = Math.abs(ny - CY) < Math.abs(ay - CY) - 0.5, outward = Math.abs(ny - CY) > Math.abs(ay - CY) + 0.5; if ((OP.force === 'outside' && inward) || (OP.force === 'inside' && outward)) pk *= 0.85; else if ((OP.force === 'outside' && outward) || (OP.force === 'inside' && inward)) pk = Math.min(0.97, pk * 1.03); }
       const nOpen = open(nx, nyA, p.side);
       const vrec = shotZone ? 0.65 * xgBase(na, ny, false) * shotScale * (0.6 + 0.4 * clamp(nOpen / 7, 0, 1)) /* walking it in gives the box time to close: ×0.65 */ : xT(na, ny) * (0.55 + 0.45 * clamp(nOpen / 7, 0, 1));
-      let v = pk * vrec - (1 - pk) * lc(ax, ay);
+      let v = pk * vrec - (1 - pk) * lc(ax, ay) * (1 + 0.6 * ((m.kLose ?? 1) - 1));
       // take-ons follow the instruction and the role clearly: 'less' all but stops them, 'more' makes them a habit; a
       // plain carry into space only leans on it. Non-dribbling roles rarely try to beat a man.
       v += def ? (dribMul - 1.32) * 0.016 + (p.e.dri - 0.6) * 0.01 : (dribMul - 1) * 0.004;
@@ -783,7 +783,7 @@ export function decide(m, p, o = {}) {
     // hold / shield
     const keep = press > 3 ? 0.99 : clamp(0.55 + 0.25 * p.e.str + 0.2 * p.e.bal + 0.15 * p.e.tec - (3 - press) * 0.08, 0.3, 0.95);
     const holdT = T.P.waste && m.score[p.side] > m.score[1 - p.side] && m.clock > 4800 ? 0.0008 * T.P.waste : 0;
-    opts.push({ k: 'hold', v: keep * (shotZone ? xgBase(ax, ay, false) * shotScale * 0.8 : V0) - (1 - keep) * lc(ax, ay) - 0.002 + (p.rp.hold && !shotZone ? 0.002 : 0) + holdT });
+    opts.push({ k: 'hold', v: keep * (shotZone ? xgBase(ax, ay, false) * shotScale * 0.8 : V0) - (1 - keep) * lc(ax, ay) * (1 + 0.6 * ((m.kLose ?? 1) - 1)) - 0.002 + (p.rp.hold && !shotZone ? 0.002 : 0) + holdT });
   }
   if (!opts.length) { // GK in hands with nobody: kick long
     const [tx, ty] = m.tf(p.side, 65, CY + (r() - 0.5) * 30);
@@ -824,7 +824,7 @@ function passProb(m, p, q, tx, ty, d, lofted, thr, press, throwIn) {
   let mk = 0; for (const o of m.teams[1 - p.side].xi) { if (!o.off && hyp(o.x - tx, o.y - ty) < 2.2) mk++; }
   keep *= Math.pow(0.82, mk);
   const skill = lofted ? 0.5 * p.e.pas + 0.25 * p.e.tec + 0.25 * p.e.vis : 0.62 * p.e.pas + 0.25 * p.e.tec + 0.13 * p.e.cmp;
-  const sd = PASS_SD * (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * (1 + 0.5 * clamp((3.6 - press) / 2.4, 0, 1)) * p.T.P.passErr * (p.T.counterUntil > m.clock ? 1.06 : 1);
+  const sd = (m.kPsd ?? 1) * PASS_SD * (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * (1 + 0.5 * clamp((3.6 - press) / 2.4, 0, 1)) * p.T.P.passErr * (p.T.counterUntil > m.clock ? 1.06 : 1);
   const acc = 1 - Math.exp(-(2.6 * 2.6) / (2 * sd * sd + 1e-6));
   const ctrl = clamp(0.985 - (lofted ? 0.06 : 0) * (1.2 - q.e.fir), 0.6, 0.99);
   let ps = keep * (0.35 + 0.65 * acc) * ctrl;
