@@ -1,6 +1,6 @@
 // Out of work ("Boşta başla" or after a sacking): the job-hunt hub on Merkez, the job market list and the offer flow.
 // Data: T4 career/jobs.js through the port (sel.unemployed, sel.jobMarket, act.applyJob/withdrawJob/acceptOffer/rejectOffer).
-import { h, icon, btn, panel, pageHead, crest, face, tag, empty, toggle, select, field } from '../ds/ui.js';
+import { h, icon, btn, panel, pageHead, crest, face, tag, empty, toggle, select, field, seg } from '../ds/ui.js';
 import { table } from '../ds/table.js';
 import { toast, confirmBox, sheet } from '../ds/overlay.js';
 import { fmt } from '../ds/football.js';
@@ -10,7 +10,7 @@ import { sel, act } from '../port.js';
 import { refresh, go } from '../router.js';
 
 /** Market list filters (kept for the session). */
-const ui = { reachable: false, country: '' };
+const ui = { reachable: false, country: '', tier: 0, q: '', hotTier: 0 };
 const CH_TONE = { high: 'acc', mid: 'warn', low: 'neg', none: 'mu' };
 const countryName = (c) => sel.world?.()?.countries?.[c]?.name || COUNTRY[c] || c || '';
 const ctry = (c) => h('span', { class: 'jm-ctry' }, hasFlag(c) ? flag(c, 16) : null, h('span', null, countryName(c)));
@@ -167,7 +167,11 @@ export function jobHub() {
 export function jobMarketScreen() {
   const none = { rows: [], total: 0, reachable: 0 };
   const all = sel.jobMarket({}) || none;
-  const data = sel.jobMarket({ reachable: ui.reachable || undefined, country: ui.country || undefined }) || none;
+  const data0 = sel.jobMarket({ reachable: ui.reachable || undefined, country: ui.country || undefined }) || none;
+  const q = ui.q.trim().toLocaleLowerCase('tr');
+  const data = { ...data0, rows: data0.rows.filter((r) => (!ui.tier || (r.tier || 1) === ui.tier) && (!q || `${r.name} ${r.comp || ''}`.toLocaleLowerCase('tr').includes(q))) };
+  const tiers = [...new Set(all.rows.map((r) => r.tier || 1))].sort((a, b) => a - b);
+  const u = sel.unemployed?.() || null; const apps = all.rows.filter((r) => r.applied).length; const offers = all.rows.filter((r) => r.status === 'offer').length;
   const countries = [...new Set(all.rows.map((r) => r.country))].sort((a, b) => countryName(a).localeCompare(countryName(b), 'tr'));
   const jobless = isJobless();
   const meRep = Math.round(sel.me().person.rep ?? 30);
@@ -192,12 +196,42 @@ export function jobMarketScreen() {
     { k: 'st', l: '', cell: (r) => h('span', { class: 'jm-act' }, status(r), action(r)) },
   ].filter(Boolean);
   const sub = `İtibarın ${meRep}. ${data.total ? `${all.total} açık ilan, ${all.reachable} tanesi sana uygun.` : ''}`;
+  const filtered = !!(ui.reachable || ui.country || ui.tier || q);
+  const strip = h('div', { class: 'gx-scs jm-strip' }, [['Açık ilan', all.total, null], ['Sana uygun', all.reachable, all.total ? `%${Math.round(all.reachable / Math.max(1, all.total) * 100)}` : null], ['Başvurun', apps, null], ['Teklif', offers, offers ? 'yanıt bekliyor' : null], ['İtibarın', meRep, null]]
+    .map(([l, v, s2]) => h('div', { class: 'gx-scs__i' }, h('small', null, l), h('b', { class: 'num' }, String(v)), s2 ? h('span', { class: 't-xs mu' }, s2) : null)));
   return h('div', { class: 'jm' },
     pageHead({ title: 'İş piyasası', sub: jobless ? sub : `${sub} Kendi kulübün listede yok.` }),
+    strip,
     h('div', { class: 'jm-bar' }, toggle('Sadece uygun ilanlar', ui.reachable, (v) => { ui.reachable = v; refresh(); }),
-      countries.length > 1 ? field('Ülke', select([{ v: '', l: 'Tüm ülkeler' }, ...countries.map((c) => ({ v: c, l: countryName(c) }))], ui.country, (v) => { ui.country = v; refresh(); }, { label: 'Ülke', width: 220 })) : null),
+      all.rows.length ? h('input', { class: 'k-in jm-q', type: 'search', placeholder: 'Kulüp ya da lig ara', 'aria-label': 'Kulüp ya da lig ara', value: ui.q, onchange: (e) => { ui.q = e.target.value; refresh(); } }) : null,
+      tiers.length > 1 ? field('Seviye', select([{ v: 0, l: 'Tüm seviyeler' }, ...tiers.map((t) => ({ v: t, l: `${t}. seviye` }))], ui.tier, (v) => { ui.tier = +v; refresh(); }, { label: 'Seviye', width: 160 })) : null,
+      countries.length > 1 ? field('Ülke', select([{ v: '', l: 'Tüm ülkeler' }, ...countries.map((c) => ({ v: c, l: countryName(c) }))], ui.country, (v) => { ui.country = v; refresh(); }, { label: 'Ülke', width: 220 })) : null,
+      filtered ? btn('Süzgeci temizle', { kind: 'ghost', size: 's', onClick: () => { Object.assign(ui, { reachable: false, country: '', tier: 0, q: '' }); refresh(); } }) : null),
     panel(null, { flush: true }, data.rows.length
       ? table({ id: 'jobmarket', cols, rows: data.rows, rowKey: (r) => r.clubId, rowClass: (r) => [r.status === 'offer' && 'is-offer', r.chance.k === 'none' && 'is-out'].filter(Boolean).join(' ') })
-      : h('div', { class: 'k-pn__b' }, empty('briefcase', ui.reachable || ui.country ? 'Bu filtreye uyan ilan yok' : 'Açık pozisyon yok', ui.reachable || ui.country ? 'Filtreyi gevşet ya da günleri ilerlet; yeni ilanlar haberlere ve gelen kutusuna düşer.' : 'Bir kulüp teknik direktörüyle yollarını ayırdığında ilan burada görünür.'))),
+      : h('div', { class: 'k-pn__b' }, empty('briefcase', filtered ? 'Bu filtreye uyan ilan yok' : 'Şu an açık pozisyon yok', filtered ? 'Filtreyi gevşet ya da günleri ilerlet; yeni ilanlar haberlere ve gelen kutusuna düşer.' : 'Bir kulüp teknik direktörüyle yollarını ayırdığında ilan burada görünür. Aşağıda koltuğu en çok sallanan hocalar var: görevden alma olursa ilk ilanlar oradan gelir.',
+        filtered ? btn('Süzgeci temizle', { kind: 'sec', size: 's', onClick: () => { Object.assign(ui, { reachable: false, country: '', tier: 0, q: '' }); refresh(); } }) : null))),
+    hotSeats(),
     h('p', { class: 't-s mu jm-note' }, 'Şansın kulübün itibarı, lisansın ve geçmişinle hesaplanır; "Yok" yazan ilanlara başvuramazsın. Kadro, kulübün ligindeki kadro gücü sırasıdır (1. en güçlü); bütçe yönetimin şu anki transfer bütçesi.'));
+}
+
+/** Coaches closest to the sack across the leagues (board confidence against the sack line): where the next jobs will open. */
+function hotSeats() {
+  const lics = sel.licences?.() || []; const me = sel.me(); const p = me.person;
+  const lic = lics.find((l) => l.k === (p.licence ?? p.bg?.badge ?? p.lic)); const maxRep = lic ? lic.maxClubRep : 101;
+  const all = (sel.managers?.({}) || []).filter((r) => !r.human && r.clubId !== me.club?.id);
+  if (!all.length) return null;
+  const tiers = [...new Set(all.map((r) => r.tier))].sort((a, b) => a - b).slice(0, 4);
+  const rows = all.filter((r) => !ui.hotTier || r.tier === ui.hotTier).slice(0, 12);
+  const cols = [
+    { k: 'club', l: 'Kulüp', sticky: true, sort: (r) => r.club, cell: (r) => h('span', { class: 'jm-club' }, crestOf(r, 26), h('span', { class: 'ell' }, h('a', { href: `#/kulupler/${r.clubId}` }, r.club), h('small', { class: 'jm-sub ell' }, [r.comp, `${r.tier}. seviye`].join(' · ')))) },
+    { k: 'mgr', l: 'Teknik direktör', phone: false, sort: (r) => r.name, cell: (r) => h('span', { class: 'ell' }, r.name, h('small', { class: 'mu' }, ` · ün ${r.rep}`)) },
+    { k: 'conf', l: 'Güven', num: true, sort: (r) => r.margin, cell: (r) => h('span', { class: ['cr5-cf', r.ultimatum ? 'is-ult' : r.margin < 10 ? 'is-hot' : r.margin < 20 ? 'is-warm' : ''], 'data-tip': `Kovulma sınırı %${r.threshold}` }, h('i', { style: { width: `${r.conf}%` } }), h('b', { class: 'num' }, `%${r.conf}`)) },
+    { k: 'gap', l: 'Sınıra', num: true, phone: false, sort: (r) => r.margin, cell: (r) => h('b', { class: ['num', r.margin < 8 ? 'neg' : ''] }, `${Math.max(0, r.margin)} puan`) },
+    { k: 'form', l: 'Form', phone: false, cell: (r) => h('span', { class: 'jm-form' }, [...(r.form || '').slice(-5)].map((x) => h('i', { class: ['gx-fcd', x === 'G' ? 'is-W' : x === 'M' ? 'is-L' : 'is-D'] }, x))) },
+    { k: 'you', l: 'Senin için', cell: (r) => (r.ultimatum ? tag('Ültimatom', 'neg') : r.clubRep > maxRep ? tag('Belgen yetmez', 'mu') : tag('Belgen yeterli', 'acc')) },
+  ];
+  return panel('Koltuğu sallananlar', { flush: true, cls: 'jm-hot', sub: 'Yönetim güveni kovulma sınırına en yakın hocalar; görevden almalar yeni ilan demek',
+    action: tiers.length > 1 ? seg([{ v: 0, l: 'Tümü' }, ...tiers.map((t) => ({ v: t, l: `${t}. seviye` }))], ui.hotTier, (v) => { ui.hotTier = +v; refresh(); }, { label: 'Seviye' }) : null },
+    table({ id: 'jobhot', cols, rows, rowKey: (r) => r.clubId, rowClass: (r) => (r.ultimatum ? 'is-offer' : '') }));
 }

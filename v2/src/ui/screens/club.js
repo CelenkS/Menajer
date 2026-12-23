@@ -85,7 +85,7 @@ function clubHome() {
 }
 
 /** Board confidence over the last matches and monthly reviews, against the sack line; the last results' effect. */
-function boardTrend() {
+export function boardTrend() {
   const bv = sel.boardView?.(); if (!bv) return null;
   const tr = bv.trail || [];
   const warn = bv.ultimatum ? h('p', { class: 'cl-bt__w is-neg' }, icon('alertTri', { size: 16 }), `Ültimatom: ${bv.ultimatum.matches} maçta toparlanma bekleniyor.`)
@@ -476,7 +476,7 @@ function staff() {
           { k: 'act', l: '', cell: (p) => { const off = !p.willing && !(p.code === 'limit' || p.code === 'budget' || p.code === 'wage'); const b = btn('Teklif', { kind: p.willing ? 'sec' : 'ghost', size: 's', onClick: () => openStaffOffer(p) }); if (off) { b.disabled = true; b.title = p.why || ''; } return b; } }] }))
       : null);
 }
-const STAFF_TR = { attacking: 'Hücum', defending: 'Savunma', technical: 'Teknik', tactical: 'Taktik', mental: 'Zihinsel', fitness: 'Kondisyon', goalkeeping: 'Kalecilik', setPieces: 'Duran top',
+export const STAFF_TR = { attacking: 'Hücum', defending: 'Savunma', technical: 'Teknik', tactical: 'Taktik', mental: 'Zihinsel', fitness: 'Kondisyon', goalkeeping: 'Kalecilik', setPieces: 'Duran top',
   judgingAbility: 'Yetenek ölçme', judgingPotential: 'Potansiyel ölçme', motivation: 'Motivasyon', manMgmt: 'İnsan yönetimi', youth: 'Gençlerle çalışma', discipline: 'Disiplin', negotiation: 'Pazarlık',
   physio: 'Fizyoterapi', sportsScience: 'Spor bilimi', analysis: 'Analiz', adaptability: 'Uyum', determination: 'Kararlılık' };
 

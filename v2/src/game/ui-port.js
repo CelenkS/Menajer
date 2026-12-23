@@ -371,6 +371,22 @@ export const sel = {
     const c = C(myId()), p = board.panel(W, myId());
     return { confidence: p.confidence, threshold: Math.round(board.threshold(W, c)), ultimatum: p.ultimatum, patienceText: p.patienceText, fans: p.fans, trail: (c.board?.trail || []).slice() };
   },
+  /** Head coaches of a league (compId) or of every league: club, person, reputation, board confidence against the sack line, ultimatum, contract. */
+  managers({ compId = null, limit = 0 } = {}) {
+    const rows = [];
+    for (const c of Object.values(W.clubs)) {
+      if (compId != null && c.compId !== compId) continue;
+      const m = c.managerId != null ? W.people[c.managerId] : null; const b = c.board; const cp = W.comps[c.compId];
+      if (!m || !b || !cp || cp.kind !== 'league') continue;
+      const th = board.threshold(W, c);
+      rows.push({ clubId: c.id, club: c.name, compId: c.compId, comp: cp.name, tier: cp.tier || 1, country: cp.country || c.country || null, clubRep: c.rep,
+        pid: m.id, name: m.name, nat: m.nat, born: m.born, human: !!m.human, rep: Math.round(m.rep ?? 0), style: m.style || null, licence: m.licence || null,
+        conf: Math.round(b.confidence ?? 60), threshold: Math.round(th), margin: Math.round((b.confidence ?? 60) - th), ultimatum: b.ultimatum || null, form: b.form || '',
+        wage: m.contract?.wage ?? null, until: m.contract?.until ?? null, ach: m.achievements || null, exp: b.expectation || null });
+    }
+    rows.sort((a, b) => a.margin - b.margin);
+    return limit ? rows.slice(0, limit) : rows;
+  },
   staff: (clubId = myId()) => C(clubId).staffIds.map(id => W.people[id]).filter(Boolean),
   /** Free staff as market rows for the user's club (person fields + q, stars, roleName, ask, interest, willing, gain …), best first. */
   staffMarket: (role = null) => (W.me.clubId != null ? staffFx.marketRows(W, myId(), { role, limit: 150 })

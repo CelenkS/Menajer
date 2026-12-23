@@ -232,8 +232,10 @@ function pPulse4() {
   const c = sel.me().club; const tm = teamMood(c, sel.squad(), sel.season());
   const t = sel.me().comp ? sel.table(sel.me().comp.id) : []; const started = t.some((r) => r.p > 0); const my = t.find((r) => r.clubId === c.id);
   const word = (v) => (v >= 75 ? 'Çok iyi' : v >= 60 ? 'İyi' : v >= 45 ? 'Normal' : v >= 30 ? 'Gergin' : 'Kritik');
-  const hist = (c.board.hist || []).map((x) => (typeof x === 'number' ? x : x?.v ?? x?.confidence)).filter((x) => typeof x === 'number');
-  const delta = hist.length ? Math.round(c.board.confidence - hist[hist.length - 1]) : null;
+  // confidence change since the previous trail point (board.trail: one point per match + month; the last one is usually "now")
+  const trail = ((sel.boardView && sel.boardView()?.trail) || []).map((x) => x.v).filter((x) => typeof x === 'number');
+  const ref = trail.length && Math.abs(trail[trail.length - 1] - c.board.confidence) >= 0.5 ? trail[trail.length - 1] : trail.length > 1 ? trail[trail.length - 2] : null;
+  const delta = ref != null ? Math.round(c.board.confidence - ref) : null;
   const ring = (v, col, l, href, d) => h('a', { class: 'hm4-ring', href, 'data-tip': word(v) }, h('span', { class: 'gx-ring', style: { '--v': Math.round(v), '--c': col } }, h('b', null, Math.round(v)),
     h('small', { class: d > 0 ? 'is-up' : d < 0 ? 'is-down' : null }, d ? `${d > 0 ? '▲' : '▼'} ${Math.abs(d)}` : word(v))), h('span', { class: 'hm4-ring__l' }, l));
   const ex = c.board.expectation || {}; const pos = started && my ? my.pos || t.indexOf(my) + 1 : null;
