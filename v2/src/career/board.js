@@ -84,9 +84,20 @@ export function afterMatch(W, ctx, clubId, r) {
   club.fans.mood = clamp(club.fans.mood + (pts - E) * (r.derby ? 6 : 3) + (r.gf - r.ga >= 3 ? 2 : 0), 0, 100);
   b.played = (b.played || 0) + 1;
   b.form = ((b.form || '') + (pts === 3 ? 'G' : pts === 1 ? 'B' : 'M')).slice(-6);
+  trail(W, club, { r: pts === 3 ? 'G' : pts === 1 ? 'B' : 'M', o: r.oppId, s: `${r.gf}-${r.ga}`, c: r.cup ? 1 : 0 });
   return checkSack(W, ctx, clubId, 'match');
 }
 
+/**
+ * Confidence trail of the user's club (Kulüp screen trend): one point after each match ({r, o, s, c}) and one per monthly
+ * review (k:'m'); at most 60 points; other clubs keep none.
+ */
+function trail(W, club, x) {
+  const b = club.board;
+  if (!(W.me && W.me.clubId != null && W.me.clubId === club.id)) { if (b.trail) delete b.trail; return; }
+  (b.trail = b.trail || []).push({ d: W.date, v: Math.round(b.confidence * 10) / 10, ...x });
+  if (b.trail.length > 60) b.trail.splice(0, b.trail.length - 60);
+}
 /** Monthly drift: table position vs target, finances, fans. Board confidence regresses slowly toward 55 (memory fades). */
 export function monthly(W, ctx, positions = {}) {
   for (const cid in W.clubs) {
@@ -115,6 +126,7 @@ export function monthly(W, ctx, positions = {}) {
       news(W, ctx, Object.assign({ kind: 'board', clubIds: [+cid], importance: 2 }, newsText('news.board.ultimatum', { kulup: club.name, hoca: W.people[W.me.personId]?.name || 'Teknik direktör' }, `${club.name} yönetiminden ültimatom`)));
     }
     if (b.ultimatum && b.confidence > threshold(W, club) + 20) b.ultimatum = null;
+    if (user || b.trail) trail(W, club, { k: 'm' });
   }
 }
 /** Sack threshold from chairman patience (TR ≈ 21, DE ≈ 18). Big clubs are less patient. */

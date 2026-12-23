@@ -497,3 +497,83 @@ a.gx-scs__i{color:inherit;text-decoration:none} a.gx-scs__i:hover b{color:var(--
   .cpx-fx .cp-fx__o small{display:none}
   .cpx-views{padding:0 14px 10px} .cpx-ld__seg{padding:0 14px 10px} .cpx-hint{display:none!important}
 }
+
+/* Finans: band, monthly ledger (bars + table), instalments, seasons */
+.gx-scs__i.is-neg b{color:var(--neg-tx)}
+.gx-scs__c.is-ok em{background:var(--good-soft,rgba(60,196,139,.15));color:var(--good-tx)}
+.fn-band .gx-scs__i{flex:0 1 auto}
+.fn-mp__g{display:grid;grid-template-columns:minmax(260px,.8fr) minmax(0,1.4fr);gap:28px;align-items:end}
+.fn-mb{display:flex;align-items:stretch;gap:10px;height:210px;padding-bottom:2px}
+.fn-mb__c{flex:0 1 110px;min-width:0;display:grid;grid-template-rows:minmax(0,1fr) auto auto;gap:4px;justify-items:center;padding:6px 4px;border-radius:12px}
+.fn-mb__c.is-live{background:var(--s1);box-shadow:inset 0 0 0 1px var(--hair)}
+.fn-mb__b{display:flex;align-items:flex-end;gap:4px;width:100%;max-width:56px;height:100%;border-bottom:1px solid var(--hair)}
+.fn-mb__b i{flex:1;min-height:2px;border-radius:5px 5px 1px 1px}
+.fn-mb__b i.is-in,.fn-sw.is-in{background:var(--gold)}
+.fn-mb__b i.is-out,.fn-sw.is-out{background:var(--c3,#5BB6E8)}
+.fn-mb__c.is-live .fn-mb__b i{opacity:.65}
+.fn-mb__c b{font:600 13px/1.1 var(--f-title);white-space:nowrap}
+.fn-mb__c small{font:var(--lbl);letter-spacing:.12em;text-transform:uppercase;color:var(--mu)}
+.fn-sw{display:inline-block;width:10px;height:10px;border-radius:3px}
+.fn-mt{overflow-x:auto;min-width:0}
+.fn-mt__t{width:100%;border-collapse:collapse;font-size:13px}
+.fn-mt__t th,.fn-mt__t td{padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}
+.fn-mt__t thead th{font:var(--lbl);letter-spacing:.14em;text-transform:uppercase;color:var(--mu);text-align:left}
+.fn-mt__t thead th.num,.fn-mt__t td.num{text-align:right}
+.fn-mt__t tbody th{font-weight:500;color:var(--tx2);text-align:left}
+.fn-mt__t .is-live{color:var(--gold2)}
+.fn-mt__t tr.is-tot th,.fn-mt__t tr.is-tot td{font-weight:700;color:var(--tx);border-top:1px solid var(--glass-line)}
+.fn-mt__t tr.is-bal th,.fn-mt__t tr.is-bal td{color:var(--mu);border-bottom:0}
+.fn-mt__t td.neg,.fn .neg{color:var(--neg-tx)} .fn .acc{color:var(--good-tx)}
+.fn-mp .k-legend{margin-top:10px}
+.fn-note{margin:10px 0 0}
+.fn-inst{list-style:none;margin:0 0 12px;padding:0}
+.fn-inst li{display:grid;grid-template-columns:130px minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--hair)}
+.fn-ss th[scope=row]{color:var(--tx)}
+.k-pn--flush .fn-ss th:first-child,.k-pn--flush .fn-ss td:first-child{padding-left:22px}
+.k-pn--flush .fn-ss th:last-child,.k-pn--flush .fn-ss td:last-child{padding-right:22px}
+@media (max-width:1200px){ .fn-mp__g{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:900px){
+  .fn-band .gx-scs__i{flex:1 1 30%;padding:12px 14px;min-width:0} .fn-band .gx-scs__i b{font-size:22px} .fn-band .gx-scs__i>span{display:none} .fn-band .gx-scs__i small{font-size:9.5px;letter-spacing:.1em}
+  .fn-mb{height:170px;gap:4px} .fn-mb__c b{font-size:11px}
+  .fn-inst li{grid-template-columns:96px minmax(0,1fr) auto}
+}
+
+/* Kulüp: board trend, facilities overview */
+.cl-bt{display:grid;gap:10px;margin:14px 0 4px;padding-top:14px;border-top:1px solid var(--hair)}
+.cl-bt__h{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
+.cl-bt__h small{font:var(--lbl);letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
+.cl-bt .k-chartw{margin:0}
+.cl-bt__r{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.cl-bt__r li{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:8px;align-items:center;padding:8px 10px;border-radius:12px;background:var(--s1);box-shadow:inset 0 0 0 1px var(--hair);font-size:12px;color:var(--tx2)}
+.cl-bt__r li b{grid-column:2;font:600 14px/1 var(--f-title)}
+.cl-bt__f{grid-row:1/3;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 12px/1 var(--f-sans);font-style:normal;background:rgba(169,177,194,.14);color:var(--draw,#A9B1C2)}
+.cl-bt__f.is-W{background:var(--good-soft,rgba(60,196,139,.16));color:var(--good-tx)} .cl-bt__f.is-L{background:var(--neg-soft,rgba(240,99,99,.16));color:var(--neg-tx)}
+.cl-bt .acc,.cl-fx .acc{color:var(--good-tx)} .cl-bt .neg,.cl-fx .neg{color:var(--neg-tx)}
+.cl-bt__w{display:flex;gap:8px;align-items:center;margin:0;padding:10px 12px;border-radius:12px;background:var(--warn-soft,rgba(240,154,75,.12));color:var(--warn-tx);font-size:13px}
+.cl-bt__w.is-neg{background:var(--neg-soft,rgba(240,99,99,.12));color:var(--neg-tx)}
+.cl-fx{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.cl-fx li{display:grid;gap:6px}
+.cl-fx__t{display:flex;align-items:baseline;gap:10px;font-size:14px} .cl-fx__t>span{flex:1;min-width:0}
+.cl-fx__t small{font-size:12px} .cl-fx__t b{font-weight:600;font-size:13px}
+.cl-fx .cl-fac__b i.is-on{background:var(--gold)} .cl-fx .cl-fac__b i.is-run{background:repeating-linear-gradient(135deg,var(--gold) 0 3px,transparent 3px 6px)}
+.cl-fx__n{font-size:12px;color:var(--tx2)} .cl-fx__n.is-ok{color:var(--good-tx)} .cl-fx__n.is-run{color:var(--gold2)}
+.cl-fx__k{margin:12px 0 0}
+@media (max-width:900px){ .cl-bt__r{grid-template-columns:repeat(3,minmax(0,1fr))} .cl-bt__r li:nth-child(n+4){display:none} }
+
+/* Teknik ekip: empty roles, league comparison */
+.cl-gap__l{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.cl-gap__l>li{display:grid;gap:10px;align-content:start;padding:14px;border-radius:16px;background:var(--s1);box-shadow:inset 0 0 0 1px var(--hair)}
+.cl-gap__r{display:grid;gap:2px} .cl-gap__r small{font-size:12px}
+.cl-gap__c{display:grid;gap:8px}
+.cl-gap__p{display:flex;align-items:center;gap:10px;min-width:0} .cl-gap__p .grow{display:grid;min-width:0} .cl-gap__p small{font-size:12px}
+.cl-gap__p .k-face{border-radius:50%;flex:none}
+.cl-cmp__n,.cl-cmp__u{display:grid;min-width:0} .cl-cmp__n small,.cl-cmp__u small{font-size:12px}
+.cl-cmp__v{display:inline-flex;align-items:center;gap:10px;justify-content:flex-end}
+.cl-cmp__b{position:relative;width:110px;height:6px;border-radius:3px;background:var(--s3)}
+.cl-cmp__b i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--gold)}
+.cl-cmp__b em{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--tx2)}
+.cl-cmp .acc{color:var(--good-tx)} .cl-cmp .neg{color:var(--neg-tx)}
+.cl-cmp__k{margin:0;padding:12px 22px}
+.cl-gap,.cl-cmp{margin-bottom:var(--gutter,24px)}
+@media (max-width:900px){ .cl-gap__l{grid-template-columns:minmax(0,1fr)} .cl-cmp__b{width:56px} }
+@media (min-width:901px){ :root[data-skin=stad] .cl-cmp .k-tbl td.is-sticky,:root[data-skin=stad] .cl-mk .k-tbl td.is-sticky{background:transparent} }

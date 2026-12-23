@@ -88,6 +88,29 @@ export function tvEqualAnnual(W, club) {
 }
 function add(f, kind, line, v) { if (kind === 'in') { f.income[line] = (f.income[line] || 0) + v; f.balance += v; } else { f.spend[line] = (f.spend[line] || 0) + v; f.balance -= v; } }
 export const credit = (club, line, v) => add(club.finance, 'in', line, v);
+/*
+ * Monthly ledger, the user's club only (finance screen "Aylık döküm"). The season-to-date lines are diffed at each 1st of
+ * the month, so the direct mutations elsewhere (press fines, signing bonuses, compensation) are counted too; the
+ * season-end reset carries the open month over in `acc`. f.led = {from, base:{in,out}, acc, rows:[{m, from, in, out, bal}]}.
+ */
+const nz = (o) => { const r = {}; for (const k in o || {}) if (o[k]) r[k] = o[k]; return r; };
+const diffL = (cur, base) => { const r = {}; for (const k in cur || {}) { const d = Math.round((cur[k] || 0) - ((base && base[k]) || 0)); if (d) r[k] = d; } return r; };
+const sumL = (a, b) => { const r = { ...a }; for (const k in b || {}) r[k] = (r[k] || 0) + b[k]; return r; };
+function ledgerOpen(W, f) { if (!f.led) f.led = { from: W.date, base: { in: nz(f.income), out: nz(f.spend) }, acc: null, rows: [] }; return f.led; }
+/** The open month so far: {in, out} by line key. */
+function ledgerNow(f) { const L = f.led; return { in: sumL(L.acc?.in, diffL(f.income, L.base.in)), out: sumL(L.acc?.out, diffL(f.spend, L.base.out)) }; }
+function ledgerRoll(W, f) {
+  const L = f.led; const now = ledgerNow(f);
+  L.rows.push({ m: addMonths(W.date, -1).slice(0, 7), from: L.from, in: now.in, out: now.out, bal: Math.round(f.balance) });
+  if (L.rows.length > 24) L.rows.shift();
+  L.base = { in: nz(f.income), out: nz(f.spend) }; L.acc = null; L.from = W.date;
+}
+/** Closed months plus the open one (`live`), oldest first; [] for clubs without a ledger. */
+export function ledger(W, clubId) {
+  const f = W.clubs[clubId]?.finance; if (!f || !f.led) return [];
+  const now = ledgerNow(f);
+  return [...f.led.rows, { m: W.date.slice(0, 7), from: f.led.from, in: now.in, out: now.out, bal: Math.round(f.balance), live: true }];
+}
 export const debit = (club, line, v) => add(club.finance, 'out', line, v);
 
 /** Gate receipts for a home match. att from T1/T2 if known, else estimated. Returns {att, gate}. */
@@ -113,6 +136,7 @@ export function daily(W, ctx) {
   for (const cid in W.clubs) {
     const club = W.clubs[cid];
     const f = init(W, club);
+    if (W.me && W.me.clubId === +cid) { if (first && f.led) ledgerRoll(W, f); else ledgerOpen(W, f); } else if (f.led) delete f.led;
     if (mon) {
       add(f, 'out', 'wages', Math.round(wageBill(W, +cid)));
       add(f, 'out', 'staff', Math.round(staffBill(W, +cid)));
@@ -234,6 +258,7 @@ export function seasonEnd(W, ctx, standings = {}) {
     const totIn = Object.values(inc).reduce((s, x) => s + x, 0), totOut = Object.values(sp).reduce((s, x) => s + x, 0);
     f.history.push({ season: seasonOf(W.date) - (month(W.date) >= 7 ? 1 : 0), income: inc, spend: sp, totIn, totOut, balance: f.balance });
     if (f.history.length > 15) f.history.shift();
+    if (f.led) { f.led.acc = ledgerNow(f); f.led.base = { in: {}, out: {} }; } // lines reset below: keep the open month
     // operating revenue (excl. transfers) drifts the model toward reality, slowly (sponsors renegotiate)
     const op = totIn - (inc.transfers || 0) - (inc.loans || 0);
     if (op > 0) {
@@ -272,6 +297,7 @@ export function summary(W, clubId) {
     wageBill: wb, staffBill: sb, wageRoom: Math.max(0, (f.wageBudget || 0) - wb),
     wageRatio: +(wb * 52 / Math.max(1, f.model.revenue)).toFixed(2), revenue: f.model.revenue,
     income: f.income, spend: f.spend, instalmentDebt: instalmentDebt(club), debt: f.debt, history: f.history,
+    months: ledger(W, clubId), instalments: (f.instalments || []).map((x) => ({ to: x.to, amount: x.amount, due: x.due })),
     loan: f.loan ? { ...f.loan } : null, loanMonthly: loanMonthly(W, f), totalDebt: totalDebt(club), inRed: inRed(club),
     ticket: Math.round(ticketPrice(W, club) * ticketMult(club)), ticketPolicy: club.finance.ticketPolicy || 'normal',
   };

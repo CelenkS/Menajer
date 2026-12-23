@@ -359,7 +359,17 @@ export const sel = {
     const lbl = finance.LINE_TR || {};
     const named = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [lbl[k] || k, v]));
     return { balance: s.balance, transferBudget: s.transferBudget, wageBudget: s.wageBudget, wages: s.wageBill + s.staffBill, wageBill: s.wageBill, staffBill: s.staffBill,
-      income: named(s.income), spend: named(s.spend), series: (s.history || []).map(h => ({ m: h.m || h.month || '', inc: h.inc ?? h.income ?? 0, out: h.out ?? h.spend ?? 0 })), forecast: fc, debt: s.debt, loan: C(myId())?.finance?.loan || null, ticket: s.ticket, revenue: s.revenue };
+      income: named(s.income), spend: named(s.spend), forecast: fc, debt: s.debt, loan: C(clubId)?.finance?.loan || null, ticket: s.ticket, revenue: s.revenue,
+      // monthly ledger (user's club): lines by key with LINE_TR labels; seasons from the season-end history rows
+      lines: lbl, months: s.months || [], series: (s.months || []).map(m => ({ m: m.m, inc: Object.values(m.in).reduce((a, b) => a + b, 0), out: Object.values(m.out).reduce((a, b) => a + b, 0) })),
+      seasons: (s.history || []).map(h => ({ season: h.season, inc: h.totIn || 0, out: h.totOut || 0, bal: h.balance, income: h.income || {}, spend: h.spend || {} })),
+      instalments: s.instalments || [], instalmentDebt: s.instalmentDebt || 0, totalDebt: s.totalDebt || 0, loanMonthly: s.loanMonthly || 0, wageRatio: s.wageRatio, inRed: !!s.inRed, ticketPolicy: s.ticketPolicy };
+  },
+  /** Board room for the user's club: confidence, the sack line, ultimatum, patience text and the confidence trail. */
+  boardView() {
+    if (myId() == null) return null;
+    const c = C(myId()), p = board.panel(W, myId());
+    return { confidence: p.confidence, threshold: Math.round(board.threshold(W, c)), ultimatum: p.ultimatum, patienceText: p.patienceText, fans: p.fans, trail: (c.board?.trail || []).slice() };
   },
   staff: (clubId = myId()) => C(clubId).staffIds.map(id => W.people[id]).filter(Boolean),
   /** Free staff as market rows for the user's club (person fields + q, stars, roleName, ask, interest, willing, gain …), best first. */
