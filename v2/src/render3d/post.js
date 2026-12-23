@@ -1,0 +1,49 @@
+/**
+ * Full-screen finish for the 3D match view, by graphics tier (render3d/quality.js): an HDR scene target (MSAA x4 on
+ * 'high', x2 on 'medium'), bloom on bright highlights (floodlights, white kits in the lights), then tone mapping + sRGB (OutputPass)
+ * and a light broadcast grade (contrast, saturation, vignette). 'low' renders straight to the canvas instead.
+ *
+ *   const post = createPost(THREE, renderer, scene, camera, tier, { night });
+ *   post.render(); post.setSize(w, h, dpr); post.dispose();
+ *
+ * Grade values are neutral defaults (art direction may tune them); nothing here changes the palette. Main thread.
+ * @module render3d/post
+ */
+import { EffectComposer } from '../../vendor/three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from '../../vendor/three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from '../../vendor/three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from '../../vendor/three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from '../../vendor/three/addons/postprocessing/ShaderPass.js';
+
+const GRADE = {
+  uniforms: { tDiffuse: { value: null }, uContrast: { value: 1.06 }, uSat: { value: 1.08 }, uVig: { value: 0.22 }, uLift: { value: 0.0 }, uWarm: { value: new Float32Array([1.025, 1.0, 0.965]) } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uContrast, uSat, uVig, uLift; uniform vec3 uWarm; varying vec2 vUv;
+    void main() { vec4 c = texture2D(tDiffuse, vUv); vec3 x = c.rgb;
+      x *= uWarm;   // slight broadcast warmth
+      x = mix(x, (x - 0.5) * uContrast + 0.5, smoothstep(0.0, 0.25, x)) + uLift;   // contrast without crushing the shadows to black float l = dot(x, vec3(0.2126, 0.7152, 0.0722)); x = mix(vec3(l), x, uSat);
+      vec2 d = vUv - 0.5; x *= 1.0 - uVig * smoothstep(0.35, 0.95, length(d * vec2(1.25, 1.0)));
+      gl_FragColor = vec4(clamp(x, 0.0, 1.0), c.a); }`,
+};
+
+/**
+ * @param {any} THREE @param {any} renderer @param {any} scene @param {any} camera
+ * @param {{post:{bloom:boolean, smaa:boolean, grade:boolean}, name:string}} tier @param {{night?:boolean}} o
+ */
+export function createPost(THREE, renderer, scene, camera, tier, o = {}) {
+  const P = tier.post || {};
+  if (!P.bloom && !P.grade && !P.smaa) return { enabled: false, render() { renderer.render(scene, camera); }, setSize() {}, dispose() {}, bloom: null };
+  const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: P.smaa ? 4 : 2 });
+  const comp = new EffectComposer(renderer, rt);
+  comp.addPass(new RenderPass(scene, camera));
+  let bloom = null;
+  if (P.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), o.night ? 0.42 : 0.18, 0.55, o.night ? 0.92 : 1.0); comp.addPass(bloom); }
+  comp.addPass(new OutputPass());
+  let grade = null; if (P.grade) { grade = new ShaderPass(GRADE); comp.addPass(grade); }
+  return {
+    enabled: true, bloom, grade,
+    render() { comp.render(); },
+    setSize(w, h, dpr) { comp.setPixelRatio(dpr); comp.setSize(w, h); },
+    dispose() { comp.dispose(); rt.dispose(); if (bloom) bloom.dispose(); },
+  };
+}

@@ -21,6 +21,7 @@ import { spriteAnim, fadeKey } from './anim.js';
 import { AR, offsideLine, flagPose, arFor } from './officials.js';
 import { stadiumPalette, INK, FONT, TAG_FONT, fontsReady, boardFont } from './palette.js';
 import { createCarrierLabel, placeLabel } from './carrier.js';
+import { tagParts, tagSize, drawTag, declutter, tagFontReady } from './nametag.js';
 import { analyse, controlRuns, trailOf, kmh, mText } from './analysis.js';
 
 /** Canvas colour set ("Çini Gece" stadium palette, render/palette.js; night turf by default). */
@@ -103,6 +104,7 @@ export function createPitch(canvas, o) {
   const fail = (what, e) => { const m = `${what}: ${(e && e.message) || e}`; diag.errors.push(m); console.error('[maç görüntüsü]', m); };
   const step = (what, fn) => { try { return fn(); } catch (e) { fail(what, e); return null; } };
   step('zemin', () => { tex = bakeGround(); }); step('reklam panoları', () => { boardsTex = bakeBoards(); });
+  tagFontReady();   // name tags: start loading Instrument Sans (the canvas picks it up on the next frame)
   fontsReady().then(() => { if (!destroyed) step('reklam panoları', () => { boardsTex = bakeBoards(); }); }, () => {});
   async function loadSprites() {
     const hi = !lite;   // desktop: sharp 2x player sheets whenever a player is drawn larger than the 1x frames
@@ -663,19 +665,13 @@ export function createPitch(canvas, o) {
     g.fillStyle = PITCH.labelTx; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(text, lx + 7, ly + h / 2 + 0.5);
   }
 
-  /** Broadcast name tag: dark glass pill, thin team-colour accent, shirt number muted, kept clear of the ball. */
-  function nameTag(x, y, text, edge, alpha, small, bq, br) {
-    const px = small ? 12 : Math.max(13, Math.min(15, Math.round(W / 90))); g.font = `${small ? 600 : 700} ${px}px ${TAG_FONT}`;
-    const sp = text.indexOf(' '); const num = sp > 0 && /^\d+$/.test(text.slice(0, sp)) ? text.slice(0, sp) : ''; const nm = num ? text.slice(sp + 1) : text;
-    const wn = num ? g.measureText(num + ' ').width : 0; const w = Math.ceil(wn + g.measureText(nm).width + 16), hh = px + 8;
-    const [lx, ly] = bq ? placeLabel(x, y, w, hh, bq[0], bq[1], br) : [Math.round(x - w / 2), Math.round(y - hh - 4)];
-    g.save(); g.globalAlpha = alpha;
-    g.fillStyle = 'rgba(9,15,16,.74)'; g.beginPath(); if (g.roundRect) g.roundRect(lx, ly, w, hh, hh / 2); else g.rect(lx, ly, w, hh); g.fill();
-    g.strokeStyle = edge; g.lineWidth = small ? 1 : 1.5; g.beginPath(); g.moveTo(lx + hh / 2, ly + hh - 0.75); g.lineTo(lx + w - hh / 2, ly + hh - 0.75); g.stroke();
-    g.textBaseline = 'middle'; g.textAlign = 'left'; const ty = ly + hh / 2 + 0.5;
-    if (num) { g.fillStyle = '#9FB0AC'; g.fillText(num, lx + 8, ty); }
-    g.fillStyle = PITCH.labelTx; g.fillText(nm, lx + 8 + wn, ty); g.restore();
+  /** Broadcast name tag (render/nametag.js): dark pill, team-colour bar, number + short name, kept clear of the ball. */
+  function tagRect(x, y, text, edge, alpha, small, bq, br, pri) {
+    const p = tagParts(text); const sz = tagSize(g, p, small);
+    const [lx, ly] = bq ? placeLabel(x, y, sz.w, sz.h, bq[0], bq[1], br) : [Math.round(x - sz.w / 2), Math.round(y - sz.h - 4)];
+    return { x: lx, y: ly, w: sz.w, h: sz.h, pri, a: 1, p, sz, edge, alpha, small };
   }
+  function drawTags(L) { declutter(L); for (const t of L) if (t.a) drawTag(g, t.x, t.y, t.p, t.edge, t.alpha, t.small, t.sz); }
 
   // ---------------- touchline furniture: the players' tunnel and the two benches (near side, under the main stand) ----------------
   const BENCHES = [{ x: 38, y: 70.2, w: 9, h: 1.7, side: 0 }, { x: 51.2, y: 69.6, w: 2.6, h: 2.3, tunnel: true }, { x: 58, y: 70.2, w: 9, h: 1.7, side: 1 }];
@@ -853,19 +849,22 @@ export function createPitch(canvas, o) {
     drawSpeeds(view, heads);
     // labels: event labels; name tags (setting: 'none' | 'carrier' (default) | 'all'), same in replays and highlights
     const names = view.names || 'carrier';
-    const edgeOf = (side) => (kits[side].main === '#FFFFFF' ? '#AEBDBA' : kits[side].main);
+    const edgeOf = (side) => kits[side].main;
     const tagText = (ps) => (ps.info.num ? ps.info.num + ' ' : '') + ps.info.short;
     const cl = carrierL.update(Math.min(0.1, dt), names === 'none' ? null : (view.holder != null ? view.holder : S.ball.owner));
     const bq = P(ball.x, ball.y, ball.z); const br = bq ? Math.max(2.6, 0.13 * bq[2] * 1.35) : 0;
+    const tagL = [];
     if (names !== 'none') for (const h of heads) {
       const lab = (view.labels || []).find(l => l.pid === h.q.id && view.t >= l.t0 && view.t < l.t0 + (l.dur || 1.6));
       if (lab) { label(h.x, h.y - 2, lab.text, lab.edge || PITCH.ok, false); continue; }
-      if ((names === 'all' || (names === 'near' && Math.hypot(h.q.x - ball.x, h.q.y - ball.y) < 9)) && h.q.id !== cl.pid && h.ps.info.short) nameTag(h.x, h.y, tagText(h.ps), edgeOf(h.q.side), 0.78, true, bq, br);
+      if ((names === 'all' || (names === 'near' && Math.hypot(h.q.x - ball.x, h.q.y - ball.y) < 9)) && h.q.id !== cl.pid && h.ps.info.short) { const bd = Math.hypot(h.q.x - ball.x, h.q.y - ball.y);
+        tagL.push(tagRect(h.x, h.y, tagText(h.ps), edgeOf(h.q.side), names === 'all' ? Math.max(0.5, Math.min(0.9, 1.1 - bd / 45)) : 0.85, true, bq, br, 1 - bd / 200)); }
     }
     if (cl.pid != null && cl.a > 0.01) { const h = heads.find((x) => x.q.id === cl.pid);
       if (h && h.ps.info.short) { const k = view.jumped || tagPos.pid !== cl.pid ? 1 : 1 - Math.exp(-Math.min(0.1, dt) / 0.05);
         tagPos.x += (h.x - tagPos.x) * k; tagPos.y += (h.y - tagPos.y) * k; tagPos.pid = cl.pid;
-        nameTag(tagPos.x, tagPos.y, tagText(h.ps), edgeOf(h.q.side), cl.a, false, bq, br); } }
+        tagL.push(tagRect(tagPos.x, tagPos.y, tagText(h.ps), edgeOf(h.q.side), cl.a, false, bq, br, 3)); } }
+    drawTags(tagL);
     // skill emphasis: short label + soft focus ring
     const em = view.emphasis;
     if (em && byId.get(em.pid)) { const q = byId.get(em.pid); const p = P(q.x, q.y, 0); if (p) { const hh = p[2] * hm(); label(p[0], p[1] - hh * 1.15 - 22, em.label.toLocaleUpperCase('tr'), em.success ? PITCH.ok : PITCH.bad, false); } }

@@ -4,10 +4,24 @@ import assert from 'node:assert/strict';
 import { shotFor, createCam3d, follow3d, cineShot } from '../src/render3d/cam3d.js';
 import { newPose, locomotion, clipPose, cycleLen, legDrop, legReach, dribbleOffset, CH, NCH, STAND_Y, CLIPS, kf, mirror } from '../src/render3d/pose.js';
 
-test('broadcast camera: low gantry close to the touchline, about 29 m wide at the default zoom (TV-close), tighter with zoom', () => {
+test('broadcast camera: a fixed gantry high and far back in the main stand, about 57 m wide at the default zoom, tighter with zoom', () => {
   const w = (z) => { const s = shotFor('tv', z, 52.5, 34, 16 / 9); const d = Math.hypot(s.px - s.lx, s.py - s.ly, s.pz - s.lz); return 2 * d * Math.tan(Math.atan(Math.tan(s.fov * Math.PI / 360) * 16 / 9)); };
-  const s = shotFor('tv', 1, 52.5, 34, 16 / 9); assert.ok(s.pz >= 10 && s.pz <= 13, `height ${s.pz}`); assert.ok(s.py > 80, 'behind the near touchline');
-  assert.ok(Math.abs(w(1) - 29) < 1.5, `width ${w(1)}`); assert.ok(w(0) > w(1) && w(1) > w(2));
+  const s = shotFor('tv', 1, 52.5, 34, 16 / 9); assert.ok(s.pz >= 18 && s.pz <= 30, `height ${s.pz}`); assert.ok(s.py > 85, 'behind the near touchline');
+  assert.ok(Math.abs(w(1) - 57.5) < 3, `width ${w(1)}`); assert.ok(w(0) > w(1) && w(1) > w(2));
+});
+test('broadcast camera keeps one framing in open play: rail fixed, yaw capped, far touchline and ball always in frame', () => {
+  const A = 16 / 9; const s0 = shotFor('tv', 1, 52.5, 34, A);
+  const proj = (s, P) => { const f = [s.lx - s.px, s.ly - s.py, s.lz - s.pz]; const fl = Math.hypot(...f); for (let i = 0; i < 3; i++) f[i] /= fl;
+    const rl = Math.hypot(f[1], f[0]); const r = [f[1] / rl, -f[0] / rl, 0]; const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+    const d = [P[0] - s.px, P[1] - s.py, P[2] - s.pz]; const z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; const t = Math.tan(s.fov / 2 * Math.PI / 180);
+    return [(d[0] * r[0] + d[1] * r[1]) / z / t / A, (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / z / t]; };
+  for (let x = 0; x <= 105; x += 7.5) for (let y = 0; y <= 68; y += 6.8) {
+    const s = shotFor('tv', 1, x, y, A);
+    assert.equal(s.py, s0.py); assert.equal(s.pz, s0.pz); assert.ok(Math.abs(s.px - 52.5) <= 16, 'slide capped');
+    assert.ok(Math.abs(Math.atan2(s.lx - s.px, s.py - s.ly)) <= 16.01 * Math.PI / 180, `yaw at ${x},${y}`);
+    const b = proj(s, [x, y, 0.5]); assert.ok(Math.abs(b[0]) < 0.9 && Math.abs(b[1]) < 0.9, `ball in frame at ${x},${y}: ${b}`);
+    const f = proj(s, [s.lx, 0, 0])[1]; assert.ok(f > 0.3 && f < 0.85, `far touchline at ${x},${y}: ${f}`);
+  }
 });
 test('every camera mode looks at the pitch from outside it and keeps a sane field of view', () => {
   for (const m of ['tv', 'near', 'top', 'endR', 'endL']) for (const z of [0, 1, 2]) for (const [x, y] of [[0, 0], [52.5, 34], [105, 68]]) {

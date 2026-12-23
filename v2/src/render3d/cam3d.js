@@ -11,9 +11,10 @@
  */
 import { situZoom } from '../render/camera.js';
 
-export const MODES3D = ['tv', 'high', 'near', 'top', 'endR', 'endL'];
-/** Horizontal metres visible at the focus for zoom 0..2, per mode. */
-const VIS = { tv: [44, 29, 20], high: [62, 46, 34], near: [26, 18, 12.5], top: [128, 88, 60], endR: [56, 42, 30], endL: [56, 42, 30] };
+export const MODES3D = ['tv', 'high', 'near', 'top', 'end', 'endR', 'endL', 'rep', 'repEnd'];
+/** Horizontal metres visible at the focus for zoom 0..2, per mode. tv: the main-stand broadcast camera (metres across
+ * at the centre spot; players about 5-6 % of the frame height at zoom 1); rep / repEnd: the replay close-ups (low side, low behind the goal). */
+const VIS = { tv: [80, 62, 46], high: [62, 46, 34], near: [26, 18, 12.5], top: [128, 88, 60], endR: [62, 46, 34], endL: [62, 46, 34], rep: [24, 17, 12], repEnd: [34, 25, 18] };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 /** Critically damped spring step of c[k] (velocity c[kv]) toward target, in place (no allocation). */
 function springIn(c, k, kv, target, omega, dt) {
@@ -27,9 +28,9 @@ function springIn(c, k, kv, target, omega, dt) {
  * @param {number} aspect @param {number} [boost] extra zoom (0 none, 0.5 = 1.5x tighter)
  * @param {any} [out] @param {number} [lead] −1..1: which way play is going along x (the near camera trails it a little)
  * @returns {{px:number,py:number,pz:number,lx:number,ly:number,lz:number,fov:number}}
- * @example shotFor('tv', 1, 52.5, 34, 16 / 9).pz // ≈ 22 (gantry height)
+ * @example shotFor('tv', 1, 52.5, 34, 16 / 9).pz // ≈ 17 (gantry height in a middling stadium)
  */
-export function shotFor(mode, zoom, fx, fy, aspect, boost = 0, out = {}, lead = 0) {
+export function shotFor(mode, zoom, fx, fy, aspect, boost = 0, out = {}, lead = 0, B = null) {
   const V = VIS[mode] || VIS.tv; const zi = clamp(zoom, 0, 2); const i0 = Math.floor(zi), i1 = Math.min(2, i0 + 1);
   const vis = (V[i0] + (V[i1] - V[i0]) * (zi - i0)) / (1 + boost);
   if (mode === 'top') {
@@ -42,24 +43,95 @@ export function shotFor(mode, zoom, fx, fy, aspect, boost = 0, out = {}, lead = 
     const lx = clamp(fx, vis / 2 - 8, 113 - vis / 2), ly = clamp(fy, 10, 58);
     out.lx = lx; out.ly = ly; out.lz = 0; out.px = lx; out.py = Math.min(ly + vis * 0.72, 76); out.pz = (out.py - ly) * 0.58 + 3;   // ≈ 33° down: between the broadcast gantry and the old steep view
   } else if (mode === 'endR' || mode === 'endL') {
+    // behind the goal, raised (about 15 m up, 25 m behind the line): set pieces and the replay's second angle; the stands
+    // behind the goal pull it in (keepInBowl below) without changing the angle
     const s = mode === 'endR' ? 1 : -1; const gx = s > 0 ? 105 : 0;
-    out.px = gx + s * 12.5; out.py = 34 + (clamp(fy, 6, 62) - 34) * 0.35; out.pz = 9;
-    out.lx = clamp(fx, 8, 97); out.ly = 34 + (fy - 34) * 0.8; out.lz = 0.6;
-    if (Math.abs(out.lx - out.px) < 14) out.lx = out.px - s * 14;
-  } else if (mode === 'near') {
+    out.px = gx + s * 25; out.py = 34 + (clamp(fy, 6, 62) - 34) * 0.3; out.pz = 15.5;
+    out.lx = clamp(fx, 6, 99); out.ly = 34 + (fy - 34) * 0.85; out.lz = 0.5;
+    if (Math.abs(out.lx - gx) < 16) out.lx = gx - s * 16;   // the goalmouth sits in the lower third, the box in view
+  } else if (mode === 'repEnd') {
+    // replay reverse angle: low behind the net, a little off-centre, looking back up at the ball
+    const s = fx > 52.5 ? 1 : -1; const gx = s > 0 ? 105 : 0;
+    out.px = gx + s * 7.5; out.py = 34 + (clamp(fy, 8, 60) - 34) * 0.35 + 5; out.pz = 2.4;
+    out.lx = clamp(fx, 4, 101); out.ly = clamp(fy, 2, 66); out.lz = 1.0;
+    if (Math.abs(out.lx - out.px) < 6) out.lx = out.px - s * 6;
+  } else if (mode === 'near' || mode === 'rep') {
     // close follow: low (6 m) and ~16 m off the ball on the near side, trailing play a little so the runner is seen
-    // from behind his shoulder; aims at chest height so figures fill the frame
-    const lx = clamp(fx, 2, 103), ly = clamp(fy, 1, 67) - 0.5;
-    out.lx = lx; out.ly = ly; out.lz = 0.9;
-    out.px = clamp(lx - clamp(lead, -1, 1) * 6.5, -6, 111); out.py = Math.min(ly + 14.5 + 2 * (1 - zi / 2), 77); out.pz = 6.2 - 0.6 * zi / 2 + Math.max(0, ly - 60) * 0.25;   // by the near touchline: stay over the track (dugouts), a little higher
+    // from behind his shoulder; aims at chest height so figures fill the frame. rep: the replay's version, lower and tighter
+    const r = mode === 'rep'; const lx = clamp(fx, 2, 103), ly = clamp(fy, 1, 67) - 0.5;
+    out.lx = lx; out.ly = ly; out.lz = r ? 1.0 : 0.9;
+    out.px = clamp(lx - clamp(lead, -1, 1) * (r ? 8 : 6.5), -6, 111); out.py = Math.min(ly + (r ? 11 : 14.5 + 2 * (1 - zi / 2)), 77);
+    out.pz = (r ? 3.4 : 6.2 - 0.6 * zi / 2) + Math.max(0, ly - 60) * 0.25;   // by the near touchline: stay over the track (dugouts), a little higher
   } else {
-    // broadcast: a camera high in the main stand near halfway that pans (dollies a little) with play
-    const lx = clamp(fx, 4, 101); const ly = 34 + (clamp(fy, 2, 66) - 34) * 0.85 + 3.5 * clamp(fy / 34, 0, 1);   // aim a little short of the ball: play sits above centre, less roof in frame
-    out.lx = lx; out.ly = ly; out.lz = 0.6; out.px = 52.5 + (lx - 52.5) * 0.5; out.py = 68 + 16.5; out.pz = 11.8 - 1.2 * Math.min(1, zi / 2);
+    return tvShot(out, fx, fy, vis, aspect, B || SHELL0);
   }
-  const d = Math.hypot(out.px - out.lx, out.py - out.ly, out.pz - out.lz);
+  if (B && (mode === 'endR' || mode === 'endL' || mode === 'repEnd')) keepInBowl(out, B, true);
+  // the broadcast lens is set between play at the middle of the pitch and the actual distance: when play comes to the
+  // near touchline the players grow (as on television) instead of the lens going wide-angle to keep the same metres in frame
+  let d = Math.hypot(out.px - out.lx, out.py - out.ly, out.pz - out.lz);
   const hfov = 2 * Math.atan(vis / 2 / d); out.fov = 2 * Math.atan(Math.tan(hfov / 2) / Math.max(0.3, aspect)) * 180 / Math.PI;
   out.fov = clamp(out.fov, 6, 75);
+  return out;
+}
+
+const D2R = Math.PI / 180;
+/** Gantry (camera rail) of the broadcast camera per stand shell: the farthest point back in the main stand (above the
+ * seats, under the roof) that still sees the near touchline over the rows in front and looks down on the centre spot
+ * at 14-22 degrees. Far and high is what keeps the picture flat: from there the angle between the ball and the far
+ * touchline stays small, so the lens never has to go wide-angle to hold both. Found once per shell (cached). */
+const GANTRY = new WeakMap();
+function gantry(B) {
+  let g = GANTRY.get(B); if (g) return g;
+  let best = null; const s = { px: 52.5, py: 0, pz: 0, lx: 52.5, ly: 68, lz: 0 };
+  for (let py = B.y1 + B.back; py >= 80; py -= 0.5) {
+    for (let pz = Math.min(30, (B.roof !== 'none' ? B.roofH : 30.5) - 0.5); pz >= 8; pz -= 0.25) {
+      if (!standClear(B, 52.5, py, pz)) continue;
+      s.py = py; s.pz = pz; s.ly = 68; if (!sightClear(B, s)) continue;
+      const a = Math.atan2(pz, py - 34) / D2R; if (a > 22) continue; if (a < 14) break;
+      const d = Math.hypot(py - 34, pz); if (!best || d > best.d0) best = { py, pz, d0: d };
+      break;   // the highest clear spot at this distance
+    }
+  }
+  if (!best) { const t = { px: 52.5, py: 100, pz: 20, lx: 52.5, ly: 34, lz: 0 }; keepInBowl(t, B, true); best = { py: t.py, pz: t.pz, d0: Math.hypot(t.py - 34, t.pz) }; }
+  g = best; GANTRY.set(B, g); return g;
+}
+/**
+ * The broadcast shot (pure): the camera rides a fixed rail (height and distance never change), slides a little along it
+ * (36 % of the pan, at most 16 m) and pans; the yaw is capped at 16 degrees so the picture never turns diagonal. The
+ * tilt keeps the far touchline with a strip of the far stand in the top of the frame and the ball in the frame; the lens
+ * only widens (at most 1.45x) when both cannot hold (deep corners: there the far stand is let go first). Players grow a
+ * little toward the near touchline (lens 40 % distance-compensated: about 4 % far side, 5 % midfield, 6.5 % near side), as on television.
+ */
+function tvShot(out, fx, fy, vis, aspect, B) {
+  const g = gantry(B); const py = g.py, pz = g.pz;
+  const bx = clamp(fx, -2, 107), by = clamp(fy, -1, 69);
+  const px = 52.5 + clamp((bx - 52.5) * 0.36, -16, 16);
+  const dB = Math.hypot(bx - px, py - by);                       // ground distance to the ball
+  // lens: horizontal half-angle from the metres across at the reference distance, partly compensated for distance
+  let th = vis / 2 / g.d0 * Math.pow(g.d0 / Math.hypot(dB, pz), 0.4); let tv = th / Math.max(0.3, aspect);
+  // pan: yaw toward the ball, capped; the ball may then sit off-centre (it must stay inside 80 % of the half-width)
+  const yawB = Math.atan2(bx - px, py - by); const YAW = 16 * D2R; const yaw = clamp(yawB, -YAW, YAW);
+  const offH = Math.abs(yawB - yaw); let wide = Math.max(1, Math.tan(offH) / (0.8 * th));
+  // tilt (depression angle of the centre ray): the far touchline sits at 0.6 of the half-height above centre (a strip
+  // of the far stand and the boards above it), held between 0.40 and 0.80; the ball stays within -0.70..+0.62
+  const cy = Math.cos(yaw);
+  const aB = Math.atan2(pz - 1, dB), aF = Math.atan2(pz, (py - 0) / cy);
+  const corner = (bx < 14 || bx > 91) && by > 56;
+  const solve = (hv) => {
+    let lo = Math.max(aB - 0.7 * hv, aF + 0.40 * hv), hi = corner ? aB + 0.62 * hv : Math.min(aB + 0.62 * hv, aF + 0.8 * hv);
+    if (corner) lo = aB - 0.7 * hv;
+    return [lo, hi];
+  };
+  let hv = Math.atan(tv); let [lo, hi] = solve(hv);
+  if (lo > hi) { // widen until the constraints meet (bounded)
+    let k = 1; while (lo > hi && k < 1.45) { k += 0.025; [lo, hi] = solve(hv * k); } wide = Math.max(wide, k);
+  }
+  wide = Math.min(1.45, wide); hv = Math.atan(Math.tan(hv) * wide); th = th * wide;
+  [lo, hi] = solve(hv); const c = clamp(aF + 0.6 * hv, lo, Math.max(lo, hi));
+  const gd = pz / Math.tan(Math.max(4 * D2R, c));               // ground distance of the centre ray's hit
+  out.px = px; out.py = py; out.pz = pz;
+  out.lx = px + Math.sin(yaw) * gd; out.ly = py - Math.cos(yaw) * gd; out.lz = 0;
+  out.fov = clamp(2 * hv / D2R, 6, 75);
   return out;
 }
 
@@ -95,12 +167,16 @@ function sightClear(B, s) {
  * its own view line toward the look-at until it is clear: the composition stays, only the distance (and so the
  * field of view the caller derives) changes. In place; returns the fraction moved. Pure maths. @param {any} s shot @param {any} [B] standShell
  */
-export function keepInBowl(s, B = SHELL0) {
-  const px = s.px, py = s.py, pz = s.pz;
+export function keepInBowl(s, B = SHELL0, fine = false) {
+  const px = s.px, py = s.py, pz = s.pz; const at = (t) => { s.px = px + (s.lx - px) * t; s.py = py + (s.ly - py) * t; s.pz = pz + (s.lz - pz) * t; return standClear(B, s.px, s.py, s.pz) && sightClear(B, s); };
   for (let i = 0; i <= 48; i++) { const t = i / 50;
-    s.px = px + (s.lx - px) * t; s.py = py + (s.ly - py) * t; s.pz = pz + (s.lz - pz) * t;
-    if (standClear(B, s.px, s.py, s.pz) && sightClear(B, s)) return t; }
-  return 0.96;
+    if (at(t)) {
+      if (!fine || i === 0) return t;
+      // a following camera: refine the step (bisection) so the distance changes continuously as the camera pans
+      let lo = (i - 1) / 50, hi = t; for (let k = 0; k < 10; k++) { const m = (lo + hi) / 2; if (at(m)) hi = m; else lo = m; }
+      at(hi); return hi;
+    } }
+  at(0.96); return 0.96;
 }
 
 /**
@@ -115,36 +191,45 @@ export function cineShot(q, aspect, out = {}, B = SHELL0) {
   out.fov = clamp(2 * Math.atan(Math.tan(hfov / 2) / Math.max(0.3, aspect)) * 180 / Math.PI, 6, 75); return out;
 }
 
-/** @returns {any} camera state */
+/** @returns {any} camera state. mode = the viewer's camera; dir = a director's cut over it (set pieces, replays), or null. */
 export function createCam3d(mode = 'tv', zoom = 1) {
-  return { mode: MODES3D.includes(mode) ? mode : 'tv', zoom, x: 52.5, y: 34, vx: 0, vy: 0, z: zoom, zv: 0, b: 0, bv: 0, aspect: 16 / 9, shake: 0, shT: 0, init: false, ld: 0, fvx: 0, fvy: 0, shot: { px: 52.5, py: 108, pz: 22, lx: 52.5, ly: 34, lz: 0, fov: 30 }, sm: null };
+  return { mode: MODES3D.includes(mode) ? mode : 'tv', dir: null, zoom, x: 52.5, y: 34, vx: 0, vy: 0, ax: 52.5, ay: 34, z: zoom, zv: 0, b: 0, bv: 0, aspect: 16 / 9, shake: 0, shT: 0, init: false, ld: 0, fvx: 0, fvy: 0, endS: 1, eff: mode, shell: null, shot: { px: 52.5, py: 108, pz: 22, lx: 52.5, ly: 34, lz: 0, fov: 30 }, sm: null };
 }
+/** The shot the camera actually takes: the director's cut if any, and 'end' resolved to the goal play is nearer. */
+function effMode(c) { const m = c.dir || c.mode; return m === 'end' ? (c.endS > 0 ? 'endR' : 'endL') : m; }
 
 /**
- * Spring the camera toward a focus (ball + lead). dt = wall seconds.
+ * Spring the camera toward a focus (ball + lead). dt = wall seconds. A change of shot (the viewer's camera, a director's
+ * cut, the 'end' camera swapping goals) is a cut, as on television: the new shot starts framed, it never swoops across.
  * @param {any} c @param {{x:number,y:number,vx?:number,vy?:number}} f @param {number} dt @param {{snap?:boolean, zoomBoost?:number}} [o]
  */
 export function follow3d(c, f, dt, o = {}) {
-  const near = c.mode === 'near'; const lead = c.mode === 'top' ? 0.3 : 0.55;
+  if (c.mode === 'end' || c.dir === 'end') { if (f.x > 52.5 + 14) c.endS = 1; else if (f.x < 52.5 - 14) c.endS = -1; }   // hysteresis: no flip-flop at halfway
+  const mode = effMode(c); const cut = mode !== c.eff; c.eff = mode;
+  const near = mode === 'near' || mode === 'rep'; const lead = mode === 'top' ? 0.3 : 0.55;
   // the focus velocity is low-passed first (a pass changes it in one frame; the frame should glide, not lurch); the
   // near camera filters faster: it is tight, a long ball would leave the frame before a slow filter caught up
-  const snap = o.snap || !c.init; const kv = snap ? 1 : 1 - Math.exp(-dt * (near ? 6 : 3.5));
+  const snap = o.snap || !c.init || cut; const kv = snap ? 1 : 1 - Math.exp(-dt * (near ? 6 : 3.5));
   c.fvx += ((f.vx || 0) - c.fvx) * kv; c.fvy += ((f.vy || 0) - c.fvy) * kv;
-  let tx = f.x + c.fvx * lead, ty = f.y + c.fvy * lead * 0.6; const tb = o.zoomBoost || 0;
+  let tx = f.x + c.fvx * lead, ty = f.y + c.fvy * lead * 0.6; const tb = mode === 'tv' ? Math.min(0.12, (o.zoomBoost || 0) * 0.4) : o.zoomBoost || 0;   // broadcast: zoom changes stay gentle
   // near camera: a spring trailing a moving target lags by 2v/ω, so aim that far ahead along the ball's travel
   // (focus velocity is ball velocity × 0.3) and stiffen the spring on a fast ball; capped so a stopped pass settles
-  const wx = near ? 2.7 + clamp((Math.hypot(c.fvx, c.fvy) / 0.3 - 8) * 0.12, 0, 2.3) : c.mode === 'top' ? 2.6 : 2.5, wy = near ? wx * 0.95 : 2.2;
+  const wx = near ? 2.7 + clamp((Math.hypot(c.fvx, c.fvy) / 0.3 - 8) * 0.12, 0, 2.3) : mode === 'top' ? 2.6 : mode === 'tv' ? 2.1 : 2.5, wy = near ? wx * 0.95 : mode === 'tv' ? 1.7 : 2.2;
   if (near) { tx += clamp(c.fvx / 0.3 * 2 / wx * 0.85, -14, 14); ty += clamp(c.fvy / 0.3 * 2 / wy * 0.6, -8, 8); }
   // which way play runs (for the near camera's trailing angle): slow, and only from real movement
   const ldT = Math.abs(c.fvx) > 1.5 ? clamp(c.fvx / 6, -1, 1) : c.ld * 0.98; c.ld = snap ? ldT : c.ld + (ldT - c.ld) * Math.min(1, dt * 0.7);
+  // dead zone (wide cameras): small touches around the ball do not move the frame; only the excess beyond it does
+  if (snap) { c.ax = tx; c.ay = ty; }
+  else if (!near) { const dzx = mode === 'top' ? 3 : 1.6, dzy = mode === 'top' ? 2 : 1.1; const ex = tx - c.ax, ey = ty - c.ay;
+    if (Math.abs(ex) > dzx) c.ax += ex - Math.sign(ex) * dzx; if (Math.abs(ey) > dzy) c.ay += ey - Math.sign(ey) * dzy; tx = c.ax; ty = c.ay; }
   if (snap) { c.x = tx; c.y = ty; c.vx = c.vy = 0; c.z = c.zoom; c.zv = 0; c.b = tb; c.bv = 0; c.init = true; }
   else {
     springIn(c, 'x', 'vx', tx, wx, dt); springIn(c, 'y', 'vy', ty, wy, dt);
     springIn(c, 'z', 'zv', c.zoom, 3, dt); springIn(c, 'b', 'bv', tb, 1.6, dt);
   }
   // situational zoom (wider on a long ball, tighter by the box), low-passed so the frame breathes rather than pumps
-  const sz = c.mode === 'tv' || near ? situZoom(f) : 1; c.sz = o.snap || c.sz == null ? sz : c.sz + (sz - c.sz) * Math.min(1, dt * 0.9);
-  shotFor(c.mode, c.z, c.x, c.y, c.aspect, Math.max(-0.3, (1 + Math.max(0, near ? c.b * 0.5 : c.b)) * c.sz - 1), c.shot, c.ld);
+  const sz = mode === 'tv' ? 1 + (situZoom(f) - 1) * 0.45 : near ? situZoom(f) : 1; c.sz = snap || c.sz == null ? sz : c.sz + (sz - c.sz) * Math.min(1, dt * 0.9);
+  shotFor(mode, c.z, c.x, c.y, c.aspect, Math.max(-0.3, (1 + Math.max(0, near ? c.b * 0.5 : c.b)) * c.sz - 1), c.shot, c.ld, c.shell);
   if (c.shake > 0) { c.shake = Math.max(0, c.shake - dt * 1.8); c.shT += dt * 43; c.shot.pz += Math.sin(c.shT) * c.shake * 0.12; }
   return c.shot;
 }

@@ -40,7 +40,7 @@ const SHOUT_TR = { encourage: 'Cesaretlendir', demand: 'Daha fazlasını iste', 
 const MENT = [[1, 'Çok savunma'], [2, 'Savunma'], [3, 'Dengeli'], [4, 'Hücum'], [5, 'Çok hücum']];
 
 const LS = (k, d) => { try { const v = localStorage.getItem('menajer2_' + k); return v == null ? d : v; } catch (e) { return d; } };
-const CAM_TR = { tv: 'TV', high: 'Geniş', near: 'Yakın kamera', top: 'Kuşbakışı' };
+const CAM_TR = { tv: 'Yayın', high: 'Geniş', near: 'Yakın', top: 'Taktik', end: 'Arka' };
 /** line-up order as in a formation: keeper, back line (right to left), holding, centre, wide and attacking midfield, strikers */
 const POS_RANK = { GK: 0, DR: 1, RB: 1, WBR: 2, DC: 3, CB: 3, DL: 5, LB: 5, WBL: 4, DM: 6, DMC: 6, MR: 7, MC: 8, CM: 8, ML: 9, AMR: 10, RW: 10, AMC: 11, AML: 12, LW: 12, ST: 13, FC: 13, CF: 13 };
 function byLine(a, b) { const k = (p) => (p.gk ? 0 : POS_RANK[String(p.pos || p.slot || '').toUpperCase()] ?? 9); return (k(a) - k(b)) || ((a.num ?? 99) - (b.num ?? 99)); }
@@ -141,7 +141,7 @@ export function mountMatch(root, o) {
   // ---------- state ----------
   const TABS = [['squad', 'Kadro'], ['stats', 'İstatistik'], ['feed', 'Olaylar']];
   const tab0 = LS('match_tab', 'squad');
-  const st = { speed: +(o.speed || LS('match_speed', 1)) || 1, mode: o.mode || LS('match_hl', 'full'), paused: o.autoplay === false, view: LS('match_view2', 'high'), zoom: +LS('match_zoom', 1), names: NAMES_MODES.includes(LS('match_names3', 'near')) ? LS('match_names3', 'near') : 'near', tab: TABS.some(([k]) => k === tab0) ? tab0 : 'squad', side: false, subQ: [], ended: false, ht: false, destroyed: false, lastStatT: 0, feedN: 0, pickOut: null };
+  const st = { speed: +(o.speed || LS('match_speed', 1)) || 1, mode: o.mode || LS('match_hl', 'full'), paused: o.autoplay === false, view: LS('match_view3', 'tv'), zoom: +LS('match_zoom', 1), names: NAMES_MODES.includes(LS('match_names3', 'near')) ? LS('match_names3', 'near') : 'near', tab: TABS.some(([k]) => k === tab0) ? tab0 : 'squad', side: false, subQ: [], ended: false, ht: false, destroyed: false, lastStatT: 0, feedN: 0, pickOut: null };
   // the match centre is open by default beside the pitch (K or "Panel" hides it); on a phone held upright it always sits
   // under the pitch, held sideways it slides in on demand
   st.side = !phone && LS('match_panel3', '1') === '1'; root.classList.toggle('mx--side', st.side);
@@ -641,9 +641,9 @@ export function mountMatch(root, o) {
   }
   function setMode(m) { st.mode = m; D.setMode(m); if (!st.an3d && !st.reel) { const k = kindFor(m); if (pitch.kind !== k) pitch.setKind(k); } if (m === 'full' && st.board && root.classList.contains('mx--boardauto')) setBoard(false, true, true); LSset('match_hl', m); renderControls(); }
   function setNames(m) { st.names = m; LSset('match_names3', m); renderControls(); }
-  function setView(v) { st.view = v; pitch.setView(v); LSset('match_view2', v); renderControls(); }
+  function setView(v) { st.view = v; pitch.setView(v); LSset('match_view3', v); renderControls(); }
   /** camera cycle: TV → (3D only) the high 'yüksek kamera' → the close 'yakın kamera' → the overhead view → TV */
-  function nextCam() { const v = pitch.view, d3 = pitch.kind === '3d'; return !d3 ? (v === 'top' ? 'tv' : 'top') : v === 'tv' ? 'high' : v === 'high' ? 'near' : v === 'near' ? 'top' : 'tv'; }
+  function nextCam() { const v = pitch.view, d3 = pitch.kind === '3d'; return !d3 ? (v === 'top' ? 'tv' : 'top') : v === 'tv' ? 'top' : v === 'top' ? 'end' : v === 'end' ? 'near' : 'tv'; }
   function setZoom(z) { st.zoom = z; pitch.setZoom(z); LSset('match_zoom', z); renderControls(); }
   function setRender(k) { st.an3d = false; if (st.mode !== 'full') st.kindPin = true; LSset('match_render', k); pitch.setKind(k); renderControls(); }
   function openTactics(tab) {

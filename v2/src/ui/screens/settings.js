@@ -82,6 +82,7 @@ function backupPanel(inGame) {
 
 /** Live match settings (T3 match screen keys in localStorage, read when a match starts; the match screen can change most of them too). */
 const MS = (k, d) => { try { return localStorage.getItem(`menajer2_match_${k}`) ?? d; } catch { return d; } };
+const GFX = () => { try { return localStorage.getItem('menajer2_gfx3d') || (({ low: 'low', high: 'high' })[MS('quality', 'auto')] || 'auto'); } catch { return 'auto'; } };
 function matchPanel() {
   const wrap = h('div', { style: { display: 'contents' } });
   const draw = () => {
@@ -92,7 +93,8 @@ function matchPanel() {
       row('Oyuncu isimleri', 'Sahadaki oyuncuların üstünde', seg([{ v: 'none', l: 'Kapalı' }, { v: 'carrier', l: 'Topu taşıyan' }, { v: 'all', l: 'Hepsi' }], MS('names', 'carrier'), put('names'), { label: 'Oyuncu isimleri' })),
       row('Maç öncesi seremoni', 'Takımların sahaya çıkışı ve tribün gösterisi; her an geçilebilir', toggle('Maç öncesi seremoni', MS('cere', 'on') !== 'off', (v) => put('cere')(v ? 'on' : 'off'))),
       row('Meşale ve duman', 'Derbilerde tribün şovu', toggle('Meşale ve duman', MS('flares', 'on') !== 'off', (v) => put('flares')(v ? 'on' : 'off'))),
-      row('Görüntü kalitesi', 'Düşük: telefonda daha akıcı, daha az seyirci ve efekt', seg([{ v: 'auto', l: 'Otomatik' }, { v: 'high', l: 'Yüksek' }, { v: 'low', l: 'Düşük' }], MS('quality', 'auto'), put('quality'), { label: 'Görüntü kalitesi' }))));
+      // 3D tiers (render3d/quality.js 'menajer2_gfx3d'); the older match_quality key still drives the 2D pitch's lite mode
+      row('Görüntü kalitesi', 'Düşük: telefonda daha akıcı, daha az seyirci ve efekt', seg([{ v: 'auto', l: 'Otomatik' }, { v: 'low', l: 'Düşük' }, { v: 'medium', l: 'Orta' }, { v: 'high', l: 'Yüksek' }], GFX(), (v) => { try { localStorage.setItem('menajer2_gfx3d', v); } catch { /* private mode */ } put('quality')(v === 'medium' ? 'high' : v); }, { label: 'Görüntü kalitesi' }))));
   };
   draw();
   return wrap;

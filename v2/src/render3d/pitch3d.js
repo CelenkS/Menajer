@@ -16,12 +16,15 @@ import * as THREE from '../../vendor/three/three.module.js';
 import { createCam3d, follow3d, cineShot, MODES3D } from './cam3d.js';
 import { newPose, locomotion, clipPose, blendPose, cycleLen, dribbleOffset, CH } from './pose.js';
 import { createFigure, applyPose, figureLight } from './body.js';
+import { loadAthlete, createAthlete } from './athlete.js';
+import { gfxTier } from './quality.js';
 import { buildStadium, rng } from './stadium.js';
 import { curlFlight, curlAt } from './curl.js';
-import { boardPanels, labelFont } from '../render/pitch.js';
+import { boardPanels } from '../render/pitch.js';
 import { actionFocus } from '../render/focus.js';
 const FOC = { x: 52.5, y: 34, vx: 0, vy: 0 };
 import { createCarrierLabel } from '../render/carrier.js';
+import { styleTagEl, fillTagEl, tagParts, declutter, tagFontReady } from '../render/nametag.js';
 import { AR, offsideLine, arFor } from '../render/officials.js';
 import { INK, FONT, fontsReady } from '../render/palette.js';
 import { lookFor } from '../render/sprites.js';
@@ -39,10 +42,14 @@ const QL = [2, 1.7, 1.4, 1.15, 1, 0.8];
  * @param {{kits:any[], teams?:any[], crowd?:any, night?:boolean, lite?:boolean, view?:string, zoom?:number, city?:string}} o
  */
 export function createPitch3d(canvas, o) {
-  const lite = !!o.lite; const night = o.night !== false; const kits = o.kits; const REFKIT = refereeKit(kits);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lite, powerPreference: 'high-performance', alpha: false, stencil: false });
-  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = night ? 1.05 : 1.0;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = lite ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  const TIER = gfxTier(o); const lite = TIER.name === 'low';
+  let ATH = null, post = null;   // post: render3d/post.js finish (loaded on demand)
+    // the human body mesh (render3d/athlete.js), swapped in once loaded; the procedural figures stand in meanwhile
+  const night = o.night !== false; const kits = o.kits; const REFKIT = refereeKit(kits);
+  const usePost = TIER.post.bloom || TIER.post.grade || TIER.post.smaa;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !usePost, powerPreference: 'high-performance', alpha: false, stencil: false });
+  renderer.info.autoReset = false; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = night ? 1.05 : 1.0;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;   // r187: PCF with shadow.radius is the soft path
   const scene = new THREE.Scene(); scene.background = new THREE.Color(night ? 0x0d1a2a : 0x9cc0e0);
   scene.fog = new THREE.Fog(night ? 0x141c26 : 0xb4cde4, 160, 520);
   const camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.5, 1200);
@@ -52,12 +59,27 @@ export function createPitch3d(canvas, o) {
   // ---------- lights ----------
   const hemi = new THREE.HemisphereLight(night ? 0x9fb4d6 : 0xcfe3ff, night ? 0x1d2b22 : 0x3d4a36, night ? 0.9 : 1.1); scene.add(hemi);
   const key = new THREE.DirectionalLight(night ? 0xfff3e2 : 0xfff1dc, night ? 2.4 : 3.0); key.castShadow = true;
-  const SM = lite ? 1024 : 2048; key.shadow.mapSize.set(SM, SM); const SB = 40; Object.assign(key.shadow.camera, { left: -SB, right: SB, top: SB, bottom: -SB, near: 20, far: 260 });
+  const SM = TIER.shadow; key.shadow.mapSize.set(SM, SM); const SB = 40; Object.assign(key.shadow.camera, { left: -SB, right: SB, top: SB, bottom: -SB, near: 20, far: 260 });
   key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03; key.shadow.radius = 2.5; key.shadow.intensity = night ? 0.85 : 0.95;
   scene.add(key); scene.add(key.target);
   const KEYDIR = night ? new THREE.Vector3(-0.42, 0.85, 0.6).normalize() : new THREE.Vector3(-0.62, 0.72, -0.42).normalize();
   const fill = new THREE.DirectionalLight(night ? 0xd8e4ff : 0xbfd6ff, night ? 0.9 : 0.5); fill.position.set(140, 60, -60); scene.add(fill);
   if (night) { const f2 = new THREE.DirectionalLight(0xfff0dd, 0.55); f2.position.set(-40, 50, -80); scene.add(f2); }
+  // image-based light: a small procedural sky (day) or a dark bowl with floodlight banks (night), prefiltered once, so
+  // PBR materials get soft ambient and real reflections (boots, ball, wet-looking turf sheen) instead of flat fill
+  const envRT = (() => {
+    const es = new THREE.Scene(); const sg = new THREE.SphereGeometry(50, 32, 16); const col = []; const P = sg.attributes.position;
+    const top = new THREE.Color(night ? 0x0b1422 : 0x6f9fd8), hor = new THREE.Color(night ? 0x2a3442 : 0xdfe9f2), gnd = new THREE.Color(night ? 0x0f1a10 : 0x3d5a34), c = new THREE.Color();
+    for (let i = 0; i < P.count; i++) { const y = P.getY(i) / 50; if (y > 0) c.copy(hor).lerp(top, Math.pow(y, 0.6)); else c.copy(hor).lerp(gnd, Math.min(1, -y * 4)); col.push(c.r, c.g, c.b); }
+    sg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const sky = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })); es.add(sky);
+    const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(night ? 0xfff2dc : 0xfff6e8).multiplyScalar(night ? 14 : 30) });
+    const pg = new THREE.PlaneGeometry(1, 1);
+    if (night) for (const [x, z] of [[-30, -24], [30, -24], [-30, 24], [30, 24], [0, -32], [0, 32]]) { const b = new THREE.Mesh(pg, lamp); b.scale.set(9, 2.4, 1); b.position.set(x, 22, z); b.lookAt(0, 0, 0); es.add(b); }
+    else { const sun = new THREE.Mesh(pg, lamp); sun.scale.set(5, 5, 1); sun.position.copy(KEYDIR).multiplyScalar(45); sun.lookAt(0, 0, 0); es.add(sun); }
+    const pm = new THREE.PMREMGenerator(renderer); const rt = pm.fromScene(es, 0.02); pm.dispose(); sg.dispose(); pg.dispose(); sky.material.dispose(); lamp.dispose(); return rt;
+  })();
+  scene.environment = envRT.texture; scene.environmentIntensity = night ? 0.5 : 0.65; hemi.intensity *= 0.55;
   // figures: a soft fresnel rim (floodlight / sky tint) lifts them off the grass; a little height occlusion grounds them
   figureLight(THREE, night ? { color: 0xcfe0ff, rim: 0.42, ao: 0.32 } : { color: 0xfff4e0, rim: 0.32, ao: 0.28 });
 
@@ -65,16 +87,16 @@ export function createPitch3d(canvas, o) {
   // the ground: capacity (tiers), the club's colours (seats) and its design choices (club.design.stadium {roof, pitch}),
   // whichever the screen passes (o.seats / o.stadium / o.colors, or the same keys on o.crowd); defaults by size otherwise
   const C0 = o.crowd || {}; const SD = o.stadium || C0.stadium || {};
-  const stOpts = () => ({ night, lite, kits, crowd: o.crowd, panels: boardPanels(o.city, C0.name, kits[0]), font: FONT, seed: 11,
+  const stOpts = () => ({ night, lite, kits, crowd: o.crowd, crowdK: TIER.crowdK, panels: boardPanels(o.city, C0.name, kits[0]), font: FONT, seed: 11,
     seats: o.seats || C0.seats || (o.big ? 42000 : 24000), colors: o.colors || C0.colors || [C0.hc || kits[0].main, C0.hc2 || kits[0].sec],
     roof: SD.roof, pitch: SD.pitch, kind: SD.kind, name: C0.name, city: o.city, country: o.country || C0.country || '', clubId: o.clubId ?? C0.clubId, style: o.style || C0.style });
   // the national weather sets the air: fog colour/range and exposure (render3d/stadium.js stadiumStyleFor)
   const applyEnv = (E) => { if (!E) return; scene.fog.color.setHex(E.fog); scene.fog.near = E.near; scene.fog.far = E.far; scene.background.setHex(E.fog); renderer.toneMappingExposure = night ? E.exposure : 1.0; };
-  let stadium = buildStadium(THREE, stOpts()); applyEnv(stadium.env);
+  let stadium = buildStadium(THREE, stOpts()); applyEnv(stadium.env); cam.shell = stadium.shell;
   scene.add(stadium.group);
   fontsReady().then(() => { if (destroyed) return; /* boards were drawn with the fallback font: rebuild once with the page font */
     const nx = buildStadium(THREE, stOpts());
-    stadium.dispose(); stadium = nx; scene.add(stadium.group); }, () => {});
+    stadium.dispose(); stadium = nx; cam.shell = nx.shell; scene.add(stadium.group); }, () => {});
 
   // ---------- ball ----------
   const ballTex = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#F4F5F2'; g.fillRect(0, 0, 256, 128);
@@ -103,7 +125,8 @@ export function createPitch3d(canvas, o) {
     if (v && (v.side !== info.side || v.gk !== !!info.gk)) { v.fig.dispose(); vis.delete(id); v = null; }
     if (v) return v;
     const look = info.look || lookFor({ id });
-    const fig = createFigure(THREE, { kit: info.kit || kits[info.side] || kits[0], gk: !!info.gk, num: info.num, name: info.name, look, shadow: true, hi: !lite });
+    const fo = { kit: info.kit || kits[info.side] || kits[0], gk: !!info.gk, num: info.num, name: info.name, look, shadow: true, hi: !lite, lod: TIER.lod };
+    const fig = ATH ? createAthlete(THREE, ATH, fo) : createFigure(THREE, fo);
     scene.add(fig.root);
     v = { id, fig, side: info.side, gk: !!info.gk, P: newPose(), Pc: newPose(), Po: newPose(), Pf: newPose(), fade: 0, key: '', ph: Math.random() * TAU, odo: null, ang: 0, sp: 0, roll: 0, seen: 0, seed: (Number(id) * 2654435761 >>> 0) % 997, px: 0, py: 0, angInit: false, back: false, acc: 0, sp0: 0, dir: 0, lastClip: '', fadeD: 0.14 };
     vis.set(id, v); return v;
@@ -164,6 +187,7 @@ export function createPitch3d(canvas, o) {
     if (w > 0) { px += (clip.at[0] - q.x) * w; py += (clip.at[1] - q.y) * w; }
     v.px = px; v.py = py; v.back = back;
     const R = v.fig.root; R.position.set(px, 0, py); R.scale.setScalar(v.fig.scale * figK); R.rotation.y = Math.atan2(Math.cos(v.ang), Math.sin(v.ang)); R.visible = true;
+    if (v.fig.setLod) { const d = Math.hypot(camera.position.x - px, camera.position.y, camera.position.z - py) / Math.max(0.3, Math.tan(camera.fov * Math.PI / 360) / 0.27); v.fig.setLod(Math.max(TIER.lod, d > 70 ? 2 : d > 32 ? 1 : 0)); }   // detail by on-screen size
     v.seen = frame.n; v.owner = owner; v.clip = useClip ? clip : null;
     footShadow(px, py, v.ang, v.Po[CH.y] < 0.5, figK);
     return v;
@@ -173,7 +197,7 @@ export function createPitch3d(canvas, o) {
   const offi = [];
   function official(i) {
     if (offi[i]) return offi[i];
-    const look = lookFor({ id: 9001 + i * 7 }); const fig = createFigure(THREE, { kit: REFKIT, gk: false, num: null, look, shadow: true }); scene.add(fig.root);
+    const look = lookFor({ id: 9001 + i * 7 }); const fo = { kit: REFKIT, gk: false, num: null, look, shadow: true, lod: TIER.lod }; const fig = ATH ? createAthlete(THREE, ATH, fo) : createFigure(THREE, fo); scene.add(fig.root);
     offi[i] = { fig, P: newPose(), x: i === 2 ? 45 : AR[i] ? (AR[i].half === 'R' ? 78 : 27) : 52.5, y: i === 2 ? 40 : AR[i].y, vx: 0, vy: 0, ph: 0, ang: 0 }; return offi[i];
   }
   function updateOfficials(view, dt, list) {
@@ -275,19 +299,27 @@ export function createPitch3d(canvas, o) {
   ov.style.background = 'radial-gradient(ellipse 75% 70% at 50% 48%, rgba(0,0,0,0) 62%, rgba(0,0,0,.28) 100%)';
   if (host) host.insertBefore(ov, canvas.nextSibling);
   const bars = [0, 1].map((i) => { const b = document.createElement('div'); Object.assign(b.style, { position: 'absolute', left: '0', right: '0', height: '24px', background: 'rgba(0,0,0,.7)', display: 'none', [i ? 'bottom' : 'top']: '0' }); ov.appendChild(b); return b; });
+  // name tags: DOM pills (crisp at any device pixel ratio, constant size), decluttered each frame (render/nametag.js)
   const tags = []; function tag(i) {
-    if (tags[i]) return tags[i]; const e = document.createElement('div');
-    Object.assign(e.style, { position: 'absolute', left: '0', top: '0', padding: '1px 7px 1px 9px', borderRadius: '4px', background: INK.label || 'rgba(12,18,20,.86)', color: INK.labelTx || '#fff', font: labelFont(false), whiteSpace: 'nowrap', willChange: 'transform,opacity', display: 'none', borderLeft: '3px solid #fff' });
-    ov.appendChild(e); tags[i] = { e, txt: '', col: '' }; return tags[i];
+    if (tags[i]) return tags[i]; const e = styleTagEl(document.createElement('div'));
+    ov.appendChild(e); tags[i] = { e, key: '', w: 0, h: 0 }; return tags[i];
   }
-  const carrierL = createCarrierLabel(); let tagN = 0;
-  function showTag(i, v, text, col, alpha, small) {
-    const T = tag(i); if (T.txt !== text) { T.e.textContent = text; T.txt = text; } if (T.col !== col) { T.e.style.borderLeftColor = col; T.col = col; }
-    T.e.style.font = labelFont(small);
-    v.fig.bonePos('head', tmpV); tmpV.y += 0.45 * v.fig.scale; tmpV.project(camera);
-    if (tmpV.z > 1) { T.e.style.display = 'none'; return; }
-    const x = (tmpV.x * 0.5 + 0.5) * W, y = (-tmpV.y * 0.5 + 0.5) * H; const w = T.e.offsetWidth || 60;
-    T.e.style.display = 'block'; T.e.style.opacity = String(alpha); T.e.style.transform = `translate(${Math.round(x - w / 2)}px, ${Math.round(y - 20)}px)`;
+  const carrierL = createCarrierLabel(); let tagN = 0; const pend = [];
+  tagFontReady().then(() => { for (const T of tags) if (T) T.w = 0; });   // re-measure once the face has loaded
+  function showTag(v, p, col, alpha, small, pri) {
+    v.fig.bonePos('head', tmpV); tmpV.y += 0.42 * v.fig.scale; tmpV.project(camera);
+    if (tmpV.z > 1 || alpha < 0.02) return;
+    pend.push({ p, col, alpha, small, pri, sx: (tmpV.x * 0.5 + 0.5) * W, sy: (-tmpV.y * 0.5 + 0.5) * H, x: 0, y: 0, w: 0, h: 0, a: 1 });
+  }
+  function flushTags() {
+    for (let i = 0; i < pend.length; i++) { const q = pend[i]; const T = tag(i);
+      if (fillTagEl(T, q.p, q.col, q.small) || !T.w) { T.e.style.display = 'block'; T.w = T.e.offsetWidth; T.h = T.e.offsetHeight; }
+      q.w = T.w; q.h = T.h; q.x = Math.round(q.sx - T.w / 2); q.y = Math.round(q.sy - T.h - 4); }
+    declutter(pend);
+    for (let i = 0; i < pend.length; i++) { const q = pend[i], T = tags[i];
+      if (!q.a) { T.e.style.display = 'none'; continue; }
+      T.e.style.display = 'block'; T.e.style.opacity = String(Math.round(q.alpha * 100) / 100); T.e.style.transform = `translate(${q.x}px, ${q.y}px)`; }
+    for (let i = pend.length; i < tagN; i++) tags[i].e.style.display = 'none'; tagN = pend.length; pend.length = 0;
   }
 
   // ---------- sizing & adaptive quality ----------
@@ -296,8 +328,8 @@ export function createPitch3d(canvas, o) {
     const r = canvas.getBoundingClientRect(); const pr = host ? host.getBoundingClientRect() : r;
     W = Math.max(200, Math.round(r.width || pr.width || 800)); H = Math.max(140, Math.round(r.height || pr.height || 500));
     const budget = lite ? 1.4e6 : 4.2e6;
-    dpr = Math.min(QL[ql], 2, window.devicePixelRatio || 1, Math.max(0.75, Math.sqrt(budget / (W * H))));
-    renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); cam.aspect = W / H; camera.aspect = W / H; camera.updateProjectionMatrix();
+    dpr = Math.min(QL[ql], TIER.dprCap, window.devicePixelRatio || 1, Math.max(0.75, Math.sqrt(budget / (W * H))));
+    renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); if (post) post.setSize(W, H, dpr); cam.aspect = W / H; camera.aspect = W / H; camera.updateProjectionMatrix();
   }
   function adaptQuality() {
     const now = performance.now(), dtw = qWall ? now - qWall : 0; qWall = now;
@@ -353,35 +385,57 @@ export function createPitch3d(canvas, o) {
     }
     else {
       const f = view.focus || actionFocus(S, FOC);
+      cam.dir = director(view, S);
       applyShot(follow3d(cam, f, dt, { snap: !!view.jumped, zoomBoost: (view.zoomBoost || 0) * 0.7 }));
     }
     // shadow box follows play (crisp player shadows without a huge map)
     const fx = Math.round(cam.shot.lx), fz = Math.round(cam.shot.ly); key.target.position.set(fx, 0, fz); key.position.set(fx + KEYDIR.x * 120, KEYDIR.y * 120, fz + KEYDIR.z * 120);
     renderer.toneMappingExposure = (night ? 1.05 : 1.0) * (view.cere ? 0.25 + 0.75 * clamp(view.cere.lights, 0, 1) : 1);
     const tCpu = performance.now() - t0; stats.cpu = stats.cpu ? stats.cpu * 0.95 + tCpu * 0.05 : tCpu;
-    renderer.render(scene, camera);
+    renderer.info.reset(); if (post) post.render(); else renderer.render(scene, camera);
     // labels
-    const names = view.names || 'carrier'; let n = 0;
+    const names = view.names || 'carrier';
     const cl = carrierL.update(dt, names === 'none' || view.cere ? null : (view.holder != null ? view.holder : S.ball.owner));
-    const em = view.emphasis;
-    if (names === 'all' && !view.cere) { for (const v of live) if (v.info && v.info.short) showTag(n++, v, v.info.short, kits[v.side].main, 0.92, true); }
-    else if (names === 'near' && !view.cere) {   // the man on the ball plus the nearest few around it
-      if (cl.pid != null && cl.a > 0.01) { const v = vis.get(cl.pid); if (v && v.info && v.info.short) showTag(n++, v, v.info.short, kits[v.side].main, cl.a, false); }
-      const near = live.filter(v => v.id !== cl.pid && v.bd < 9 && v.info && v.info.short).sort((a, b) => a.bd - b.bd).slice(0, 3);
-      for (const v of near) showTag(n++, v, v.info.short, kits[v.side].main, 0.85 * Math.min(1, (9 - v.bd) / 3), true);
+    const em = view.emphasis; const close = !!view.replay && (cam.eff === 'rep' || cam.eff === 'repEnd');   // replay close-ups: the carrier only
+    const tp = (v) => tagParts(v.info.num, v.info.short);
+    if (cl.pid != null && cl.a > 0.01) { const v = vis.get(cl.pid); if (v && v.info && v.info.short) showTag(v, tp(v), kits[v.side].main, cl.a, false, 3); }
+    if (!view.cere && !close && (names === 'all' || names === 'near')) {
+      for (const v of live) { if (v.id === cl.pid || !v.info || !v.info.short) continue;
+        if (names === 'near' && v.bd >= 9) continue;
+        const a = names === 'near' ? 0.88 * Math.min(1, (9 - v.bd) / 3) : clamp(1.1 - v.bd / 45, 0.5, 0.92);   // far from the ball: fainter
+        showTag(v, tp(v), kits[v.side].main, a, true, 1 - v.bd / 200); }
     }
-    else if (cl.pid != null && cl.a > 0.01) { const v = vis.get(cl.pid); if (v && v.info && v.info.short) showTag(n++, v, v.info.short, kits[v.side].main, cl.a, false); }
-    if (em && em.pid != null && em.label) { const v = vis.get(em.pid); if (v) showTag(n++, v, em.label, em.success === false ? (INK.bad || '#E5484D') : (INK.ok || '#3FBF8E'), 1, false); }
-    for (let i = n; i < tagN; i++) tags[i].e.style.display = 'none'; tagN = n;
+    if (em && em.pid != null && em.label) { const v = vis.get(em.pid); if (v) showTag(v, tagParts('', em.label), em.success === false ? (INK.bad || '#E5484D') : (INK.ok || '#3FBF8E'), 1, false, 2); }
+    flushTags();
     bars[0].style.display = bars[1].style.display = view.replay ? 'block' : 'none';
     const ms = performance.now() - t0; stats.frames++; stats.p95.push(ms); if (stats.p95.length > 240) stats.p95.shift(); stats.avg = stats.avg ? stats.avg * 0.95 + ms * 0.05 : ms;
+  }
+  /**
+   * The TV director over the viewer's broadcast camera: a goal replay is shown in close-ups (the plan's broadcast segment
+   * becomes a low side shot, its behind-the-goal segment a low reverse angle); a corner, a penalty or a free kick in range
+   * cuts to the raised camera behind that goal, held until the ball has left the area; open play cuts back. Other cameras
+   * the viewer picked are left alone (apart from replays).
+   */
+  const DIR = { goal: 0, hold: 0 };
+  function director(view, S) {
+    if (view.replay) return cam.mode === 'tv' || cam.mode === 'high' ? (cam.zoom >= 1.5 ? 'rep' : null) : cam.mode === 'endR' || cam.mode === 'endL' ? 'repEnd' : null;
+    if (cam.mode !== 'tv' && cam.mode !== 'high') { DIR.hold = 0; return null; }
+    const rs = S.frame && S.frame.restart; const k = rs ? String(rs.kind || '') : ''; const at = rs && rs.at;
+    if (rs && at && (k === 'corner' || k === 'pen' || (k === 'fk' && Math.min(at[0], 105 - at[0]) < 36))) { DIR.goal = at[0] > 52.5 ? 1 : -1; DIR.hold = view.t + 2.6; }
+    else if (DIR.hold && (view.t > DIR.hold || view.jumped || (DIR.goal > 0 ? S.ball.x < 64 : S.ball.x > 41))) DIR.hold = 0;
+    return DIR.hold ? (DIR.goal > 0 ? 'endR' : 'endL') : null;
   }
   function applyShot(s) {
     camera.position.set(s.px, s.pz, s.py); camera.lookAt(s.lx, s.lz, s.ly);
     if (Math.abs(camera.fov - s.fov) > 1e-3) { camera.fov = s.fov; camera.updateProjectionMatrix(); }
   }
 
-  const ready = Promise.resolve();
+  const athP = TIER.human ? loadAthlete(new URL('../../assets/3d/player.bin', import.meta.url).href).then((A) => {
+    if (destroyed) return; ATH = A;
+    for (const v of vis.values()) v.fig.dispose(); vis.clear(); for (let i = 0; i < offi.length; i++) if (offi[i]) { offi[i].fig.dispose(); offi[i] = null; }
+  }, (e) => { diag.errors.push('athlete: ' + (e && e.message)); }) : Promise.resolve();
+  const postP = usePost ? import('./post.js').then((M) => { if (destroyed) return; post = M.createPost(THREE, renderer, scene, camera, TIER, { night }); post.setSize(W, H, dpr); }, (e) => { diag.errors.push('post: ' + (e && e.message)); }) : Promise.resolve();
+  const ready = Promise.race([Promise.all([athP, postP]), new Promise((r) => setTimeout(r, 6000))]);
   const crowdIf = { done: true, urgent: false, buildMs: 0,
     react(k) { if (k === 'goal') stadium.react('goal', 0); else if (k === 'awayGoal') stadium.react('goal', 1); else if (k === 'wave') stadium.react('wave'); else if (k === 'kickoff' || k === 'start') stadium.react('kickoff'); else if (/^(chance|save|miss|post|penalty|penkick|shot)$/.test(k)) stadium.react('chance'); },
     setTension(v) { stadium.react('tension', null, v); }, dispose() {} };
@@ -401,12 +455,13 @@ export function createPitch3d(canvas, o) {
     setTension(v) { stadium.react('tension', null, v); },
     /** test hook (lab pages): the scene, camera and the drawn ball; not used by the game */
     debug3d: () => ({ THREE, scene, camera, ball }),
-    stats() { const s = stats.p95.slice().sort((a, b) => a - b); const I = renderer.info.render; return { cpu: +(stats.cpu || 0).toFixed(2), avg: +stats.avg.toFixed(2), p95: +(s[Math.floor(s.length * 0.95)] || 0).toFixed(2), frames: stats.frames, quality: ql, dpr, calls: I.calls, tris: I.triangles, mem: null }; },
+    tier: TIER.name,
+    stats() { const s = stats.p95.slice().sort((a, b) => a - b); const I = renderer.info.render; return { cpu: +(stats.cpu || 0).toFixed(2), avg: +stats.avg.toFixed(2), p95: +(s[Math.floor(s.length * 0.95)] || 0).toFixed(2), frames: stats.frames, quality: ql, tier: TIER.name, dpr, calls: I.calls, tris: I.triangles, mem: null }; },
     destroy() {
       if (destroyed) return; destroyed = true;
       for (const v of vis.values()) v.fig.dispose(); vis.clear(); for (const a of offi) if (a) a.fig.dispose();
       stadium.dispose(); ballM.geometry.dispose(); ballM.material.dispose(); ballTex.dispose(); blob.dispose(); blobM.dispose(); ring.geometry.dispose(); ringM.dispose(); feet.geometry.dispose(); footM.dispose(); feet.dispose(); ballBlob.geometry.dispose(); dust.geometry.dispose(); dustM.dispose(); dust.dispose();
-      ov.remove(); renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) { /* already lost */ }
+      ov.remove(); if (post) post.dispose(); envRT.dispose(); renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) { /* already lost */ }
     },
   };
 }

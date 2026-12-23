@@ -212,7 +212,7 @@ function turfCanvas(night, lite, pattern, tone) {
   const W = lite ? 1024 : 2048, H = lite ? 700 : 1400; const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   const sx = W / (GX1 - GX0), sy = H / (GY1 - GY0); const X = (x) => (x - GX0) * sx, Y = (y) => (y - GY0) * sy;
   const worn = pattern === 'worn';
-  const TONE = { lush: ['#3F8F45', '#33793A', '#48934A', '#3C823F'], deep: ['#2F8A40', '#246F35', '#389647', '#2C7C3B'], dry: ['#6A8C42', '#5B7A3A', '#7A9A4C', '#698A43'], cold: ['#4A8050', '#3E6E46', '#55895A', '#477A4E'] }[tone || 'lush'] || null;
+  const TONE = { lush: ['#439449', '#2F7036', '#4E9B4D', '#387A3B'], deep: ['#33903F', '#226532', '#3D9C47', '#287238'], dry: ['#6E9244', '#557236', '#7EA04E', '#62823E'], cold: ['#4E8654', '#386641', '#5A905E', '#41714A'] }[tone || 'lush'] || null;
   const A = worn ? '#4A7A3C' : night ? TONE[0] : TONE[2], Bc = worn ? '#41703A' : night ? TONE[1] : TONE[3];
   g.fillStyle = Bc; g.fillRect(0, 0, W, H);
   const band = 105 / 18; for (let i = -3; i < 22; i++) { if (i % 2) continue; g.fillStyle = A; g.fillRect(X(i * band), 0, band * sx, H); }
@@ -234,10 +234,16 @@ function turfCanvas(night, lite, pattern, tone) {
   return c;
 }
 
+/** Net tile: one hexagonal mesh cell of rope (light core, darker edge so the strands read round), knots at the joints.
+ * Drawn with alpha to coverage, so far away the mesh fades into a soft veil instead of sparkling. */
 function netCanvas() {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
-  g.clearRect(0, 0, 64, 64); g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 3;
-  g.beginPath(); g.moveTo(32, 0); g.lineTo(64, 32); g.lineTo(32, 64); g.lineTo(0, 32); g.closePath(); g.stroke();   // diamond mesh
+  // two rows of pointy-top hexagons per 128 x 96 tile: zig-zags joined by short verticals (the period wraps cleanly)
+  const W = 128, H = 96, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.clearRect(0, 0, W, H);
+  const segs = [[0, 0, 32, 16], [32, 16, 64, 0], [64, 0, 96, 16], [96, 16, 128, 0], [32, 16, 32, 48], [96, 16, 96, 48],
+    [32, 48, 0, 64], [32, 48, 64, 64], [96, 48, 64, 64], [96, 48, 128, 64], [0, 64, 0, 96], [64, 64, 64, 96], [128, 64, 128, 96]];
+  const stroke = (w, col) => { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); for (const [x0, y0, x1, y1] of segs) { g.moveTo(x0, y0); g.lineTo(x1, y1); } g.stroke(); };
+  stroke(5.5, 'rgba(140,148,146,0.8)'); stroke(2.8, 'rgba(255,255,255,1)');
+  g.fillStyle = '#eef1ef'; for (const [x, y] of [[0, 0], [64, 0], [128, 0], [32, 16], [96, 16], [32, 48], [96, 48], [0, 64], [64, 64], [128, 64], [0, 96], [64, 96], [128, 96]]) { g.beginPath(); g.arc(x, y, 3.2, 0, TAU); g.fill(); }
   return c;
 }
 
@@ -276,6 +282,52 @@ function screenCanvas(name, city, col, font) {
  * @param {any} THREE
  * @param {{night:boolean, lite:boolean, kits:any[], crowd?:any, panels:any[], font:string, seed?:number, seats?:number, colors?:string[], roof?:string, pitch?:string, name?:string, city?:string}} o
  */
+/**
+ * A tiling close-up of turf (a 0.6 m square): thousands of short blades, light tips and dark gaps. Its luminance is
+ * both an albedo detail and a height for the shader's bump, sampled in world space with mipmaps (no shimmer far away).
+ */
+function grassDetail() {
+  const S = 512; const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+  g.fillStyle = '#7a7a7a'; g.fillRect(0, 0, S, S); const r = rng(21);
+  for (let i = 0; i < 26000; i++) {
+    const x = r() * S, y = r() * S, l = 6 + r() * 16, a = -Math.PI / 2 + (r() - 0.5) * 0.9, v = r();
+    g.strokeStyle = v < 0.45 ? `rgba(20,20,20,${0.18 + r() * 0.25})` : `rgba(235,235,235,${0.15 + r() * 0.3})`; g.lineWidth = 0.8 + r() * 1.4;
+    for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { if (ox && Math.abs(x + ox - S / 2) > S / 2 + 20) continue; if (oy && Math.abs(y + oy - S / 2) > S / 2 + 20) continue;
+      g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + Math.cos(a) * l * 0.35, y + oy + Math.sin(a) * l); g.stroke(); }
+  }
+  return c;
+}
+/**
+ * Turf shading on top of the painted pitch: world-space blade detail (albedo + bump, faded by distance through the
+ * mip chain), soft clumps at two scales, and a view-dependent sheen on the mowing stripes (blades laid one way in a
+ * light stripe, the other way in a dark one: the contrast flips with the camera side, as on a real pitch).
+ */
+function grassShading(THREE, m, det, lite, night) {
+  det.wrapS = det.wrapT = THREE.RepeatWrapping; det.anisotropy = lite ? 2 : 8; det.colorSpace = THREE.NoColorSpace;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uDet = { value: det };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      uniform sampler2D uDet; varying vec3 vGW;
+      float gh(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+      float gn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      vec2 gp = vGW.xz;
+      float dH = texture2D(uDet, gp * 1.66).r; float dH2 = texture2D(uDet, gp * 0.41 + 0.37).r;
+      float clump = gn(gp * 0.9) * 0.6 + gn(gp * 3.1) * 0.4;
+      diffuseColor.rgb *= (0.94 + 0.12 * dH) * (0.96 + 0.08 * dH2) * (0.93 + 0.14 * clump);
+      float band = floor(gp.x / ${(105 / 18).toFixed(5)}); float par = mod(band, 2.0) * 2.0 - 1.0;
+      vec3 Vw = normalize(cameraPosition - vGW);
+      diffuseColor.rgb *= 1.0 + ${night ? '0.06' : '0.08'} * par * clamp(Vw.x * 2.2, -1.0, 1.0);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { float hx = dFdx(dH), hy = dFdy(dH); vec3 dpx = dFdx(vViewPosition), dpy = dFdy(vViewPosition);
+        vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
+        vec3 grad = sign(det) * (hx * r1 + hy * r2); normal = normalize(abs(det) * normal - grad * ${lite ? '0.2' : '0.35'}); }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(0.8 + 0.18 * (1.0 - dH), 0.6, 1.0);');
+  };
+  m.customProgramCacheKey = () => 'turf-hq-1';
+}
+
 export function buildStadium(THREE, o) {
   const night = o.night !== false, lite = !!o.lite;
   const sty = o.style || stadiumStyleFor(o.country || 'TR', { id: o.clubId, name: o.name, stadium: o.kind ? { kind: o.kind } : null });
@@ -287,7 +339,8 @@ export function buildStadium(THREE, o) {
 
   // ---------- ground ----------
   const turf = keep(new THREE.CanvasTexture(turfCanvas(night, lite, o.pitch, sty.grass))); turf.colorSpace = THREE.SRGBColorSpace; turf.anisotropy = lite ? 4 : 8;
-  const ground = new THREE.Mesh(keep(new THREE.PlaneGeometry(GX1 - GX0, GY1 - GY0)), std({ map: turf, roughness: 0.88 }));
+  const groundM = std({ map: turf, roughness: 0.88 }); if (o.grassHQ !== false) grassShading(THREE, groundM, keep(new THREE.CanvasTexture(grassDetail())), lite, night);
+  const ground = new THREE.Mesh(keep(new THREE.PlaneGeometry(GX1 - GX0, GY1 - GY0)), groundM);
   ground.rotation.x = -Math.PI / 2; ground.position.set((GX0 + GX1) / 2, 0, (GY0 + GY1) / 2); ground.receiveShadow = true; group.add(ground);
   // surround between the pitch and the stands (a darker grass apron), and the ground outside the bowl
   const track = sty.arch === 'track';   // a running track: a red ring between the pitch and the stands
@@ -317,7 +370,7 @@ export function buildStadium(THREE, o) {
   // ---------- goals ----------
   const postM = std({ color: 0xF4F6F4, roughness: 0.35, metalness: 0.1 });
   const netTex = keep(new THREE.CanvasTexture(netCanvas())); netTex.wrapS = netTex.wrapT = THREE.RepeatWrapping; netTex.anisotropy = 4;
-  const netM = std({ map: netTex, color: 0xE8ECEA, alphaTest: 0.35, transparent: false, side: THREE.DoubleSide, roughness: 1 });
+  const netM = std({ map: netTex, color: 0xE8ECEA, alphaTest: 0.08, alphaToCoverage: true, transparent: false, side: THREE.DoubleSide, roughness: 0.95 });   // alpha to coverage: soft, no sparkle (needs MSAA, which the post chain and the default context have)
   const nets = [];
   for (const s of [0, 1]) {
     const gx = s ? 105 : 0, d = s ? 1 : -1; const g = new THREE.Group(); group.add(g);
@@ -331,11 +384,11 @@ export function buildStadium(THREE, o) {
     // net: roof, back (deformable) and sides
     const mk = (w, h, nx, ny, f, rx, ry) => { const geo = keep(new THREE.PlaneGeometry(w, h, nx, ny)); const pa = geo.attributes.position, uv = geo.attributes.uv;
       for (let i = 0; i < pa.count; i++) { const u = uv.getX(i), v = uv.getY(i); const p = f(u, v); pa.setXYZ(i, p.x, p.y, p.z); uv.setXY(i, u * rx, v * ry); } geo.computeVertexNormals(); return geo; };
-    const back = mk(1, 1, 30, 10, (u, v) => { const x = gx + d * (DT + (D - DT) * (1 - v)), z = HB * v; return V(x, 34 - 3.66 + 7.32 * u, z); }, 30, 10);
+    const back = mk(1, 1, 30, 10, (u, v) => { const x = gx + d * (DT + (D - DT) * (1 - v)), z = HB * v; return V(x, 34 - 3.66 + 7.32 * u, z); }, 26, 11);
     back.userData.base = Float32Array.from(back.attributes.position.array);
-    const roof = mk(1, 1, 30, 4, (u, v) => V(gx + d * DT * (1 - v), 34 - 3.66 + 7.32 * u, 2.44 - 0.44 * (1 - v)), 30, 5);
+    const roof = mk(1, 1, 30, 4, (u, v) => V(gx + d * DT * (1 - v), 34 - 3.66 + 7.32 * u, 2.44 - 0.44 * (1 - v)), 26, 6);
     const topZ = (x) => (x <= DT ? 2.44 - 0.44 * x / DT : HB * (D - x) / (D - DT));
-    const sideG = (y) => mk(1, 1, 8, 8, (u, v) => { const x = u * D; return V(gx + d * x, y, v * topZ(x)); }, 8, 8);
+    const sideG = (y) => mk(1, 1, 8, 8, (u, v) => { const x = u * D; return V(gx + d * x, y, v * topZ(x)); }, 8, 11);
     for (const geo of [back, roof, sideG(34 - 3.66), sideG(34 + 3.66)]) { const m = new THREE.Mesh(geo, netM); m.castShadow = !lite; g.add(m); }
     nets.push({ s, gx, d, back, bulge: 0, by: 34, bz: 1, t: 0 });
   }
@@ -359,11 +412,11 @@ export function buildStadium(THREE, o) {
   board(-6, -4.5, 111, -4.5, 117 / 120, 0); board(111, 72.5, -6, 72.5, 117 / 120, 0.31);
   board(-5, 74, -5, -6, 80 / 120, 0.6); board(110, -6, 110, 74, 80 / 120, 0.12);
 
-  // ---------- dugouts (near touchline, either side of halfway): a low shell with a smoked roof and two rows of seats ----------
+  // ---------- dugouts (far touchline, facing the broadcast camera, either side of halfway): a low shell with a smoked roof and two rows of seats ----------
   { const shell = std({ color: night ? 0x23292d : 0x5f6766, roughness: 0.7 }); const glass = std({ color: 0x9fb3bb, roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false });
     const seat = std({ color: 0x1d2a30, roughness: 0.6 });
     for (const [cx, k] of [[42.5, 0], [62.5, 1]]) {
-      const g = new THREE.Group(); g.position.copy(V(cx, 70.8, 0));
+      const g = new THREE.Group(); g.position.copy(V(cx, -2.9, 0)); g.rotation.y = Math.PI;
       const back = new THREE.Mesh(keep(new THREE.BoxGeometry(9, 1.5, 0.12)), shell); back.position.set(0, 0.75, 1.1); g.add(back);
       for (const sx of [-4.5, 4.5]) { const side = new THREE.Mesh(keep(new THREE.BoxGeometry(0.1, 1.5, 2.2)), shell); side.position.set(sx, 0.75, 0); g.add(side); }
       const roof = new THREE.Mesh(keep(new THREE.CylinderGeometry(1.15, 1.15, 9, 16, 1, true, -Math.PI / 2, Math.PI)), glass); roof.rotation.z = Math.PI / 2; roof.scale.set(1, 1, 0.95); roof.position.set(0, 1.45, 0); g.add(roof);
@@ -488,25 +541,35 @@ export function buildStadium(THREE, o) {
 
   // ---------- seats and crowd (instanced) ----------
   const fill = o.crowd ? Math.max(0.03, Math.min(1, o.crowd.fill ?? 0.8)) : 0.8;
-  const CAP = lite ? 12000 : 30000;
+  // instance budget: per device (lite) and per graphics tier (o.crowdK, render3d/quality.js)
+  const CAP = Math.round((lite ? 12000 : 30000) * Math.max(0.3, Math.min(1, o.crowdK ?? 1)));
   const rr = rng((o.seed || 11) * 7 + 3);
+  // occupancy leans toward the stands the cameras see: the far stand and the ends fill first (fans who would sit behind
+  // the broadcast camera are, in effect, moved into view); the near (main) stand keeps a thinner crowd
+  const nearS = (s) => s[2] > 71.5;
   const fansL = [], emptyL = [];
   for (const s of seatsL) {
-    const p = s[5] ? Math.min(1, 0.25 + awayFill) : Math.min(1, fill * (1.14 - 0.22 * s[6] - (s[8] ? 0.12 : 0)) + (fill > 0.97 ? 0.05 : 0) + (s[9] ? 0.15 : 0));
+    const base = fill * (1.14 - 0.22 * s[6] - (s[8] ? 0.12 : 0)) + (fill > 0.97 ? 0.05 : 0) + (s[9] ? 0.15 : 0);
+    const p = s[5] ? Math.min(1, 0.25 + awayFill) : Math.min(1, nearS(s) ? base * 0.62 : base * 1.22 + 0.06);
     (rr() < p ? fansL : emptyL).push(s);
   }
-  const keepK = fansL.length > CAP ? CAP / fansL.length : 1;
+  // over the budget: the near stand's fans go first (they become shirt-coloured seats, which read as people from afar)
+  const nVis = fansL.reduce((n, s) => n + (nearS(s) ? 0 : 1), 0);
+  const keepVis = Math.min(1, CAP / Math.max(1, nVis)), keepNear = Math.max(0, Math.min(1, (CAP - nVis) / Math.max(1, fansL.length - nVis)));
   const home = [o.kits[0].main, o.kits[0].sec || '#ffffff']; const away = [o.kits[1].main, o.kits[1].sec || '#ffffff'];
-  const neutral = ['#2b2f36', '#3d4450', '#4a443e', '#20242a', '#565a60', '#1e3a5f', '#3a2a2a', '#9a968f'];
+  // everyday clothes: dark jackets and hoodies most, then greys, denim, whites, a few coloured coats (a real crowd is
+  // mostly not in the shirt: that variety is what makes a stand read as people instead of a painted block)
+  const neutral = ['#1b1e24', '#24282f', '#2b2f36', '#33373e', '#3d4450', '#4a443e', '#565a60', '#6e7279', '#8b8f96', '#c9c9c4', '#e9e9e4', '#1e3a5f', '#2c4a72', '#4d6a8c', '#3a2a2a', '#5a4632', '#8a7458', '#2f4a35', '#6a2228', '#b5893a'];
   const lumH = (hx) => { c.set(hx); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; };
   const c = new THREE.Color(); const M = new THREE.Matrix4(); const q = new THREE.Quaternion(); const e = new THREE.Euler(); const sc = new THREE.Vector3(); const pv = new THREE.Vector3();
   // shirts: mostly the club's main colour, some second colour (toned down when it is near white), dark everyday clothes
   const secK = [home, away].map((pl) => (lumH(pl[1]) > 0.7 ? 0.62 : 0.9)), mainK = [home, away].map((pl) => (lumH(pl[0]) > 0.7 ? 0.7 : 1));
   const shirt = (s) => { const w = s[5] ? 1 : 0, pl = w ? away : home; const u = rr(); let k = 1;
-    if (u < 0.56) { c.set(pl[0]); k = mainK[w]; } else if (u < 0.68) { c.set(pl[1]); k = secK[w]; } else c.set(neutral[Math.floor(rr() * neutral.length)]);
-    c.multiplyScalar(k * (0.66 + rr() * 0.22) * (s[7] ? 0.82 : 1)); return c; };
+    if (u < 0.42) { c.set(pl[0]); k = mainK[w]; } else if (u < 0.54) { c.set(pl[1]); k = secK[w]; } else c.set(neutral[Math.floor(rr() * neutral.length)]);
+    // under a roof the back rows sit in its shade
+    c.multiplyScalar(k * (0.6 + rr() * 0.32) * (s[7] ? 0.86 - 0.3 * s[6] : 1)); return c; };
   const fans = [], imp = [];
-  for (const s of fansL) (keepK < 1 && rr() > keepK ? imp : fans).push(s);
+  for (const s of fansL) { const k = nearS(s) ? keepNear : keepVis; (k < 1 && rr() > k ? imp : fans).push(s); }
   // seats: empty ones in the tier colour; fans above the per-device cap become seats in a shirt colour (reads as a fan from afar)
   const seatGeo = (() => { const g = geoB(); g.quad([-0.21, 0.4, -0.2], [0.21, 0.4, -0.2], [0.21, 0.43, 0.17], [-0.21, 0.43, 0.17]); g.quad([-0.22, 0.44, 0.19], [0.22, 0.44, 0.19], [0.23, 0.9, 0.28], [-0.23, 0.9, 0.28]); const b = g.build(THREE); b.deleteAttribute('color'); return keep(b); })();
   const seatM = std({ roughness: 0.55, side: THREE.DoubleSide });
@@ -517,7 +580,11 @@ export function buildStadium(THREE, o) {
   // (sectors in assorted colours), 'plain' (one municipal colour); standing terraces have no seats
   const MIX = ['#c8282e', '#e0a800', '#1f6fc0', '#2a9a4e', '#d9dcdc', '#e2681a', '#6a3fa0'].map((x) => new THREE.Color(x));
   const plainC = new THREE.Color(sty.plain || '#2a5db0');
-  const seatCol = (s, tc) => (sty.seats === 'plain' ? plainC : sty.seats === 'mixed' ? MIX[(s[10] * 7 + s[4] * 3) % MIX.length] : sty.seats === 'pattern' ? ((s[10] + s[4]) % 2 ? pal.alt : pal.main) : tc[s[4]] || pal.main);
+  const seatCol0 = (s, tc) => (sty.seats === 'plain' ? plainC : sty.seats === 'mixed' ? MIX[(s[10] * 7 + s[4] * 3) % MIX.length] : sty.seats === 'pattern' ? ((s[10] + s[4]) % 2 ? pal.alt : pal.main) : tc[s[4]] || pal.main);
+  // seats are a dark, club-tinted tone (moulded plastic in shadow), so the crowd, not the seats, carries the colour:
+  // empty and occupied stretches no longer merge into one solid block of the club colour
+  const seatDark = new THREE.Color(0x1b2024), seatTmp = new THREE.Color();
+  const seatCol = (s, tc) => seatTmp.copy(seatCol0(s, tc)).multiplyScalar(sty.seats === 'mixed' || sty.seats === 'plain' ? 0.5 : 0.42).lerp(seatDark, 0.35);
   const seated = (L) => L.filter((x) => !x[9]);
   const emptyS = seated(emptyL), fansS = seated(fans), impS = imp;   // capped-out fans still show as a shirt-coloured block
   const nSeat = emptyS.length + impS.length + fansS.length;   // every seated fan has a seat under them (seen when a near fan is hidden for the seat view)
@@ -526,7 +593,7 @@ export function buildStadium(THREE, o) {
     seatMesh = new THREE.InstancedMesh(seatGeo, seatM, nSeat); let i = 0;
     const tierCol = TIERS.length === 3 ? [pal.main, pal.alt, pal.main] : [pal.main, pal.main.clone().multiplyScalar(0.86)];
     for (const s of emptyS) { q.setFromAxisAngle(pv.set(0, 1, 0), s[3]); M.compose(pv.set(s[0], s[1], s[2]), q, sc.set(1, 1, 1)); seatMesh.setMatrixAt(i, M);
-      c.copy(seatCol(s, tierCol)).multiplyScalar((0.9 + rr() * 0.12) * (s[7] ? 0.85 : 1)); seatMesh.setColorAt(i++, c); }
+      c.copy(seatCol(s, tierCol)).multiplyScalar((0.9 + rr() * 0.12) * (s[7] ? 0.85 - 0.28 * s[6] : 1)); seatMesh.setColorAt(i++, c); }
     for (const s of fansS) { q.setFromAxisAngle(pv.set(0, 1, 0), s[3]); M.compose(pv.set(s[0], s[1], s[2]), q, sc.set(1, 1, 1)); seatMesh.setMatrixAt(i, M); c.copy(seatCol(s, tierCol)).multiplyScalar(0.8); seatMesh.setColorAt(i++, c); }
     for (const s of impS) { q.setFromAxisAngle(pv.set(0, 1, 0), s[3]); M.compose(pv.set(s[0], s[1] + 0.08, s[2]), q, sc.set(1, 1.25, 1)); seatMesh.setMatrixAt(i, M); seatMesh.setColorAt(i++, shirt(s).multiplyScalar(0.8)); }
     seatMesh.instanceMatrix.needsUpdate = true; seatMesh.instanceColor.needsUpdate = true; seatMesh.computeBoundingSphere(); group.add(seatMesh);
@@ -550,7 +617,7 @@ export function buildStadium(THREE, o) {
     sh.vertexShader = 'uniform float uTime; uniform float uHype; uniform float uWave; uniform vec2 uSideHype; uniform vec4 uEye; attribute float aPart; attribute float aAway;\n' + sh.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
       { vec3 ipc = vec3(instanceMatrix[3]); float hh = fract(sin(dot(ipc.xz, vec2(7.13, 3.71))) * 9631.7);
         vec3 skin = mix(vec3(0.95, 0.76, 0.62), vec3(0.34, 0.21, 0.13), hh * hh);
-        vec3 hair = mix(vec3(0.05, 0.04, 0.035), vec3(0.42, 0.3, 0.17), step(0.82, fract(hh * 13.7)));
+        float hv = fract(hh * 13.7); vec3 hair = hv < 0.62 ? vec3(0.05, 0.04, 0.035) : hv < 0.82 ? vec3(0.24, 0.15, 0.08) : hv < 0.92 ? vec3(0.62, 0.48, 0.27) : vec3(0.55, 0.55, 0.53);   // black, brown, fair, grey
         if (aPart > 1.5) vColor.xyz = hair * 0.8; else if (aPart > 0.5) vColor.xyz = skin * 0.72; }`).replace('#include <begin_vertex>', `#include <begin_vertex>
       vec3 ip = vec3(instanceMatrix[3]); vec4 wp4 = modelMatrix * vec4(ip, 1.0);
       float ph = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453);

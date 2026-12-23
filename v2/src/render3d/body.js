@@ -624,3 +624,6 @@ export function applyPose(fig, P) {
   b[B.armL].rotation.set(-P[CH.shL], 0, P[CH.abL]); b[B.foreL].rotation.set(-P[CH.elL], 0, 0);
   b[B.armR].rotation.set(-P[CH.shR], 0, -P[CH.abR]); b[B.foreR].rotation.set(-P[CH.elR], 0, 0);
 }
+
+/** The per-player kit atlas and its row layout, shared with the MakeHuman-based figures (render3d/athlete.js). */
+export { atlas as kitAtlas, ROW, AH, SHORTS_PX, BOOT_PX, GLOVE_PX, PARENT };

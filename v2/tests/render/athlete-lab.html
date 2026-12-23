@@ -1,0 +1,48 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>T3 insan gövdesi laboratuvarı</title>
+<style>html,body{margin:0;background:#0d1a2a;height:100%;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style></head>
+<body><canvas id="cv"></canvas>
+<script type="module">
+// Athlete lab: the MakeHuman-based figures (render3d/athlete.js) in a row, in poses from render3d/pose.js.
+// ?view=front|q|side|back|full|head  &clip=shot&u=0.55  &run=6  &old=1 (procedural body.js figures)  &day=1  &lod=0
+import * as THREE from '../../vendor/three/three.module.js';
+import { newPose, locomotion, clipPose } from '../../src/render3d/pose.js';
+import { createFigure, applyPose, figureLight } from '../../src/render3d/body.js';
+import { loadAthlete, createAthlete } from '../../src/render3d/athlete.js';
+import { resolveKits } from '../../src/render/sprites.js';
+import { HOME, AWAY } from '../fixtures/teams.js';
+const Q = new URLSearchParams(location.search); const night = Q.get('day') == null;
+const kits = resolveKits(HOME, AWAY);
+const cv = document.getElementById('cv'); const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true }); renderer.setSize(W, H, false); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = night ? 1.05 : 1.0;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(night ? 0x0d1a2a : 0x9cc0e0);
+scene.add(new THREE.HemisphereLight(night ? 0x9fb4d6 : 0xcfe3ff, night ? 0x1d2b22 : 0x3d4a36, night ? 0.9 : 1.1));
+const key = new THREE.DirectionalLight(night ? 0xfff3e2 : 0xfff1dc, night ? 2.4 : 3.0); key.position.set(-0.42, 0.85, 0.6).multiplyScalar(20); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02; scene.add(key);
+const fill = new THREE.DirectionalLight(night ? 0xd8e4ff : 0xbfd6ff, night ? 0.9 : 0.5); fill.position.set(60, 30, -40); scene.add(fill);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x2f6a2c, roughness: 0.95 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+figureLight(THREE, night ? { color: 0xcfe0ff, rim: 0.42, ao: 0.32 } : { color: 0xfff4e0, rim: 0.32, ao: 0.28 });
+const SKIN = ['#F3D2B8', '#E8BE9C', '#D6A27B', '#B97F57', '#8E5B3A', '#6B4228', '#4C2E1C'];
+const HAIRC = ['#17110D', '#2E1E14', '#4B3020', '#6E4A2B', '#A0743F', '#D2B272', '#8A3B1E'];
+const STY = (Q.get('styles') || 'short,buzz,afro,side,long,bald,locks,bun').split(',');
+const n = +(Q.get('n') || STY.length);
+const LOOKS = [[0, 1], [3, 0], [5, 0], [1, 5], [2, 3], [4, 0], [6, 0], [1, 6], [2, 1], [0, 4]];
+const A = Q.get('old') ? null : await loadAthlete('../../assets/3d/player.bin');
+const P = newPose(); const clip = Q.get('clip'); const run = +(Q.get('run') || 0);
+const figs = [];
+for (let i = 0; i < n; i++) {
+  const [s, h] = LOOKS[i % LOOKS.length]; const gk = Q.get('gk') && i === 0;
+  const o = { kit: kits[i % 2], gk, num: 2 + i, name: 'Test', look: { skin: SKIN[s], hair: HAIRC[h], style: STY[i % STY.length] }, hi: true, shadow: true, lod: +(Q.get('lod') || 0) };
+  const fig = A ? createAthlete(THREE, A, o) : createFigure(THREE, o);
+  if (clip) clipPose(P, clip, +(Q.get('u') || 0.5), { side: 'L', t: 1, seed: 2 }); else if (run) locomotion(P, i * 0.8, run, { t: 1 }); else newPose().forEach((v, k) => { P[k] = v; });
+  applyPose(fig, P); fig.root.position.set((i - (n - 1) / 2) * 0.9, 0, 0); scene.add(fig.root); figs.push(fig);
+}
+const view = Q.get('view') || 'full';
+const yaw = { front: 0, q: 0.6, side: Math.PI / 2, back: Math.PI, full: 0.3, head: 0.25 }[view] ?? 0;
+for (const f of figs) f.root.rotation.y = -yaw;
+const span = n * 0.9; const head = view === 'head';
+const cam = new THREE.PerspectiveCamera(head ? 10 : 22, W / H, 0.1, 100);
+const ty = head ? 1.62 : 0.95; const dist = head ? span * 1.9 : span * 1.25;
+cam.position.set(0, ty + (head ? 0.05 : 0.5), dist); cam.lookAt(0, ty, 0);
+renderer.render(scene, cam);
+window.__ready = true;
+</script></body></html>
