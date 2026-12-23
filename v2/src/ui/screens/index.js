@@ -6,6 +6,7 @@ import './player.js';
 import './compare.js';
 import './tactics.js';
 import './training.js';
+import './academy.js';
 import './comps.js';
 import './transfer.js';
 import './club.js';

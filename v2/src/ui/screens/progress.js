@@ -52,7 +52,7 @@ function lineChart(series, o = {}) {
   const vs = pts.map((p) => p.v); const lo = Math.floor(Math.min(...vs) - 0.5), hi = Math.ceil(Math.max(...vs) + 0.5);
   const x = (i) => 6 + i * (W - 12) / (pts.length - 1); const y = (v) => H - 6 - ((v - lo) / Math.max(0.5, hi - lo)) * (H - 12);
   return s('svg', { class: 'pg-line', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${o.label || ''}: ${fmt.dec(vs[0], 1)} → ${fmt.dec(vs[vs.length - 1], 1)}` },
-    s('path', { d: pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' '), class: vs[vs.length - 1] >= vs[0] ? 'is-up' : 'is-down' }),
+    s('path', { d: pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' '), class: vs[vs.length - 1] - vs[0] > 0.05 ? 'is-up' : vs[vs.length - 1] - vs[0] < -0.05 ? 'is-down' : 'is-flat' }),
     ...pts.map((p, i) => s('circle', { cx: x(i), cy: y(p.v), r: 2.5 })));
 }
 const ui = { weeks: 8 };

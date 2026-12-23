@@ -540,25 +540,5 @@ function dynamics() {
         h('li', null, h('b', null, 'Sözler'), h('span', null, 'Verilen söz tutulmazsa güven kalıcı olarak düşer.'))))));
 }
 
-// ------------------------------------------------------------------ youth
-function youth() {
-  const y = sel.youth();
-  const c = sel.me().club;
-  return h('div', null,
-    pageHead({ title: 'Altyapı', sub: `${y.length} genç oyuncu. Yeni nesil her yıl mart ayında altyapıya katılır.`, kpis: [{ l: 'Altyapı tesisi', v: `${c.facilities.youth}/20` }, { l: 'Gelişim odağı', v: sel.training().youthFocus === 'balanced' ? 'Dengeli' : 'Teknik' }] }),
-    panel(null, { flush: true }, table({ id: 'youth', rows: y, sort: { k: 'pot', dir: -1 },
-      onRow: (p) => go(`#/oyuncu/${p.id}`),
-      cols: [{ k: 'pos', l: 'Mvk', w: '58px', sort: posIdx, cell: (p) => posChip(p.pos[0]) },
-        { k: 'name', l: 'Oyuncu', sort: (p) => p.name, cell: (p) => h('span', { class: 'k-cellname' }, face(p, p.club, 28), h('a', { href: `#/oyuncu/${p.id}`, class: 'k-cellname__n' }, p.name)) },
-        { k: 'age', l: 'Yaş', num: true, sort: (p) => p.age, cell: (p) => p.age },
-        { k: 'ovr', l: 'Güç', num: true, sort: (p) => p.ovr, cell: (p) => ovr(p) },
-        { k: 'pot', l: 'Potansiyel', num: true, sort: (p) => p.pot ?? 0, cell: (p) => pot(p) },
-        { k: 'pst', l: 'Pot. yıldızı', w: '84px', sort: (p) => starsOf(p).hi ?? 0, cell: (p) => starRow(p, 'pot', { size: 's' }) },
-        { k: 'dev', l: 'Gelişim', w: '120px', cell: devBar },
-        { k: 'act', l: '', cell: (p) => btn('A takıma al', { kind: 'ghost', size: 's', onClick: () => act.promote(p.id) }) }],
-      empty: empty('user', 'Altyapıda oyuncu yok', 'Yeni gençler mart ayındaki altyapı gününde gelir. Altyapı tesisini geliştirmek daha yetenekli gençler getirir.') })));
-}
-
 register({ id: 'squad', path: 'kadro', section: 'squad', title: 'Kadro', onboarding: 'squad', render: squad });
 register({ id: 'dynamics', path: 'kadro/dinamik', section: 'squad', title: 'Takım dinamikleri', render: dynamics });
-register({ id: 'youth', path: 'altyapi', section: 'squad', title: 'Altyapı', render: youth });

@@ -38,6 +38,8 @@ import * as fans from '../career/fans.js';
 import * as starsM from '../career/stars.js';
 import * as famM from '../career/familiarity.js';
 import * as progM from '../career/progress.js';
+import * as youthM from '../career/youth.js';
+import { seasonOf as seasonOfDate } from '../career/util.js';
 import * as delegM from '../career/delegation.js';
 import * as aiSquad from '../career/ai-squad.js';
 import { ctxFor } from '../career/index.js';
@@ -271,6 +273,20 @@ export const sel = {
   playerRaw: id => P(id),
   squad: (clubId = myId()) => C(clubId).squad.map(id => pview(P(id))).filter(Boolean),
   youth: (clubId = myId()) => C(clubId).youthSquad.map(id => pview(P(id))).filter(Boolean),
+  /** Academy state for the user's club: next intake day, past intakes, mentoring pairs, the youth set-up's effects. */
+  academy: (clubId = myId()) => {
+    if (clubId == null) return null;
+    const c = C(clubId), e = staffFx.effects(W, clubId), q = (e.q || {});
+    const md = youthM.intakeDay(c.country); let next = `${W.date.slice(0, 4)}-${md}`;
+    const done = W.career.intakeDone && W.career.intakeDone[`${clubId}:${seasonOfDate(W.date)}`];
+    if (next < W.date || (next === W.date && done)) next = `${+W.date.slice(0, 4) + 1}-${md}`;
+    const fac = c.facilities || { youth: 10, recruit: 10 };
+    const intakes = (W.career.intakeStats || []).filter(x => x.clubId === clubId).map(x => ({ season: x.season, n: x.n, golden: !!x.golden, maxPot: scouting.ovrOf(x.maxPa), meanPot: scouting.ovrOf(x.meanPa) }));
+    const mentors = Object.entries(c.mentors || {}).map(([y, m]) => ({ young: pview(P(+y)), mentor: pview(P(m)) })).filter(x => x.young && x.mentor);
+    return { next, days: Math.round((Date.parse(next) - Date.parse(W.date)) / 864e5), facYouth: fac.youth || 10, facRecruit: fac.recruit || 10,
+      expected: clamp(Math.round(1 + (fac.youth || 10) / 5 + (fac.recruit || 10) / 8 + (e.youthIntakeCount || 0)), 2, 10),
+      youthQ: q.youth != null ? Math.round(q.youth * 10) / 10 : null, youthDev: Math.round(((e.youthDev || 1) - 1) * 100), intakeCA: Math.round(e.youthIntakeCA || 0), intakes, mentors };
+  },
   table: (compId, stageIdx = null) => tableView(compId, stageIdx),
   fixtures({ clubId, compId, played, from, to, limit, season = W.season } = {}) {
     let a = [];
@@ -876,6 +892,9 @@ export const act = {
   fromBench(pid) { const t = tac(); t.bench = t.bench.filter(x => x !== pid); touch(); },
   /** Assistant fills the empty bench places with the best available players. */
   fillBench() { if (myId() == null) return; const t = tac(); const nt = autoTactics(W, myId(), t.formation, { ...t }); for (const id of nt.bench) { if (t.bench.length >= 9) break; if (!t.slots.some(s => s.pid === id) && !t.bench.includes(id)) t.bench.push(id); } touch(); },
+  /** Pair a player of 21 or under with a senior mentor (24+); his professionalism and determination drift toward the mentor's. */
+  setMentor(youngId, seniorId) { const r = youthM.setMentor(W, myId(), youngId, seniorId); if (r.ok) touch(); return r; },
+  clearMentor(youngId) { const c = C(myId()); if (c.mentors) delete c.mentors[youngId]; touch(); },
   promote(pid) {
     const c = C(myId()), p = P(pid); if (!p || p.clubId !== c.id) return;
     c.youthSquad = c.youthSquad.filter(x => x !== pid); if (!c.squad.includes(pid)) c.squad.push(pid);
