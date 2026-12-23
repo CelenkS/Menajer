@@ -295,3 +295,39 @@
 
 /* chart and series colours that were tuned for the night: one step deeper */
 :root[data-skin=stad][data-theme=light]{--c2:#22699D;--sky:#22699D}
+
+/* Finans: the salary-budget end of the budget slider was a night cyan (#7FD3EA, 1.6:1 on ivory) */
+:root[data-skin=stad][data-theme=light] .k-bud__ends .is-r b{color:var(--sky)}
+:root[data-skin=stad][data-theme=light] .k-bud__r{background:linear-gradient(90deg,var(--acc) 0 var(--p,50%),#4F97C9 var(--p,50%) 100%)}
+:root[data-skin=stad][data-theme=light] .k-bud__r::-webkit-slider-thumb{border-color:#FFFFFF;box-shadow:0 0 0 1px rgba(20,32,74,.25),0 2px 8px rgba(20,32,74,.3)}
+
+/* Antrenman: daily load chart. Night used --tx2 for the over-the-line day, which reads as a navy slab in daylight */
+:root[data-skin=stad][data-theme=light] .tn-load i{background:rgba(30,46,90,.12)}
+:root[data-skin=stad][data-theme=light] .tn-load i.is-risk{background:linear-gradient(180deg,#EE9A4E,#E07B22)}
+
+/* Start screen: the corner-flag scene by day (sky, concrete stand, sunlit grass; SVG presentation attributes yield to CSS) */
+:root[data-skin=stad][data-theme=light] .st-scene{background:linear-gradient(180deg,#3E8A49,#2F7240)}
+:root[data-skin=stad][data-theme=light] .st-scene__svg>rect:first-of-type{clip-path:inset(0 0 66.6% 0)}
+:root[data-skin=stad][data-theme=light] #stsky stop:first-child{stop-color:#7FB3DB}
+:root[data-skin=stad][data-theme=light] #stsky stop:last-child{stop-color:#D8E8F1}
+:root[data-skin=stad][data-theme=light] #stfl stop:first-child{stop-color:#FFF4D2;stop-opacity:.85}
+:root[data-skin=stad][data-theme=light] #stfl stop:nth-child(2){stop-color:#FFE9B0;stop-opacity:.22}
+:root[data-skin=stad][data-theme=light] #stfade stop:last-child{stop-color:#14301F;stop-opacity:.28}
+:root[data-skin=stad][data-theme=light] .st-scene__svg>path:first-of-type{fill:#AEB9C6}
+:root[data-skin=stad][data-theme=light] .st-scene__svg>circle{fill:#5E6B84;opacity:.55}
+:root[data-skin=stad][data-theme=light] .st-scene__svg>circle:nth-of-type(11n+1){fill:#C9302C;opacity:.7}
+:root[data-skin=stad][data-theme=light] .st-scene__svg>circle:nth-of-type(22n+1){fill:#F4F1E8}
+:root[data-skin=stad][data-theme=light] .st-scene__svg>rect:nth-of-type(2){fill:#2E6B45}
+:root[data-skin=stad][data-theme=light] .st-scene__svg>g:nth-of-type(1)>path:nth-child(odd){fill:#4F9A56}
+:root[data-skin=stad][data-theme=light] .st-scene__svg>g:nth-of-type(1)>path:nth-child(even){fill:#5CA963}
+:root[data-skin=stad][data-theme=light] .st-scene__svg .st-chalk{stroke:#FFFFFF}
+:root[data-skin=stad][data-theme=light] .st-scene__svg .st-flag{fill:#E3A72F}
+:root[data-skin=stad][data-theme=light] .st-scene__svg>g:nth-of-type(3)>path:first-child{stroke:#FFFFFF}
+:root[data-skin=stad][data-theme=light] .st-scene__svg>g:nth-of-type(3)>ellipse{opacity:.22}
+:root[data-skin=stad][data-theme=light] .st-scene__svg>g:nth-of-type(4)>path{stroke:#7D8896}
+:root[data-skin=stad][data-theme=light] .st-scene__svg>g:nth-of-type(4)>rect{fill:#7D8896}
+:root[data-skin=stad][data-theme=light] .st-scene__svg>g:nth-of-type(4)>circle{fill:#E6ECF0}
+:root[data-skin=stad][data-theme=light] .st-cap{text-shadow:0 1px 2px rgba(10,30,18,.45),0 0 18px rgba(10,30,18,.35)}
+:root[data-skin=stad][data-theme=light] .st-cap__q{color:#FFFFFF}
+:root[data-skin=stad][data-theme=light] .st-cap__q small{color:rgba(255,255,255,.88)}
+:root[data-skin=stad][data-theme=light] .st-cap__yr{-webkit-text-stroke-color:rgba(255,255,255,.55);text-shadow:none}
