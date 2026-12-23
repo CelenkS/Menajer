@@ -37,7 +37,7 @@ const FATIGUE_K = 2.1;
  * MSET: mentality in a settled attack (box-edge bodies, final-ball risk, quicker circulation in the final third).
  * FIT: attribute loss of a player out of position (decisions, positioning, first touch; × misfit 0..1). FITD: misfit added to his shape deficits (positional error, run timing, press reaction). FITN: posFit gap that counts as a full misfit, FITS: wrong-flank misfit.
  */
-export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.54, PB: 1.2, LONG: 1.6, TKO: 0.55, KSHOT: 0.09, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.04, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.01, BOXR: 1.2, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.35, CDEF: 0.3, OFFS: 0.1, BIGB: 0.35, CLR: 0.85, FOUL: 0.058, FKX: 0.7, DEFL: 0, DMC: 1, LOSE: 2.5, CLB: 0, LSB: 1.5, MATK: 1, PEX: 1.25, MSET: 2, FIT: 0.4, FITD: 1, FITS: 0.3, FITN: 0.6, HOME: HOME_ADV };
+export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.54, PB: 1.2, LONG: 1.6, TKO: 0.55, KSHOT: 0.09, FAT: FATIGUE_K, LATE: 1.1, LREC: 1.2, SPEN: 0.07, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.01, BOXR: 1.2, BOXC: 1, PRB: 0.5, PRP: 0.5, ZPEN: 1, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.35, CDEF: 0.3, OFFS: 0.1, BIGB: 0.35, CLR: 0.85, FOUL: 0.058, FKX: 0.7, DEFL: 0, DMC: 1, LOSE: 2.5, CLB: 0, LSB: 1.5, MATK: 1, PEX: 1.25, MSET: 2, FIT: 0.4, FITD: 1, FITS: 0.3, FITN: 0.6, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -64,7 +64,7 @@ let EV_ID = 0;
 export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
-    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC; this.kLose = K.LOSE ?? 1; this.kPsd = K.PSD ?? 1; this.kClb = K.CLB ?? 1; this.kLsb = K.LSB ?? 1; this.kMentAtk = K.MATK ?? 0; this.kMentSet = K.MSET ?? 0;
+    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kBoxCrowd = K.BOXC; this.kPrimeB = K.PRB; this.kPrimeP = K.PRP; this.kZonePen = K.ZPEN; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC; this.kLose = K.LOSE ?? 1; this.kPsd = K.PSD ?? 1; this.kClb = K.CLB ?? 1; this.kLsb = K.LSB ?? 1; this.kMentAtk = K.MATK ?? 0; this.kMentSet = K.MSET ?? 0;
     this.seed = o.seed ?? 1;
     this.rng = makeRng(this.seed);
     this.neutral = !!o.neutral;
@@ -496,7 +496,7 @@ export class Match {
     const k1 = pl.T.lane?.act?.K1; if (k1 && (k1[0] > 0 || k1[1] > 0)) { const dy = this.ay(pl) - CY; if (Math.abs(dy) > 18) pl.decT *= 1 + 0.12 * k1[dy < 0 ? 0 : 1]; }
     // in front of goal there is no time to settle: strikers shoot early (first-time or after one touch)
     if (how !== 'restart' && !pl.isGK) { const gx = L - this.ax(pl), gy = this.ay(pl) - CY; if (gx < 12 && Math.abs(gy) < 9) pl.decT *= 0.4 + 0.25 * (1 - pl.e.cmp); }
-    pl.carry = null;
+    pl.carry = null; pl.primeIn = false;
   }
 
   possChange(side, how) {
@@ -568,6 +568,8 @@ export class Match {
     else { o.tx = o.x + Math.cos(o.face) * 0.5; o.ty = o.y + Math.sin(o.face) * 0.5; o.urg = 0.2; }
     // stay inside the pitch while dribbling
     o.tx = clamp(o.tx, 1.5, L - 1.5); o.ty = clamp(o.ty, 1.5, W - 1.5);
+    // carrying the ball into the space in front of goal (≤12.5 m, central): look up at once instead of finishing the carry
+    if (!o.primeIn && !o.isGK) { const gx = L - this.ax(o), gy = this.ay(o) - CY; if (hyp(gx, gy) <= 12.5 && Math.abs(gy) <= 10) { o.primeIn = true; o.decT = Math.min(o.decT, 0.1 + 0.2 * (1 - o.e.cmp)); } }
     o.decT -= DT;
     if (o.decT <= 0) decide(this, o);
   }

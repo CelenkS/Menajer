@@ -672,6 +672,11 @@ export function decide(m, p, o = {}) {
   // opposition instruction 'show onto weaker foot': a close presser from that team degrades this player's passes, crosses and shots
   p.weakPen = 0;
   if (OP.opp && press < 3.5) { const oi = OP.opp[p.sd?.slot] || OP.opp[p.sd?.g]; if (oi && oi.foot) { const f = p.src.feet || { l: 10, r: 18 }; const wk = Math.min(f.l, f.r), st = Math.max(f.l, f.r, 1); p.weakPen = 0.35 * (1 - wk / st); } }
+  // in front of goal (≤12.5 m, central): every extra touch lets the box close, so the shot grows with time on the ball
+  const dPrime = goalDist(ax, ay); const prime = !rs && !p.isGK && dPrime <= 12.5 && Math.abs(ay - CY) <= 10;
+  const onBall = clamp(m.clock - (p.gotAt ?? m.clock), 0, 3);
+  let tight = 0; if (prime) for (const d of m.teams[1 - p.side].xi) { if (!d.off && !d.isGK && hyp(d.x - p.x, d.y - p.y) < 3) tight++; }
+  let myShotXg = 0;
   // ─ shooting
   if (!rs || restartType === 'fk') {
     const d = goalDist(ax, ay);
@@ -687,8 +692,11 @@ export function decide(m, p, o = {}) {
       else mul *= 0.75 + 0.5 * p.e.fin;
       // long-range shooting: a real option when the box is crowded (players do shoot from 20-28 m)
       const longBonus = d > 17 && d < 30 && Math.abs(ay - CY) < 16 ? clamp((30 - d) / 6, 0, 1) * 0.017 * (m.kLsb ?? 1) * p.rp.long * (0.4 + 1.2 * p.e.lon) * shM * (nb <= 1 ? 1.3 : Math.pow(0.8, nb - 1)) * (P.longShot ?? 1) * (p.rp.flair ? 1.25 : 1) : 0;
-      const v = xgEff * mul * 1.0 + longBonus - (1 - xgEff) * (d > 17 ? (m.kLongPen ?? 0.007) : m.kShotPen * (P.boxPatience ?? 1) * (nb >= 2 ? 1.3 : 1) * (d < 12 && Math.abs(ay - CY) < 9 ? 0.5 : 1)); // close in, a blocked lane still gets a shot away // low-value blocked-lane shots inside the box are worked rather than snatched
-      opts.push({ k: 'shoot', v: v + (m.kClb ?? 1) * (d < 12 && Math.abs(ay - CY) < 9 ? 0.02 + (12 - d) * 0.007 * (press < 2.5 ? 1.4 : 1) : d < 9 ? 0.05 : 0) }); // in front of goal: hit it, especially when a defender is closing
+      let v = xgEff * mul * 1.0 + longBonus - (1 - xgEff) * (d > 17 ? (m.kLongPen ?? 0.007) : m.kShotPen * (P.boxPatience ?? 1) * (nb >= 2 ? 1.3 : 1) * (prime ? m.kPrimeP ?? 0.5 : 1)); // close in, a blocked lane still gets a shot away // low-value blocked-lane shots inside the box are worked rather than snatched
+      // outside the box into a wall of bodies (3+ in the shot line, e.g. after a corner): a hopeful hit, rarely worth it
+      if (d > 17 && nb >= 4) v = Math.min(v, v * 0.5);
+      myShotXg = xgEff;
+      opts.push({ k: 'shoot', v: v + (m.kClb ?? 1) * (d < 12 && Math.abs(ay - CY) < 9 ? 0.02 + (12 - d) * 0.007 * (press < 2.5 ? 1.4 : 1) : d < 9 ? 0.05 : 0) + (prime ? (m.kPrimeB ?? 1) * 0.006 * onBall : 0) }); // in front of goal: hit it first or second touch, especially when a defender is closing
     }
   }
   // ─ passing
@@ -725,6 +733,9 @@ export function decide(m, p, o = {}) {
       let vrec = xT(ta, tyy) * (0.55 + 0.45 * clamp(qOpen / 7, 0, 1));
       // a free man in front of goal is worth the shot he gets (a cut-back / square ball for a tap-in), not only the spot's threat
       if (!throwIn && Math.abs(tyy - CY) < 11 && goalDist(ta, tyy) < 15 && qOpen > 2.5) vrec = Math.max(vrec, xgBase(ta, tyy, false) * m.kShot * P.shoot * (m.kBoxRecv ?? 0) * clamp(qOpen / 6, 0.4, 1));
+      // a ball into a marked man in front of goal (defender within ~2 m of the spot): he will be closed down or blocked, it is
+      // not the open-play threat of the spot (these crowded receptions made the box a scramble of snatched shots)
+      if (!throwIn && Math.abs(tyy - CY) < 12 && goalDist(ta, tyy) < 14 && qOpen < 2.2) vrec *= m.kBoxCrowd ?? 1;
       if (thr) vrec *= 1.12 * (P.thrMul ?? 1);
       if (q.isGK) vrec *= 0.5;
       // the loss point is about where defenders sit along the lane
@@ -760,6 +771,8 @@ export function decide(m, p, o = {}) {
       if (P.wideBias && ta > 55 && Math.abs(tyy - CY) > 16 && fwd > -4 && !gkRestart) v += 0.0035 * P.wideBias;
       // the overlapping full-back on the outside is the natural ball for the wide carrier
       if (q.ovl > m.clock && !gkRestart && fwd > 0) v += 0.002;
+      // in front of goal a lay-off goes only to a team-mate with a clearly better chance (angle / free shot), not just anyone
+      if (prime) { const rx = Math.abs(tyy - CY) < 14 && goalDist(ta, tyy) < 20 ? xgBase(ta, tyy, false) * clamp(qOpen / 5, 0.3, 1) : 0; if (rx < Math.max(0.05, myShotXg * (fwd < 3 ? 1.5 : 1.2))) v -= (fwd < 3 ? 0.02 : 0.01) + 0.007 * onBall; }
       const kind = throwIn ? 'throw' : thr ? 'through' : lofted ? (Math.abs(tyy - ay) > 30 ? 'switch' : 'long') : fwd < -3 ? 'back' : 'short';
       opts.push({ k: 'pass', v, to: q, x: tx, y: ty, lofted, kind, ps, gk: gkRestart, noOff: throwIn || gkRestart || restartType === 'corner' });
     }
@@ -778,6 +791,9 @@ export function decide(m, p, o = {}) {
     // not the open-play threat of the spot: otherwise players walk the ball into the six-yard box and never shoot
     const dHere = goalDist(ax, ay); const shotZone = dHere < 18.5 && ax > L - 19 && Math.abs(ay - CY) < 12; // was 14 m: carries to 6-11 m always beat a shot from the edge of the box
     const shotScale = m.kShot * p.rp.shoot * P.shoot * (0.75 + 0.5 * p.e.fin);
+    // a carry or a hold in the shooting zone ends in a shot later: it pays the same low-value-shot cost the shot pays now
+    // (without it, walking the ball another 3 m always beat the shot: 12 carries against 7 shots in front of goal a match)
+    const spenZ = (x) => (1 - x) * m.kShotPen * (P.boxPatience ?? 1) * (prime ? m.kPrimeP ?? 0.5 : 1);
     // traffic around the carrier: each close defender makes any carry riskier
     let traffic = 1; for (const d of m.teams[1 - p.side].xi) { if (d.off || d.beaten > 0 || d.isGK) continue; const dz = hyp(d.x - p.x, d.y - p.y); if (dz < 3.2) traffic *= 0.8 + 0.05 * dz; }
     let crowd = 0; for (const d of m.teams[1 - p.side].xi) { if (!d.off && !d.isGK && hyp(d.x - p.x, d.y - p.y) < 5) crowd++; }   // three men round him: a real player lays it off rather than run into them
@@ -797,7 +813,7 @@ export function decide(m, p, o = {}) {
       // the defence shows us outside / inside: carries the other way run into the presser's body
       if (OP.force !== 'mixed' && OP.force && press < 4) { const inward = Math.abs(ny - CY) < Math.abs(ay - CY) - 0.5, outward = Math.abs(ny - CY) > Math.abs(ay - CY) + 0.5; if ((OP.force === 'outside' && inward) || (OP.force === 'inside' && outward)) pk *= 0.85; else if ((OP.force === 'outside' && outward) || (OP.force === 'inside' && inward)) pk = Math.min(0.97, pk * 1.03); }
       const nOpen = open(nx, nyA, p.side);
-      const vrec = shotZone ? 0.65 * xgBase(na, ny, false) * shotScale * (0.6 + 0.4 * clamp(nOpen / 7, 0, 1)) /* walking it in gives the box time to close: ×0.65 */ : xT(na, ny) * (0.55 + 0.45 * clamp(nOpen / 7, 0, 1));
+      const vrec = shotZone ? 0.65 * xgBase(na, ny, false) * shotScale * (0.6 + 0.4 * clamp(nOpen / 7, 0, 1)) - (m.kZonePen ?? 0) * spenZ(xgBase(na, ny, false)) /* walking it in gives the box time to close: ×0.65 */ : xT(na, ny) * (0.55 + 0.45 * clamp(nOpen / 7, 0, 1));
       let v = pk * vrec - (1 - pk) * lc(ax, ay) * (1 + 0.6 * ((m.kLose ?? 1) - 1));
       // take-ons follow the instruction and the role clearly: 'less' all but stops them, 'more' makes them a habit; a
       // plain carry into space only leans on it. Non-dribbling roles rarely try to beat a man.
@@ -806,6 +822,7 @@ export function decide(m, p, o = {}) {
       if (counter && !def) v += P.counter ? 0.007 : 0.004;
       if (!def && press > 3 && dx > -0.2) v += 0.003; // free space ahead: real players run with it instead of laying it off at once
       if (p.rp.carry && !def && dx > 0.7 && ax < 70) v += 0.007 * p.rp.carry * (press > 3 ? 1 : 0.35); // ball-carrying defender: steps into the space in front
+      if (prime && tight >= 2) continue; // two men on him in front of goal: no dribbling into them
       opts.push({ k: 'carry', v, x: nx, y: nyA, def, len, fast: !def && press > 5 });
     }
     // crossing
@@ -848,7 +865,7 @@ export function decide(m, p, o = {}) {
     // hold / shield
     const keep = press > 3 ? 0.99 : clamp(0.55 + 0.25 * p.e.str + 0.2 * p.e.bal + 0.15 * p.e.tec - (3 - press) * 0.08, 0.3, 0.95);
     const holdT = T.P.waste && m.score[p.side] > m.score[1 - p.side] && m.clock > 4800 ? 0.0008 * T.P.waste : 0;
-    opts.push({ k: 'hold', v: keep * (shotZone ? xgBase(ax, ay, false) * shotScale * 0.8 : V0) - (1 - keep) * lc(ax, ay) * (1 + 0.6 * ((m.kLose ?? 1) - 1)) - 0.002 + (p.rp.hold && !shotZone ? 0.002 : 0) + holdT });
+    opts.push({ k: 'hold', v: keep * (shotZone ? xgBase(ax, ay, false) * shotScale * (prime ? 0.4 : 0.8) - (m.kZonePen ?? 0) * spenZ(xgBase(ax, ay, false)) : V0) - (1 - keep) * lc(ax, ay) * (1 + 0.6 * ((m.kLose ?? 1) - 1)) - 0.002 + (p.rp.hold && !shotZone ? 0.002 : 0) + holdT });
   }
   if (!opts.length) { // GK in hands with nobody: kick long
     const [tx, ty] = m.tf(p.side, 65, CY + (r() - 0.5) * 30);
