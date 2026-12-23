@@ -29,6 +29,17 @@ export function lineupOf(W, clubId, compId) {
   const club = W.clubs[clubId], t = club.tactics;
   if (t && Array.isArray(t.slots) && t.slots.length === 11) {
     const ids = t.slots.map(s => s.pid).filter(id => id != null && W.players[id] && W.players[id].clubId === clubId && !unavailable(W, W.players[id], compId));
+    if (ids.length >= 9 && ids.length < 11) { // one or two picks out: keep the rest of the user's XI, cover only those places
+      const have = new Set(ids); const shape = ENGINE_FORMATIONS[t.formation] || [];
+      const free = pickXI(W, clubId, null, compId); const pool = free.xi.map(x => x.id).concat(free.bench).filter(id => !have.has(id));
+      const xi = t.slots.map((s, i) => { let id = s.pid; if (!have.has(id)) { id = pool.shift(); } return { pos: slotPos(s.slot || (shape[i] && shape[i].slot)) || gToPos(s.g || (shape[i] && shape[i].g)), id, a: 0 }; }).filter(x => x.id != null);
+      if (xi.length === 11) {
+        for (const x of xi) x.a = abilityAt(W.players[x.id], x.pos);
+        const used = new Set(xi.map(x => x.id));
+        const bench = (t.bench || []).filter(id => W.players[id] && W.players[id].clubId === clubId && !unavailable(W, W.players[id], compId) && !used.has(id)).slice(0, 9);
+        return { formation: t.formation, xi, bench };
+      }
+    }
     if (ids.length === 11) {
       const shape = ENGINE_FORMATIONS[t.formation] || [];
       const xi = t.slots.map((s, i) => ({ pos: slotPos(s.slot || (shape[i] && shape[i].slot)) || gToPos(s.g || (shape[i] && shape[i].g)), id: s.pid, a: 0 }));

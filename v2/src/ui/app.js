@@ -41,7 +41,7 @@ export function jobless() {
 }
 const navSections = () => (jobless() ? SECTIONS.filter((s) => !CLUB_SECTIONS.has(s.k)) : SECTIONS);
 
-const state = { current: null, scrollKey: '', devamBusy: false, scrollMem: {}, adv: null, renderDue: false, goal: null };
+const state = { current: null, scrollKey: '', devamBusy: false, scrollMem: {}, adv: null, renderDue: false, goal: null, pageMem: {}, histIdx: 0, histSeq: 0 };
 /** A "Şu güne git" target that a match (or a decision) interrupted: Devam carries on to it. Null when none is pending. */
 function pendingGoal() {
   const g = state.goal; if (!g) return null;
@@ -473,6 +473,23 @@ function render(isNav) {
     oldMain.querySelectorAll('[data-keep-scroll]').forEach((el) => { if (el.clientHeight > 0) { mem[el.dataset.keepScroll] = el.scrollTop; vis = true; } });
     if (vis) mem.$main = oldMain.scrollTop;
   }
+  // Going back or forward through history (browser/back button) puts the page where you left it, e.g. the search
+  // results after looking at a player; a new navigation (menu, link) starts at the top. Each history entry gets a
+  // time-ordered id in history.state, so a return to an entry can be told apart from a fresh visit of the same screen.
+  let backTo = 0;
+  if (isNav) {
+    let hs = null; try { hs = history.state; } catch (e) { /* no history */ }
+    let idx = hs && typeof hs.mjIdx === 'number' ? hs.mjIdx : 0; const known = !!idx;
+    if (!idx) { idx = Date.now() * 100 + (state.histSeq++ % 100); try { history.replaceState({ ...(hs || {}), mjIdx: idx }, ''); } catch (e) { /* ignore */ } }
+    if (oldMain && state.histIdx) {
+      // the page and any inner scroller (long tables scroll inside their panel), keyed by class name + order
+      const inner = []; const seen = {};
+      oldMain.querySelectorAll('*').forEach((el) => { if (el.scrollHeight > el.clientHeight + 4) { const k = el.className && el.className.baseVal === undefined ? String(el.className) : el.tagName; const n = (seen[k] = (seen[k] || 0) + 1); if (el.scrollTop > 0) inner.push([k, n, el.scrollTop]); } });
+      state.pageMem[state.histIdx] = { top: oldMain.scrollTop, inner };
+    }
+    if (known && idx !== state.histIdx) backTo = state.pageMem[idx] || 0;
+    state.histIdx = idx;
+  }
   state.current = m;
   const ctx = { inSheet: false, nav: go };
   let body;
@@ -493,6 +510,17 @@ function render(isNav) {
   const nm = document.getElementById('main');
   if (keepScroll) nm.scrollTop = keepScroll; else if (isNav) { nm.scrollTop = 0; nm.focus({ preventScroll: true }); }
   if (grp) restoreScroll(nm, state.scrollMem[grp] || {}, sameGrp || (!isNav && state.scrollKey === hash), sameGrp);
+  if (backTo && (backTo.top > 0 || backTo.inner.length) && !sameGrp) { // the page may still be filling in: retry for a moment
+    let n = 0; const put = () => {
+      if (document.getElementById('main') !== nm) return;
+      let off = false; const seen = {}; const want = new Map(backTo.inner.map(([k, i, v]) => [k + '|' + i, v]));
+      if (want.size) nm.querySelectorAll('*').forEach((el) => { if (el.scrollHeight > el.clientHeight + 4) { const k = el.className && el.className.baseVal === undefined ? String(el.className) : el.tagName; const i = (seen[k] = (seen[k] || 0) + 1); const v = want.get(k + '|' + i); if (v != null) { el.scrollTop = v; if (Math.abs(el.scrollTop - v) > 2) off = true; want.delete(k + '|' + i); } } });
+      if (want.size) off = true;
+      nm.scrollTop = backTo.top; if (Math.abs(nm.scrollTop - backTo.top) > 2) off = true;
+      if (off && ++n < 20) setTimeout(put, 50);
+    };
+    put();
+  }
   revealTab();
   state.scrollKey = hash;
 }

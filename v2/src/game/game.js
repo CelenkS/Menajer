@@ -32,7 +32,7 @@ import { koContext } from '../season/ko.js';
 import { slimOldResults } from '../season/fixtures.js';
 import { intlMorning, intlPlay } from '../season/nations.js';
 import { quickSim, applyResult, fromEngine, normViz, setTeamModifiers } from './results.js';
-import { repairTactics, aiMatchTactics, blankTactics, xiComplete } from './tactics.js';
+import { repairTactics, matchTactics, aiMatchTactics, blankTactics, xiComplete } from './tactics.js';
 import { teamStrength, pickXIFrom, unavailable } from './selectors.js';
 import { loadData } from '../world/data.js';
 import { ek } from '../core/text.js';
@@ -298,7 +298,8 @@ export class Game {
       // an unfinished XI on match day: the assistant fills only the empty places
       if (cid === W.me.clubId && c.tactics && !xiComplete(c.tactics)) repairTactics(W, cid, true);
       const human = cid === W.me.clubId && c.tactics;
-      const tactics = human ? c.tactics : aiMatchTactics(W, cid, rel / 8, f);
+      // injured/suspended picks are covered for this match only; the saved XI stays as the user set it
+      const tactics = human ? matchTactics(W, cid, f.compId) : aiMatchTactics(W, cid, rel / 8, f);
       const players = c.squad.concat(c.squad.length < 18 ? c.youthSquad : []).map(id => W.players[id]).filter(Boolean);
       // backroom staff the engine reads (set pieces, fatigue, goalkeeping, opponent analysis, assistant): T4 staff.matchStaff
       const staff = safe(() => staffM.matchStaff(W, cid)) || {};
@@ -306,7 +307,7 @@ export class Game {
       // T2: the engine re-reads familiarity on mid-match tactic changes; T4's engineFamiliarity is pure (no writes into W)
       const familiarityFor = human ? (t) => famM.engineFamiliarity(W, cid, t) : undefined;
       return { id: c.id, name: c.name, short: c.short, abbr: c.abbr, colors: c.colors, founded: c.founded, design: c.design, country: c.country, rep: c.rep, players, tactics, staff, familiarity, familiarityFor,
-        xi: human ? c.tactics.slots.map(s => s.pid).filter(x => x != null) : undefined, bench: human ? c.tactics.bench : undefined, ai: !human };
+        xi: human ? tactics.slots.map(s => s.pid).filter(x => x != null) : undefined, bench: human ? tactics.bench : undefined, ai: !human };
     };
     return {
       home: team(f.home, sH - sA), away: team(f.away, sA - sH), seed: seedFor(W, 'engine', f.id) >>> 0, neutral: !!f.neutral,

@@ -48,10 +48,14 @@ export function blankTactics(formation = '4-2-3-1') {
 /** True when all eleven slots hold a player. */
 export function xiComplete(t) { return !!(t && Array.isArray(t.slots) && t.slots.length === 11 && t.slots.every(s => s.pid != null)); }
 
-/** Remove unavailable/departed players from a saved tactic; refill the holes unless fill is false (the user's own empty setup). */
+/**
+ * Clean a saved tactic. fill=false (the daily check): only players who left the club are taken out; an injured or
+ * suspended player keeps his place in the user's XI, the match-day copy (matchTactics) covers for him.
+ * fill=true (the user asks to fill, or loads a setup): unavailable players are taken out too and the holes refilled.
+ */
 export function repairTactics(W, clubId, fill = true) {
   const club = W.clubs[clubId], t = club.tactics; if (!t || !t.slots) { club.tactics = autoTactics(W, clubId); return club.tactics; }
-  const ok = id => id != null && W.players[id] && W.players[id].clubId === clubId && !unavailable(W, W.players[id]);
+  const ok = id => id != null && W.players[id] && W.players[id].clubId === clubId && (!fill || !unavailable(W, W.players[id]));
   let holes = false;
   for (const s of t.slots) if (!ok(s.pid)) { s.pid = null; holes = true; }
   t.bench = (t.bench || []).filter(ok);
@@ -60,6 +64,28 @@ export function repairTactics(W, clubId, fill = true) {
     const fill = enginePickXI(players, { ...t, slots: t.slots.map(s => ({ ...s, pid: undefined })) });
     // fill only empty slots with the engine's choice for that slot if still free
     const taken = new Set(t.slots.map(s => s.pid).filter(x => x != null));
+    t.slots.forEach((s, i) => { if (s.pid == null && fill[i] && !taken.has(fill[i].id)) { s.pid = fill[i].id; taken.add(s.pid); } });
+    for (const s of t.slots) if (s.pid == null) { const p = players.find(x => !taken.has(x.id)); if (p) { s.pid = p.id; taken.add(p.id); } }
+    t.bench = t.bench.filter(id => !taken.has(id));
+  }
+  return t;
+}
+
+/**
+ * The user's tactic as it goes into one match: a copy of the saved setup in which a selected player who is injured or
+ * suspended for this competition (or an empty place) is covered by the best free player for that place. The saved
+ * tactic is not changed, so the player is back in the XI once he is available again.
+ */
+export function matchTactics(W, clubId, compId = null) {
+  const club = W.clubs[clubId]; const t = JSON.parse(JSON.stringify(club.tactics));
+  const ok = id => id != null && W.players[id] && W.players[id].clubId === clubId && !unavailable(W, W.players[id], compId);
+  let holes = false;
+  for (const s of t.slots) if (!ok(s.pid)) { s.pid = null; holes = true; }
+  t.bench = (t.bench || []).filter(ok);
+  if (holes) {
+    const taken = new Set(t.slots.map(s => s.pid).filter(x => x != null));
+    const players = availablePlayers(W, clubId, compId).filter(p => !taken.has(p.id));
+    const fill = enginePickXI(players, { ...t, slots: t.slots.map(s => ({ ...s, pid: undefined })) });
     t.slots.forEach((s, i) => { if (s.pid == null && fill[i] && !taken.has(fill[i].id)) { s.pid = fill[i].id; taken.add(s.pid); } });
     for (const s of t.slots) if (s.pid == null) { const p = players.find(x => !taken.has(x.id)); if (p) { s.pid = p.id; taken.add(p.id); } }
     t.bench = t.bench.filter(id => !taken.has(id));
