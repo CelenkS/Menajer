@@ -240,7 +240,7 @@ function scoutPanel(p) {
       h('div', { class: 'pl-sc__kn' }, h('span', null, 'Bilgi'), h('b', { class: 'num' }, from != null && from < kn ? `%${from} → %${kn}` : `%${kn}`)),
       fog ? h('div', { class: 'pl-sc__bar', role: 'img', 'aria-label': `${fog.exact} kesin, ${fog.ranged} aralık, ${fog.hidden} gizli özellik` },
         h('i', { class: 'is-ex', style: { width: `${fog.exact / tot * 100}%` } }), h('i', { class: 'is-rg', style: { width: `${fog.ranged / tot * 100}%` } }), h('i', { class: 'is-hd', style: { width: `${fog.hidden / tot * 100}%` } })) : null,
-      fog ? h('ul', { class: 'pl-sc__l t-s' }, h('li', null, h('i', { class: 'is-ex' }), `Kesin ${fog.exact}`), h('li', null, h('i', { class: 'is-rg' }), `Aralık ${fog.ranged}${r.width ? ` (±${Math.ceil(r.width / 2)})` : ''}`), h('li', null, h('i', { class: 'is-hd' }), `Gizli ${fog.hidden}`)) : null,
+      fog ? h('ul', { class: 'pl-sc__l t-s' }, h('li', null, h('i', { class: 'is-ex' }), tl('Kesin {n}', 'Exact {n}', { n: fog.exact })), h('li', null, h('i', { class: 'is-rg' }), `${tl('Aralık {n}', 'Range {n}', { n: fog.ranged })}${r.width ? ` (±${Math.ceil(r.width / 2)})` : ''}`), h('li', null, h('i', { class: 'is-hd' }), tl('Gizli {n}', 'Hidden {n}', { n: fog.hidden }))) : null,
       h('p', { class: 't-prose pl-sc__p' }, r.stale ? 'Bu rapor 90 günden eski; bilgi her ay biraz azalır. Yeniden gözlemlemek iyi olur.' : r.pa == null ? 'Potansiyeli henüz okunamadı. Gözlem sürdükçe netleşir.' : 'Aralıklar her gün daralıyor; gerçek değer her zaman aralığın içinde.'),
       again));
 }

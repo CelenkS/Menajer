@@ -166,7 +166,13 @@ function bookSpread(c) {
   const city = c.city || c.town || '';
   // Starts with the club name (the drop cap is a letter, not the "1" of the founding year) and avoids Turkish case
   // suffixes on foreign names ("Station Road'nda" was wrong): "şehrinde", "stadında".
-  const intro = `${c.name}${c.founded || city ? `, ${c.founded ? `${c.founded} yılında ` : ''}${city ? `${city} şehrinde ` : ''}kuruldu` : ''}. ${c.stadium?.name ? `Maçlarını ${fmt.int(c.stadium.seats || 0)} kişilik ${c.stadium.name} stadında oynuyor` : 'Yeni bir sayfa açıyor'}. ${comp ? `Bu sezon ${comp.name} sahnesinde. ` : ''}${tro ? `Müzede ${tro} kupa var; ` : 'Müze henüz boş; '}buradan sonrası senin yazacağın hikâye. Her sezonun sonunda şampiyonlar, küme düşenler, gol kralları ve bu kulübün yolculuğu bu kitaba bir sayfa olarak eklenecek.`;
+  const intro = tl('{c}{f}. {s}. {cp}{t}buradan sonrası senin yazacağın hikâye. Her sezonun sonunda şampiyonlar, küme düşenler, gol kralları ve bu kulübün yolculuğu bu kitaba bir sayfa olarak eklenecek.',
+    '{c}{f}. {s}. {cp}{t}what comes next is your story to write. At the end of every season the champions, the relegated, the top scorers and this club\'s journey are added to this book as a page.', {
+      c: c.name,
+      f: c.founded || city ? tl(', {y}{w}kuruldu', ', founded{y}{w}', { y: c.founded ? tl('{n} yılında ', ' in {n}', { n: c.founded }) : '', w: city ? tl('{c} şehrinde ', ' in {c}', { c: city }) : '' }) : '',
+      s: c.stadium?.name ? tl('Maçlarını {n} kişilik {s} stadında oynuyor', 'Home games are played at {s}, capacity {n}', { n: fmt.int(c.stadium.seats || 0), s: c.stadium.name }) : tl('Yeni bir sayfa açıyor', 'A new page is opening'),
+      cp: comp ? tl('Bu sezon {c} sahnesinde. ', 'This season the stage is the {c}. ', { c: comp.name }) : '',
+      t: tro ? tl('Müzede {n} kupa var; ', 'There are {n} trophies in the museum; ', { n: tro }) : tl('Müze henüz boş; ', 'The museum is still empty; ') });
   return h('div', { class: 'hb-book' },
     h('div', { class: 'hb-page hb-page--l' }, crest(c, 72), h('h2', { class: 't-d3' }, c.name),
       h('dl', { class: 'hb-facts' }, c.founded ? h('div', null, h('dt', null, 'Kuruluş'), h('dd', { class: 'num' }, String(c.founded))) : null,

@@ -91,12 +91,12 @@ export function openBid(pid, o = {}) {
   const tableTalk = () => {
     if (!L) return null;
     const r = L.round || 0, max = L.maxRounds || 4; const pat = L.patience == null ? null : Math.max(0, Math.min(1, L.patience));
-    const patW = pat == null ? '' : pat > 0.6 ? 'Sakin' : pat > 0.3 ? 'Sabırsızlanıyor' : pat > 0 ? 'Masadan kalkmak üzere' : 'Masadan kalktı';
+    const patW = pat == null ? '' : pat > 0.6 ? tl('Sakin', 'Calm') : pat > 0.3 ? tl('Sabırsızlanıyor', 'Getting impatient') : pat > 0 ? tl('Masadan kalkmak üzere', 'About to walk away') : tl('Masadan kalktı', 'Walked away');
     const head = h('div', { class: 'lv-h' }, p.club ? crest(p.club, 30) : null,
-      h('div', { class: 'lv-h__t' }, h('b', null, dir), h('small', null, `${p.club?.name || 'Kulüp'}, ${r ? `tur ${r}/${max}` : 'görüşme açıldı'}`)),
-      pat != null ? h('div', { class: ['lv-pat', pat <= 0.3 && 'is-low'], role: 'meter', 'aria-valuenow': Math.round(pat * 100), 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': 'Kulübün sabrı' },
-        h('small', null, `Sabır: ${patW}`), h('span', { class: 'lv-pat__t' }, h('i', { style: { width: `${Math.round(pat * 100)}%` } }))) : null,
-      h('span', { class: 'lv-pips', 'aria-label': `${r}/${max} tur` }, Array.from({ length: max }, (_, i) => h('i', { class: i < r ? 'is-used' : '' }))));
+      h('div', { class: 'lv-h__t' }, h('b', null, dir), h('small', null, `${p.club?.name || tl('Kulüp', 'Club')}, ${r ? tl('tur {r}/{m}', 'round {r}/{m}', { r, m: max }) : tl('görüşme açıldı', 'talks opened')}`)),
+      pat != null ? h('div', { class: ['lv-pat', pat <= 0.3 && 'is-low'], role: 'meter', 'aria-valuenow': Math.round(pat * 100), 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': tl('Kulübün sabrı', "The club's patience") },
+        h('small', null, tl('Sabır: {w}', 'Patience: {w}', { w: patW })), h('span', { class: 'lv-pat__t' }, h('i', { style: { width: `${Math.round(pat * 100)}%` } }))) : null,
+      h('span', { class: 'lv-pips', 'aria-label': tl('{r}/{m} tur', 'round {r}/{m}', { r, m: max }) }, Array.from({ length: max }, (_, i) => h('i', { class: i < r ? 'is-used' : '' }))));
     const quote = (L.text || L.reason) ? h('blockquote', { class: 'lv-q' }, L.text ? h('p', null, `“${L.text}”`) : null, L.reason ? h('small', null, L.reason) : null) : null;
     if (L.status === 'countered') {
       const c = L.counterTerms || {}; const payNow = c.parts ? Math.round((c.fee || 0) * (c.upfront ?? 0.5)) : (c.fee || 0);
@@ -143,9 +143,9 @@ export function openBid(pid, o = {}) {
     const OUT = { release: ['Kulüp reddedemez', 'acc'], accept: ['Kabul eder', 'acc'], maybe: ['Kabul edebilir', 'warn'], counter: ['Karşı teklif gelir', 'warn'], reject: ['Reddeder, rakamını söyler', 'neg'], end: ['Görüşmeyi bitirir', 'neg'] };
     const [chWord, chTone] = LO ? OUT[LO.outcome] || OUT.counter : [info.notForSale ? 'Satılık değil' : ch >= 0.85 ? 'Çok yüksek' : ch >= 0.6 ? 'Yüksek' : ch >= 0.35 ? 'Pazarlık gerekir' : ch > 0.1 ? 'Düşük' : 'Reddedilir', info.notForSale ? 'neg' : ch >= 0.7 ? 'acc' : ch >= 0.35 ? 'warn' : 'neg'];
     const fill = LO && !LO.chance ? (LO.near || 0) * 0.5 : ch;
-    const patW = (v) => (v > 0.6 ? 'sakin' : v > 0.3 ? 'sabırsızlanıyor' : v > 0 ? 'masadan kalkmak üzere' : 'tükendi');
+    const patW = (v) => (v > 0.6 ? tl('sakin', 'calm') : v > 0.3 ? tl('sabırsızlanıyor', 'getting impatient') : v > 0 ? tl('masadan kalkmak üzere', 'about to walk away') : tl('tükendi', 'exhausted'));
     const meterNote = relPaid ? 'Serbest kalma bedeli karşılandı: kulüp kabul etmek zorunda.' : LO
-      ? `Kulübün şu anki isteği ${fmt.money(LO.ask)} · tur ${LO.round}/${LO.maxRounds} · sabır ${patW(LO.patience)}${LO.outcome === 'maybe' ? ` · alt sınırın (${fmt.money(LO.floor)}) üstündesin; uzatmak istemezlerse kabul ederler` : LO.outcome === 'end' && LO.ending ? ' · bu tur da anlaşılmazsa kulüp görüşmeleri bitirir' : LO.outcome === 'end' ? ' · bu kadar düşük teklif görüşmeyi bitirir' : ''}.`
+      ? `${tl('Kulübün şu anki isteği {a} · tur {r}/{m} · sabır {w}', 'The club now asks {a} · round {r}/{m} · patience {w}', { a: fmt.money(LO.ask), r: LO.round, m: LO.maxRounds, w: patW(LO.patience) })}${LO.outcome === 'maybe' ? tl(' · alt sınırın ({f}) üstündesin; uzatmak istemezlerse kabul ederler', ' · you are above their floor ({f}); if they do not want to drag it out, they accept', { f: fmt.money(LO.floor) }) : LO.outcome === 'end' && LO.ending ? tl(' · bu tur da anlaşılmazsa kulüp görüşmeleri bitirir', ' · if this round fails too, the club ends talks') : LO.outcome === 'end' ? tl(' · bu kadar düşük teklif görüşmeyi bitirir', ' · an offer this low ends the talks') : ''}.`
       : 'Kulüp anında yanıt verir. Her tur sabrını azaltır; çok düşük teklif görüşmeyi bitirebilir.';
     const worthNote = worthDiff && !relPaid ? (worth < st.fee ? `Taksitli ödeme kulübün gözünde teklifini ${fmt.money(worth)} değerine indiriyor; peşin ödersen ya da bedeli artırırsan arayı kapatırsın.` : `Koşullu ödemeler ve sonraki satış payıyla teklifin kulübe ${fmt.money(worth)} değerinde görünüyor.`) : null;
     const step = feeStep(st.fee || ask);
@@ -779,7 +779,7 @@ const QUICK = [
   { n: 'Bütçeme uygun', k: 'budget', v: true },
 ];
 // phone sort: the columns it sorts by are folded into the second line there
-const PHONE_SORT = [['', 'Sıralama: önerilen'], ['value:-1', 'Değer (yüksek)'], ['value:1', 'Değer (düşük)'], ['ab:-1', 'Yetenek'], ['potS:-1', 'Potansiyel'], ['age:1', 'Yaş (genç)'], ['age:-1', 'Yaş (tecrübeli)'], ['name:1', 'Ad']];
+const PHONE_SORT = [['', 'Önerilen sıralama'], ['value:-1', 'Değer (yüksek)'], ['value:1', 'Değer (düşük)'], ['ab:-1', 'Yetenek'], ['potS:-1', 'Potansiyel'], ['age:1', 'Yaş (genç)'], ['age:-1', 'Yaş (tecrübeli)'], ['name:1', 'Ad']];
 function search() {
   const f = ui.f;
   const { starsAb, starsPot, ...portF } = f;

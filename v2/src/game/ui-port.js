@@ -14,7 +14,7 @@ import { Game, newCareer as startCareer, loadCareer, takeJob as gameTakeJob, lic
 import { mins } from './results.js';
 import { refreshAppearance } from '../world/appearance.js';
 import { openStore } from '../core/store.js';
-import { addDays, windowState, formatDate } from '../core/time.js';
+import { addDays, windowState, formatDate, buildCalendar } from '../core/time.js';
 import { ageOn, clamp } from '../core/util.js';
 import { POS_LABEL } from '../world/schema.js';
 import { autoTactics, blankTactics, predictOpponent, repairTactics, xiComplete } from './tactics.js';
@@ -307,6 +307,13 @@ export const sel = {
   },
   fixture: id => fx(W.fixtures[id]),
   nextFixture: (clubId = myId()) => (clubId == null ? null : fx(S.nextFixture(W, clubId))),
+  /** Between our last match and 1 July: {season, fixtures (release date), start (first league Saturday), review}; else null. */
+  offSeason() {
+    if (!W || W.me.clubId == null || S.nextFixture(W, myId())) return null;
+    const md = W.date.slice(5); if (md < '04-01' || md > '06-30') return null;
+    const y = +W.date.slice(0, 4);
+    return { season: y, fixtures: `${y}-07-01`, start: buildCalendar(y).leagueStart, review: `${y}-06-30`, reviewDone: W.date >= `${y}-06-30` };
+  },
   form(clubId = myId(), n = 5) { return S.lastResults(W, clubId, n).map(f => ({ f: fx(f), r: S.outcome(f, clubId) })); },
   /** The message that holds Devam (contract talks after an agreed transfer): {mailId, offerId, pid, subject} or null. */
   blocking() { if (!W) return null; const m = transfers.blockingMail(W); return m ? { mailId: m.id, offerId: m.refs?.offerId, pid: m.refs?.playerId, subject: m.subject } : null; },
@@ -322,6 +329,14 @@ export const sel = {
     const f = S.nextFixture(W, myId());
     // a transfer-window stop (weekly digest in pre-season, "closes in 3 days") before the next match
     const ws = W.transfers ? briefing.nextWindowStop(W, myId()) : null;
+    // off-season (no fixture left): the next Monday stop (board, renewals, staff), else the 23 June notice / 30 June review
+    if (!f && W.career) {
+      const os = briefing.nextOffStop(W, myId());
+      if (os) { const e = { kind: 'off', date: os.date, step: os.step, label: { board: 'Yönetim toplantısı', contracts: 'Sözleşme yenileme', staff: 'Teknik ekip değerlendirmesi' }[os.step] }; if (!ws || e.date <= ws.date) return e; }
+      const md = W.date.slice(5), y = W.date.slice(0, 4);
+      const e2 = md >= '05-01' && md < '06-30' ? (md < '06-23' && (C(myId()).squad || []).some((id) => W.players[id]?.con?.until <= `${y}-06-30`) ? { kind: 'off', date: `${y}-06-23`, step: 'expiry', label: 'Sözleşme son hafta' } : { kind: 'off', date: `${y}-06-30`, step: 'review', label: 'Sezon değerlendirmesi' }) : null;
+      if (e2 && (!ws || e2.date <= ws.date)) return e2;
+    }
     if (ws && (!f || ws.date < f.date)) return { kind: 'window', date: ws.date, closing: ws.closing, label: ws.closing ? 'Transfer dönemi kapanıyor' : 'Transfer dönemi özeti' };
     if (f) { const opp = C(f.home === myId() ? f.away : f.home); return { kind: 'match', date: f.date, fixture: fx(f), label: `${opp.short} (${f.home === myId() ? 'İ' : 'D'})` }; }
     return { kind: 'day', date: addDays(W.date, 1), label: 'Sonraki gün' };

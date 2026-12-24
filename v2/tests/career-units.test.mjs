@@ -257,6 +257,30 @@ test('transfer window: a weekly digest stops Devam only in weeks without our mat
   W.date = close[0]; assert.equal(B.windowDigest(W, ctx, cid, S), null);
 });
 
+test('off-season: after our last match, one stopping mail a Monday (board, renewals, staff), none while a match is left', async () => {
+  const B = await import('../src/career/briefing.js');
+  const { W, ctx } = world({ userClubId: 1000 });
+  const cid = W.me.clubId; const other = Object.keys(W.clubs).map(Number).find((id) => id !== cid);
+  W.fixtures = { 990001: { id: 990001, season: W.season, date: `${W.season + 1}-05-26`, home: cid, away: other, compId: null, result: null } };
+  const Y = W.season + 1; W.date = `${Y}-05-20`; const S = {}; const got = [];
+  const step = () => { W.date = new Date(Date.parse(W.date) + 864e5).toISOString().slice(0, 10); };
+  // an unplayed match left: nothing
+  for (let i = 0; i < 6; i++) { assert.equal(B.offSeason(W, ctx, cid, S), null); step(); }
+  W.fixtures[990001].result = { hg: 1, ag: 0 };
+  const club = W.clubs[cid]; const p0 = W.players[club.squad[0]]; p0.con.until = `${Y}-06-30`;
+  const pre = B.nextOffStop(W, cid);
+  assert.ok(pre && pre.step === 'board', JSON.stringify(pre));
+  for (let i = 0; i < 40; i++) { const m = B.offSeason(W, ctx, cid, S); if (m) got.push([W.date, m]); step(); }
+  assert.equal(got[0][0], pre.date);
+  assert.deepEqual(got.map(([, m]) => m.kind), ['board', 'contractExpiry', 'staff']);
+  assert.ok(got.every(([d, m]) => m.stop && new Date(d).getUTCDay() === 1 && d <= `${Y}-06-20`), got.map(([d]) => d).join(', '));
+  for (let i = 1; i < got.length; i++) assert.equal(Date.parse(got[i][0]) - Date.parse(got[i - 1][0]), 7 * 864e5);
+  assert.match(got[1][1].body, new RegExp(p0.name));
+  assert.match(got[0][1].body, /sırada tamamlandı|Yönetim/);
+  // done for the season
+  W.date = `${Y}-06-14`; assert.equal(B.offSeason(W, ctx, cid, S), null);
+});
+
 test('names: a star\'s distinctive surname is never drawn for a generated person; common surnames stay', async () => {
   const N = await import('../src/world/names.js');
   const rows = [[1, 'Aaa Zorblatt', '', '', '', '', '', 0, 9e5], [2, 'Bbb Common', '', '', '', '', '', 0, 8e5]];

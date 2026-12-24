@@ -186,6 +186,8 @@ function renderShell(sc, hash) {
 }
 
 /** Devam modes (src/ui/advance-run.js): label, phone label, menu hint. The default is a setting (advMode). */
+/** Devam preview words for the off-season stops (ui-port nextEvent kind 'off'). */
+const OFF_SUB = { board: 'yönetim', contracts: 'sözleşmeler', staff: 'teknik ekip', expiry: 'sözleşmeler', review: 'sezon değerlendirmesi' };
 const ADV_LABEL = { day: '1 gün', match: 'Maça git', event: 'Sonraki olaya kadar', date: 'Şu güne git…' };
 const advMode = () => { const m = sel.settings?.()?.advMode; return m === 'match' || m === 'day' ? m : 'event'; };
 /** The Devam button: always visible, says what comes next; the arrow beside it opens the advance options. */
@@ -198,6 +200,7 @@ function devamButton(sc, where) {
   if (custom) sub = custom.sub || '';
   else if (ne.kind === 'match') { const f = ne.fixture; const meId = sel.me().club.id; const opp = sel.club(f.home === meId ? f.away : f.home); sub = f.date === sel.date() ? tl('Bugün: {o}', 'Today: {o}', { o: clubShort(opp) }) : tl('{w} {d}, {o} ({ha})', '{w} {d}, {o} ({ha})', { w: fmt.day3(f.date), d: fmt.dm(f.date), o: clubShort(opp), ha: f.home === meId ? tl('İ', 'H') : tl('D', 'A') }); }
   else if (ne.kind === 'window') sub = tl('{w} {d}, transfer', '{w} {d}, transfers', { w: fmt.day3(ne.date), d: fmt.dm(ne.date) });
+  else if (ne.kind === 'off') sub = tl('{w} {d}, {l}', '{w} {d}, {l}', { w: fmt.day3(ne.date), d: fmt.dm(ne.date), l: tx(OFF_SUB[ne.step] || 'sezon sonu') });
   else if (ne.kind === 'offer') sub = 'Bekleyen teklif';
   else if (ne.kind === 'block') sub = 'Önce sözleşme görüşmesi';
   else sub = fmt.dm(ne.date);
@@ -229,6 +232,7 @@ function homeEyebrow() {
   const d = sel.date(); const me = sel.me(); const parts = [fmt.dayName(d)];
   const nf = me.club ? sel.nextFixture() : null;
   if (nf && nf.date === d) parts.push(tl('Maç günü', 'Match day'));
+  else if (me.club && sel.offSeason?.()) parts.push(tl('Sezon arası', 'Off-season'));
   else if (me.comp) { let t = []; try { t = sel.table(me.comp.id); } catch { t = []; } parts.push(t.some((x) => x.p > 0) ? tl('{n}. hafta', 'Week {n}', { n: Math.max(...t.map((x) => x.p)) + 1 }) : tl('Sezon öncesi', 'Pre-season')); }
   return parts.join(' · ');
 }
@@ -356,7 +360,8 @@ export async function devam(o = {}) {
   if (r.stop !== 'match' && sel.reviewPending?.() != null) return go('#/sezon-sonu');
   if (r.stop === 'offer' && r.offer) { const m = sel.inbox().find((x) => x.offerId === r.offer.id || x.refs?.offerId === r.offer.id); toast('Transfer teklifine yanıt bekleniyor', { tone: 'warn' }); return go(m ? `#/gelen/${m.id}` : '#/transfer/teklifler'); }
   if (r.mail) return go(`#/gelen/${r.mail.id}`);
-  // a plain stop: the new day, with what it brought
+  // a plain stop: the new day, with what it brought (from a past match's screens, the day starts at Merkez)
+  if (/^#\/(mac|basin)\//.test(location.hash)) go('#/merkez');
   const fresh = Math.max(0, (sel.inbox?.().length || 0) - inbox0);
   const why = r.reason === 'cancel' ? tl('Durduruldu: ', 'Stopped: ') : r.reason === 'target' && mode === 'event' ? tl('Önemli tarih: ', 'Key date: ') : '';
   const today = (sel.calendar?.(sel.date(), 1)?.[0]?.items || []).filter((x) => x.kind !== 'match').map((x) => tx(x.label))[0];

@@ -14,7 +14,9 @@
 //   Monday, window open     transfer-window digest (days left, budget, our deals and bids, league moves); it stops
 //                           "Devam" only in weeks without a match of ours (pre-season), so a stop comes once a week
 //   3 days before close     "window closes in 3 days" with the same digest (stops; once per window)
-// Apart from those two, none of them stop "Devam" (stop:false). Text is picked from several templates (Turkish, or English when the interface
+//   off-season Mondays      after our last match, before 21 June: end-of-season board meeting, contract-renewal window,
+//                           staff review (one a week, in that order; each stops once per season)
+// Apart from those, none of them stop "Devam" (stop:false). Text is picked from several templates (Turkish, or English when the interface
 // language is English at the time the message is written: every template has both forms, same count, named values) with a rng seeded per
 // save/date/kind, so the career's own random stream is not consumed. State: W.career.brief (small). The inbox is
 // pruned on Mondays (read, unimportant, oldest first) so saves stay bounded.
@@ -26,6 +28,9 @@ import { MONTHS_TR } from '../core/time.js';
 import { predictOpponent } from '../game/tactics.js';
 import { windowOf } from './transfers.js';
 import { rulesFor } from './config.js';
+import { EXPECT_TR, EXPECT_EN, threshold } from './board.js';
+import { ROLES, quality, stars } from './staff.js';
+import { teamLevel, caOf } from './valuation.js';
 
 export const INBOX_CAP = 260;
 const POS_EN = { GK: 'goalkeeper', DL: 'left-back', DC: 'centre-back', DR: 'right-back', WBL: 'left wing-back', WBR: 'right wing-back', DM: 'holding midfielder', ML: 'left midfielder', MC: 'central midfielder', MR: 'right midfielder', AML: 'left winger', AMC: 'number ten', AMR: 'right winger', ST: 'centre-forward' };
@@ -110,6 +115,7 @@ export function daily(W, ctx) {
   if (dd === 15) add(safe(() => youthReport(W, ctx, cid, S)));
   if (wd === 3) add(safe(() => fansNote(W, ctx, cid, S)));
   add(safe(() => windowDigest(W, ctx, cid, S)));
+  add(safe(() => offSeason(W, ctx, cid, S)));
   if (wd === 1) prune(W);
   return out;
 }
@@ -422,6 +428,96 @@ export function nextWindowStop(W, cid, span = 14) {
     const left = daysBetween(d, w.closeDate);
     if (left === CLOSING_DAYS && S.closing !== w.closeDate && !fx.some((f) => f.date === d)) return { date: d, closing: true };
     if (dow(d) === 1 && left >= 7 && d !== w.openDate && !fx.some((f) => f.date >= addDays(d, -3) && f.date <= addDays(d, 6))) return { date: d, closing: false };
+  }
+  return null;
+}
+
+// ------------------------------------------------------------------ off-season (after our last match, before 30 June)
+// One stopping mail on each Monday between our last match of the season and the 23 June contract notice: the board's
+// end-of-season meeting, the contract-renewal window, the staff review. A step with nothing to say is skipped.
+export const OFF_STEPS = ['board', 'contracts', 'staff'];
+const ROLE_N_EN = { assistant: 'assistant manager', coach: 'coach', gkcoach: 'goalkeeping coach', setpiece: 'set-piece coach', fitness: 'fitness coach', physio: 'physio', scout: 'scout', analyst: 'performance analyst', dof: 'director of football', youthcoach: 'head of youth development' };
+const roleN = (r) => L((ROLES[r]?.n || r).toLocaleLowerCase('tr'), ROLE_N_EN[r] || r);
+/** Is d (default today) an off-season Monday for the user's club: season's fixtures all played, the last one before d. */
+function offMonday(W, cid, d) {
+  if (dow(d) !== 1) return false;
+  const md = d.slice(5); if (md < '05-01' || md > '06-20') return false;
+  const fx = myFixtures(W, cid); let last = null;
+  for (const f of fx) { if (f.season !== W.season) continue; if (!f.result) return false; if (!last || f.date > last) last = f.date; }
+  return !!last && last < d;
+}
+const endOf = (W) => `${W.date.slice(0, 4)}-06-30`;
+function renewalLists(W, club) {
+  const end = endOf(W); const next = `${+end.slice(0, 4) + 1}-06-30`; const lvl = teamLevel(W, club.id);
+  const ps = (club.squad || []).map((id) => W.players[id]).filter((p) => p && p.con && !p.preContract);
+  const byCa = (a, b) => caOf(b) - caOf(a);
+  return { now: ps.filter((p) => p.con.until <= end).sort(byCa), soon: ps.filter((p) => p.con.until > end && p.con.until <= next && caOf(p) >= lvl - 10).sort(byCa) };
+}
+function offStep(W, cid, done) {
+  const club = W.clubs[cid];
+  for (const k of OFF_STEPS) {
+    if (done.includes(k)) continue;
+    if (k === 'contracts') { const r = renewalLists(W, club); if (!r.now.length && !r.soon.length) continue; }
+    if (k === 'staff' && !(club.staffIds || []).some((id) => W.people[id] && ROLES[W.people[id].role])) continue;
+    return k;
+  }
+  return null;
+}
+export function offSeason(W, ctx, cid, S) {
+  if (!offMonday(W, cid, W.date)) return null;
+  if (!S.off || S.off.season !== W.season) S.off = { season: W.season, done: [] };
+  if (S.off.on === W.date) return null;
+  const k = offStep(W, cid, S.off.done); if (!k) return null;
+  S.off.done.push(k); S.off.on = W.date;
+  const club = W.clubs[cid]; const lines = [];
+  if (k === 'board') {
+    const b = club.board || {}; const e = b.expectation; const row = tableRow(W, club.compId, cid); const comp = W.comps[club.compId];
+    if (row && comp) lines.push(L(`Yönetim kurulu sezonu değerlendirdi: ${ek(comp.name, 'ı')} ${row.pos}. sırada tamamladık (${row.pts} puan).`, `The board met to look back on the season. We finished ${ord(row.pos)} in the ${dataName(comp.name)} (${pts(row.pts)}).`));
+    if (e && row) { const met = row.pos <= e.pos; lines.push(met ? L(`Sezon başındaki hedef: ${(e.text || EXPECT_TR[e.k] || '').toLocaleLowerCase('tr')} (${e.pos}. sıra veya daha iyisi). Hedefe ulaştık.`, `The target at the start was ${EXPECT_EN[e.k] || 'a good season'} (${ord(e.pos)} or better): we met it.`)
+      : L(`Sezon başındaki hedef: ${(e.text || EXPECT_TR[e.k] || '').toLocaleLowerCase('tr')} (${e.pos}. sıra veya daha iyisi). Hedefin ${row.pos - e.pos} sıra gerisinde kaldık.`, `The target at the start was ${EXPECT_EN[e.k] || 'a good season'} (${ord(e.pos)} or better): we fell ${row.pos - e.pos} ${row.pos - e.pos === 1 ? 'place' : 'places'} short.`)); }
+    const conf = Math.round(b.confidence ?? 60); const thr = threshold(W, club);
+    lines.push(conf >= thr + 35 ? L(`Yönetimin size güveni çok yüksek (${pct(conf)}).`, `The board's confidence in you is very high (${pct(conf)}).`) : conf >= thr + 15 ? L(`Yönetim çalışmalarınızdan memnun (güven ${pct(conf)}).`, `The board is pleased with your work (confidence ${pct(conf)}).`)
+      : L(`Yönetim tedirgin (güven ${pct(conf)}); yeni sezonda iyi bir başlangıç bekleniyor.`, `The board is uneasy (confidence ${pct(conf)}) and expects a good start next season.`));
+    const ours = (club.squad || []).map((id) => W.players[id]).filter(Boolean).map((p) => ({ p, st: seasonStats(W, p) })).filter((x) => x.st && x.st.apps);
+    const sc = ours.slice().sort((a, b) => (b.st.g || 0) - (a.st.g || 0))[0];
+    const rt = ours.filter((x) => (x.st.rN || 0) >= 10).sort((a, b) => b.st.rSum / b.st.rN - a.st.rSum / a.st.rN)[0];
+    if (sc && sc.st.g) lines.push(L(`Golcümüz ${sc.p.name} (${sc.st.g} gol)`, `Top scorer: ${sc.p.name} (${sc.st.g} ${sc.st.g === 1 ? 'goal' : 'goals'})`) + (rt ? L(`, sezonun en istikrarlısı ${rt.p.name} (ortalama ${dec(rt.st.rSum / rt.st.rN / 10)}).`, `; most consistent: ${rt.p.name} (average ${dec(rt.st.rSum / rt.st.rN / 10)}).`) : '.'));
+    lines.push(L('Resmi sezon değerlendirmesi 30 Haziran\'da, yeni sezonun hedefi ve bütçesi 1 Temmuz\'da açıklanacak.', 'The official season review comes on 30 June; next season\'s target and budget are set on 1 July.'));
+    return mail(W, ctx, { stop: true, important: true, from: L('Yönetim kurulu', 'The board'), kind: 'board', subject: L('Sezon sonu yönetim toplantısı', 'End-of-season board meeting'), body: lines.join('\n\n'), refs: { clubId: cid }, link: '#/kulup' });
+  }
+  if (k === 'contracts') {
+    const r = renewalLists(W, club); const list = (a) => a.slice(0, 6).map((p) => `${p.name} (${ageOf(W, p)})`).join(', ') + (a.length > 6 ? L(` ve ${a.length - 6} oyuncu daha`, ` and ${a.length - 6} more`) : '');
+    lines.push(L('Yeni sezon öncesi sözleşme uzatmaları için en uygun zaman bu haftalar.', 'These weeks are the best time to extend contracts before the new season.'));
+    if (r.now.length) lines.push(L(`30 Haziran'da sözleşmesi bitecek ${r.now.length} oyuncu: ${list(r.now)}. İmzalamayanlar serbest kalır.`, `${r.now.length} ${r.now.length === 1 ? 'player is' : 'players are'} out of contract on 30 June: ${list(r.now)}. Anyone who does not sign leaves on a free.`));
+    if (r.soon.length) lines.push(L(`Bir yıl sonra bitecek önemli sözleşmeler: ${list(r.soon)}. Şimdi uzatmak, gelecek yaz bedelsiz gitmelerini önler.`, `Key contracts ending in a year: ${list(r.soon)}. Extending now stops them leaving for nothing next summer.`));
+    lines.push(L('Kadro ekranının Sözleşme görünümünden görüşme açabilirsiniz.', 'You can open talks from the Contract view of the Squad screen.'));
+    return mail(W, ctx, { stop: true, important: true, from: role('Sportif direktörlük'), kind: 'contractExpiry', subject: L('Sözleşme yenileme dönemi', 'Contract renewal window'), body: lines.join('\n\n'),
+      refs: { playerIds: r.now.concat(r.soon).slice(0, 12).map((p) => p.id) }, link: '#/kadro?v=contract' });
+  }
+  // staff review
+  const st = (club.staffIds || []).map((id) => W.people[id]).filter((s) => s && ROLES[s.role]).map((s) => ({ s, q: quality(s) })).sort((a, b) => b.q - a.q);
+  const star = (q) => `${stars(q)}★`;
+  lines.push(L(`Sezonu ${st.length} kişilik teknik ekiple tamamladık.`, `We finished the season with ${st.length} ${st.length === 1 ? 'member' : 'members'} of staff.`));
+  lines.push(L(`En güçlü isimler: ${st.slice(0, 3).map((x) => `${x.s.name} (${roleN(x.s.role)}, ${star(x.q)})`).join(', ')}.`, `Strongest: ${st.slice(0, 3).map((x) => `${x.s.name} (${roleN(x.s.role)}, ${star(x.q)})`).join(', ')}.`));
+  const weak = st.filter((x) => x.q < 9).slice(-3).reverse();
+  if (weak.length) lines.push(L(`Geliştirilebilecek görevler: ${weak.map((x) => `${roleN(x.s.role)} ${x.s.name} (${star(x.q)})`).join(', ')}.`, `Roles that could be upgraded: ${weak.map((x) => `${roleN(x.s.role)} ${x.s.name} (${star(x.q)})`).join(', ')}.`));
+  const have = new Set(st.map((x) => x.s.role)); const miss = ['assistant', 'fitness', 'physio', 'scout', 'gkcoach', 'youthcoach'].filter((r) => !have.has(r));
+  if (miss.length) lines.push(L(`Boş görevler: ${miss.map(roleN).join(', ')}.`, `Vacant roles: ${miss.map(roleN).join(', ')}.`));
+  const end = endOf(W); const go = st.filter((x) => x.s.contract && x.s.contract.until <= end && !x.s.contract.autoRenew);
+  const gl = go.slice(0, 6).map((x) => `${x.s.name} (${roleN(x.s.role)})`).join(', ') + (go.length > 6 ? L(` ve ${go.length - 6} kişi daha`, ` and ${go.length - 6} more`) : '');
+  if (go.length) lines.push(L(`30 Haziran'da sözleşmesi biten ${go.length} kişi: ${gl}. Uzatılmazlarsa ayrılacaklar.`, `${go.length} out of contract on 30 June: ${gl}. They leave unless renewed.`));
+  lines.push(L('Teknik ekip ekranından sözleşme uzatabilir ya da yeni isimlerle görüşebilirsiniz.', 'From the Staff screen you can renew contracts or approach new people.'));
+  return mail(W, ctx, { stop: true, important: true, from: role('Sportif direktörlük'), kind: 'staff', subject: L('Sezon arası teknik ekip değerlendirmesi', 'Off-season staff review'), body: lines.join('\n\n'), refs: { personIds: st.map((x) => x.s.id) }, link: '#/ekip' });
+}
+/** The next off-season stop within `span` days (Devam preview), or null. */
+export function nextOffStop(W, cid, span = 21) {
+  const club = W.clubs[cid]; if (!club) return null;
+  const S = (W.career && W.career.brief && W.career.brief.off) || null;
+  const done = S && S.season === W.season ? S.done.slice() : [];
+  for (let i = 1; i <= span; i++) {
+    const d = addDays(W.date, i); if (!offMonday(W, cid, d)) continue;
+    const k = offStep(W, cid, done); if (k) return { date: d, step: k };
+    return null;
   }
   return null;
 }

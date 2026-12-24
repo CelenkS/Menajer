@@ -126,9 +126,22 @@ function formDots(clubId) {
   const dots = [...rs, ...Array(Math.max(0, 5 - rs.length)).fill(null)];
   return h('span', { class: 'hm4-fm', 'aria-label': rs.length ? `Form: ${rs.map((r) => RES_TR[r]).join(' ')}` : 'Henüz maç yok' }, dots.map((r) => h('i', { style: r ? { background: DOT[r] } : null })));
 }
+/** Between our last match and 1 July: what comes next instead of an empty match card. */
+function offHero(os) {
+  const today = sel.date();
+  const row = (l, d, note) => h('li', { class: d <= today ? 'is-past' : null }, h('span', { class: 'hm4-off__l' }, l), h('b', { class: 'num' }, fmt.long(d)), note ? h('small', null, note) : null);
+  const days = fmt.diff(today, os.start);
+  return h('section', { class: ['hm4-hero', 'gx-g', 'is-empty', 'is-off'], 'aria-label': 'Sezon arası' },
+    h('div', { class: 'hm4-hero__top' }, h('span', { class: 'gx-cap' }, 'Sezon arası'), h('span', { class: 'gx-chip' }, tl('Lige {n} gün', '{n} days to the league', { n: days }))),
+    h('p', { class: 'hm4-hero__none' }, tl('Yeni sezon {d} başlıyor.', 'The new season starts on {d}.', { d: fmt.long(os.start) })),
+    h('ul', { class: 'hm4-off' },
+      os.reviewDone ? null : row('Sezon değerlendirmesi', os.review),
+      row('Yeni fikstür açıklanıyor', os.fixtures, 'Hazırlık dönemi başlıyor'),
+      row('Lig başlıyor', os.start)));
+}
 function hero4() {
   const f = sel.nextFixture();
-  if (!f) return h('section', { class: ['hm4-hero', 'gx-g', 'is-empty'], 'aria-label': 'Sonraki maç' }, h('p', { class: 'gx-cap' }, 'Sonraki maç'), h('p', { class: 'hm4-hero__none' }, 'Takvimde yaklaşan maç yok.'));
+  if (!f) { const os = sel.offSeason?.(); if (os) return offHero(os); return h('section', { class: ['hm4-hero', 'gx-g', 'is-empty'], 'aria-label': 'Sonraki maç' }, h('p', { class: 'gx-cap' }, 'Sonraki maç'), h('p', { class: 'hm4-hero__none' }, 'Takvimde yaklaşan maç yok.')); }
   const me = sel.me().club; const home = isHome(f); const opp = oppOf(f); const [H, A] = home ? [me, opp] : [opp, me];
   const days = fmt.diff(sel.date(), f.date); const pr = winProb(f);
   const rank = (c) => c.board?.expectation?.rank ?? null;
@@ -153,11 +166,12 @@ function hero4() {
 /** To-do v4: each item gets an icon tile and a due chip. */
 function todo4() {
   const out = []; const sq = sel.squad(); const xi = inXI(); const add = (sev, ic, title, line, href, due, dueT) => out.push({ sev, ic, title, line, href, due, dueT: dueT || sev });
-  for (const m of sel.inbox().filter((x) => (x.important || x.stop || (x.actions || []).length) && !x.done && !x.read).slice(0, 4)) add('hi', 'mail', m.subject, tl('{f} · yanıt bekliyor', '{f} · awaiting reply', { f: m.from || 'Kulüp' }), `#/gelen/${m.id}`, 'Karar', 'md');
+  for (const m of sel.inbox().filter((x) => (x.important || x.stop || (x.actions || []).length) && !x.done && !x.read && ((x.actions || []).length || !x.date || fmt.diff(x.date, sel.date()) <= 14)).slice(0, 4)) { const dec = (m.actions || []).length > 0; add('hi', 'mail', m.subject, dec ? tl('{f} · yanıt bekliyor', '{f} · awaiting reply', { f: m.from || 'Kulüp' }) : tl('{f} · okunmadı', '{f} · unread', { f: m.from || 'Kulüp' }), `#/gelen/${m.id}`, dec ? 'Karar' : 'Oku', 'md'); }
   for (const o of sel.offers().filter((x) => x.kind === 'in' && x.status === 'open')) { const p = sel.player(o.pid); add('lo', 'transfer', tl('{p} için {m} teklif', '{m} offer for {p}', { p: p?.short || p?.name || 'Oyuncu', m: fmt.money(o.fee || 0) }), tl('{c} yanıt bekliyor', '{c} awaits a reply', { c: sel.club(o.from ?? o.to)?.name || 'Kulüp' }), '#/transfer/teklifler', 'Teklif', 'info'); }
-  if (sel.xiComplete && !sel.xiComplete()) add('hi', 'tactic', 'İlk 11 eksik', 'Taktik ekranında boş mevki var', '#/taktik', 'Acil');
-  for (const p of sq.filter((x) => xi.has(x.id) && (x.inj || x.ban)).slice(0, 3)) add('hi', 'plus', tl("{p} ilk 11'de, {s}", '{p} is in the XI, {s}', { p: p.name, s: p.inj ? tl('sakat', 'injured') : tl('cezalı', 'suspended') }), p.inj ? tl('{d} gün yok', 'out for {d} days', { d: p.inj.days || '?' }) : tl('{n} maç ceza', '{n} match ban', { n: p.ban }), '#/taktik', 'Acil');
-  const tired = sq.filter((p) => xi.has(p.id) && !p.inj && p.cond < 85);
+  const off = !!sel.offSeason?.(); // between seasons no match is near: the XI's injuries, bans and fatigue are not to-dos
+  if (!off && sel.xiComplete && !sel.xiComplete()) add('hi', 'tactic', 'İlk 11 eksik', 'Taktik ekranında boş mevki var', '#/taktik', 'Acil');
+  if (!off) for (const p of sq.filter((x) => xi.has(x.id) && (x.inj || x.ban)).slice(0, 3)) add('hi', 'plus', tl("{p} ilk 11'de, {s}", '{p} is in the XI, {s}', { p: p.name, s: p.inj ? tl('sakat', 'injured') : tl('cezalı', 'suspended') }), p.inj ? tl('{d} gün yok', 'out for {d} days', { d: p.inj.days || '?' }) : tl('{n} maç ceza', '{n} match ban', { n: p.ban }), '#/taktik', 'Acil');
+  const tired = off ? [] : sq.filter((p) => xi.has(p.id) && !p.inj && p.cond < 85);
   if (tired.length) add('md', 'train', tl('{n} ilk 11 oyuncusu yorgun', '{n} starters are tired', { n: tired.length }), tired.slice(0, 3).map((p) => `${p.short || p.name} %${Math.round(p.cond)}`).join(', '), '#/kadro?v=fit', `%${Math.round(Math.min(...tired.map((p) => p.cond)))}`);
   for (const p of sq.filter((x) => monthsLeft(x.until) <= 6 && x.ovr >= 60).sort((a, b) => b.ovr - a.ovr).slice(0, 2)) add('md', 'pen', tl('{p:ın} sözleşmesi bitiyor', "{p}'s contract is running out", { p: p.short || p.name }), p.until ? fmt.long(p.until) : '', `#/oyuncu/${p.id}`, tl('{n} ay', '{n} mo', { n: Math.max(0, Math.round(monthsLeft(p.until))) }));
   const sad = sq.filter((p) => p.morale < 40 || p.wantsAway);
@@ -168,12 +182,12 @@ function todo4() {
   if (out.length < 3 && w && w.open && w.days > 7 && w.closes) add('lo', 'transfer', tl('{n} transfer dönemi açık', 'The {n} transfer window is open', { n: tl(w.name || '', w.name === 'Ara' ? 'January' : 'summer') }), tl('{d} tarihinde kapanıyor', 'Closes on {d}', { d: fmt.long(w.closes) }), '#/transfer', tl('{n} gün', '{n} days', { n: w.days }), 'info');
   const nf = sel.nextFixture(); const nd = nf ? fmt.diff(sel.date(), nf.date) : null;
   if (out.length < 3 && nf && nd > 0) add('lo', 'whistle', tl('Sıradaki maç: {o}', 'Next match: {o}', { o: oppOf(nf).name }), `${compName(nf)} · ${roundName(nf)}`, '#/taktik/rakip', tl('{n} gün', '{n} days', { n: nd }), 'info');
-  for (const v of (sel.me().club.board?.vision || []).slice(0, Math.max(0, 3 - out.length))) add('lo', 'briefcase', v.text, 'Yönetimin sezon isteği', '#/kulup', 'Hedef', 'ok');
+  if (!off) for (const v of (sel.me().club.board?.vision || []).slice(0, Math.max(0, 3 - out.length))) add('lo', 'briefcase', v.text, 'Yönetimin sezon isteği', '#/kulup', 'Hedef', 'ok');
   if (w && w.open && w.days != null && w.days <= 7) add('md', 'transfer', w.days > 0 ? tl('Transfer dönemi {n} gün içinde kapanıyor', 'Transfer window closes in {n} days', { n: w.days }) : tl('Transfer dönemi bu gece kapanıyor', 'The transfer window closes tonight'), 'Son gün listesine bak', '#/transfer/son-gun', w.days > 0 ? tl('{n} gün', '{n} days', { n: w.days }) : tl('Son gün', 'Last day'));
   return out;
 }
 function pTodo4() {
-  const t = todo4(); const dec = t.filter((x) => x.sev !== 'lo').length;
+  const t = todo4(); const dec = t.filter((x) => x.sev !== 'lo' && x.due !== 'Oku').length;
   return kpn('Yapılacaklar', { cls: 'hm4-todo', sub: t.length ? (dec ? tl('{n} karar seni bekliyor', '{n} decisions waiting', { n: dec }) : tl('{n} konu', '{n} items', { n: t.length })) : 'Her şey yolunda', flush: true },
     t.length ? h('div', { class: 'hm4-tds' }, t.slice(0, 5).map((x) => h('a', { class: 'hm4-td', href: x.href }, h('span', { class: ['gx-ico', `gx-ico--${x.sev}`] }, icon(x.ic, { size: 18 })),
       h('span', { class: 'hm4-td__x' }, h('b', null, x.title), x.line ? h('small', null, x.line) : null), x.due ? h('span', { class: ['gx-due', `gx-due--${x.dueT === 'info' ? 'info' : x.dueT}`] }, x.due) : null)),
@@ -392,7 +406,7 @@ function inbox(params) {
       h('span', { class: 'gx-mail__av' }, mailArt(m, 34), !m.read ? h('i', { class: 'kx-dot', 'aria-label': 'Okunmamış' }) : null),
       h('span', { class: 'gx-mail__tx' },
         h('span', { class: 'gx-mail__top' }, h('span', { class: ['gx-cat', `gx-cat--${tone}`] }, cl), h('span', { class: 'kx-mail__f' }, m.from || 'Kulüp'), h('span', { class: 'kx-mail__d' }, dayShort(m.date))),
-        h('span', { class: 'kx-mail__s' }, needsAct(m) ? h('span', { class: 'gx-cat gx-cat--act' }, 'Karar') : null, m.subject))));
+        h('span', { class: 'kx-mail__s' }, needsAct(m) ? h('span', { class: 'gx-cat gx-cat--act' }, (m.actions || []).length && !m.done ? 'Karar' : 'Önemli') : null, m.subject))));
   }
   const search = h('input', { class: 'kx-search', type: 'search', placeholder: 'Mesajlarda ara', value: ibx.q, 'aria-label': 'Mesajlarda ara',
     oninput: debounceIb((e) => { ibx.q = e.target.value; refresh(); requestAnimationFrame(() => { const el = document.querySelector('.kx-inbox .kx-search'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }); }) });
