@@ -6,11 +6,13 @@ import { patienceOf, clubWealth } from './config.js';
 import { teamLevel } from './valuation.js';
 import { init as initFinance, wageBill, staffBill, summary as finSummary, forecast } from './finance.js';
 import { mail, news } from './events.js';
-import { newsText, ek } from './text.js';
+import { newsText, ek, VALS } from './text.js';
 
 export const EXPECT_TR = { title: 'Şampiyonluk', top3: 'İlk üç', europe: 'Avrupa kupası', topHalf: 'Ligin ilk yarısı', midTable: 'Orta sıralar', avoidRel: 'Ligde kalmak', promotion: 'Şampiyon olup çıkmak', playoff: 'Play-off', promoChallenge: 'Üst sıralar' };
 /** English words for the same targets ("Ligin ilk yarısı" is the top half of the table, not a match half). */
 export const EXPECT_EN = { title: 'win the title', top3: 'a top-three finish', europe: 'European qualification', topHalf: 'a top-half finish', midTable: 'mid-table', avoidRel: 'avoiding relegation', promotion: 'the title and promotion', playoff: 'a play-off place', promoChallenge: 'a place near the top' };
+// stored news values (the hired manager's target) switch language with the career (text.js relang)
+for (const k in EXPECT_TR) VALS.push([EXPECT_TR[k].toLocaleLowerCase('tr'), EXPECT_EN[k]]);
 
 export function leagueTeams(W, compId) {
   const comp = W.comps && W.comps[compId];

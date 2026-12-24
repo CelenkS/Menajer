@@ -21,7 +21,7 @@
 // save/date/kind, so the career's own random stream is not consumed. State: W.career.brief (small). The inbox is
 // pruned on Mondays (read, unimportant, oldest first) so saves stay bounded.
 import { mail, news } from './events.js';
-import { ek, L, dataName } from './text.js';
+import { ek, L, dataName, regText, textTx } from './text.js';
 import { addDays, dow, day, daysBetween, ageOf, makeRng, hash } from './util.js';
 import { trainingForm } from './reports.js';
 import { MONTHS_TR } from '../core/time.js';
@@ -543,7 +543,8 @@ export function playerOfMonth(W, ctx, cid, S) {
   if (!best) return null;
   const mon = monthName((+W.date.slice(5, 7) + 10) % 12);
   const rng = rngFor(W, 'po'); const ours = best.c.id === cid;
-  try { news(W, ctx, { kind: 'award', title: L(`${mon} ayının oyuncusu ${best.p.name}`, `${mon} Player of the Month: ${best.p.name}`), body: L(`${comp.name} ${mon.toLocaleLowerCase('tr')} ayının oyuncusu ${best.c.name} forması giyen ${best.p.name} oldu: ${best.n} maçta ${best.g} gol, ${best.a} asist, ortalama ${dec(best.avg / 10)}.`, `${best.p.name} of ${best.c.name} is the ${dataName(comp.name)} Player of the Month for ${mon}: ${best.g} goals and ${best.a} assists in ${best.n} games, average rating ${dec(best.avg / 10)}.`), clubIds: [best.c.id], playerIds: [best.p.id], importance: ours ? 2 : 1 }); } catch { /* news is optional */ }
+  const pa = { mi: (+W.date.slice(5, 7) + 10) % 12, p: best.p.name, c: best.c.name, cn: comp.name, n: best.n, g: best.g, a: best.a, v: best.avg };
+  try { news(W, ctx, { kind: 'award', ...potmNews(pa), tx: textTx('potm', pa), clubIds: [best.c.id], playerIds: [best.p.id], importance: ours ? 2 : 1 }); } catch { /* news is optional */ }
   return send(W, ctx, { from: role('Basın birimi'), kind: 'league', subject: ours ? L(`Ayın oyuncusu bizden: ${best.p.name}`, `Player of the Month is ours: ${best.p.name}`) : L(`${comp.name}: ${mon} ayının oyuncusu`, `${dataName(comp.name)}: Player of the Month for ${mon}`),
     body: `${ours ? pick(rng, L(['Tebrikler hocam! ', 'Güzel haber: '], ['Congratulations, boss! ', 'Good news: '])) : ''}${L(`${comp.name} ${mon.toLocaleLowerCase('tr')} ayının oyuncusu ${best.c.name} forması giyen ${best.p.name} seçildi. ${best.n} maçta ${best.g} gol ve ${best.a} asist üretti, maç ortalaması ${dec(best.avg / 10)}.`, `${best.p.name} of ${best.c.name} has been named the ${dataName(comp.name)} Player of the Month for ${mon}. He produced ${best.g} goals and ${best.a} assists in ${best.n} games, with an average rating of ${dec(best.avg / 10)}.`)}${ours ? '' : pick(rng, L([' Bu oyuncuyu gözlem listemize almayı düşünebiliriz.', ' Bir sonraki karşılaşmamızda ona karşı önlem almamız gerekecek.', ''], [' We could consider adding him to our scouting list.', ' We will need a plan for him the next time we meet.', '']))}`,
     refs: { playerId: best.p.id, clubId: best.c.id } });
@@ -600,3 +601,11 @@ export function prune(W, cap = INBOX_CAP) {
   if (W.inbox.length > cap + 120) { const n = W.inbox.length - (cap + 120); let k = 0; W.inbox = W.inbox.filter((m) => !(!m.important && !open(m) && k < n && ++k)); removed += k; }
   return removed;
 }
+
+/** Player of the Month news in the current language (kept as its parts: text.js relang). */
+function potmNews(a) {
+  const mon = monthName(a.mi);
+  return { title: L(`${mon} ayının oyuncusu ${a.p}`, `${mon} Player of the Month: ${a.p}`),
+    body: L(`${a.cn} ${mon.toLocaleLowerCase('tr')} ayının oyuncusu ${a.c} forması giyen ${a.p} oldu: ${a.n} maçta ${a.g} gol, ${a.a} asist, ortalama ${dec(a.v / 10)}.`, `${a.p} of ${a.c} is the ${dataName(a.cn)} Player of the Month for ${mon}: ${a.g} goals and ${a.a} assists in ${a.n} games, average rating ${dec(a.v / 10)}.`) };
+}
+regText('potm', potmNews);

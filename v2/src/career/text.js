@@ -50,10 +50,13 @@ export function scriptTx(path, ctx, r) {
   return { p: path, h: r.hi, b: r.bi ?? -1, v, l: s.lang === 'en' ? 'en' : 'tr' };
 }
 // values were formatted when written: money (€1,9M / €1.9M, € bin / K) and name lists (ve / and) follow the language
+/** Whole values with a fixed counterpart ([Turkish, English]; e.g. board targets, registered by board.js). */
+export const VALS = [];
 function langVals(v, lang) {
   const o = {};
   for (const k in v) {
     let x = v[k];
+    const pair = typeof x === 'string' && VALS.find((p) => p[lang === 'en' ? 0 : 1] === x); if (pair) { o[k] = pair[lang === 'en' ? 1 : 0]; continue; }
     if (typeof x === 'string') x = lang === 'en' ? x.replace(/€(\d+),(\d)M/g, '€$1.$2M').replace(/€(\d+) bin/g, '€$1K').replace(/ ve (?=\S)/g, ' and ')
       : x.replace(/€(\d+)\.(\d)M/g, '€$1,$2M').replace(/€(\d+)K\b/g, '€$1 bin').replace(/ and (?=\S)/g, ' ve ');
     o[k] = x;

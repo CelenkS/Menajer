@@ -75,7 +75,7 @@ export function openVacancy(W, ctx, clubId, reason = 'sacked') {
   W.career.vacancies[clubId] = v;
   if (W.me && W.me.clubId !== clubId && club.rep >= 25) {
     const t = newsText('news.jobs.vacancy', { kulup: club.name }, L(`${club.name} teknik direktör arıyor`, `${club.name} are looking for a manager`));
-    news(W, ctx, { kind: 'jobVacancy', title: t.title, body: (t.body ? t.body + ' ' : '') + L(`Kulüp en az "${repText(v.need).toLowerCase()}" düzeyde bir itibar arıyor.`, `The club wants a manager with at least a${/^[UEIO]/.test(REP_EN[repText(v.need)] || '') ? 'n' : ''} ${(REP_EN[repText(v.need)] || '').toLowerCase()} reputation.`), clubIds: [clubId], importance: club.rep >= 70 ? 2 : 1 });
+    news(W, ctx, { kind: 'jobVacancy', title: t.title, ...(t.tx ? { tx: { ...t.tx, b: -1 } } : {}), body: (t.body ? t.body + ' ' : '') + L(`Kulüp en az "${repText(v.need).toLowerCase()}" düzeyde bir itibar arıyor.`, `The club wants a manager with at least a${/^[UEIO]/.test(REP_EN[repText(v.need)] || '') ? 'n' : ''} ${(REP_EN[repText(v.need)] || '').toLowerCase()} reputation.`), clubIds: [clubId], importance: club.rep >= 70 ? 2 : 1 });
   }
   return v;
 }
