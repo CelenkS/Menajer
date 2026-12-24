@@ -101,9 +101,11 @@ function applyClub() {
   if (!clash(cu)) r.style.setProperty('--club-ui', cu);
   r.style.setProperty('--kit', kitPattern(c2, crestDiv(club)));
 }
+/** English ordinal (1st, 2nd, 3rd, 11th, 22nd). */
+const enOrd = (n) => `${n}${(n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 /** League position line for the club card ("Süper Lig, 4. sırada"). */
 function leagueLine(me) {
-  try { const t = sel.table(me.comp.id); const i = t.findIndex((x) => x.clubId === me.club.id); if (i >= 0 && t.some((x) => x.p > 0 || x.pld > 0 || x.played > 0)) return `${me.comp.name}, ${t[i].pos || i + 1}. sırada`; } catch { /* no table yet */ }
+  try { const t = sel.table(me.comp.id); const i = t.findIndex((x) => x.clubId === me.club.id); if (i >= 0 && t.some((x) => x.p > 0 || x.pld > 0 || x.played > 0)) { const n = t[i].pos || i + 1; return tl('{c}, {n}. sırada', '{o}, {c}', { c: tx(me.comp.name), n, o: enOrd(n) }); } } catch { /* no table yet */ }
   return me.comp.name;
 }
 
@@ -115,7 +117,7 @@ function sectionOf(sc) { return SECTIONS.find((s) => s.k === sc.section); }
  * `sec` ties it to a SECTIONS entry (sub-tabs), `on` lists extra hash prefixes that light it up. */
 export const NAV = [
   { g: 'Oyun', items: [{ k: 'home', l: 'Merkez', i: 'home', href: '#/merkez', on: ['#/haberler'] }, { k: 'inbox', l: 'Gelen kutusu', i: 'mail', href: '#/gelen', badge: 'unread' }, { k: 'cal', l: 'Takvim', i: 'calendar', href: '#/takvim' }] },
-  { g: 'Takım', club: true, items: [{ k: 'squad', l: 'Kadro', i: 'squad', href: '#/kadro', on: ['#/oyuncu', '#/karsilastir'] }, { k: 'tactics', l: 'Taktik', i: 'tactic', href: '#/taktik' }, { k: 'training', l: 'Antrenman', i: 'train', href: '#/antrenman' }, { k: 'youth', l: 'Gelişim ve altyapı', i: 'chart', href: '#/altyapi' }] },
+  { g: 'Takım', club: true, items: [{ k: 'squad', l: 'Kadro', i: 'squad', href: '#/kadro', on: ['#/oyuncu', '#/karsilastir'] }, { k: 'tactics', l: 'Taktik', i: 'tactic', href: '#/taktik' }, { k: 'training', l: 'Antrenman', i: 'train', href: '#/antrenman' }, { k: 'youth', l: tl('Gelişim ve altyapı', 'Youth development'), i: 'chart', href: '#/altyapi' }] },
   { g: 'Rekabet', items: [{ k: 'comps', l: 'Maçlar', i: 'whistle', href: '#/maclar', on: ['#/mac/', '#/kulupler'] }, { k: 'table', l: 'Puan durumu', i: 'comps', href: '#/maclar/lig' }] },
   { g: 'Piyasa', club: true, items: [{ k: 'transfer', l: 'Transfer', i: 'transfer', href: '#/transfer' }, { k: 'scout', l: 'Gözlem', i: 'scout', href: '#/transfer/gozlem' }] },
   { g: 'Kulüp', club: true, items: [{ k: 'club', l: 'Kulüp', i: 'club', href: '#/kulup', on: ['#/sezon'] }, { k: 'fin', l: 'Finans', i: 'euro', href: '#/finans' }, { k: 'staff', l: 'Teknik ekip', i: 'staff', href: '#/ekip' }] },
@@ -203,14 +205,16 @@ function devamButton(sc, where) {
   const label = custom ? custom.label : matchToday ? 'Maç günü' : !goal && mode === 'match' && ne.kind === 'match' ? 'Maça git' : 'Devam';
   // Phone bar: a short date only, never truncated ("9 Ağu", "Bugün").
   const nd = ne.kind === 'match' ? ne.fixture.date : ne.date;
-  const botSub = custom ? '' : ne.kind === 'block' ? 'Görüşme' : goal && !matchToday && ne.kind !== 'offer' ? tl('Hedef {d}', 'Target {d}', { d: fmt.dm(goal.until) }) : mode === 'day' && !matchToday ? '1 gün' : nd ? (nd === sel.date() ? 'Bugün' : fmt.dm(nd)) : '';
+  const botSub = custom ? custom.botSub || '' : ne.kind === 'block' ? 'Görüşme' : goal && !matchToday && ne.kind !== 'offer' ? tl('Hedef {d}', 'Target {d}', { d: fmt.dm(goal.until) }) : mode === 'day' && !matchToday ? '1 gün' : nd ? (nd === sel.date() ? 'Bugün' : fmt.dm(nd)) : '';
   const main = h('button', { type: 'button', class: ['sh-devam', `sh-devam--${where}`, matchToday && 'is-match', goal && 'is-goal'], 'data-goal': goal ? goal.until : null, 'aria-keyshortcuts': 'Space', 'data-tip': where === 'bot' ? null : tl('{l} (Boşluk)', '{l} (Space)', { l: tx(label) }),
     onclick: () => (custom ? custom.run() : devam()), id: where === 'top' ? 'devam' : null, 'aria-label': `${tx(label)}${sub ? `, ${sub}` : ''}`,
     oncontextmenu: custom ? null : (e) => { e.preventDefault(); openAdvMenu(e.currentTarget); } },
-  h('span', { class: 'sh-devam__tx' }, h('span', { class: 'sh-devam__l' }, label, where === 'bot' ? null : icon('next', { size: 18 })), h('small', { class: where === 'bot' ? null : 'ell' }, where === 'bot' ? botSub : sub)),
+  h('span', { class: 'sh-devam__tx' }, h('span', { class: 'sh-devam__l' }, where === 'bot' && custom?.short ? custom.short : label, where === 'bot' ? null : icon('next', { size: 18 })), h('small', { class: where === 'bot' ? null : 'ell' }, where === 'bot' ? botSub : sub)),
   where === 'bot' ? null : h('span', { class: 'sh-devam__chev', 'aria-hidden': 'true' }, [0, 1, 2].map(() => svgChev())),
   where === 'bot' ? null : h('span', { class: 'sh-devam__go', 'aria-hidden': 'true' }, icon('next', { size: 18 })));
-  if (custom || !sel.me()?.club && !jobless()) return main;
+  // a screen's own Devam (match day, match end) sits in the same wrapper: the phone hides the top one like the normal button
+  if (custom) return h('div', { class: ['sh-devam-w', `sh-devam-w--${where}`] }, main);
+  if (!sel.me()?.club && !jobless()) return main;
   // long press on the phone button opens the menu too
   if (where === 'bot') { let t = 0; main.addEventListener('pointerdown', () => { t = setTimeout(() => { t = -1; openAdvMenu(main); }, 500); }); main.addEventListener('pointerup', () => clearTimeout(t)); main.addEventListener('pointerleave', () => clearTimeout(t)); main.addEventListener('click', (e) => { if (t === -1) { e.stopImmediatePropagation(); e.preventDefault(); t = 0; } }, true); }
   const more = h('button', { type: 'button', class: ['sh-devam__more', `sh-devam__more--${where}`, matchToday && 'is-match'], 'aria-haspopup': 'menu', 'aria-label': 'İlerleme seçenekleri', 'data-tip': where === 'bot' ? null : 'İlerleme seçenekleri', 'data-test': where === 'top' ? 'adv-menu' : null, onclick: (e) => openAdvMenu(e.currentTarget) }, icon('down', { size: where === 'bot' ? 14 : 18 }));

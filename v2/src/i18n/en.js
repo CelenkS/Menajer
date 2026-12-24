@@ -4998,4 +4998,10 @@ export const EN = {
 "{0} yaş · sonuncu":"{0} yrs · last",
 "{0} yaş · {1}. sırada":"{0} yrs · no. {1}",
 "Değişim yok":"No change",
+"{0}. hafta":"Matchday {0}",
+"{0}, {1}. hafta":"{0}, matchday {1}",
+"{0} sakat ({1})":"{0} injured ({1})",
+"{0} yorgun (%{1})":"{0} tired ({1}%)",
+"İlk 11'i düzelt":"Fix the XI",
+"{0}. tur":"Round {0}",
 };

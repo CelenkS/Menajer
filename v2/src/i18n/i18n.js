@@ -34,7 +34,9 @@ export function setDictionary(dict) { MEMO?.clear?.();
       const lead = lits.reduce((a, b) => (b.trim().length > a.length ? b.trim() : a), '');
       if (lead.length < 2) continue; // too loose to match safely
       const re = new RegExp('^' + lits.map(esc).join('(.+?)') + '$', 's');
-      TPL.push({ re, en, order, lead, len: tr.length });
+      // "{0} maç" must not swallow a whole list ("Avrupa Kupası, Lig aşaması 1. maç"): a lone leading slot takes no ", "
+      const head = order.length === 1 && lits[0] === '';
+      TPL.push({ re, en, order, lead, len: tr.length, head });
     } else {
       EXACT.set(tr, en); const t = tr.trim(); if (t !== tr && !EXACT.has(t)) EXACT.set(t, en.trim());
       LOWER.set(t.toLocaleLowerCase('tr'), en.trim());
@@ -67,7 +69,7 @@ function numbers(s) { return s.replace(/%(\d+(?:[.,]\d+)?)/g, '$1%').replace(/(^
 /** Text made of known pieces joined by punctuation ("İngiltere Ligi, beklenti: ilk üç"). */
 function pieces(core) {
   if (core.length > 400) return null;
-  const parts = core.split(/(, |: | · | — | – | \| |\. |\/| \(|\) ?)/);
+  const parts = core.split(/(, |: | · | — | – | \| |(?<!\d)\. |\/| \(|\) ?)/);   // "2. hafta" stays one piece (rule: Matchday 2)
   if (parts.length < 3) return null;
   let hit = false;
   const out = parts.map((p, i) => { if (i % 2 || !p.trim()) return p; const e = EXACT.get(p) ?? EXACT.get(p.trim()) ?? tpl(p.trim()) ?? rule(p.trim()); if (e != null) { hit = true; return e; } return p; });
@@ -78,12 +80,15 @@ function rule(core) {
   for (const [re, en] of RULES) { const mm = re.exec(core); if (mm) return en.replace(/\$(\d)/g, (_, n) => { const x = mm[+n] || ''; return /^\d+$/.test(x) ? x : tx(x); }); }
   return null;
 }
+/** English plural after a count of one that came from a template ("{0} maç" → "{0} matches"): "1 matches" → "1 match". */
+const ONE = { matches: 'match', issues: 'issue', days: 'day', players: 'player', goals: 'goal', weeks: 'week', points: 'point', minutes: 'minute', years: 'year', messages: 'message', offers: 'offer', assists: 'assist', appearances: 'appearance', wins: 'win', draws: 'draw', defeats: 'defeat', losses: 'loss', places: 'place', games: 'game', months: 'month', clubs: 'club', changes: 'change', items: 'item', starts: 'start' };
+const one = (s) => s.replace(/(^|[^\d.,\-–])1 (matches|issues|days|players|goals|weeks|points|minutes|years|messages|offers|assists|appearances|wins|draws|defeats|losses|places|games|months|clubs|changes|items|starts)\b/g, (_, a, w) => `${a}1 ${ONE[w]}`);
 function tpl(core) {
   for (const t of TPL) {
     if (!core.includes(t.lead)) continue;
-    const mm = t.re.exec(core); if (!mm) continue;
+    const mm = t.re.exec(core); if (!mm || (t.head && mm[1].includes(', '))) continue;
     const vals = {}; t.order.forEach((n, i) => { vals[n] = mm[i + 1]; });
-    return t.en.replace(/\{(\d+)\}/g, (_, n) => { const x = vals[n] ?? ''; const e = EXACT.get(x.trim()); if (e != null) return e; if (x.length >= 120) return x; const y = tpl(x); return y ?? (/[A-Za-zÇĞİÖŞÜçğıöşü]/.test(x) ? tx(x) : x); });
+    return one(t.en.replace(/\{(\d+)\}/g, (_, n) => { const x = vals[n] ?? ''; const e = EXACT.get(x.trim()); if (e != null) return e; if (x.length >= 120) return x; const y = tpl(x); return y ?? (/[A-Za-zÇĞİÖŞÜçğıöşü]/.test(x) ? tx(x) : x); }));
   }
   return null;
 }
