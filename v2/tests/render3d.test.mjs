@@ -243,3 +243,16 @@ test('goal staging: the scorer runs with his arms out, a team-mate holds him, th
   const h = goalPose(base(), 2, { w: 1, t: 0 }); assert.ok(h[CH.shL] > 1.1 && h[CH.elL] > 0.9 && h[CH.lean] > 0.2, 'arms round him, leaning in');
   for (let k = 0; k < 3; k++) { const c = goalPose(base(), 3, { w: 1, seed: k }); assert.ok(c[CH.hd] > 0.3, 'head down'); for (let i = 0; i < NCH; i++) assert.ok(Number.isFinite(c[i])); }
 });
+
+test('goal replay shot camera (repS): lower and closer than the replay close-up, behind the shooter, opening up with the ball path', () => {
+  const A = 16 / 9; const r = shotFor('rep', 2, 90, 30, A, 0, {}, 1), s = shotFor('repS', 2, 90, 30, A, 0, {}, 1);
+  assert.ok(s.pz < r.pz && s.pz < 3, `lower ${s.pz} < ${r.pz}`);
+  assert.ok(Math.hypot(s.px - s.lx, s.py - s.ly) < Math.hypot(r.px - r.lx, r.py - r.ly), 'closer');
+  assert.ok(s.px < s.lx, 'behind the shooter (shooting toward x=105)');
+  const c = createCam3d('tv', 2); c.dir = 'repS'; follow3d(c, { x: 90, y: 30 }, 1 / 30, { snap: true, span: 0, goalS: 1 });
+  const d0 = Math.hypot(c.shot.px - c.shot.lx, c.shot.py - c.shot.ly), w0 = c.shot.fov;
+  for (let i = 0; i < 30; i++) follow3d(c, { x: 90, y: 30 }, 1 / 30, { span: 14, goalS: 1 });
+  const d1 = Math.hypot(c.shot.px - c.shot.lx, c.shot.py - c.shot.ly);
+  assert.ok(d1 > d0 + 2 || c.shot.fov > w0 + 5, `opens up for a 14 m ball path (${d0.toFixed(1)} -> ${d1.toFixed(1)} m, fov ${w0.toFixed(0)} -> ${c.shot.fov.toFixed(0)})`);
+  for (const v of Object.values(c.shot)) assert.ok(Number.isFinite(v));
+});

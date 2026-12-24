@@ -14,7 +14,7 @@ import { situZoom } from '../render/camera.js';
 export const MODES3D = ['tv', 'high', 'near', 'top', 'end', 'endR', 'endL', 'rep', 'repEnd'];
 /** Horizontal metres visible at the focus for zoom 0..2, per mode. tv: the main-stand broadcast camera (metres across
  * at the centre spot; players about 6-7.5 % of the frame height at zoom 1); rep / repEnd: the replay close-ups (low side, low behind the goal). */
-const VIS = { tv: [64, 45, 35], high: [62, 46, 34], near: [26, 18, 12.5], top: [128, 88, 60], endR: [62, 46, 34], endL: [62, 46, 34], rep: [24, 17, 12], repEnd: [34, 25, 18] };
+const VIS = { tv: [64, 45, 35], high: [62, 46, 34], near: [26, 18, 12.5], top: [128, 88, 60], endR: [62, 46, 34], endL: [62, 46, 34], rep: [24, 17, 12], repEnd: [34, 25, 18], repS: [16, 12, 9.5] };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth01 = (t) => { const u = clamp(t, 0, 1); return u * u * (3 - 2 * u); };
 /** Critically damped spring step of c[k] (velocity c[kv]) toward target, in place (no allocation). */
@@ -56,6 +56,14 @@ export function shotFor(mode, zoom, fx, fy, aspect, boost = 0, out = {}, lead = 
     out.px = gx + s * 7.5; out.py = 34 + (clamp(fy, 8, 60) - 34) * 0.35 + 5; out.pz = 2.4;
     out.lx = clamp(fx, 4, 101); out.ly = clamp(fy, 2, 66); out.lz = 3.4;   // looks a little up: the far stand, its roof edge and the sky over it frame the players
     if (Math.abs(out.lx - out.px) < 6) out.lx = out.px - s * 6;
+  } else if (mode === 'repS') {
+    // goal replay, the slow-motion shot: low (about 2.3 m, hip height) and close on the near side, a little behind the
+    // shooter (lead = which way he shoots), so the ball runs away from the lens toward the goal; it backs off and widens
+    // only as far as the ball has travelled from the shooter (vis grows with that span, see follow3d)
+    const lx = clamp(fx, 2, 103), ly = clamp(fy, 1, 67) - 0.3; const back = Math.max(9.5, vis * 1.02);
+    out.lx = lx; out.ly = ly; out.lz = 0.85;
+    out.px = clamp(lx - clamp(lead, -1, 1) * back * 0.55, -6, 111); out.py = Math.min(ly + back, 79);
+    out.pz = 2.1 + 0.04 * vis + Math.max(0, ly - 60) * 0.2;
   } else if (mode === 'near' || mode === 'rep') {
     // close follow: low (6 m) and ~16 m off the ball on the near side, trailing play a little so the runner is seen
     // from behind his shoulder; aims at chest height so figures fill the frame. rep: the replay's version, lower and tighter
@@ -207,12 +215,14 @@ function effMode(c) { const m = c.dir || c.mode; return m === 'end' ? (c.endS > 
 /**
  * Spring the camera toward a focus (ball + lead). dt = wall seconds. A change of shot (the viewer's camera, a director's
  * cut, the 'end' camera swapping goals) is a cut, as on television: the new shot starts framed, it never swoops across.
- * @param {any} c @param {{x:number,y:number,vx?:number,vy?:number}} f @param {number} dt @param {{snap?:boolean, zoomBoost?:number}} [o]
+ * @param {any} c @param {{x:number,y:number,vx?:number,vy?:number}} f @param {number} dt
+ * @param {{snap?:boolean, zoomBoost?:number, span?:number, goalS?:number}} [o] span / goalS (replay shot 'repS'): metres from the
+ *   shooter to the ball, and which way he shoots (+1 toward x=105)
  */
 export function follow3d(c, f, dt, o = {}) {
   if (c.mode === 'end' || c.dir === 'end') { if (f.x > 52.5 + 14) c.endS = 1; else if (f.x < 52.5 - 14) c.endS = -1; }   // hysteresis: no flip-flop at halfway
   const mode = effMode(c); const cut = mode !== c.eff; c.eff = mode;
-  const near = mode === 'near' || mode === 'rep'; const lead = mode === 'top' ? 0.3 : 0.55;
+  const near = mode === 'near' || mode === 'rep' || mode === 'repS'; const lead = mode === 'top' ? 0.3 : 0.55;
   // the focus velocity is low-passed first (a pass changes it in one frame; the frame should glide, not lurch); the
   // near camera filters faster: it is tight, a long ball would leave the frame before a slow filter caught up
   const snap = o.snap || !c.init || cut; const kv = snap ? 1 : 1 - Math.exp(-dt * (near ? 6 : 3.5));
@@ -223,7 +233,7 @@ export function follow3d(c, f, dt, o = {}) {
   const wx = near ? 2.7 + clamp((Math.hypot(c.fvx, c.fvy) / 0.3 - 8) * 0.12, 0, 2.3) : mode === 'top' ? 2.6 : mode === 'tv' ? 2.1 : 2.5, wy = near ? wx * 0.95 : mode === 'tv' ? 1.7 : 2.2;
   if (near) { tx += clamp(c.fvx / 0.3 * 2 / wx * 0.85, -14, 14); ty += clamp(c.fvy / 0.3 * 2 / wy * 0.6, -8, 8); }
   // which way play runs (for the near camera's trailing angle): slow, and only from real movement
-  const ldT = Math.abs(c.fvx) > 1.5 ? clamp(c.fvx / 6, -1, 1) : c.ld * 0.98; c.ld = snap ? ldT : c.ld + (ldT - c.ld) * Math.min(1, dt * 0.7);
+  const ldT = mode === 'repS' && o.goalS ? o.goalS : Math.abs(c.fvx) > 1.5 ? clamp(c.fvx / 6, -1, 1) : c.ld * 0.98; c.ld = snap ? ldT : c.ld + (ldT - c.ld) * Math.min(1, dt * 0.7);
   // dead zone (wide cameras): small touches around the ball do not move the frame; only the excess beyond it does
   if (snap) { c.ax = tx; c.ay = ty; }
   else if (!near) { const dzx = mode === 'top' ? 3 : 1.6, dzy = mode === 'top' ? 2 : 1.1; const ex = tx - c.ax, ey = ty - c.ay;
@@ -241,7 +251,13 @@ export function follow3d(c, f, dt, o = {}) {
   }
   // situational zoom (wider on a long ball, tighter by the box), low-passed so the frame breathes rather than pumps
   const sz = mode === 'tv' ? 1 + (situZoom(f) - 1) * 0.45 : near ? situZoom(f) : 1; c.sz = snap || c.sz == null ? sz : c.sz + (sz - c.sz) * Math.min(1, dt * 0.9);
-  shotFor(mode, c.z, c.x, c.y, c.aspect, Math.max(-0.3, (1 + Math.max(0, near ? c.b * 0.5 : c.b)) * c.sz - 1), c.shot, c.ld, c.shell);
+  let bst = Math.max(-0.3, (1 + Math.max(0, near ? c.b * 0.5 : c.b)) * c.sz - 1);
+  if (mode === 'repS') {   // replay shot: tight on the shooter, then opening up just enough to keep him and the ball in frame
+    const V = VIS.repS, zi = clamp(c.z, 0, 2), i0 = Math.floor(zi), i1 = Math.min(2, i0 + 1), v0 = V[i0] + (V[i1] - V[i0]) * (zi - i0);
+    const need = (o.span || 0) * 1.25 + 6; const sp = snap || c.spn == null ? need : c.spn + (need - c.spn) * Math.min(1, dt * 4); c.spn = sp;
+    bst = Math.max(-0.65, Math.min(0, v0 / Math.max(v0, sp) - 1));
+  } else c.spn = null;
+  shotFor(mode, c.z, c.x, c.y, c.aspect, bst, c.shot, c.ld, c.shell);
   if (c.shake > 0) { c.shake = Math.max(0, c.shake - dt * 1.8); c.shT += dt * 43; c.shot.pz += Math.sin(c.shT) * c.shake * 0.12; }
   return c.shot;
 }

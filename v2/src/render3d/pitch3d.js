@@ -174,7 +174,7 @@ export function createPitch3d(canvas, o) {
   // carrier ring under the player on the ball
   const ringM = new THREE.MeshBasicMaterial({ color: 0x38D3B7, transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.74, 40), ringM); ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring);
-  const ball = { x: 52.5, y: 34, z: 0, init: false, q: new THREE.Quaternion(), ax: new THREE.Vector3(), dq: new THREE.Quaternion(), air: false, spin: new THREE.Vector3(), rate: 0, kicker: null };
+  const ball = { x: 52.5, y: 34, z: 0, init: false, hold: 0, q: new THREE.Quaternion(), ax: new THREE.Vector3(), dq: new THREE.Quaternion(), air: false, spin: new THREE.Vector3(), rate: 0, kicker: null };
 
   // ---------- players ----------
   /** @type {Map<any, any>} */ const vis = new Map(); const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3();
@@ -439,7 +439,12 @@ export function createPitch3d(canvas, o) {
     for (const [id, v] of vis) if (v.seen !== frame.n) { if (frame.n - v.seen > 120) { v.fig.dispose(); vis.delete(id); } else v.fig.root.visible = false; }
     // ball
     S0 = S; const b = ballTarget(view, byId, frame);
-    let bJump = false; if (!ball.init || view.jumped || Math.hypot(b[0] - ball.x, b[1] - ball.y) > 6) { ball.x = b[0]; ball.y = b[1]; ball.z = b[2]; ball.init = true; bJump = true; }
+    // a replay tape holds one reset frame at the goal instant (ball on the centre spot) that the sampler blends into its
+    // neighbours: in a replay a jump of more than 6 m in one frame is held for a moment (the ball stays in the net)
+    // instead of the ball flashing across the pitch and back; a real cut (view.jumped) or a lasting jump still snaps
+    const far = ball.init && Math.hypot(b[0] - ball.x, b[1] - ball.y) > 6;
+    if (far && view.replay && !view.jumped && ball.hold < 12) { ball.hold++; b[0] = ball.x; b[1] = ball.y; b[2] = ball.z; } else if (!far) ball.hold = 0;
+    let bJump = false; if (!ball.init || view.jumped || (far && b[0] !== ball.x)) { ball.x = b[0]; ball.y = b[1]; ball.z = b[2]; ball.init = true; bJump = true; ball.hold = 0; }
     else { const k = 1 - Math.exp(-dt / 0.035); const ox = ball.x, oy = ball.y; ball.x += (b[0] - ball.x) * k; ball.y += (b[1] - ball.y) * k; ball.z += (b[2] - ball.z) * k;
       const dx = ball.x - ox, dy = ball.y - oy, d = Math.hypot(dx, dy); ballSpin(dx, dy, d, dt, view); }
     // the ball grows with the figures on the wide cameras (broadcast: about 1.3x) so it reads at that distance
@@ -476,8 +481,18 @@ export function createPitch3d(canvas, o) {
       const G = frame.goal; const sv = G && !view.replay && G.scorer != null && G.u > 2.8 && G.u < 7 && (cam.mode === 'tv' || cam.mode === 'high') ? vis.get(G.scorer) : null;
       if (sv) { let cx = 0, cy = 0, n = 0; for (const v of live) if (v.side === G.side && v !== sv && Math.hypot(v.px - sv.px, v.py - sv.py) < 7) { cx += v.px; cy += v.py; n++; }
         CF.x = n ? sv.px + (cx / n - sv.px) * 0.35 : sv.px; CF.y = n ? sv.py + (cy / n - sv.py) * 0.35 : sv.py; f = CF; }
-      cam.dir = sv ? 'rep' : director(view, S);
-      applyShot(follow3d(cam, f, dt, { snap: !!view.jumped, zoomBoost: (view.zoomBoost || 0) * 0.7 }));
+      // goal replay, the slow-motion part (1.2 s before the goal to 1.2 s after): a cut to a lower, tighter angle on the
+      // shooter, following the ball's path to the net (the framing opens up only as far as the ball has gone)
+      let rs = null; if (view.replay && !sv && (cam.mode === 'tv' || cam.mode === 'high') && view.track && view.track.goalAt) {
+        const g = view.track.goalAt(view.t + 1.2); const u = g ? g.u - 1.2 : -9; const sq = g && g.scorer != null && u > -1.2 && u < 1.2 ? vis.get(g.scorer) : null;
+        if (sq) { const gx = ball.x > 52.5 ? 1 : -1; const k = clamp(Math.hypot(ball.x - sq.px, ball.y - sq.py) / 8, 0, 1) * 0.6;
+          const nx = sq.px + (ball.x - sq.px) * k, ny = sq.py + (ball.y - sq.py) * k;
+          RS.vx = RS.on && dt > 0 ? ((nx - RS.x) / dt * 0.3) * 0.5 + RS.vx * 0.5 : 0; RS.vy = RS.on && dt > 0 ? ((ny - RS.y) / dt * 0.3) * 0.5 + RS.vy * 0.5 : 0;
+          RS.x = nx; RS.y = ny; RS.on = true; f = RS; rs = { span: Math.hypot(ball.x - sq.px, ball.y - sq.py), goalS: gx }; }
+      }
+      if (!rs) RS.on = false;
+      cam.dir = sv ? 'rep' : rs ? 'repS' : director(view, S);
+      applyShot(follow3d(cam, f, dt, { snap: !!view.jumped, zoomBoost: (view.zoomBoost || 0) * 0.7, span: rs ? rs.span : 0, goalS: rs ? rs.goalS : 0 }));
     }
     updateTrail(dt, bR, !bJump && !view.cere && view.holder == null && dt > 0);
     // shadow box follows play (crisp player shadows without a huge map)
@@ -488,7 +503,7 @@ export function createPitch3d(canvas, o) {
     // labels
     const names = view.names || 'carrier';
     const cl = carrierL.update(dt, names === 'none' || view.cere ? null : (view.holder != null ? view.holder : S.ball.owner));
-    const em = view.emphasis; const close = !!view.replay && (cam.eff === 'rep' || cam.eff === 'repEnd');   // replay close-ups: the carrier only
+    const em = view.emphasis; const close = !!view.replay && (cam.eff === 'rep' || cam.eff === 'repS' || cam.eff === 'repEnd');   // replay close-ups: the carrier only
     const tp = (v) => tagParts(v.info.num, v.info.short);
     if (cl.pid != null && cl.a > 0.01) { const v = vis.get(cl.pid); if (v && v.info && v.info.short) showTag(v, tp(v), kits[v.side].main, cl.a, false, 3); }
     if (!view.cere && !close && (names === 'all' || names === 'near')) {
@@ -509,7 +524,7 @@ export function createPitch3d(canvas, o) {
    * the viewer picked are left alone (apart from replays).
    */
   const DIR = { goal: 0, hold: 0 };
-  const REPF = { lock: null, last: null, bx: null, by: null }; const CF = { x: 52.5, y: 34, vx: 0, vy: 0 };
+  const REPF = { lock: null, last: null, bx: null, by: null }; const CF = { x: 52.5, y: 34, vx: 0, vy: 0 }; const RS = { x: 52.5, y: 34, vx: 0, vy: 0, on: false };
   function director(view, S) {
     if (view.replay) return cam.mode === 'tv' || cam.mode === 'high' ? (cam.zoom >= 1.5 ? 'rep' : null) : cam.mode === 'endR' || cam.mode === 'endL' ? 'repEnd' : null;
     if (cam.mode !== 'tv' && cam.mode !== 'high') { DIR.hold = 0; return null; }
