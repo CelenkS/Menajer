@@ -100,13 +100,16 @@ const KIT_GLSL = (A) => {
   const el = J['l-eye'] || J.leye, mo = J.mouth;
   return `
 uniform sampler2D uAtlas; uniform float uGK; uniform vec3 uHair; uniform vec4 uFace; uniform vec3 uIris;
+uniform float uHairP; uniform float uHEdge[12];
 varying vec3 vB; varying vec4 vK;
+float hEdgeAt(float d) { float D[12] = float[12](0.0, 22.0, 38.0, 56.0, 68.0, 76.0, 84.0, 96.0, 112.0, 128.0, 150.0, 180.0);
+  for (int i = 1; i < 12; i++) if (d <= D[i]) { float t = smoothstep(0.0, 1.0, (d - D[i - 1]) / (D[i] - D[i - 1])); return mix(uHEdge[i - 1], uHEdge[i], t); } return uHEdge[11]; }
 float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float vnoise(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z); }
 vec4 atl(float u, float pxl) { vec2 uv = vec2(u, 1.0 - pxl / ${AH.toFixed(1)}); vec2 g2 = vec2(fract(u + 0.5), uv.y); return textureGrad(uAtlas, uv, dFdx(g2), dFdy(g2)); }
-// region: 0 skin, 1 shirt, 2 shorts, 3 socks, 4 boots, 5 glove, 6 eye, 7 lips
+// region: 0 skin, 1 shirt, 2 shorts, 3 socks, 4 boots, 5 glove, 6 eye, 7 lips, 8 painted hair
 vec3 kitColor(out float region) {
   vec3 p = vB; float arm = vK.x, leg = vK.y, t = vK.z * 1.6;
   float TAU = 6.2831853; region = 0.0;
@@ -153,6 +156,11 @@ vec3 kitColor(out float region) {
     float beard = clamp(max(jaw, mus * 0.8) * uFace.x, 0.0, 1.0) * (0.75 + 0.25 * vnoise(p * 900.0));
     sk = mix(sk, uHair * 0.7, beard * (0.55 + 0.4 * uFace.y));
   }
+  // painted hair: at broadcast distance (LOD 2) the hair shell is dropped and the scalp above the same hairline takes
+  // the hair colour, so short hair does not turn into a bald head
+  if (uHairP > 0.5) { vec3 hc = vec3(${(A.hdr.hairC || [0, 1.7, 0.05]).map((x) => x.toFixed(4)).join(', ')});
+    float e = hc.y - 0.01 + hEdgeAt(abs(atan(p.x - hc.x, p.z - hc.z)) * 57.29578); float hk = smoothstep(e - 0.003, e + 0.006, p.y);
+    if (hk > 0.5) region = 8.0; sk = mix(sk, uHair * (0.75 + 0.35 * vnoise(p * 700.0)), hk); }
   return sk;
 }
 `;
@@ -166,14 +174,16 @@ function skinUndertone(THREE, u) {
 function athleteMaterial(THREE, A, tex, gk, look, faceV) {
   const U = figureLight(THREE);
   const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0 });
-  const uni = { uAtlas: { value: tex }, uGK: { value: gk ? 1 : 0 }, uHair: { value: new THREE.Color(look.hair || '#2E1E14') }, uFace: { value: faceV }, uIris: { value: new THREE.Color(faceV.z > 0.75 ? 0x4a6a7a : faceV.z > 0.55 ? 0x5a4630 : 0x2e1d12) }, uSkinT: { value: skinUndertone(THREE, faceV.w) } };
+  const uni = { uAtlas: { value: tex }, uGK: { value: gk ? 1 : 0 }, uHair: { value: new THREE.Color(look.hair || '#2E1E14') }, uFace: { value: faceV }, uIris: { value: new THREE.Color(faceV.z > 0.75 ? 0x4a6a7a : faceV.z > 0.55 ? 0x5a4630 : 0x2e1d12) }, uSkinT: { value: skinUndertone(THREE, faceV.w) },
+    uHairP: { value: 0 }, uHEdge: { value: hairEdge(look.style && A.hair[look.style] ? look.style : 'short') } };
+  m.userData.uni = uni;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni, { uRim: U.uRim, uAO: U.uAO, uRimS: U.uRimS }, sunShade(THREE));
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 kit;\nvarying vec3 vB; varying vec4 vK; varying vec3 vSW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = position; vK = kit;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvSW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform vec3 uRimS; uniform float uAO; uniform vec3 uSkinT; varying vec3 vSW;\n' + SUNSHADE_GLSL + KIT_GLSL(A))
-      .replace('#include <map_fragment>', `float reg; vec3 kc = kitColor(reg); if (reg < 0.5 || reg > 6.5) kc *= vec3(1.06, 0.98, 0.9) * uSkinT; /* skin: warmer, with the player's own undertone */
+      .replace('#include <map_fragment>', `float reg; vec3 kc = kitColor(reg); if (reg < 0.5 || (reg > 6.5 && reg < 7.5)) kc *= vec3(1.06, 0.98, 0.9) * uSkinT; /* skin: warmer, with the player's own undertone */
         else if (reg < 5.5) { float kl = dot(kc, vec3(0.2126, 0.7152, 0.0722)); kc = max(mix(vec3(kl), kc, 1.14), 0.0); }   /* kit: keeps its colour through the filmic curve */
         /* cloth: soft folds that read at broadcast distance (horizontal creases on the shirt, gathering at the waist and
            under the arms; vertical drape on the shorts), shading both the colour and the normal below */
@@ -182,7 +192,7 @@ function athleteMaterial(THREE, A, tex, gk, look, faceV) {
           fold = (vnoise(fq) - 0.5) * (reg < 1.5 ? 0.6 + 0.8 * smoothstep(1.2, 1.02, vB.y) : 0.9); kc *= 1.0 + 0.16 * fold; }
         diffuseColor.rgb = kc;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness;
-        if (reg < 0.5) roughnessFactor = 0.52; else if (reg < 1.5) roughnessFactor = 0.68; else if (reg < 2.5) roughnessFactor = 0.6; else if (reg < 3.5) roughnessFactor = 0.85; else if (reg < 4.5) roughnessFactor = 0.32; else if (reg < 5.5) roughnessFactor = 0.7; else if (reg < 6.5) roughnessFactor = 0.08; else roughnessFactor = 0.4;`)
+        if (reg < 0.5) roughnessFactor = 0.52; else if (reg < 1.5) roughnessFactor = 0.68; else if (reg < 2.5) roughnessFactor = 0.6; else if (reg < 3.5) roughnessFactor = 0.85; else if (reg < 4.5) roughnessFactor = 0.32; else if (reg < 5.5) roughnessFactor = 0.7; else if (reg < 6.5) roughnessFactor = 0.08; else if (reg < 7.5) roughnessFactor = 0.4; else roughnessFactor = 0.62;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if (reg > 0.5 && reg < 3.5) {   // knit: a fine fabric bump from the bind position (fades with distance through the derivatives)
           vec3 q = vB * 520.0; float k = vnoise(q) - 0.5; vec3 dx = dFdx(vB), dy = dFdy(vB); float fw = length(dx) + length(dy);
@@ -206,11 +216,11 @@ function athleteMaterial(THREE, A, tex, gk, look, faceV) {
         { float rimPx = (1.0 - fFr) / max(fwidth(fFr), 1e-3);
           float rimThin = 1.0 - smoothstep(1.2, 3.5, rimPx);
           float rimLum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-          float rimK = rimThin * (1.0 - 0.72 * smoothstep(0.25, 0.75, rimLum));
+          float rimK = rimThin * (1.0 - 0.72 * smoothstep(0.25, 0.75, rimLum)) * (reg > 7.5 ? 0.4 : 1.0);   /* painted hair: matte, like the shell */
           totalEmissiveRadiance += uRim * pow(fFr, uRimS.x) * (0.3 + 0.7 * saturate(normal.y + 0.45)) * mix(0.25 + diffuseColor.rgb, vec3(1.0), uRimS.y) * uRimS.z * rimK; }
-        if (reg < 0.5 || reg > 6.5) { float sss = pow(saturate(1.0 - abs(dot(normal, normalize(vViewPosition)))), 2.0); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.5, 0.18, 0.1) * sss * 0.18; }`);
+        if (reg < 0.5 || (reg > 6.5 && reg < 7.5)) { float sss = pow(saturate(1.0 - abs(dot(normal, normalize(vViewPosition)))), 2.0); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.5, 0.18, 0.1) * sss * 0.18; }`);
   };
-  m.customProgramCacheKey = () => 'athlete-6';
+  m.customProgramCacheKey = () => 'athlete-7';
   return m;
 }
 /** Hairline height above the eyes (m) at angle a round the head (0 front, ±π back), per style. Pure. */
@@ -286,12 +296,15 @@ export function createAthlete(THREE, A, o) {
   const style = look.style || 'short'; let hair = null, hmat = null;
   const hg = style === 'bald' ? null : hairGeometry(THREE, A, A.hair[style] ? style : 'short');
   if (hg) { hmat = hairMaterial(THREE, A, look, style); hair = new THREE.SkinnedMesh(hg, hmat); hair.bind(skel, new THREE.Matrix4()); hair.castShadow = false; hair.morphTargetInfluences = mesh.morphTargetInfluences; hair.frustumCulled = false; root.add(hair); }
+  // LOD 2 drops the hair shell (an extra draw call and ~2.6-3.2k triangles a player) for hair painted on the scalp
+  const hairLod = () => { if (!hair) return; hair.visible = lod < 2 || style === 'afro'; mat.userData.uni.uHairP.value = hair.visible ? 0 : 1; };
+  hairLod();
   const sc = look.tall || 1; root.scale.setScalar(sc);
   return {
     root, mesh, bones, scale: sc, hq: true,
     get lod() { return lod; },
     /** swap the body mesh detail (0 best .. 2) */
-    setLod(k) { k = Math.max(0, Math.min(A.lods.length - 1, k | 0)); if (k === lod) return; lod = k; mesh.geometry = geometry(THREE, A, k); if (hair) hair.visible = k < 2 || style === 'afro'; },
+    setLod(k) { k = Math.max(0, Math.min(A.lods.length - 1, k | 0)); if (k === lod) return; lod = k; mesh.geometry = geometry(THREE, A, k); hairLod(); },
     bonePos(name, v) { return bones[B[name]].getWorldPosition(v); },
     setNumber(num) { tex.image = kitAtlas({ kit: o.kit, gk: o.gk, num, name: o.name, look, boot: o.boot, hi: true }); tex.needsUpdate = true; },
     dispose() { tex.dispose(); mat.dispose(); if (hmat) hmat.dispose(); root.removeFromParent(); },
