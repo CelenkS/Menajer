@@ -67,7 +67,7 @@ export function weekly(W, ctx, shard = -1) {
         p.happy.wantAway = true; p.happy.wantAwaySince = W.date;
         const worst = Object.entries(f).sort((a, b) => a[1] - b[1])[0][0];
         p.happy.wantAwayWhy = FACTOR_TR[worst];
-        if (W.me && W.me.clubId != null && +cid === W.me.clubId) mail(W, ctx, { from: p.name, subject: `${p.name} ayrılmak istiyor`, body: `${p.name} menajeri aracılığıyla transfer talebinde bulundu. Sebep: ${FACTOR_TR[worst].toLowerCase()}. Seçenekler: birebir görüşme, söz vermek, rolünü değiştirmek, yeni sözleşme ya da satış listesine koymak.`, kind: 'player', important: true, stop: false, refs: { playerId: p.id } });
+        if (W.me && W.me.clubId != null && +cid === W.me.clubId) mail(W, ctx, { from: p.name, subject: `${p.name} ayrılmak istiyor`, body: `${p.name} menajeri aracılığıyla transfer talebinde bulundu. Sebep: ${FACTOR_TR[worst].toLowerCase()}. Seçenekler: birebir görüşme, söz vermek, rolünü değiştirmek, yeni sözleşme ya da satış listesine koymak.`, kind: 'player', important: true, stop: true, refs: { playerId: p.id } });
         if (!(W.me && W.me.clubId != null && +cid === W.me.clubId)) setListed(p, p.listed || { transfer: true, loan: false, since: W.date, ai: true });
       }
       if (p.happy.wantAway && target >= 58 && p.happy.lowWeeks === 0) { p.happy.wantAway = false; p.happy.wantAwayWhy = null; }

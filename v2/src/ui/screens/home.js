@@ -439,6 +439,11 @@ function mailActions(m) {
     else if (o && o.kind === 'out' && o.status === 'accepted' && ['agreed', 'terms', 'medical'].includes(o.stage)) acts.push(btn('Sözleşme görüşmesi', { kind: 'pri', onClick: () => tr('openDeal').then((f) => f && f(o.id)) }));
     else if (o) acts.push(tag(o.status === 'accepted' ? 'Kabul edildi' : o.status === 'rejected' ? 'Reddedildi' : o.status === 'expired' ? 'Süresi doldu' : 'Yanıtlandı', 'mu'));
   }
+  // player requests that stop Devam (transfer request, contract running out): the way to answer, not just the text
+  const pid = m.refs?.playerId; const pp = pid != null && (m.kind === 'player' || m.kind === 'contractExpiry') ? sel.player(pid) : null;
+  const ours = !!pp?.own;
+  if (ours && m.kind === 'player') acts.push(btn('Oyuncuyla konuş', { kind: 'pri', icon: 'mic', href: `#/oyuncu/${pid}?t=talk` }), btn('Oyuncu profili', { kind: 'ghost', href: `#/oyuncu/${pid}` }));
+  if (ours && m.kind === 'contractExpiry') acts.push(btn('Sözleşme görüşmesi', { kind: 'pri', icon: 'doc', onClick: () => tr('openBid').then((f) => f && f(pid, { renew: true })) }), btn('Oyuncu profili', { kind: 'ghost', href: `#/oyuncu/${pid}` }));
   const jid = m.refs?.jobOfferId;
   if (jid != null) {
     const o = sel.jobOffer?.(jid);

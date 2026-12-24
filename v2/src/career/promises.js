@@ -118,7 +118,7 @@ export function resolve(W, ctx, pr, kept) {
     if (!kept) { p.happy.broken = (p.happy.broken || 0) + 1; p.happy.brokenAt = W.date; }
     if (r.wantAway) { p.happy.wantAway = true; p.happy.wantAwaySince = W.date; p.happy.wantAwayWhy = 'Söz tutulmadı'; }
   }
-  if (W.me && W.me.clubId != null && pr.clubId === W.me.clubId) mail(W, ctx, { from: p ? p.name : 'Takım kaptanı', subject: kept ? 'Söz tutuldu' : 'Söz tutulmadı', body: (r.mail || '') + (r.say ? `\n\n"${r.say}"` : ''), kind: 'promise', stop: !kept, important: true, refs: { playerId: pr.pid, promiseId: pr.id } });
+  if (W.me && W.me.clubId != null && pr.clubId === W.me.clubId) mail(W, ctx, { from: p ? p.name : 'Takım kaptanı', subject: kept ? 'Söz tutuldu' : 'Söz tutulmadı', body: (r.mail || '') + (r.say ? `\n\n"${r.say}"` : ''), kind: 'promise', stop: false, important: true, refs: { playerId: pr.pid, promiseId: pr.id } });
   return r;
 }
 

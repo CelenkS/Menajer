@@ -486,7 +486,7 @@ export function monthly(W, ctx) {
     const user = (W.me && W.me.clubId != null && W.me.clubId === s.clubId);
     if (user && left > 0 && left <= 62 && !s.contract.warned) {
       s.contract.warned = true;
-      mail(W, ctx, { from: 'Sportif direktörlük', subject: `${s.name} sözleşmesi bitiyor`, body: `${ROLES[s.role].n} ${s.name} ile sözleşme ${s.contract.until} tarihinde bitiyor. Teknik ekip ekranından uzatabilir ya da yolları ayırabilirsiniz.`, kind: 'staff', refs: { personId: s.id } });
+      mail(W, ctx, { from: 'Sportif direktörlük', subject: `${s.name} sözleşmesi bitiyor`, body: `${ROLES[s.role].n} ${s.name} ile sözleşme ${s.contract.until} tarihinde bitiyor. Teknik ekip ekranından uzatabilir ya da yolları ayırabilirsiniz.`, kind: 'staff', stop: true, link: '#/ekip', refs: { personId: s.id } });
     }
     if (left <= 0) {
       if (!user && quality(s) >= 7 && rng() < 0.7) { s.contract.until = seasonEnd(seasonOf(W.date) + 1 + Math.floor(rng() * 2)); s.contract.warned = false; }

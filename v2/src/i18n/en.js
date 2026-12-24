@@ -5004,4 +5004,6 @@ export const EN = {
 "{0} yorgun (%{1})":"{0} tired ({1}%)",
 "İlk 11'i düzelt":"Fix the XI",
 "{0}. tur":"Round {0}",
+"Oyuncuyla konuş":"Talk to the player",
+"Oyuncu profili":"Player profile",
 };

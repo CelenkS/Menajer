@@ -226,7 +226,7 @@ export function daily(W, ctx) {
     if (user) {
       if ((left <= 185 && left > 150) || (left <= 95 && left > 62)) {
         const key = caOf(p) >= teamLevel(W, club.id) - 10;
-        if (key) mail(W, ctx, { from: 'Sportif direktörlük', subject: `${p.name}: sözleşme ${Math.round(left / 30)} ay sonra bitiyor`, body: `${p.name} (${ageOf(W, p)}) ile sözleşme ${p.con.until} tarihinde bitiyor. ${left <= 185 ? 'Yabancı kulüpler 1 Ocak\'tan itibaren ön sözleşme teklif edebilir.' : ''} Oyuncu ekranından yeni sözleşme görüşmesi açabilirsiniz.`, kind: 'contractExpiry', stop: left <= 95, refs: { playerId: p.id } });
+        if (key) mail(W, ctx, { from: 'Sportif direktörlük', subject: `${p.name}: sözleşme ${Math.round(left / 30)} ay sonra bitiyor`, body: `${p.name} (${ageOf(W, p)}) ile sözleşme ${p.con.until} tarihinde bitiyor. ${left <= 185 ? 'Yabancı kulüpler 1 Ocak\'tan itibaren ön sözleşme teklif edebilir.' : ''} Oyuncu ekranından yeni sözleşme görüşmesi açabilirsiniz.`, kind: 'contractExpiry', stop: true, refs: { playerId: p.id } });
       }
       continue;
     }

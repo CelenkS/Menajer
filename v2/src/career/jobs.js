@@ -442,7 +442,7 @@ function setupUserClub(W, ctx, clubId, person) {
   const D = W.career.deleg; if (D) { for (const a in D.who) D.who[a] = 'user'; D.last = {}; }
   fam.sync(W, clubId); // new manager → takeover reset (inherited system ≈ 50)
   const chair = W.people[club.chairmanId]; const exp = club.board && club.board.expectation;
-  mail(W, ctx, { from: chair ? chair.name : 'Yönetim kurulu', kind: 'board', subject: `${club.short || club.name} ailesine hoş geldiniz`, refs: { clubId },
+  mail(W, ctx, { from: chair ? chair.name : 'Yönetim kurulu', kind: 'board', stop: false, subject: `${club.short || club.name} ailesine hoş geldiniz`, refs: { clubId },
     body: `Sayın ${person.name}, ${club.name} teknik direktörü olarak göreve başladınız.${exp && exp.text ? ` Yönetimin beklentisi: ${exp.text.toLocaleLowerCase('tr')}.` : ''} Takım şimdilik önceki hocanın sistemini oynuyor; değişiklikleri antrenmanda yavaş yavaş oturtabilirsiniz.` });
   ctx.emit && ctx.emit({ type: 'hired', clubId, date: W.date });
 }
