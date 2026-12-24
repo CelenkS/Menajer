@@ -31,7 +31,7 @@ import { seasonDay, afterResults, knockedOut } from '../season/run.js';
 import { koContext } from '../season/ko.js';
 import { slimOldResults, archiveOldSeasons } from '../season/fixtures.js';
 import { intlMorning, intlPlay } from '../season/nations.js';
-import { quickSim, applyResult, fromEngine, normViz, setTeamModifiers } from './results.js';
+import { quickSim, applyResult, fromEngine, normViz, setTeamModifiers, compactOldStats } from './results.js';
 import { repairTactics, matchTactics, aiMatchTactics, blankTactics, xiComplete } from './tactics.js';
 import { teamStrength, pickXIFrom, unavailable } from './selectors.js';
 import { loadData } from '../world/data.js';
@@ -282,7 +282,7 @@ export class Game {
       this.bus.emit('seasonEnd', e);
     } else if (e.type === 'seasonStart') {
       if (this.useCareer) career.seasonStart(W, ctx);
-      { const mp = W.people && W.people[W.me.personId]; const keep = new Set([W.me.clubId, ...((mp && mp.history) || []).map((x) => x.clubId)].filter((x) => x != null)); archiveOldSeasons(W, keep); }
+      { const mp = W.people && W.people[W.me.personId]; const keep = new Set([W.me.clubId, ...((mp && mp.history) || []).map((x) => x.clubId)].filter((x) => x != null)); archiveOldSeasons(W, keep); compactOldStats(W); }
       if (W.me.clubId != null && W.clubs[W.me.clubId].tactics) repairTactics(W, W.me.clubId, false);
       this.bus.emit('seasonStart', W.season);
     }

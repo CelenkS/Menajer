@@ -40,7 +40,7 @@ const mailCat = (m) => MAIL_CAT[m.kind] || ['Kulüp', 'mu'];
 /** Short day label for lists: Bugün, Dün, else "12 Eyl". Mails carry a date but no clock time. */
 const dayShort = (d) => { const n = fmt.diff(d, sel.date()); return n === 0 ? tl('Bugün', 'Today') : n === 1 ? tl('Dün', 'Yesterday') : fmt.dm(d); };
 const dayGroup = (d) => { const n = fmt.diff(d, sel.date()); return `${n === 0 ? 'Bugün, ' : n === 1 ? 'Dün, ' : ''}${fmt.day3(d)} ${fmt.dm(d)}`; };
-const mailLinks = (m) => ({ players: [m.refs?.playerId, m.refs?.reportPid, m.refs?.pid].filter((x) => x != null), clubs: [m.refs?.clubId].filter((x) => x != null) });
+const mailLinks = (m) => ({ players: [m.refs?.playerId, m.refs?.reportPid, m.refs?.pid, ...(Array.isArray(m.refs?.playerIds) ? m.refs.playerIds : [])].filter((x) => x != null), clubs: [m.refs?.clubId].filter((x) => x != null) });
 
 const NEWS_KIND = { match: 'Maç', transfer: 'Transfer', board: 'Yönetim', youth: 'Altyapı', staff: 'Teknik ekip', injury: 'Sakatlık', competition: 'Turnuva', general: 'Gündem', press: 'Basın', fans: 'Taraftar' };
 /** One supporter post: tone colours the left rule (angry = c3, happy = c1), rival fans are marked. */
@@ -341,6 +341,15 @@ function trainingBlock(m) {
   return h('div', { class: 'fp-tr' }, tr.avg != null ? h('p', { class: 'fp-tr__avg' }, 'Ortalama antrenman puanı ', h('b', { class: 'num' }, typeof tr.avg === 'number' ? fmt.dec(tr.avg, 1) : tr.avg)) : null,
     h('div', { class: 'fp-tr__cols' }, best.length ? list('En iyi performans gösterenler', best, 'good') : null, worst.length ? list('En kötü performans gösterenler', worst, 'bad') : null));
 }
+/** Contract notices naming several players (career/contracts.js expiryNotice, expireAll): one row each, with the way to renew. */
+function expiryBlock(m) {
+  if (m.kind !== 'contractExpiry' || !Array.isArray(m.refs?.playerIds)) return null;
+  const ps = m.refs.playerIds.map((id) => sel.player(id)).filter(Boolean); if (!ps.length) return null;
+  const open = (pid) => import('./transfer.js').then((x) => x.openBid && x.openBid(pid, { renew: true })).catch(() => null);
+  return h('div', { class: 'fp-tr fp-tr--ex' }, h('section', { class: 'fp-tr__l', 'aria-label': 'Oyuncular' }, h('ul', { role: 'list' }, ps.map((p) => h('li', null, face(p, undefined, 40),
+    h('span', { class: 'fp-tr__t' }, h('a', { href: `#/oyuncu/${p.id}`, class: 'ell' }, p.name), h('small', null, `${p.age ? `${p.age} yaş, ` : ''}${(p.pos || []).map((q) => POS[q]?.[1] || q)[0] || ''}${p.stats?.apps ? `, ${p.stats.apps} maç` : ''}`)),
+    p.own ? btn('Sözleşme görüşmesi', { kind: 'sec', size: 's', icon: 'doc', onClick: () => open(p.id) }) : tag(p.club ? clubShort(p.club) : 'Serbest', 'mu'))))));
+}
 // Inbox v4 (Stad): a list pane (search, sort, quick folders Hepsi/Okunmamış/Karar + a category menu, avatar rows with
 // unread and decision marks) and a reading pane (category tile, subject card, rich blocks, actions, previous/next).
 // J/K or the arrow keys step through the shown list when focus is not in a field.
@@ -401,7 +410,7 @@ function inbox(params) {
       : h('div', { class: 'kx-read__empty' }, h('b', null, mails.length ? 'Bu filtrede mesaj yok' : 'Gelen kutusu boş'), h('small', null, mails.length ? 'Filtreyi ya da aramayı değiştir.' : 'Yönetim, ekip ve menajerlerden gelen mesajlar burada.')));
   let reader;
   if (cur) {
-    const L = mailLinks(cur); const rich = [reviewBlock(cur), trainingBlock(cur)].filter(Boolean); const actsEl = mailActions(cur);
+    const L = mailLinks(cur); const rich = [reviewBlock(cur), trainingBlock(cur), expiryBlock(cur)].filter(Boolean); const actsEl = mailActions(cur);
     const [cl, tone] = mailCat(cur); const i = ibx.order.indexOf(String(cur.id));
     const prev = i > 0 ? ibx.order[i - 1] : null, next = i >= 0 && i < ibx.order.length - 1 ? ibx.order[i + 1] : null;
     const navB = (id, ic, lab) => h(id != null ? 'a' : 'span', { class: ['k-ibtn', 'gx-ib__nav', id == null && 'is-off'], href: id != null ? `#/gelen/${id}` : null, 'aria-label': lab, 'data-tip': lab, 'aria-disabled': id == null ? 'true' : null }, icon(ic, { size: 16, cls: lab.startsWith('Önceki') ? 'gx-flip' : null }));

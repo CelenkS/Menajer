@@ -4,7 +4,7 @@
 // at most 2–4 rounds (agent patience); wage demands are checked against the club's wage scale (no 3× spikes).
 import { eurWk } from './util.js';
 import { clamp, ageOf, money, seasonEnd, seasonOf, daysBetween, squadOf, slotOf, addDays, isHuman, setListed, loanOf, idShard } from './util.js';
-import { ROLE_SHARE, ROLE_TR, clubWealth, minWage } from './config.js';
+import { ROLE_SHARE, ROLE_TR, clubWealth, minWage, rulesFor } from './config.js';
 import { wageDemand, interestIn, teamLevel, caOf, playerValue, marketWage, rankAtSlot } from './valuation.js';
 import { feeDemand, agentOf, rounds as agentRounds, concession } from './agents.js';
 import { mail, news } from './events.js';
@@ -214,6 +214,7 @@ export function autoRoles(W, clubId) {
 export function daily(W, ctx) {
   const md = W.date.slice(5);
   if (md === '06-30') expireAll(W, ctx);
+  if (md === '05-20' || md === '06-23') expiryNotice(W, ctx, md === '06-23');
   // spread over the month: each day handles players with id % 28 === day − 1 (every player once a month)
   const dd = +W.date.slice(8); if (dd > 28) return;
   const rng = ctx.rng;
@@ -241,8 +242,31 @@ export function daily(W, ctx) {
   }
 }
 
+const nameList = (ps) => ps.map((p) => p.name).join(', ');
+/** Squad-size line after `n` players leave, with the league's minimum when the squad would fall under it. */
+function sizeLine(W, club, now, after) {
+  const min = rulesFor(W, club.country).squadMin;
+  return `Kadro ${now} oyuncudan ${after} oyuncuya düşer.${after < min ? ` Lig kuralı en az ${min} oyuncu istiyor.` : ''}`;
+}
+/**
+ * The user's club, 20 May and 23 June: one notice naming every player whose deal runs out on 30 June (the 6- and
+ * 3-month warnings cover key players only), so the squad never shrinks at the rollover without a word.
+ */
+export function expiryNotice(W, ctx, last = false) {
+  const cid = W.me && W.me.clubId; const club = cid != null && W.clubs[cid]; if (!club) return;
+  const end = `${W.date.slice(0, 4)}-06-30`;
+  const out = (club.squad || []).map((id) => W.players[id]).filter((p) => p && p.con && p.con.until <= end && !(loanOf(p) && loanOf(p).fromClubId != null && loanOf(p).fromClubId !== cid));
+  if (!out.length) return;
+  const n = out.length, sq = club.squad.length;
+  mail(W, ctx, { from: 'Sportif direktörlük',
+    subject: last ? `Son hafta: ${n} oyuncunun sözleşmesi bitiyor` : `Sözleşmesi bitecek ${n} oyuncu`,
+    body: `30 Haziran'da sözleşmesi bitecek oyuncular: ${nameList(out)}. Yeni sözleşme imzalamayanlar serbest kalır. ${sizeLine(W, club, sq, sq - n)} Oyuncu ekranından sözleşme görüşmesi açabilirsiniz.`,
+    kind: 'contractExpiry', stop: true, link: '#/kadro?v=contract', refs: { playerIds: out.map((p) => p.id) } });
+}
+
 /** Jun 30: expired contracts → free agents. Loans return. */
 export function expireAll(W, ctx) {
+  const mine = W.me && W.me.clubId != null ? W.clubs[W.me.clubId] : null; const gone = [];
   for (const id in W.players) {
     const p = W.players[id];
     if (loanOf(p) && loanOf(p).until <= W.date) endLoan(W, ctx, p);
@@ -255,8 +279,15 @@ export function expireAll(W, ctx) {
     club.squad = (club.squad || []).filter((x) => x !== p.id);
     club.youthSquad = (club.youthSquad || []).filter((x) => x !== p.id);
     (p.history = p.history || []).push({ clubId: p.clubId, to: W.date, how: 'contractEnd' });
-    if (W.me && W.me.clubId != null && W.me.clubId === club.id) mail(W, ctx, { from: 'Sportif direktörlük', subject: `${p.name} kulüpten ayrıldı`, body: `${p.name} ile sözleşme sona erdi; oyuncu serbest kaldı.`, kind: 'transfer', stop: false, refs: { playerId: p.id } });
+    if (mine && mine === club) gone.push(p);
     p.clubId = null; p.con = null; p.freeSince = W.date; setListed(p, null);
+  }
+  // one notice for the user's club: who left and what the squad is now (stops Devam: the squad just shrank)
+  if (gone.length) {
+    const sq = mine.squad.length; const min = rulesFor(W, mine.country).squadMin;
+    mail(W, ctx, { from: 'Sportif direktörlük', subject: gone.length === 1 ? `${gone[0].name} kulüpten ayrıldı` : `Sözleşmesi biten ${gone.length} oyuncu ayrıldı`,
+      body: `Sözleşmesi sona eren oyuncular serbest kaldı: ${nameList(gone)}. Kadroda şimdi ${sq} oyuncu var.${sq < min ? ` Lig kuralı en az ${min} oyuncu istiyor; transfer döneminde kadroyu tamamlamalısınız.` : ''}`,
+      kind: 'contractExpiry', stop: true, link: '#/kadro?v=contract', refs: gone.length === 1 ? { playerId: gone[0].id } : { playerIds: gone.map((p) => p.id) } });
   }
 }
 /** End a loan: player returns to the parent club (obligation/option handled in transfers). */

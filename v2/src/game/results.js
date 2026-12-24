@@ -279,3 +279,23 @@ export function applyResult(W, f, sim) {
     players, late: !!sim.late, comeback: !!sim.comeback };
   return payload;
 }
+
+/**
+ * Season rollover: player stats of seasons before the previous one keep only their season totals. The competition
+ * split (byComp, read for the current season only: player Form tab, top scorers, awards at the season close) and
+ * zero counters go; everything the career history shows stays (apps, subs, min, g, a, rSum/rN, motm, yc, rc, cs:
+ * player-insight careerOf, season review). Old league yellow-card counters (p.ext.yc<season>) go too.
+ * @returns {number} seasons compacted
+ */
+export function compactOldStats(W) {
+  let n = 0; const keep = W.season - 1;
+  for (const id in W.players) {
+    const p = W.players[id];
+    for (const y in p.stats || {}) {
+      const s = p.stats[y]; if (+y >= keep || !s || typeof s !== 'object' || s.byComp === undefined) continue;
+      delete s.byComp; for (const k in s) if (!s[k]) delete s[k]; n++;
+    }
+    if (p.ext) for (const k in p.ext) if (/^yc\d{4}$/.test(k) && +k.slice(2) < W.season) delete p.ext[k];
+  }
+  return n;
+}

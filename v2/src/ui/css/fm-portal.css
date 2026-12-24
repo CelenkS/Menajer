@@ -218,6 +218,8 @@
 .fp-tr__t small{color:var(--mu);font-size:var(--fs-s)}
 .fp-tr__r{padding:2px 8px;border-radius:10px;font:700 var(--fs-s)/1.2 var(--f-data)}
 .fp-tr__r.is-good{background:var(--acc-soft);color:var(--acc-tx)} .fp-tr__r.is-bad{background:var(--neg-soft);color:var(--neg-tx)}
+/* contract notice rows (home.js expiryBlock): on a phone the renew button goes under the name, the name keeps the width */
+@media (max-width:600px){ .fp-tr--ex li{grid-template-columns:auto minmax(0,1fr)} .fp-tr--ex li>.k-btn,.fp-tr--ex li>.k-tag{grid-column:2;justify-self:start} }
 
 /* ---------- responsive ---------- */
 @media (max-width:1279px){

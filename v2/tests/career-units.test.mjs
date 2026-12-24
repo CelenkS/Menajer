@@ -140,3 +140,32 @@ test('finance: the planned gate follows the attendance model (supporters, league
     assert.ok(Math.abs(plan / real - 1) < 0.15, `${seats} seats, ${base} fans: planned ${Math.round(plan / 1e3)}k vs ${Math.round(real / 1e3)}k`);
   }
 });
+
+test('contracts: the user hears about every expiring deal in May and June, and gets one notice when they leave on 30 June', async () => {
+  const contracts = await import('../src/career/contracts.js');
+  const { W, ctx } = world({ userClubId: 1000 });
+  const club = W.clubs[1000];
+  const sq = club.squad.map((id) => W.players[id]);
+  const ending = sq.slice(0, 9); for (const p of sq) p.con.until = '2028-06-30';
+  for (const p of ending) p.con.until = '2027-06-30';
+  const n0 = club.squad.length;
+  W.inbox = []; W.date = '2027-05-20';
+  contracts.expiryNotice(W, ctx);
+  const m1 = W.inbox.filter((m) => m.kind === 'contractExpiry');
+  assert.equal(m1.length, 1, 'one notice, not one per player');
+  assert.ok(m1[0].stop, 'the notice stops Devam');
+  assert.deepEqual(m1[0].refs.playerIds.slice().sort(), ending.map((p) => p.id).sort());
+  assert.match(m1[0].body, new RegExp(`Kadro ${n0} oyuncudan ${n0 - 9} oyuncuya`));
+  for (const p of ending) assert.ok(m1[0].body.includes(p.name), `${p.name} named`);
+  W.inbox = []; W.date = '2027-06-30';
+  contracts.expireAll(W, ctx);
+  const m2 = W.inbox.filter((m) => m.refs && (m.refs.playerIds || m.refs.playerId != null));
+  assert.equal(m2.length, 1, 'one leaving notice');
+  assert.ok(m2[0].stop);
+  assert.equal(club.squad.length, n0 - 9);
+  assert.match(m2[0].body, new RegExp(`Kadroda şimdi ${n0 - 9} oyuncu var`));
+  if (n0 - 9 < 20) assert.match(m2[0].body, /en az 20 oyuncu/);
+  // nothing ending: no notice
+  W.inbox = []; W.date = '2028-05-20'; for (const p of club.squad.map((id) => W.players[id])) p.con.until = '2030-06-30';
+  contracts.expiryNotice(W, ctx); assert.equal(W.inbox.length, 0);
+});

@@ -40,6 +40,13 @@ const CAREER_MAIL = {
   "{0} ({1}) ile sözleşme {2} tarihinde bitiyor. Yabancı kulüpler 1 Ocak'tan itibaren ön sözleşme teklif edebilir. Oyuncu ekranından yeni sözleşme görüşmesi açabilirsiniz.": "The contract of {0} ({1}) expires on {2}. Foreign clubs can offer a pre-contract agreement from 1 January. You can open new contract talks from the player's screen.",
   '{0} ({1}) ile sözleşme {2} tarihinde bitiyor.  Oyuncu ekranından yeni sözleşme görüşmesi açabilirsiniz.': "The contract of {0} ({1}) expires on {2}. You can open new contract talks from the player's screen.",
   '{0} kulüpten ayrıldı': '{0} has left the club', '{0} ile sözleşme sona erdi; oyuncu serbest kaldı.': "{0}'s contract has ended; the player is now a free agent.",
+  // season-end contract notices (career/contracts.js expiryNotice, expireAll)
+  'Sözleşmesi bitecek {0} oyuncu': '{0} players out of contract on 30 June', 'Son hafta: {0} oyuncunun sözleşmesi bitiyor': 'Final week: {0} contracts are running out',
+  "30 Haziran'da sözleşmesi bitecek oyuncular: {0}. Yeni sözleşme imzalamayanlar serbest kalır. Kadro {1} oyuncudan {2} oyuncuya düşer. Oyuncu ekranından sözleşme görüşmesi açabilirsiniz.": "Out of contract on 30 June: {0}. Anyone who has not signed a new deal leaves on a free. The squad drops from {1} to {2} players. You can open contract talks from the player's screen.",
+  "30 Haziran'da sözleşmesi bitecek oyuncular: {0}. Yeni sözleşme imzalamayanlar serbest kalır. Kadro {1} oyuncudan {2} oyuncuya düşer. Lig kuralı en az {3} oyuncu istiyor. Oyuncu ekranından sözleşme görüşmesi açabilirsiniz.": "Out of contract on 30 June: {0}. Anyone who has not signed a new deal leaves on a free. The squad drops from {1} to {2} players. League rules require at least {3}. You can open contract talks from the player's screen.",
+  'Sözleşmesi biten {0} oyuncu ayrıldı': '{0} players leave as their contracts end',
+  'Sözleşmesi sona eren oyuncular serbest kaldı: {0}. Kadroda şimdi {1} oyuncu var.': 'These players are now free agents as their contracts have ended: {0}. The squad now has {1} players.',
+  'Sözleşmesi sona eren oyuncular serbest kaldı: {0}. Kadroda şimdi {1} oyuncu var. Lig kuralı en az {2} oyuncu istiyor; transfer döneminde kadroyu tamamlamalısınız.': 'These players are now free agents as their contracts have ended: {0}. The squad now has {1} players. League rules require at least {2}; fill the squad during the transfer window.',
   '{0} kiralıktan döndü': '{0} returns from loan', '{0} kiralık süresini tamamlayarak kulübe döndü.': '{0} has completed a loan spell and returned to the club.',
   // injuries
   '{0} sakatlandı': '{0} injured',
@@ -142,6 +149,7 @@ const CAREER_MAIL = {
   '{0} maçından notlar': 'Notes from the {0} game', '{0} yenilgisi üzerine': 'On the defeat to {0}', '{0} maçından çıkarmamız gerekenler': 'Lessons from the {0} game',
 };
 export const EN_EXTRA = {
+  'Oyun': 'Game', // shell nav group (app.js), shown as the crumb over Merkez / Gelen kutusu / Takvim
   'iç sahada': 'at home', 'deplasmanda': 'away', 'boş': 'empty', 'beklenti': 'expectation', 'ilk üç': 'top three', 'ilk beş': 'top five',
   'ilk on': 'top ten', 'şampiyonluk': 'title', 'küme düşmeme': 'avoid relegation', 'orta sıralar': 'mid-table', 'play-off': 'play-offs',
   'G / B / M': 'W / D / L', 'G/B/M': 'W/D/L', 'yabancı': 'foreign', 'sezonu': 'season',
