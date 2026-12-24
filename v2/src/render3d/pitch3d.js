@@ -50,7 +50,7 @@ export function createPitch3d(canvas, o) {
   const night = o.night !== false; const kits = o.kits; const REFKIT = refereeKit(kits);
   const usePost = TIER.post.bloom || TIER.post.grade || TIER.post.smaa;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !usePost, powerPreference: 'high-performance', alpha: false, stencil: false });
-  renderer.info.autoReset = false; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = night ? 1.05 : 1.0;
+  renderer.info.autoReset = false; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = night ? 1.05 : 1.1;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;   // r187: PCF with shadow.radius is the soft path
   const scene = new THREE.Scene(); scene.background = new THREE.Color(night ? 0x0d1a2a : 0x9cc0e0);
   scene.fog = new THREE.Fog(night ? 0x141c26 : 0xb4cde4, 160, 520);
@@ -60,10 +60,10 @@ export function createPitch3d(canvas, o) {
 
   // ---------- lights ----------
   const hemi = new THREE.HemisphereLight(night ? 0x9fb4d6 : 0xcfe3ff, night ? 0x1d2b22 : 0x3d4a36, night ? 0.9 : 1.1); scene.add(hemi);
-  const key = new THREE.DirectionalLight(night ? 0xfff3e2 : 0xffc58c, night ? 2.4 : 3.5); key.castShadow = true;
+  const key = new THREE.DirectionalLight(night ? 0xfff3e2 : 0xffc58c, night ? 2.4 : 4.2); key.castShadow = true;
   const SM = TIER.shadow; key.shadow.mapSize.set(SM, SM); const SB = 40; Object.assign(key.shadow.camera, { left: -SB, right: SB, top: SB, bottom: -SB, near: 20, far: 260 });
   key.shadow.camera.layers.enable(SHADOW_LAYER);   // the players' coarse shadow casters (athlete.js shadowProxy)
-  key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03; key.shadow.radius = 2.5; key.shadow.intensity = night ? 0.85 : 0.95;
+  key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03; key.shadow.radius = night ? 2.5 : 1.6; key.shadow.intensity = night ? 0.85 : 0.95;
   scene.add(key); scene.add(key.target);
   const KEYDIR = night ? new THREE.Vector3(-0.42, 0.85, 0.6).normalize() : new THREE.Vector3(-0.45, 0.5, -0.66).normalize();   // day: a warm late-afternoon sun (~34° up) behind the far stand, low enough to throw its shadow (render3d/sunshade.js)
   const fill = new THREE.DirectionalLight(night ? 0xd8e4ff : 0xbfd6ff, night ? 0.9 : 0.5); fill.position.set(140, 60, -60); scene.add(fill);
@@ -82,7 +82,9 @@ export function createPitch3d(canvas, o) {
     else { const sun = new THREE.Mesh(pg, lamp); sun.scale.set(5, 5, 1); sun.position.copy(KEYDIR).multiplyScalar(45); sun.lookAt(0, 0, 0); es.add(sun); }
     const pm = new THREE.PMREMGenerator(renderer); const rt = pm.fromScene(es, 0.02); pm.dispose(); sg.dispose(); pg.dispose(); sky.material.dispose(); lamp.dispose(); return rt;
   })();
-  scene.environment = envRT.texture; scene.environmentIntensity = night ? 0.3 : 0.65; hemi.intensity *= night ? 0.32 : 0.55;   // night: the dark bowl gives little ambient, the floodlights carry the scene
+  scene.environment = envRT.texture; scene.environmentIntensity = night ? 0.3 : 0.4; hemi.intensity *= night ? 0.32 : 0.32;   // night: the dark bowl gives little ambient, the floodlights carry the scene
+  // day: sun against sky fill about 2 : 1 on the turf (was 1.5 : 1), so the players' shadows and the stands' shade line read
+  // as on a sunny broadcast; the sun is a little stronger and the exposure a little up so sunlit grass keeps its brightness
   // figures: a soft fresnel rim (floodlight / sky tint) lifts them off the grass; a little height occlusion grounds them
   figureLight(THREE, night ? { color: 0xd8e6ff, rim: 1.35, ao: 0.36, rimS: [3.6, 0.7, 2.3] } : { color: 0xfff4e0, rim: 0.42, ao: 0.34, rimS: [2.4, 0, 0.8] });   // night: a strong cool backlight from the floodlights
 
@@ -94,8 +96,8 @@ export function createPitch3d(canvas, o) {
     seats: o.seats || C0.seats || (o.big ? 42000 : 24000), colors: o.colors || C0.colors || [C0.hc || kits[0].main, C0.hc2 || kits[0].sec],
     roof: SD.roof, pitch: SD.pitch, kind: SD.kind, name: C0.name, city: o.city, country: o.country || C0.country || '', clubId: o.clubId ?? C0.clubId, style: o.style || C0.style });
   // the national weather sets the air: fog colour/range and exposure (render3d/stadium.js stadiumStyleFor)
-  let EXPO = night ? 1.05 : 1.0;
-  const applyEnv = (E) => { if (!E) return; scene.fog.color.setHex(E.fog); scene.fog.near = E.near; scene.fog.far = E.far; scene.background.setHex(E.fog); EXPO = night ? E.exposure * 0.86 : 1.0; renderer.toneMappingExposure = EXPO; };
+  let EXPO = night ? 1.05 : 1.1;
+  const applyEnv = (E) => { if (!E) return; scene.fog.color.setHex(E.fog); scene.fog.near = E.near; scene.fog.far = E.far; scene.background.setHex(E.fog); EXPO = night ? E.exposure * 0.86 : 1.1; renderer.toneMappingExposure = EXPO; };
   const SHADE = sunShade(THREE);
   let stadium = buildStadium(THREE, stOpts()); applyEnv(stadium.env); cam.shell = stadium.shell; setSunShade(SHADE, KEYDIR, stadium.shell, !night);
   scene.add(stadium.group);
