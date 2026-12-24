@@ -498,7 +498,7 @@ export function buildStadium(THREE, o) {
 
   // ---------- ad boards ----------
   const bTex = keep(new THREE.CanvasTexture(boardCanvas(o.panels, o.font))); bTex.colorSpace = THREE.SRGBColorSpace; bTex.anisotropy = 8; bTex.wrapS = THREE.RepeatWrapping;
-  const boardM = std({ map: bTex, emissiveMap: bTex, emissive: 0xffffff, emissiveIntensity: night ? 1.05 : 0.35, roughness: 0.5 });
+  const boardM = std({ map: bTex, emissiveMap: bTex, emissive: 0xffffff, emissiveIntensity: night ? 1.25 : 0.35, roughness: 0.5 });
   const backM = std({ color: 0x14191c, roughness: 0.9 });
   const board = (x0, y0, x1, y1, rep, off) => {
     const len = Math.hypot(x1 - x0, y1 - y0); const geo = keep(new THREE.PlaneGeometry(len, 0.9)); const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, off + uv.getX(i) * rep);

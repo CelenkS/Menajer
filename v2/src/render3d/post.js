@@ -46,7 +46,7 @@ export function createPost(THREE, renderer, scene, camera, tier, o = {}) {
   const comp = new EffectComposer(renderer, rt);
   comp.addPass(new RenderPass(scene, camera));
   let bloom = null;
-  if (P.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), o.night ? 0.62 : 0.18, o.night ? 0.3 : 0.55, o.night ? 0.62 : 1.0); comp.addPass(bloom); }   // night: lines, white kits and the lit boards bloom softly; a tight radius keeps the roof light strips' glow near them (a wide one veiled the whole crowd in grey)
+  if (P.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), o.night ? 0.62 : 0.18, o.night ? 0.3 : 0.55, o.night ? 0.82 : 1.0); comp.addPass(bloom); }   // night: only the light sources glow (lamps, roof strips, the LED boards); the 0.82 threshold keeps the floodlit lines and white kits crisp (at 0.62 every line wore a halo), a tight radius keeps the roof strips' glow near them (a wide one veiled the whole crowd in grey)
   comp.addPass(new OutputPass());
   let grade = null; if (P.grade) { grade = new ShaderPass(GRADE); const G = GRADES[o.night ? 'night' : 'day']; for (const k in G) { const u = grade.uniforms[k]; if (Array.isArray(G[k])) u.value = Float32Array.from(G[k]); else u.value = G[k]; } comp.addPass(grade); }
   return {
