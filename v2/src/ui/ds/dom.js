@@ -24,7 +24,7 @@ function setAttrs(el, attrs) {
     if (k === 'class') el.setAttribute('class', Array.isArray(v) ? v.filter(Boolean).join(' ') : v);
     else if (k === 'style') {
       if (typeof v === 'string') el.setAttribute('style', v);
-      else for (const s in v) { if (v[s] != null) /** @type {HTMLElement} */ (el).style.setProperty(s, String(v[s])); }
+      else for (const s in v) { if (v[s] != null) /** @type {HTMLElement} */ (el).style.setProperty(s.startsWith('--') ? s : s.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()), String(v[s])); } // camelCase keys (gridRow) → kebab; setProperty ignores camelCase
     } else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
     else if (k === 'html') el.innerHTML = v;
     else if (k in el && !k.includes('-') && typeof v !== 'string') /** @type {any} */ (el)[k] = v;

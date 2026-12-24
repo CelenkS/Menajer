@@ -1075,3 +1075,10 @@ a.gx-scs__i{color:inherit;text-decoration:none} a.gx-scs__i:hover b{color:var(--
 .rs5-rx__l,.rs5-rx__r{display:grid;gap:12px;min-width:0} .rs5-rx__r>.k-btn{justify-self:start}
 .rs5-rx__sp{margin:0;display:grid;gap:4px} .rs5-rx__sp figcaption{font-size:11px}
 @media (max-width:760px){ .rs5-rx .k-pn__b{grid-template-columns:1fr} .rs5-rx__g{grid-template-columns:1fr 1fr} }
+
+/* Tarama 27: sahadaki güç rozeti — t4 (75–79) stad'da saydamdı, yüzün üstünde okunmuyordu */
+:root[data-skin=stad] .tc-disc__f .k-ovr--t4{--ovr-bg:#1B272B;--ovr-tx:#F2D9A0;box-shadow:0 0 0 2px rgba(9,15,16,.8),inset 0 0 0 1px rgba(242,217,160,.45)}
+/* Rakip raporu başlığı: kulüp bağlantısının alt çizgisi alt satırın üstüne biniyordu */
+:root[data-skin=stad] .op-head .t-d2 .op-ln{border-bottom:0;text-decoration:underline;text-decoration-color:var(--hair);text-decoration-thickness:1px;text-underline-offset:5px}
+:root[data-skin=stad] .op-head .t-d2 .op-ln:hover{text-decoration-color:var(--gold,currentColor)}
+:root[data-skin=stad] .op-head .t-d2+.mu{margin-top:4px}
