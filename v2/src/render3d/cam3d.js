@@ -91,7 +91,8 @@ export function shotFor(mode, zoom, fx, fy, aspect, boost = 0, out = {}, lead = 
 const D2R = Math.PI / 180;
 /** Gantry (camera rail) of the broadcast camera per stand shell: the farthest point back in the main stand (above the
  * seats, under the roof) that still sees the near touchline over the rows in front and looks down on the centre spot
- * at 14-22 degrees. Far and high is what keeps the picture flat: from there the angle between the ball and the far
+ * at 14-20 degrees (flatter than the old 22, so the far stand rises behind the pitch; 18 pulled the rail 7-11 m forward in
+ * most bowls, which made the near corners leave the frame). Far and high is what keeps the picture flat: from there the angle between the ball and the far
  * touchline stays small, so the lens never has to go wide-angle to hold both. Found once per shell (cached). */
 const GANTRY = new WeakMap();
 function gantry(B) {
@@ -101,7 +102,7 @@ function gantry(B) {
     for (let pz = Math.min(30, (B.roof !== 'none' ? B.roofH : 30.5) - 0.5); pz >= 8; pz -= 0.25) {
       if (!standClear(B, 52.5, py, pz)) continue;
       s.py = py; s.pz = pz; s.ly = 68; if (!sightClear(B, s)) continue;
-      const a = Math.atan2(pz, py - 34) / D2R; if (a > 22) continue; if (a < 14) break;
+      const a = Math.atan2(pz, py - 34) / D2R; if (a > TV_ANG) continue; if (a < 14) break;
       const d = Math.hypot(py - 34, pz); if (!best || d > best.d0) best = { py, pz, d0: d };
       break;   // the highest clear spot at this distance
     }
@@ -111,11 +112,22 @@ function gantry(B) {
 }
 /**
  * The broadcast shot (pure): the camera rides a fixed rail (height and distance never change), slides a little along it
- * (36 % of the pan, at most 16 m) and pans; the yaw is capped at 16 degrees so the picture never turns diagonal. The
- * tilt keeps the far touchline with a strip of the far stand in the top of the frame and the ball in the frame; the lens
- * only widens (at most 1.45x) when both cannot hold (deep corners: there the far stand is let go first; at most 1.6x). Players grow a
+ * (36 % of the pan, at most 16 m) and pans; the yaw is capped at 19 degrees so the picture never turns diagonal. The
+ * tilt keeps the far touchline in the upper part of the frame with a band of the far stand above it and the ball in the
+ * frame; the lens only widens when both cannot hold (at most 1.8x; in the near-side corners, where the ball comes close to
+ * the rail, up to 2.1x so it stays inside 80 % of the half-width on screen). Players grow a
  * little toward the near touchline (lens 40 % distance-compensated: about 4 % far side, 5 % midfield, 6.5 % near side), as on television.
  */
+// broadcast framing (NDC, +1 = top edge): the far touchline aims at 0.40 (held in 0.28..0.58, below the score bug), so a
+// band of the far stand shows above the boards; the ball stays between -0.72 and +0.58
+const TV_F = 0.4, TV_F0 = 0.28, TV_F1 = 0.58, TV_BT = 0.58, TV_BB = 0.72, TV_ANG = 20, TV_YAW = 19, TV_X = 0.8, TV_WC = 2.1, TV_SOFT = 0.06;
+/** clamp(v, lo, hi) with rounded corners (width k): the tilt eases onto a limit instead of stopping dead on it (a kink there
+ * jerked the pan when the ball crossed into the limit). Exact in the middle and well past either limit; continuous slope. */
+function softClamp(v, lo, hi, k) {
+  if (hi - lo < 2 * k) k = Math.max(0, (hi - lo) / 2);
+  const sm = (a, b) => { const h = Math.max(k - Math.abs(a - b), 0) / (k || 1); return Math.max(a, b) + h * h * k * 0.25; };   // smooth max
+  return -sm(-sm(v, lo), -hi);
+}
 function tvShot(out, fx, fy, vis, aspect, B) {
   const g = gantry(B); const py = g.py, pz = g.pz;
   const bx = clamp(fx, -2, 107), by = clamp(fy, -1, 69);
@@ -124,24 +136,34 @@ function tvShot(out, fx, fy, vis, aspect, B) {
   // lens: horizontal half-angle from the metres across at the reference distance, partly compensated for distance
   let th = vis / 2 / g.d0 * Math.pow(g.d0 / Math.hypot(dB, pz), 0.4); let tv = th / Math.max(0.3, aspect);
   // pan: yaw toward the ball, capped; the ball may then sit off-centre (it must stay inside 80 % of the half-width)
-  const yawB = Math.atan2(bx - px, py - by); const YAW = 16 * D2R; const ya = Math.abs(yawB), yaw = Math.sign(yawB) * (ya < 0.8 * YAW ? ya : YAW * (0.8 + 0.2 * Math.tanh((ya - 0.8 * YAW) / (0.2 * YAW))));   // soft cap (no kink in the pan)
+  const yawB = Math.atan2(bx - px, py - by); const YAW = TV_YAW * D2R; const ya = Math.abs(yawB), yaw = Math.sign(yawB) * (ya < 0.8 * YAW ? ya : YAW * (0.8 + 0.2 * Math.tanh((ya - 0.8 * YAW) / (0.2 * YAW))));   // soft cap (no kink in the pan)
   const offH = Math.abs(yawB - yaw); let wide = Math.max(1, Math.tan(offH) / (0.8 * th));
-  // tilt (depression angle of the centre ray): the far touchline sits at 0.6 of the half-height above centre (a strip
-  // of the far stand and the boards above it), held between 0.40 and 0.80; the ball stays within -0.70..+0.62
+  // tilt (depression angle of the centre ray): the far touchline sits at 0.4 of the half-height above centre (the boards
+  // and a band of the far stand above it, clear of the score bug), held between 0.28 and 0.58; the ball stays within -0.72..+0.58
   const cy = Math.cos(yaw);
   const aB = Math.atan2(pz - 1, dB), aF = Math.atan2(pz, (py - 0) / cy);
   const corner = (bx < 14 || bx > 91) && by > 56;
   const solve = (hv) => {
-    let lo = Math.max(aB - 0.58 * hv, aF + 0.40 * hv), hi = corner ? aB + 0.62 * hv : Math.min(aB + 0.62 * hv, aF + 0.8 * hv);
+    let lo = Math.max(aB - TV_BT * hv, aF + TV_F0 * hv), hi = corner ? aB + TV_BB * hv : Math.min(aB + TV_BB * hv, aF + TV_F1 * hv);
     if (corner) lo = aB - 0.7 * hv;
     return [lo, hi];
   };
   let hv = Math.atan(tv); let [lo, hi] = solve(hv);
   if (lo > hi && !corner) { // widen exactly as far as the constraints need (continuous: a stepped search made the frame twitch)
-    const hvMin = Math.max((aF - aB) / 0.22, (aB - aF) / 1.38) * 1.0005; wide = Math.max(wide, Math.tan(hvMin) / Math.tan(hv));
+    const hvMin = Math.max((aF - aB) / (TV_BB - TV_F0), (aB - aF) / (TV_BT + TV_F1)) * 1.0005; wide = Math.max(wide, Math.tan(hvMin) / Math.tan(hv));
   }
   wide = Math.min(1.8, wide); hv = Math.atan(Math.tan(hv) * wide); th = th * wide;
-  [lo, hi] = solve(hv); const c = clamp(aF + 0.6 * hv, lo, Math.max(lo, hi));
+  [lo, hi] = solve(hv); let c = softClamp(aF + TV_F * hv, lo, Math.max(lo, hi), TV_SOFT * hv);
+  // the yaw allowance above is measured on the ground; a ball low in the frame and close to the rail (near-side corners)
+  // sits nearer the lens plane, so on screen it lands wider than that. Measure it on screen and open the lens by the
+  // overshoot (continuous in the ball position, so the zoom never steps; same 1.8x cap)
+  const sy = Math.sin(yaw), cyw = Math.cos(yaw), dx = bx - px, dy = by - py, dz = 0.4 - pz;
+  const wMax = corner ? TV_WC : 1.8;
+  for (let it = 0; it < 3 && wide < wMax; it++) {
+    const zc = (dx * sy - dy * cyw) * Math.cos(c) - dz * Math.sin(c), xr = Math.abs(dx * cyw + dy * sy) / Math.max(1, zc);
+    const k = Math.min(wMax / wide, xr / (TV_X * th)); if (k <= 1) break;
+    wide *= k; th *= k; hv = Math.atan(Math.tan(hv) * k); [lo, hi] = solve(hv); c = softClamp(aF + TV_F * hv, lo, Math.max(lo, hi), TV_SOFT * hv);
+  }
   const gd = pz / Math.tan(Math.max(4 * D2R, c));               // ground distance of the centre ray's hit
   out.px = px; out.py = py; out.pz = pz;
   out.lx = px + Math.sin(yaw) * gd; out.ly = py - Math.cos(yaw) * gd; out.lz = 0;
