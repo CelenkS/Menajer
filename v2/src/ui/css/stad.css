@@ -302,6 +302,7 @@
 :root[data-skin=stad] .kx-ctx button:hover,:root[data-skin=stad] .kx-ctx a:hover,:root[data-skin=stad] .kx-ctx button:focus-visible,:root[data-skin=stad] .kx-ctx a:focus-visible{background:rgba(217,180,106,.14);color:var(--gold2)}
 :root[data-skin=stad] .kx-ctx hr{background:var(--hair)}
 :root[data-skin=stad] .k-empty__t{font:600 19px/1.2 var(--f-title)}
+@media (max-width:600px){ :root[data-skin=stad] .k-empty__t{font-size:15.5px;line-height:1.26} }
 
 /* ==========================================================================
    kx-* building blocks of the rebuilt screens
