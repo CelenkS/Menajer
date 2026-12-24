@@ -40,3 +40,21 @@ float sunShadeAt(vec3 w) {
   float iz = smoothstep(uShBox.z - pen, uShBox.z + pen, q.y) * (1.0 - smoothstep(uShBox.w - pen, uShBox.w + pen, q.y));
   return ix * iz;
 }`;
+/**
+ * The same test on the CPU (mirrors SUNSHADE_GLSL): 1 in sun, 0 in the stands' shade. Pure apart from reading u.
+ * @param {any} u sunShade() @param {number} x @param {number} y height @param {number} z
+ * @example sunShadeJs(sunShade(THREE), 52.5, 0, 34) // 1 with the shade off
+ */
+export function sunShadeJs(u, x, y, z) {
+  const d = u.uSunD.value, b = u.uShBox.value; if (u.uShOn.value < 0.5 || d.y < 0.05) return 1;
+  const ss = (a, c, v) => { const t = Math.min(1, Math.max(0, (v - a) / (c - a))); return t * t * (3 - 2 * t); };
+  const t = Math.max(u.uShH.value - y, 0) / d.y; const qx = x + d.x * t, qz = z + d.z * t; const pen = 0.6 + t * 0.035;
+  return ss(b.x - pen, b.x + pen, qx) * (1 - ss(b.y - pen, b.y + pen, qx)) * ss(b.z - pen, b.z + pen, qz) * (1 - ss(b.w - pen, b.w + pen, qz));
+}
+/**
+ * Broadcast iris by day: the camera operator opens up when the shot is in the stands' shade (a shaded pitch reads as
+ * shade, not as dusk), only part of the way, so the lit / shaded contrast stays. @param {number} lit 0..1 share of the
+ * shot in sun @param {number} [k] gain at full shade @returns {number} exposure factor (1 in full sun)
+ * @example shadeIris(0) // 1.28
+ */
+export function shadeIris(lit, k = 0.28) { return 1 + k * (1 - Math.min(1, Math.max(0, lit))); }

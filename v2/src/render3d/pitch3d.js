@@ -21,11 +21,11 @@ import { gfxTier } from './quality.js';
 import { buildStadium, rng } from './stadium.js';
 import { curlFlight, curlAt } from './curl.js';
 import { boardPanels } from '../render/pitch.js';
-import { sunShade, setSunShade } from './sunshade.js';
+import { sunShade, setSunShade, sunShadeJs, shadeIris } from './sunshade.js';
 import { actionFocus } from '../render/focus.js';
 const FOC = { x: 52.5, y: 34, vx: 0, vy: 0 };
 import { createCarrierLabel } from '../render/carrier.js';
-import { styleTagEl, fillTagEl, tagParts, declutter, tagFontReady } from '../render/nametag.js';
+import { styleTagEl, fillTagEl, tagParts, declutter, tagFontReady, tagCrowdK, tagLift } from '../render/nametag.js';
 import { AR, offsideLine, arFor } from '../render/officials.js';
 import { INK, FONT, fontsReady } from '../render/palette.js';
 import { lookFor } from '../render/sprites.js';
@@ -86,7 +86,7 @@ export function createPitch3d(canvas, o) {
   // day: sun against sky fill about 2 : 1 on the turf (was 1.5 : 1), so the players' shadows and the stands' shade line read
   // as on a sunny broadcast; the sun is a little stronger and the exposure a little up so sunlit grass keeps its brightness
   // figures: a soft fresnel rim (floodlight / sky tint) lifts them off the grass; a little height occlusion grounds them
-  figureLight(THREE, night ? { color: 0xd8e6ff, rim: 1.35, ao: 0.36, rimS: [3.6, 0.7, 2.3] } : { color: 0xfff4e0, rim: 0.42, ao: 0.34, rimS: [2.4, 0, 0.8] });   // night: a strong cool backlight from the floodlights
+  figureLight(THREE, night ? { color: 0xd8e6ff, rim: 1.35, ao: 0.36, rimS: [3.6, 0.7, 2.3], bounce: [0xb8d0a0, 0.1] } : { color: 0xfff4e0, rim: 0.42, ao: 0.34, rimS: [2.4, 0, 0.8], bounce: [0xb4d088, 0.17] });   // night: a strong cool backlight from the floodlights
 
   // ---------- stadium ----------
   // the ground: capacity (tiers), the club's colours (seats) and its design choices (club.design.stadium {roof, pitch}),
@@ -98,7 +98,7 @@ export function createPitch3d(canvas, o) {
   // the national weather sets the air: fog colour/range and exposure (render3d/stadium.js stadiumStyleFor)
   let EXPO = night ? 1.05 : 1.1;
   const applyEnv = (E) => { if (!E) return; scene.fog.color.setHex(E.fog); scene.fog.near = E.near; scene.fog.far = E.far; scene.background.setHex(E.fog); EXPO = night ? E.exposure * 0.86 : 1.1; renderer.toneMappingExposure = EXPO; };
-  const SHADE = sunShade(THREE);
+  const SHADE = sunShade(THREE); const IRISP = [[0, 0, 0.4], [-14, 0, 0.15], [14, 0, 0.15], [0, -9, 0.15], [0, 9, 0.15]]; let iris = 1;
   let stadium = buildStadium(THREE, stOpts()); applyEnv(stadium.env); cam.shell = stadium.shell; setSunShade(SHADE, KEYDIR, stadium.shell, !night);
   scene.add(stadium.group);
   fontsReady().then(() => { if (destroyed) return; /* boards were drawn with the fallback font: rebuild once with the page font */
@@ -153,12 +153,16 @@ export function createPitch3d(canvas, o) {
   const fM = new THREE.Matrix4(), fQ = new THREE.Quaternion(), fS = new THREE.Vector3(), fP = new THREE.Vector3(), fUp = new THREE.Vector3(0, 1, 0);
   let feetN = 0;
   // ambient-occlusion contact under each boot: a tight dark spot that shrinks as the foot lifts (two per player, one draw)
-  const soleM = new THREE.MeshBasicMaterial({ map: blob, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3.5 });
+  // (its own falloff: a near-black core over the inner 40 %, gone by 70 % out, so it stays tight under the boot
+  // instead of adding to the soft halo of the figure's blob)
+  const soleTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.4, 'rgba(0,0,0,.85)'); gr.addColorStop(0.7, 'rgba(0,0,0,.18)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+  const soleM = new THREE.MeshBasicMaterial({ map: soleTex, transparent: true, opacity: 0.88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3.5 });
   const soles = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), soleM, 80); soles.count = 0; soles.frustumCulled = false; soles.visible = !lite; scene.add(soles);
   let solesN = 0; const sV = new THREE.Vector3();
   function soleShadows(fig, ang, k) { if (lite || !fig.bonePos) return; fig.root.updateMatrixWorld(true);
     for (const b of ['footL', 'footR']) { if (solesN >= 80) return; fig.bonePos(b, sV); const h = Math.max(0, sV.y - 0.06 * k); if (h > 0.3) continue;
-      const sz = (0.34 - h * 0.6) * k; fP.set(sV.x + Math.cos(ang) * 0.05 * k, 0.011, sV.z + Math.sin(ang) * 0.05 * k); fQ.setFromAxisAngle(fUp, -ang); fS.set(sz * 1.3, 1, sz * 0.8); fM.compose(fP, fQ, fS); soles.setMatrixAt(solesN++, fM); } }
+      const sz = (0.4 - h * 1.0) * k; if (sz <= 0.05 * k) continue; fP.set(sV.x + Math.cos(ang) * 0.05 * k, 0.011, sV.z + Math.sin(ang) * 0.05 * k); fQ.setFromAxisAngle(fUp, -ang); fS.set(sz * 1.3, 1, sz * 0.8); fM.compose(fP, fQ, fS); soles.setMatrixAt(solesN++, fM); } }
   // night: the four floodlight banks each throw a faint long shadow away from their corner (the star of shadows under
   // every player in a floodlit match); the key light's real shadow is only one of them. One instanced draw.
   const streak = (() => { const c = document.createElement('canvas'); c.width = 32; c.height = 128; const g = c.getContext('2d');
@@ -387,8 +391,10 @@ export function createPitch3d(canvas, o) {
   // player who drops out of the few named around the ball, dims over a fraction of a second; one already on screen keeps
   // its place against a newcomer (hysteresis), so two tags never flicker in turn
   const TAGF = new Map(); let tagDt = 0;
+  // in a crowd round the ball the tags sit lower (0.3 m over the head instead of 0.42), closer to whom they name
+  let tagCrowd = 0;
   function showTag(v, p, col, alpha, small, pri, key, want = true) {
-    v.fig.bonePos('head', tmpV); tmpV.y += 0.42 * v.fig.scale; tmpV.project(camera);
+    v.fig.bonePos('head', tmpV); tmpV.y += tagLift(tagCrowd) * v.fig.scale; tmpV.project(camera);
     if (tmpV.z > 1 || alpha < 0.02) return;
     const f = key != null ? TAGF.get(key) || 0 : 1; if (!want && f < 0.02) return;
     pend.push({ p, col, alpha, small, pri: pri + (f > 0.5 ? 0.5 : 0) - (want ? 0 : 5), key, want, sx: (tmpV.x * 0.5 + 0.5) * W, sy: (-tmpV.y * 0.5 + 0.5) * H, x: 0, y: 0, w: 0, h: 0, a: 1 });
@@ -516,12 +522,16 @@ export function createPitch3d(canvas, o) {
       // crowded phase (live open play only): the sixth-nearest player to the ball sets how far the broadcast camera closes in
       let crowd = 0; if (!view.replay && !sv && !view.cere) { const d6 = BD6; d6.fill(99); for (const v of live) { const d = v.bd; if (d < d6[5]) { let k = 5; while (k > 0 && d6[k - 1] > d) { d6[k] = d6[k - 1]; k--; } d6[k] = d; } }
         crowd = crowdZoom(d6[5], S.ball.x, Math.hypot(f.vx || 0, f.vy || 0) / 0.3); }
+      const tc = !view.replay && !sv && !view.cere ? tagCrowdK(BD6[5]) : 0; tagCrowd = view.jumped ? tc : tagCrowd + (tc - tagCrowd) * (1 - Math.exp(-dt / 0.5));
       applyShot(follow3d(cam, f, dt, { snap: !!view.jumped, zoomBoost: (view.zoomBoost || 0) * 0.7, span: rs ? rs.span : 0, goalS: rs ? rs.goalS : 0, nearY: nearY >= 0 ? nearY : null, crowd }));
     }
     updateTrail(dt, bR, !bJump && !view.cere && view.holder == null && dt > 0);
     // shadow box follows play (crisp player shadows without a huge map)
     const fx = Math.round(cam.shot.lx), fz = Math.round(cam.shot.ly); key.target.position.set(fx, 0, fz); key.position.set(fx + KEYDIR.x * 120, KEYDIR.y * 120, fz + KEYDIR.z * 120);
-    renderer.toneMappingExposure = EXPO * (view.cere ? 0.25 + 0.75 * clamp(view.cere.lights, 0, 1) : 1);
+    // day: the iris opens a little when the shot is in the stands' shade (sampled round the look point, eased like a hand on the iris)
+    if (!night) { let lit = 0; for (const [ox, oz, w] of IRISP) lit += w * sunShadeJs(SHADE, cam.shot.lx + ox, 0, cam.shot.ly + oz);
+      const ti = shadeIris(lit); iris = view.jumped ? ti : iris + (ti - iris) * (1 - Math.exp(-dt / 1.5)); }
+    renderer.toneMappingExposure = EXPO * iris * (view.cere ? 0.25 + 0.75 * clamp(view.cere.lights, 0, 1) : 1);
     const tCpu = performance.now() - t0; stats.cpu = stats.cpu ? stats.cpu * 0.95 + tCpu * 0.05 : tCpu;
     renderer.info.reset(); if (post) post.render(); else renderer.render(scene, camera);
     // labels
@@ -598,7 +608,7 @@ export function createPitch3d(canvas, o) {
     destroy() {
       if (destroyed) return; destroyed = true;
       for (const v of vis.values()) v.fig.dispose(); vis.clear(); for (const a of offi) if (a) a.fig.dispose();
-      stadium.dispose(); ballM.geometry.dispose(); ballM.material.dispose(); ballTex.dispose(); blob.dispose(); blobM.dispose(); ring.geometry.dispose(); ringM.dispose(); feet.geometry.dispose(); footM.dispose(); feet.dispose(); soles.geometry.dispose(); soleM.dispose(); soles.dispose(); flood.geometry.dispose(); floodM.dispose(); streak.dispose(); flood.dispose(); ballBlob.geometry.dispose(); ballCtM.geometry.dispose(); ctM.dispose(); ballCt.dispose(); trG.dispose(); trM.dispose(); dust.geometry.dispose(); dustM.dispose(); dust.dispose();
+      stadium.dispose(); ballM.geometry.dispose(); ballM.material.dispose(); ballTex.dispose(); blob.dispose(); blobM.dispose(); ring.geometry.dispose(); ringM.dispose(); feet.geometry.dispose(); footM.dispose(); feet.dispose(); soles.geometry.dispose(); soleM.dispose(); soleTex.dispose(); soles.dispose(); flood.geometry.dispose(); floodM.dispose(); streak.dispose(); flood.dispose(); ballBlob.geometry.dispose(); ballCtM.geometry.dispose(); ctM.dispose(); ballCt.dispose(); trG.dispose(); trM.dispose(); dust.geometry.dispose(); dustM.dispose(); dust.dispose();
       ov.remove(); if (post) post.dispose(); envRT.dispose(); renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) { /* already lost */ }
     },
   };

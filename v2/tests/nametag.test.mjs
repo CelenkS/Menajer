@@ -1,7 +1,7 @@
 // Broadcast name tags (render/nametag.js): text parts, readable team tones, declutter.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tagParts, tagEdge, numTone, declutter } from '../src/render/nametag.js';
+import { tagParts, tagEdge, numTone, declutter, tagCrowdK, tagLift } from '../src/render/nametag.js';
 
 test('tag text splits into shirt number and short name', () => {
   assert.deepEqual(tagParts(9, 'Aslan'), { num: '9', name: 'Aslan' });
@@ -27,4 +27,10 @@ test('declutter lift 0 (3D view): no stacking, the lower-priority tag of an over
   declutter(L, 0);
   assert.equal(L[0].a, 0); assert.equal(L[0].y, 100, 'not moved off its player');
   assert.equal(L[1].a, 1); assert.equal(L[2].a, 1);
+});
+test('3D tags sit lower over a crowd: 0.42 m in open play, 0.3 m in a scrum, eased between', () => {
+  assert.equal(tagLift(tagCrowdK(30)), 0.42); assert.equal(tagLift(tagCrowdK(Infinity)), 0.42);
+  assert.ok(Math.abs(tagLift(tagCrowdK(6)) - 0.3) < 1e-9);
+  const mid = tagLift(tagCrowdK(12)); assert.ok(mid > 0.3 && mid < 0.42);
+  assert.ok(tagLift(tagCrowdK(10)) < tagLift(tagCrowdK(14)), 'lower as the crowd tightens');
 });

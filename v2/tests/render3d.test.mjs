@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { shotFor, createCam3d, follow3d, cineShot, crowdZoom } from '../src/render3d/cam3d.js';
 import { newPose, locomotion, clipPose, cycleLen, legDrop, legReach, dribbleOffset, CH, NCH, STAND_Y, CLIPS, kf, mirror, goalPose } from '../src/render3d/pose.js';
+import { setSunShade, sunShadeJs, shadeIris } from '../src/render3d/sunshade.js';
 
 test('broadcast camera: a fixed gantry high and far back in the main stand, about 46 m wide across the centre spot at the default zoom (players ~8 % of the frame), tighter with zoom', () => {
   const w = (z) => { const s = shotFor('tv', z, 52.5, 34, 16 / 9); const d = Math.hypot(s.px - 52.5, s.py - 34, s.pz); return 2 * d * Math.tan(Math.atan(Math.tan(s.fov * Math.PI / 360) * 16 / 9)); };
@@ -293,4 +294,14 @@ test('broadcast camera: closes in on a crowded phase in the final third (players
   const bx = (d[0] * r[0] + d[1] * r[1]) / z / Math.tan(s.fov * Math.PI / 360) / A; assert.ok(Math.abs(bx) < 0.8, `ball inside the frame: ${bx}`);
   for (let i = 0; i < 600; i++) follow3d(c, { x: 92, y: 30 }, 1 / 60, { crowd: 0 });
   assert.ok(Math.abs(c.shot.fov - f0) < 0.3, 'back to the wide shot');
+});
+test('day stand shade on the CPU (iris): open bowl lit, a point deep in the far stand\'s shadow dark; the iris opens only part of the way', () => {
+  const V = (x, y, z) => ({ x, y, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; } });
+  const u = { uSunD: { value: V(0, 1, 0) }, uShBox: { value: { x: 0, y: 0, z: 0, w: 0, set(a, b, c, d) { Object.assign(this, { x: a, y: b, z: c, w: d }); } } }, uShH: { value: 0 }, uShOn: { value: 0 } };
+  const k = Math.hypot(-0.45, 0.5, -0.66); const dir = { x: -0.45 / k, y: 0.5 / k, z: -0.66 / k };
+  setSunShade(u, dir, { x0: -8, x1: 113, y0: -10, y1: 78, roof: 'full', roofIn: 2, roofH: 30 }, true);
+  assert.equal(sunShadeJs(u, 52.5, 0, 75), 1, 'near touchline in sun');
+  assert.equal(sunShadeJs(u, 52.5, 0, 2), 0, 'under the far stand in shade');
+  setSunShade(u, dir, { x0: -8, x1: 113, y0: -10, y1: 78, roof: 'full', roofIn: 2, roofH: 30 }, false); assert.equal(sunShadeJs(u, 52.5, 0, 2), 1, 'off at night');
+  assert.equal(shadeIris(1), 1); assert.ok(shadeIris(0) > 1.15 && shadeIris(0) < 1.4); assert.ok(shadeIris(0.5) < shadeIris(0));
 });

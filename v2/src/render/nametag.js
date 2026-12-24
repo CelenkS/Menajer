@@ -108,3 +108,15 @@ export function fillTagEl(T, p, edge, small) {
   e.style.padding = small ? '3px 7px 3px 5px' : '4px 8px 4px 6px'; e.style.borderLeftWidth = small ? '2px' : '3px';
   T.w = 0; return true;
 }
+/**
+ * How crowded the play round the ball is, for the 3D tags: 0 open (sixth-nearest player 16 m or more from the ball) ..
+ * 1 a scrum (8 m or less). @param {number} r6 metres @returns {number}
+ * @example tagCrowdK(6) // 1
+ */
+export function tagCrowdK(r6) { if (!Number.isFinite(r6)) return 0; const t = Math.min(1, Math.max(0, (16 - r6) / 8)); return t * t * (3 - 2 * t); }
+/**
+ * Height of a 3D tag's anchor over the head bone (m): 0.42 in open play, down to 0.3 in a crowd, so a tag stays next to
+ * the player it names when the figures are bunched. @param {number} k tagCrowdK @returns {number}
+ * @example tagLift(1) // 0.3
+ */
+export function tagLift(k) { return 0.42 - 0.12 * Math.min(1, Math.max(0, k || 0)); }
