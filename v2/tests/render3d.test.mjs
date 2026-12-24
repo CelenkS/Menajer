@@ -471,3 +471,48 @@ test('gait: wide side-steps at 4-6 m/s keep the planted foot (leg IK solved in t
     assert.ok(med < 0.03, `sp ${sp} dir ${dir.toFixed(2)}: planted foot moves at ${med.toFixed(3)} x body speed`);
   }
 });
+import { offiWalkAt, coachWalkAt, COACH_AREA, ceremonyShotFar, walkoutShot2d } from '../src/render/ceremony.js';
+test('goal: the ball carries on into the back of the net (never a frame on the centre spot), rides the net out, drops and stays in', async () => {
+  const { createMatch } = await import('../src/match/engine.js'); const { wrapEngine, netPath } = await import('../src/render/adapter.js'); const { makeTeam } = await import('./match-fixtures.mjs');
+  globalThis.performance = globalThis.performance || { now: () => Date.now() };
+  // pure path: a 14 m/s shot at knee height
+  const c = { x0: 104.6, y0: 36.8, z0: 0.47, v: 14, gx: 105, dir: 1, ny: 36.9, nz: 0.3 }; let maxD = 0;
+  for (let u = 0; u <= 5; u += 0.02) { const p = netPath(c, u); const d = p[0] - 105; maxD = Math.max(maxD, d); if (u > 0.15) assert.ok(d > 0.8 && d < 2.6 && Math.abs(p[1] - 36.9) < 0.2, `in the net at ${u.toFixed(2)}: ${p}`); assert.ok(p[2] >= 0); }
+  assert.ok(maxD > 2.0 + 0.2 && maxD < 2.0 + 0.6, `pushes the net out: ${maxD}`); assert.equal(netPath(c, 4.9)[2], 0);
+  // in the match: from the goal tick on, the ball is past the line and off the centre spot for 5 s
+  let n = 0;
+  for (const seed of [3, 21, 33]) {
+    const home = makeTeam(14, 'h' + seed, { id: 100 + seed, name: 'E' }), away = makeTeam(13, 'a' + seed, { id: 200 + seed, name: 'D' });
+    const m = wrapEngine(createMatch({ home, away, seed, attendance: 20000 }), { home, away }); let g = null; let deep = 0;
+    m.on((e) => { if (e.type === 'goal' && !g) g = { t: m.state.t }; });
+    for (let i = 0; i < 33000; i++) { m.step(0.1); const S = m.state; if (!g) continue; const u = S.t - g.t; if (u > 5) break;
+      const b = S.ball; const d = b.x > 52.5 ? b.x - 105 : -b.x; assert.ok(Math.hypot(b.x - 52.5, b.y - 34) > 40, `seed ${seed}: ball at ${b.x.toFixed(1)},${b.y.toFixed(1)} ${u.toFixed(1)} s after the goal`);
+      if (u >= 0.3) assert.ok(d > 0.5, `seed ${seed}: past the line at ${u.toFixed(1)} s (${b.x.toFixed(2)})`); deep = Math.max(deep, d); }
+    if (g) { n++; assert.ok(deep > 1.9, `seed ${seed}: reaches the back net (${deep.toFixed(2)})`); }
+  }
+  assert.ok(n >= 2, `goals ${n}`);
+});
+test('walk-outs: the officials lead the teams out (ceremony: into the middle of the line; second half: referee to the centre circle), the coaches walk to their technical areas', () => {
+  const tun = TUNNEL_FAR;
+  // ceremony: out of the canopy before the first keeper, then in the gap between the two teams on the line
+  const tOut = (f) => { for (let t = 0; t < 20; t += 0.05) if (f(t).y > tun.y1) return t; return 99; };
+  const kOut = tOut((t) => walkFarAt(0, 0, t, tun));
+  for (const i of [0, 1, 2]) { assert.ok(tOut((t) => offiWalkAt(i, t, 'cere', tun)) < kOut - 0.8, `official ${i} ahead of the keepers`);
+    const e = offiWalkAt(i, CERE_D, 'cere', tun); assert.ok(e.done && Math.abs(e.y - walkFarAt(0, 0, CERE_D, tun).y) < 0.01, 'on the line');
+    assert.ok(e.x > walkFarAt(0, 0, CERE_D, tun).x + 0.4 && e.x < walkFarAt(1, 0, CERE_D, tun).x - 0.4, `between the teams: ${e.x}`); }
+  // second half: out ahead of the keepers; the referee heads for the centre circle, the assistants for their touchlines
+  const kOut2 = tOut((t) => walkoutAt({ x: 40, y: 30 }, 0, 0, t, tun, -1));
+  for (const i of [0, 1, 2]) assert.ok(tOut((t) => offiWalkAt(i, t, 'walk', tun)) < kOut2 - 0.5, `official ${i} first`);
+  const r = offiWalkAt(2, 60, 'walk', tun); assert.ok(Math.hypot(r.x - 52.5, r.y - 34) < 10.5, `referee by the centre circle: ${r.x},${r.y}`);
+  assert.ok(Math.abs(offiWalkAt(0, 60, 'walk', tun).y - tun.y1) < 2 && offiWalkAt(0, 60, 'walk', tun).x > 60, 'far assistant on his touchline, right half');
+  assert.ok(offiWalkAt(1, 60, 'walk', tun).y > 68 && offiWalkAt(1, 60, 'walk', tun).x < 45, 'near assistant on his touchline, left half');
+  for (const k of [0, 1]) for (const kind of ['cere', 'walk']) { const e = coachWalkAt(k, 60, kind, tun); assert.ok(e.done && Math.hypot(e.x - COACH_AREA[k][0], e.y - COACH_AREA[k][1]) < 1.2, `coach ${k} ${kind}: ${e.x},${e.y}`); }
+  // the ceremony's coaches come out behind the last player (no one walks through them in the canopy)
+  for (const k of [0, 1]) for (let t = 0; t < CERE_D; t += 0.1) { const c = coachWalkAt(k, t, 'cere', tun); for (let i = 0; i < 11; i++) for (const sd of [0, 1]) { const p = walkFarAt(sd, i, t, tun); if (c.y > tun.y0 - 0.5) assert.ok(Math.hypot(p.x - c.x, p.y - c.y) > 0.6, `coach ${k} meets player ${sd}/${i} at ${t.toFixed(1)}`); } }
+});
+test('ceremony first shot: down the players\' tunnel when there is no end-stand choreography, the end-stand shot with one; 2D second-half walk-out camera frames the near tunnel', () => {
+  const a = ceremonyShotFar(2, false), b = ceremonyShotFar(2, true);
+  assert.ok(a.ly < 0 && Math.abs(a.lx - TUNNEL_FAR.x) < 1 && a.pz < 3, `tunnel shot ${JSON.stringify(a)}`); assert.equal(b.mode, 'endR');
+  assert.deepEqual(ceremonyShotFar(6, false), ceremonyShotFar(6, true));
+  const s0 = walkoutShot2d(0), s1 = walkoutShot2d(WALK2_DUR); assert.ok(s0.ly > 58 && s0.ly < TUNNEL_NEAR.y1 && s0.visW < 45, '2D: on the tunnel at the start'); assert.ok(s1.visW > s0.visW && s1.ly < s0.ly, '2D: opens up as they spread');
+});

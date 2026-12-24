@@ -267,14 +267,48 @@ function netTexture(THREE) {
 }
 
 /** Board strip canvas (one long LED ribbon). panels: render/pitch.js boardPanels(). */
-function boardCanvas(panels, font) {
-  const pp = 34, c = document.createElement('canvas'); c.width = 15 * 8 * pp; c.height = 36; const g = c.getContext('2d');
-  g.fillStyle = '#0F1C22'; g.fillRect(0, 0, c.width, c.height);
-  g.font = `800 25px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (const P of panels) { const px = P.i * 8 * pp;
-    const gr = g.createLinearGradient(0, 0, 0, c.height); gr.addColorStop(0, P.face || '#16303A'); gr.addColorStop(1, P.face ? P.face : '#0C1A20'); g.fillStyle = gr; g.fillRect(px, 0, 8 * pp, c.height);
-    if (P.text) { g.fillStyle = P.ink === '#E9F0EE' || !P.face ? (P.i % 4 === 1 ? '#F2C14E' : '#EAF2EE') : P.ink; g.fillText(P.text, px + 4 * pp, c.height / 2 + 1, 7.2 * pp); }
-    g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(px, 0, 2, c.height); }
+/** Rows of the LED board texture: the panels as given, two rotations, the home and the away goal flash. */
+export const BOARD_ROWS = 5, BOARD_ROT = 3;
+/**
+ * The perimeter LED boards' texture: BOARD_ROWS rows of 15 panels (36 px each, 0.9 m board). Row 0 is o.panels (the
+ * 2D boards' set), row 1 a game campaign (çini, white and dark panels: MENAJER 26, FAIR PLAY, SAYGI, the city), row 2
+ * the home club's colours end to end, rows 3/4 the goal flash of the home / away side (GOL and the club's name on its
+ * colours). No real sponsors. Each panel is lit edge to edge as an LED board is on television, with a faint pixel grid.
+ */
+function boardCanvas(panels, font, o = {}) {
+  const pp = 34, RH = 36, c = document.createElement('canvas'); c.width = 15 * 8 * pp; c.height = RH * BOARD_ROWS; const g = c.getContext('2d');
+  const up = (t) => (t ? String(t).toLocaleUpperCase('tr') : '');
+  const kits = o.kits || [], k0 = kits[0] || {}, k1 = kits[1] || {};
+  const lum = (hx) => { const m = /^#?([0-9a-f]{6})$/i.exec(hx || ''); if (!m) return 0.5; const v = parseInt(m[1], 16); return (0.2126 * (v >> 16 & 255) + 0.7152 * (v >> 8 & 255) + 0.0722 * (v & 255)) / 255; };
+  const inkOn = (face, pref) => (pref && Math.abs(lum(pref) - lum(face)) > 0.3 ? pref : lum(face) > 0.55 ? '#14191c' : '#F4F7F6');
+  const city = up(o.city), club = up(o.name);
+  // an LED board is lit, not painted: a white face at full value blooms into a glare on the night picture, so the
+  // brightest faces are held to ~70 % (the lettering keeps its contrast)
+  const dim = (hx) => { const L = lum(hx); if (L <= 0.68) return hx; const v = parseInt(hx.slice(1), 16), k = 0.68 / L; const ch = (n) => Math.round((v >> n & 255) * k).toString(16).padStart(2, '0'); return '#' + ch(16) + ch(8) + ch(0); };
+  const panel = (row, i, face, ink, text, face2) => {
+    face = dim(face); if (face2) face2 = dim(face2);
+    const px = i * 8 * pp, y0 = row * RH; const gr = g.createLinearGradient(0, y0, 0, y0 + RH); gr.addColorStop(0, face); gr.addColorStop(1, face2 || face); g.fillStyle = gr; g.fillRect(px, y0, 8 * pp, RH);
+    if (text) { g.fillStyle = ink; g.font = `800 25px ${font}`; g.fillText(text, px + 4 * pp, y0 + RH / 2 + 1, 7.2 * pp); }
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(px, y0, 2, RH);
+  };
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  // row 0: the given panels, brighter (the empty ones carry the club or the game's mark instead of a dark gap)
+  for (const P of panels) {
+    const face = P.face || (P.i % 4 === 1 ? '#0E6F7C' : P.i % 4 === 2 ? '#A9B4B2' : '#1C4B58');
+    const text = P.text || (P.i % 8 === 2 ? club || 'MENAJER 26' : 'MENAJER 26');
+    const ink = P.face ? inkOn(face, P.ink) : P.i % 4 === 2 ? '#14191c' : P.i % 4 === 1 ? '#F2C14E' : '#EAF2EE';
+    panel(0, P.i, face, ink, text, P.face ? null : face === '#A9B4B2' ? '#97A3A1' : '#11303A');
+  }
+  const C1 = ['MENAJER 26', 'FAIR PLAY', city || 'MENAJER 26', 'SAYGI', 'MENAJER 26'];
+  for (let i = 0; i < 15; i++) {
+    const f = i % 3 === 0 ? '#1A8381' : i % 3 === 1 ? '#AEB8B6' : '#11181C';
+    panel(1, i, f, i % 3 === 1 ? '#0F3B45' : i % 3 === 0 ? '#FFFFFF' : '#F2C14E', C1[i % 5]);
+    const hf = k0.main || '#C8102E', hs = k0.sec && k0.sec !== k0.main ? k0.sec : null;
+    panel(2, i, i % 2 ? (hs && lum(hs) > 0.12 ? hs : '#F2F4F3') : hf, i % 2 ? inkOn(hs && lum(hs) > 0.12 ? hs : '#F2F4F3', hf) : inkOn(hf, hs), i % 2 ? city || 'MENAJER 26' : club || 'MENAJER 26');
+    for (const [row, k, nm] of [[3, k0, club], [4, k1, up(o.awayName)]]) { const f2 = k.main || (row === 3 ? '#C8102E' : '#1C3F94'), s2 = k.sec && k.sec !== k.main ? k.sec : null;
+      panel(row, i, i % 2 ? (s2 || '#F2F4F3') : f2, i % 2 ? inkOn(s2 || '#F2F4F3', f2) : inkOn(f2, s2), i % 2 ? nm || 'GOL' : 'GOOOL'); }
+  }
+  g.fillStyle = 'rgba(0,0,0,.16)'; for (let y = 0; y < c.height; y += 3) g.fillRect(0, y, c.width, 1);   // LED rows
   return c;
 }
 
@@ -558,8 +592,13 @@ export function buildStadium(THREE, o) {
       const fg = keep(new THREE.PlaneGeometry(0.42, 0.3, 6, 1)); fg.translate(0.21, 0, 0); const f = new THREE.Mesh(fg, flagM); f.position.copy(V(x, y, 1.35)); f.castShadow = true; group.add(f); flags.push({ f, base: Float32Array.from(fg.attributes.position.array), ph: x * 0.1 + y }); } }
 
   // ---------- ad boards ----------
-  const bTex = keep(new THREE.CanvasTexture(boardCanvas(o.panels, o.font))); bTex.colorSpace = THREE.SRGBColorSpace; bTex.anisotropy = 8; bTex.wrapS = THREE.RepeatWrapping;
-  const boardM = std({ map: bTex, emissiveMap: bTex, emissive: 0xffffff, emissiveIntensity: night ? 1.25 : 0.35, roughness: 0.5 });
+  // the boards rotate as on television: the whole ribbon cuts to the next set every ~25 s (texture rows, BOARD_ROWS),
+  // and after a goal it flashes the scoring club's GOL set for a spell (update / react below)
+  const bTex = keep(new THREE.CanvasTexture(boardCanvas(o.panels, o.font, o))); bTex.colorSpace = THREE.SRGBColorSpace; bTex.anisotropy = 8; bTex.wrapS = THREE.RepeatWrapping;
+  bTex.repeat.set(1, 1 / BOARD_ROWS); bTex.offset.set(0, 1 - 1 / BOARD_ROWS);
+  const BOARD_E = night ? 1.25 : 0.55;
+  const boardM = std({ map: bTex, emissiveMap: bTex, emissive: 0xffffff, emissiveIntensity: BOARD_E, roughness: 0.5 });
+  const boards = { row: 0, goal: -1, goalT: 0, flick: 0 };
   const backM = std({ color: 0x14191c, roughness: 0.9 });
   const board = (x0, y0, x1, y1, rep, off) => {
     const len = Math.hypot(x1 - x0, y1 - y0); const geo = keep(new THREE.PlaneGeometry(len, 0.9)); const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, off + uv.getX(i) * rep);
@@ -856,11 +895,20 @@ export function buildStadium(THREE, o) {
         if (aPart > 1.5) vColor.xyz = hair * 0.8; else if (aPart > 0.5) vColor.xyz = skin * 0.72; }`).replace('#include <begin_vertex>', `#include <begin_vertex>
       vec3 ip = vec3(instanceMatrix[3]); vec4 wp4 = modelMatrix * vec4(ip, 1.0);
       float ph = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453);
-      float hy = uHype + (aAway > 0.5 ? uSideHype.y : uSideHype.x);
+      float bq = step(1.5, aAway), sd = aAway - 2.0 * bq;
+      float hy = (uHype + (sd > 0.5 ? uSideHype.y : uSideHype.x)) * (1.0 - 0.7 * bq);
       float jump = hy * max(0.0, sin(uTime * (6.0 + ph * 5.0) + ph * 6.283)) * 0.32;
-      float ang = atan(wp4.z - 34.0, wp4.x - 52.5); float wv = uWave < 0.0 ? 0.0 : exp(-pow(mod(ang - uWave + 3.14159, 6.28318) - 3.14159, 2.0) * 30.0);
-      float stand = clamp(hy * 1.6 + wv, 0.0, 1.0);
-      transformed.y *= 1.0 + 0.45 * stand; transformed.y += jump + wv * 0.45 + 0.025 * sin(uTime * 1.3 + ph * 40.0);
+      float ang = atan(wp4.z - 34.0, wp4.x - 52.5); float wv = uWave < 0.0 ? 0.0 : exp(-pow(mod(ang - uWave + 3.14159, 6.28318) - 3.14159, 2.0) * 30.0) * (1.0 - bq);
+      // the impostor crowd's open-play life, cheaply (no arms here): a fan now and then half-rises or sways for a moment,
+      // and the away block and the home end sing and bounce together for a spell every half minute or so
+      float ph2 = fract(ph * 7.31 + 0.13); float gq = fract(uTime / (7.0 + ph2 * 9.0) + ph * 3.7);
+      float act = smoothstep(0.0, 0.025, gq) * (1.0 - smoothstep(0.1, 0.13, gq)) * (1.0 - bq);
+      float kop = (1.0 - bq) * max(step(0.5, aAway), step(57.0, 52.5 - wp4.x));
+      float cs = fract(uTime / 34.0 + 0.5 * step(0.5, aAway)); float cw = kop * smoothstep(0.5, 0.56, cs) * (1.0 - smoothstep(0.9, 0.96, cs));
+      float chant = cw * max(0.0, sin(uTime * 12.566 + ph * 0.9)) * (0.07 + 0.06 * ph2);
+      float stand = clamp(hy * 1.6 + wv + act * 0.45 * step(0.55, ph2) + cw * 0.5, 0.0, 1.0);
+      transformed.y *= 1.0 + 0.45 * stand; transformed.y += jump + chant + wv * 0.45 + 0.025 * sin(uTime * 1.3 + ph * 40.0);
+      transformed.x += 0.05 * act * sin(uTime * 7.0 + ph * 20.0);
       if (aPart < 0.5 && transformed.y > 0.5) transformed.x *= 1.0 + 0.5 * stand * step(0.6, ph);
       if (distance(ip, uEye.xyz) < uEye.w) transformed *= 0.0;   // the seat view hides the fans right around the eye`);
   };
@@ -1018,14 +1066,21 @@ export function buildStadium(THREE, o) {
       crowdU.uTime.value = t; hype.v += (hype.base - hype.v) * Math.min(1, dt * 0.35); crowdU.uHype.value = Math.max(0, hype.v);
       hype.side[0] *= Math.exp(-dt * 0.3); hype.side[1] *= Math.exp(-dt * 0.3); crowdU.uSideHype.value.set(hype.side[0], hype.side[1]);
       if (hype.wave >= 0) { hype.waveT += dt; crowdU.uWave.value = (hype.wave + hype.waveT * 0.55) % TAU; if (hype.waveT > 24) { hype.wave = -1; crowdU.uWave.value = -1; } }
+      { const B = boards; let row = Math.floor(t / 25) % BOARD_ROT; if (B.goal >= 0) { B.goalT += dt; if (B.goalT > 9) B.goal = -1; else row = 3 + B.goal; }
+        if (row !== B.row) { B.row = row; B.flick = 0.18; bTex.offset.y = 1 - (row + 1) / BOARD_ROWS; }
+        B.flick = Math.max(0, B.flick - dt); boardM.emissiveIntensity = BOARD_E * (1 - 2.5 * B.flick); }
       for (const F of flags) { const pa = F.f.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { const x = F.base[i * 3]; pa.setZ(i, Math.sin(t * 5 + F.ph + x * 9) * 0.05 * x / 0.42 * 2); } pa.needsUpdate = true; }
       // nets: the ball in the net pushes the back out (a spring that overshoots and wobbles back, ~1.4 Hz, lightly
       // damped), a ripple runs out over the mesh from where it struck, the roof sags with the back; at rest nothing moves
       for (const N of nets) {
+        // the ball pushes the back out where it touches it (its depth past the back net at its height, as built above):
+        // the net goes with the ball, and when the ball leaves it the spring takes the net back past rest and wobbles
         const inside = ball && (N.s ? ball.x > 105.05 : ball.x < -0.05) && Math.abs(ball.y - 34) < 3.8 && ball.z < 2.5;
-        let push = 0; if (inside) { const depth = Math.abs(ball.x - N.gx); if (depth > 0.9) { push = Math.min(0.5, (depth - 0.9) * 0.6 + 0.22); if (N.push < 0.05 && N.b < 0.08) N.u = 0; N.by = ball.y; N.bz = ball.z; } }
-        N.push = push; const h = Math.min(dt, 0.05);
-        if (h > 0) { N.bv += (-77 * (N.b - push) - 4.4 * N.bv) * h; N.b += N.bv * h; N.u += h; }
+        const h = Math.min(dt, 0.05); let cont = 0;
+        if (inside) { const z = Math.min(2.0, Math.max(0, ball.z)); cont = Math.min(0.6, Math.abs(ball.x - N.gx) + 0.11 - (1.2 + 1.0 * (1 - z / 2.0))); }
+        if (cont > 0) { if (N.push <= 0 && N.b < 0.08) N.u = 0; N.by = ball.y; N.bz = ball.z; if (cont > N.b) { if (h > 0) N.bv = Math.max(N.bv, (cont - N.b) / h); N.b = cont; } }
+        N.push = cont;
+        if (h > 0) { N.bv += (-77 * N.b - 4.4 * N.bv) * h; N.b += N.bv * h; N.u += h; if (cont > 0 && N.b < cont) { N.b = cont; N.bv = Math.max(0, N.bv); } }
         if (Math.abs(N.b) > 0.002 || Math.abs(N.bv) > 0.01 || N.u < 2.5 || N.t > 0) {
           const rip = N.u < 2.5 ? 0.07 * Math.exp(-N.u * 1.8) * Math.min(1, N.u * 8) : 0;
           const at = (y, z) => { const dy = y - N.by, dz = (z - N.bz) * 1.25; const d2 = dy * dy + dz * dz, r = Math.sqrt(d2);
@@ -1043,7 +1098,7 @@ export function buildStadium(THREE, o) {
     setEye(x, y, z, r) { crowdU.uEye.value.set(x, y, z, r || 0); },
     /** Crowd reaction: 'goal' (side scoring), 'chance', 'wave', 'tension' (0..1). */
     react(k, side, amt) {
-      if (k === 'goal') { hype.v = 1.1; if (side === 0 || side === 1) hype.side[side ? 1 : 0] = 0.9; }
+      if (k === 'goal') { hype.v = 1.1; if (side === 0 || side === 1) { hype.side[side ? 1 : 0] = 0.9; boards.goal = side; boards.goalT = 0; } }
       else if (k === 'chance' || k === 'save' || k === 'miss') hype.v = Math.max(hype.v, 0.6);
       else if (k === 'kickoff') hype.v = Math.max(hype.v, 0.5);
       else if (k === 'wave' && hype.wave < 0) { hype.wave = 0; hype.waveT = 0; }

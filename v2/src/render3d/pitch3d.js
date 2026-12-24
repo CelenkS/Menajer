@@ -30,7 +30,7 @@ import { AR, offsideLine, arFor } from '../render/officials.js';
 import { INK, FONT, fontsReady } from '../render/palette.js';
 import { lookFor } from '../render/sprites.js';
 import { refereeKit } from '../render/kits.js';
-import { walkFarAt, walkOrder, ceremonyShotFar, walkoutAt, walkoutShot, CERE_DUR } from '../render/ceremony.js';
+import { walkFarAt, walkOrder, ceremonyShotFar, walkoutAt, walkoutShot, offiWalkAt, coachWalkAt, CERE_DUR } from '../render/ceremony.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -105,7 +105,7 @@ export function createPitch3d(canvas, o) {
   const C0 = o.crowd || {}; const SD = o.stadium || C0.stadium || {};
   const stOpts = () => ({ night, lite, floodlit: true, sunDir: [KEYDIR.x, KEYDIR.y, KEYDIR.z], kits, crowd: o.crowd, crowdK: TIER.crowdK, crowdImp: true, panels: boardPanels(o.city, C0.name, kits[0]), font: FONT, seed: 11,
     seats: o.seats || C0.seats || (o.big ? 42000 : 24000), colors: o.colors || C0.colors || [C0.hc || kits[0].main, C0.hc2 || kits[0].sec],
-    roof: SD.roof, pitch: SD.pitch, kind: SD.kind, name: C0.name, city: o.city, country: o.country || C0.country || '', clubId: o.clubId ?? C0.clubId, style: o.style || C0.style });
+    roof: SD.roof, pitch: SD.pitch, kind: SD.kind, name: C0.name, awayName: (o.teams && o.teams[1] && (o.teams[1].short || o.teams[1].name)) || '', city: o.city, country: o.country || C0.country || '', clubId: o.clubId ?? C0.clubId, style: o.style || C0.style });
   // the national weather sets the air: fog colour/range and exposure (render3d/stadium.js stadiumStyleFor)
   let EXPO = night ? 1.05 : 1.1;
   const applyEnv = (E) => { if (!E) return; scene.fog.color.setHex(E.fog); scene.fog.near = E.near; scene.fog.far = E.far; scene.background.setHex(E.fog); EXPO = night ? E.exposure * 0.86 : 1.1; renderer.toneMappingExposure = EXPO; };
@@ -300,19 +300,25 @@ export function createPitch3d(canvas, o) {
     const fl = view.track && view.track.flagAt ? view.track.flagAt(view.t) : null;
     for (let i = 0; i < 3; i++) {
       const a = official(i); let tx, ty;
-      if (i < 2) { tx = offsideLine(pl, AR[i].half, ball.x); ty = AR[i].y; }
-      else { tx = clamp(ball.x - 8 * Math.sign(ball.x - 52.5 || 1) * 0.6, 12, 93); ty = clamp(ball.y + (ball.y < 34 ? 11 : -11), 6, 62); }
-      if (view.jumped) { a.x = tx; a.y = ty; a.vx = a.vy = 0; }
-      const k = Math.min(1, dt * 3); a.vx += (clamp((tx - a.x) * 1.8, -7, 7) - a.vx) * k; a.vy += (clamp((ty - a.y) * 1.2, -6, 6) - a.vy) * k;
-      a.x += a.vx * Math.min(0.1, dt); a.y += a.vy * Math.min(0.1, dt); const sp = Math.hypot(a.vx, a.vy);
+      const wk = view.cere ? offiWalkAt(i, WK.tc, WK.kind, stadium.tunnel || undefined) : null;   // walk-outs: out of the tunnel ahead of the teams
+      if (wk) { a.x = wk.x; a.y = wk.y; a.vx = wk.vx; a.vy = wk.vy; }
+      else {
+        if (i < 2) { tx = offsideLine(pl, AR[i].half, ball.x); ty = AR[i].y; }
+        else { tx = clamp(ball.x - 8 * Math.sign(ball.x - 52.5 || 1) * 0.6, 12, 93); ty = clamp(ball.y + (ball.y < 34 ? 11 : -11), 6, 62); }
+        if (view.jumped) { a.x = tx; a.y = ty; a.vx = a.vy = 0; }
+        const k = Math.min(1, dt * 3); a.vx += (clamp((tx - a.x) * 1.8, -7, 7) - a.vx) * k; a.vy += (clamp((ty - a.y) * 1.2, -6, 6) - a.vy) * k;
+        a.x += a.vx * Math.min(0.1, dt); a.y += a.vy * Math.min(0.1, dt);
+      }
+      const sp = Math.hypot(a.vx, a.vy);
       const ca = Math.cos(a.ang), sa = Math.sin(a.ang); const adir = sp > 0.25 ? Math.atan2((a.vx * sa - a.vy * ca) / sp, (a.vx * ca + a.vy * sa) / sp) : 0;
       a.ph += sp * Math.min(0.1, dt) / cycleLen(Math.max(0.3, sp), adir) * TAU;
-      const face = i < 2 && sp < 1.2 ? Math.atan2(34 - a.y, 0) : sp > 0.8 && !(i < 2) ? Math.atan2(a.vy, a.vx) : i < 2 ? Math.atan2(0, a.vx) : Math.atan2(ball.y - a.y, ball.x - a.x);
+      const face = wk ? (sp > 0.3 ? Math.atan2(a.vy, a.vx) : WK.kind === 'cere' ? Math.PI / 2 : Math.atan2(34 - a.y, 52.5 - a.x))
+        : i < 2 && sp < 1.2 ? Math.atan2(34 - a.y, 0) : sp > 0.8 && !(i < 2) ? Math.atan2(a.vy, a.vx) : i < 2 ? Math.atan2(0, a.vx) : Math.atan2(ball.y - a.y, ball.x - a.x);
       a.ang += shortest(a.ang, face) * Math.min(1, dt * 6); if (view.jumped) a.ang = face;
       locomotion(a.P, a.ph, sp, loOpts(view.t + i, adir, 0, false, 'R', false, a.fig.scale * figK));
       if (i < 2 && fl && arFor(fl.x) === i && fl.u < 3) { a.P[i ? CH.shR : CH.shL] = 2.9; a.P[i ? CH.elR : CH.elL] = 0.05; }
-      applyPose(a.fig, a.P); a.fig.root.position.set(a.x, 0, a.y); a.fig.root.scale.setScalar(a.fig.scale * figK); if (!view.cere) footShadow(a.x, a.y, a.ang, false, figK); a.fig.root.rotation.y = Math.atan2(Math.cos(a.ang), Math.sin(a.ang));
-      a.fig.root.visible = !view.cere;
+      applyPose(a.fig, a.P); a.fig.root.position.set(a.x, 0, a.y); a.fig.root.scale.setScalar(a.fig.scale * figK); footShadow(a.x, a.y, a.ang, false, figK); a.fig.root.rotation.y = Math.atan2(Math.cos(a.ang), Math.sin(a.ang));
+      a.fig.root.visible = true;
     }
   }
 
@@ -340,8 +346,15 @@ export function createPitch3d(canvas, o) {
   function updateCoaches(view, dt, frame) {
     for (let k = 0; k < 2; k++) {
       const c = coach(k); if (!c) return; const R = c.fig.root;
-      if (view.cere) { R.visible = false; continue; }
       c.t += dt; const r = c.r; const G = frame.goal;
+      if (view.cere) {   // walk-outs: out of the tunnel at a walk to the technical area (render/ceremony.js coachWalkAt)
+        const w = coachWalkAt(k, WK.tc, WK.kind, stadium.tunnel || undefined); const sp = Math.hypot(w.vx, w.vy);
+        const fb = sp > 0.2 ? Math.atan2(w.vy, w.vx) : Math.PI / 2; c.ang += shortest(c.ang, fb) * Math.min(1, dt * 4); if (view.jumped) c.ang = fb;
+        c.ph += sp * Math.min(0.1, dt) / cycleLen(Math.max(0.3, sp), 0) * TAU; c.x = w.x; c.y = w.y; c.vx = w.vx; c.vy = w.vy; c.tx = w.x; c.ty = w.y; c.next = 0; c.gw = 0; c.g = 0;
+        locomotion(c.P, c.ph, sp, loOpts(view.t + 3 + k, 0, 0, false, 'R', false, c.fig.scale * figK)); coachPose(c.P, 0, { w: 0, t: c.t });
+        applyPose(c.fig, c.P); R.position.set(c.x, 0, c.y); R.scale.setScalar(c.fig.scale * figK); R.rotation.y = Math.atan2(Math.cos(c.ang), Math.sin(c.ang)); R.visible = true;
+        if (c.fig.setLod) c.fig.setLod(Math.max(TIER.lod, 1)); footShadow(c.x, c.y, c.ang, false, figK); soleShadows(c.fig, c.ang, figK); continue;
+      }
       // pacing: a new spot in the area every few seconds, drawn a little along the line with the ball
       if (view.jumped) { c.next = 0; }
       if (c.t > c.next) { c.next = c.t + 3 + r() * 6; c.tx = COACH_X[k] + clamp((ball.x - COACH_X[k]) * 0.1, -2.4, 2.4) + (r() - 0.5) * 2.4; c.ty = COACH_Y + (r() - 0.5) * 0.45; }
@@ -514,9 +527,9 @@ export function createPitch3d(canvas, o) {
   // they come out of the canopy on the far side (walkFarAt), into a line facing the broadcast side, on the 3D camera
   // script (ceremonyShotFar). Second half (view.s.walk, set by the director on resume): out of the canopy at a jog
   // towards their kick-off spots, on one pitch-side camera, until the cut to the kick-off. Positions are staged on a copy.
-  const WK = { key: '', idx: new Map(), s: { players: [], ball: null, frame: null, t: 0 }, ps: [] };
+  const WK = { key: '', idx: new Map(), s: { players: [], ball: null, frame: null, t: 0 }, ps: [], tc: 0, kind: 'cere' };
   function stageWalk(view, S) {
-    const W = S.walk; const tc = W ? W.t : view.t + CERE_DUR; const tun = stadium.tunnel || undefined;
+    const W = S.walk; const tc = W ? W.t : view.t + CERE_DUR; const tun = stadium.tunnel || undefined; WK.tc = tc; WK.kind = W ? 'walk' : 'cere';
     const key = S.players.map((q) => q.id).join(',');
     if (key !== WK.key) { WK.key = key; WK.idx = walkOrder(S.players.map((q) => { const inf = view.info(q.id) || {}; return { id: q.id, side: q.side ?? inf.side, gk: !!(inf.gk ?? q.gk), num: inf.num ?? q.num }; })); }
     const out = WK.s; out.players.length = 0; out.ball = W ? S.ball : { x: 52.5, y: 96, z: 0, vx: 0, vy: 0, owner: null }; out.frame = S.frame; out.t = S.t; out.next = S.next; out.u = S.u;
@@ -524,7 +537,7 @@ export function createPitch3d(canvas, o) {
     S.players.forEach((q, k) => { const i = WK.idx.get(q.id) || 0; const w = W ? walkoutAt(q, q.side, i, tc, tun, (q.side ? 1 : -1) * (mx < 0 ? -1 : 1)) : walkFarAt(q.side, i, tc, tun);
       const p = WK.ps[k] || (WK.ps[k] = {}); p.id = q.id; p.side = q.side; p.x = w.x; p.y = w.y; p.vx = w.vx; p.vy = w.vy; p.odo = 0; out.players.push(p); });
     if (W) { view.cere = { lights: 1, walk: true }; view.names = 'none'; view.jumped = view.jumped || W.t <= 0.05; }
-    view.cine = W ? walkoutShot(tc) : ceremonyShotFar(tc); view.cere.own = true;
+    view.cine = W ? walkoutShot(tc) : ceremonyShotFar(tc, false); view.cere.own = true;   // (3D draws no card mosaics: setTifo is a no-op, so the first shot is the tunnel)
     return out;
   }
 

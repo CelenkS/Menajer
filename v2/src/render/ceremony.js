@@ -100,9 +100,13 @@ const SHOTS_FAR = [
   // 3) low, in front of the line-up, pushing in
   [9.4, CERE_DUR, { mode: 'tv', px: 52.5, py: 37, pz: 4.4, lx: 52.5, ly: LINE_F, lz: 1.3, visW: 36 }, { mode: 'tv', px: 52.5, py: 32, pz: 3.7, lx: 52.5, ly: LINE_F, lz: 1.35, visW: 30 }],
 ];
-/** 3D ceremony camera at time t. @param {number} t */
-export function ceremonyShotFar(t) {
-  const s = SHOTS_FAR.find((q) => t < q[1]) || SHOTS_FAR[SHOTS_FAR.length - 1];
+/** First shot when there is no end-stand choreography to show: low, just off the far canopy's axis, looking into it;
+ * the teams come down the tunnel towards the lens and out past it (instead of a still stand). */
+const SHOT_TUNNEL = [0, 4.2, { mode: 'tv', px: 54.8, py: 11, pz: 1.6, lx: 52.5, ly: -5.5, lz: 1.35, visW: 7.5 }, { mode: 'tv', px: 56, py: 13.5, pz: 1.8, lx: 52.5, ly: -1.2, lz: 1.15, visW: 12 }];
+/** 3D ceremony camera at time t; choreo: an end-stand choreography is on show (the first shot frames it), else the
+ * first shot looks down the players' tunnel. @param {number} t @param {boolean} [choreo] */
+export function ceremonyShotFar(t, choreo = false) {
+  const s = !choreo && t < SHOT_TUNNEL[1] ? SHOT_TUNNEL : SHOTS_FAR.find((q) => t < q[1]) || SHOTS_FAR[SHOTS_FAR.length - 1];
   return lerpShot(s[2], s[3], (t - s[0]) / (s[1] - s[0]));
 }
 
@@ -120,8 +124,38 @@ export function walkoutAt(spot, side, i, t, tun = TUNNEL_FAR, col = side ? 1 : -
   const s = col < 0 ? -1 : 1, dir = tun.y1 > tun.y0 ? 1 : -1, cx = tun.x + s * 0.8, y0 = tun.y0 - dir;
   return along([[cx, y0], [cx, tun.y1 + dir * 2.2], [spot.x, spot.y]], t, 0.6 + i * 0.2 - Math.abs(tun.y1 - y0) / WALK2_V, WALK2_V);
 }
+/** The head coaches' technical areas (render3d/pitch3d.js: in front of the dugouts on the far touchline). */
+export const COACH_AREA = [[42.5, -1.4], [62.5, -1.4]];
+/**
+ * The match officials in a walk-out (3D far tunnel): they come out first, side by side (assistant, referee, assistant),
+ * the teams' two columns behind them. Ceremony (kind 'cere', ceremony time t): into the middle of the line-up, between
+ * the two teams, facing the main stand. Second half (kind 'walk', walk time t): the referee to the centre circle, each
+ * assistant towards his touchline and half (render/officials.js AR: far touchline right half, near touchline left half).
+ * i: 0, 1 assistants (AR order), 2 referee. Pure. @returns {{x:number,y:number,vx:number,vy:number,done:boolean}}
+ */
+export function offiWalkAt(i, t, kind = 'walk', tun = TUNNEL_FAR) {
+  const dir = tun.y1 > tun.y0 ? 1 : -1, y0 = tun.y0 - dir, o = i === 2 ? 0 : i === 0 ? 0.9 : -0.9, x = tun.x + o;
+  if (kind === 'cere') return along([[x, y0], [x, LINE_F]], t, START - 1.3 - (tun.y1 - y0) / WALK, WALK);
+  const end = i === 2 ? [tun.x + 4, 34 - dir * 9] : i === 0 ? [tun.x + 22, tun.y1 + dir * 1.2] : [tun.x - 25, 34 + dir * 35.4];
+  return along([[x, y0], [x, tun.y1 + dir * 1.4], end], t, -0.9 - Math.abs(tun.y1 - y0) / WALK2_V, WALK2_V);
+}
+/**
+ * The head coaches in a walk-out: out of the tunnel at a walk to their technical areas (k 0 home, 1 away): in the
+ * ceremony behind the teams, in the second half just ahead of the officials. kind/t as offiWalkAt. Pure. @returns {{x:number,y:number,vx:number,vy:number,done:boolean}}
+ */
+export function coachWalkAt(k, t, kind = 'walk', tun = TUNNEL_FAR) {
+  const dir = tun.y1 > tun.y0 ? 1 : -1, y0 = tun.y0 - dir, x = tun.x + (k ? 0.5 : -0.5), A = COACH_AREA[k];
+  const t0 = kind === 'cere' ? 2.4 : -1.6 - Math.abs(tun.y1 - y0) / 1.6;   // ceremony: in behind the last player; second half: out first
+  return along([[x, y0], [x, tun.y1 + dir * 0.5], [A[0] + (k ? -0.8 : 0.8), A[1]]], t, t0, 1.6);
+}
 /** The near-side (2D) tunnel in walkoutAt's format. */
 export const TUNNEL_NEAR = { x: TUNNEL[0], y0: TUNNEL[1] + 1.2, y1: 69 };
+/** Second-half walk-out camera (2D): from the main stand over the near tunnel, the columns coming out below, then
+ * rising and opening as they spread to their halves. @param {number} t */
+export function walkoutShot2d(t) {
+  const u = Math.max(0, Math.min(1, t / WALK2_DUR)), e = u * u * (3 - 2 * u);
+  return { mode: 'tv', px: 52.5, py: 99 + 5 * e, pz: 15 + 9 * e, lx: 52.5, ly: 62 - 16 * e, lz: 1, visW: 38 + 40 * e, cy: 0.55 };
+}
 /** Second-half walk-out camera (3D): a pitch-side camera on halfway, half height, opening up as they spread out. @param {number} t */
 export function walkoutShot(t) {
   const u = Math.max(0, Math.min(1, t / WALK2_DUR)), e = u * u * (3 - 2 * u);

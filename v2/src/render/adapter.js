@@ -158,6 +158,7 @@ export function wrapEngine(api, o = {}) {
       bench: T.bench.filter((p) => !p.used && !(T.used || []).includes(p.id)).map(mkP), xiIds: T.xi.map((p) => p.id) }));
     if (m.pens) { S.pens = { score: m.pens.score, kicks: m.pens.kicks, n: m.pens.n }; stagePens(); }
     if (celeb) stageCelebration();
+    if (netBall) stageNet();
     if (pounce) stagePounce();
   }
   // goal celebration staging: the engine walks everyone back for the kick-off at once and puts the ball on the
@@ -235,7 +236,14 @@ export function wrapEngine(api, o = {}) {
       }
       q.x = s.x; q.y = s.y; q.vx = s.vx; q.vy = s.vy;
     }
-    if (u < 5.2) { S.ball.x = c.gx + c.dir * 1.3; S.ball.y = c.ny; S.ball.z = Math.max(0, c.nz - u * 1.6); S.ball.owner = null; }
+  }
+  // the ball in the net: the engine puts it on the centre spot in the tick it scores. For the view it carries on from
+  // where it was the tick before, at its speed, into the back of the net where the engine says it struck (e.net), rides
+  // the net out, drops and rolls back a little (netPath); it stays there until the kick-off walk-back is well under way.
+  let netBall = null, pb0 = null, pb1 = null, fresh = false;
+  function stageNet() {
+    const c = netBall; const u = S.t - c.t0; if (u > 5.3 || S.phase === 'live') { netBall = null; return; }
+    const p = netPath(c, u); S.ball.x = p[0]; S.ball.y = p[1]; S.ball.z = p[2]; S.ball.owner = null; S.ball.held = false;
   }
   // shoot-out staging: the engine does not move players during pens, so the presentation lines them up
   // (penLine below: one line across the centre circle, arm in arm, each team on its own half of the line).
@@ -264,7 +272,7 @@ export function wrapEngine(api, o = {}) {
       while (n-- > 0) {
         if (m.phase === 'end') break;
         if ((m.phase === 'ht' || m.phase === 'ftb' || m.phase === 'etb')) { refresh(); break; }
-        ctx.prevFlight = m.ball.flight || null; api.step(DT); S.t = +(m.tickN * DT).toFixed(1);
+        ctx.prevFlight = m.ball.flight || null; pb1 = pb0; pb0 = [S.ball.x, S.ball.y, S.ball.z]; api.step(DT); S.t = +(m.tickN * DT).toFixed(1);
         if (m.tickN % 10 === 0 && !m.pens && typeof m.ax === 'function') vizS.sample(m.ps.filter((p) => !p.off && !p.red).map((p) => (p.isGK || p === p.T?.gk ? Object.assign({}, p, { isGK: true }) : p)), (p) => m.ax(p), (p) => m.ay(p));   // every 1 s of match time (counts only: the saved size does not grow)
         ctx.t = S.t; ctx.flight = m.ball.flight; ctx.ball = m.ball;
         refresh(); ctx.minute = S.minute;
@@ -272,7 +280,9 @@ export function wrapEngine(api, o = {}) {
         pounceTick();
         for (; evIdx < m.events.length; evIdx++) { const i = evIdx;
           const raw = m.events[i]; const list = normalizeEvent(raw, ctx);
-          for (const e of list) { if (e.type === 'goal' && !e.og) { const sc = byId.get(e.by); const gx = S.dir[e.side] > 0 ? 105 : 0; celeb = { t0: S.t, side: e.side, scorer: e.by, gx, dir: S.dir[e.side] > 0 ? 1 : -1, cy: sc && sc.y < 34 ? 2.5 : 65.5, ny: e.net ? e.net.y : 34, nz: e.net ? e.net.z : 0.5 }; }
+          for (const e of list) { if (e.type === 'goal') { const gx = S.dir[e.side] > 0 ? 105 : 0, dir = gx ? 1 : -1; const v = pb1 ? Math.hypot(pb0[0] - pb1[0], pb0[1] - pb1[1], pb0[2] - pb1[2]) / DT : 16;
+              netBall = { t0: S.t - DT, x0: pb0[0], y0: pb0[1], z0: pb0[2], v, gx, dir, ny: e.net ? e.net.y : 34 + (pb0[1] - 34) * 1.1, nz: e.net ? e.net.z : pb0[2] }; fresh = true; }
+            if (e.type === 'goal' && !e.og) { const sc = byId.get(e.by); const gx = S.dir[e.side] > 0 ? 105 : 0; celeb = { t0: S.t, side: e.side, scorer: e.by, gx, dir: S.dir[e.side] > 0 ? 1 : -1, cy: sc && sc.y < 34 ? 2.5 : 65.5, ny: e.net ? e.net.y : 34, nz: e.net ? e.net.z : 0.5 }; }
             if (e.type === 'save' && !e.catch && e.kind !== 'smother' && !(e.raw && e.raw.to === 'corner')) { const k = byId.get(e.by); const gx = k ? (k.x < 52.5 ? 0 : 105) : 0; const out = gx ? -1 : 1;
               const from = [S.ball.x, S.ball.y], dy = e.dive === 'N' ? -1 : e.dive === 'S' ? 1 : (hashI(e.by + S.t * 10) % 2 ? 1 : -1);
               pounce = { t0: S.t, gk: e.by, side: e.side, from, kp: k ? [k.x, k.y] : from, to: [Math.min(104, Math.max(1, from[0] + out * 2.2)), Math.min(60, Math.max(8, from[1] + dy * 1.8))] }; }
@@ -280,6 +290,7 @@ export function wrapEngine(api, o = {}) {
             if (e.type === 'gk' && (e.k === 'smother' || e.k === 'pickup' || e.k === 'claim') && lastGather && lastGather.gk === e.by && S.t - lastGather.t < 1) continue;
             if (e.type === 'penkick') penKick = { t: S.t, dive: e.dive, scored: e.scored, how: e.how }; W.events.push(e); for (const f of listeners) { try { f(e); } catch (err) { console.error(err); } } }
         }
+        if (fresh) { fresh = false; if (celeb) stageCelebration(); if (netBall) stageNet(); }   // the goal tick itself: no frame with the ball on the centre spot
       }
     },
     resume() { if (m.phase === 'ht' || m.phase === 'ftb' || m.phase === 'etb') { api.resume(); refresh(); } },
@@ -307,4 +318,25 @@ export function penLine(players) {
     mine.forEach((p, i) => { const j = ((p.id * 2654435761) >>> 0) % 100 / 100; out.set(p.id, [52.5 + (j - 0.5) * 0.5, 34 + (side ? 1 : -1) * (0.6 + i * gap)]); });
   }
   return out;
+}
+
+/**
+ * The ball's way into the net after a goal (view only). c: {x0,y0,z0} the ball a tick before the engine's goal tick,
+ * v its speed (m/s), gx the goal line (0 or 105), dir +1/-1 into the net, ny/nz where it strikes the net; u seconds
+ * since (x0,y0,z0). It flies straight to the back net (whose depth falls from 2.2 m on the ground to 1.2 m at 2 m high,
+ * as stadium.js builds it), pushes it out by up to .55 m (faster shots further), comes back with it, drops with a small
+ * bounce and rolls back towards the line. Pure. @returns {number[]} [x, y, z]
+ */
+export function netPath(c, u) {
+  const R = 0.11, nz = Math.min(1.85, Math.max(R, c.nz)), ny = Math.min(34 + 3.5, Math.max(34 - 3.5, c.ny));
+  const back = (z) => 1.2 + 1.0 * (1 - Math.min(2, z) / 2);
+  const cx = back(nz) - R, s0 = (c.x0 - c.gx) * c.dir, v = Math.min(30, Math.max(8, c.v || 16));
+  const L = Math.hypot(cx - s0, ny - c.y0, nz - c.z0), tA = L / v;
+  const at = (d, y, z) => [c.gx + c.dir * d, y, Math.max(0, z)];
+  if (u <= tA) { const k = Math.max(0, u / tA); return at(s0 + (cx - s0) * k, c.y0 + (ny - c.y0) * k, c.z0 + (nz - c.z0) * k); }
+  const bm = Math.min(0.55, Math.max(0.18, v * 0.03)), tB = 0.14 + bm * 0.25; let w = u - tA;
+  if (w < 2 * tB) return at(cx + bm * Math.sin(Math.PI * w / (2 * tB)), ny, nz - 0.15 * w);
+  w -= 2 * tB; const z1 = Math.max(0, nz - 0.3 * tB), tf = Math.sqrt(2 * z1 / 9.8); let z = 0;
+  if (w < tf) z = z1 - 4.9 * w * w; else { const vb = 9.8 * tf * 0.35, w3 = w - tf; z = Math.max(0, vb * w3 - 4.9 * w3 * w3); }
+  return at(cx - 0.9 * (1 - Math.exp(-w * 1.6)), ny, z);
 }
