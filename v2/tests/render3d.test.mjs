@@ -378,3 +378,23 @@ test('goal celebration staging: team-mates reach the scorer within about 3 s (th
   }
   assert.ok(n >= 3, `goals ${n}`); assert.ok(ok >= Math.ceil(n * 0.6), `${ok}/${n} with a team-mate at the scorer by 3.2 s`);
 });
+test('gait: the planted foot holds through the pelvis turn and tilt (full leg chain), side-steps never cross the feet', () => {
+  // forward kinematics of render3d/body.js applyPose: hips at (lat, y, fwd) turned Ry(yaw)·Rz(−roll), thigh Rx(−th)·Rz(±ab), knee Rx(kn)
+  const rx = (v, a) => [v[0], v[1] * Math.cos(a) - v[2] * Math.sin(a), v[1] * Math.sin(a) + v[2] * Math.cos(a)];
+  const ry = (v, a) => [v[0] * Math.cos(a) + v[2] * Math.sin(a), v[1], -v[0] * Math.sin(a) + v[2] * Math.cos(a)];
+  const rz = (v, a) => [v[0] * Math.cos(a) - v[1] * Math.sin(a), v[0] * Math.sin(a) + v[1] * Math.cos(a), v[2]];
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const foot = (P, side) => { const th = P[side > 0 ? CH.thL : CH.thR], kn = P[side > 0 ? CH.knL : CH.knR], ab = P[side > 0 ? CH.abtL : CH.abtR];
+    const leg = rx(rz(add([0, -0.44, 0], rx([0, -0.43, 0], kn)), side * ab), -th);
+    return add([P[CH.lat], P[CH.y], P[CH.fwd]], ry(rz(add([side * 0.1, -0.05, 0], leg), -P[CH.roll]), P[CH.yaw])); };
+  for (const [sp, dir] of [[1.2, 0], [2.5, 0], [1.2, Math.PI / 2], [1.2, Math.PI]]) {
+    const P = newPose(); const dt = 1 / 120; let ph = 0; const cx = Math.cos(dir), cz = Math.sin(dir); const rec = []; let gap = 9;
+    for (let f = 0; f < 480; f++) { ph += sp * dt / cycleLen(sp, dir) * 2 * Math.PI; locomotion(P, ph, sp, { dir, t: f * dt });
+      const a = foot(P, 1); rec.push([f * dt * sp * cz + a[0], a[1], f * dt * sp * cx + a[2]]); gap = Math.min(gap, a[0] - foot(P, -1)[0]); }
+    let mn = 9; for (const r of rec) mn = Math.min(mn, r[1]);
+    const sl = []; for (let f = 1; f < rec.length; f++) if (rec[f][1] < mn + 0.015 && rec[f - 1][1] < mn + 0.015) sl.push(Math.hypot(rec[f][0] - rec[f - 1][0], rec[f][2] - rec[f - 1][2]) / dt / sp);
+    sl.sort((x, y) => x - y); const med = sl[sl.length >> 1];
+    assert.ok(med < 0.05, `sp ${sp} dir ${dir.toFixed(2)}: planted foot moves at ${med.toFixed(3)} x body speed`);
+    assert.ok(gap > 0.1, `sp ${sp} dir ${dir.toFixed(2)}: feet ${gap.toFixed(2)} m apart at the closest (crossed if < 0)`);
+  }
+});

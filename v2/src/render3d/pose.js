@@ -43,7 +43,7 @@ export function neutral(P) {
 export const DRIB_K = 0.88;
 export function cycleLen(sp, dir = 0) {
   let c;
-  if (sp <= 1.5) c = 1.0 + 0.25 * sp;
+  if (sp <= 1.5) c = 0.55 + 0.55 * sp;   // slow walking: short, quick steps (a long slow step had to be shortened on the legs and slid)
   else if (sp <= 4) c = 1.375 + (sp - 1.5) * 0.5;
   else c = Math.min(4.0, 2.625 + (sp - 4) * 0.28);
   if (dir) { const cx = Math.cos(dir); c *= 1 - 0.42 * Math.abs(Math.sin(dir)) - 0.3 * Math.max(0, -cx); }
@@ -65,6 +65,7 @@ export function settle(P) {
 
 // ---- two-bone leg IK (hip joint → ankle), results in module scratch (no allocation) ----
 const LL = LEG.LT + LEG.LS; let ikTh = 0, ikKn = 0, ikAb = 0;
+const HIP_X = 0.1;   // hip joints' half spacing (render3d/body.js HIPX)
 /** Thigh flexion / knee flexion that put the ankle dx forward and dy below the hip joint (sagittal). */
 function ik2(dx, dy) {
   let d = Math.sqrt(dx * dx + dy * dy); if (d > LL * 0.997) d = LL * 0.997; if (d < 0.3) d = 0.3;
@@ -112,7 +113,7 @@ export function locomotion(P, ph, sp, o = {}) {
   // covers the same ground per cycle (cadence from the real speed), so its stride is that much shorter on its own legs,
   // else the planted foot slides back by (scale − 1) × speed; dribbling: shorter, quicker steps (the caller's
   // cycle is DRIB_K shorter too)
-  const S = D * C * sstep(sp / 0.7) * (dr ? DRIB_K : 1) / Math.max(0.5, o.scale || 1);
+  const S = D * C * sstep(sp / 0.3) * (dr ? DRIB_K : 1) / Math.max(0.5, o.scale || 1);
   const aTd = 0.42 - 0.04 * spr;                        // share of the contact ahead of the hip
   const xTd = S * aTd, xTo = xTd - S;
   // hip-joint height: mid-stance knee flexion sets it; walking vaults over the leg (highest mid-stance), running
@@ -138,15 +139,31 @@ export function locomotion(P, ph, sp, o = {}) {
   const knPk = (0.95 + 0.62 * run + 0.72 * spr) * w + 0.1;            // heel recovery (≈ 2.3 rad sprinting: heel to the seat)
   const sk = 0.3 + 0.08 * run;                                         // swing share where the knee is most folded
   const ftHs = (-0.22 * (1 - run) - 0.08 * run * (1 - spr) + 0.12 * spr) * w;   // heel strike (walk/jog) → forefoot (sprint)
+  // the legs hang from the pelvis, which turns (yaw) and tilts (roll) through the step: the planted foot's target is
+  // taken back through that turn, else it swung with the pelvis (a sideways slide of a few cm per step, the most
+  // visible slip left at a walk)
+  const swL0 = Math.cos(TAU * (uL - D - 0.03));
+  const yaw0 = (0.06 * w + 0.03 * run) * swL0 * (1 - 0.6 * ath), roll0 = 0.028 * w * (1 - 0.6 * run) * Math.cos(TAU * (uL - (D + 1) / 2)) + (w < 1 ? (1 - w) * 0.025 * Math.sin(t * 0.45) : 0);
+  const cyw = Math.cos(yaw0), syw = Math.sin(yaw0), crl = Math.cos(roll0), srl = Math.sin(roll0);
+  const plant = (fwd, out, down, side) => {   // figure-space target → pelvis-space (inverse of Ry(yaw)·Rz(−roll)), then ik3
+    const tx = side * (HIP_X + out), ty = -LEG.HJ - down, tz = fwd;
+    const ax = tx * cyw - tz * syw, az = tx * syw + tz * cyw;            // Ry(−yaw)
+    const bx = ax * crl - ty * srl, by = ax * srl + ty * crl;            // Rz(+roll)
+    ik3(az, side * bx - HIP_X, -by - LEG.HJ);
+  };
   for (let s = 0; s < 2; s++) {
     const u = s ? frac(uL + 0.5) : uL; const side = s ? -1 : 1;   // side: +1 left (+X), −1 right
     let th, kn, ab, ft;
     const latOut = -lat * side;   // keep the foot under its spot while the pelvis sways
+    // sideways share of the step: side-steps, not a cross-over (carioca). Each foot's sideways travel is moved outward
+    // so it runs from about under its own hip out to a full step, the feet meet but never cross (leading foot: its
+    // toe-off spot under the hip; trailing foot: its touchdown spot)
+    const lead = cz * side > 0; const wide = Math.abs(cz) * Math.max(0, (lead ? -xTo : xTd) - 0.035);
     if (u < D) {   // stance: foot planted, the body passes over it
       const v = u / D; const x = xTd - S * v;
       ft = v < 0.18 ? ease(ftHs, 0, v / 0.18) : v > 0.55 ? ease(0, ftTo, (v - 0.55) / 0.45) : 0;
       const lift = ft > 0 ? 0.12 * Math.sin(ft) : 0.05 * Math.sin(-ft);
-      const hh = h; ik3(x * cx, x * cz * side + latOut + 0.012 * ath, hh - LEG.AH - lift); th = ikTh; kn = ikKn; ab = ikAb;
+      const hh = h; plant(x * cx, x * cz * side + wide + latOut + 0.012 * ath, hh - LEG.AH - lift, side); th = ikTh; kn = ikKn; ab = ikAb;
     } else {       // swing
       const sw = (u - D) / (1 - D);
       // joint-space path (forward running / walking)
@@ -154,7 +171,7 @@ export function locomotion(P, ph, sp, o = {}) {
       const knJ = sw < sk ? knTo + (knPk - knTo) * Math.sin(Math.PI / 2 * sstep(sw / sk)) : ease(knPk, knTd, (sw - sk) / (0.92 - sk));
       // foot-space path (back-pedal, shuffle): low step from the toe-off spot to the next touchdown spot
       const xs = xTo + (xTd - xTo) * sstep(sw); const fl = (0.06 + 0.05 * run) * w * Math.sin(Math.PI * sw);
-      ik3(xs * cx, xs * cz * side + latOut + 0.012 * ath + (lw > 0.3 ? 0.03 * Math.sin(Math.PI * sw) : 0), h - LEG.AH - fl);
+      ik3(xs * cx, xs * cz * side + wide + latOut + 0.012 * ath + (lw > 0.3 ? 0.03 * Math.sin(Math.PI * sw) : 0), h - LEG.AH - fl);
       th = thJ * jw + ikTh * (1 - jw); kn = knJ * jw + ikKn * (1 - jw); ab = ikAb * (1 - jw);
       ft = sw < 0.35 ? ease(ftTo, 0.28 * w, sw / 0.35) : ease(0.28 * w, ftHs, (sw - 0.35) / 0.65);
       // never through the turf
@@ -177,7 +194,7 @@ export function locomotion(P, ph, sp, o = {}) {
   // torso and head: lean with speed and acceleration (back when braking); pelvis turns with the legs, shoulders against
   P[CH.lean] = 0.03 + 0.06 * w + 0.1 * run + 0.12 * spr + acc * 0.05 + (dr ? 0.12 : 0) + 0.12 * ath * w - 0.05 * bw * w;
   const swL = Math.cos(TAU * (uL - D - 0.03));
-  P[CH.yaw] = (0.06 * w + 0.03 * run) * swL * (1 - 0.6 * ath);
+  P[CH.yaw] = yaw0;
   P[CH.tw] = -(0.12 * w + 0.08 * run) * swL * (1 - 0.6 * ath);
   P[CH.roll] = 0.028 * w * (1 - 0.6 * run) * Math.cos(TAU * (uL - (D + 1) / 2));
   P[CH.lat] = lat;

@@ -222,10 +222,14 @@ function athleteMaterial(THREE, A, tex, gk, look, faceV, dress = false) {
           float rimThin = 1.0 - smoothstep(1.2, 3.5, rimPx);
           float rimLum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
           float rimK = rimThin * (1.0 - 0.72 * smoothstep(0.25, 0.75, rimLum)) * (reg > 7.5 ? 0.4 : 1.0) * (uDress > 0.5 ? 0.5 : 1.0);   /* painted hair: matte, like the shell; the coach's matte tracksuit (and he stands off the lit pitch): half */
+          /* headroom: an edge already bright in the floodlights (a bald or fair head, the top of a shoulder) takes little rim,
+             else the sum crossed the bloom threshold and haloed; a dark edge against the grass keeps it (the separation) */
+          float litL = dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722));
+          rimK *= 1.0 - 0.8 * smoothstep(0.16, 0.6, litL);
           totalEmissiveRadiance += uRim * pow(fFr, uRimS.x) * (0.3 + 0.7 * saturate(normal.y + 0.45)) * mix(0.25 + diffuseColor.rgb, vec3(1.0), uRimS.y) * uRimS.z * rimK; }
         if (reg < 0.5 || (reg > 6.5 && reg < 7.5)) { float sss = pow(saturate(1.0 - abs(dot(normal, normalize(vViewPosition)))), 2.0); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.5, 0.18, 0.1) * sss * 0.18; }`);
   };
-  m.customProgramCacheKey = () => 'athlete-9';
+  m.customProgramCacheKey = () => 'athlete-10';
   return m;
 }
 /** Hairline height above the eyes (m) at angle a round the head (0 front, ±π back), per style. Pure. */
@@ -255,9 +259,9 @@ function hairMaterial(THREE, A, look, style) {
         float edgeK = smoothstep(e, e + 0.012, vHB.y);`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         diffuseColor.rgb *= 0.7 + 0.5 * strand; diffuseColor.rgb *= mix(0.62, 1.0, edgeK);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.45, 0.8, strand);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.58, 0.86, strand);   /* duller sheen: fair hair caught the floodlights as a white cap */');
   };
-  m.customProgramCacheKey = () => 'athlete-hair-2';
+  m.customProgramCacheKey = () => 'athlete-hair-3';
   m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2;
   return m;
 }

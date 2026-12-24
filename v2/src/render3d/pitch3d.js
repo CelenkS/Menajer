@@ -96,7 +96,7 @@ export function createPitch3d(canvas, o) {
   // day: sun against sky fill about 2 : 1 on the turf (was 1.5 : 1), so the players' shadows and the stands' shade line read
   // as on a sunny broadcast; the sun is a little stronger and the exposure a little up so sunlit grass keeps its brightness
   // figures: a soft fresnel rim (floodlight / sky tint) lifts them off the grass; a little height occlusion grounds them
-  figureLight(THREE, night ? { color: 0xd8e6ff, rim: 1.35, ao: 0.36, rimS: [3.6, 0.7, 2.3], bounce: [0xb8d0a0, 0.1] } : { color: 0xfff4e0, rim: 0.42, ao: 0.34, rimS: [2.4, 0, 0.8], bounce: [0xb4d088, 0.17] });   // night: a strong cool backlight from the floodlights
+  figureLight(THREE, night ? { color: 0xd8e6ff, rim: 1.35, ao: 0.36, rimS: [3.8, 0.45, 1.9], bounce: [0xb8d0a0, 0.1] } : { color: 0xfff4e0, rim: 0.42, ao: 0.34, rimS: [2.4, 0, 0.8], bounce: [0xb4d088, 0.17] });   // night: a strong cool backlight from the floodlights
 
   // ---------- stadium ----------
   // the ground: capacity (tiers), the club's colours (seats) and its design choices (club.design.stadium {roof, pitch}),
@@ -202,7 +202,7 @@ export function createPitch3d(canvas, o) {
     const fo = { kit: info.kit || kits[info.side] || kits[0], gk: !!info.gk, num: info.num, name: info.name, look, shadow: true, shadowProxy: true, hi: !lite, lod: TIER.lod };
     const fig = ATH ? createAthlete(THREE, ATH, fo) : createFigure(THREE, fo);
     scene.add(fig.root);
-    v = { id, fig, side: info.side, gk: !!info.gk, P: newPose(), Pc: newPose(), Po: newPose(), Pf: newPose(), fade: 0, key: '', ph: Math.random() * TAU, odo: null, ang: 0, sp: 0, roll: 0, seen: 0, seed: (Number(id) * 2654435761 >>> 0) % 997, px: 0, py: 0, angInit: false, back: false, acc: 0, sp0: 0, dir: 0, lastClip: '', fadeD: 0.14 };
+    v = { id, fig, side: info.side, gk: !!info.gk, P: newPose(), Pc: newPose(), Po: newPose(), Pf: newPose(), fade: 0, key: '', ph: Math.random() * TAU, odo: null, qx0: 0, qy0: 0, ang: 0, sp: 0, roll: 0, seen: 0, seed: (Number(id) * 2654435761 >>> 0) % 997, px: 0, py: 0, angInit: false, back: false, acc: 0, sp0: 0, dir: 0, lastClip: '', fadeD: 0.14 };
     vis.set(id, v); return v;
   }
   const FADE = 0.12, FADE_OUT = 0.22;   // cross-fade into an action (contact frames stay on time) / back to running
@@ -219,7 +219,7 @@ export function createPitch3d(canvas, o) {
     const qvx = q.vx || 0, qvy = q.vy || 0;
     const qx = q.x, qy = q.y;
     const sp = Math.hypot(qvx, qvy); v.sp += (sp - v.sp) * Math.min(1, dt * 8);
-    if (jumped) { v.ang = Math.atan2(q.vy || 0, (q.vx || 0) || (q.side ? -1 : 1)); v.angInit = true; v.odo = q.odo; v.fade = 0; }
+    if (jumped) { v.ang = Math.atan2(q.vy || 0, (q.vx || 0) || (q.side ? -1 : 1)); v.angInit = true; v.odo = q.odo; v.qx0 = qx; v.qy0 = qy; v.fade = 0; }
     // facing: towards the run when moving, the ball when standing; a slow move away from the ball is a back-pedal
     const bx = view.ball.x - qx, by = view.ball.y - qy;
     const clip = view.track ? view.track.query(q.id, t) : null; const useClip = clip && (!clip.soft || sp < 2.4);
@@ -245,7 +245,9 @@ export function createPitch3d(canvas, o) {
     v.ang += step; if (jumped) v.ang = ta;
     const turn = dt > 0 ? step / dt : 0; v.roll += (clamp(turn * v.sp * 0.05, -0.38, 0.38) - v.roll) * Math.min(1, dt * 7);   // banks into turns at speed
     // run cycle advanced by the odometer (ground distance), so feet do not slide
-    const dOdo = (v.odo == null ? 0 : q.odo - v.odo); v.odo = q.odo;
+    // (the drawn path, not the tape's odometer: that runs at each tick's chord speed while the drawn position follows a
+    // spline, and the difference slid the planted foot, most visibly at a walk)
+    const dOdo = (v.odo == null ? 0 : Math.hypot(qx - v.qx0, qy - v.qy0)); v.odo = q.odo; v.qx0 = qx; v.qy0 = qy;
     if (sp > 0.25) { const ca = Math.cos(v.ang), sa = Math.sin(v.ang); v.dir += (Math.atan2((qvx * sa - qvy * ca) / sp, (qvx * ca + qvy * sa) / sp) - v.dir) * (jumped ? 1 : Math.min(1, dt * 10)); }
     else v.dir *= Math.max(0, 1 - dt * 4);
     if (dt > 0) { v.acc += (clamp((v.sp - v.sp0) / dt, -9, 7) - v.acc) * Math.min(1, dt * 5); } v.sp0 = v.sp; if (jumped) v.acc = 0;
@@ -346,8 +348,11 @@ export function createPitch3d(canvas, o) {
       const ex = c.tx - c.x, ey = c.ty - c.y, ed = Math.hypot(ex, ey); const vT = ed > 0.25 ? Math.min(1.25, ed * 0.9) : 0;
       const kk = Math.min(1, dt * 3); c.vx += ((ed > 1e-3 ? ex / ed : 0) * vT - c.vx) * kk; c.vy += ((ed > 1e-3 ? ey / ed : 0) * vT - c.vy) * kk;
       c.x += c.vx * Math.min(0.1, dt); c.y += c.vy * Math.min(0.1, dt); const sp = Math.hypot(c.vx, c.vy);
-      // facing: the ball (a walk sideways along the line keeps the eyes on play)
-      const face = Math.atan2(ball.y - c.y, ball.x - c.x); c.ang += shortest(c.ang, face) * Math.min(1, dt * 2.5); if (view.jumped) c.ang = face;
+      // facing: the ball when standing; walking, the body turns into the walk (a sideways walk read as crossed legs)
+      // and the head keeps the eyes on play
+      const face = Math.atan2(ball.y - c.y, ball.x - c.x); const wT = ss01((sp - 0.3) / 0.45);
+      const fBody = wT > 0 ? face + shortest(face, Math.atan2(c.vy, c.vx)) * wT : face;
+      c.ang += shortest(c.ang, fBody) * Math.min(1, dt * 3); if (view.jumped) c.ang = fBody;
       const ca = Math.cos(c.ang), sa = Math.sin(c.ang); const adir = sp > 0.2 ? Math.atan2((c.vx * sa - c.vy * ca) / sp, (c.vx * ca + c.vy * sa) / sp) : 0;
       c.ph += sp * Math.min(0.1, dt) / cycleLen(Math.max(0.3, sp), adir) * TAU;
       locomotion(c.P, c.ph, sp, loOpts(view.t + 3 + k, adir, 0, false, 'R', false, c.fig.scale * figK));
@@ -361,7 +366,7 @@ export function createPitch3d(canvas, o) {
       }
       c.gw += (gw - c.gw) * Math.min(1, dt * 5); if (g) c.g = g;
       coachPose(c.P, c.g, { w: c.gw, t: c.t });
-      { const la = shortest(c.ang, face); c.P[CH.hy] = clamp(-la, -1.1, 1.1) * 0.7; }
+      { const la = shortest(c.ang, face); c.P[CH.hy] = clamp(-la, -1.1, 1.1) * 0.7; c.P[CH.tw] += clamp(-la, -1.2, 1.2) * 0.22; }
       applyPose(c.fig, c.P); R.position.set(c.x, 0, c.y); R.scale.setScalar(c.fig.scale * figK); R.rotation.y = Math.atan2(ca, sa); R.visible = true;
       if (c.fig.setLod) { const d = Math.hypot(camera.position.x - c.x, camera.position.y, camera.position.z - c.y) / Math.max(0.3, Math.tan(camera.fov * Math.PI / 360) / 0.27); c.fig.setLod(Math.max(TIER.lod, d > 70 ? 2 : d > 32 ? 1 : 0)); }
       footShadow(c.x, c.y, c.ang, false, figK); soleShadows(c.fig, c.ang, figK);

@@ -540,7 +540,8 @@ export function buildStadium(THREE, o) {
     const m = new THREE.Mesh(geo, boardM); m.position.copy(V((x0 + x1) / 2, (y0 + y1) / 2, 0.47)); m.lookAt(V((x0 + x1) / 2 - (y1 - y0), (y0 + y1) / 2 + (x1 - x0), 0.47)); group.add(m);
     const b = new THREE.Mesh(keep(new THREE.BoxGeometry(len, 0.95, 0.12)), backM); b.position.copy(m.position); b.quaternion.copy(m.quaternion); b.translateZ(-0.07); b.castShadow = !lite; group.add(b); return m;
   };
-  board(-6, -4.5, 111, -4.5, 117 / 120, 0); board(111, 72.5, -6, 72.5, 117 / 120, 0.31);
+  // far side: the boards break at halfway for the players' tunnel (one continuous ribbon of panels either side)
+  board(-6, -4.5, 50.9, -4.5, 56.9 / 120, 0); board(54.1, -4.5, 111, -4.5, 56.9 / 120, 60.1 / 120); board(111, 72.5, -6, 72.5, 117 / 120, 0.31);
   board(-5, 74, -5, -6, 80 / 120, 0.6); board(110, -6, 110, 74, 80 / 120, 0.12);
 
   const benchL = [];   // dugout figures [x, y(up), z, rot, side, colour]
@@ -572,6 +573,24 @@ export function buildStadium(THREE, o) {
         benchL.push([cx - lx, 0.08 + r * 0.25, -3.0 - r * 0.5, Math.PI, k, staff ? (br() < 0.5 ? '#1c2026' : '#2b2f36') : br() < 0.75 ? (o.kits[k].sec && lumHex(o.kits[k].sec) < 0.75 ? o.kits[k].sec : o.kits[k].main) : '#1e242c']); }
     } }
 
+  // ---------- players' tunnel (far side, halfway, between the dugouts) ----------
+  // the extendable canopy the teams walk out under: a ribbed white half-tube from the tunnel mouth in the stand's front
+  // wall out over the track to near the touchline, a band in the club colour along its foot, a dark rubber walkway.
+  // On every broadcast it marks halfway on the far side; without it the far touchline was one unbroken board line.
+  { const y0 = G.z0 + 0.05, y1 = -1.7, L = y1 - y0, R = 1.35, cx = 52.5, ym = (y0 + y1) / 2;
+    const tg = new THREE.Group(); group.add(tg);
+    const outer = std({ color: night ? 0xc9d0d6 : 0xe9edef, roughness: 0.55 }), inner = std({ color: night ? 0x22282c : 0x2c3338, roughness: 0.9, side: THREE.BackSide });   // shade inside the tube
+    const tube = keep(new THREE.CylinderGeometry(R, R, L, 20, 1, true, -Math.PI / 2, Math.PI));
+    for (const m of [outer, inner]) { const t = new THREE.Mesh(tube, m); t.rotation.x = -Math.PI / 2; t.position.copy(V(cx, ym, 1.0)); t.castShadow = m === outer && !lite; tg.add(t); }
+    const inner2 = std({ color: night ? 0x1d2226 : 0x262c30, roughness: 0.9 }), wallM = std({ color: night ? 0x2a3035 : 0x4a5256, roughness: 0.8 }), band = std({ color: new THREE.Color(o.kits[0].main), roughness: 0.5 });
+    for (const sx of [-1, 1]) { const w = new THREE.Mesh(keep(new THREE.BoxGeometry(0.08, 1.0, L)), sx < 0 ? [inner2, wallM, wallM, wallM, wallM, wallM] : [wallM, inner2, wallM, wallM, wallM, wallM]); w.position.copy(V(cx + sx * R, ym, 0.5)); tg.add(w);
+      const b = new THREE.Mesh(keep(new THREE.BoxGeometry(0.1, 0.26, L)), band); b.position.copy(V(cx + sx * (R + 0.01), ym, 0.92)); tg.add(b); }
+    const ribM = std({ color: night ? 0x6a747b : 0x9aa3a8, roughness: 0.5, metalness: 0.4 });
+    for (let i = 0; i <= Math.round(L / 1.2); i++) { const r = new THREE.Mesh(keep(new THREE.TorusGeometry(R + 0.03, 0.045, 5, 18, Math.PI)), ribM); r.position.copy(V(cx, y0 + 0.1 + (L - 0.2) * i / Math.round(L / 1.2), 1.0)); tg.add(r); }
+    const mat = new THREE.Mesh(keep(new THREE.PlaneGeometry(2 * R - 0.1, L + 0.6)), std({ color: 0x080b0a, roughness: 1 })); mat.rotation.x = -Math.PI / 2; mat.position.copy(V(cx, ym + 0.3, 0.015)); mat.receiveShadow = true; tg.add(mat);
+    // the mouth in the stand's front wall: a dim lit corridor
+    const mouth = new THREE.Mesh(keep(new THREE.PlaneGeometry(2 * R - 0.2, 2.2)), keep(new THREE.MeshBasicMaterial({ color: night ? 0x2a2c2a : 0x1b1e20 }))); mouth.position.copy(V(cx, y0 + 0.03, 1.1)); tg.add(mouth); }
+
   // ---------- the bowl ----------
   // One continuous seating bowl around a rounded rectangle (rows offset outward, so the corners fill themselves): tiers,
   // radial aisles with stair steps, vomitories, a VIP/press band under the upper tier's overhang, LED ribbon fascias, an
@@ -587,7 +606,7 @@ export function buildStadium(THREE, o) {
   // seat-row treads: the floor between the seat rows, under the seats and the fans' feet, sits in their shadow; a bare
   // light concrete top read as a pale line under every row of a full stand (steep upper tiers most). Aisle stairs stay lighter.
   const treadA = concA.clone().multiplyScalar(night ? 0.62 : 0.5), treadB = concB.clone().multiplyScalar(night ? 0.62 : 0.5);
-  const darkC = new THREE.Color(0x07090a), metalC = new THREE.Color(night ? 0x2a3135 : 0x6c7476), soffitC = new THREE.Color(night ? 0x59636a : 0x8d9597);
+  const metalC = new THREE.Color(night ? 0x2a3135 : 0x6c7476), soffitC = new THREE.Color(night ? 0x59636a : 0x8d9597);
   const RT = { dark: [0x68737a, 0xd6dbdc], light: [0x9aa4aa, 0xeef1f1], wood: [0x6e5a46, 0x9c8266] }[sty.roofTone] || [0x68737a, 0xd6dbdc];
   const roofTop = new THREE.Color(sty.weather === 'snow' ? (night ? 0xc8d2dc : 0xf4f7fa) : night ? RT[0] : RT[1]), roofUnder = new THREE.Color(night ? 0x20272b : 0x5d6567), roofEdge = new THREE.Color(night ? 0x15191c : 0x4a5254), ribTop = new THREE.Color(night ? 0x8b969c : 0xeef1f1), ribUnder = new THREE.Color(night ? 0x3a434a : 0x70787a);
   const stands = geoB(), lit = geoB(), roofB = geoB(), ribbon = geoB(false, true);
@@ -604,6 +623,38 @@ export function buildStadium(THREE, o) {
   const awayFill = o.crowd ? o.crowd.awayFill ?? 0.6 : 0.6;
   const awayBlk = Math.max(1, Math.round(1 + 3 * Math.min(1, awayFill)));
   let ribU = 0;
+  // vomitory (a tunnel mouth in the middle of a lower-tier block): an open trench that steps down between two concrete
+  // parapets with a handrail, a barrier rail at its front, and at its back the tunnel opening under a concrete lintel
+  // (dim lit interior, brighter floor). A plain black cut-out read as a hole in the stand on the far-side broadcast picture.
+  const vomFloor = (i) => rows[plan.vom[0]].Hprev - 0.15 * i;
+  const parC = new THREE.Color(night ? CONC[1] : CONC[3]).multiplyScalar(0.82), capC = concA.clone(), railC = new THREE.Color(night ? 0x5c6468 : 0xaab1b4);
+  const vomitory = (si, I, k, R, d0, d1) => {
+    const i = k - plan.vom[0], last = k === plan.vom[1] - 1, f = vomFloor(i), W = 0.16, a = I.u0 + W, b = I.u1 - W, top = R.H + 0.9;
+    const fl = stairC.clone().multiplyScalar(1 - 0.16 * i);   // the floor darkens into the parapets' shade
+    stands.quad(P(si, a, d0, f), P(si, b, d0, f), P(si, b, d1, f), P(si, a, d1, f), fl);
+    if (i > 0) stands.quad(P(si, a, d0, vomFloor(i - 1)), P(si, b, d0, vomFloor(i - 1)), P(si, b, d0, f), P(si, a, d0, f), concB);
+    for (const [uo, ui] of [[I.u0, a], [I.u1, b]]) {
+      stands.quad(P(si, ui, d0, f), P(si, ui, d1, f), P(si, ui, d1, top), P(si, ui, d0, top), parC);          // inner face
+      stands.quad(P(si, uo, d0, R.H), P(si, uo, d1, R.H), P(si, uo, d1, top), P(si, uo, d0, top), concB);      // outer face (the seats' side)
+      stands.quad(P(si, uo, d0, top), P(si, ui, d0, top), P(si, ui, d1, top), P(si, uo, d1, top), capC);       // capping
+      const e0 = i ? R.Hprev + 0.9 : R.Hprev; stands.quad(P(si, uo, d0, e0), P(si, ui, d0, e0), P(si, ui, d0, top), P(si, uo, d0, top), concB);   // front end / step
+      stands.quad(P(si, ui - 0.02, d0, top + 0.06), P(si, ui - 0.02, d1, top + 0.06), P(si, ui - 0.02, d1, top + 0.12), P(si, ui - 0.02, d0, top + 0.12), railC);
+    }
+    if (i === 0) {   // barrier rail across the front (the drop to the row in front); a couple of fans on their feet at it
+      stands.quad(P(si, a, d0 + 0.03, f + 0.95), P(si, b, d0 + 0.03, f + 0.95), P(si, b, d0 + 0.03, f + 1.02), P(si, a, d0 + 0.03, f + 1.02), railC);
+      const nn = NRM(si, a);
+      for (const u of [a + 0.45, b - 0.55]) { const p = P(si, u, d0 + 0.45, f); seatsL.push([p[0], p[1], p[2], Math.atan2(nn[0], nn[1]), 0, false, k / rows.length, roofOn(si) && d0 + 2 >= plan.roofIn, false, true, si * 37 + I.blk * 5 + 3]); }
+    }
+    if (last) {   // the tunnel mouth: lintel band, the dim interior (ceiling shade above, lit floor and walls below)
+      const hT = R.H, hL = hT - 0.32, hm = f + (hL - f) * 0.45;
+      stands.quad(P(si, I.u0, d1, hL), P(si, I.u1, d1, hL), P(si, I.u1, d1, hT), P(si, I.u0, d1, hT), capC);
+      const lo = night ? [0.062, 0.058, 0.05] : [0.075, 0.08, 0.085], hi = night ? [0.028, 0.03, 0.033] : [0.03, 0.034, 0.038];
+      lit.quad(P(si, a, d1 + 0.02, f), P(si, b, d1 + 0.02, f), P(si, b, d1 + 0.02, hm), P(si, a, d1 + 0.02, hm), lo);
+      lit.quad(P(si, a, d1 + 0.02, hm), P(si, b, d1 + 0.02, hm), P(si, b, d1 + 0.02, hL), P(si, a, d1 + 0.02, hL), hi);
+      stands.quad(P(si, I.u0, d1, R.Hprev), P(si, a, d1, R.Hprev), P(si, a, d1, hL), P(si, I.u0, d1, hL), concB);
+      stands.quad(P(si, b, d1, R.Hprev), P(si, I.u1, d1, R.Hprev), P(si, I.u1, d1, hL), P(si, b, d1, hL), concB);
+    }
+  };
   segs.forEach((S, si) => {
     const NR = rowsOn(si);
     const ivLen = (I, d) => (S.k === 'L' ? I.u1 - I.u0 : (R0 + d) * (I.u1 - I.u0));
@@ -611,8 +662,9 @@ export function buildStadium(THREE, o) {
       for (let k = 0; k < NR; k++) {
         const R = rows[k]; const d0 = R.d, d1 = R.d + R.depth;
         const vom = I.vom && R.t === 0 && k >= plan.vom[0] && k < plan.vom[1];
+        if (vom) { vomitory(si, I, k, R, d0, d1); continue; }
         // riser (row 0 of an upper tier is its fascia; row 0 of the lower tier the pitch-side wall in the club colour)
-        const rc = R.r === 0 ? (R.t === 0 ? pal.wall : metalC) : vom ? darkC : concB;
+        const rc = R.r === 0 ? (R.t === 0 ? pal.wall : metalC) : concB;
         stands.quad(P(si, I.u0, d0, R.Hprev), P(si, I.u1, d0, R.Hprev), P(si, I.u1, d0, R.H), P(si, I.u0, d0, R.H), rc);
         if (R.r === 0 && R.t > 0) { const a = R.Hprev + 0.3, b = Math.min(R.H - 0.3, a + 1.0), L = ivLen(I, d0);
           ribbon.quad(P(si, I.u0, d0 - 0.06, a), P(si, I.u1, d0 - 0.06, a), P(si, I.u1, d0 - 0.06, b), P(si, I.u0, d0 - 0.06, b), null, [ribU, 0, ribU + L / 40, 1]); }
@@ -624,8 +676,7 @@ export function buildStadium(THREE, o) {
           stands.quad(P(si, I.u0, R.r > 0 ? dm : d0, R.H), P(si, I.u1, R.r > 0 ? dm : d0, R.H), P(si, I.u1, d1, R.H), P(si, I.u0, d1, R.H), stairC);
           continue;
         }
-        stands.quad(P(si, I.u0, d0, R.H), P(si, I.u1, d0, R.H), P(si, I.u1, d1, R.H), P(si, I.u0, d1, R.H), vom ? darkC : (k % 2 ? treadB : treadA));
-        if (vom) continue;
+        stands.quad(P(si, I.u0, d0, R.H), P(si, I.u1, d0, R.H), P(si, I.u1, d1, R.H), P(si, I.u0, d1, R.H), k % 2 ? treadB : treadA);
         // seats along this stretch of the row, centred, SEATW apart
         const L = ivLen(I, d0 + R.depth * 0.42); const n = Math.floor((L - 0.1) / SEATW); if (n < 1) continue;   // to the block's ends (the aisle is the only gap)
         const roofed = roofOn(si) && d0 + 2 >= plan.roofIn;
