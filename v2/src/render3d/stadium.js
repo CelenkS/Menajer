@@ -251,6 +251,21 @@ function netCanvas() {
   return c;
 }
 
+/**
+ * The goal-net texture: netCanvas()'s alpha with its rope colour bled into the clear texels. A canvas stores clear
+ * pixels as black, so the mip chain averaged the thin strands towards black and on the broadcast camera the net read
+ * as a dark grille over a black box; with the colour bled the far mips are a pale veil, as a white net looks on TV.
+ */
+function netTexture(THREE) {
+  const c = netCanvas(), W = c.width, H = c.height; const src = c.getContext('2d').getImageData(0, 0, W, H).data;
+  const d = new Uint8Array(W * H * 4);
+  for (let i = 0; i < W * H; i++) { const a = src[i * 4 + 3]; const k = a / 255;
+    for (let j = 0; j < 3; j++) d[i * 4 + j] = Math.round(src[i * 4 + j] * k + 226 * (1 - k));   // clear texels carry the rope's average tone
+    d[i * 4 + 3] = a; }
+  const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat); t.flipY = true; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  return t;
+}
+
 /** Board strip canvas (one long LED ribbon). panels: render/pitch.js boardPanels(). */
 function boardCanvas(panels, font) {
   const pp = 34, c = document.createElement('canvas'); c.width = 15 * 8 * pp; c.height = 36; const g = c.getContext('2d');
@@ -386,9 +401,19 @@ function impostorShader(sh, U) {
       float hy = (uHype + (sd > 0.5 ? uSideHype.y : uSideHype.x)) * (1.0 - 0.7 * bq);
       float jump = hy * max(0.0, sin(uTime * (6.0 + ph * 5.0) + ph * 6.283)) * 0.32;
       float ang = atan(ipw.z - 34.0, ipw.x - 52.5); float wv = uWave < 0.0 ? 0.0 : exp(-pow(mod(ang - uWave + 3.14159, 6.28318) - 3.14159, 2.0) * 30.0);
-      wv *= 1.0 - bq; float stand = clamp(hy * 1.6 + wv, 0.0, 1.0);
-      transformed.y *= 1.0 + 0.45 * stand; transformed.y += jump + wv * 0.45 + 0.025 * sin(uTime * 1.3 + ph * 40.0);
-      vArm = clamp(stand * 1.4 - 0.25, 0.0, 1.0) * step(0.6, ph) + wv;
+      wv *= 1.0 - bq;
+      // open play is never still on television: now and then a fan claps, points or half-rises for a moment (about one in
+      // eight at any time, each on his own clock), and for a spell every half minute or so the away block and the home end
+      // (behind the left goal) sing and bounce together, arms up here and there
+      float ph2 = fract(ph * 7.31 + 0.13); float gq = fract(uTime / (7.0 + ph2 * 9.0) + ph * 3.7);
+      float act = smoothstep(0.0, 0.025, gq) * (1.0 - smoothstep(0.1, 0.13, gq)) * (1.0 - bq);
+      float kop = (1.0 - bq) * max(step(0.5, aAway), step(57.0, 52.5 - ipw.x));
+      float cs = fract(uTime / 34.0 + 0.5 * step(0.5, aAway)); float cw = kop * smoothstep(0.5, 0.56, cs) * (1.0 - smoothstep(0.9, 0.96, cs));
+      float chant = cw * max(0.0, sin(uTime * 12.566 + ph * 0.9)) * (0.07 + 0.06 * ph2);
+      float stand = clamp(hy * 1.6 + wv + act * 0.45 * step(0.55, ph2) + cw * 0.5, 0.0, 1.0);
+      transformed.y *= 1.0 + 0.45 * stand; transformed.y += jump + chant + wv * 0.45 + 0.025 * sin(uTime * 1.3 + ph * 40.0);
+      transformed += bR * (0.05 * act * sin(uTime * 7.0 + ph * 20.0));
+      vArm = clamp(stand * 1.4 - 0.25, 0.0, 1.0) * step(0.6, ph) + wv + act * step(ph2, 0.55) + cw * step(0.55, ph);
       { float hh = fract(sin(dot(ip.xz, vec2(7.13, 3.71))) * 9631.7);
         vSkin = mix(vec3(0.95, 0.76, 0.62), vec3(0.34, 0.21, 0.13), hh * hh) * 0.72;
         float hv = fract(hh * 13.7); vHair = (hv < 0.62 ? vec3(0.05, 0.04, 0.035) : hv < 0.82 ? vec3(0.24, 0.15, 0.08) : hv < 0.92 ? vec3(0.62, 0.48, 0.27) : vec3(0.55, 0.55, 0.53)) * 0.8; }
@@ -500,7 +525,7 @@ export function buildStadium(THREE, o) {
 
   // ---------- goals ----------
   const postM = std({ color: 0xF4F6F4, roughness: 0.35, metalness: 0.1 });
-  const netTex = keep(new THREE.CanvasTexture(netCanvas())); netTex.wrapS = netTex.wrapT = THREE.RepeatWrapping; netTex.anisotropy = 4;
+  const netTex = keep(netTexture(THREE)); netTex.wrapS = netTex.wrapT = THREE.RepeatWrapping; netTex.anisotropy = 4;
   const netM = std({ map: netTex, color: 0xE8ECEA, alphaTest: 0.08, alphaToCoverage: true, transparent: false, side: THREE.DoubleSide, roughness: 0.95 });   // alpha to coverage: soft, no sparkle (needs MSAA, which the post chain and the default context have)
   const nets = [];
   for (const s of [0, 1]) {
@@ -509,7 +534,7 @@ export function buildStadium(THREE, o) {
     for (const y of [34 - 3.66, 34 + 3.66]) { const p = new THREE.Mesh(cyl(2.44 + 0.06, 0.06), postM); p.position.copy(V(gx + d * 0.06, y, 1.25)); p.castShadow = true; g.add(p); }
     const bar = new THREE.Mesh(cyl(7.32 + 0.12, 0.06), postM); bar.rotation.x = Math.PI / 2; bar.position.copy(V(gx + d * 0.06, 34, 2.44)); bar.castShadow = true; g.add(bar);
     // back frame (thin, grey)
-    const fm = std({ color: 0x9AA4A2, roughness: 0.6 }); const D = 2.2, DT = 1.2, HB = 2.0;
+    const fm = std({ color: 0x9AA4A2, roughness: 0.6 }); const D = 2.2, DT = 1.2, HB = 2.0;   // (update(): the roof's back edge at DT, HB)
     for (const y of [34 - 3.66, 34 + 3.66]) { const sp = new THREE.Mesh(cyl(Math.hypot(DT, 0.44), 0.025), fm); sp.position.copy(V(gx + d * DT / 2, y, (2.44 + HB) / 2)); sp.rotation.z = Math.atan2(d * DT, 0.44); g.add(sp);
       const bk = new THREE.Mesh(cyl(Math.hypot(D - DT, HB), 0.025), fm); bk.position.copy(V(gx + d * (DT + D) / 2, y, HB / 2)); bk.rotation.z = Math.atan2(d * (D - DT), HB); g.add(bk); }
     // net: roof, back (deformable) and sides
@@ -521,7 +546,8 @@ export function buildStadium(THREE, o) {
     const topZ = (x) => (x <= DT ? 2.44 - 0.44 * x / DT : HB * (D - x) / (D - DT));
     const sideG = (y) => mk(1, 1, 8, 8, (u, v) => { const x = u * D; return V(gx + d * x, y, v * topZ(x)); }, 8, 11);
     for (const geo of [back, roof, sideG(34 - 3.66), sideG(34 + 3.66)]) { const m = new THREE.Mesh(geo, netM); m.castShadow = !lite; g.add(m); }
-    nets.push({ s, gx, d, back, bulge: 0, by: 34, bz: 1, t: 0 });
+    roof.userData.base = Float32Array.from(roof.attributes.position.array);
+    nets.push({ s, gx, d, back, roof, b: 0, bv: 0, push: 0, by: 34, bz: 1, u: 9, t: 0 });
   }
 
   // ---------- corner flags ----------
@@ -820,7 +846,7 @@ export function buildStadium(THREE, o) {
   const crowdU = { uTime: { value: 0 }, uHype: { value: 0.1 }, uWave: { value: -1 }, uSideHype: { value: new THREE.Vector2(0, 0) }, uEye: { value: new THREE.Vector4(0, -999, 0, 0) } };
   eyeU = crowdU.uEye;
   const crowdM = std({ roughness: 0.9 }); crowdM.userData.floodBounce = 1; seatM.userData.floodBounce = 0.5;   // night: the floodlit turf lights the crowd (render3d/floodlit.js)
-  if (IMPF) { crowdM.alphaToCoverage = true; crowdM.onBeforeCompile = (sh) => impostorShader(sh, crowdU); crowdM.customProgramCacheKey = () => 'crowd-imp-3'; }
+  if (IMPF) { crowdM.alphaToCoverage = true; crowdM.onBeforeCompile = (sh) => impostorShader(sh, crowdU); crowdM.customProgramCacheKey = () => 'crowd-imp-4'; }
   else crowdM.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, crowdU);
     sh.vertexShader = 'uniform float uTime; uniform float uHype; uniform float uWave; uniform vec2 uSideHype; uniform vec4 uEye; attribute float aPart; attribute float aAway;\n' + sh.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
@@ -984,7 +1010,7 @@ export function buildStadium(THREE, o) {
   else if (o.floodlit === false || !night) setFloodLit(floodLit(THREE), false);
   const hype = { base: 0.08, v: 0.08, side: [0, 0], wave: -1, waveT: 0 };
   return {
-    group, crowdMeshes, plan, views, style: sty, shell: standShell(plan, G), stats: { seats: seatsL.length, fans: fans.length, seatInst: nSeat },
+    group, crowdMeshes, plan, views, style: sty, shell: standShell(plan, G), /** the players' tunnel: canopy from the mouth (y0) to y1 */ tunnel: { x: 52.5, y0: G.z0 + 0.05, y1: -1.7 }, stats: { seats: seatsL.length, fans: fans.length, seatInst: nSeat },
     /** The air for the scene (fog colour and range, exposure), from the national weather: callers apply it to their scene. */
     env: { fog: SK[3], near: sty.weather === 'mist' ? 110 : sty.weather === 'haze' ? 140 : sty.weather === 'snow' ? 120 : 170, far: sty.weather === 'mist' ? 420 : 560, exposure: sty.weather === 'haze' ? 1.08 : sty.weather === 'snow' ? 1.0 : 1.05 },
     /** Per-frame cosmetic motion: crowd, flags, net bulge where the ball meets the net. */
@@ -993,13 +1019,23 @@ export function buildStadium(THREE, o) {
       hype.side[0] *= Math.exp(-dt * 0.3); hype.side[1] *= Math.exp(-dt * 0.3); crowdU.uSideHype.value.set(hype.side[0], hype.side[1]);
       if (hype.wave >= 0) { hype.waveT += dt; crowdU.uWave.value = (hype.wave + hype.waveT * 0.55) % TAU; if (hype.waveT > 24) { hype.wave = -1; crowdU.uWave.value = -1; } }
       for (const F of flags) { const pa = F.f.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { const x = F.base[i * 3]; pa.setZ(i, Math.sin(t * 5 + F.ph + x * 9) * 0.05 * x / 0.42 * 2); } pa.needsUpdate = true; }
+      // nets: the ball in the net pushes the back out (a spring that overshoots and wobbles back, ~1.4 Hz, lightly
+      // damped), a ripple runs out over the mesh from where it struck, the roof sags with the back; at rest nothing moves
       for (const N of nets) {
         const inside = ball && (N.s ? ball.x > 105.05 : ball.x < -0.05) && Math.abs(ball.y - 34) < 3.8 && ball.z < 2.5;
-        if (inside) { const depth = Math.abs(ball.x - N.gx); if (depth > 0.9) { N.bulge = Math.max(N.bulge, Math.min(0.55, (depth - 0.9) * 0.6 + 0.25)); N.by = ball.y; N.bz = ball.z; } }
-        if (N.bulge > 0.002 || N.t > 0) {
-          N.bulge *= Math.exp(-dt * 1.6); const pa = N.back.attributes.position, B0 = N.back.userData.base;
-          for (let i = 0; i < pa.count; i++) { const y = B0[i * 3 + 2], z = B0[i * 3 + 1]; const d2 = (y - N.by) ** 2 + (z - N.bz) ** 2 * 1.6; const k = N.bulge * Math.exp(-d2 / 2.2); pa.setX(i, B0[i * 3] + N.d * k); }
-          pa.needsUpdate = true; N.t = N.bulge > 0.002 ? 1 : 0;
+        let push = 0; if (inside) { const depth = Math.abs(ball.x - N.gx); if (depth > 0.9) { push = Math.min(0.5, (depth - 0.9) * 0.6 + 0.22); if (N.push < 0.05 && N.b < 0.08) N.u = 0; N.by = ball.y; N.bz = ball.z; } }
+        N.push = push; const h = Math.min(dt, 0.05);
+        if (h > 0) { N.bv += (-77 * (N.b - push) - 4.4 * N.bv) * h; N.b += N.bv * h; N.u += h; }
+        if (Math.abs(N.b) > 0.002 || Math.abs(N.bv) > 0.01 || N.u < 2.5 || N.t > 0) {
+          const rip = N.u < 2.5 ? 0.07 * Math.exp(-N.u * 1.8) * Math.min(1, N.u * 8) : 0;
+          const at = (y, z) => { const dy = y - N.by, dz = (z - N.bz) * 1.25; const d2 = dy * dy + dz * dz, r = Math.sqrt(d2);
+            return N.b * Math.exp(-d2 / 2.2) + (rip ? rip * Math.sin(TAU * (r / 0.9 - 2.4 * N.u)) * Math.exp(-r * 0.35) * Math.min(1, r / 0.6) : 0); };
+          let pa = N.back.attributes.position, B0 = N.back.userData.base;
+          for (let i = 0; i < pa.count; i++) pa.setX(i, B0[i * 3] + N.d * at(B0[i * 3 + 2], B0[i * 3 + 1]));
+          pa.needsUpdate = true;
+          pa = N.roof.attributes.position; B0 = N.roof.userData.base;   // the roof is tied to the back's top edge: it dips and lifts with it
+          for (let i = 0; i < pa.count; i++) { const w = Math.min(1, Math.abs(B0[i * 3] - N.gx) / 1.2), a = w * at(B0[i * 3 + 2], 2.0); pa.setX(i, B0[i * 3] + N.d * a); pa.setY(i, B0[i * 3 + 1] - 0.3 * a); }
+          pa.needsUpdate = true; N.t = Math.abs(N.b) > 0.002 || Math.abs(N.bv) > 0.01 || N.u < 2.5 ? 1 : 0;
         }
       }
     },

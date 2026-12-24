@@ -30,6 +30,7 @@ import { AR, offsideLine, arFor } from '../render/officials.js';
 import { INK, FONT, fontsReady } from '../render/palette.js';
 import { lookFor } from '../render/sprites.js';
 import { refereeKit } from '../render/kits.js';
+import { walkFarAt, walkOrder, ceremonyShotFar, walkoutAt, walkoutShot, CERE_DUR } from '../render/ceremony.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -508,9 +509,29 @@ export function createPitch3d(canvas, o) {
   // ---------- render ----------
   const stats = { avg: 0, cpu: 0, p95: [], frames: 0 }; const frame = { n: 0, throwTaker: null, defSide: -1, goal: null };
   const byId = new Map(); const live = []; let figK = 1;
+  // ---------- walk-outs out of the far-side players' tunnel (stadium.js) ----------
+  // Pre-match ceremony (view.cere, render/ceremony.js): the 2D script walks the teams out from under the main stand; here
+  // they come out of the canopy on the far side (walkFarAt), into a line facing the broadcast side, on the 3D camera
+  // script (ceremonyShotFar). Second half (view.s.walk, set by the director on resume): out of the canopy at a jog
+  // towards their kick-off spots, on one pitch-side camera, until the cut to the kick-off. Positions are staged on a copy.
+  const WK = { key: '', idx: new Map(), s: { players: [], ball: null, frame: null, t: 0 }, ps: [] };
+  function stageWalk(view, S) {
+    const W = S.walk; const tc = W ? W.t : view.t + CERE_DUR; const tun = stadium.tunnel || undefined;
+    const key = S.players.map((q) => q.id).join(',');
+    if (key !== WK.key) { WK.key = key; WK.idx = walkOrder(S.players.map((q) => { const inf = view.info(q.id) || {}; return { id: q.id, side: q.side ?? inf.side, gk: !!(inf.gk ?? q.gk), num: inf.num ?? q.num }; })); }
+    const out = WK.s; out.players.length = 0; out.ball = W ? S.ball : { x: 52.5, y: 96, z: 0, vx: 0, vy: 0, owner: null }; out.frame = S.frame; out.t = S.t; out.next = S.next; out.u = S.u;
+    let mx = 0; if (W) for (const q of S.players) mx += (q.side ? 1 : -1) * (q.x - 52.5);   // which half each side kicks off from
+    S.players.forEach((q, k) => { const i = WK.idx.get(q.id) || 0; const w = W ? walkoutAt(q, q.side, i, tc, tun, (q.side ? 1 : -1) * (mx < 0 ? -1 : 1)) : walkFarAt(q.side, i, tc, tun);
+      const p = WK.ps[k] || (WK.ps[k] = {}); p.id = q.id; p.side = q.side; p.x = w.x; p.y = w.y; p.vx = w.vx; p.vy = w.vy; p.odo = 0; out.players.push(p); });
+    if (W) { view.cere = { lights: 1, walk: true }; view.names = 'none'; view.jumped = view.jumped || W.t <= 0.05; }
+    view.cine = W ? walkoutShot(tc) : ceremonyShotFar(tc); view.cere.own = true;
+    return out;
+  }
+
   function render(view, dt) {
     if (destroyed) return; const t0 = performance.now(); adaptQuality();
-    const S = view.s; if (!S) return; dt = Math.min(0.1, Math.max(0, dt || 0)); frame.n++;
+    let S = view.s; if (!S) return; dt = Math.min(0.1, Math.max(0, dt || 0)); frame.n++;
+    if (view.cere || S.walk) S = stageWalk(view, S);
     // tactical camera: figures drawn larger than life (as the 2D view does) so shirts read from high up
     // broadcast (the shot actually taken, not the viewer's choice: a director's cut to a close angle keeps life size-ish):
     // about 1.2x so the run cycle, kicks and shirt numbers read at that distance; close angles stay near life size
@@ -554,7 +575,7 @@ export function createPitch3d(canvas, o) {
     // camera
     if (view.cine) {
       const sh = cineShot(view.cine, W / H, cam.shot, stadium.shell); cam.init = false;
-      if (view.cere && S.players.length) {   // ceremony: the 3D camera sits in front of the stands, so it aims at the line-up itself
+      if (view.cere && !view.cere.own && S.players.length) {   // ceremony on a 2D script: the 3D camera sits in front of the stands, so it aims at the line-up itself
         let cx = 0, cy = 0; for (const q of S.players) { cx += q.x; cy += q.y; } cx /= S.players.length; cy /= S.players.length;
         sh.lx += (cx - sh.lx) * 0.55; sh.ly += (cy - sh.ly) * 0.7; sh.lz = 0.9;
         const d = Math.hypot(sh.px - sh.lx, sh.py - sh.ly, sh.pz - sh.lz); sh.fov = Math.max(sh.fov, 2 * Math.atan(Math.tan(Math.atan(30 / d)) / (W / H)) * 180 / Math.PI);

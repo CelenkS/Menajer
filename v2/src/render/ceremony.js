@@ -54,22 +54,85 @@ export function lightsAt(t) {
 export function walkAt(side, i, t) {
   const s = side ? 1 : -1; const col = TUNNEL[0] + s * 0.8;
   const slot = TUNNEL[0] + s * (1.6 + i * 1.15);
-  const pts = [[col, TUNNEL[1] + 0.6], [col, LINE_Y + 2.2], [slot, LINE_Y]];
-  const t0 = START + i * GAP; let d = Math.max(0, (t - t0) * WALK);
+  return along([[col, TUNNEL[1] + 0.6], [col, LINE_Y + 2.2], [slot, LINE_Y]], t, START + i * GAP, WALK);
+}
+
+/** walk the polyline pts from time t0 at speed v: position, velocity, done (at the end). Pure. */
+function along(pts, t, t0, v) {
+  let d = Math.max(0, (t - t0) * v); const moving = t > t0;
   for (let k = 1; k < pts.length; k++) {
     const a = pts[k - 1], b = pts[k], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (d <= L) { const u = L ? d / L : 1; const moving = t > t0; return { x: a[0] + (b[0] - a[0]) * u, y: a[1] + (b[1] - a[1]) * u, vx: moving ? (b[0] - a[0]) / L * WALK : 0, vy: moving ? (b[1] - a[1]) / L * WALK : 0, done: false }; }
+    if (d <= L) { const u = L ? d / L : 1; return { x: a[0] + (b[0] - a[0]) * u, y: a[1] + (b[1] - a[1]) * u, vx: moving && L ? (b[0] - a[0]) / L * v : 0, vy: moving && L ? (b[1] - a[1]) / L * v : 0, done: false }; }
     d -= L;
   }
-  return { x: slot, y: LINE_Y, vx: 0, vy: 0, done: true };
+  const e = pts[pts.length - 1]; return { x: e[0], y: e[1], vx: 0, vy: 0, done: true };
+}
+
+/**
+ * The 3D stadium's players' tunnel (render3d/stadium.js): on the far side at halfway, a canopy from the mouth in the
+ * stand's front wall (y0) out to y1 by the touchline. The 2D view keeps its tunnel under the main stand (TUNNEL).
+ */
+export const TUNNEL_FAR = { x: 52.5, y0: -8.95, y1: -1.7 };
+const LINE_F = 9.5;
+/**
+ * walkAt for the far tunnel: out of the canopy in two columns and into the line 9.5 m in from the far touchline,
+ * facing the main stand (the broadcast side). Each player starts behind the mouth (hidden by it) early enough to come
+ * out of the canopy when he would come out of the near tunnel, so the ceremony's timing is the same. Pure.
+ * @param {number} side @param {number} i @param {number} t @param {{x:number,y0:number,y1:number}} [tun]
+ */
+export function walkFarAt(side, i, t, tun = TUNNEL_FAR) {
+  const s = side ? 1 : -1; const col = tun.x + s * 0.8, slot = tun.x + s * (1.6 + i * 1.15), y0 = tun.y0 - 1;
+  return along([[col, y0], [col, LINE_F - 2.2], [slot, LINE_F]], t, START + i * GAP - (tun.y1 - y0) / WALK, WALK);
+}
+
+/** Walk-out order of each side: keeper first, then by shirt number. @param {{id:any, side:number, gk?:boolean, num?:number}[]} players @returns {Map<any, number>} */
+export function walkOrder(players) {
+  const idx = new Map();
+  for (const sd of [0, 1]) players.filter((p) => p.side === sd).sort((a, b) => (+!!b.gk - +!!a.gk) || ((a.num || 99) - (b.num || 99))).forEach((p, i) => idx.set(p.id, i));
+  return idx;
+}
+
+/** Camera script of the 3D ceremony (far tunnel): the end-stand mosaic, the walk out of the canopy, the line-up from the front. */
+const SHOTS_FAR = [
+  SHOTS[0],
+  // 2) a pitch-side camera on the halfway line, half height: the two columns coming out of the canopy, a slow track
+  [4.2, 9.4, { mode: 'tv', px: 44, py: 46, pz: 11, lx: 51, ly: 4, lz: 1, visW: 44 }, { mode: 'tv', px: 60, py: 44, pz: 9.5, lx: 54, ly: 7, lz: 1, visW: 38 }],
+  // 3) low, in front of the line-up, pushing in
+  [9.4, CERE_DUR, { mode: 'tv', px: 52.5, py: 37, pz: 4.4, lx: 52.5, ly: LINE_F, lz: 1.3, visW: 36 }, { mode: 'tv', px: 52.5, py: 32, pz: 3.7, lx: 52.5, ly: LINE_F, lz: 1.35, visW: 30 }],
+];
+/** 3D ceremony camera at time t. @param {number} t */
+export function ceremonyShotFar(t) {
+  const s = SHOTS_FAR.find((q) => t < q[1]) || SHOTS_FAR[SHOTS_FAR.length - 1];
+  return lerpShot(s[2], s[3], (t - s[0]) / (s[1] - s[0]));
+}
+
+/** Second-half walk-out: how long it runs (s) before the cut to the kick-off. */
+export const WALK2_DUR = 6.5;
+const WALK2_V = 3.6;
+/**
+ * Second half: the teams come back out of the tunnel together (two columns, keepers first) and jog towards their
+ * kick-off spots; the broadcast cuts to the kick-off before everyone is there (the director holds the clock meanwhile).
+ * tun = {x, y0 (inside, start), y1 (canopy end)}: y0 < y1 walks towards +y (3D far tunnel), y0 > y1 towards −y (2D). Pure.
+ * Each side's column is on the side of halfway it kicks off from (col: −1 / +1; by default home left), so nobody crosses.
+ * @param {{x:number,y:number}} spot @param {number} side @param {number} i @param {number} t @param {{x:number,y0:number,y1:number}} [tun] @param {number} [col]
+ */
+export function walkoutAt(spot, side, i, t, tun = TUNNEL_FAR, col = side ? 1 : -1) {
+  const s = col < 0 ? -1 : 1, dir = tun.y1 > tun.y0 ? 1 : -1, cx = tun.x + s * 0.8, y0 = tun.y0 - dir;
+  return along([[cx, y0], [cx, tun.y1 + dir * 2.2], [spot.x, spot.y]], t, 0.6 + i * 0.2 - Math.abs(tun.y1 - y0) / WALK2_V, WALK2_V);
+}
+/** The near-side (2D) tunnel in walkoutAt's format. */
+export const TUNNEL_NEAR = { x: TUNNEL[0], y0: TUNNEL[1] + 1.2, y1: 69 };
+/** Second-half walk-out camera (3D): a pitch-side camera on halfway, half height, opening up as they spread out. @param {number} t */
+export function walkoutShot(t) {
+  const u = Math.max(0, Math.min(1, t / WALK2_DUR)), e = u * u * (3 - 2 * u);
+  return { mode: 'tv', px: 46 + 10 * e, py: 47 + 3 * e, pz: 10 + 3 * e, lx: 52 + 2 * e, ly: 5 + 7 * e, lz: 1, visW: 40 + 18 * e, cy: 0.5 };
 }
 
 /**
  * @param {{players:{id:number, side:number, gk?:boolean, num?:number}[], dur?:number}} o
  */
 export function createCeremony(o) {
-  const order = [0, 1].map((sd) => o.players.filter((p) => p.side === sd).sort((a, b) => (+!!b.gk - +!!a.gk) || ((a.num || 99) - (b.num || 99))));
-  const idx = new Map(); order.forEach((l) => l.forEach((p, i) => idx.set(p.id, i)));
+  const idx = walkOrder(o.players);
   const odo = new Map();
   const out = { players: [], ball: { x: 52.5, y: 96, z: 0, vx: 0, vy: 0, owner: null }, frame: { dir: [1, -1], restart: null }, t: 0 };
   return {

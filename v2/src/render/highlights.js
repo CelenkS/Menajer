@@ -16,6 +16,7 @@ import { createTape } from './tape.js';
 import { createRunStats } from './analysis.js';
 import { createAnimTrack } from './anim.js';
 import { planGoalReplay, captureGoals } from './replay.js';
+import { WALK2_DUR } from './ceremony.js';
 
 const TICK = 0.1;
 export const MODES = { full: 'Tümü', ext: 'Genel özet', key: 'Önemli anlar' };
@@ -98,7 +99,7 @@ export function deadCut(tape, t, afterReplay = false) {
 
 /**
  * @param {any} match engine instance (createMatch contract)
- * @param {{ mode?:string, speed?:number, lead?:number, fixedSegs?:number[][], compactReplay?:boolean, onDisplay?:(e:any, info:{skipped:boolean, replay:boolean})=>void, onPhase?:(k:string, d:any)=>void, replays?:boolean }} [o]
+ * @param {{ mode?:string, speed?:number, lead?:number, fixedSegs?:number[][], compactReplay?:boolean, onDisplay?:(e:any, info:{skipped:boolean, replay:boolean})=>void, onPhase?:(k:string, d:any)=>void, replays?:boolean, walkout?:boolean }} [o]
  */
 export function createDirector(match, o = {}) {
   const tape = createTape(9000);
@@ -147,6 +148,11 @@ export function createDirector(match, o = {}) {
   D.setSpeed = (s) => { D.speed = s; };
 
   let stalled = false;
+  // second-half walk-out (render/ceremony.js walkoutAt): in the full match at normal speeds, unless the ceremony is
+  // switched off (menajer2_match_cere); o.walkout forces it on or off (tests, the Node-side tools)
+  let walkS = null; D.walk = null;
+  const walkOn = () => { if (D.mode !== 'full' || D.speed > 2) return false; if (o.walkout != null) return !!o.walkout;
+    try { return typeof localStorage !== 'undefined' && localStorage.getItem('menajer2_match_cere') !== 'off'; } catch (e) { return false; } };
   function stepEngine(n) {
     for (let i = 0; i < n; i++) {
       const ph = S.phase;
@@ -177,6 +183,12 @@ export function createDirector(match, o = {}) {
     dt = Math.min(dt, 0.1); D.jumped = false;
     if (D.replay) return updateReplay(dt);
     if (D.paused || D.busy || D.state === 'ht' || D.state === 'ft') { D.sample = tape.sample(D.ph, D.sample || undefined); return D.sample; }
+    // second-half walk-out (D.walk, set on resume): the clock waits at the kick-off frame while the teams come out
+    if (D.walk) { const Wk = D.walk;
+      if (D.mode !== 'full' || D.speed > 2 || Wk.t >= Wk.dur) { D.walk = null; D.sample = null; D.jumped = true; D.fade = Math.max(D.fade, 0.45); }
+      else { if (!stalled && tape.end <= D.ph + 1e-6) stepEngine(1);
+        D.jumped = Wk.t === 0; Wk.t = Math.min(Wk.dur, Wk.t + dt);
+        walkS = tape.sample(tape.end, walkS || undefined); walkS.walk = Wk; D.sample = walkS; return walkS; } }
     // skill emphasis: brief slow motion for successful moves at normal speeds
     const em = track.emphasisAt(D.ph); const want = em && em.success && D.speed <= 2 && D.mode !== 'key' ? 0.5 : 1;
     D.rate += (want - D.rate) * Math.min(1, dt * 8); D.emphasis = em && em.success ? em : null;
@@ -220,7 +232,10 @@ export function createDirector(match, o = {}) {
     return D.sample;
   };
   /** Resume after half-time (engine continues). */
-  D.resume = () => { if (D.state !== 'ht') return; if (match.resume) match.resume(); D.state = 'live'; stalled = false; D.jumped = true; };
+  D.resume = () => { if (D.state !== 'ht') return; if (match.resume) match.resume(); D.state = 'live'; stalled = false; D.jumped = true;
+    if (S.half === 2 && walkOn()) { const Wk = { t: 0, dur: WALK2_DUR, skip: () => { Wk.t = Wk.dur; } }; D.walk = Wk; } };
+  /** End the second-half walk-out now (the view cuts to the kick-off). */
+  D.skipWalk = () => { if (D.walk) D.walk.t = D.walk.dur; };
   /** Snap the playhead to the live engine state (used before management actions in highlight modes). */
   D.syncLive = () => { if (tape.end - D.ph > 3) { dispatch(tape.end - 0.2, { skipping: true }); D.ph = tape.end - 0.2; D.jumped = true; } };
   /**

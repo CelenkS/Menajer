@@ -11,6 +11,8 @@
  * @module render3d/view
  */
 
+import { walkoutAt, walkOrder, TUNNEL_NEAR } from '../render/ceremony.js';
+
 /** Is WebGL available here? (a throwaway canvas; never touches the match canvas) */
 export function webglOk() {
   try { const c = document.createElement('canvas'); const g = c.getContext('webgl2') || c.getContext('webgl'); if (!g) return false; const l = g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); return true; }
@@ -51,13 +53,29 @@ export function createMatchView(canvas, opts, s) {
   // the first frame: 2D at once, or 3D once its module is in (renders nothing meanwhile; the screen shows its loading card)
   if (want === '3d' && webglOk()) start3d(true); else start2d(false);
   const call = (f, ...a) => (cur && cur[f] ? cur[f](...a) : undefined);
+  // second-half walk-out (director: sample.walk): a skip button over the picture (the ceremony's style) and, in 2D, the
+  // teams staged out of the 2D tunnel under the main stand (3D stages its own, from the far-side canopy)
+  let skip = null;
+  function skipBtn(W) {
+    if (W && !skip && typeof document !== 'undefined' && cv.parentElement) { skip = document.createElement('button'); skip.type = 'button'; skip.className = 'mx-btn mx-cereskip mx-walkskip'; skip.textContent = 'Geç';
+      skip.setAttribute('aria-label', 'Takımların sahaya çıkışını geç'); cv.parentElement.appendChild(skip); }
+    if (skip) { if (W) skip.onclick = () => W.skip(); else { skip.remove(); skip = null; } }
+  }
+  const W2 = { key: '', idx: new Map(), ps: [] };
+  function walk2d(v) {
+    const S = v.s, W = S.walk; const key = S.players.map((q) => q.id).join(',');
+    if (key !== W2.key) { W2.key = key; W2.idx = walkOrder(S.players.map((q) => { const inf = (v.info && v.info(q.id)) || {}; return { id: q.id, side: q.side, gk: !!(inf.gk ?? q.gk), num: inf.num ?? q.num }; })); }
+    let mx = 0; for (const q of S.players) mx += (q.side ? 1 : -1) * (q.x - 52.5);   // which half each side kicks off from
+    const ps = S.players.map((q, k) => { const w = walkoutAt(q, q.side, W2.idx.get(q.id) || 0, W.t, TUNNEL_NEAR, (q.side ? 1 : -1) * (mx < 0 ? -1 : 1)); const p = W2.ps[k] || (W2.ps[k] = {}); return Object.assign(p, q, { x: w.x, y: w.y, vx: w.vx, vy: w.vy }); });
+    return Object.assign({}, v, { s: Object.assign({}, S, { players: ps }), names: 'none', jumped: v.jumped || W.t <= 0.05 });
+  }
   return {
     ready,
     get kind() { return kind; }, get canvas() { return cv; }, get diag() { return cur ? cur.diag : { sprites: 'loading', tries: 0, errors: [] }; },
     /** Switch the drawing ('2d' | '3d'); 3D needs WebGL (silently stays 2D otherwise). */
     setKind(k) { want = k === '3d' ? '3d' : '2d'; if (want === kind && cur) return; if (want === '3d') start3d(false); else { gen++; start2d(true); } },
     warm(p) { players = p; return ready.then(() => call('warm', p)); },
-    render(v, dt) { if (cur) cur.render(v, dt); },
+    render(v, dt) { if (!cur) return; const W = v && v.s && v.s.walk; skipBtn(W); cur.render(W && kind === '2d' ? walk2d(v) : v, dt); },
     resize() { call('resize'); },
     setView(m) { view = m; call('setView', viewFor(kind)); }, setZoom(z) { zoom = z; call('setZoom', z); },
     get view() { return cur && !(kind === '2d' && D3.includes(view)) ? cur.view : view; }, get zoom() { return cur ? cur.zoom : zoom; }, get cam() { return cur && cur.cam; },
@@ -69,6 +87,6 @@ export function createMatchView(canvas, opts, s) {
     /** test hook: the 3D view's scene/camera/drawn ball (null in 2D) */
     debug3d() { return cur && cur.debug3d ? cur.debug3d() : null; },
     stats() { const r = call('stats'); return r ? Object.assign({ kind }, r) : { kind }; },
-    destroy() { destroyed = true; gen++; call('destroy'); },
+    destroy() { destroyed = true; gen++; if (skip) { skip.remove(); skip = null; } call('destroy'); },
   };
 }

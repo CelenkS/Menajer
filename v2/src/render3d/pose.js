@@ -73,8 +73,21 @@ function ik2(dx, dy) {
   ikKn = Math.acos(clamp((d * d - T2 - S2) / (2 * LEG.LT * LEG.LS), -1, 1));
   ikTh = Math.atan2(dx, dy) + Math.acos(clamp((T2 + d * d - S2) / (2 * LEG.LT * d), -1, 1));
 }
-/** 3D target: fwd (m, along the facing), out (m, away from the body's midline for that leg), down (m below the hip joint). */
-function ik3(fwd, out, down) { ikAb = Math.atan2(out, down); ik2(fwd, Math.sqrt(down * down + out * out)); }
+/**
+ * 3D target: fwd (m, along the facing), out (m, away from the body's midline for that leg), down (m below the hip joint).
+ * Solved for the rig's joint order (thigh Euler XYZ: the abduction turns the bent leg first, then the flexion swings it):
+ * the knee from the hip–ankle distance, the abduction from the bent leg's own length along the thigh (not the
+ * straight-line reach, which put the foot short of its spot by the knee bend: a sideways slide on wide side-steps),
+ * then the flexion from what is left in the sagittal plane.
+ */
+function ik3(fwd, out, down) {
+  let d = Math.sqrt(fwd * fwd + out * out + down * down); d = clamp(d, 0.3, LL * 0.997);
+  const T2 = LEG.LT * LEG.LT, S2 = LEG.LS * LEG.LS;
+  ikKn = Math.acos(clamp((d * d - T2 - S2) / (2 * LEG.LT * LEG.LS), -1, 1));
+  const a = LEG.LT + LEG.LS * Math.cos(ikKn), b = LEG.LS * Math.sin(ikKn);
+  ikAb = Math.asin(clamp(out / a, -0.95, 0.95));
+  ikTh = Math.atan2(fwd, down) + Math.atan2(b, a * Math.cos(ikAb));
+}
 /** knee flexion → hip-joint height over the ankle with the ankle straight below the hip */
 const dropAt = (kn) => Math.sqrt(LEG.LT * LEG.LT + LEG.LS * LEG.LS + 2 * LEG.LT * LEG.LS * Math.cos(kn));
 const frac = (x) => x - Math.floor(x);

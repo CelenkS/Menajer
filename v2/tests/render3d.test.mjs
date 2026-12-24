@@ -398,3 +398,76 @@ test('gait: the planted foot holds through the pelvis turn and tilt (full leg ch
     assert.ok(gap > 0.1, `sp ${sp} dir ${dir.toFixed(2)}: feet ${gap.toFixed(2)} m apart at the closest (crossed if < 0)`);
   }
 });
+
+import { walkFarAt, walkOrder, walkoutAt, TUNNEL_FAR, TUNNEL_NEAR, WALK2_DUR, CERE_DUR as CERE_D } from '../src/render/ceremony.js';
+test('3D ceremony: the teams come out of the far-side canopy and stand in a line facing the main stand before the hand-over', () => {
+  // Arrange
+  const ps = [...Array(11)].map((_, i) => ({ id: i + 1, side: 0, gk: i === 0, num: i + 1 })).concat([...Array(11)].map((_, i) => ({ id: 20 + i, side: 1, gk: i === 0, num: 12 - i })));
+  const idx = walkOrder(ps);
+  // Act
+  const at = (t) => ps.map((p) => ({ p, w: walkFarAt(p.side, idx.get(p.id), t) }));
+  // Assert
+  assert.equal(idx.get(1), 0); assert.equal(idx.get(20), 0, 'keepers first');
+  assert.ok(at(0).every(({ w }) => w.y < TUNNEL_FAR.y0), 'everyone behind the tunnel mouth at the start');
+  assert.ok(at(3.2).some(({ w }) => w.y > TUNNEL_FAR.y1), 'the first ones are out of the canopy by 3.2 s');
+  const end = at(CERE_D - 0.3);
+  assert.ok(end.every(({ w }) => w.done && Math.abs(w.y - 9.5) < 1e-9), 'all lined up 9.5 m in from the far touchline');
+  for (const sd of [0, 1]) { const xs = end.filter(({ p }) => p.side === sd).map(({ w }) => w.x).sort((a, b) => a - b);
+    assert.ok(xs.every((x) => (sd ? x > 52.5 : x < 52.5))); for (let i = 1; i < xs.length; i++) assert.ok(xs[i] - xs[i - 1] > 0.9); }
+  for (let t = 0; t < CERE_D; t += 0.05) for (const { p } of at(0)) { const a = walkFarAt(p.side, idx.get(p.id), t), b = walkFarAt(p.side, idx.get(p.id), t + 0.05); assert.ok(Math.hypot(b.x - a.x, b.y - a.y) < 0.2, 'no jumps'); }
+});
+
+test('second-half walk-out: out of the tunnel on the side each team kicks off from, towards the kick-off spot, for both tunnels', () => {
+  for (const tun of [TUNNEL_FAR, TUNNEL_NEAR]) {
+    const dir = tun.y1 > tun.y0 ? 1 : -1;
+    // Arrange: home kicks off from the right half this time
+    const spot = { x: 70, y: 40 };
+    // Act
+    const a0 = walkoutAt(spot, 0, 0, 0, tun, 1), a1 = walkoutAt(spot, 0, 0, 2, tun, 1), aEnd = walkoutAt(spot, 0, 10, WALK2_DUR, tun, 1), far = walkoutAt(spot, 0, 0, 60, tun, 1);
+    // Assert
+    assert.ok((a0.y - tun.y1) * dir < 0, 'starts inside the tunnel'); assert.ok(a0.x > tun.x, 'in the right-hand column');
+    assert.ok((a1.y - tun.y1) * dir > 0, 'the keeper is out of the canopy within 2 s');
+    assert.ok((aEnd.y - tun.y1) * dir > 0, 'the last one is out before the cut');
+    assert.ok(Math.hypot(a1.vx, a1.vy) > 3 && Math.hypot(a1.vx, a1.vy) < 4.5, 'at a jog'); assert.ok(far.done && far.x === 70 && far.y === 40);
+  }
+});
+
+test('director: the second-half walk-out holds the clock at the kick-off, can be skipped, then play resumes', async () => {
+  const { createDirector } = await import('../src/render/highlights.js');
+  const { createMatch: mockMatch } = await import('./fixtures/mock-match.js');
+  const { HOME, AWAY } = await import('./fixtures/teams.js');
+  for (const skip of [false, true]) {
+    // Arrange: a full match played to half-time
+    const m = mockMatch({ seed: 3, home: HOME, away: AWAY }); const D = createDirector(m, { mode: 'full', speed: 1, walkout: true, replays: false });
+    for (let i = 0; i < 40000 && D.state !== 'ht'; i++) D.update(0.1);
+    assert.equal(D.state, 'ht');
+    // Act
+    D.resume(); const ph0 = D.ph; const s = D.update(0.1);
+    // Assert
+    assert.ok(D.walk && s.walk && s.walk.t > 0, 'walk-out running'); assert.equal(D.ph, ph0, 'clock held');
+    assert.equal(s.frame.half, 2, 'the kick-off frame (second-half spots)');
+    if (skip) s.walk.skip(); let s2 = null, n = 0; while (D.walk && n++ < 100) s2 = D.update(0.1);
+    assert.ok(n <= (skip ? 1 : 66), `walk-out ends on time (${n} frames)`); assert.equal(D.walk, null); assert.ok(!s2.walk, 'live sample again'); assert.ok(D.jumped, 'a cut to the kick-off');
+    for (let i = 0; i < 30; i++) D.update(0.1); assert.ok(D.ph > ph0 + 2, 'play goes on');
+  }
+  // off by default outside the browser, and never in the highlight modes
+  const m2 = mockMatch({ seed: 3, home: HOME, away: AWAY }); const D2 = createDirector(m2, { mode: 'full', speed: 1, replays: false });
+  for (let i = 0; i < 40000 && D2.state !== 'ht'; i++) D2.update(0.1); D2.resume(); D2.update(0.1); assert.equal(D2.walk, null);
+});
+
+test('gait: wide side-steps at 4-6 m/s keep the planted foot (leg IK solved in the rig\'s joint order)', () => {
+  const rx = (v, a) => [v[0], v[1] * Math.cos(a) - v[2] * Math.sin(a), v[1] * Math.sin(a) + v[2] * Math.cos(a)];
+  const ry = (v, a) => [v[0] * Math.cos(a) + v[2] * Math.sin(a), v[1], -v[0] * Math.sin(a) + v[2] * Math.cos(a)];
+  const rz = (v, a) => [v[0] * Math.cos(a) - v[1] * Math.sin(a), v[0] * Math.sin(a) + v[1] * Math.cos(a), v[2]];
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const foot = (P) => { const leg = rx(rz(add([0, -0.44, 0], rx([0, -0.43, 0], P[CH.knL])), P[CH.abtL]), -P[CH.thL]);
+    return add([P[CH.lat], P[CH.y], P[CH.fwd]], ry(rz(add([0.1, -0.05, 0], leg), -P[CH.roll]), P[CH.yaw])); };
+  for (const sp of [4, 6]) for (const dir of [Math.PI / 2, -Math.PI / 2]) {
+    const P = newPose(); const dt = 1 / 120, K = 1.2; let ph = 0; const rec = [];
+    for (let f = 0; f < 720; f++) { ph += sp * dt / cycleLen(sp, dir) * 2 * Math.PI; locomotion(P, ph, sp, { dir, t: f * dt, scale: K }); const a = foot(P); rec.push([f * dt * sp * Math.sin(dir) + a[0] * K, a[1] * K, f * dt * sp * Math.cos(dir) + a[2] * K]); }
+    let mn = 9; for (const r of rec) mn = Math.min(mn, r[1]);
+    const sl = []; for (let f = 1; f < rec.length; f++) if (rec[f][1] < mn + 0.015 && rec[f - 1][1] < mn + 0.015) sl.push(Math.hypot(rec[f][0] - rec[f - 1][0], rec[f][2] - rec[f - 1][2]) / dt / sp);
+    sl.sort((x, y) => x - y); const med = sl[sl.length >> 1];
+    assert.ok(med < 0.03, `sp ${sp} dir ${dir.toFixed(2)}: planted foot moves at ${med.toFixed(3)} x body speed`);
+  }
+});
