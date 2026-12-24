@@ -150,6 +150,16 @@ const CAREER_MAIL = {
   '{0} maçından notlar': 'Notes from the {0} game', '{0} yenilgisi üzerine': 'On the defeat to {0}', '{0} maçından çıkarmamız gerekenler': 'Lessons from the {0} game',
 };
 export const EN_EXTRA = {
+  // GÖREV 8 EN sweep (15 Mar 2027 career): mail subjects, cup and nations panels, job market, transfer needs
+  'Aylık yönetim değerlendirmesi': 'Monthly board review', '{0}: rakibimiz {1}': '{0}: we face {1}',
+  'Bu sezonki yolculuğumuz bitti': 'Our run in this competition is over', 'Elendiğimiz tur': 'Round we went out in',
+  'Katılanlar': 'Participants', 'Ülkemiz': 'Our country', 'Teknik direktörler': 'Managers',
+  '{0} takım katılıyor, {1} da var': '{0} teams taking part, {1} among them', '{0} takım katılıyor, {1} de var': '{0} teams taking part, {1} among them',
+  '{0} sürüyor ({1})': '{0} under way ({1})', '{0} milli arası': '{0} international break',
+  '{0} açık ilan, {1} tanesi sana uygun.': '{0} open vacancies, {1} within your reach.',
+  'İtibarınız yetersiz': 'Reputation too low', 'Lisansınız yetersiz': 'Licence too low', 'Şansınız yok': 'No chance',
+  '· {0} sözl.': '· {0} expiring',
+  '{0} Son {1} turu': '{0} round of {1}',
   'Oyun': 'Game', "Bu oyuncular 30 Haziran'da serbest kaldı.": 'These players left on a free on 30 June.', // shell nav group (app.js), shown as the crumb over Merkez / Gelen kutusu / Takvim
   'iç sahada': 'at home', 'deplasmanda': 'away', 'boş': 'empty', 'beklenti': 'expectation', 'ilk üç': 'top three', 'ilk beş': 'top five',
   'ilk on': 'top ten', 'şampiyonluk': 'title', 'küme düşmeme': 'avoid relegation', 'orta sıralar': 'mid-table', 'play-off': 'play-offs',
