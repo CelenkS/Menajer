@@ -38,6 +38,16 @@ const shortest = (a, b) => { let d = b - a; while (d > Math.PI) d -= TAU; while 
 
 /** Device-pixel caps per quality level (0 best). */
 const QL = [2, 1.7, 1.4, 1.15, 1, 0.8];
+/**
+ * Retry a load: attempt i (0, 1, 2, 3) after 0, .5, 1.5 and 3.5 s; a retried module import gets its own URL (?r=i), as a
+ * browser keeps a failed module fetch in its module map. @param {(i:number)=>Promise<any>} f @param {()=>boolean} [gone]
+ * @returns {Promise<any>} the first success, or the last error
+ * @example loadRetry((i) => import(i ? `./post.js?r=${i}` : './post.js'))
+ */
+export function loadRetry(f, gone = () => false, n = 4) {
+  return new Promise((res, rej) => { const go = (i) => { Promise.resolve().then(() => f(i)).then(res, (e) => {
+    if (i + 1 >= n || gone()) rej(e); else setTimeout(() => go(i + 1), 500 * ((1 << (i + 1)) - 1)); }); }; go(0); });
+}
 
 /**
  * @param {HTMLCanvasElement} canvas
@@ -578,11 +588,14 @@ export function createPitch3d(canvas, o) {
     if (Math.abs(camera.fov - s.fov) > 1e-3) { camera.fov = s.fov; camera.updateProjectionMatrix(); }
   }
 
-  const athP = TIER.human ? loadAthlete(new URL('../../assets/3d/player.bin', import.meta.url).href).then((A) => {
+  // the body mesh and the post finish load on demand; one dropped request (a busy server, a flaky connection) used to
+  // leave the match on the old figures or without its grade/bloom for good, so each load retries a few times
+  const athUrl = new URL('../../assets/3d/player.bin', import.meta.url).href;
+  const athP = TIER.human ? loadRetry(() => loadAthlete(athUrl), () => destroyed).then((A) => {
     if (destroyed) return; ATH = A;
     for (const v of vis.values()) v.fig.dispose(); vis.clear(); for (let i = 0; i < offi.length; i++) if (offi[i]) { offi[i].fig.dispose(); offi[i] = null; }
   }, (e) => { diag.errors.push('athlete: ' + (e && e.message)); }) : Promise.resolve();
-  const postP = usePost ? import('./post.js').then((M) => { if (destroyed) return; post = M.createPost(THREE, renderer, scene, camera, TIER, { night }); post.setSize(W, H, dpr); }, (e) => { diag.errors.push('post: ' + (e && e.message)); }) : Promise.resolve();
+  const postP = usePost ? loadRetry((i) => (i ? import(`./post.js?r=${i}`) : import('./post.js')), () => destroyed).then((M) => { if (destroyed) return; post = M.createPost(THREE, renderer, scene, camera, TIER, { night }); post.setSize(W, H, dpr); }, (e) => { diag.errors.push('post: ' + (e && e.message)); }) : Promise.resolve();
   const ready = Promise.race([Promise.all([athP, postP]), new Promise((r) => setTimeout(r, 6000))]);
   const crowdIf = { done: true, urgent: false, buildMs: 0,
     react(k) { if (k === 'goal') stadium.react('goal', 0); else if (k === 'awayGoal') stadium.react('goal', 1); else if (k === 'wave') stadium.react('wave'); else if (k === 'kickoff' || k === 'start') stadium.react('kickoff'); else if (/^(chance|save|miss|post|penalty|penkick|shot)$/.test(k)) stadium.react('chance'); },

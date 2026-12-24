@@ -305,3 +305,28 @@ test('day stand shade on the CPU (iris): open bowl lit, a point deep in the far 
   setSunShade(u, dir, { x0: -8, x1: 113, y0: -10, y1: 78, roof: 'full', roofIn: 2, roofH: 30 }, false); assert.equal(sunShadeJs(u, 52.5, 0, 2), 1, 'off at night');
   assert.equal(shadeIris(1), 1); assert.ok(shadeIris(0) > 1.15 && shadeIris(0) < 1.4); assert.ok(shadeIris(0.5) < shadeIris(0));
 });
+
+import { seatOccupancy } from '../src/render3d/stadium.js';
+import { loadRetry } from '../src/render3d/pitch3d.js';
+test('seat occupancy: the expected head count is the attendance; fuller at halfway and low rows, no empty blocks', () => {
+  // a synthetic far stand (z -20..-9, 20 rows) and an end (x 117..128): [x, y, z, rot, tier, away, depthFrac, roofed, corner, standing, block]
+  const seats = []; for (let r = 0; r < 20; r++) { for (let x = -5; x <= 110; x += 0.5) seats.push([x, 1 + r * 0.45, -9 - r * 0.8, 0, 0, 0, r / 20, 0, 0, 0, 0]);
+    for (let z = 0; z <= 68; z += 0.5) seats.push([117 + r * 0.8, 1 + r * 0.45, z, 0, 0, r < 8 && z > 40 ? 1 : 0, r / 20, 0, 0, 0, 0]); }
+  for (const fill of [0.3, 0.6, 0.86, 0.97]) {
+    const p = seatOccupancy(seats, fill, 0.6); const tot = p.reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(tot / seats.length - fill) < 0.002, `fill ${fill}: ${tot / seats.length}`);
+    const mean = (f) => { let s = 0, n = 0; seats.forEach((q, i) => { if (f(q)) { s += p[i]; n++; } }); return s / n; };
+    const mid = mean((q) => q[2] < 0 && Math.abs(q[0] - 52.5) < 10 && q[6] < 0.3), flank = mean((q) => q[2] < 0 && Math.abs(q[0] - 52.5) > 50 && q[6] > 0.7);
+    assert.ok(mid > flank * (fill < 0.9 ? 1.6 : 1.2), `fill ${fill}: halfway low ${mid.toFixed(2)} vs flank top ${flank.toFixed(2)}`);
+    // no hard blank: every 5 m x 4 rows patch of the far stand keeps a share of the fill
+    for (let x = -5; x < 105; x += 5) for (let r = 0; r < 20; r += 4) { const m = mean((q) => q[2] < 0 && q[0] >= x && q[0] < x + 5 && q[6] * 20 >= r && q[6] * 20 < r + 4);
+      assert.ok(m > fill * 0.2, `fill ${fill}: patch x${x} r${r} ${m.toFixed(2)}`); }
+    seats.forEach((q, i) => { if (q[5]) assert.ok(Math.abs(p[i] - 0.85) < 1e-6); });
+  }
+  { const p1 = seatOccupancy(seats, 1, 0.6); assert.ok(seats.every((q, i) => q[5] || p1[i] > 0.99)); }
+});
+test('loadRetry: a dropped load is retried (post finish, body mesh), the last error surfaces', async () => {
+  let n = 0; const v = await loadRetry((i) => { n++; return i < 1 ? Promise.reject(new Error('drop')) : Promise.resolve(i); }); assert.equal(v, 1); assert.equal(n, 2);
+  let m = 0; await assert.rejects(loadRetry(() => { m++; return Promise.reject(new Error('down')); }, () => false, 2), /down/); assert.equal(m, 2);
+  let k = 0; await assert.rejects(loadRetry(() => { k++; return Promise.reject(new Error('x')); }, () => true), /x/); assert.equal(k, 1);
+});

@@ -382,10 +382,11 @@ function impostorShader(sh, U) {
       vec3 transformed = bR * position.x * 1.1 + vec3(0.0, position.y * 1.15 + 0.25, 0.04) + bD * 0.12;
       vQ = position.xy;
       float ph = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453);
-      float hy = uHype + (aAway > 0.5 ? uSideHype.y : uSideHype.x);
+      float bq = step(1.5, aAway), sd = aAway - 2.0 * bq;   // aAway 2/3: the dugouts (home/away), who react far less than the stands
+      float hy = (uHype + (sd > 0.5 ? uSideHype.y : uSideHype.x)) * (1.0 - 0.7 * bq);
       float jump = hy * max(0.0, sin(uTime * (6.0 + ph * 5.0) + ph * 6.283)) * 0.32;
       float ang = atan(ipw.z - 34.0, ipw.x - 52.5); float wv = uWave < 0.0 ? 0.0 : exp(-pow(mod(ang - uWave + 3.14159, 6.28318) - 3.14159, 2.0) * 30.0);
-      float stand = clamp(hy * 1.6 + wv, 0.0, 1.0);
+      wv *= 1.0 - bq; float stand = clamp(hy * 1.6 + wv, 0.0, 1.0);
       transformed.y *= 1.0 + 0.45 * stand; transformed.y += jump + wv * 0.45 + 0.025 * sin(uTime * 1.3 + ph * 40.0);
       vArm = clamp(stand * 1.4 - 0.25, 0.0, 1.0) * step(0.6, ph) + wv;
       { float hh = fract(sin(dot(ip.xz, vec2(7.13, 3.71))) * 9631.7);
@@ -407,6 +408,36 @@ function impostorShader(sh, U) {
       else if (dA < dT && fq.y > 0.985) diffuseColor.rgb = vSkin;
       diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.14, 0.42, fq.y)) * (1.0 - 0.18 * smoothstep(0.08, 0.2, abs(fq.x)) * step(fq.y, 0.6));
       diffuseColor.a = cov;`);
+}
+
+/**
+ * Chance that each seat is taken. Pure. A seat's pull: near halfway (long sides) or the goal's line (ends), lower rows,
+ * not a corner, a little less in the main stand behind the broadcast camera, standing terraces packed; a smooth value
+ * noise (~6 m patches) breaks it into groups. One scale k is solved so the expected total is fill x seats (the away
+ * block, column 5, is min(1, .25 + awayFill) and counts toward it). Seats: [x, y, z, rot, tier, away, depthFrac, roofed,
+ * corner, standing, block]. @param {any[]} seats @param {number} fill 0..1 @param {number} awayFill @param {number} [seed]
+ * @returns {Float32Array} p per seat
+ * @example seatOccupancy(seats, 0.85, 0.6).reduce((a, b) => a + b, 0) / seats.length // ~0.85
+ */
+export function seatOccupancy(seats, fill, awayFill, seed = 11) {
+  const N = seats.length, p = new Float32Array(N), w = new Float32Array(N); if (!N) return p;
+  const ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const h3 = (i, j, k) => { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 2147483647) + Math.imul(seed, 1442695041); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const vn = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), fx = x - i, fy = y - j, fz = z - k; const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), t = fz * fz * (3 - 2 * fz);
+    const L = (a, b, q) => a + (b - a) * q; return L(L(L(h3(i, j, k), h3(i + 1, j, k), u), L(h3(i, j + 1, k), h3(i + 1, j + 1, k), u), v), L(L(h3(i, j, k + 1), h3(i + 1, j, k + 1), u), L(h3(i, j + 1, k + 1), h3(i + 1, j + 1, k + 1), u), v), t); };
+  const pa = Math.min(1, 0.25 + awayFill); let away = 0;
+  for (let i = 0; i < N; i++) { const s = seats[i]; if (s[5]) { p[i] = pa; away += pa; continue; }
+    const ends = s[0] < -4 || s[0] > 109;
+    const lat = ends ? 0.86 * (1 - 0.4 * ss(5, 38, Math.abs(s[2] - 34))) : 1 - 0.55 * ss(9, 64, Math.abs(s[0] - 52.5));
+    const row = 1.06 - 0.56 * Math.pow(Math.min(1, s[6]), 1.15);
+    const n = vn(s[0] / 6.5, s[1] / 2.4, s[2] / 6.5) * 0.65 + vn(s[0] / 2.2 + 31, s[1] / 1.2, s[2] / 2.2) * 0.35;
+    w[i] = lat * row * (s[8] ? 0.72 : 1) * (s[2] > 71.5 ? 0.78 : 1) * (s[9] ? 1.35 : 1) * (0.55 + 0.9 * n); }
+  const T = Math.max(0, Math.min(1, fill) * N - away);
+  const sum = (k) => { let t = 0; for (let i = 0; i < N; i++) if (!seats[i][5]) t += Math.min(1, k * w[i]); return t; };
+  let lo = 0, hi = 1; while (sum(hi) < T && hi < 1e4) hi *= 2;
+  for (let it = 0; it < 40; it++) { const m = (lo + hi) / 2; if (sum(m) < T) lo = m; else hi = m; }
+  for (let i = 0; i < N; i++) if (!seats[i][5]) p[i] = Math.min(1, hi * w[i]);
+  return p;
 }
 
 export function buildStadium(THREE, o) {
@@ -511,6 +542,8 @@ export function buildStadium(THREE, o) {
   board(-6, -4.5, 111, -4.5, 117 / 120, 0); board(111, 72.5, -6, 72.5, 117 / 120, 0.31);
   board(-5, 74, -5, -6, 80 / 120, 0.6); board(110, -6, 110, 74, 80 / 120, 0.12);
 
+  const benchL = [];   // dugout figures [x, y(up), z, rot, side, colour]
+  const lumHex = (hx) => { const cc = new THREE.Color(hx); return 0.2126 * cc.r + 0.7152 * cc.g + 0.0722 * cc.b; };
   // ---------- dugouts (far touchline, facing the broadcast camera, either side of halfway): a low shell with a smoked roof and two rows of seats ----------
   { const shell = std({ color: night ? 0x23292d : 0x5f6766, roughness: 0.7 }); const glass = std({ color: 0x9fb3bb, roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false });
     const seat = std({ color: 0x1d2a30, roughness: 0.6 });
@@ -522,6 +555,12 @@ export function buildStadium(THREE, o) {
       for (let r = 0; r < 2; r++) { const b = new THREE.Mesh(keep(new THREE.BoxGeometry(8.4, 0.12, 0.42)), seat); b.position.set(0, 0.45 + r * 0.25, 0.1 + r * 0.5); g.add(b); }
       const stripe = new THREE.Mesh(keep(new THREE.BoxGeometry(9, 0.08, 0.13)), std({ color: new THREE.Color(o.kits[k].main), roughness: 0.5 })); stripe.position.set(0, 1.42, 1.12); g.add(stripe);
       group.add(g);
+      // who sits in it: substitutes in the club's training tops, a few staff in dark coats, gaps between them (drawn
+      // with the crowd's figures below, so they also get up for a goal)
+      const br = rng(97 + k * 13);
+      for (let r = 0; r < 2; r++) for (let j = 0; j < 16; j++) { if (br() < (r ? 0.62 : 0.4)) continue;
+        const lx = -3.9 + j * 0.52 + (br() - 0.5) * 0.12; const staff = br() < 0.28;
+        benchL.push([cx - lx, 0.08 + r * 0.25, -3.0 - r * 0.5, Math.PI, k, staff ? (br() < 0.5 ? '#1c2026' : '#2b2f36') : br() < 0.75 ? (o.kits[k].sec && lumHex(o.kits[k].sec) < 0.75 ? o.kits[k].sec : o.kits[k].main) : '#1e242c']); }
     } }
 
   // ---------- the bowl ----------
@@ -535,7 +574,10 @@ export function buildStadium(THREE, o) {
   const segs = bowlPath(G); const TIERS = plan.tiers;
   const pal = seatPalette(THREE, o.colors && o.colors.length ? o.colors : [o.kits[0].main, o.kits[0].sec || '#ffffff']);
   const CONC = { cool: [0x666e6c, 0x4b5251, 0x9aa09d, 0x868c89], warm: [0x766a5e, 0x5a5048, 0xb0a290, 0x988a78], sand: [0x80745e, 0x62584a, 0xc2b294, 0xa8987c], grey: [0x5e6262, 0x464a4a, 0x8e9292, 0x7a7e7e] }[sty.conc] || [0x666e6c, 0x4b5251, 0x9aa09d, 0x868c89];
-  const concA = new THREE.Color(night ? CONC[0] : CONC[2]), concB = new THREE.Color(night ? CONC[1] : CONC[3]), stairC = new THREE.Color(night ? 0x8a9290 : 0xb7bcb9);
+  const concA = new THREE.Color(night ? CONC[0] : CONC[2]), concB = new THREE.Color(night ? CONC[1] : CONC[3]), stairC = new THREE.Color(night ? 0x7a8280 : 0x9aa09e);
+  // seat-row treads: the floor between the seat rows, under the seats and the fans' feet, sits in their shadow; a bare
+  // light concrete top read as a pale line under every row of a full stand (steep upper tiers most). Aisle stairs stay lighter.
+  const treadA = concA.clone().multiplyScalar(night ? 0.62 : 0.5), treadB = concB.clone().multiplyScalar(night ? 0.62 : 0.5);
   const darkC = new THREE.Color(0x07090a), metalC = new THREE.Color(night ? 0x2a3135 : 0x6c7476), soffitC = new THREE.Color(night ? 0x59636a : 0x8d9597);
   const RT = { dark: [0x68737a, 0xd6dbdc], light: [0x9aa4aa, 0xeef1f1], wood: [0x6e5a46, 0x9c8266] }[sty.roofTone] || [0x68737a, 0xd6dbdc];
   const roofTop = new THREE.Color(sty.weather === 'snow' ? (night ? 0xc8d2dc : 0xf4f7fa) : night ? RT[0] : RT[1]), roofUnder = new THREE.Color(night ? 0x20272b : 0x5d6567), roofEdge = new THREE.Color(night ? 0x15191c : 0x4a5254), ribTop = new THREE.Color(night ? 0x8b969c : 0xeef1f1), ribUnder = new THREE.Color(night ? 0x3a434a : 0x70787a);
@@ -573,7 +615,7 @@ export function buildStadium(THREE, o) {
           stands.quad(P(si, I.u0, R.r > 0 ? dm : d0, R.H), P(si, I.u1, R.r > 0 ? dm : d0, R.H), P(si, I.u1, d1, R.H), P(si, I.u0, d1, R.H), stairC);
           continue;
         }
-        stands.quad(P(si, I.u0, d0, R.H), P(si, I.u1, d0, R.H), P(si, I.u1, d1, R.H), P(si, I.u0, d1, R.H), vom ? darkC : (k % 2 ? concB : concA));
+        stands.quad(P(si, I.u0, d0, R.H), P(si, I.u1, d0, R.H), P(si, I.u1, d1, R.H), P(si, I.u0, d1, R.H), vom ? darkC : (k % 2 ? treadB : treadA));
         if (vom) continue;
         // seats along this stretch of the row, centred, SEATW apart
         const L = ivLen(I, d0 + R.depth * 0.42); const n = Math.floor((L - 0.25) / SEATW); if (n < 1) continue;
@@ -644,15 +686,13 @@ export function buildStadium(THREE, o) {
   // (impostor fans cost 2 triangles, fewer than the 4 of a shirt-coloured seat, so that budget is far higher)
   const CAP = Math.round((o.crowdImp ? (lite ? 24000 : 40000) : lite ? 12000 : 30000) * Math.max(o.crowdImp ? 0.6 : 0.3, Math.min(1, o.crowdK ?? 1)));
   const rr = rng((o.seed || 11) * 7 + 3);
-  // occupancy leans toward the stands the cameras see: the far stand and the ends fill first (fans who would sit behind
-  // the broadcast camera are, in effect, moved into view); the near (main) stand keeps a thinner crowd
+  // occupancy: who sits where (render3d/stadium.js seatOccupancy): fuller round halfway and in the lower rows, thinner
+  // in the corners and the top rows, in soft patches (groups and families, never one hard empty block); the expected
+  // head count is exactly the attendance (fill x seats), the away block keeps its own share
   const nearS = (s) => s[2] > 71.5;
+  const occ = seatOccupancy(seatsL, fill, awayFill, o.seed || 11);
   const fansL = [], emptyL = [];
-  for (const s of seatsL) {
-    const base = fill * (1.14 - 0.22 * s[6] - (s[8] ? 0.12 : 0)) + (fill > 0.97 ? 0.05 : 0) + (s[9] ? 0.15 : 0);
-    const p = s[5] ? Math.min(1, 0.25 + awayFill) : Math.min(1, nearS(s) ? base * 0.62 : base * 1.22 + 0.06);
-    (rr() < p ? fansL : emptyL).push(s);
-  }
+  for (let i = 0; i < seatsL.length; i++) (rr() < occ[i] ? fansL : emptyL).push(seatsL[i]);
   // over the budget: the near stand's fans go first (they become shirt-coloured seats, which read as people from afar)
   const nVis = fansL.reduce((n, s) => n + (nearS(s) ? 0 : 1), 0);
   const keepVis = Math.min(1, CAP / Math.max(1, nVis)), keepNear = Math.max(0, Math.min(1, (CAP - nVis) / Math.max(1, fansL.length - nVis)));
@@ -720,7 +760,7 @@ export function buildStadium(THREE, o) {
   const crowdU = { uTime: { value: 0 }, uHype: { value: 0.1 }, uWave: { value: -1 }, uSideHype: { value: new THREE.Vector2(0, 0) }, uEye: { value: new THREE.Vector4(0, -999, 0, 0) } };
   eyeU = crowdU.uEye;
   const crowdM = std({ roughness: 0.9 }); crowdM.userData.floodBounce = 1; seatM.userData.floodBounce = 0.5;   // night: the floodlit turf lights the crowd (render3d/floodlit.js)
-  if (IMPF) { crowdM.alphaToCoverage = true; crowdM.onBeforeCompile = (sh) => impostorShader(sh, crowdU); crowdM.customProgramCacheKey = () => 'crowd-imp-2'; }
+  if (IMPF) { crowdM.alphaToCoverage = true; crowdM.onBeforeCompile = (sh) => impostorShader(sh, crowdU); crowdM.customProgramCacheKey = () => 'crowd-imp-3'; }
   else crowdM.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, crowdU);
     sh.vertexShader = 'uniform float uTime; uniform float uHype; uniform float uWave; uniform vec2 uSideHype; uniform vec4 uEye; attribute float aPart; attribute float aAway;\n' + sh.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
@@ -743,9 +783,17 @@ export function buildStadium(THREE, o) {
     const im = new THREE.InstancedMesh(fig, crowdM, fans.length); const aw = new Float32Array(fans.length);
     fans.forEach((s, i) => { e.set(0, s[3] + (rr() - 0.5) * 0.35, 0); q.setFromEuler(e); const k2 = 0.9 + rr() * 0.2; sc.set(k2, k2 * (0.95 + rr() * 0.1), k2);
       if (s[9]) sc.y *= 1.4;   // standing terrace: on their feet
+      else sc.y *= 1 + Math.max(0, TIERS[s[4]].rise - 0.45) * 0.6;   // steep upper tiers: a little taller, so each row's heads still cover the step behind the row in front
       pv.set(s[0] + (rr() - 0.5) * 0.08, s[1] + (s[9] ? 0.32 : 0), s[2] + (rr() - 0.5) * 0.08); M.compose(pv, q, sc); im.setMatrixAt(i, M); im.setColorAt(i, shirt(s)); aw[i] = s[5] ? 1 : 0; });
     fig.setAttribute('aAway', new THREE.InstancedBufferAttribute(aw, 1));
     im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.computeBoundingSphere(); group.add(im); crowdMeshes.push(im);
+  }
+  if (benchL.length) {   // the dugouts' substitutes and staff (own geometry copy: the crowd's aAway attribute is sized to the stands)
+    const bg = keep(fig.clone()); const aw = new Float32Array(benchL.length); bg.setAttribute('aAway', new THREE.InstancedBufferAttribute(aw, 1));
+    const bm = new THREE.InstancedMesh(bg, crowdM, benchL.length); const br = rng(131);
+    benchL.forEach((b, i) => { e.set(0, b[3] + (br() - 0.5) * 0.3, 0); q.setFromEuler(e); const k2 = 0.95 + br() * 0.1; sc.set(k2, k2, k2); pv.set(b[0], b[1], b[2]); M.compose(pv, q, sc); bm.setMatrixAt(i, M);
+      bm.setColorAt(i, c.set(b[5]).multiplyScalar(0.72 + br() * 0.2)); aw[i] = 2 + b[4]; });
+    bm.instanceMatrix.needsUpdate = true; bm.instanceColor.needsUpdate = true; bm.computeBoundingSphere(); group.add(bm); crowdMeshes.push(bm);
   }
 
   // ---------- running track (an oval ring with lane lines, laid over the turf's corners) ----------
