@@ -169,7 +169,7 @@ function todo4() {
   const nf = sel.nextFixture(); const nd = nf ? fmt.diff(sel.date(), nf.date) : null;
   if (out.length < 3 && nf && nd > 0) add('lo', 'whistle', tl('Sıradaki maç: {o}', 'Next match: {o}', { o: oppOf(nf).name }), `${compName(nf)} · ${roundName(nf)}`, '#/taktik/rakip', tl('{n} gün', '{n} days', { n: nd }), 'info');
   for (const v of (sel.me().club.board?.vision || []).slice(0, Math.max(0, 3 - out.length))) add('lo', 'briefcase', v.text, 'Yönetimin sezon isteği', '#/kulup', 'Hedef', 'ok');
-  if (w && w.open && w.days != null && w.days <= 7) add('md', 'transfer', tl('Transfer dönemi {n} gün içinde kapanıyor', 'Transfer window closes in {n} days', { n: w.days }), 'Son gün listesine bak', '#/transfer/son-gun', tl('{n} gün', '{n} days', { n: w.days }));
+  if (w && w.open && w.days != null && w.days <= 7) add('md', 'transfer', w.days > 0 ? tl('Transfer dönemi {n} gün içinde kapanıyor', 'Transfer window closes in {n} days', { n: w.days }) : tl('Transfer dönemi bu gece kapanıyor', 'The transfer window closes tonight'), 'Son gün listesine bak', '#/transfer/son-gun', w.days > 0 ? tl('{n} gün', '{n} days', { n: w.days }) : tl('Son gün', 'Last day'));
   return out;
 }
 function pTodo4() {

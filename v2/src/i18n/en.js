@@ -1757,6 +1757,7 @@ export const EN = {
 "{0} topu kendi ağlarına gönderdi. {1} öne geçen tarafa yardım etti.":"{0} put the ball into their own net. {1} helped the side that went ahead.",
 "{0} transfer bütçesinden":"{0} from transfer budget",
 "{0} transfer dönemi açık, {1} gün kaldı":"{0} transfer window open, {1} days left",
+"{0} transfer dönemi açık, son gün":"{0} transfer window open, last day",
 "{0} tutarı":"{0} amount",
 "{0} uyarı":"{0} warnings",
 "{0} ve {1} yer değiştirdi":"{0} and {1} swapped places",

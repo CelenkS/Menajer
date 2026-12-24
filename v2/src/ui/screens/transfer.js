@@ -428,7 +428,7 @@ export function reveal(pid) {
 // ------------------------------------------------------------------ shared
 function transferHead(sub, o = {}) {
   const fin = sel.finance(); const w = sel.window();
-  const line = w.open ? `${w.name} transfer dönemi açık, ${w.days} gün kaldı` : (w.opens ? `${w.name} dönemi ${fmt.long(w.opens)} tarihinde açılıyor` : 'Transfer dönemi kapalı');
+  const line = w.open ? (w.days > 0 ? `${w.name} transfer dönemi açık, ${w.days} gün kaldı` : `${w.name} transfer dönemi açık, son gün`) : (w.opens ? `${w.name} dönemi ${fmt.long(w.opens)} tarihinde açılıyor` : 'Transfer dönemi kapalı');
   // the tab's own name goes to the top bar; the line under it always tells the window
   return pageHead({ title: o.title || sub || 'Transfer', sub: line,
     kpis: o.kpis === false ? null : [{ l: 'Transfer bütçesi', v: fmt.money(fin.transferBudget) }, { l: 'Maaş alanı', v: fmt.money(Math.max(0, fin.wageBudget - (fin.wageBill ?? fin.wages))), sub: '/hf' }, { l: 'Takip', v: String(sel.shortlist().length), sub: 'oyuncu' }] });
