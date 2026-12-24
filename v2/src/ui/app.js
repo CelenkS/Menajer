@@ -197,6 +197,7 @@ function devamButton(sc, where) {
   let sub = '';
   if (custom) sub = custom.sub || '';
   else if (ne.kind === 'match') { const f = ne.fixture; const meId = sel.me().club.id; const opp = sel.club(f.home === meId ? f.away : f.home); sub = f.date === sel.date() ? tl('Bugün: {o}', 'Today: {o}', { o: clubShort(opp) }) : tl('{w} {d}, {o} ({ha})', '{w} {d}, {o} ({ha})', { w: fmt.day3(f.date), d: fmt.dm(f.date), o: clubShort(opp), ha: f.home === meId ? tl('İ', 'H') : tl('D', 'A') }); }
+  else if (ne.kind === 'window') sub = tl('{w} {d}, transfer', '{w} {d}, transfers', { w: fmt.day3(ne.date), d: fmt.dm(ne.date) });
   else if (ne.kind === 'offer') sub = 'Bekleyen teklif';
   else if (ne.kind === 'block') sub = 'Önce sözleşme görüşmesi';
   else sub = fmt.dm(ne.date);

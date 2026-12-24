@@ -1164,3 +1164,12 @@ a.gx-scs__i{color:inherit;text-decoration:none} a.gx-scs__i:hover b{color:var(--
 .bd2-why{display:flex;align-items:center;gap:6px;margin-right:auto;max-width:min(560px,100%);font-size:var(--fs-s);line-height:1.35;color:var(--warn-tx,var(--tx2))}
 .bd2-why .ic{flex:none}
 @media (max-width:760px){ .bd2-why{flex:1 1 100%;margin:0 0 2px} }
+/* G12: bid opened at the budget (note), payment plan segments fit a phone (4 taksit was clipped at 390) */
+.bd2-cap{display:flex;gap:10px;align-items:flex-start;padding:var(--sp-3) var(--sp-4);border-radius:var(--r-m);background:color-mix(in srgb,var(--gold,#D2AA5E) 10%,var(--s1));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gold,#D2AA5E) 38%,transparent);font-size:var(--fs-s);line-height:1.4}
+.bd2-cap svg{flex:none;margin-top:2px;color:var(--gold,#D2AA5E)}
+.bd2-terms__row .k-field{min-width:0;max-width:100%}
+@media (max-width:640px){
+  .bd2-terms__row{flex-direction:column;align-items:stretch}
+  .bd2-terms .k-seg{display:flex;width:100%;max-width:100%;box-sizing:border-box}
+  :root[data-skin=stad] .bd2-terms .k-seg button{flex:1 1 auto;min-width:0;padding:0 6px;white-space:nowrap}
+}

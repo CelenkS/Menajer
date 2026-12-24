@@ -11,7 +11,10 @@
 //   1st of the month        player of the month in our league (from season stat deltas)
 //   15th of the month       youth report (best prospects, who progressed, who is close to the first team)
 //   every 2–4 weeks         supporters' mood (when it moved, or after four weeks)
-// None of them stop "Devam" (stop:false). Text is picked from several templates (Turkish, or English when the interface
+//   Monday, window open     transfer-window digest (days left, budget, our deals and bids, league moves); it stops
+//                           "Devam" only in weeks without a match of ours (pre-season), so a stop comes once a week
+//   3 days before close     "window closes in 3 days" with the same digest (stops; once per window)
+// Apart from those two, none of them stop "Devam" (stop:false). Text is picked from several templates (Turkish, or English when the interface
 // language is English at the time the message is written: every template has both forms, same count, named values) with a rng seeded per
 // save/date/kind, so the career's own random stream is not consumed. State: W.career.brief (small). The inbox is
 // pruned on Mondays (read, unimportant, oldest first) so saves stay bounded.
@@ -21,6 +24,8 @@ import { addDays, dow, day, daysBetween, ageOf, makeRng, hash } from './util.js'
 import { trainingForm } from './reports.js';
 import { MONTHS_TR } from '../core/time.js';
 import { predictOpponent } from '../game/tactics.js';
+import { windowOf } from './transfers.js';
+import { rulesFor } from './config.js';
 
 export const INBOX_CAP = 260;
 const POS_EN = { GK: 'goalkeeper', DL: 'left-back', DC: 'centre-back', DR: 'right-back', WBL: 'left wing-back', WBR: 'right wing-back', DM: 'holding midfielder', ML: 'left midfielder', MC: 'central midfielder', MR: 'right midfielder', AML: 'left winger', AMC: 'number ten', AMR: 'right winger', ST: 'centre-forward' };
@@ -37,7 +42,7 @@ const fee = (v) => (v >= 1e6 ? L(`€${(v / 1e6).toFixed(1).replace('.', ',').re
 const pts = (n) => `${n} ${n === 1 ? 'point' : 'points'}`;
 const pct = (v) => L(`%${v}`, `${v}%`);
 /** Staff role labels for the sender line, by language. */
-const ROLE_EN = { 'Yardımcı antrenör': 'Assistant manager', 'Analiz ekibi': 'Analysis team', 'Antrenör': 'Coach', 'Sağlık ekibi': 'Medical team', 'Altyapı sorumlusu': 'Head of youth development', 'Basın birimi': 'Press office', 'Taraftar dernekleri': "Supporters' groups" };
+const ROLE_EN = { 'Sportif direktörlük': 'Director of Football', 'Yardımcı antrenör': 'Assistant manager', 'Analiz ekibi': 'Analysis team', 'Antrenör': 'Coach', 'Sağlık ekibi': 'Medical team', 'Altyapı sorumlusu': 'Head of youth development', 'Basın birimi': 'Press office', 'Taraftar dernekleri': "Supporters' groups" };
 const role = (tr) => L(tr, ROLE_EN[tr] || tr);
 const injured = (W, p) => !!(p && p.inj && p.inj.until && p.inj.until > W.date);
 const nm = (p) => (p ? p.name : '');
@@ -104,6 +109,7 @@ export function daily(W, ctx) {
   if (dd === 1) add(safe(() => playerOfMonth(W, ctx, cid, S)));
   if (dd === 15) add(safe(() => youthReport(W, ctx, cid, S)));
   if (wd === 3) add(safe(() => fansNote(W, ctx, cid, S)));
+  add(safe(() => windowDigest(W, ctx, cid, S)));
   if (wd === 1) prune(W);
   return out;
 }
@@ -353,6 +359,71 @@ export function transferRoundup(W, ctx, cid, S) {
   return send(W, ctx, { from: role('Basın birimi'), kind: 'league', subject: pick(rng, L([`Transfer gündemi: ${big[0].name}`, 'Haftanın büyük transferleri', `Dünyada haftanın transferi: ${big[0].name}`], [`Transfer news: ${big[0].name}`, 'The big transfers of the week', `Transfer of the week worldwide: ${big[0].name}`])),
     body: `${pick(rng, L(['Bu hafta piyasada öne çıkan transferler:', 'Haftanın en büyük transfer hareketleri:'], ['The standout deals on the market this week:', 'The biggest moves of the week:']))}\n${top.join('\n')}${big.length > 3 ? L(`\nBunlarla birlikte ${big.length - 3} büyük transfer daha gerçekleşti.`, `\n${big.length - 3} more big ${big.length - 3 > 1 ? 'deals were' : 'deal was'} completed as well.`) : ''}`,
     refs: { playerId: big[0].pid }, link: '#/transfer' });
+}
+
+// ------------------------------------------------------------------ transfer window digest (Mondays) + closing soon
+const OPEN_ST = new Set(['pending', 'countered', 'agreed', 'outbid', 'terms', 'medical', 'waiting']);
+const ST_TR = { pending: 'yanıt bekleniyor', countered: 'karşı teklif geldi', agreed: 'bedelde anlaşıldı', outbid: 'rakip kulüp daha yüksek teklif verdi', terms: 'sözleşme görüşmesi sürüyor', medical: 'sağlık kontrolünde', waiting: 'dönem açılınca resmileşecek' };
+const ST_EN = { pending: 'awaiting a reply', countered: 'they came back with a counter', agreed: 'fee agreed', outbid: 'a rival club bid more', terms: 'contract talks under way', medical: 'at the medical', waiting: 'goes through when the window opens' };
+export const CLOSING_DAYS = 3;
+/** Monday digest during the user's transfer window, and a "closes in 3 days" stop. Returns the mail or null. */
+export function windowDigest(W, ctx, cid, S) {
+  const club = W.clubs[cid]; const w = windowOf(W, club.country); if (!w) return null;
+  const left = daysBetween(W.date, w.closeDate);
+  S.win = S.win || {};
+  const key = `${w.closeDate}`;
+  const closing = left === CLOSING_DAYS && S.win.closing !== key;
+  // digests only while a week still fits before the closing note; never on the opening day (welcome mails) or deadline day
+  const monday = dow(W.date) === 1 && left >= 7 && W.date !== w.openDate && S.win.digest !== W.date;
+  if (!closing && !monday) return null;
+  if (closing) S.win.closing = key; else S.win.digest = W.date;
+  const from = addDays(W.date, -7);
+  const lines = [];
+  const summer = w.id === 'summer';
+  lines.push(closing
+    ? L(`${summer ? 'Yaz' : 'Ara'} transfer dönemi ${dm(w.closeDate)} gece yarısı kapanıyor. Son gün ekranında saat saat son dakika teklifleri yapabilirsiniz.`, `The ${summer ? 'summer' : 'winter'} window shuts at midnight on ${dm(w.closeDate)}. On deadline day you can follow it hour by hour and make late offers.`)
+    : L(`${summer ? 'Yaz' : 'Ara'} transfer dönemi açık: kapanışa ${left} gün var (${dm(w.closeDate)}).`, `The ${summer ? 'summer' : 'winter'} window is open: ${left} days left (closes ${dm(w.closeDate)}).`));
+  const fin = club.finance || {};
+  const sq = (club.squad || []).length; const min = rulesFor(W, club.country).squadMin;
+  lines.push(L(`Transfer bütçesi ${fee(fin.transferBudget || 0)}. Kadroda ${sq} oyuncu var${sq < min ? `; lig en az ${min} istiyor` : ''}.`, `Transfer budget ${fee(fin.transferBudget || 0)}. ${sq} players in the squad${sq < min ? `; the league requires at least ${min}` : ''}.`));
+  const log = (W.transfers && W.transfers.log) || [];
+  const ins = [], outs = [];
+  for (let i = log.length - 1; i >= 0; i--) { const x = log[i]; if (x.date < from) break; if (x.to === cid) ins.push(x); else if (x.from === cid) outs.push(x); }
+  const deal = (x, other) => `${x.name} (${cname(W.clubs[other]) || L('serbest', 'free agent')}${x.fee ? ', ' + fee(x.fee) : x.kind === 'loan' ? L(', kiralık', ', loan') : ''})`;
+  if (ins.length) lines.push(L('Bu hafta gelenler: ', 'In this week: ') + ins.slice(0, 4).map((x) => deal(x, x.from)).join(', ') + '.');
+  if (outs.length) lines.push(L('Bu hafta gidenler: ', 'Out this week: ') + outs.slice(0, 4).map((x) => deal(x, x.to)).join(', ') + '.');
+  const offers = Object.values((W.transfers && W.transfers.offers) || {}).filter((o) => OPEN_ST.has(o.status));
+  const mine = offers.filter((o) => o.to === cid && o.buyerUser);
+  const bids = offers.filter((o) => o.from === cid && o.sellerUser && o.status === 'pending');
+  const pn = (o) => (W.players[o.pid] ? W.players[o.pid].name : '?');
+  if (mine.length) lines.push(L('Tekliflerimiz: ', 'Our offers: ') + mine.slice(0, 4).map((o) => `${pn(o)}, ${L(ST_TR, ST_EN)[o.status]}`).join('; ') + (mine.length > 4 ? L(` (+${mine.length - 4})`, ` (+${mine.length - 4})`) : '') + '.');
+  if (bids.length) lines.push(L(`Oyuncularımıza ${bids.length} teklif yanıt bekliyor: `, `${bids.length} ${bids.length > 1 ? 'bids' : 'bid'} for our players ${bids.length > 1 ? 'are' : 'is'} waiting for an answer: `) + bids.slice(0, 3).map((o) => `${pn(o)} (${cname(W.clubs[o.to])}, ${fee(o.fee || 0)})`).join(', ') + '.');
+  if (!ins.length && !outs.length && !mine.length && !bids.length) lines.push(L('Bu hafta kulübümüzde hareket yok.', 'No moves at our club this week.'));
+  const comp = W.comps[club.compId]; const ids = new Set(comp && Array.isArray(comp.table) ? comp.table.map((r) => r.clubId) : []);
+  const lg = [];
+  for (let i = log.length - 1; i >= 0 && lg.length < 40; i--) { const x = log[i]; if (x.date < from) break; if (x.to !== cid && x.from !== cid && ids.has(x.to) && (x.fee || 0) > 0) lg.push(x); }
+  lg.sort((a, b) => b.fee - a.fee);
+  if (lg.length) lines.push(L('Ligde öne çıkan: ', 'Around the league: ') + lg.slice(0, 2).map((x) => `${x.name} → ${cname(W.clubs[x.to])} (${fee(x.fee)})`).join(', ') + '.');
+  // stop: the closing note always; a digest only in a week without a match of ours (a match stops anyway)
+  // (and the closing note does not stop on a match day: the match stop comes the same day)
+  const fx = myFixtures(W, cid);
+  const stop = closing ? !fx.some((f) => f.date === W.date) : !fx.some((f) => f.date >= addDays(W.date, -3) && f.date <= addDays(W.date, 6));
+  return mail(W, ctx, { stop, important: true, from: role('Sportif direktörlük'), kind: 'window',
+    subject: closing ? L(`Transfer dönemi ${CLOSING_DAYS} gün sonra kapanıyor`, `The transfer window closes in ${CLOSING_DAYS} days`) : L(`Transfer dönemi: haftalık durum (${left} gün kaldı)`, `Transfer window: weekly update (${left} days left)`),
+    body: lines.join('\n'), refs: {}, link: '#/transfer' });
+}
+
+/** The next day (within `span` days, after today) the window digest or closing note will stop Devam, or null (Devam preview). */
+export function nextWindowStop(W, cid, span = 14) {
+  const club = W.clubs[cid]; if (!club) return null;
+  const fx = myFixtures(W, cid); const S = (W.career && W.career.brief && W.career.brief.win) || {};
+  for (let i = 1; i <= span; i++) {
+    const d = addDays(W.date, i); const w = windowOf(W, club.country, d); if (!w) continue;
+    const left = daysBetween(d, w.closeDate);
+    if (left === CLOSING_DAYS && S.closing !== w.closeDate && !fx.some((f) => f.date === d)) return { date: d, closing: true };
+    if (dow(d) === 1 && left >= 7 && d !== w.openDate && !fx.some((f) => f.date >= addDays(d, -3) && f.date <= addDays(d, 6))) return { date: d, closing: false };
+  }
+  return null;
 }
 
 // ------------------------------------------------------------------ player of the month (1st)

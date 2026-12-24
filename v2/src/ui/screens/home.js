@@ -29,7 +29,7 @@ const fanFeed = () => { const x = sel.fanFeed ? sel.fanFeed() : sel.fans(); retu
 // ------------------------------------------------------------------ shared bits (portal + inbox)
 /** Mail kind → [label, tone]. Tones are categorical chart colours (c1..c5) or muted; the label always carries the meaning. */
 const MAIL_CAT = {
-  transfer: ['Transfer', 'c1'], transferReply: ['Transfer', 'c1'], transferOffer: ['Transfer', 'c1'], termsReply: ['Transfer', 'c1'], shortlist: ['Transfer', 'c1'], agent: ['Menajerler', 'c1'],
+  transfer: ['Transfer', 'c1'], transferReply: ['Transfer', 'c1'], transferOffer: ['Transfer', 'c1'], window: ['Transfer', 'c1'], termsReply: ['Transfer', 'c1'], shortlist: ['Transfer', 'c1'], agent: ['Menajerler', 'c1'],
   board: ['Yönetim', 'c3'], review: ['Yönetim', 'c3'], sackedUser: ['Yönetim', 'c3'], promise: ['Sözler', 'c3'], promiseDue: ['Sözler', 'c3'],
   medical: ['Sağlık', 'c4'], injury: ['Sağlık', 'c4'], health: ['Sağlık', 'c4'], contractExpiry: ['Sözleşme', 'c4'],
   scout: ['Gözlem', 'c2'], staff: ['Teknik ekip', 'c2'], youth: ['Altyapı', 'c2'], training: ['Antrenman', 'c2'], trainingNote: ['Antrenman', 'c2'], preview: ['Rakip analizi', 'c2'], matchReport: ['Maç', 'c5'],

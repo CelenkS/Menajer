@@ -28,7 +28,7 @@ import { EXPECT_EN } from '../career/board.js';
 import { Bus } from '../core/bus.js';
 import { openStore, metaOf } from '../core/store.js';
 import { drain, runSliced, yieldNow } from '../core/sched.js';
-import { makeName } from '../world/names.js';
+import { makeName, setFamous } from '../world/names.js';
 import { seasonDay, afterResults, knockedOut } from '../season/run.js';
 import { koContext } from '../season/ko.js';
 import { slimOldResults, archiveOldSeasons } from '../season/fixtures.js';
@@ -419,7 +419,7 @@ function nameFor(W, nat, rf) {
  */
 export async function newCareer(o) {
   const data = o.data || await loadData();
-  NAMES = data.names;
+  NAMES = data.names; setFamous(data.db);
   const prog = o.onProgress || (() => {});
   const W = o.world || await generateWorld({ mode: o.mode || 'real', seed: o.seed ?? (Date.now() >>> 0), data, onProgress: (f, l) => prog(f * 0.85, l) });
   prog(0.86, 'Kariyer hazırlanıyor'); await yieldNow();
@@ -495,7 +495,7 @@ export async function loadCareer(slot, o = {}) {
     if (c.name && c.name.length > 14 && c.short === c.name.replace(/^(FC|AC|AS|SC|SV|SK|FK|NK|HNK|KV|CD|UD|RC)\s+/, '').slice(0, 14)) c.short = shortName(c.name);
   }
   const data = o.data || await loadData();
-  NAMES = data.names;
+  NAMES = data.names; setFamous(data.db);
   const game = new Game(W, { store, slot, career: o.career });
   game.engine = await game.loadEngine();
   prog(1, 'Hazır');

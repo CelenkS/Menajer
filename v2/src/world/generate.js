@@ -14,7 +14,7 @@ import { nextId } from '../core/ids.js';
 import { clamp } from '../core/util.js';
 import { loadData } from './data.js';
 import { buildCountries, nationIndex } from './countries.js';
-import { makeName } from './names.js';
+import { makeName, setFamous } from './names.js';
 import { caFromReal, marketValue } from './valuation.js';
 import { AT_SCALE } from './ability.js';
 import { FACE_V } from './appearance.js';
@@ -98,6 +98,7 @@ function makeCtx(W, data, rng) {
   const league = code => ({ valueLevel: lc[code].valueLevel, wage: lc[code].wage, money: lc[code].money, fans: lc[code].fans });
   // generated players never carry a real player's full name (real-mode squads keep theirs from the data pack)
   const realNames = new Set(data.db ? data.db.players.map(p => p[1]) : []);
+  setFamous(data.db); // nor a famous player's distinctive surname (world/names.js)
   return { W, data, rng, lc, realToCountry, poolOf, league, leagueDefs: [], natIdx: nationIndex(data), realClubs: data.realclubs.clubs, realNames, built: 0 };
 }
 

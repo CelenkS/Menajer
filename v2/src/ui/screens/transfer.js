@@ -66,7 +66,12 @@ export function openBid(pid, o = {}) {
   if (L && !['countered', 'pending', 'outbid'].includes(L.status)) L = null;
   // the club's demand as its live answer reads it (career/live-nego.js sellerStance), else the plain asking price
   let fin = sel.finance(); const ask = (() => { const a = act.bidOutlook?.(pid, { fee: 0 })?.ask; return a ? Math.max(25000, Math.round(a / 25000) * 25000) : act.askingPrice(pid); })();
-  const st = { fee: Math.round(ask * 0.9 / feeStep(ask)) * feeStep(ask), parts: 0, upfront: 0.5, sellOn: 0, adds: { apps: 0, goals: 0, trophy: 0, promotion: 0 }, addN: { apps: 25, goals: 10 }, swap: null };
+  // opening bid: 90% of the demand, or what the transfer budget allows when that is less (a greyed-out "Teklif yap"
+  // on opening says nothing useful); the note under the player says why the figure is lower
+  const fee90 = Math.round(ask * 0.9 / feeStep(ask)) * feeStep(ask);
+  const budget0 = Math.max(0, fin.transferBudget || 0); const bStep = feeStep(Math.max(budget0, 25000));
+  const cap0 = !L && fee90 > budget0 && budget0 >= 25000 ? Math.floor(budget0 / bStep) * bStep : null;
+  const st = { fee: cap0 != null ? cap0 : fee90, parts: 0, upfront: 0.5, sellOn: 0, adds: { apps: 0, goals: 0, trophy: 0, promotion: 0 }, addN: { apps: 25, goals: 10 }, swap: null };
   const ADD = [['apps', 'Maç sayısı bonusu', 'Oyuncu bizde şu kadar maça çıkarsa'], ['goals', 'Gol bonusu', 'Oyuncu bizde şu kadar gol atarsa'], ['trophy', 'Lig şampiyonluğu', 'Lig şampiyonu olursak'], ['promotion', 'Üst lige çıkma', 'Bir üst lige çıkarsak']];
   /** Put a terms object (our last bid or the club's counter) into the form. */
   const load = (t) => {
@@ -154,6 +159,7 @@ export function openBid(pid, o = {}) {
         ovr(p)),
       h('div', { class: 'bd2-notes' },
         tableTalk(),
+        cap0 != null && st.fee === cap0 && !L ? h('div', { class: 'bd2-cap', role: 'note' }, icon('info', { size: 16 }), h('span', null, tl('Teklif bütçene göre açıldı: transfer bütçen {b}, kulübün beklentisi {a}. Taksitle ya da maaş bütçesinden aktararak daha yükseğe çıkabilirsin.', 'The bid opens at what your budget allows: transfer budget {b}, the club wants {a}. Instalments or a move from the wage budget let you go higher.', { b: fmt.money(budget0), a: fmt.money(ask) }))) : null,
         info.release ? h('div', { class: ['bd2-rel', relPaid && 'is-on'] }, icon('euro', { size: 18 }), h('span', null, h('b', null, `Serbest kalma bedeli: ${fmt.money(info.release)}${info.relActive ? ' (küme düşme maddesi)' : ''}. `), relPaid ? 'Bu teklif maddeyi karşılıyor: kulüp reddedemez, karar oyuncunun.' : 'Peşin ödersen kulüp reddedemez; ama oyuncu yine de kalmayı seçebilir.'),
           relPaid || closed ? null : btn('Bedeli öde', { kind: 'pri', size: 's', onClick: () => { st.fee = info.release; st.parts = 0; draw(); } })) : null,
         info.notForSale && !relPaid && !L ? h('div', { class: 'bd2-nfs' }, icon('info', { size: 16 }), h('span', null, h('b', null, 'Kulübü satmak istemiyor. '), info.reason || 'Normal bir teklif büyük ihtimalle reddedilir; ancak çok yüksek bir rakam masaya oturtabilir.')) : null,
@@ -1029,10 +1035,13 @@ function offers() {
   const list = mineAll.filter((o) => stf === 'all' || (stf === 'live' ? LIVE.has(o.status) : !LIVE.has(o.status)));
   const sum = (arr) => arr.reduce((s, o) => s + (o.fee || 0), 0);
   const done = mineAll.filter((o) => o.status === 'done' || o.status === 'accepted');
+  const cnt = (l, n) => (n ? `${l} (${n})` : l);
   return h('div', null, transferHead('Teklifler'),
     h('div', { class: 'gx-ofb' },
-      seg([{ v: 'in', l: `Gelen (${all.filter((o) => o.kind === 'in' && o.status === 'open').length})` }, { v: 'out', l: 'Yaptığım' }], tab, (v) => { ui.offerTab = v; refresh(); }, { label: 'Teklif türü' }),
-      seg([{ v: 'all', l: `Hepsi (${mineAll.length})` }, { v: 'live', l: `Süren (${mineAll.filter((o) => LIVE.has(o.status)).length})` }, { v: 'past', l: 'Sonuçlanan' }], stf, (v) => { ui.offerSt = v; refresh(); }, { label: 'Teklif durumu', size: 's' }),
+      // one count per side, and only what still needs us (open bids for our players, our offers still running);
+      // the status filter appears only when there is something to filter, so an empty tab is not "Gelen (0) · Hepsi (0)"
+      seg([{ v: 'in', l: cnt('Gelen', all.filter((o) => o.kind === 'in' && LIVE.has(o.status)).length) }, { v: 'out', l: cnt('Yaptığım', all.filter((o) => o.kind === 'out' && LIVE.has(o.status)).length) }], tab, (v) => { ui.offerTab = v; refresh(); }, { label: 'Teklif türü' }),
+      mineAll.length ? seg([{ v: 'all', l: 'Hepsi' }, { v: 'live', l: 'Süren' }, { v: 'past', l: 'Sonuçlanan' }], stf, (v) => { ui.offerSt = v; refresh(); }, { label: 'Teklif durumu', size: 's' }) : null,
       mineAll.length ? h('span', { class: 'gx-ofb__s' }, `${tab === 'in' ? 'Gelen tekliflerin toplamı' : 'Teklif ettiğin toplam'} ${fmt.money(sum(mineAll))}`, done.length ? ` · kabul edilen ${fmt.money(sum(done))}` : '') : null),
     panel(null, { flush: true }, list.length ? offerList(list) : h('div', { class: 'k-pn__b' }, empty('swap', tab === 'in' ? 'Gelen teklif yok' : 'Teklif yapmadın', tab === 'in' ? 'Diğer kulüpler oyuncularına teklif yaptığında burada görünür.' : 'Arama sonuçlarından bir oyuncuya teklif yapabilirsin.'))));
 }

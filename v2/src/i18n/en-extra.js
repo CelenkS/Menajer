@@ -152,6 +152,8 @@ const CAREER_MAIL = {
   '{0} maçından notlar': 'Notes from the {0} game', '{0} yenilgisi üzerine': 'On the defeat to {0}', '{0} maçından çıkarmamız gerekenler': 'Lessons from the {0} game',
 };
 export const EN_EXTRA = {
+  // GÖREV 12: offer tabs, window digest category
+  'Süren': 'Ongoing', 'Yaptığım ({0})': 'Made by me ({0})',
   // GÖREV 9 EN sweep (15 Mar 2027, real-language check): labels, tooltips and pieces that went through the dictionary untranslated
   'Mesajlar': 'Messages', 'Mesaj listesi': 'Message list', 'Mesaj filtresi': 'Message filter', 'Daha eski haberler ({0})': 'Older stories ({0})',
   'Önemli mesajlar Devam düğmesini durdurur.': 'Important messages stop the Continue button.', '{0}: takvimi aç': '{0}: open the calendar',

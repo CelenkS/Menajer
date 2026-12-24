@@ -39,6 +39,7 @@ import * as starsM from '../career/stars.js';
 import * as famM from '../career/familiarity.js';
 import * as progM from '../career/progress.js';
 import * as youthM from '../career/youth.js';
+import * as briefing from '../career/briefing.js';
 import { seasonOf as seasonOfDate } from '../career/util.js';
 import * as delegM from '../career/delegation.js';
 import * as aiSquad from '../career/ai-squad.js';
@@ -319,6 +320,9 @@ export const sel = {
     const off = Object.values(W.transfers.offers).find(o => o.sellerUser && ['pending', 'countered'].includes(o.status));
     if (off) return { kind: 'offer', date: W.date, offer: off, label: 'Bekleyen transfer teklifi' };
     const f = S.nextFixture(W, myId());
+    // a transfer-window stop (weekly digest in pre-season, "closes in 3 days") before the next match
+    const ws = W.transfers ? briefing.nextWindowStop(W, myId()) : null;
+    if (ws && (!f || ws.date < f.date)) return { kind: 'window', date: ws.date, closing: ws.closing, label: ws.closing ? 'Transfer dönemi kapanıyor' : 'Transfer dönemi özeti' };
     if (f) { const opp = C(f.home === myId() ? f.away : f.home); return { kind: 'match', date: f.date, fixture: fx(f), label: `${opp.short} (${f.home === myId() ? 'İ' : 'D'})` }; }
     return { kind: 'day', date: addDays(W.date, 1), label: 'Sonraki gün' };
   },

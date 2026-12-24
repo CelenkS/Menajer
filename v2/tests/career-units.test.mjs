@@ -235,3 +235,37 @@ test('pre-match press lines say when the game is (match day, the day before, a w
   for (const k in P) for (const q of P[k].qs) for (const t of [...q.q, ...q.a.map((a) => a[0])]) { if (/\{\^?gun(ki)?\}/.test(t)) n++; assert.ok(!/\byarın/i.test(t.replace(/\{[^}]*\}/g, '')), `still says tomorrow: ${t}`); }
   assert.ok(n >= 28, `slot lines ${n}`);
 });
+
+test('transfer window: a weekly digest stops Devam only in weeks without our match, and a closing note comes 3 days before', async () => {
+  const B = await import('../src/career/briefing.js');
+  const { W, ctx } = world({ userClubId: 1000 });
+  const cid = W.me.clubId; const other = Object.keys(W.clubs).map(Number).find((id) => id !== cid);
+  W.fixtures = W.fixtures || {};
+  W.fixtures[990001] = { id: 990001, date: '2026-08-15', home: cid, away: other, compId: null };
+  W.date = '2026-07-01'; const S = {}; const got = [];
+  for (let i = 0; i < 70; i++) { const m = B.windowDigest(W, ctx, cid, S); if (m) got.push([W.date, m]); W.date = new Date(Date.parse(W.date) + 864e5).toISOString().slice(0, 10); }
+  const stops = got.filter(([, m]) => m.stop).map(([d]) => d);
+  assert.ok(got.length >= 5, `digests ${got.length}`);
+  for (let i = 1; i < stops.length; i++) assert.ok(Date.parse(stops[i]) - Date.parse(stops[i - 1]) >= 3 * 864e5, `stops too close: ${stops.join(', ')}`);
+  assert.ok(stops.length >= 3 && stops.length <= 10, `stops ${stops.join(', ')}`);
+  const wk = got.find(([d]) => d === '2026-08-10'); assert.ok(wk && !wk[1].stop, 'the digest in a match week does not stop');
+  const close = got.find(([, m]) => /kapanıyor/.test(m.subject)); assert.ok(close && close[1].stop, 'closing note stops');
+  assert.match(got[0][1].body, /kapanışa \d+ gün/);
+  assert.ok(got.every(([, m]) => m.kind === 'window' && m.link === '#/transfer'));
+  // the same day twice sends nothing new
+  W.date = got.filter(([, m]) => !/kapanıyor/.test(m.subject)).pop()[0]; assert.equal(B.windowDigest(W, ctx, cid, S), null);
+  W.date = close[0]; assert.equal(B.windowDigest(W, ctx, cid, S), null);
+});
+
+test('names: a star\'s distinctive surname is never drawn for a generated person; common surnames stay', async () => {
+  const N = await import('../src/world/names.js');
+  const rows = [[1, 'Aaa Zorblatt', '', '', '', '', '', 0, 9e5], [2, 'Bbb Common', '', '', '', '', '', 0, 8e5]];
+  for (let i = 0; i < 10; i++) rows.push([10 + i, `C${i} Common`, '', '', '', '', '', 0, 10]);
+  const db = { players: rows };
+  const F = N.setFamous(db);
+  assert.ok(F.has('Zorblatt') && !F.has('Common'));
+  let s = 7; const rng = { next: () => (s = (s * 16807) % 2147483647) / 2147483647 }; rng.chance = (p) => rng.next() < p; rng.pick = (a) => a[Math.floor(rng.next() * a.length)];
+  const pool = { first: ['Jean', 'Paul'], last: ['Zorblatt', 'Common', 'Dupont', 'de Zorblatt'] };
+  for (let i = 0; i < 300; i++) assert.ok(!/Zorblatt/.test(N.makeName(rng, pool).name));
+  N.setFamous({ players: [] });
+});
