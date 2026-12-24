@@ -21,7 +21,8 @@ export const isEn = () => LANG === 'en';
  */
 export function tl(tr, en, v = {}) {
   // English: a value is often Turkish data (an attribute, role, competition or round name); it goes through the dictionary so the sentence is not half Turkish
-  return String(LANG === 'en' ? en : tr).replace(/\{(\w+)\}/g, (_, k) => (v[k] != null ? (LANG === 'en' ? tx(String(v[k])) : String(v[k])) : ''));
+  const out = String(LANG === 'en' ? en : tr).replace(/\{(\w+)\}/g, (_, k) => (v[k] != null ? (LANG === 'en' ? tx(String(v[k])) : String(v[k])) : ''));
+  return LANG === 'en' && /\{\w+\} \w+s\b/.test(en) ? one(out) : out; // "{n} decisions waiting" with n = 1
 }
 
 /** Capitals for display (club codes, initials): Turkish rules in Turkish; in English a dotted İ (club codes made with Turkish rules at world creation) is a plain I. */
@@ -91,8 +92,8 @@ function rule(core) {
   return null;
 }
 /** English plural after a count of one that came from a template ("{0} maç" → "{0} matches"): "1 matches" → "1 match". */
-const ONE = { matches: 'match', issues: 'issue', days: 'day', players: 'player', goals: 'goal', weeks: 'week', points: 'point', minutes: 'minute', years: 'year', messages: 'message', offers: 'offer', assists: 'assist', appearances: 'appearance', wins: 'win', draws: 'draw', defeats: 'defeat', losses: 'loss', places: 'place', games: 'game', months: 'month', clubs: 'club', changes: 'change', items: 'item', starts: 'start' };
-const one = (s) => s.replace(/(^|[^\d.,\-–])1 (matches|issues|days|players|goals|weeks|points|minutes|years|messages|offers|assists|appearances|wins|draws|defeats|losses|places|games|months|clubs|changes|items|starts)\b/g, (_, a, w) => `${a}1 ${ONE[w]}`);
+const ONE = { matches: 'match', issues: 'issue', days: 'day', players: 'player', goals: 'goal', weeks: 'week', points: 'point', minutes: 'minute', years: 'year', messages: 'message', offers: 'offer', assists: 'assist', appearances: 'appearance', wins: 'win', draws: 'draw', defeats: 'defeat', losses: 'loss', places: 'place', games: 'game', months: 'month', clubs: 'club', changes: 'change', items: 'item', starts: 'start', decisions: 'decision', warnings: 'warning', injuries: 'injury', steps: 'step', hours: 'hour', substitutes: 'substitute', transfers: 'transfer', bids: 'bid', tasks: 'task', reports: 'report', problems: 'problem', sessions: 'session', stars: 'star' };
+const one = (s) => s.replace(/(^|[^\d.,\-–])1 (matches|issues|days|players|goals|weeks|points|minutes|years|messages|offers|assists|appearances|wins|draws|defeats|losses|places|games|months|clubs|changes|items|starts|decisions|warnings|injuries|steps|hours|substitutes|transfers|bids|tasks|reports|problems|sessions|stars)\b/g, (_, a, w) => `${a}1 ${ONE[w]}`);
 function tpl(core) {
   for (const t of TPL) {
     if (!core.includes(t.lead) || (t.loose && /, |: | · |[()]/.test(core))) continue;

@@ -301,7 +301,7 @@ function weekly() {
             mo.days.map((d) => h('div', { class: ['tn-day', d.d === mo.today && 'is-today', d.past && 'is-past'], role: 'columnheader' }, h('span', null, DAY3[d.i]), h('b', { class: 'num' }, fmt.dayNum(d.d)), !d.past && mdLabel(d) ? h('em', { class: ['tn-md', d.m && 'is-m'], title: mdLabel(d) }, h('span', { class: 'tn-md__l' }, mdLabel(d)), h('span', { class: 'tn-md__s', 'aria-hidden': 'true' }, d.m ? 'Maç' : `−${d.tm}`)) : null)),
             [0, 1, 2].map((i) => [h('span', { class: 'tn-slot', role: 'rowheader' }, SLOT[i]),
               mo.days.map((d) => (d.m ? (i === 0 ? matchCell(d) : null) : sessionCell(mo, d, i)))]),
-            h('span', { class: 'tn-slot tn-slot--load' }, 'Günlük yük'),
+            h('span', { class: 'tn-slot tn-slot--load', 'data-short': tl('Yük', 'Load') }, 'Günlük yük'), /* narrow screens show data-short (CSS attr), so it is set in the interface language */
             mo.days.map((d) => h('div', { class: ['tn-load', d.load > LIMIT && 'is-risk', d.past && 'is-past'] }, h('span', { class: 'tn-load__risk', style: { bottom: `${LIMIT / max * 100}%` } }),
               h('i', { class: d.load > LIMIT ? 'is-risk' : '', style: { height: `${d.load == null ? 6 : Math.max(4, d.load / max * 100)}%` } }),
               h('small', { class: 'num' }, d.load == null ? 'Maç' : loadTxt(d.load)))))),

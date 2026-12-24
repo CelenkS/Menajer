@@ -188,6 +188,10 @@ export const EN_EXTRA = {
   'ön libero iki forvetin arasına düşer': 'the holding midfielder drops between the two strikers', 'üç stoperle iki forvete karşı bir adam fazlamız var': 'three centre-backs give us a spare man against two strikers',
   'merkezde sayıca geride kalırız (biz {0}, onlar {1})': 'we are outnumbered in the middle (us {0}, them {1})',
   '{0}: sözleşme. Görev formuna al': '{0}: contract. Put into the assignment form', 'kiralık oynuyor': 'on loan', 'Şu an': 'Currently',
+  'Ligin ilk yarısı': 'Top half', 'ligin ilk yarısı': 'a top-half finish',
+  'iki on numara': 'two number 10s',
+  'top bizdeyken {0}': 'in possession {0}',
+  'Mevki ve rol uyumu': 'Position and role fit', 'Mevki ve rol uyumu {0}': 'Position and role fit {0}',
   'Talimat ver': 'Give instructions', 'Talimatlar, {0} ayarlı': 'Instructions, {0} set',
   'Lisans metinleri: assets/fonts/OFL-SofiaSans.txt, OFL-Newsreader.txt, OFL-SourceSerif4.txt ve OFL-InstrumentSans.txt.': 'Licence texts: assets/fonts/OFL-SofiaSans.txt, OFL-Newsreader.txt, OFL-SourceSerif4.txt and OFL-InstrumentSans.txt.',
   // GÖREV 8 EN sweep (15 Mar 2027 career): mail subjects, cup and nations panels, job market, transfer needs

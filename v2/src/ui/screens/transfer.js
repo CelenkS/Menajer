@@ -669,7 +669,7 @@ function deadlineDay() {
       h('b', { class: 'dd-fee num' }, t.kind === 'loan' ? (t.fee ? `Kiralık, ${fmt.money(t.fee)}` : 'Kiralık') : t.fee ? fmt.money(t.fee) : 'Bedelsiz')); };
   return h('div', { class: 'dd' }, transferHead('Son gün'),
     h('section', { class: ['dd-clock', 'k-pn--stage', closed && 'is-closed'] },
-      h('div', { class: 'dd-time' }, h('small', null, closed ? 'Transfer dönemi kapandı' : 'Transfer döneminin son günü'), h('b', { class: 'num', 'aria-live': 'polite' }, closed ? '00:00' : hourLabel(hr)), h('span', { class: 'mu' }, closed ? 'Yeni transferler bir sonraki döneme kaldı.' : `Kapanışa ${HOURS - hr} saat dilimi`)),
+      h('div', { class: 'dd-time' }, h('small', null, closed ? 'Transfer dönemi kapandı' : 'Transfer döneminin son günü'), h('b', { class: 'num', 'aria-live': 'polite' }, closed ? '00:00' : hourLabel(hr)), h('span', { class: 'mu' }, closed ? 'Yeni transferler bir sonraki döneme kaldı.' : tl('Kapanışa {h} saat, {n} adım kaldı', '{h} hours to the deadline, {n} steps left', { h: 24 - +hourLabel(hr).slice(0, 2), n: HOURS - hr }) /* a step is ~70 minutes: hours and steps both said */)),
       h('ol', { class: 'dd-ticks', 'aria-label': 'Saatler' }, ticks),
       !closed && blk ? h('p', { class: 'lv-block dd-block', role: 'note' }, icon('info', { size: 16 }), h('span', null, h('b', null, 'Saat ilerlemiyor: '), `${blk.subject || 'sözleşme görüşmesi'} sonuçlanmadan devam edemezsin.`)) : null,
       h('div', { class: 'dd-acts' }, closed ? btn('Transfer merkezi', { kind: 'sec', href: '#/transfer' }) : [

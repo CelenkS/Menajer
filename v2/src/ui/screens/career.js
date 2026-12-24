@@ -54,6 +54,8 @@ function recordPanel(club, p) {
         h('i', { class: ['gx-fcd', `is-${x.r}`] }, x.r === 'W' ? 'G' : x.r === 'D' ? 'B' : 'M'), h('b', { class: 'num' }, `${x.gf}-${x.ga}`), h('small', null, o ? clubShort(o) : ''))); })),
     career);
 }
+/** English ordinal: 1st, 2nd, 3rd, 11th. */
+const enOrd = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 function boardPanel(club) {
   const bv = sel.boardView?.(); if (!club || !bv) return null;
   const c = Math.round(bv.confidence); const margin = c - bv.threshold;
@@ -68,7 +70,7 @@ function boardPanel(club) {
       h('dl', { class: 'cr5-bd__f' },
         h('div', null, h('dt', null, 'Kovulma sınırı'), h('dd', null, `%${bv.threshold}`, h('small', { class: margin < 10 ? 'neg' : 'mu' }, tl(' · {n} puan üstünde', ' · {n} points above', { n: Math.max(0, margin) })))),
         h('div', null, h('dt', null, 'Sezon hedefi'), h('dd', null, expText(exp), st ? h('span', { class: ['gx-due', `gx-due--${st[1]}`] }, st[0]) : null)),
-        pos ? h('div', null, h('dt', null, 'Ligde'), h('dd', null, tl('{p}. sıra (hedef {e}.)', '{p}th (target {e}th)', { p: pos, e: exp?.pos ?? '–' }))) : null)),
+        pos ? h('div', null, h('dt', null, 'Ligde'), h('dd', null, tl('{p}. sıra (hedef {e}.)', '{p} (target {e})', { p: enOrd(pos), e: exp?.pos ? enOrd(exp.pos) : '–' }))) : null)),
     boardTrend());
 }
 function repPanel(p, rep) {
@@ -158,7 +160,7 @@ function profile() {
     h('section', { class: 'cl-hero' }, face(p.id, club, 104, p.ext?.look || p.look || {}),
       h('div', { class: 'cl-hero__t' }, h('h1', { class: 't-d1' }, p.name),
         h('p', null, hasFlag(p.nat) ? flag(p.nat, 16) : null, ' ', [club ? tl('{c} teknik direktörü', '{c} head coach', { c: club.name }) : 'Şu an boşta', p.born && tl('{n} yaşında', 'aged {n}', { n: ageOf(p.born, sel.date()) })].filter(Boolean).join(', '))),
-      h('dl', { class: 'k-kpis' }, [['Ün', String(rep)], ['Lisans', LIC_TR[lic] || lic || '–'], ['Maç', String(rec.length)], ['Galibiyet', rec.length ? `%${Math.round(wins / rec.length * 100)}` : '–'], ['Kupa', String(achN)]]
+      h('dl', { class: 'k-kpis' }, [['Ün', String(rep)], ['Lisans', globalThis.MJ_LANG === 'en' ? ({ none: 'None', c: 'C', b: 'B', a: 'A', A: 'A', pro: 'Pro', PRO: 'Pro' }[lic] || lic || '–') : LIC_TR[lic] || lic || '–'] /* EN: the label already says Licence; "Pro licence" does not fit the 390 px tile */, ['Maç', String(rec.length)], ['Galibiyet', rec.length ? `%${Math.round(wins / rec.length * 100)}` : '–'], ['Kupa', String(achN)]]
         .map(([l, v]) => h('div', { class: 'k-kpi' }, h('dt', null, l), h('dd', { class: 'num' }, v))))),
     h('div', { class: 'cl-cols' },
       h('div', { class: 'cl-col' }, P(1, boardPanel(club) || contractPanel(p, club)), P(3, recordPanel(club, p)), P(5, satPanel(p))),

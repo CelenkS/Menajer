@@ -10,6 +10,7 @@ import { wageBill, init as initFinance } from './finance.js';
 import { askingPrice, aiDeal, isOpen, isDeadlineDay, ensure as ensureTransfers, makeOffer } from './transfers.js';
 import { autoRoles } from './contracts.js';
 import { mail } from './events.js';
+import { L } from './text.js';
 import { retire } from './development.js';
 
 /** Squad plan for one club. */
@@ -246,7 +247,7 @@ export function daily(W, ctx) {
     // the morning hours run now; the rest is played live from the deadline screen (action 'deadline.hour') or
     // automatically at the start of the next day
     while (W.career.deadline.hour < 4) deadlineHour(W, ctx);
-    if (W.me.clubId != null) mail(W, ctx, { from: 'Sportif direktörlük', subject: 'Transfer döneminde son gün!', body: 'Bugün gece yarısı transfer dönemi kapanıyor. Son gün ekranından saat saat gelişmeleri takip edebilir, son dakika teklifleri yapabilirsiniz.', kind: 'deadline', refs: {} });
+    if (W.me.clubId != null) mail(W, ctx, { from: L('Sportif direktörlük', 'Director of Football'), subject: L('Transfer döneminde son gün!', 'Transfer deadline day!'), body: L('Bugün gece yarısı transfer dönemi kapanıyor. Son gün ekranından saat saat gelişmeleri takip edebilir, son dakika teklifleri yapabilirsiniz.', 'The transfer window closes at midnight tonight. Follow the day hour by hour on the Deadline day screen and make late offers there.'), kind: 'deadline', refs: {} });
   }
 }
 

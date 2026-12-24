@@ -24,6 +24,7 @@ import { stream, rngFrom, seedFor } from '../core/rng.js';
 import { nextId, syncSeq } from '../core/ids.js';
 import { addDays, weekday, formatDate, seasonLabel } from '../core/time.js';
 import { L, dataName } from '../career/text.js';
+import { EXPECT_EN } from '../career/board.js';
 import { Bus } from '../core/bus.js';
 import { openStore, metaOf } from '../core/store.js';
 import { drain, runSliced, yieldNow } from '../core/sched.js';
@@ -263,7 +264,7 @@ export class Game {
       if (me != null) {
         const called = [];
         for (const t of Object.values(W.intl.teams)) if (t.active) for (const id of t.squad) { const p = W.players[id]; if (p && p.clubId === me) called.push(`${p.name} (${W.countries[t.code].name})`); }
-        if (called.length) careerMail(W, ctx, { from: 'Teknik ekip', kind: 'squad', subject: `${e.name}: ${called.length} oyuncumuz milli takımda`, body: `Milli takımlara çağrılan oyuncularımız: ${called.join(', ')}. Ara dönüşünde kondisyonlarını takip edeceğiz.`, refs: { clubId: me } });
+        if (called.length) careerMail(W, ctx, { from: L('Teknik ekip', 'Coaching staff'), kind: 'squad', subject: L(`${e.name}: ${called.length} oyuncumuz milli takımda`, `${dataName(e.name)}: ${called.length} of our players called up`), body: L(`Milli takımlara çağrılan oyuncularımız: ${called.join(', ')}. Ara dönüşünde kondisyonlarını takip edeceğiz.`, `Our players called up for international duty: ${called.map(dataName).join(', ')}. We will watch their fitness when they return.`), refs: { clubId: me } });
       }
     } else if (e.type === 'intlQualified') {
       const names = e.codes.map(c => W.countries[c].name);
@@ -472,8 +473,10 @@ export function takeJob(W, ctx, person, clubId) {
   for (const id of club.youthSquad) W.knowledge[id] = 1;
   const chair = W.people[club.chairmanId];
   const exp = club.board && club.board.expectation;
-  careerMail(W, ctx, { stop: false, from: chair ? chair.name : 'Yönetim Kurulu', kind: 'board', subject: `${club.short} ailesine hoş geldiniz`,
-    body: `Sayın ${person.name}, yönetim kurulu adına sizi ${club.name} teknik direktörü olarak görmekten mutluluk duyuyoruz.${exp && exp.text ? ` Bu sezon beklentimiz: ${exp.text.toLocaleLowerCase('tr')}.` : ''} Kadroyu tanımanızı ve hazırlık dönemini planlamanızı rica ederiz.`, refs: { clubId } });
+  const expEn = exp && EXPECT_EN[exp.k];
+  careerMail(W, ctx, { stop: false, from: chair ? chair.name : L('Yönetim Kurulu', 'The board'), kind: 'board', subject: L(`${club.short} ailesine hoş geldiniz`, `Welcome to ${club.short}`),
+    body: L(`Sayın ${person.name}, yönetim kurulu adına sizi ${club.name} teknik direktörü olarak görmekten mutluluk duyuyoruz.${exp && exp.text ? ` Bu sezon beklentimiz: ${exp.text.toLocaleLowerCase('tr')}.` : ''} Kadroyu tanımanızı ve hazırlık dönemini planlamanızı rica ederiz.`,
+      `Dear ${person.name}, on behalf of the board, welcome to ${club.name} as manager.${expEn ? ` This season we expect ${expEn}.` : ''} Please get to know the squad and plan the pre-season.`), refs: { clubId } });
   careerNews(W, ctx, { kind: 'job', title: `${club.name} yeni teknik direktörünü açıkladı`, body: `${club.name}, teknik direktörlük görevine ${ek(person.name, 'ı')} getirdi.`, clubIds: [clubId], importance: 3 });
 }
 

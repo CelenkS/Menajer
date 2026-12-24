@@ -7,7 +7,7 @@ import { clamp, gauss, pick, addDays, daysBetween, seasonOf, seasonEnd, money, a
 import { LICENCES, repText, clubWealth } from './config.js';
 import { teamLevel } from './valuation.js';
 import { mail, news } from './events.js';
-import { newsText } from './text.js';
+import { newsText, L } from './text.js';
 import { setExpectation, setBudgets, strengthRanks, ensure as ensureBoard, EXPECT_EN } from './board.js';
 import { nameFor } from './playergen.js';
 import { sack } from './board.js';
@@ -442,8 +442,10 @@ function setupUserClub(W, ctx, clubId, person) {
   const D = W.career.deleg; if (D) { for (const a in D.who) D.who[a] = 'user'; D.last = {}; }
   fam.sync(W, clubId); // new manager → takeover reset (inherited system ≈ 50)
   const chair = W.people[club.chairmanId]; const exp = club.board && club.board.expectation;
-  mail(W, ctx, { from: chair ? chair.name : 'Yönetim kurulu', kind: 'board', stop: false, subject: `${club.short || club.name} ailesine hoş geldiniz`, refs: { clubId },
-    body: `Sayın ${person.name}, ${club.name} teknik direktörü olarak göreve başladınız.${exp && exp.text ? ` Yönetimin beklentisi: ${exp.text.toLocaleLowerCase('tr')}.` : ''} Takım şimdilik önceki hocanın sistemini oynuyor; değişiklikleri antrenmanda yavaş yavaş oturtabilirsiniz.` });
+  const expEn = exp && EXPECT_EN[exp.k];
+  mail(W, ctx, { from: chair ? chair.name : L('Yönetim kurulu', 'The board'), kind: 'board', stop: false, subject: L(`${club.short || club.name} ailesine hoş geldiniz`, `Welcome to ${club.short || club.name}`), refs: { clubId },
+    body: L(`Sayın ${person.name}, ${club.name} teknik direktörü olarak göreve başladınız.${exp && exp.text ? ` Yönetimin beklentisi: ${exp.text.toLocaleLowerCase('tr')}.` : ''} Takım şimdilik önceki hocanın sistemini oynuyor; değişiklikleri antrenmanda yavaş yavaş oturtabilirsiniz.`,
+      `Dear ${person.name}, you have started as ${club.name} manager.${expEn ? ` The board expects ${expEn}.` : ''} For now the team still plays the previous manager's system; you can bring in changes gradually in training.`) });
   ctx.emit && ctx.emit({ type: 'hired', clubId, date: W.date });
 }
 

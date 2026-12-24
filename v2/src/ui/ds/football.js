@@ -115,7 +115,7 @@ const STYLE_TR = { possession: 'Topa sahip olma', counter: 'Kontra atak', press:
 export const styleOf = (m) => { const v = (typeof m?.style === 'string' ? m.style : m?.style?.philosophy) || ''; return STYLE_TR[v] || v; };
 /** Board expectation as text (mock: string; game: {text, league, cup}). */
 // English: the board's targets have their own words ("İlk yarı" is the top half of the table here, not the first half of a match)
-const EXP_EN = { 'Şampiyonluk': 'Win the title', 'İlk üç': 'Top three', 'İlk 3': 'Top three', 'Avrupa kupası': 'European qualification', 'İlk yarı': 'Top half', 'Orta sıralar': 'Mid-table',
+const EXP_EN = { 'Şampiyonluk': 'Win the title', 'İlk üç': 'Top three', 'İlk 3': 'Top three', 'Avrupa kupası': 'European qualification', 'İlk yarı': 'Top half', 'Ligin ilk yarısı': 'Top half', 'Orta sıralar': 'Mid-table',
   'Ligde kalmak': 'Avoid relegation', 'Şampiyon olup çıkmak': 'Win the title and go up', 'Play-off': 'Play-offs', 'Üst sıralar': 'Top places' };
 export const expText = (e) => { const t = typeof e === 'string' ? e : e?.text || (e?.league ? `${e.league}. sıra ve üstü` : 'Belirtilmedi'); return (globalThis.MJ_LANG === 'en' && EXP_EN[t]) || t; };
 

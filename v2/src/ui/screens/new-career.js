@@ -118,7 +118,7 @@ const managerOf = () => {
 };
 
 // ------------------------------------------------------------------ clubs
-const expText = (rep) => (rep > 80 ? 'Şampiyonluk' : rep > 74 ? 'İlk 3' : rep > 62 ? 'İlk yarı' : rep > 50 ? 'Ligde kalmak' : 'Üst sıralar');
+const expText = (rep) => (rep > 80 ? 'Şampiyonluk' : rep > 74 ? 'İlk 3' : rep > 62 ? 'Ligin ilk yarısı' : rep > 50 ? 'Ligde kalmak' : 'Üst sıralar');
 /** Leagues and clubs to choose from: the built world (game port) or the bundled name pools (mock). */
 function clubSource() {
   if (meta.kind !== 'game') {

@@ -686,7 +686,7 @@ li.is-new .hm-mail__dot{background:var(--acc)}
   .tn-cell--match{grid-row:auto!important;grid-column:span 3;flex-direction:row;align-items:center;justify-content:space-between}
   .tn-cell--match .tn-m__f{margin:0} .tn-cell{padding:7px 8px;gap:3px} .tn-cell b{font-size:12.5px} .tn-cell small{display:none} .tn-cell--match small{display:inline}
   .tn-dots i{width:8px} .tn-day{flex-direction:column;align-items:flex-start;justify-content:center;padding:0} .tn-slot{align-self:end;text-align:center;font-size:11px}
-  .tn-slot--load{padding:0;font-size:0} .tn-slot--load::after{content:'Yük';font-size:11px}
+  .tn-slot--load{padding:0;font-size:0} .tn-slot--load::after{content:attr(data-short);font-size:11px}
   .tn-foot__d{display:none} .tn-foot__p{display:block} .tn-load{justify-content:center} .tn-load i,.tn-load__risk{display:none} .tn-load small{position:static} .tn-load.is-risk small{color:var(--warn-tx);font-weight:var(--fw-bold)}
 }
 @media (max-width:760px){ .tn-scroll{padding:0 var(--sp-3) var(--sp-3)} .tn-foot{padding:var(--sp-3)} .tn-share li{grid-template-columns:110px minmax(0,1fr) 40px} }
@@ -2474,3 +2474,10 @@ tr:hover .sq-put,tr:focus-within .sq-put,.sq-put:focus-visible,.sq-put[aria-expa
 .cl-dos .k-facts dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 .cl-dos+.cl-two{margin-top:var(--gutter)}
 .nw-item h2 .k-txtlink{text-decoration:none;color:inherit} .nw-item h2 .k-txtlink:hover,.nw-item h2 .k-txtlink:focus-visible{text-decoration:underline;text-underline-offset:4px}
+
+/* English: labels drawn by CSS content (the DOM translation pass cannot reach them) */
+html[lang="en"] .kx-mail.is-act .kx-mail__s::before{content:"DECISION"}
+html[lang="en"] .mx-stage.is-loading::after{content:"Preparing the pitch…"}
+html[lang="en"] .hm-wk__s.is-empty small::after{content:" · free"}
+@media (max-width:760px){ html[lang="en"] .hm-wk__s.is-empty::after{content:"free"} }
+html[lang="en"] .adv-d.is-target::after{content:"Target"}

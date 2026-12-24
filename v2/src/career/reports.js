@@ -9,7 +9,7 @@ import { isMonday } from './familiarity.js';
 import * as fam from './familiarity.js';
 import { summary as finSummary } from './finance.js';
 import { ensure as boardEnsure, EXPECT_EN } from './board.js';
-import { L, dataName } from './text.js';
+import { L, dataName, isEn } from './text.js';
 const ord = (n) => (globalThis.MJ_LANG === 'en' ? `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}` : `${n}.`);
 import { sessionsToday } from './training.js';
 
@@ -67,10 +67,13 @@ export function weeklyTraining(W, ctx) {
   const days = [];
   for (let i = 1; i <= 7; i++) { const d = new Date(Date.parse(W.date + 'T12:00:00Z') - i * 864e5).toISOString().slice(0, 10); days.push(sessionsToday(W, cid, d)); }
   const n = days.flat().filter((s) => s && s !== 'match' && s !== 'rest').length;
-  const tone = avg >= 7.2 ? 'Takım bu hafta antrenmanda çok iyi bir iş çıkardı.' : avg >= 6.4 ? 'Genel olarak verimli bir antrenman haftası geçirdik.' : avg >= 5.8 ? 'Antrenman haftası ortalama geçti; bazı oyuncular temposunu düşürdü.' : 'Bu hafta antrenmanlar istediğimiz seviyede değildi; konsantrasyon sorunu var.';
-  const body = `${tone} Geçen hafta ${n} antrenman seansı yapıldı, takımın ortalama antrenman puanı ${String(avg).replace('.', ',')}.\n\n`
-    + `Öne çıkan isim ${nm(best[0])} (${String(best[0].r).replace('.', ',')}). ${nm(worst[0])} ise ${String(worst[0].r).replace('.', ',')} ile en düşük puanı aldı; kendisiyle konuşmanızı öneririm.`;
-  return mail(W, ctx, { from: 'Yardımcı antrenör', kind: 'training', subject: 'Haftalık antrenman raporu', body,
+  const tone = avg >= 7.2 ? L('Takım bu hafta antrenmanda çok iyi bir iş çıkardı.', 'The squad trained very well this week.') : avg >= 6.4 ? L('Genel olarak verimli bir antrenman haftası geçirdik.', 'On the whole it was a productive week of training.') : avg >= 5.8 ? L('Antrenman haftası ortalama geçti; bazı oyuncular temposunu düşürdü.', 'An average week of training; some players eased off.') : L('Bu hafta antrenmanlar istediğimiz seviyede değildi; konsantrasyon sorunu var.', 'Training was not at the level we want this week; concentration is a problem.');
+  const dec = (v) => (isEn() ? String(v) : String(v).replace('.', ','));
+  const body = L(`${tone} Geçen hafta ${n} antrenman seansı yapıldı, takımın ortalama antrenman puanı ${dec(avg)}.\n\n`
+    + `Öne çıkan isim ${nm(best[0])} (${dec(best[0].r)}). ${nm(worst[0])} ise ${dec(worst[0].r)} ile en düşük puanı aldı; kendisiyle konuşmanızı öneririm.`,
+    `${tone} We held ${n} training sessions last week; the squad's average training rating was ${dec(avg)}.\n\n`
+    + `Standout: ${nm(best[0])} (${dec(best[0].r)}). ${nm(worst[0])} had the lowest rating, ${dec(worst[0].r)}; I suggest you have a word with him.`);
+  return mail(W, ctx, { from: L('Yardımcı antrenör', 'Assistant manager'), kind: 'training', subject: L('Haftalık antrenman raporu', 'Weekly training report'), body,
     refs: { playerId: best[0].pid }, training: { avg, best, worst } });
 }
 

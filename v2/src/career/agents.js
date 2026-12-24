@@ -6,6 +6,7 @@ import { clamp, gauss, money, noise, pick, newEntityId, ageOf, addDays, daysBetw
 import { nameFor } from './playergen.js';
 import { marketWage, playerValue, interestIn, caOf, teamLevel } from './valuation.js';
 import { mail } from './events.js';
+import { L } from './text.js';
 
 /** Make the agent pool (≈ 1 agent per 35 players, a few "super agents"). */
 export function ensurePool(W, rng, nameFn = null) {
@@ -86,7 +87,9 @@ export function monthly(W, ctx) {
     const a = agentOf(W, p); if (!a) continue;
     sent++;
     const free = p.clubId == null;
-    mail(W, ctx, { from: `Menajer ${a.name}`, subject: `${p.name} için teklif bekliyoruz`, body: `${free ? 'Serbest oyuncu' : W.clubs[p.clubId].name + ' oyuncusu'} ${p.name} (${ageOf(W, p)}, ${p.pos[0]}) kulübünüzle ilgileniyor. ${free ? 'Bonservis bedeli yok.' : `Tahmini değeri ${eur(playerValue(W, p))}.`} Maaş beklentisi ~${eurWk(marketWage(W, p))}.` /* eurWk already says "/hf" */, kind: 'agent', stop: false, refs: { playerId: p.id } });
+    mail(W, ctx, { from: L(`Menajer ${a.name}`, `Agent ${a.name}`), subject: L(`${p.name} için teklif bekliyoruz`, `${p.name}: we are open to offers`),
+      body: L(`${free ? 'Serbest oyuncu' : W.clubs[p.clubId].name + ' oyuncusu'} ${p.name} (${ageOf(W, p)}, ${p.pos[0]}) kulübünüzle ilgileniyor. ${free ? 'Bonservis bedeli yok.' : `Tahmini değeri ${eur(playerValue(W, p))}.`} Maaş beklentisi ~${eurWk(marketWage(W, p))}.` /* eurWk already says "/hf" */,
+        `${free ? 'Free agent' : `${W.clubs[p.clubId].name} player`} ${p.name} (${ageOf(W, p)}, ${p.pos[0]}) is interested in your club. ${free ? 'There is no transfer fee.' : `Estimated value ${eur(playerValue(W, p))}.`} Wage expectation ~${eurWk(marketWage(W, p))}.`), kind: 'agent', stop: false, refs: { playerId: p.id } });
   }
 }
 
