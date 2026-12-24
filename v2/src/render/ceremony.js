@@ -135,8 +135,12 @@ export const COACH_AREA = [[42.5, -1.4], [62.5, -1.4]];
  */
 export function offiWalkAt(i, t, kind = 'walk', tun = TUNNEL_FAR) {
   const dir = tun.y1 > tun.y0 ? 1 : -1, y0 = tun.y0 - dir, o = i === 2 ? 0 : i === 0 ? 0.9 : -0.9, x = tun.x + o;
-  if (kind === 'cere') return along([[x, y0], [x, LINE_F]], t, START - 1.3 - (tun.y1 - y0) / WALK, WALK);
-  const end = i === 2 ? [tun.x + 4, 34 - dir * 9] : i === 0 ? [tun.x + 22, tun.y1 + dir * 1.2] : [tun.x - 25, 34 + dir * 35.4];
+  // far tunnel (3D) lines up at LINE_F; the near one (2D, under the main stand) at the 2D line-up LINE_Y
+  if (kind === 'cere') return along([[x, y0], [x, dir > 0 ? LINE_F : LINE_Y]], t, START - 1.3 - Math.abs(tun.y1 - y0) / WALK, WALK);
+  // second half: the referee towards the centre circle; each assistant to his own touchline and half (officials.js AR:
+  // 0 far touchline / right half, 1 near touchline / left half), so from the near tunnel assistant 0 crosses the pitch
+  const end = dir > 0 ? (i === 2 ? [tun.x + 4, 34 - dir * 9] : i === 0 ? [tun.x + 22, tun.y1 + dir * 1.2] : [tun.x - 25, 34 + dir * 35.4])
+    : i === 2 ? [tun.x - 4, 34 - dir * 9] : i === 0 ? [tun.x + 25, 34 + dir * 35.4] : [tun.x - 22, 34 - dir * 35.4];
   return along([[x, y0], [x, tun.y1 + dir * 1.4], end], t, -0.9 - Math.abs(tun.y1 - y0) / WALK2_V, WALK2_V);
 }
 /**

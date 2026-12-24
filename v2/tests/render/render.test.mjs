@@ -8,7 +8,7 @@ import { CLIP, createAnimTrack, gkSaveKind, diveAnim, gkSide, saveStyle, gkTimel
 import { highlightTail, buildUpStart } from '../../src/render/highlights.js';
 import { planGoalReplay } from '../../src/render/replay.js';
 import { normalizeEvent, wrapEngine } from '../../src/render/adapter.js';
-import { clockText, pensRows, hudFrame, abbrOf, uniqueAbbrs, clubUi, pendingReceiver, keyEvents, momentumSeries, statPairs, addedText } from '../../src/render/hud.js';
+import { clockText, pensRows, hudFrame, abbrOf, uniqueAbbrs, clubUi, pendingReceiver, keyEvents, momentumSeries, statPairs, addedText, compLine, roundLabel } from '../../src/render/hud.js';
 import { seatColors, lstar, mix, hex, stadiumPalette, NEUTRALS } from '../../src/render/palette.js';
 import { boardPanels, labelFont, PITCH } from '../../src/render/pitch.js';
 import { neutralWear } from '../../src/render/crowd.js';
@@ -1120,4 +1120,20 @@ test('goal celebration staging: the scorer and team-mates run at a human sprint 
   assert.ok(g, 'the seed scores a goal'); assert.ok(checked > 100);
   assert.ok(g.vmax <= 8.5, `nobody outruns a sprinter (${g.vmax.toFixed(1)} m/s)`);
   assert.ok(g.pile >= 2, `team-mates reach the scorer (${g.pile})`);
+});
+
+test('compLine splits a knockout name and localises the round (intro card, scoreboard)', () => {
+  // Arrange: the game writes "İngiltere Kupası — 2. tur" (season/ko.js); translating it whole gave "England Cup —, round 2"
+  const c = { name: 'İngiltere Kupası — 2. tur' };
+  // Act / Assert
+  assert.equal(compLine(c, 'tr').text, 'İngiltere Kupası · 2. Tur');
+  assert.equal(compLine(c, 'en').round, 'Round 2');
+  assert.ok(!/—|,\s*round/i.test(compLine(c, 'en').text));
+  assert.equal(compLine({ name: 'X Kupası — Çeyrek final' }, 'en').round, 'Quarter-final');
+  assert.equal(compLine({ name: 'X Kupası — Çeyrek final' }, 'tr').round, 'Çeyrek final');
+  assert.equal(roundLabel('Son 16 turu', true), 'Round of 16');
+  assert.equal(roundLabel('Yarı final', true), 'Semi-final');
+  assert.equal(compLine({ name: 'Lig', round: '3. tur' }, 'tr').text, 'Lig · 3. Tur');
+  assert.equal(compLine({ name: 'İngiltere Ligi' }, 'tr').text, 'İngiltere Ligi');
+  assert.equal(compLine(null).text, '');
 });

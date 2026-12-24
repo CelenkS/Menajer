@@ -432,7 +432,7 @@ function impostorShader(sh, U) {
       vQ = position.xy;
       float ph = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453);
       float bq = step(1.5, aAway), sd = aAway - 2.0 * bq;   // aAway 2/3: the dugouts (home/away), who react far less than the stands
-      float hy = (uHype + (sd > 0.5 ? uSideHype.y : uSideHype.x)) * (1.0 - 0.7 * bq);
+      float hy = (uHype + (sd > 0.5 ? uSideHype.y : uSideHype.x)) * (1.0 - 0.7 * bq) * (1.0 - step(3.5, aAway));   // aAway 4: pitch-side staff, unmoved
       float jump = hy * max(0.0, sin(uTime * (6.0 + ph * 5.0) + ph * 6.283)) * 0.32;
       float ang = atan(ipw.z - 34.0, ipw.x - 52.5); float wv = uWave < 0.0 ? 0.0 : exp(-pow(mod(ang - uWave + 3.14159, 6.28318) - 3.14159, 2.0) * 30.0);
       wv *= 1.0 - bq;
@@ -637,6 +637,23 @@ export function buildStadium(THREE, o) {
         const lx = -3.9 + j * 0.52 + (br() - 0.5) * 0.12; const staff = br() < 0.28;
         benchL.push([cx - lx, 0.08 + r * 0.25, -3.0 - r * 0.5, Math.PI, k, staff ? (br() < 0.5 ? '#1c2026' : '#2b2f36') : br() < 0.75 ? (o.kits[k].sec && lumHex(o.kits[k].sec) < 0.75 ? o.kits[k].sec : o.kits[k].main) : '#1e242c']); }
     } }
+
+  // ---------- pitch-side people (fictional, no branding): what fills the apron on every broadcast ----------
+  // photographers sitting low in front of the end boards either side of each goal (dark clothes, a bright bib, a long
+  // lens towards the pitch), ball kids on stools along the far touchline and at the ends (one tracksuit colour, kept
+  // clear of both kits), stewards on their feet facing the far stand behind the boards (hi-vis). They are drawn with the
+  // dugout figures (benchL, kind 2: calm, they do not jump for goals); stewards stand (flag 1).
+  const lensL = [];   // [x, z, rot] of each photographer's lens
+  { const pr = rng(211); const dist = (a, b) => { const A = new THREE.Color(a), B = new THREE.Color(b); return Math.abs(A.r - B.r) + Math.abs(A.g - B.g) + Math.abs(A.b - B.b); };
+    const away = (cands) => cands.map((c) => [c, Math.min(...[0, 1].flatMap((k) => [o.kits[k].main, o.kits[k].sec].filter(Boolean).map((x) => dist(c, x))))]).sort((a, b) => b[1] - a[1])[0][0];
+    const kidC = away(['#E8C547', '#3FA7D6', '#E2683C', '#7A5BC7']), bibC = away(['#E07A2E', '#C8D43C']), hiVis = '#D8E04A';
+    for (const [ex, rot] of [[-3.7, -Math.PI / 2], [108.7, Math.PI / 2]]) for (const [y0, y1] of [[8.5, 26.5], [41.5, 59.5]]) {
+      for (let y = y0 + pr() * 0.6; y < y1; y += 0.75 + pr() * 0.9) { if (pr() < 0.22) continue;
+        const x = ex + (pr() - 0.5) * 0.5 + (ex < 0 ? 1 : -1) * (pr() < 0.25 ? 0.7 : 0);
+        benchL.push([x, -0.12 + pr() * 0.08, y, rot + (pr() - 0.5) * 0.5, 2, pr() < 0.7 ? bibC : '#23272c', 0]); if (pr() < 0.85) lensL.push([x, y, rot]); } }
+    for (const x of [8, 30, 75, 97]) benchL.push([x, 0.02, -3.7, Math.PI, 2, kidC, 0]);
+    for (const [x, rot] of [[-3.9, -Math.PI / 2], [108.9, Math.PI / 2]]) for (const y of [1.5, 66.5]) benchL.push([x, 0.02, y, rot, 2, kidC, 0]);
+    for (let x = 4; x < 102; x += 8.5 + pr() * 3) { if (Math.abs(x - 52.5) < 4) continue; benchL.push([x, 0.0, -6.6 - pr() * 0.6, 0, 2, hiVis, 1]); } }
 
   // ---------- players' tunnel (far side, halfway, between the dugouts) ----------
   // the extendable canopy the teams walk out under: a ribbed white half-tube from the tunnel mouth in the stand's front
@@ -896,7 +913,7 @@ export function buildStadium(THREE, o) {
       vec3 ip = vec3(instanceMatrix[3]); vec4 wp4 = modelMatrix * vec4(ip, 1.0);
       float ph = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453);
       float bq = step(1.5, aAway), sd = aAway - 2.0 * bq;
-      float hy = (uHype + (sd > 0.5 ? uSideHype.y : uSideHype.x)) * (1.0 - 0.7 * bq);
+      float hy = (uHype + (sd > 0.5 ? uSideHype.y : uSideHype.x)) * (1.0 - 0.7 * bq) * (1.0 - step(3.5, aAway));
       float jump = hy * max(0.0, sin(uTime * (6.0 + ph * 5.0) + ph * 6.283)) * 0.32;
       float ang = atan(wp4.z - 34.0, wp4.x - 52.5); float wv = uWave < 0.0 ? 0.0 : exp(-pow(mod(ang - uWave + 3.14159, 6.28318) - 3.14159, 2.0) * 30.0) * (1.0 - bq);
       // the impostor crowd's open-play life, cheaply (no arms here): a fan now and then half-rises or sways for a moment,
@@ -925,9 +942,16 @@ export function buildStadium(THREE, o) {
   if (benchL.length) {   // the dugouts' substitutes and staff (own geometry copy: the crowd's aAway attribute is sized to the stands)
     const bg = keep(fig.clone()); const aw = new Float32Array(benchL.length); bg.setAttribute('aAway', new THREE.InstancedBufferAttribute(aw, 1));
     const bm = new THREE.InstancedMesh(bg, crowdM, benchL.length); const br = rng(131);
-    benchL.forEach((b, i) => { e.set(0, b[3] + (br() - 0.5) * 0.3, 0); q.setFromEuler(e); const k2 = 0.95 + br() * 0.1; sc.set(k2, k2, k2); pv.set(b[0], b[1], b[2]); M.compose(pv, q, sc); bm.setMatrixAt(i, M);
+    benchL.forEach((b, i) => { e.set(0, b[3] + (br() - 0.5) * 0.3, 0); q.setFromEuler(e); const k2 = 0.95 + br() * 0.1; sc.set(k2, k2 * (b[6] ? 1.4 : 1), k2); pv.set(b[0], b[1] + (b[6] ? 0.32 : 0), b[2]); M.compose(pv, q, sc); bm.setMatrixAt(i, M);
       bm.setColorAt(i, c.set(b[5]).multiplyScalar(0.72 + br() * 0.2)); aw[i] = 2 + b[4]; });
     bm.instanceMatrix.needsUpdate = true; bm.instanceColor.needsUpdate = true; bm.computeBoundingSphere(); group.add(bm); crowdMeshes.push(bm);
+  }
+  if (lensL.length) {   // the photographers' long lenses: short dark cylinders at eye height, pointing at the pitch
+    const lg = keep(new THREE.CylinderGeometry(0.055, 0.065, 0.36, 8)); lg.rotateX(Math.PI / 2);
+    const lm = new THREE.InstancedMesh(lg, std({ color: 0x15181b, roughness: 0.45, metalness: 0.3 }), lensL.length);
+    lensL.forEach((L, i) => { e.set(0, L[2] + Math.PI, 0); q.setFromEuler(e); const fx = Math.sin(L[2] + Math.PI), fz = Math.cos(L[2] + Math.PI);
+      pv.set(L[0] + fx * 0.3, 0.9, L[1] + fz * 0.3); sc.set(1, 1, 1); M.compose(pv, q, sc); lm.setMatrixAt(i, M); });
+    lm.instanceMatrix.needsUpdate = true; lm.computeBoundingSphere(); group.add(lm);
   }
 
   // ---------- running track (an oval ring with lane lines, laid over the turf's corners) ----------
@@ -1071,7 +1095,9 @@ export function buildStadium(THREE, o) {
         B.flick = Math.max(0, B.flick - dt); boardM.emissiveIntensity = BOARD_E * (1 - 2.5 * B.flick); }
       for (const F of flags) { const pa = F.f.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { const x = F.base[i * 3]; pa.setZ(i, Math.sin(t * 5 + F.ph + x * 9) * 0.05 * x / 0.42 * 2); } pa.needsUpdate = true; }
       // nets: the ball in the net pushes the back out (a spring that overshoots and wobbles back, ~1.4 Hz, lightly
-      // damped), a ripple runs out over the mesh from where it struck, the roof sags with the back; at rest nothing moves
+      // damped), a ripple runs out over the mesh from where it struck, the roof sags with the back; at rest nothing moves.
+      // A quarter of the push is spread across the whole back panel (the net billows as one sheet, so the main camera,
+      // 50-60 m away, sees it move; the contact point still goes exactly with the ball)
       for (const N of nets) {
         // the ball pushes the back out where it touches it (its depth past the back net at its height, as built above):
         // the net goes with the ball, and when the ball leaves it the spring takes the net back past rest and wobbles
@@ -1082,9 +1108,9 @@ export function buildStadium(THREE, o) {
         N.push = cont;
         if (h > 0) { N.bv += (-77 * N.b - 4.4 * N.bv) * h; N.b += N.bv * h; N.u += h; if (cont > 0 && N.b < cont) { N.b = cont; N.bv = Math.max(0, N.bv); } }
         if (Math.abs(N.b) > 0.002 || Math.abs(N.bv) > 0.01 || N.u < 2.5 || N.t > 0) {
-          const rip = N.u < 2.5 ? 0.07 * Math.exp(-N.u * 1.8) * Math.min(1, N.u * 8) : 0;
+          const rip = N.u < 2.5 ? 0.09 * Math.exp(-N.u * 1.8) * Math.min(1, N.u * 8) : 0;
           const at = (y, z) => { const dy = y - N.by, dz = (z - N.bz) * 1.25; const d2 = dy * dy + dz * dz, r = Math.sqrt(d2);
-            return N.b * Math.exp(-d2 / 2.2) + (rip ? rip * Math.sin(TAU * (r / 0.9 - 2.4 * N.u)) * Math.exp(-r * 0.35) * Math.min(1, r / 0.6) : 0); };
+            return N.b * (0.75 * Math.exp(-d2 / 2.2) + 0.25 * Math.exp(-dy * dy / 12)) + (rip ? rip * Math.sin(TAU * (r / 0.9 - 2.4 * N.u)) * Math.exp(-r * 0.35) * Math.min(1, r / 0.6) : 0); };
           let pa = N.back.attributes.position, B0 = N.back.userData.base;
           for (let i = 0; i < pa.count; i++) pa.setX(i, B0[i * 3] + N.d * at(B0[i * 3 + 2], B0[i * 3 + 1]));
           pa.needsUpdate = true;

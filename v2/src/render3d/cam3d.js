@@ -31,7 +31,7 @@ function springIn(c, k, kv, target, omega, dt) {
  * @returns {{px:number,py:number,pz:number,lx:number,ly:number,lz:number,fov:number}}
  * @example shotFor('tv', 1, 52.5, 34, 16 / 9).pz // ≈ 17 (gantry height in a middling stadium)
  */
-export function shotFor(mode, zoom, fx, fy, aspect, boost = 0, out = {}, lead = 0, B = null, nearY = null) {
+export function shotFor(mode, zoom, fx, fy, aspect, boost = 0, out = {}, lead = 0, B = null, nearY = null, yawX = 0) {
   const V = VIS[mode] || VIS.tv; const zi = clamp(zoom, 0, 2); const i0 = Math.floor(zi), i1 = Math.min(2, i0 + 1);
   const vis = (V[i0] + (V[i1] - V[i0]) * (zi - i0)) / (1 + boost);
   if (mode === 'top') {
@@ -72,7 +72,7 @@ export function shotFor(mode, zoom, fx, fy, aspect, boost = 0, out = {}, lead = 
     out.px = clamp(lx - clamp(lead, -1, 1) * (r ? 8 : 6.5), -6, 111); out.py = Math.min(ly + (r ? 17 : 14.5 + 2 * (1 - zi / 2)), 79);
     out.pz = (r ? 4.4 : 6.2 - 0.6 * zi / 2) + Math.max(0, ly - 60) * 0.25;   // by the near touchline: stay over the track (dugouts), a little higher
   } else {
-    return tvShot(out, fx, fy, vis, aspect, B || SHELL0, nearY);
+    return tvShot(out, fx, fy, vis, aspect, B || SHELL0, nearY, yawX);
   }
   if (B && (mode === 'endR' || mode === 'endL' || mode === 'repEnd')) keepInBowl(out, B, true);
   // the broadcast lens is set between play at the middle of the pitch and the actual distance: when play comes to the
@@ -128,15 +128,16 @@ function softClamp(v, lo, hi, k) {
   if (hi - lo < 2 * k) k = Math.max(0, (hi - lo) / 2);
   return -smoothMax(-smoothMax(v, lo, k), -hi, k);
 }
-function tvShot(out, fx, fy, vis, aspect, B, nearY) {
+function tvShot(out, fx, fy, vis, aspect, B, nearY, yawX = 0) {
   const g = gantry(B); const py = g.py, pz = g.pz;
   const bx = clamp(fx, -2, 107), by = clamp(fy, -1, 69);
   const px = 52.5 + clamp((bx - 52.5) * 0.36, -16, 16);
   const dB = Math.hypot(bx - px, py - by);                       // ground distance to the ball
   // lens: horizontal half-angle from the metres across at the reference distance, partly compensated for distance
   let th = vis / 2 / g.d0 * Math.pow(g.d0 / Math.hypot(dB, pz), 0.4); let tv = th / Math.max(0.3, aspect);
-  // pan: yaw toward the ball, capped; the ball may then sit off-centre (it must stay inside 80 % of the half-width)
-  const yawB = Math.atan2(bx - px, py - by); const YAW = TV_YAW * D2R; const ya = Math.abs(yawB), yaw = Math.sign(yawB) * (ya < 0.8 * YAW ? ya : YAW * (0.8 + 0.2 * Math.tanh((ya - 0.8 * YAW) / (0.2 * YAW))));   // soft cap (no kink in the pan)
+  // pan: yaw toward the ball, capped (yawX: extra pan allowed while the ball is in the net, follow3d o.net); the ball may
+  // then sit off-centre (it must stay inside 80 % of the half-width)
+  const yawB = Math.atan2(bx - px, py - by); const YAW = (TV_YAW + yawX) * D2R; const ya = Math.abs(yawB), yaw = Math.sign(yawB) * (ya < 0.8 * YAW ? ya : YAW * (0.8 + 0.2 * Math.tanh((ya - 0.8 * YAW) / (0.2 * YAW))));   // soft cap (no kink in the pan)
   const offH = Math.abs(yawB - yaw); let wide = Math.max(1, Math.tan(offH) / (0.8 * th));
   // tilt (depression angle of the centre ray): the far touchline sits at 0.4 of the half-height above centre (the boards
   // and a band of the far stand above it, clear of the score bug), held between 0.28 and 0.58; the ball stays within -0.72..+0.58
@@ -263,8 +264,8 @@ function effMode(c) { const m = c.dir || c.mode; return m === 'end' ? (c.endS > 
  * Spring the camera toward a focus (ball + lead). dt = wall seconds. A change of shot (the viewer's camera, a director's
  * cut, the 'end' camera swapping goals) is a cut, as on television: the new shot starts framed, it never swoops across.
  * @param {any} c @param {{x:number,y:number,vx?:number,vy?:number}} f @param {number} dt
- * @param {{snap?:boolean, zoomBoost?:number, span?:number, goalS?:number, nearY?:number, crowd?:number}} [o] span / goalS (replay shot 'repS'): metres from the
- *   shooter to the ball, and which way he shoots (+1 toward x=105); crowd: broadcast tightening (crowdZoom)
+ * @param {{snap?:boolean, zoomBoost?:number, span?:number, goalS?:number, nearY?:number, crowd?:number, net?:number}} [o] span / goalS (replay shot 'repS'): metres from the
+ *   shooter to the ball, and which way he shoots (+1 toward x=105); crowd: broadcast tightening (crowdZoom); net: the ball is in the back of the net (push-in)
  */
 export function follow3d(c, f, dt, o = {}) {
   if (c.mode === 'end' || c.dir === 'end') { if (f.x > 52.5 + 14) c.endS = 1; else if (f.x < 52.5 - 14) c.endS = -1; }   // hysteresis: no flip-flop at halfway
@@ -312,11 +313,18 @@ export function follow3d(c, f, dt, o = {}) {
   // the frame closes in on a scramble and eases back as play opens, never pumping with each touch
   if (mode === 'tv') { const ct = Math.max(0, o.crowd || 0); c.cz = snap || c.cz == null ? ct : c.cz + (ct - c.cz) * (1 - Math.exp(-dt / (ct > c.cz ? 1.2 : 2)));
     bst = (1 + bst) * (1 + c.cz) - 1; } else c.cz = 0;
+  // broadcast: the ball in the back of the net (o.net): the operator pushes in a touch on the goalmouth (about 5 %, in
+  // about .3 s, easing back over about 1.2 s) and pans on into the goal (shotFor yawX below), so the net taking the ball
+  // reads from the main camera; no snap, no shake
+  if (mode === 'tv') { const nt = o.net ? 0.05 : 0; c.pn = snap || c.pn == null ? 0 : c.pn + (nt - c.pn) * (1 - Math.exp(-dt / (nt > c.pn ? 0.3 : 1.2)));
+    bst = (1 + bst) * (1 + c.pn) - 1; } else c.pn = 0;
   // broadcast: how far toward the camera the play reaches (o.nearY, the nearest outfield player across the picture's
   // width), low-passed (about 1.5 s) so a full-back stepping up or back does not bob the frame
   if (o.nearY != null && Number.isFinite(o.nearY)) c.ny = snap || c.ny == null ? o.nearY : c.ny + (o.nearY - c.ny) * (1 - Math.exp(-dt / 1.5));
   else if (snap) c.ny = null;
-  shotFor(mode, c.z, c.x, c.y, c.aspect, bst, c.shot, c.ld, c.shell, mode === 'tv' ? c.ny : null);
+  // (with the push-in the pan may also swing up to 5 degrees further, so the goal and its net come inside the frame
+  // instead of sitting on its edge: the operator follows the ball into the goal)
+  shotFor(mode, c.z, c.x, c.y, c.aspect, bst, c.shot, c.ld, c.shell, mode === 'tv' ? c.ny : null, mode === 'tv' ? (c.pn || 0) / 0.05 * 5 : 0);
   if (c.shake > 0) { c.shake = Math.max(0, c.shake - dt * 1.8); c.shT += dt * 43; c.shot.pz += Math.sin(c.shT) * c.shake * 0.12; }
   return c.shot;
 }

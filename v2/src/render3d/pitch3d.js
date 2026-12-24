@@ -629,7 +629,9 @@ export function createPitch3d(canvas, o) {
       let crowd = 0; if (!view.replay && !sv && !view.cere) { const d6 = BD6; d6.fill(99); for (const v of live) { const d = v.bd; if (d < d6[5]) { let k = 5; while (k > 0 && d6[k - 1] > d) { d6[k] = d6[k - 1]; k--; } d6[k] = d; } }
         crowd = crowdZoom(d6[5], S.ball.x, Math.hypot(f.vx || 0, f.vy || 0) / 0.3); }
       const tc = !view.replay && !sv && !view.cere ? tagCrowdK(BD6[5]) : 0; tagCrowd = view.jumped ? tc : tagCrowd + (tc - tagCrowd) * (1 - Math.exp(-dt / 0.5));
-      const shot = follow3d(cam, f, dt, { snap: !!view.jumped, zoomBoost: (view.zoomBoost || 0) * 0.7, span: rs ? rs.span : 0, goalS: rs ? rs.goalS : 0, grp, nearY: nearY >= 0 ? nearY : null, crowd });
+      // the ball in the back of the net (live, not a replay): the broadcast operator's small push-in on the goalmouth (cam3d o.net)
+      const netIn = !view.replay && !sv && !view.cere && (ball.x > 105.05 || ball.x < -0.05) && Math.abs(ball.y - 34) < 3.7 && ball.z < 2.5 ? 1 : 0;
+      const shot = follow3d(cam, f, dt, { snap: !!view.jumped, zoomBoost: (view.zoomBoost || 0) * 0.7, span: rs ? rs.span : 0, goalS: rs ? rs.goalS : 0, grp, nearY: nearY >= 0 ? nearY : null, crowd, net: netIn });
       // low close-ups (the replay's slow-motion shot, the live cut to the scorer): the camera cranes up over anyone
       // walking between it and the subject instead of filling the frame with the back of his head (eased, capped at 7 m)
       let lift = 0; if (rs || sv || cam.eff === 'rep') { const pts = LIFTP; pts.length = 0; for (const v of live) pts.push(v.px, v.py); lift = Math.min(7, sightLift(shot, pts, 2.05 * figK, 0.85 * figK)) - shot.pz; }

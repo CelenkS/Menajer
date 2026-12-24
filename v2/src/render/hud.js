@@ -17,6 +17,38 @@
 import { setActive, clearActive, matchConditions, introLines, flavourLine, cssVars, teamLabel, clockFor } from './broadcast.js';
 import { compLogoSvg } from '../ui/ds/complogo.js';
 
+/**
+ * Competition line of the intro card and the scoreboard: the comp name and its round, each in the interface language.
+ * The game writes knockout names as "İngiltere Kupası — 2. tur" (season/ko.js koContext); translating that whole string
+ * gave "England Cup —, round 2". The name and the round are split here and each localised on its own.
+ * @param {{name?:string, round?:string}|null|undefined} comp
+ * @param {'tr'|'en'} [lang]
+ * @returns {{name:string, round:string, text:string}}
+ */
+export function compLine(comp, lang = globalThis.MJ_LANG === 'en' ? 'en' : 'tr') {
+  const c = comp || {}; let name = String(c.name || '').trim(); let round = String(c.round || '').trim();
+  const cut = name.split(/\s+[—–]\s*/);
+  if (cut.length > 1) { name = cut[0].trim(); if (!round) round = cut.slice(1).join(' ').replace(/^[,\s]+/, '').trim(); }
+  const en = lang === 'en';
+  const tr = (x) => (en && typeof globalThis.MJ_TX === 'function' ? globalThis.MJ_TX(x) : x);
+  const rd = roundLabel(round, en);
+  const nm = name ? tr(name) : '';
+  return { name: nm, round: rd, text: [nm, rd].filter(Boolean).join(' · ') };
+}
+/** A knockout round name in TR or EN: "2. tur" → "2. Tur" / "Round 2", "Çeyrek final" → "Quarter-final", "Son 16 turu" → "Round of 16". */
+export function roundLabel(r, en) {
+  const s = String(r || '').trim(); if (!s) return '';
+  const lo = s.toLocaleLowerCase('tr');
+  let m = /^(\d+)\.\s*tur(u)?$/.exec(lo) || /^(?:round|tur)\s*(\d+)$/.exec(lo);
+  if (m) return en ? `Round ${m[1]}` : `${m[1]}. Tur`;
+  m = /^son\s*(\d+)(?:\s*turu)?$/.exec(lo) || /^round of (\d+)$/.exec(lo);
+  if (m) return en ? `Round of ${m[1]}` : `Son ${m[1]} turu`;
+  const K = [[/^(çeyrek final|quarter-?final)$/, 'Çeyrek final', 'Quarter-final'], [/^(yarı final|semi-?final)$/, 'Yarı final', 'Semi-final'], [/^final$/, 'Final', 'Final'],
+    [/^(ön eleme|qualifying round)$/, 'Ön eleme', 'Qualifying round'], [/^(baraj turu|play-?off round)$/, 'Baraj turu', 'Play-off round'], [/^(eleme baraj turu|qualifying play-?off round)$/, 'Eleme baraj turu', 'Qualifying play-off round']];
+  for (const [re, t, e] of K) if (re.test(lo)) return en ? e : t;
+  return en && typeof globalThis.MJ_TX === 'function' ? globalThis.MJ_TX(s) : s;
+}
+
 let bcCss = false;
 function broadcastCss() {
   if (bcCss || typeof document === 'undefined') return; bcCss = true;
@@ -176,7 +208,8 @@ export function createHud(host, o) {
   // intro card
   const intro = el('div', 'mh-intro');
   if (o.comp && o.comp.euro) intro.classList.add('mh-intro--euro');
-  const iTop = el('div', 'mh-intro__c', [o.comp && o.comp.name, o.comp && o.comp.round].filter(Boolean).join(' · ') || 'Lig maçı');
+  const CL = compLine(o.comp); const iTop = el('div', 'mh-intro__c');
+  if (CL.name || CL.round) { if (CL.name) iTop.append(el('span', 'mh-intro__cn', CL.name)); if (CL.name && CL.round) iTop.append(document.createTextNode(' · ')); if (CL.round) iTop.append(el('span', 'mh-intro__cr', CL.round)); } else iTop.textContent = 'Lig maçı';
   const iMid = el('div', 'mh-intro__m'); iMid.append(el('b', null, o.home.name), el('span', null, 'karşısında'), el('b', null, o.away.name));
   const v = o.venue || {}; const iBot = el('div', 'mh-intro__v', [v.stadium, v.city, v.attendance ? (globalThis.MJ_LANG === 'en' ? `${v.attendance.toLocaleString('en-GB')} spectators` : `${v.attendance.toLocaleString('tr-TR')} seyirci`) : null].filter(Boolean).join(' · '));
   intro.append(iTop, iMid, iBot);

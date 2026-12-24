@@ -516,3 +516,21 @@ test('ceremony first shot: down the players\' tunnel when there is no end-stand 
   assert.deepEqual(ceremonyShotFar(6, false), ceremonyShotFar(6, true));
   const s0 = walkoutShot2d(0), s1 = walkoutShot2d(WALK2_DUR); assert.ok(s0.ly > 58 && s0.ly < TUNNEL_NEAR.y1 && s0.visW < 45, '2D: on the tunnel at the start'); assert.ok(s1.visW > s0.visW && s1.ly < s0.ly, '2D: opens up as they spread');
 });
+test('2D walk-outs: the officials come out of the near tunnel (ceremony: into the middle of the 2D line-up; second half: referee to the centre circle, each assistant to his own touchline)', () => {
+  const tun = TUNNEL_NEAR;
+  for (const i of [0, 1, 2]) { const e = offiWalkAt(i, CERE_D, 'cere', tun); assert.ok(e.done && Math.abs(e.y - 58.5) < 0.01 && Math.abs(e.x - 52.5) < 1, `cere ${i}: ${e.x},${e.y}`);
+    const s = offiWalkAt(i, 0, 'cere', tun); assert.ok(s.y > tun.y1, `cere ${i} starts in the tunnel`); }
+  const r = offiWalkAt(2, 60, 'walk', tun); assert.ok(Math.hypot(r.x - 52.5, r.y - 34) < 10.5, `referee by the centre circle: ${r.x},${r.y}`);
+  const a0 = offiWalkAt(0, 60, 'walk', tun), a1 = offiWalkAt(1, 60, 'walk', tun);
+  assert.ok(Math.abs(a0.y - (-1.4)) < 0.01 && a0.x > 60, `assistant 0 on the far touchline, right half: ${a0.x},${a0.y}`);
+  assert.ok(Math.abs(a1.y - 69.4) < 0.01 && a1.x < 45, `assistant 1 on the near touchline, left half: ${a1.x},${a1.y}`);
+  // the far tunnel (3D) is unchanged
+  assert.deepEqual(offiWalkAt(2, 60, 'walk', TUNNEL_FAR), { x: 56.5, y: 25, vx: 0, vy: 0, done: true });
+});
+test('broadcast camera: a small push-in and a few degrees more pan while the ball is in the back of the net, easing back after', () => {
+  const run = (net) => { const c = createCam3d('tv', 1); follow3d(c, { x: 100, y: 34 }, 1 / 60, { snap: true }); let s = null; for (let i = 0; i < 60; i++) s = follow3d(c, { x: 100, y: 34 }, 1 / 60, { net }); return [{ ...s }, c]; };
+  const [a] = run(0), [b, c] = run(1);
+  const k = b.fov / a.fov; assert.ok(k < 0.97 && k > 0.85, `push-in ${k.toFixed(3)}`);
+  assert.ok(b.lx > a.lx + 3 && b.lx < 102, `pans on toward the goal, not centred on it: ${a.lx.toFixed(1)} -> ${b.lx.toFixed(1)}`);
+  for (let i = 0; i < 300; i++) follow3d(c, { x: 100, y: 34 }, 1 / 60, { net: 0 }); assert.ok(c.pn < 0.01, 'eases back');
+});

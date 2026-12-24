@@ -19,6 +19,7 @@ const FOC = { x: 52.5, y: 34, vx: 0, vy: 0 };
 import { createCrowd } from './crowd.js';
 import { spriteAnim, fadeKey } from './anim.js';
 import { AR, offsideLine, flagPose, arFor } from './officials.js';
+import { offiWalkAt, TUNNEL_NEAR } from './ceremony.js';
 import { stadiumPalette, INK, FONT, TAG_FONT, fontsReady, boardFont } from './palette.js';
 import { createCarrierLabel, placeLabel } from './carrier.js';
 import { tagParts, tagSize, drawTag, declutter, tagFontReady } from './nametag.js';
@@ -71,6 +72,8 @@ export function createPitch(canvas, o) {
   const carrierL = createCarrierLabel(); const tagPos = { x: 0, y: 0, pid: null };
   // assistant referees: x along their touchline, smoothed; charcoal kit with lime trim (neutral, not a club colour)
   const ars = AR.map((a, i) => ({ x: a.half === 'R' ? 78 : 27, vx: 0, y: a.y, half: a.half, ph: 0, look: SP.lookFor({ id: 9001 + i * 7 }) }));
+  // the referee: keeps a diagonal off the ball (as in 3D, render3d/pitch3d.js updateOfficials), the assistants' strip
+  const refo = { x: 47.7, y: 23, vx: 0, vy: 0, ph: 0, look: SP.lookFor({ id: 9031 }), stg: false };
   const REFKIT = SP.refereeKit(o.kits);   // charcoal, or another strip when a team or keeper wears something close to it
   const ball = { x: 52.5, y: 34, z: 0, rot: 0, init: false, trail: [] };
   const stats = { ms: 0, n: 0, avg: 0, p95: [], frames: 0 };
@@ -569,24 +572,52 @@ export function createPitch(canvas, o) {
 
 
   // ---------------- assistant referees ----------------
+  // view.offi {kind:'cere'|'walk', t}: the ceremony / second-half walk-out stages the three officials out of the near
+  // tunnel ahead of the teams (render/ceremony.js offiWalkAt): into the middle of the line-up, or the referee to the
+  // centre circle and each assistant to his touchline. Positions are clamped like the players' so the canopy hides them.
+  function stageOffi(a, i, view, dt) {
+    const w = offiWalkAt(i, view.offi.t, view.offi.kind, TUNNEL_NEAR);
+    a.x = w.x; a.sy = Math.min(70.8, w.y); a.vx = w.vx; a.vy = w.vy; a.stg = true;
+    a.ph += Math.hypot(w.vx, w.vy) * Math.min(0.1, dt) / 2.2 * TAU;
+  }
   function updateARs(view, poses, dt) {
     const pl = []; for (const [id, ps] of poses) pl.push({ x: ps.px, side: ps.info.side, gk: !!ps.info.gk }); void pl.length;
+    ars.forEach((a, i) => { if (view.offi) stageOffi(a, i, view, dt); });
+    if (view.offi) stageOffi(refo, 2, view, dt);
+    else {   // the referee in play
+      const tx = Math.max(12, Math.min(93, ball.x - 8 * Math.sign(ball.x - 52.5 || 1) * 0.6)), ty = Math.max(6, Math.min(62, ball.y + (ball.y < 34 ? 11 : -11)));
+      if (view.jumped || refo.stg) { refo.x = tx; refo.y = ty; refo.vx = refo.vy = 0; refo.stg = false; }
+      const k = Math.min(1, dt * 3), h = Math.min(0.1, dt);
+      refo.vx += (Math.max(-7, Math.min(7, (tx - refo.x) * 1.8)) - refo.vx) * k; refo.vy += (Math.max(-6, Math.min(6, (ty - refo.y) * 1.2)) - refo.vy) * k;
+      refo.x += refo.vx * h; refo.y += refo.vy * h; refo.ph += Math.hypot(refo.vx, refo.vy) * h / 2.2 * TAU;
+    }
     for (const a of ars) {
+      if (view.offi) continue;
       const tx = offsideLine(pl, a.half, ball.x);
-      if (view.jumped) { a.x = tx; a.vx = 0; continue; }
+      if (view.jumped || a.stg) { a.x = tx; a.vx = 0; a.vy = 0; a.stg = false; a.sy = null; continue; }
       const k = Math.min(1, dt * 3.2); const nvx = (tx - a.x) * 2.2; a.vx += (Math.max(-7.5, Math.min(7.5, nvx)) - a.vx) * k; a.x += a.vx * Math.min(0.1, dt);
       a.ph += Math.abs(a.vx) * Math.min(0.1, dt) / 2.2 * TAU;
     }
   }
+  /** the referee: running with play, or walking out in the staging; facing the ball when standing */
+  function drawRef(view) {
+    const a = refo; const ry = a.stg ? a.sy : a.y; const p = P(a.x, ry, 0); if (!p) return; const hpx = p[2] * hm(); const u = hpx / 100;
+    const sp = Math.hypot(a.vx, a.vy), moving = sp > (a.stg ? 0.3 : 1.2);
+    const fx = a.stg ? (moving ? a.vx : 0) : moving ? a.vx : ball.x - a.x, fy = a.stg ? (moving ? a.vy : view.offi && view.offi.kind === 'cere' ? 1 : 34 - ry) : moving ? a.vy : ball.y - ry;
+    const [dx, dy] = CAM.screenDir(cam, a.x, ry, fx || 0.001, fy);
+    softShadow(p[0] + 7 * u, p[1] + 2 * u, 28 * u, 9 * u, 0);
+    SP.drawPlayer(g, p[0], p[1], hpx, dx, dy, moving ? 'run' : 'idle', moving ? a.ph : view.t * 1.4 + 2, REFKIT, a.look, false);
+  }
   function drawAR(i, view) {
-    const a = ars[i]; const p = P(a.x, a.y, 0); if (!p) return; const hpx = p[2] * hm(); const u = hpx / 100;
-    const f = view.track && view.track.flagAt ? view.track.flagAt(view.t) : null; const fl = f && arFor(f.x) === i ? flagPose(f.u) : null;
-    const toPitch = a.y < 34 ? 1 : -1; const moving = Math.abs(a.vx) > 1.6 && !fl;
-    const [dx, dy] = moving ? CAM.screenDir(cam, a.x, a.y, Math.sign(a.vx), 0) : CAM.screenDir(cam, a.x, a.y, 0, toPitch);
+    const a = ars[i]; const ay = a.stg ? a.sy : a.y; const p = P(a.x, ay, 0); if (!p) return; const hpx = p[2] * hm(); const u = hpx / 100;
+    const f = view.track && view.track.flagAt ? view.track.flagAt(view.t) : null; const fl = !a.stg && f && arFor(f.x) === i ? flagPose(f.u) : null;
+    const toPitch = ay < 34 ? 1 : -1; const moving = a.stg ? Math.hypot(a.vx, a.vy) > 0.3 : Math.abs(a.vx) > 1.6 && !fl;
+    const [dx, dy] = a.stg ? (moving ? CAM.screenDir(cam, a.x, ay, a.vx, a.vy) : CAM.screenDir(cam, a.x, ay, 0, view.offi && view.offi.kind === 'cere' ? 1 : toPitch))
+      : moving ? CAM.screenDir(cam, a.x, a.y, Math.sign(a.vx), 0) : CAM.screenDir(cam, a.x, a.y, 0, toPitch);
     softShadow(p[0] + 7 * u, p[1] + 2 * u, 28 * u, 9 * u, 0);
     SP.drawPlayer(g, p[0], p[1], hpx, dx, dy, moving ? 'run' : 'idle', moving ? a.ph : view.t * 1.4 + i, REFKIT, a.look, false);
     // flag: down by his side, or raised (straight up, then pointing at the pitch)
-    const [px, py] = CAM.screenDir(cam, a.x, a.y, 0, toPitch); const pn = Math.hypot(px, py) || 1;
+    const [px, py] = CAM.screenDir(cam, a.x, ay, 0, toPitch); const pn = Math.hypot(px, py) || 1;
     const hx = p[0] + (px / pn) * hpx * 0.1, hy = p[1] - hpx * (fl ? 0.82 : 0.48);
     let ex, ey; if (fl) { const L = hpx * 0.5; ex = hx + Math.sin(fl.a) * (px / pn) * L; ey = hy - Math.cos(fl.a) * L + Math.sin(fl.a) * (py / pn) * L * 0.4; } else { ex = hx + hpx * 0.04; ey = hy + hpx * 0.3; }
     g.strokeStyle = '#D9DEDC'; g.lineWidth = Math.max(1, 1.6 * u); g.beginPath(); g.moveTo(hx, hy); g.lineTo(ex, ey); g.stroke();
@@ -832,13 +863,14 @@ export function createPitch(canvas, o) {
     const hp = view.holder != null ? poses.get(view.holder) : null;   // ball in the keeper's hands: always drawn over him, whichever way he faces
     list.push({ d: hp ? depth(Math.max(-2.8, Math.min(107.8, hp.px)), Math.max(-2.8, Math.min(70.8, hp.py))) + 0.001 : depth(ball.x, ball.y) + (ball.z > 1.2 ? 500 : 0.01), k: 1 });   // in the keeper's hands: always drawn over him, so a catch reads as a catch   // in the keeper's hands: sorted with him, hidden when he faces away
     if (cam.mode !== 'top') for (const b of BENCHES) list.push({ d: depth(b.x + b.w / 2, b.y + 2.2), k: 4, b });
-    if ((cam.mode !== 'top' || view.officials) && !view.cere) { updateARs(view, poses, dt); ars.forEach((a, i) => list.push({ d: depth(a.x, a.y), k: 3, i })); }
+    if ((cam.mode !== 'top' || view.officials) && (!view.cere || view.offi)) { updateARs(view, poses, dt); ars.forEach((a, i) => list.push({ d: depth(a.x, a.stg ? a.sy : a.y), k: 3, i })); list.push({ d: depth(refo.x, refo.stg ? refo.sy : refo.y), k: 5 }); }
     list.sort((a, b) => a.d - b.d);
     const heads = [];
     for (const it of list) {
       if (it.k === 2) { if (cam.mode === 'top') drawGoalTop(it.side, netFor(it.side), view.t); else drawGoal3d(it.side, netFor(it.side), view.t); continue; }
       if (it.k === 1) { const go = gloveOffset(poses); drawBall(ball.x, ball.y, ball.z, bsp, !!(hp && !hp.lying), go); continue; }
       if (it.k === 3) { drawAR(it.i, view); continue; }
+      if (it.k === 5) { drawRef(view); continue; }
       if (it.k === 4) { drawBench(it.b); continue; }
       const q = it.q, ps = poses.get(q.id); const p = P(it.x, it.y, 0); if (!p) continue;
       if (p[0] < -60 || p[0] > W + 60 || p[1] < -40 || p[1] > H + 140) continue;

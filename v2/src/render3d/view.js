@@ -67,7 +67,7 @@ export function createMatchView(canvas, opts, s) {
     if (key !== W2.key) { W2.key = key; W2.idx = walkOrder(S.players.map((q) => { const inf = (v.info && v.info(q.id)) || {}; return { id: q.id, side: q.side, gk: !!(inf.gk ?? q.gk), num: inf.num ?? q.num }; })); }
     let mx = 0; for (const q of S.players) mx += (q.side ? 1 : -1) * (q.x - 52.5);   // which half each side kicks off from
     const ps = S.players.map((q, k) => { const w = walkoutAt(q, q.side, W2.idx.get(q.id) || 0, W.t, TUNNEL_NEAR, (q.side ? 1 : -1) * (mx < 0 ? -1 : 1)); const p = W2.ps[k] || (W2.ps[k] = {}); return Object.assign(p, q, { x: w.x, y: w.y, vx: w.vx, vy: w.vy }); });
-    return Object.assign({}, v, { s: Object.assign({}, S, { players: ps }), names: 'none', cine: walkoutShot2d(W.t), jumped: v.jumped || W.t <= 0.05 });
+    return Object.assign({}, v, { s: Object.assign({}, S, { players: ps }), names: 'none', cine: walkoutShot2d(W.t), offi: { kind: 'walk', t: W.t }, jumped: v.jumped || W.t <= 0.05 });
   }
   return {
     ready,

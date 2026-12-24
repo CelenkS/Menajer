@@ -14,7 +14,7 @@ import { createPitch } from '../../render/pitch.js';
 import { createMatchView } from '../../render3d/view.js';
 import { createMatchAdvisor } from '../../game/match-advice.js';
 import { resolveKits, lookFor, setFaceSource } from '../../render/sprites.js';
-import { createHud, hudFrame, clockText, addedText, momentumSeries, pendingReceiver, keyEvents, clubUi, statPairs, uniqueAbbrs } from '../../render/hud.js';
+import { createHud, hudFrame, clockText, addedText, momentumSeries, pendingReceiver, keyEvents, clubUi, statPairs, uniqueAbbrs, compLine } from '../../render/hud.js';
 export { statPairs };
 import { crest, face, ovr } from '../ds/ui.js';
 import { starsEl } from '../ds/stars.js';
@@ -256,7 +256,7 @@ export function mountMatch(root, o) {
     if (C.stage === 1 && t > 3.1) { C.stage = 2; SFX.ceremony('walk'); }
     if (C.stage === 2 && t > 7 && tPlan.flares) { C.stage = 3; pitch.burst('flare', null); }
     hud.intro(introOn(t));   // the presentation card, timed so it never sits over the centre-circle flag
-    pitch.render({ s: cr.sample(t), t: t - cr.dur, track: D.track, info, jumped: C.first, names: 'none', cine: cr.shot(t), cere: { lights: cr.lights(t), flag: flagAt(t), crest: crestImg } }, dt);
+    pitch.render({ s: cr.sample(t), t: t - cr.dur, track: D.track, info, jumped: C.first, names: 'none', cine: cr.shot(t), cere: { lights: cr.lights(t), flag: flagAt(t), crest: crestImg }, offi: { kind: 'cere', t } }, dt);
     C.first = false;
     if (t >= cr.dur) endCere();
   }
@@ -507,7 +507,7 @@ export function mountMatch(root, o) {
     };
     const H = mk(0), A = mk(1);
     const s0 = h('b', null, '0'), s1 = h('b', null, '0'); const clk = h('span', { class: 'mx-sbd__clk' }, '00:00'); const per = h('span', { class: 'mx-sbd__per' }, '1. yarı');
-    const meta = [comp.name, comp.round].filter(Boolean).join(' · ');
+    const meta = compLine(comp).text;
     const mid = h('div', { class: 'mx-sbd__mid' }, meta ? h('small', { class: 'mx-sbd__comp' }, meta) : null, h('div', { class: 'mx-sbd__sc', 'aria-hidden': 'true' }, s0, h('i', null, '–'), s1),
       h('div', { class: 'mx-sbd__time' }, h('i', { class: 'mx-sbd__live', 'aria-hidden': 'true' }), clk, per));
     const sr = h('span', { class: 'sr' });
