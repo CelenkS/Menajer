@@ -477,7 +477,7 @@ export function topUpMarket(W, rng, perRole = 14, nameFn = null) {
 /** Monthly: staff contract expiry (AI renews good staff, user gets a mail 2 months before). */
 export function monthly(W, ctx) {
   ensureGrand(W);
-  const rng = ctx.rng;
+  const rng = ctx.rng; const warn = [];
   for (const id in W.people) {
     const s = W.people[id];
     if (!ROLES[s.role] || s.clubId == null || !s.contract) continue;
@@ -485,8 +485,7 @@ export function monthly(W, ctx) {
     const left = (new Date(s.contract.until) - new Date(W.date)) / 864e5;
     const user = (W.me && W.me.clubId != null && W.me.clubId === s.clubId);
     if (user && left > 0 && left <= 62 && !s.contract.warned) {
-      s.contract.warned = true;
-      mail(W, ctx, { from: 'Sportif direktörlük', subject: `${s.name} sözleşmesi bitiyor`, body: `${ROLES[s.role].n} ${s.name} ile sözleşme ${s.contract.until} tarihinde bitiyor. Teknik ekip ekranından uzatabilir ya da yolları ayırabilirsiniz.`, kind: 'staff', stop: true, link: '#/ekip', refs: { personId: s.id } });
+      s.contract.warned = true; warn.push(s);
     }
     if (left <= 0) {
       if (!user && quality(s) >= 7 && rng() < 0.7) { s.contract.until = seasonEnd(seasonOf(W.date) + 1 + Math.floor(rng() * 2)); s.contract.warned = false; }
@@ -494,6 +493,11 @@ export function monthly(W, ctx) {
       else release(W, s.clubId, s.id);
     }
   }
+  // the user's staff running out of contract: one message (a whole backroom used to arrive as ten stopping mails on 1 May)
+  if (warn.length === 1) { const s = warn[0]; mail(W, ctx, { from: 'Sportif direktörlük', subject: `${s.name} sözleşmesi bitiyor`, body: `${ROLES[s.role].n} ${s.name} ile sözleşme ${s.contract.until} tarihinde bitiyor. Teknik ekip ekranından uzatabilir ya da yolları ayırabilirsiniz.`, kind: 'staff', stop: true, link: '#/ekip', refs: { personId: s.id } }); }
+  else if (warn.length) mail(W, ctx, { from: 'Sportif direktörlük', subject: `${warn.length} teknik ekip üyesinin sözleşmesi bitiyor`,
+    body: `Sözleşmesi iki ay içinde bitecek teknik ekip: ${warn.map((s) => `${s.name} (${ROLES[s.role].n.toLocaleLowerCase('tr')})`).join(', ')}. Teknik ekip ekranından uzatabilir ya da yolları ayırabilirsiniz.`,
+    kind: 'staff', stop: true, link: '#/ekip', refs: { personIds: warn.map((s) => s.id) } });
   // AI fills vacancies (from an index of free staff by role, sorted by quality: no per-club scan of all people)
   const pool = {};
   for (const id in W.people) { const s = W.people[id]; if (s.clubId == null && ROLES[s.role] && !s.retired) (pool[s.role] = pool[s.role] || []).push(s); }

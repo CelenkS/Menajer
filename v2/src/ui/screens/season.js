@@ -116,10 +116,10 @@ function squadPanel(v) {
     h('div', { class: 'sz-sq__g' },
       h('section', null, h('h3', { class: 't-h sz-sub' }, `Sözleşmesi bitenler (${v.contracts.length})`),
         sh.length ? h('ul', { class: 'sz-list' }, sh.map((c) => h('li', null, h('span', { class: 'sz-list__p' }, POS_TR[c.pos] || c.pos), h('span', { class: 'grow' }, plink(c.playerId, c.name), h('small', { class: 'mu' }, ` ${c.age} yaş, ${c.apps} maç`)),
-          c.renewing ? tag('Görüşülüyor', 'mu') : btn('Yenile', { kind: 'ghost', size: 's', onClick: () => openBid(c.playerId, { renew: true }) }))))
+          c.left ? tag('Ayrıldı', 'mu') : c.renewing ? tag('Görüşülüyor', 'mu') : btn('Yenile', { kind: 'ghost', size: 's', onClick: () => openBid(c.playerId, { renew: true }) }))))
           : h('p', { class: 'mu t-s' }, 'Sözleşmesi biten oyuncu yok.'),
         v.contracts.length > sh.length ? h('a', { class: 'k-link', href: '#/kadro' }, `Tüm liste (${v.contracts.length})`) : null,
-        v.contracts.length ? h('p', { class: 't-s mu' }, '30 Haziran\'da sözleşmesi biten oyuncular serbest kalır.') : null),
+        v.contracts.length ? h('p', { class: 't-s mu' }, v.contracts.every((c) => c.left) ? 'Bu oyuncular 30 Haziran\'da serbest kaldı.' : '30 Haziran\'da sözleşmesi biten oyuncular serbest kalır.') : null),
       h('section', null, h('h3', { class: 't-h sz-sub' }, 'Futbolu bırakanlar'),
         v.retired.length ? h('ul', { class: 'sz-list' }, v.retired.map((r) => h('li', null, icon('user', { size: 16 }), h('span', { class: 'grow' }, r.name)))) : h('p', { class: 'mu t-s' }, 'Kadromuzdan emekli olan yok.'),
         v.retiredTotal ? h('p', { class: 't-s mu' }, `Dünya genelinde ${v.retiredTotal} oyuncu kramponlarını astı.`) : null),

@@ -154,6 +154,12 @@ function build(W, rec) {
   out.contracts = club ? club.squad.map((id) => W.players[id]).filter((p) => p && p.con && !p.con.loan && p.con.until <= end && p.con.role !== 'youth')
     .map((p) => ({ playerId: p.id, name: p.name, pos: p.pos[0], age: ageOf(W, p), role: ROLE_TR[p.con.role] || '', until: p.con.until, apps: (p.stats && p.stats[Y] && p.stats[Y].apps) || 0, renewing: Object.values(W.career && W.career.talks || {}).some((t) => t.pid === p.id && t.kind === 'renew' && t.status === 'open') }))
     .sort((a, b) => b.apps - a.apps) : [];
+  // viewed after 30 June (the review opens on the rollover day): the players whose deals ran out have already gone
+  if (club) for (const id in W.players) {
+    const p = W.players[id]; const hx = (p.history || []).find((x) => x.how === 'contractEnd' && x.clubId === club.id && x.to === end);
+    if (hx && !out.contracts.some((c) => c.playerId === p.id)) out.contracts.push({ playerId: p.id, name: p.name, pos: p.pos[0], age: ageOf(W, p), role: '', until: end, apps: (p.stats && p.stats[Y] && p.stats[Y].apps) || 0, renewing: false, left: true });
+  }
+  out.contracts.sort((a, b) => (a.left ? 1 : 0) - (b.left ? 1 : 0) || b.apps - a.apps);
   const from = `${Y + 1}-05-01`;
   const ret = (W.career && W.career.retired || []).filter((x) => x.date >= from && x.date <= end);
   out.retired = ret.filter((x) => x.clubId === cid).map((x) => ({ playerId: x.id, name: x.name }));

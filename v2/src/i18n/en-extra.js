@@ -100,6 +100,7 @@ const CAREER_MAIL = {
   // staff
   '{0}, {1} olarak {2} ile {3} yıllık sözleşme imzaladı.': '{0} have appointed {2} as {1} on a {3}-year contract.',
   '{0} sözleşmesi bitiyor': "{0}'s contract is expiring",
+  '{0} teknik ekip üyesinin sözleşmesi bitiyor': '{0} backroom staff contracts are expiring', 'Sözleşmesi iki ay içinde bitecek teknik ekip: {0}. Teknik ekip ekranından uzatabilir ya da yolları ayırabilirsiniz.': 'Backroom staff out of contract within two months: {0}. You can extend their deals or part ways on the Backroom staff screen.',
   // transfers: subjects and bodies
   '{0} için teklif: {1}': 'Offer for {0}: {1}', '{0} için yeni teklif: {1}': 'New offer for {0}: {1}',
   '{0}: kulüpler anlaştı': '{0}: clubs agree a fee', '{0}: rakip teklif önde': '{0}: rival bid ahead', '{0}: karşı teklif': '{0}: counter-offer',
@@ -149,7 +150,7 @@ const CAREER_MAIL = {
   '{0} maçından notlar': 'Notes from the {0} game', '{0} yenilgisi üzerine': 'On the defeat to {0}', '{0} maçından çıkarmamız gerekenler': 'Lessons from the {0} game',
 };
 export const EN_EXTRA = {
-  'Oyun': 'Game', // shell nav group (app.js), shown as the crumb over Merkez / Gelen kutusu / Takvim
+  'Oyun': 'Game', "Bu oyuncular 30 Haziran'da serbest kaldı.": 'These players left on a free on 30 June.', // shell nav group (app.js), shown as the crumb over Merkez / Gelen kutusu / Takvim
   'iç sahada': 'at home', 'deplasmanda': 'away', 'boş': 'empty', 'beklenti': 'expectation', 'ilk üç': 'top three', 'ilk beş': 'top five',
   'ilk on': 'top ten', 'şampiyonluk': 'title', 'küme düşmeme': 'avoid relegation', 'orta sıralar': 'mid-table', 'play-off': 'play-offs',
   'G / B / M': 'W / D / L', 'G/B/M': 'W/D/L', 'yabancı': 'foreign', 'sezonu': 'season',
