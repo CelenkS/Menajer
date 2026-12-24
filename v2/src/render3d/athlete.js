@@ -99,7 +99,7 @@ const KIT_GLSL = (A) => {
   const J = A.J; const ax = Math.abs(J['l-ankle'][0]).toFixed(4), hx = Math.abs(J['l-upper-leg'][0]).toFixed(4);
   const el = J['l-eye'] || J.leye, mo = J.mouth;
   return `
-uniform sampler2D uAtlas; uniform float uGK; uniform vec3 uHair; uniform vec4 uFace; uniform vec3 uIris;
+uniform sampler2D uAtlas; uniform float uGK; uniform float uDress; uniform vec3 uHair; uniform vec4 uFace; uniform vec3 uIris;
 uniform float uHairP; uniform float uHEdge[12];
 varying vec3 vB; varying vec4 vK;
 float hEdgeAt(float d) { float D[12] = float[12](0.0, 22.0, 38.0, 56.0, 68.0, 76.0, 84.0, 96.0, 112.0, 128.0, 150.0, 180.0);
@@ -121,7 +121,7 @@ vec3 kitColor(out float region) {
   }
   vec4 c4;
   if (arm > 0.5) {
-    float sl = uGK > 0.5 ? 1.0 : 0.255;
+    float sl = uGK > 0.5 || uDress > 0.5 ? 1.0 : 0.255;   // keeper and coach (uDress): long sleeves to the wrist
     if (t < sl) { region = 1.0; c4 = atl(0.5, ${ROW.sleeve * 256 - 7} + 14.0 * clamp(t / sl, 0.0, 1.0)); return c4.rgb; }
     if (uGK > 0.5 && t > 1.0) { region = 5.0; c4 = atl(fract(atan(p.x, p.z) / TAU), ${GLOVE_PX - 1} + 13.0 * clamp((t - 1.0) / 0.32, 0.0, 1.0)); return c4.rgb; }
     return atl(0.5, ${ROW.skin * 256}).rgb;
@@ -129,7 +129,7 @@ vec3 kitColor(out float region) {
   if (leg > 0.5) {
     float sx = p.x > 0.0 ? 1.0 : -1.0;
     if (p.y < 0.115 + 0.03 * smoothstep(-0.02, -0.08, p.z)) { region = 4.0; float u = fract(atan(p.x - sx * ${ax}, p.y - 0.045) / TAU); return atl(u, ${BOOT_PX - 1} + 13.0 * clamp((p.z + 0.07) / 0.28, 0.0, 1.0)).rgb; }
-    if (t < 0.385) { region = 2.0; float u = fract(atan((p.x - sx * ${hx}) * sx, p.z) / TAU); return atl(u, ${SHORTS_PX + 1.5} + 11.5 * clamp(t / 0.385, 0.0, 1.0)).rgb; }
+    if (t < 0.385 || uDress > 0.5) { region = 2.0; float u = fract(atan((p.x - sx * ${hx}) * sx, p.z) / TAU); return atl(u, ${SHORTS_PX + 1.5} + 11.5 * clamp(t / 0.385, 0.0, uDress > 0.5 ? 0.62 : 1.0)).rgb; }   // coach: tracksuit trousers down to the shoe (the shorts row, its side stripe running down the leg)
     if (t > 0.6) { region = 3.0; return atl(0.5, t < 0.645 ? ${ROW.sockTop * 256} : ${ROW.socks * 256} + 8.0 * fract(t * 9.0) - 4.0).rgb; }
     return atl(0.5, ${ROW.skin * 256}).rgb;
   }
@@ -171,16 +171,18 @@ function skinUndertone(THREE, u) {
   const T = [[0.97, 1.0, 0.9], [1.05, 0.95, 0.93], [1.05, 0.99, 0.85], [1.0, 0.99, 0.97]][Math.min(3, Math.floor(u * 4))];
   const l = 0.93 + 0.14 * ((u * 7.31) % 1); return new THREE.Color(T[0] * l, T[1] * l, T[2] * l);
 }
-function athleteMaterial(THREE, A, tex, gk, look, faceV) {
+function athleteMaterial(THREE, A, tex, gk, look, faceV, dress = false) {
   const U = figureLight(THREE);
   const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0 });
-  const uni = { uAtlas: { value: tex }, uGK: { value: gk ? 1 : 0 }, uHair: { value: new THREE.Color(look.hair || '#2E1E14') }, uFace: { value: faceV }, uIris: { value: new THREE.Color(faceV.z > 0.75 ? 0x4a6a7a : faceV.z > 0.55 ? 0x5a4630 : 0x2e1d12) }, uSkinT: { value: skinUndertone(THREE, faceV.w) },
+  const uni = { uAtlas: { value: tex }, uGK: { value: gk ? 1 : 0 }, uDress: { value: dress ? 1 : 0 }, uHair: { value: new THREE.Color(look.hair || '#2E1E14') }, uFace: { value: faceV }, uIris: { value: new THREE.Color(faceV.z > 0.75 ? 0x4a6a7a : faceV.z > 0.55 ? 0x5a4630 : 0x2e1d12) }, uSkinT: { value: skinUndertone(THREE, faceV.w) },
     uHairP: { value: 0 }, uHEdge: { value: hairEdge(look.style && A.hair[look.style] ? look.style : 'short') } };
   m.userData.uni = uni;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni, { uRim: U.uRim, uAO: U.uAO, uRimS: U.uRimS, uBounce: U.uBounce }, sunShade(THREE));
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 kit;\nvarying vec3 vB; varying vec4 vK; varying vec3 vSW;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = position; vK = kit;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 kit; uniform float uDress;\nvarying vec3 vB; varying vec4 vK; varying vec3 vSW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = position; vK = kit;\n'
+        // coach's tracksuit: looser than a playing kit (trousers a couple of cm off the leg above the shoe, the jacket a little off the torso)
+        + 'if (uDress > 0.5) { float lg = step(0.5, kit.y) * smoothstep(0.12, 0.2, position.y); float tor = (1.0 - step(0.5, kit.x)) * (1.0 - step(0.5, kit.y)) * (1.0 - step(0.5, kit.w)) * step(position.y, 1.42); transformed += objectNormal * (0.017 * lg + 0.009 * tor + 0.006 * step(0.5, kit.x) * step(kit.z * 1.6, 0.98)); }')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvSW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform vec3 uRimS; uniform float uAO; uniform vec3 uBounce; uniform vec3 uSkinT; varying vec3 vSW;\n' + SUNSHADE_GLSL + KIT_GLSL(A))
       .replace('#include <map_fragment>', `float reg; vec3 kc = kitColor(reg); if (reg < 0.5 || (reg > 6.5 && reg < 7.5)) kc *= vec3(1.06, 0.98, 0.9) * uSkinT; /* skin: warmer, with the player's own undertone */
@@ -223,7 +225,7 @@ function athleteMaterial(THREE, A, tex, gk, look, faceV) {
           totalEmissiveRadiance += uRim * pow(fFr, uRimS.x) * (0.3 + 0.7 * saturate(normal.y + 0.45)) * mix(0.25 + diffuseColor.rgb, vec3(1.0), uRimS.y) * uRimS.z * rimK; }
         if (reg < 0.5 || (reg > 6.5 && reg < 7.5)) { float sss = pow(saturate(1.0 - abs(dot(normal, normalize(vViewPosition)))), 2.0); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.5, 0.18, 0.1) * sss * 0.18; }`);
   };
-  m.customProgramCacheKey = () => 'athlete-8';
+  m.customProgramCacheKey = () => 'athlete-9';
   return m;
 }
 /** Hairline height above the eyes (m) at angle a round the head (0 front, ±π back), per style. Pure. */
@@ -269,7 +271,7 @@ const h01 = (s, k = 1) => { let h = 2166136261 ^ k; for (const c of String(s)) {
 
 /**
  * Create one figure. @param {any} THREE @param {any} A loadAthlete() result
- * @param {{kit:any, gk?:boolean, num?:number, name?:string, look:any, boot?:string, shadow?:boolean, lod?:number}} o
+ * @param {{kit:any, gk?:boolean, num?:number, name?:string, look:any, boot?:string, shadow?:boolean, lod?:number, dress?:boolean}} o dress: a coach's tracksuit (long sleeves, trousers)
  */
 export function createAthlete(THREE, A, o) {
   const look = o.look || {}; let lod = o.lod ?? 0;
@@ -277,7 +279,7 @@ export function createAthlete(THREE, A, o) {
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const seed = `${o.name || ''}|${o.num ?? ''}|${look.skin || ''}|${look.hair || ''}`;
   const faceV = new THREE.Vector4(h01(seed, 3) < 0.45 ? h01(seed, 4) : 0, h01(seed, 5), h01(seed, 6), h01(seed, 9));   // beard amount, density, iris, skin undertone
-  const mat = athleteMaterial(THREE, A, tex, !!o.gk, look, faceV);
+  const mat = athleteMaterial(THREE, A, tex, !!o.gk, look, faceV, !!o.dress);
   const rest = restJoints(A.J); const bind = bindJoints(THREE, A.J);
   const bones = BONES.map((n) => { const b = new THREE.Bone(); b.name = n; return b; });
   bones.forEach((b, i) => { const p = PARENT[i]; const P0 = rest[i]; const Q = p >= 0 ? rest[p] : [0, 0, 0]; b.position.set(P0[0] - Q[0], P0[1] - Q[1], P0[2] - Q[2]); if (p >= 0) bones[p].add(b); });

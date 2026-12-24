@@ -547,6 +547,14 @@ export function buildStadium(THREE, o) {
   // ---------- dugouts (far touchline, facing the broadcast camera, either side of halfway): a low shell with a smoked roof and two rows of seats ----------
   { const shell = std({ color: night ? 0x23292d : 0x5f6766, roughness: 0.7 }); const glass = std({ color: 0x9fb3bb, roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false });
     const seat = std({ color: 0x1d2a30, roughness: 0.6 });
+    // the technical areas: dashed white lines a metre either side of each dugout and a metre short of the touchline
+    // (the head coaches stand in them, render3d/pitch3d.js)
+    { const ta = geoB(); const W2 = 0.05, h = 0.013, col = [0.86, 0.89, 0.86];
+      const dash = (x0, y0, x1, y1) => { const L = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / L, uy = (y1 - y0) / L; for (let d = 0; d < L - 0.05; d += 0.6) { const e = Math.min(L, d + 0.32);
+        const ax = x0 + ux * d, ay = y0 + uy * d, bx = x0 + ux * e, by = y0 + uy * e, nx = -uy * W2, ny = ux * W2;
+        ta.quad([ax - nx, h, ay - ny], [ax + nx, h, ay + ny], [bx + nx, h, by + ny], [bx - nx, h, by - ny], col); } };
+      for (const cx of [42.5, 62.5]) { dash(cx - 5.5, -1.0, cx + 5.5, -1.0); dash(cx - 5.5, -1.0, cx - 5.5, -2.4); dash(cx + 5.5, -1.0, cx + 5.5, -2.4); }
+      const tm = new THREE.Mesh(keep(ta.build(THREE)), std({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })); tm.receiveShadow = true; group.add(tm); }
     for (const [cx, k] of [[42.5, 0], [62.5, 1]]) {
       const g = new THREE.Group(); g.position.copy(V(cx, -2.9, 0)); g.rotation.y = Math.PI;
       const back = new THREE.Mesh(keep(new THREE.BoxGeometry(9, 1.5, 0.12)), shell); back.position.set(0, 0.75, 1.1); g.add(back);

@@ -330,3 +330,26 @@ test('loadRetry: a dropped load is retried (post finish, body mesh), the last er
   let m = 0; await assert.rejects(loadRetry(() => { m++; return Promise.reject(new Error('down')); }, () => false, 2), /down/); assert.equal(m, 2);
   let k = 0; await assert.rejects(loadRetry(() => { k++; return Promise.reject(new Error('x')); }, () => true), /x/); assert.equal(k, 1);
 });
+
+import { coachPose, COACH_G } from '../src/render3d/pose.js';
+test('touchline coach gestures: weight 0 is a no-op, each gesture moves the arms, fists up for a goal', () => {
+  const base = () => { const P = newPose(); locomotion(P, 0, 0, { t: 0 }); return P; };
+  const P0 = base(); const same = coachPose(base(), COACH_G.point, { w: 0 }); for (let i = 0; i < NCH; i++) assert.equal(same[i], P0[i]);
+  const none = coachPose(base(), COACH_G.none, { w: 1 }); for (let i = 0; i < NCH; i++) assert.equal(none[i], P0[i]);
+  for (const g of Object.values(COACH_G)) { if (!g) continue; const p = coachPose(base(), g, { w: 1, t: 0.7 }); let moved = 0;
+    for (let i = 0; i < NCH; i++) { assert.ok(Number.isFinite(p[i])); moved += Math.abs(p[i] - P0[i]); } assert.ok(moved > 0.5, `gesture ${g} moves`);
+    assert.equal(p[CH.y], P0[CH.y], 'feet stay on the ground'); }
+  const f = coachPose(base(), COACH_G.fists, { w: 1, t: 0 }); assert.ok(f[CH.shL] > 2.4 && f[CH.shR] > 2.4, 'both arms up');
+  const pt = coachPose(base(), COACH_G.point, { w: 1, t: 0 }); assert.ok(pt[CH.shR] > 1.2 && pt[CH.elR] < 0.5, 'right arm out straight');
+});
+
+import { sightLift } from '../src/render3d/cam3d.js';
+test('replay close-up cranes up over a figure between the lens and the subject', () => {
+  const s = { px: 50, py: 50, pz: 2.3, lx: 50, ly: 34, lz: 0.85 };
+  assert.equal(sightLift(s, []), 2.3, 'clear view: unchanged');
+  assert.equal(sightLift(s, [53, 44]), 2.3, 'off to the side: unchanged');
+  assert.equal(sightLift(s, [50, 35]), 2.3, 'beside the subject: unchanged');
+  const z = sightLift(s, [50.3, 42]); const u = 8 / 16; assert.ok(z > 2.3, 'in the way: higher');
+  assert.ok(Math.abs(z + (s.lz - z) * u - 2.15) < 1e-9, 'the line to the subject just clears his head');
+  const zn = sightLift(Object.assign({ fov: 30 }, s), [50.6, 48.5]); assert.ok(zn > 2.3 && zn < 7, 'beside the lens, low in the frame: up until he drops out of the bottom');
+});

@@ -4,8 +4,9 @@
 <script type="module">
 // Athlete lab: the MakeHuman-based figures (render3d/athlete.js) in a row, in poses from render3d/pose.js.
 // ?view=front|q|side|back|full|head  &clip=shot&u=0.55  &run=6  &old=1 (procedural body.js figures)  &day=1  &lod=0
+// &coach=1: touchline coaches (tracksuit dress), figure i in coachPose gesture i (0 standing .. 7)
 import * as THREE from '../../vendor/three/three.module.js';
-import { newPose, locomotion, clipPose } from '../../src/render3d/pose.js';
+import { newPose, locomotion, clipPose, coachPose } from '../../src/render3d/pose.js';
 import { createFigure, applyPose, figureLight } from '../../src/render3d/body.js';
 import { loadAthlete, createAthlete } from '../../src/render3d/athlete.js';
 import { resolveKits } from '../../src/render/sprites.js';
@@ -27,13 +28,16 @@ const STY = (Q.get('styles') || 'short,buzz,afro,side,long,bald,locks,bun').spli
 const n = +(Q.get('n') || STY.length);
 const LOOKS = [[0, 1], [3, 0], [5, 0], [1, 5], [2, 3], [4, 0], [6, 0], [1, 6], [2, 1], [0, 4]];
 const A = Q.get('old') ? null : await loadAthlete('../../assets/3d/player.bin');
-const P = newPose(); const clip = Q.get('clip'); const run = +(Q.get('run') || 0);
+const P = newPose(); const clip = Q.get('clip'); const run = +(Q.get('run') || 0); const coach = !!Q.get('coach');
+const CK = { main: '#1a2230', sec: kits[0].main, trim: kits[0].main, shorts: '#16191d', socks: '#16191d', sleeve: '#1a2230', pattern: 'plain', collar: 'mandarin', cuff: 'band', badge: kits[0].badge, gk: '#1a2230' };
 const figs = [];
 for (let i = 0; i < n; i++) {
   const [s, h] = LOOKS[i % LOOKS.length]; const gk = Q.get('gk') && i === 0;
   const o = { kit: kits[i % 2], gk, num: 2 + i, name: 'Test', look: { skin: SKIN[s], hair: HAIRC[h], style: STY[i % STY.length] }, hi: true, shadow: true, lod: +(Q.get('lod') || 0) };
+  if (coach) Object.assign(o, { kit: CK, num: null, dress: true, boot: '#141619' });
   const fig = A ? createAthlete(THREE, A, o) : createFigure(THREE, o);
   if (clip) clipPose(P, clip, +(Q.get('u') || 0.5), { side: 'L', t: 1, seed: 2 }); else if (run) locomotion(P, i * 0.8, run, { t: 1 }); else newPose().forEach((v, k) => { P[k] = v; });
+  if (coach) coachPose(P, i, { w: 1, t: +(Q.get('t') || 0.3) });
   applyPose(fig, P); fig.root.position.set((i - (n - 1) / 2) * 0.9, 0, 0); scene.add(fig.root); figs.push(fig);
 }
 const view = Q.get('view') || 'full';

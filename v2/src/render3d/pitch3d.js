@@ -13,8 +13,8 @@
  * @module render3d/pitch3d
  */
 import * as THREE from '../../vendor/three/three.module.js';
-import { createCam3d, follow3d, cineShot, crowdZoom, MODES3D } from './cam3d.js';
-import { newPose, locomotion, clipPose, blendPose, cycleLen, dribbleOffset, goalPose, CH } from './pose.js';
+import { createCam3d, follow3d, cineShot, crowdZoom, sightLift, MODES3D } from './cam3d.js';
+import { newPose, locomotion, clipPose, blendPose, cycleLen, dribbleOffset, goalPose, coachPose, COACH_G, CH } from './pose.js';
 import { createFigure, applyPose, figureLight } from './body.js';
 import { loadAthlete, createAthlete, SHADOW_LAYER } from './athlete.js';
 import { gfxTier } from './quality.js';
@@ -312,6 +312,61 @@ export function createPitch3d(canvas, o) {
     }
   }
 
+  // ---------- head coaches: one on his feet in each technical area, in front of his dugout (stadium.js, x 42.5 / 62.5) ----------
+  // The same body and rig as the players in a dark club tracksuit (athlete dress: long sleeves, trousers, the club's
+  // colour as trim and a stripe down the leg); he paces a few metres with play, faces the ball and now and then
+  // gestures (hands on hips, pointing, clapping, arms spread, hands behind the back); fists up when his side scores,
+  // hands on the head when it concedes. Cosmetic, only with the athlete mesh.
+  const COACH_X = [42.5, 62.5], COACH_Y = -1.4; const coaches = [];
+  const lumOf = (hx) => { const cc = new THREE.Color(hx); return 0.2126 * cc.r + 0.7152 * cc.g + 0.0722 * cc.b; };
+  function coachKit(k) {
+    const kk = kits[k] || kits[0]; const jacket = k ? '#24282e' : '#1a2230';
+    const trim = lumOf(kk.main) > 0.05 ? kk.main : (kk.sec || '#d8dcdf');
+    return { main: jacket, sec: trim, trim, shorts: '#16191d', socks: '#16191d', sleeve: jacket, pattern: 'plain', collar: 'mandarin', cuff: 'band', badge: kk.badge, gk: jacket };
+  }
+  function coach(k) {
+    if (coaches[k] || !ATH) return coaches[k] || null;
+    const look = Object.assign({}, lookFor({ id: 7301 + k * 17 })); if (look.style === 'long' || look.style === 'locks' || look.style === 'afro') look.style = 'short';
+    const fig = createAthlete(THREE, ATH, { kit: coachKit(k), gk: false, num: null, look, shadow: true, shadowProxy: true, lod: Math.max(1, TIER.lod), dress: true, boot: '#141619' });
+    scene.add(fig.root); const r = rng(53 + k * 29);
+    coaches[k] = { fig, P: newPose(), x: COACH_X[k] + (k ? 1.2 : -1.2), y: COACH_Y, vx: 0, vy: 0, tx: COACH_X[k], ty: COACH_Y, ph: 0, ang: Math.PI / 2, r, next: 1 + r() * 3, g: 0, gw: 0, gEnd: 0, gNext: 2 + r() * 4, t: 0 };
+    return coaches[k];
+  }
+  const GEST = [COACH_G.hips, COACH_G.point, COACH_G.clap, COACH_G.spread, COACH_G.behind, COACH_G.fold, COACH_G.point, COACH_G.hips];
+  function updateCoaches(view, dt, frame) {
+    for (let k = 0; k < 2; k++) {
+      const c = coach(k); if (!c) return; const R = c.fig.root;
+      if (view.cere) { R.visible = false; continue; }
+      c.t += dt; const r = c.r; const G = frame.goal;
+      // pacing: a new spot in the area every few seconds, drawn a little along the line with the ball
+      if (view.jumped) { c.next = 0; }
+      if (c.t > c.next) { c.next = c.t + 3 + r() * 6; c.tx = COACH_X[k] + clamp((ball.x - COACH_X[k]) * 0.1, -2.4, 2.4) + (r() - 0.5) * 2.4; c.ty = COACH_Y + (r() - 0.5) * 0.45; }
+      if (view.jumped) { c.x = c.tx; c.y = c.ty; c.vx = c.vy = 0; }
+      const ex = c.tx - c.x, ey = c.ty - c.y, ed = Math.hypot(ex, ey); const vT = ed > 0.25 ? Math.min(1.25, ed * 0.9) : 0;
+      const kk = Math.min(1, dt * 3); c.vx += ((ed > 1e-3 ? ex / ed : 0) * vT - c.vx) * kk; c.vy += ((ed > 1e-3 ? ey / ed : 0) * vT - c.vy) * kk;
+      c.x += c.vx * Math.min(0.1, dt); c.y += c.vy * Math.min(0.1, dt); const sp = Math.hypot(c.vx, c.vy);
+      // facing: the ball (a walk sideways along the line keeps the eyes on play)
+      const face = Math.atan2(ball.y - c.y, ball.x - c.x); c.ang += shortest(c.ang, face) * Math.min(1, dt * 2.5); if (view.jumped) c.ang = face;
+      const ca = Math.cos(c.ang), sa = Math.sin(c.ang); const adir = sp > 0.2 ? Math.atan2((c.vx * sa - c.vy * ca) / sp, (c.vx * ca + c.vy * sa) / sp) : 0;
+      c.ph += sp * Math.min(0.1, dt) / cycleLen(Math.max(0.3, sp), adir) * TAU;
+      locomotion(c.P, c.ph, sp, loOpts(view.t + 3 + k, adir, 0, false, 'R', false));
+      // gesture: goal reactions override; otherwise one every few seconds, held 1.5-4 s, faded in and out
+      let g = 0, gw = 0;
+      if (G && G.u < 10) { g = G.side === k ? COACH_G.fists : COACH_G.head; gw = ss01((G.u - 0.4) / 0.6) * (1 - ss01((G.u - (G.side === k ? 6 : 4)) / 1.2)); }
+      if (!gw) {
+        if (c.t > c.gNext) { c.g = GEST[Math.floor(r() * GEST.length)]; c.gEnd = c.t + 1.5 + r() * 2.5; c.gNext = c.gEnd + 2 + r() * 6; }
+        g = c.t < c.gEnd ? c.g : 0; gw = g ? 1 : 0;   // eased by the follow below (in ~0.4 s, out ~0.4 s)
+        if (g === COACH_G.hips || g === COACH_G.behind || g === COACH_G.clap) gw *= 1 - ss01((sp - 0.3) / 0.5);
+      }
+      c.gw += (gw - c.gw) * Math.min(1, dt * 5); if (g) c.g = g;
+      coachPose(c.P, c.g, { w: c.gw, t: c.t });
+      { const la = shortest(c.ang, face); c.P[CH.hy] = clamp(-la, -1.1, 1.1) * 0.7; }
+      applyPose(c.fig, c.P); R.position.set(c.x, 0, c.y); R.scale.setScalar(c.fig.scale * figK); R.rotation.y = Math.atan2(ca, sa); R.visible = true;
+      if (c.fig.setLod) { const d = Math.hypot(camera.position.x - c.x, camera.position.y, camera.position.z - c.y) / Math.max(0.3, Math.tan(camera.fov * Math.PI / 360) / 0.27); c.fig.setLod(Math.max(TIER.lod, d > 70 ? 2 : d > 32 ? 1 : 0)); }
+      footShadow(c.x, c.y, c.ang, false, figK); soleShadows(c.fig, c.ang, figK);
+    }
+  }
+
   // ---------- ball spin: rolls on the turf; in the air it spins about an axis set by the kick ----------
   // driven shot: topspin with a little sidespin; lofted pass / cross / goal kick: backspin with curl; header: a slow
   // wobble. The axis is fixed at launch (world frame) and the rate decays slowly, so a flighted ball no longer "rolls".
@@ -486,8 +541,8 @@ export function createPitch3d(canvas, o) {
     ballBlob.position.set(ball.x, 0.012, ball.y); const bs = bK * (1 + ball.z * 0.25); ballBlob.scale.set(bs, bs, bs); blobM.opacity = clamp(1 - ball.z * 0.22, 0.15, 1);
     ballCtM.position.set(ball.x, 0.014, ball.y); ballCtM.scale.setScalar(bK * (1 + ball.z * 0.5)); ctM.opacity = clamp(1 - ball.z * 0.9, 0, 1); ballCtM.visible = ctM.opacity > 0.02;
     const ov0 = view.owner != null ? vis.get(view.owner) : null;
-    ring.visible = !!(ov0 && !view.cere && view.owner !== view.holder); if (ring.visible) ring.position.set(ov0.px, 0.015, ov0.py);
-    updateOfficials(view, dt, live); updateDust(dt);
+    ring.visible = !!(ov0 && !view.cere && !view.replay && view.owner !== view.holder);   // no game marker in a replay if (ring.visible) ring.position.set(ov0.px, 0.015, ov0.py);
+    updateOfficials(view, dt, live); updateCoaches(view, dt, frame); updateDust(dt);
     feet.count = feetN; feet.instanceMatrix.needsUpdate = true; soles.count = solesN; soles.instanceMatrix.needsUpdate = true; if (FLOODN) { flood.count = floodN; flood.instanceMatrix.needsUpdate = true; }
     stadium.update(view.t, dt, { x: ball.x, y: ball.y, z: ball.z });
     // camera
@@ -533,7 +588,12 @@ export function createPitch3d(canvas, o) {
       let crowd = 0; if (!view.replay && !sv && !view.cere) { const d6 = BD6; d6.fill(99); for (const v of live) { const d = v.bd; if (d < d6[5]) { let k = 5; while (k > 0 && d6[k - 1] > d) { d6[k] = d6[k - 1]; k--; } d6[k] = d; } }
         crowd = crowdZoom(d6[5], S.ball.x, Math.hypot(f.vx || 0, f.vy || 0) / 0.3); }
       const tc = !view.replay && !sv && !view.cere ? tagCrowdK(BD6[5]) : 0; tagCrowd = view.jumped ? tc : tagCrowd + (tc - tagCrowd) * (1 - Math.exp(-dt / 0.5));
-      applyShot(follow3d(cam, f, dt, { snap: !!view.jumped, zoomBoost: (view.zoomBoost || 0) * 0.7, span: rs ? rs.span : 0, goalS: rs ? rs.goalS : 0, nearY: nearY >= 0 ? nearY : null, crowd }));
+      const shot = follow3d(cam, f, dt, { snap: !!view.jumped, zoomBoost: (view.zoomBoost || 0) * 0.7, span: rs ? rs.span : 0, goalS: rs ? rs.goalS : 0, nearY: nearY >= 0 ? nearY : null, crowd });
+      // low close-ups (the replay's slow-motion shot, the live cut to the scorer): the camera cranes up over anyone
+      // walking between it and the subject instead of filling the frame with the back of his head (eased, capped at 7 m)
+      let lift = 0; if (rs || sv || cam.eff === 'rep') { const pts = LIFTP; pts.length = 0; for (const v of live) pts.push(v.px, v.py); lift = Math.min(7, sightLift(shot, pts, 2.05 * figK, 0.85 * figK)) - shot.pz; }
+      camLift = view.jumped ? lift : camLift + (lift - camLift) * (1 - Math.exp(-dt / (lift > camLift ? 0.25 : 0.8))); if (camLift > 0.01) shot.pz += camLift;
+      applyShot(shot);
     }
     updateTrail(dt, bR, !bJump && !view.cere && view.holder == null && dt > 0);
     // shadow box follows play (crisp player shadows without a huge map)
@@ -574,7 +634,7 @@ export function createPitch3d(canvas, o) {
    * the viewer picked are left alone (apart from replays).
    */
   const DIR = { goal: 0, hold: 0 };
-  const REPF = { lock: null, last: null, bx: null, by: null }; const CF = { x: 52.5, y: 34, vx: 0, vy: 0 }; const RS = { x: 52.5, y: 34, vx: 0, vy: 0, on: false }; const BD6 = new Float32Array(6);
+  const REPF = { lock: null, last: null, bx: null, by: null }; const CF = { x: 52.5, y: 34, vx: 0, vy: 0 }; const RS = { x: 52.5, y: 34, vx: 0, vy: 0, on: false }; const BD6 = new Float32Array(6); const LIFTP = []; let camLift = 0;
   function director(view, S) {
     if (view.replay) return cam.mode === 'tv' || cam.mode === 'high' ? (cam.zoom >= 1.5 ? 'rep' : null) : cam.mode === 'endR' || cam.mode === 'endL' ? 'repEnd' : null;
     if (cam.mode !== 'tv' && cam.mode !== 'high') { DIR.hold = 0; return null; }
@@ -593,7 +653,7 @@ export function createPitch3d(canvas, o) {
   const athUrl = new URL('../../assets/3d/player.bin', import.meta.url).href;
   const athP = TIER.human ? loadRetry(() => loadAthlete(athUrl), () => destroyed).then((A) => {
     if (destroyed) return; ATH = A;
-    for (const v of vis.values()) v.fig.dispose(); vis.clear(); for (let i = 0; i < offi.length; i++) if (offi[i]) { offi[i].fig.dispose(); offi[i] = null; }
+    for (const v of vis.values()) v.fig.dispose(); vis.clear(); for (let i = 0; i < offi.length; i++) if (offi[i]) { offi[i].fig.dispose(); offi[i] = null; } for (let i = 0; i < coaches.length; i++) if (coaches[i]) { coaches[i].fig.dispose(); coaches[i] = null; }
   }, (e) => { diag.errors.push('athlete: ' + (e && e.message)); }) : Promise.resolve();
   const postP = usePost ? loadRetry((i) => (i ? import(`./post.js?r=${i}`) : import('./post.js')), () => destroyed).then((M) => { if (destroyed) return; post = M.createPost(THREE, renderer, scene, camera, TIER, { night }); post.setSize(W, H, dpr); }, (e) => { diag.errors.push('post: ' + (e && e.message)); }) : Promise.resolve();
   const ready = Promise.race([Promise.all([athP, postP]), new Promise((r) => setTimeout(r, 6000))]);

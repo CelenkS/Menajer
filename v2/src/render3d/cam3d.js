@@ -316,3 +316,25 @@ export function follow3d(c, f, dt, o = {}) {
   if (c.shake > 0) { c.shake = Math.max(0, c.shake - dt * 1.8); c.shT += dt * 43; c.shot.pz += Math.sin(c.shT) * c.shake * 0.12; }
   return c.shot;
 }
+
+/**
+ * Camera height (m) that clears the line of sight over figures standing between a low camera and what it looks at
+ * (goal replay close-ups: a team-mate walking across the near side of the shot used to fill the middle of the frame with
+ * the back of his head). s: {px, py, pz, lx, ly, lz, fov?} (pitch metres, z up, fov vertical degrees); pts: [x, y, ...]
+ * figure positions; head: the height to clear (m); r: how near the sightline (m, across the ground) counts as in the
+ * way. A figure near the lens (within 40 % of the way) must drop out of the bottom of the frame altogether and counts
+ * across the middle of the picture's width; one further on only has to stay under the line to the subject; the last
+ * 25 % (the subject and those beside him) is ignored. Returns at least s.pz. Pure.
+ * @param {{px:number, py:number, pz:number, lx:number, ly:number, lz:number, fov?:number}} s @param {ArrayLike<number>} pts @param {number} [head] @param {number} [r] @param {number} [aspect]
+ */
+export function sightLift(s, pts, head = 2.15, r = 0.9, aspect = 16 / 9) {
+  const dx = s.lx - s.px, dy = s.ly - s.py, D = Math.hypot(dx, dy); if (D < 1) return s.pz;
+  const ux = dx / D, uy = dy / D; let pz = s.pz; const th = Math.tan((s.fov || 30) * Math.PI / 360);
+  for (let i = 0; i + 1 < pts.length; i += 2) {
+    const ox = pts[i] - s.px, oy = pts[i + 1] - s.py; const a = ox * ux + oy * uy; const u = a / D; if (u < 0.03 || u > 0.75) continue;
+    const near = Math.max(0, 1 - u / 0.4); const off = Math.abs(ox * uy - oy * ux); if (off > Math.max(r, 0.5 * a * th * aspect * near)) continue;
+    const z = s.lz - D * th * 0.95 * near;   // the point the sightline must clear him toward: the subject, or for a near figure the bottom edge under it
+    const need = (head - z * u) / (1 - u); if (need > pz) pz = need;   // the line's height at the figure: pz + (z - pz) * u >= head
+  }
+  return pz;
+}

@@ -457,3 +457,26 @@ export function goalPose(P, role, o) {
   }
   return P;
 }
+
+/** Head-coach gestures (render3d/pitch3d.js touchline coaches): COACH_G[name] = id for coachPose. */
+export const COACH_G = { none: 0, fold: 1, point: 2, clap: 3, spread: 4, fists: 5, head: 6, behind: 7, hips: 8 };
+/**
+ * A head coach's touchline gesture layered over his standing / walking pose (P from locomotion), by weight o.w:
+ * 1 forearms folded across the waist, 2 pointing out to the pitch with the right arm (a short beckon), 3 clapping, 4 both arms spread
+ * ("come on!"), 5 both fists up (his side scored, with a pump), 6 hands on the head (a miss / conceding), 7 hands
+ * behind the back, 8 hands on the hips. o.t seconds (pump, claps, beckon). Pure apart from P.
+ * @param {Float32Array|number[]} P @param {number} g @param {{w:number, t?:number}} o
+ */
+export function coachPose(P, g, o) {
+  const w = clamp(o.w || 0, 0, 1); if (w <= 0 || !g) return P; const t = o.t || 0;
+  const to = (ch, v) => { P[ch] += (v - P[ch]) * w; };
+  if (g === 1) { to(CH.shL, -0.12); to(CH.shR, -0.12); to(CH.abL, 0.72); to(CH.abR, 0.72); to(CH.elL, 1.7); to(CH.elR, 1.7); to(CH.lean, -0.02); }
+  else if (g === 2) { const b = 0.18 * Math.max(0, Math.sin(t * 5.2)); to(CH.shR, 1.42 + b * 0.3); to(CH.abR, 0.38); to(CH.elR, 0.1 + b); to(CH.shL, 0.05); to(CH.abL, 0.2); to(CH.elL, 0.5); to(CH.tw, -0.18); to(CH.lean, 0.06); }
+  else if (g === 3) { const c = 0.5 + 0.5 * Math.cos(t * 2 * Math.PI * 2.1); to(CH.shL, 0.95); to(CH.shR, 0.95); to(CH.elL, 1.25); to(CH.elR, 1.25); to(CH.abL, 0.04 + 0.3 * c); to(CH.abR, 0.04 + 0.3 * c); }
+  else if (g === 4) { to(CH.shL, 0.55); to(CH.shR, 0.55); to(CH.abL, 0.55); to(CH.abR, 0.55); to(CH.elL, 0.45); to(CH.elR, 0.45); to(CH.lean, -0.04); to(CH.hd, -0.12); }
+  else if (g === 5) { const pm = 0.16 * Math.sin(t * 7.5); to(CH.shL, 2.7 + pm); to(CH.shR, 2.7 - pm); to(CH.abL, 0.42); to(CH.abR, 0.42); to(CH.elL, 0.55); to(CH.elR, 0.55); to(CH.hd, -0.3); to(CH.lean, -0.08); }
+  else if (g === 6) { to(CH.shL, 2.35); to(CH.shR, 2.35); to(CH.abL, 1.1); to(CH.abR, 1.1); to(CH.elL, 2.45); to(CH.elR, 2.45); to(CH.hd, 0.3); to(CH.lean, 0.05); }
+  else if (g === 8) { to(CH.shL, -0.35); to(CH.shR, -0.35); to(CH.abL, 0.68); to(CH.abR, 0.68); to(CH.elL, 1.95); to(CH.elR, 1.95); to(CH.lean, -0.02); }
+  else if (g === 7) { to(CH.shL, -0.42); to(CH.shR, -0.42); to(CH.abL, 0.1); to(CH.abR, 0.1); to(CH.elL, 0.9); to(CH.elR, 0.9); to(CH.lean, 0.03); }
+  return P;
+}
