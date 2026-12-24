@@ -1879,11 +1879,11 @@ function fanPost(type, ctx, rng) {
   rng = rng || RNG; const c0 = norm(ctx); const c = Object.assign({}, c0);
   const kisa = c.kisa || c.kulup || ''; c.kisa = kisa; if (!c.etiket) c.etiket = '#' + slug(kisa);
   if (c.hoca && !c.hocaSoyad) c.hocaSoyad = String(c.hoca).split(' ').slice(-1)[0]; if (c.hocaSoyad && !c.hocaSoyadEtiket) c.hocaSoyadEtiket = slug(c.hocaSoyad);
-  const text = pick('fans.' + type, c, rng); if (!text) return null;
+  LAST_I = -1; const text = pick('fans.' + type, c, rng); if (!text) return null; const hi = LAST_I;
   const F = D.fanNames; const ad = rpick(F.first, rng), soyad = rpick(F.last, rng); const v = { slug: slug(kisa).toLowerCase(), ad: slug(ad).toLowerCase(), soyad: slug(soyad).toLowerCase(), num: String(Math.floor(rng() * 90) + 10), kisa };
   const handle = '@' + fill(rpick(F.handle, rng), v, rng).replace(/[^a-z0-9_.]/gi, '').toLowerCase();
-  const name = fill(rpick(F.display, rng), Object.assign({}, v, { ad, soyad }), rng);
-  return { name, handle, text, type, likes: 20 + Math.floor(rng() * 2400), rt: 2 + Math.floor(rng() * 300) };
+  const di = Math.floor(rng() * F.display.length); const nv = { ad, soyad, kisa }; const name = fill(F.display[di], Object.assign({}, v, nv), rng);
+  return { name, handle, text, type, likes: 20 + Math.floor(rng() * 2400), rt: 2 + Math.floor(rng() * 300), hi, c, nm: [di, nv] }; // hi, c: the line and its values (career/text.js lineTx)
 }
 // bağlama göre karışık akış
 function fanFeed(ctx, n, rng) {
@@ -1893,7 +1893,7 @@ function fanFeed(ctx, n, rng) {
   if (c.refBad) types.push('referee'); if (c.champion) types.unshift('champion'); else if (c.titleRace && !c.loss) types.push('title'); if (c.relegation) types.push('relegation');
   if (c.yeniOyuncu) types.push('transferIn'); if (c.injuredStar) types.push('injury'); if (c.youngShine) types.push('youth');
   if (!types.length) types.push(c.derby ? 'derbyPre' : 'preMatch');
-  const out = []; let g = 0; while (out.length < n && g++ < n * 4) { const t = out.length < 2 ? types[0] : rpick(types, rng); const p = fanPost(t, c, rng); if (p && !out.some(x => x.text === p.text)) out.push(p); }
+  const out = []; let g = 0; while (out.length < n && g++ < n * 4) { const t = out.length < 2 ? types[0] : rpick(types, rng); const p = fanPost(t, c, rng); if (p && !out.some(x => x.text === p.text)) { delete p.c; delete p.hi; delete p.nm; out.push(p); } }
   return out;
 }
 function nego(cat, ctx, rng) { return pick('nego.' + cat, ctx, rng); }

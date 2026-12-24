@@ -43,11 +43,16 @@ const getPath = (o, path) => { for (const k of path.split('.')) { if (o == null)
 /** tx for a Script news result r ({hi, bi}): only the values the templates at this path can use. */
 export function scriptTx(path, ctx, r) {
   const s = S(); if (!s || !r || r.hi == null || r.hi < 0) return null;
+  return lineTx(path, s.ctx(ctx) || {}, r.hi, r.bi ?? -1);
+}
+/** tx for a line chosen from a Script list (h: its index) filled from the context c (already normalised). */
+export function lineTx(path, c, h, b = -1) {
+  const s = S(); if (!s || h == null || h < 0 || !c) return null;
   let names = NAMES.get(path);
   if (!names) { names = new Set(); JSON.stringify(getPath(s.data, path) || '').replace(VAR_RX, (m, n) => { names.add(n); return m; }); NAMES.set(path, names); }
-  const c = s.ctx(ctx) || {}; const v = {};
+  const v = {};
   for (const n of names) { const x = c[n] !== undefined ? c[n] : c.vars && c.vars[n]; if (typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean') v[n] = x; }
-  return { p: path, h: r.hi, b: r.bi ?? -1, v, l: s.lang === 'en' ? 'en' : 'tr' };
+  return { p: path, h, b, v, l: s.lang === 'en' ? 'en' : 'tr' };
 }
 // values were formatted when written: money (€1,9M / €1.9M, € bin / K) and name lists (ve / and) follow the language
 /** Whole values with a fixed counterpart ([Turkish, English]; e.g. board targets, registered by board.js). */
@@ -76,7 +81,14 @@ export function relang(it) {
     if (t.p) {
       const s = S(); if (!s || (s.lang === 'en' ? 'en' : 'tr') !== lang) return false;
       const r = s.newsAt(t.p, langVals(t.v || {}, lang), t.h, t.b, seeded(it.id || t.p)); if (!r) return false;
-      it.title = r.title; if (t.b >= 0) it.body = r.body;
+      if (it.title === undefined && typeof it.text === 'string') { // a supporter post: the line in text, the account's display name from the same pattern
+        it.text = r.title;
+        if (t.nm && s.data.fanNames) { const d = s.data.fanNames.display[t.nm[0]]; if (typeof d === 'string') it.name = it.user = s.fill(d, t.nm[1] || {}, seeded(it.id)); }
+      } else it.title = r.title;
+      if (t.b >= 0) it.body = r.body;
+    } else if (t.d) { // written in both languages (inBoth)
+      const r = t.d[lang]; if (!r) return false;
+      for (const k of ['from', 'title', 'subject', 'body']) if (r[k] != null) it[k] = r[k];
     } else if (t.f && RENDER[t.f]) {
       const r = RENDER[t.f](t.a || {}); if (!r) return false;
       for (const k of ['title', 'subject', 'body']) if (r[k] != null) it[k] = r[k];
@@ -89,7 +101,29 @@ export function relangAll(W) {
   let n = 0;
   for (const x of W.news || []) if (x.tx && relang(x)) n++;
   for (const x of W.inbox || []) if (x.tx && relang(x)) n++;
+  for (const x of (W.career && W.career.fanFeed && W.career.fanFeed.posts) || []) if (x.tx && relang(x)) n++;
   return n;
+}
+/** Run fn with the career text language set to lang ('tr' | 'en'): L(), money and dates, Script's suffixes. */
+export function inLang(lang, fn) {
+  const g = globalThis; const was = g.MJ_LANG; const s = S(); const sEn = s ? s.lang === 'en' : false;
+  g.MJ_LANG = lang === 'en' ? 'en' : 'tr'; if (s && s.setEnglish) s.setEnglish(lang === 'en');
+  try { return fn(); } finally { if (was === undefined) delete g.MJ_LANG; else g.MJ_LANG = was; if (s && s.setEnglish) s.setEnglish(sEn); }
+}
+const TX_KEYS = ['from', 'title', 'subject', 'body'];
+/** tx keeping the same text in both languages: a in the current one, b in the other. */
+export function bothTx(a, b) {
+  if (!a || !b) return null;
+  const cur = isEn() ? 'en' : 'tr', oth = cur === 'en' ? 'tr' : 'en'; const d = { [cur]: {}, [oth]: {} };
+  for (const k of TX_KEYS) { if (typeof a[k] === 'string') d[cur][k] = a[k]; if (typeof b[k] === 'string') d[oth][k] = b[k]; }
+  return { d, l: cur };
+}
+/** Text written with L(): build() → {from?, subject?, title?, body?} is drawn in both languages and returned with tx,
+ * so a career opened in the other language reads it in that language (build must have no side effects). */
+export function inBoth(build) {
+  const a = build(); if (!a) return a;
+  let b = null; try { b = inLang(isEn() ? 'tr' : 'en', build); } catch (e) { b = null; }
+  const tx = bothTx(a, b); return tx ? Object.assign({}, a, { tx }) : a;
 }
 export function negoText(cat, ctx, fallback = '') {
   try { const r = S().nego(cat, ctx); if (r) return typeof r === 'string' ? r : r.t || r.text || fallback; } catch (e) { /* ignore */ }

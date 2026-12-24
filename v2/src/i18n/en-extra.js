@@ -225,6 +225,7 @@ export const EN_EXTRA = {
 export const EN_RULES = [
   [/^(.+?) (\d)\. Ligi$/, '$1 League $2'],
   [/^(.+?) Ligi$/, '$1 League'],
+  [/^(.+?) Lig Dışı$/, '$1 Non-League'],
   [/^(.+?) Süper Kupası$/, '$1 Super Cup'],
   [/^(.+?) Kupası$/, '$1 Cup'],
   [/^(\d+)\. hafta$/, 'Matchday $1'],

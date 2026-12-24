@@ -21,7 +21,7 @@
 // save/date/kind, so the career's own random stream is not consumed. State: W.career.brief (small). The inbox is
 // pruned on Mondays (read, unimportant, oldest first) so saves stay bounded.
 import { mail, news } from './events.js';
-import { ek, L, dataName, regText, textTx } from './text.js';
+import { ek, L, dataName, regText, textTx, inLang, bothTx, isEn } from './text.js';
 import { addDays, dow, day, daysBetween, ageOf, makeRng, hash } from './util.js';
 import { trainingForm } from './reports.js';
 import { MONTHS_TR } from '../core/time.js';
@@ -103,24 +103,35 @@ export function daily(W, ctx) {
   const out = [];
   const add = (m) => { if (m) out.push(m); };
   const wd = dow(W.date), dd = day(W.date);
-  add(safe(() => postMatch(W, ctx, cid, S)));
-  add(safe(() => preview(W, ctx, cid, S)));
-  if (wd === 2) add(safe(() => leagueRoundup(W, ctx, cid, S)));
-  if (wd === 3) add(safe(() => improver(W, ctx, cid, S)));
-  if (wd === 4) add(safe(() => standout(W, ctx, cid, S)));
-  if (wd === 5) add(safe(() => medical(W, ctx, cid, S)));
-  if (wd === 6) add(safe(() => concern(W, ctx, cid, S)));
-  if (wd === 6) add(safe(() => transferRoundup(W, ctx, cid, S)));
-  if (dd === 1) add(safe(() => playerOfMonth(W, ctx, cid, S)));
-  if (dd === 15) add(safe(() => youthReport(W, ctx, cid, S)));
-  if (wd === 3) add(safe(() => fansNote(W, ctx, cid, S)));
-  add(safe(() => windowDigest(W, ctx, cid, S)));
-  add(safe(() => offSeason(W, ctx, cid, S)));
+  add(safe(() => both(W, S, (s) => postMatch(W, ctx, cid, s))));
+  add(safe(() => both(W, S, (s) => preview(W, ctx, cid, s))));
+  if (wd === 2) add(safe(() => both(W, S, (s) => leagueRoundup(W, ctx, cid, s))));
+  if (wd === 3) add(safe(() => both(W, S, (s) => improver(W, ctx, cid, s))));
+  if (wd === 4) add(safe(() => both(W, S, (s) => standout(W, ctx, cid, s))));
+  if (wd === 5) add(safe(() => both(W, S, (s) => medical(W, ctx, cid, s))));
+  if (wd === 6) add(safe(() => both(W, S, (s) => concern(W, ctx, cid, s))));
+  if (wd === 6) add(safe(() => both(W, S, (s) => transferRoundup(W, ctx, cid, s))));
+  if (dd === 1) add(safe(() => both(W, S, (s) => playerOfMonth(W, ctx, cid, s))));
+  if (dd === 15) add(safe(() => both(W, S, (s) => youthReport(W, ctx, cid, s))));
+  if (wd === 3) add(safe(() => both(W, S, (s) => fansNote(W, ctx, cid, s))));
+  add(safe(() => both(W, S, (s) => windowDigest(W, ctx, cid, s))));
+  add(safe(() => both(W, S, (s) => offSeason(W, ctx, cid, s))));
   if (wd === 1) prune(W);
   return out;
 }
 function safe(fn) { try { return fn(); } catch (e) { if (globalThis.process?.env?.MJ_DEBUG) console.error('[briefing]', e); return null; } }
-const send = (W, ctx, m) => mail(W, ctx, Object.assign({ stop: false }, m));
+// Every briefing is written in both languages: first in the other one on a copy of the state, with the mail caught
+// here instead of sent (CAP), then for real; the mail keeps both (tx.d) and reads in the language the career is opened in.
+let CAP = null;
+const post = (W, ctx, m) => { if (CAP) { CAP.push(m); return m; } return mail(W, ctx, m); };
+const send = (W, ctx, m) => post(W, ctx, Object.assign({ stop: false }, m));
+function both(W, S, fn) {
+  let alt = null;
+  try { const S2 = JSON.parse(JSON.stringify(S)); CAP = []; inLang(isEn() ? 'tr' : 'en', () => fn(S2)); alt = CAP[0] || null; } catch (e) { alt = null; } finally { CAP = null; }
+  const m = fn(S);
+  if (m && alt && !m.tx) { const tx = bothTx(m, alt); if (tx) m.tx = tx; }
+  return m;
+}
 
 // ------------------------------------------------------------------ post-match summary
 export function postMatch(W, ctx, cid, S) {
@@ -414,7 +425,7 @@ export function windowDigest(W, ctx, cid, S) {
   // (and the closing note does not stop on a match day: the match stop comes the same day)
   const fx = myFixtures(W, cid);
   const stop = closing ? !fx.some((f) => f.date === W.date) : !fx.some((f) => f.date >= addDays(W.date, -3) && f.date <= addDays(W.date, 6));
-  return mail(W, ctx, { stop, important: true, from: role('Sportif direktörlük'), kind: 'window',
+  return post(W, ctx, { stop, important: true, from: role('Sportif direktörlük'), kind: 'window',
     subject: closing ? L(`Transfer dönemi ${CLOSING_DAYS} gün sonra kapanıyor`, `The transfer window closes in ${CLOSING_DAYS} days`) : L(`Transfer dönemi: haftalık durum (${left} gün kaldı)`, `Transfer window: weekly update (${left} days left)`),
     body: lines.join('\n'), refs: {}, link: '#/transfer' });
 }
@@ -483,7 +494,7 @@ export function offSeason(W, ctx, cid, S) {
     const rt = ours.filter((x) => (x.st.rN || 0) >= 10).sort((a, b) => b.st.rSum / b.st.rN - a.st.rSum / a.st.rN)[0];
     if (sc && sc.st.g) lines.push(L(`Golcümüz ${sc.p.name} (${sc.st.g} gol)`, `Top scorer: ${sc.p.name} (${sc.st.g} ${sc.st.g === 1 ? 'goal' : 'goals'})`) + (rt ? L(`, sezonun en istikrarlısı ${rt.p.name} (ortalama ${dec(rt.st.rSum / rt.st.rN / 10)}).`, `; most consistent: ${rt.p.name} (average ${dec(rt.st.rSum / rt.st.rN / 10)}).`) : '.'));
     lines.push(L('Resmi sezon değerlendirmesi 30 Haziran\'da, yeni sezonun hedefi ve bütçesi 1 Temmuz\'da açıklanacak.', 'The official season review comes on 30 June; next season\'s target and budget are set on 1 July.'));
-    return mail(W, ctx, { stop: true, important: true, from: L('Yönetim kurulu', 'The board'), kind: 'board', subject: L('Sezon sonu yönetim toplantısı', 'End-of-season board meeting'), body: lines.join('\n\n'), refs: { clubId: cid }, link: '#/kulup' });
+    return post(W, ctx, { stop: true, important: true, from: L('Yönetim kurulu', 'The board'), kind: 'board', subject: L('Sezon sonu yönetim toplantısı', 'End-of-season board meeting'), body: lines.join('\n\n'), refs: { clubId: cid }, link: '#/kulup' });
   }
   if (k === 'contracts') {
     const r = renewalLists(W, club); const list = (a) => a.slice(0, 6).map((p) => `${p.name} (${ageOf(W, p)})`).join(', ') + (a.length > 6 ? L(` ve ${a.length - 6} oyuncu daha`, ` and ${a.length - 6} more`) : '');
@@ -491,7 +502,7 @@ export function offSeason(W, ctx, cid, S) {
     if (r.now.length) lines.push(L(`30 Haziran'da sözleşmesi bitecek ${r.now.length} oyuncu: ${list(r.now)}. İmzalamayanlar serbest kalır.`, `${r.now.length} ${r.now.length === 1 ? 'player is' : 'players are'} out of contract on 30 June: ${list(r.now)}. Anyone who does not sign leaves on a free.`));
     if (r.soon.length) lines.push(L(`Bir yıl sonra bitecek önemli sözleşmeler: ${list(r.soon)}. Şimdi uzatmak, gelecek yaz bedelsiz gitmelerini önler.`, `Key contracts ending in a year: ${list(r.soon)}. Extending now stops them leaving for nothing next summer.`));
     lines.push(L('Kadro ekranının Sözleşme görünümünden görüşme açabilirsiniz.', 'You can open talks from the Contract view of the Squad screen.'));
-    return mail(W, ctx, { stop: true, important: true, from: role('Sportif direktörlük'), kind: 'contractExpiry', subject: L('Sözleşme yenileme dönemi', 'Contract renewal window'), body: lines.join('\n\n'),
+    return post(W, ctx, { stop: true, important: true, from: role('Sportif direktörlük'), kind: 'contractExpiry', subject: L('Sözleşme yenileme dönemi', 'Contract renewal window'), body: lines.join('\n\n'),
       refs: { playerIds: r.now.concat(r.soon).slice(0, 12).map((p) => p.id) }, link: '#/kadro?v=contract' });
   }
   // staff review
@@ -507,7 +518,7 @@ export function offSeason(W, ctx, cid, S) {
   const gl = go.slice(0, 6).map((x) => `${x.s.name} (${roleN(x.s.role)})`).join(', ') + (go.length > 6 ? L(` ve ${go.length - 6} kişi daha`, ` and ${go.length - 6} more`) : '');
   if (go.length) lines.push(L(`30 Haziran'da sözleşmesi biten ${go.length} kişi: ${gl}. Uzatılmazlarsa ayrılacaklar.`, `${go.length} out of contract on 30 June: ${gl}. They leave unless renewed.`));
   lines.push(L('Teknik ekip ekranından sözleşme uzatabilir ya da yeni isimlerle görüşebilirsiniz.', 'From the Staff screen you can renew contracts or approach new people.'));
-  return mail(W, ctx, { stop: true, important: true, from: role('Sportif direktörlük'), kind: 'staff', subject: L('Sezon arası teknik ekip değerlendirmesi', 'Off-season staff review'), body: lines.join('\n\n'), refs: { personIds: st.map((x) => x.s.id) }, link: '#/ekip' });
+  return post(W, ctx, { stop: true, important: true, from: role('Sportif direktörlük'), kind: 'staff', subject: L('Sezon arası teknik ekip değerlendirmesi', 'Off-season staff review'), body: lines.join('\n\n'), refs: { personIds: st.map((x) => x.s.id) }, link: '#/ekip' });
 }
 /** The next off-season stop within `span` days (Devam preview), or null. */
 export function nextOffStop(W, cid, span = 21) {
@@ -544,7 +555,7 @@ export function playerOfMonth(W, ctx, cid, S) {
   const mon = monthName((+W.date.slice(5, 7) + 10) % 12);
   const rng = rngFor(W, 'po'); const ours = best.c.id === cid;
   const pa = { mi: (+W.date.slice(5, 7) + 10) % 12, p: best.p.name, c: best.c.name, cn: comp.name, n: best.n, g: best.g, a: best.a, v: best.avg };
-  try { news(W, ctx, { kind: 'award', ...potmNews(pa), tx: textTx('potm', pa), clubIds: [best.c.id], playerIds: [best.p.id], importance: ours ? 2 : 1 }); } catch { /* news is optional */ }
+  if (!CAP) try { news(W, ctx, { kind: 'award', ...potmNews(pa), tx: textTx('potm', pa), clubIds: [best.c.id], playerIds: [best.p.id], importance: ours ? 2 : 1 }); } catch { /* news is optional */ }
   return send(W, ctx, { from: role('Basın birimi'), kind: 'league', subject: ours ? L(`Ayın oyuncusu bizden: ${best.p.name}`, `Player of the Month is ours: ${best.p.name}`) : L(`${comp.name}: ${mon} ayının oyuncusu`, `${dataName(comp.name)}: Player of the Month for ${mon}`),
     body: `${ours ? pick(rng, L(['Tebrikler hocam! ', 'Güzel haber: '], ['Congratulations, boss! ', 'Good news: '])) : ''}${L(`${comp.name} ${mon.toLocaleLowerCase('tr')} ayının oyuncusu ${best.c.name} forması giyen ${best.p.name} seçildi. ${best.n} maçta ${best.g} gol ve ${best.a} asist üretti, maç ortalaması ${dec(best.avg / 10)}.`, `${best.p.name} of ${best.c.name} has been named the ${dataName(comp.name)} Player of the Month for ${mon}. He produced ${best.g} goals and ${best.a} assists in ${best.n} games, with an average rating of ${dec(best.avg / 10)}.`)}${ours ? '' : pick(rng, L([' Bu oyuncuyu gözlem listemize almayı düşünebiliriz.', ' Bir sonraki karşılaşmamızda ona karşı önlem almamız gerekecek.', ''], [' We could consider adding him to our scouting list.', ' We will need a plan for him the next time we meet.', '']))}`,
     refs: { playerId: best.p.id, clubId: best.c.id } });

@@ -8,6 +8,8 @@ import { h, s } from './dom.js';
 const L = 105, W = 68;
 export const HEAT_COLS = 12, HEAT_ROWS = 8;
 const OUT_TR = { g: 'gol', s: 'kurtarıldı', o: 'auta', b: 'blok' };
+const OUT_EN = { g: 'goal', s: 'saved', o: 'off target', b: 'blocked' };
+const EN = () => globalThis.MJ_LANG === 'en';
 
 /** Normalise a viz block (also accepts T2's full report: shots as objects, passNet as {"a>b": n}). */
 export function vizOf(f) {
@@ -47,7 +49,7 @@ export function shotMap(shots, o = {}) {
     const mirror = x.side !== right; const cx = mirror ? L - x.x : x.x; const cy = mirror ? W - x.y : x.y;
     const r = 0.9 + Math.sqrt(Math.max(0, x.xg)) * 4.2;
     const g = s('g', { class: ['pv-shot', `is-${x.o}`], style: { '--c': col[x.side] } },
-      s('title', null, `${x.min}'${o.nameOf && x.by != null ? ` ${o.nameOf(x.by)}` : ''}, ${(x.xg || 0).toFixed(2).replace('.', ',')} gol beklentisi, ${OUT_TR[x.o] || ''}`),
+      s('title', null, `${x.min}'${o.nameOf && x.by != null ? ` ${o.nameOf(x.by)}` : ''}, ` + (EN() ? `${(x.xg || 0).toFixed(2)} xG, ${OUT_EN[x.o] || ''}` : `${(x.xg || 0).toFixed(2).replace('.', ',')} gol beklentisi, ${OUT_TR[x.o] || ''}`)),
       s('circle', { cx, cy, r }), x.o === 'g' ? s('circle', { cx, cy, r: r + 1.1, class: 'pv-ring' }) : null);
     return g;
   });

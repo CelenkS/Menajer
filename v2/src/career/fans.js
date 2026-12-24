@@ -3,7 +3,7 @@
 // the manager (praise, resignation calls), the board, transfers in and out, a quiet window, injuries to the best
 // player and staff hires. When things go badly the stands boo and protest; a minority still asks for patience.
 // Lines come from Script.data.fans plus the career extras in lines-tr.js; Script's history keeps lines from repeating.
-import { S } from './text.js';
+import { S, lineTx } from './text.js';
 import { buildCtx, findFixture } from './press.js';
 import { squadOf, daysBetween, makeRng, hash, eur } from './util.js';
 import { teamLevel, caOf } from './valuation.js';
@@ -45,6 +45,8 @@ function fanCtx(W, clubId, fixture, extra, phase) {
   return c;
 }
 
+/** The chosen line and its values, so the post is drawn again when the career is opened in the other language. */
+function txOf(p, t) { try { const tx = lineTx('fans.' + t, p.c, p.hi); if (tx && p.nm) tx.nm = p.nm; return tx ? { tx } : {}; } catch (e) { return {}; } }
 /** Make n posts of the listed types (first type first), append to the feed. */
 function post(W, F, ctx, types, n, rng, extra = {}) {
   const Sc = S(); if (!Sc || !Sc.fanPost) return [];
@@ -64,7 +66,7 @@ function post(W, F, ctx, types, n, rng, extra = {}) {
     // likes follow the mood: angry posts trend when the stands are angry, celebrations when they are happy
     const mood = ctx.fans ?? 60; const heat = angry ? (100 - mood) / 50 : HAPPY.has(t) ? mood / 60 : 0.7;
     out.push({ id: 'f' + (++F.seq), date: W.date, user: p.name, name: p.name, handle, text: p.text, type: t, tone: toneOf(t),
-      likes: Math.round(p.likes * (0.5 + heat)), rt: Math.round(p.rt * (0.5 + heat)), ...(extra.rivalOf && t === 'rivalTaunt' ? { rival: true } : {}) });
+      likes: Math.round(p.likes * (0.5 + heat)), rt: Math.round(p.rt * (0.5 + heat)), ...(extra.rivalOf && t === 'rivalTaunt' ? { rival: true } : {}), ...txOf(p, t) });
   }
   F.posts.push(...out);
   if (F.posts.length > MAX) F.posts.splice(0, F.posts.length - MAX);

@@ -5175,4 +5175,11 @@ export const EN = {
 "En iyi performans gösterenler":"Top performers",
 "En kötü performans gösterenler":"Lowest performers",
 "Bilinmeyen oyuncu":"Unknown player",
+"Senin takımın":"Your team",
+"Değişiklik yap":"Make a substitution",
+"İsimler":"Names",
+"Yedekler ({0} değişiklik hakkı)":"Substitutes ({0} changes left)",
+"Oyuncu değişikliği (S)":"Substitution (S)",
+"Fırsatları değerlendirdik":"We took our chances",
+"Fırsatlar rakipteydi":"They took their chances",
 };

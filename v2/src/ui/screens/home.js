@@ -77,7 +77,7 @@ function pRun() {
     h('div', { class: 'kx-list' }, rows.map((f) => { const o = oppOf(f); const r = resOf(f);
       return h('a', { class: 'kx-fx', href: f.result ? `#/mac/${f.id}/sonuc` : `#/kulupler/${o.id}` },
         h('span', { class: 'kx-fx__d' }, h('b', null, String(+f.date.slice(8, 10))), h('small', null, fmt.dm(f.date).split(' ')[1] || '')),
-        h('span', { class: 'kx-fx__o' }, h('i', { class: 'kx-ha', 'aria-label': isHome(f) ? 'İç saha' : 'Deplasman' }, isHome(f) ? 'İ' : 'D'), crest(o, 20), h('b', null, o.name), h('small', null, compName(f))),
+        h('span', { class: 'kx-fx__o' }, h('i', { class: 'kx-ha', 'aria-label': isHome(f) ? 'İç saha' : 'Deplasman' }, isHome(f) ? tl('İ', 'H') : tl('D', 'A')), crest(o, 20), h('b', null, o.name), h('small', null, compName(f))),
         r ? h('span', { class: ['kx-res', `is-${r.r}`] }, `${r.a}–${r.b}`) : h('small', { class: 'mu' }, f.date === sel.date() ? 'Bugün' : fmt.day3(f.date)));
     })));
 }

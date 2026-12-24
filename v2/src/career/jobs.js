@@ -7,7 +7,7 @@ import { clamp, gauss, pick, addDays, daysBetween, seasonOf, seasonEnd, money, a
 import { LICENCES, repText, clubWealth } from './config.js';
 import { teamLevel } from './valuation.js';
 import { mail, news } from './events.js';
-import { newsText, L, ek } from './text.js';
+import { newsText, L, ek, inBoth } from './text.js';
 import { setExpectation, setBudgets, strengthRanks, ensure as ensureBoard, EXPECT_EN } from './board.js';
 import { nameFor } from './playergen.js';
 import { sack } from './board.js';
@@ -444,9 +444,9 @@ function setupUserClub(W, ctx, clubId, person) {
   fam.sync(W, clubId); // new manager → takeover reset (inherited system ≈ 50)
   const chair = W.people[club.chairmanId]; const exp = club.board && club.board.expectation;
   const expEn = exp && EXPECT_EN[exp.k];
-  mail(W, ctx, { from: chair ? chair.name : L('Yönetim kurulu', 'The board'), kind: 'board', stop: false, subject: L(`${club.short || club.name} ailesine hoş geldiniz`, `Welcome to ${club.short || club.name}`), refs: { clubId },
+  mail(W, ctx, { kind: 'board', stop: false, refs: { clubId }, ...inBoth(() => ({ from: chair ? chair.name : L('Yönetim kurulu', 'The board'), subject: L(`${club.short || club.name} ailesine hoş geldiniz`, `Welcome to ${club.short || club.name}`),
     body: L(`Sayın ${person.name}, ${club.name} teknik direktörü olarak göreve başladınız.${exp && exp.text ? ` Yönetimin beklentisi: ${exp.text.toLocaleLowerCase('tr')}.` : ''} Takım şimdilik önceki hocanın sistemini oynuyor; değişiklikleri antrenmanda yavaş yavaş oturtabilirsiniz.`,
-      `Dear ${person.name}, you have started as ${club.name} manager.${expEn ? ` The board expects ${expEn}.` : ''} For now the team still plays the previous manager's system; you can bring in changes gradually in training.`) });
+      `Dear ${person.name}, you have started as ${club.name} manager.${expEn ? ` The board expects ${expEn}.` : ''} For now the team still plays the previous manager's system; you can bring in changes gradually in training.`) })) });
   ctx.emit && ctx.emit({ type: 'hired', clubId, date: W.date });
 }
 
@@ -520,17 +520,17 @@ export function unemployedView(W) {
   const applications = market.rows.filter((r) => r.applied);
   const reach = reachOf(W, me);
   const state = offers.length ? 'offers' : applications.length ? 'waiting' : market.reachable ? 'open' : 'none';
-  const tips = ['Kulüpler kötü sonuçlardan sonra hocalarını değiştirir; yeni ilanlar haber akışına düşer.', 'Alt liglerdeki ve küçük kulüplerdeki işler sizin için daha gerçekçi.'];
+  const tips = [L('Kulüpler kötü sonuçlardan sonra hocalarını değiştirir; yeni ilanlar haber akışına düşer.', 'Clubs change managers after bad results; new vacancies show up in the news feed.'), L('Alt liglerdeki ve küçük kulüplerdeki işler sizin için daha gerçekçi.', 'Jobs in the lower leagues and at smaller clubs are more realistic for you.')];
   if (reach.byLicence) tips.push(`${reach.licence.n} ile itibarı en fazla ${reach.licence.maxClubRep} olan kulüpleri çalıştırabilirsiniz; lisansınız bir kulüpte çalışırken ilerler.`);
   if (days >= 120) tips.push('Uzun süre boşta kalmak itibarınızı sezon sonunda biraz düşürür.');
   const links = (W.career.userLinks || []).slice(-5).reverse().filter((l) => W.clubs[l.clubId]).map((l) => ({ date: l.date, kind: l.kind, ...clubRow(W, W.clubs[l.clubId]) }));
   return {
     unemployed: true, since: W.me.unemployedSince || null, days, fresh: isFresh(W, me),
     sackedFrom: (W.me.sackedFrom || []).map((id) => W.clubs[id] && W.clubs[id].name).filter(Boolean),
-    rep: Math.round(me.rep), repText: repText(me.rep), licence: reach.licence, reach: { maxRep: reach.maxRep, maxRepTop: reach.maxRepTop, text: reach.maxRepTop === reach.maxRep ? `İtibarı en fazla ${reach.maxRep} olan kulüplerin işlerine adaysınız.` : `Üst ligde itibarı en fazla ${reach.maxRepTop}, alt liglerde ${reach.maxRep} olan kulüplerin işlerine adaysınız.` },
+    rep: Math.round(me.rep), repText: repText(me.rep), licence: reach.licence, reach: { maxRep: reach.maxRep, maxRepTop: reach.maxRepTop, text: reach.maxRepTop === reach.maxRep ? L(`İtibarı en fazla ${reach.maxRep} olan kulüplerin işlerine adaysınız.`, `You are in the running for clubs with a reputation of up to ${reach.maxRep}.`) : L(`Üst ligde itibarı en fazla ${reach.maxRepTop}, alt liglerde ${reach.maxRep} olan kulüplerin işlerine adaysınız.`, `You are in the running for top-flight clubs with a reputation of up to ${reach.maxRepTop}, and up to ${reach.maxRep} in the lower leagues.`) },
     offers, applications, links, market: { total: market.total, reachable: market.reachable }, state,
     headline: state === 'offers' ? `${offers[0].name} size teklif yaptı.` : state === 'waiting' ? `${applications.length} başvurunuz değerlendiriliyor.` : state === 'open' ? `Size uygun ${market.reachable} iş ilanı var.` : 'İş bulunamadı',
-    empty: state === 'none' ? { title: 'İş bulunamadı', text: 'Şu an itibarınıza ve lisansınıza uygun boş bir kulüp yok. Günleri ilerletin; ilanlar ve teklifler gelen kutunuza düşer.', tips } : null,
+    empty: state === 'none' ? { title: 'İş bulunamadı', text: L('Şu an itibarınıza ve lisansınıza uygun boş bir kulüp yok. Günleri ilerletin; ilanlar ve teklifler gelen kutunuza düşer.', 'No vacant club fits your reputation and licence right now. Keep advancing the days; vacancies and offers arrive in your inbox.'), tips } : null,
     history: (me.history || []).map((h) => ({ ...h, club: W.clubs[h.clubId] ? W.clubs[h.clubId].name : null })),
   };
 }

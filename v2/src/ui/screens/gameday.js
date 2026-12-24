@@ -265,7 +265,7 @@ function prematch(params) {
               h('div', { class: 'pm-cands' }, btn('Yardımcım doldursun', { kind: 'sec', size: 's', icon: 'squad', onClick: () => { act.fillXI(); toast('Yardımcın boş mevkilere oyuncu yerleştirdi'); refresh(); } }), btn('Taktik ekranı', { kind: 'ghost', size: 's', href: '#/taktik' })))) : null,
             (() => { const list = probs.filter((p) => !(manyEmpty && p.kind === 'empty')); const pick = distinctCands(list); return list.map((p, i) => { const c = pick[i];
             return h('li', { class: p.soft ? 'is-warn' : 'is-bad', 'data-hard': p.soft ? null : '' }, icon(p.soft ? 'alert' : 'cross', { size: 16 }), h('div', { class: 'grow' }, h('p', null, p.text),
-              c.length ? h('div', { class: 'pm-cands' }, h('small', { class: 'mu' }, tl('Yerine:', 'Replace with:')), c.map(({ p: cp }) => btn(`${lastName(cp.name)} (${cp.ovr})`, { kind: 'ghost', size: 's', onClick: () => { act.setSlot(p.slot, cp.id); toast(`${cp.name} ilk 11'de`); } }))) : null)); }); })())
+              c.length ? h('div', { class: 'pm-cands' }, h('small', { class: 'mu' }, tl('Yerine:', 'Replace with:')), c.map(({ p: cp }) => btn(`${lastName(cp.name)} (${cp.ovr})`, { kind: 'ghost', size: 's', onClick: () => { act.setSlot(p.slot, cp.id); toast(tl("{p} ilk 11'de", '{p} is in the starting XI', { p: cp.name })); } }))) : null)); }); })())
             : empty('check', 'İlk 11 hazır', 'Sakat, cezalı ya da mevkisi dışında oynayan oyuncu yok.')))),
       h('aside', { class: 'pm-side' },
         matchDayPanel(f),
@@ -413,26 +413,26 @@ function reasons(f) {
   const us = usSide(f), th = 1 - us; const s = f.events.stats; const out = [];
   const d = f.result[us] - f.result[th];
   const xd = s.xg[us] - s.xg[th];
-  if (d > 0 && xd < -0.4) out.push(['acc', 'Verimlilik', `Rakip daha çok pozisyon buldu (${fmt.dec(s.xg[th])} gol beklentisi) ama biz fırsatları değerlendirdik.`]);
-  if (d < 0 && xd > 0.4) out.push(['neg', 'Şanssızlık ve bitiricilik', `${fmt.dec(s.xg[us])} gol beklentisine rağmen ${f.result[us]} gol: pozisyonlar boşa gitti.`]);
-  if (s.poss[us] >= 58) out.push([d >= 0 ? 'acc' : 'mu', 'Topa sahip olma', `Topun %${s.poss[us]} bizdeydi.${d < 0 ? ' Ama hızlı geçişlerde yakalandık.' : ''}`]);
-  if (s.poss[us] <= 42) out.push([d > 0 ? 'acc' : 'neg', 'Rakip oyunu kontrol etti', `Top %${s.poss[th]} rakipteydi. ${d > 0 ? 'Kontra planı işe yaradı.' : 'Orta sahada sayıca az kaldık.'}`]);
-  if (s.shots[us] - s.shots[th] >= 6) out.push(['acc', 'Baskı', `${s.shots[us]} şut çektik, rakip ${s.shots[th]}.`]);
-  if (s.shots[th] - s.shots[us] >= 6) out.push(['neg', 'Savunma zorlandı', `Rakip ${s.shots[th]} şut çekti.`]);
+  if (d > 0 && xd < -0.4) out.push(['acc', 'Verimlilik', tl('Rakip daha çok pozisyon buldu ({x} gol beklentisi) ama biz fırsatları değerlendirdik.', 'They made more chances ({x} xG), but we took ours.', { x: fmt.dec(s.xg[th]) })]);
+  if (d < 0 && xd > 0.4) out.push(['neg', 'Şanssızlık ve bitiricilik', tl('{x} gol beklentisine rağmen {g} gol: pozisyonlar boşa gitti.', '{g} from {x} xG: the chances went begging.', { x: fmt.dec(s.xg[us]), g: f.result[us] })]);
+  if (s.poss[us] >= 58) out.push([d >= 0 ? 'acc' : 'mu', 'Topa sahip olma', tl('Topun %{p} bizdeydi.', 'We had {p}% of the ball.', { p: s.poss[us] }) + (d < 0 ? tl(' Ama hızlı geçişlerde yakalandık.', ' But we were caught on the break.') : '')]);
+  if (s.poss[us] <= 42) out.push([d > 0 ? 'acc' : 'neg', 'Rakip oyunu kontrol etti', tl('Top %{p} rakipteydi.', 'They had {p}% of the ball.', { p: s.poss[th] }) + ' ' + (d > 0 ? tl('Kontra planı işe yaradı.', 'The counter-attacking plan worked.') : tl('Orta sahada sayıca az kaldık.', 'We were outnumbered in midfield.'))]);
+  if (s.shots[us] - s.shots[th] >= 6) out.push(['acc', 'Baskı', tl('{a} şut çektik, rakip {b}.', 'We had {a} shots to their {b}.', { a: s.shots[us], b: s.shots[th] })]);
+  if (s.shots[th] - s.shots[us] >= 6) out.push(['neg', 'Savunma zorlandı', tl('Rakip {b} şut çekti.', 'They had {b} shots.', { b: s.shots[th] })]);
   const reds = f.events.ev.filter((e) => e.t === 'red'); for (const e of reds) out.push([e.side === us ? 'neg' : 'acc', e.side === us ? 'On kişi kaldık' : 'Rakip on kişi kaldı', e.side === us ? tl('Bizden {p} {m:da} kırmızı kart gördü.', 'Our {p} was sent off ({m}\').', { p: sel.player(e.by)?.name || tl('bir oyuncu', 'a player'), m: e.min }) : tl('Rakipten {p} {m:da} kırmızı kart gördü.', 'Their {p} was sent off ({m}\').', { p: sel.player(e.by)?.name || tl('bir oyuncu', 'a player'), m: e.min })]);
   const gl = f.events.ev.filter((e) => e.t === 'goal');
   const byScorer = {}; for (const e of gl) if (e.side === us && e.by != null) byScorer[e.by] = (byScorer[e.by] || 0) + 1;
-  for (const [pid, n] of Object.entries(byScorer)) if (n >= 3) out.unshift(['acc', n === 3 ? 'Hat-trick' : `${n} gol`, `${sel.player(+pid)?.name || 'Golcümüz'} tek başına ${n} kez ağları buldu.`]);
+  for (const [pid, n] of Object.entries(byScorer)) if (n >= 3) out.unshift(['acc', n === 3 ? 'Hat-trick' : `${n} gol`, tl('{p} tek başına {n} kez ağları buldu.', '{p} scored {n} on his own.', { p: sel.player(+pid)?.name || tl('Golcümüz', 'Our striker'), n })]);
   const conv = (side) => (s.xg[side] > 0.05 ? f.result[side] / s.xg[side] : 0);
-  if (d >= 3 && !out.some((x) => x[1] === 'Verimlilik')) out.push(['acc', 'Acımasız bitiricilik', `${fmt.dec(s.xg[us])} gol beklentisinden ${f.result[us]} gol çıkardık${conv(us) > 1.8 ? '; her yarı pozisyon gole döndü' : ''}.`]);
-  if (d <= -3) out.push(['neg', 'Ağır yenilgi', `Rakip ${fmt.dec(s.xg[th])} gol beklentisinden ${f.result[th]} gol attı; savunma geçişlerde dağıldı.`]);
-  if (!out.length && Math.abs(d) >= 2) out.push(d > 0 ? ['acc', 'Fırsatları değerlendirdik', `${fmt.dec(s.xg[us])} gol beklentisinden ${f.result[us]} gol çıktı, rakibe ${f.result[th]} golle karşılık verdik.`] : ['neg', 'Fırsatlar rakipteydi', `Rakip ${fmt.dec(s.xg[th])} gol beklentisinden ${f.result[th]} gol çıkardı; biz ${f.result[us]} golde kaldık.`]);
+  if (d >= 3 && !out.some((x) => x[1] === 'Verimlilik')) out.push(['acc', 'Acımasız bitiricilik', tl('{x} gol beklentisinden {g} gol çıkardık', 'We scored {g} from {x} xG', { x: fmt.dec(s.xg[us]), g: f.result[us] }) + (conv(us) > 1.8 ? tl('; her yarı pozisyon gole döndü', '; every half-chance went in') : '') + '.']);
+  if (d <= -3) out.push(['neg', 'Ağır yenilgi', tl('Rakip {x} gol beklentisinden {g} gol attı; savunma geçişlerde dağıldı.', 'They scored {g} from {x} xG; our defence fell apart in transition.', { x: fmt.dec(s.xg[th]), g: f.result[th] })]);
+  if (!out.length && Math.abs(d) >= 2) out.push(d > 0 ? ['acc', 'Fırsatları değerlendirdik', tl('{x} gol beklentisinden {g} gol çıktı, rakibe {h} golle karşılık verdik.', '{g} goals from {x} xG; they managed {h}.', { x: fmt.dec(s.xg[us]), g: f.result[us], h: f.result[th] })] : ['neg', 'Fırsatlar rakipteydi', tl('Rakip {x} gol beklentisinden {g} gol çıkardı; biz {h} golde kaldık.', 'They scored {g} from {x} xG; we stopped at {h}.', { x: fmt.dec(s.xg[th]), g: f.result[th], h: f.result[us] })]);
   if (!out.length) out.push(d > 0 ? ['acc', 'İnce farklar', 'İki takım da benzer pozisyonlar buldu; anı yakalayan biz olduk.'] : d < 0 ? ['neg', 'İnce farklar', 'İki takım da benzer pozisyonlar buldu; anı yakalayan rakip oldu.'] : ['mu', 'Dengeli maç', 'İki takım da benzer pozisyonlar buldu; puanlar paylaşıldı.']);
   // Always three reasons, each with its evidence line: pad with the clearest numbers of the match.
   const pad = [
-    ['mu', 'Şutlar', `${s.shots[us]} şut (${s.onT?.[us] ?? '?'} isabetli), rakip ${s.shots[th]} (${s.onT?.[th] ?? '?'} isabetli).`],
-    ['mu', 'Gol beklentisi', `Biz ${fmt.dec(s.xg[us])}, rakip ${fmt.dec(s.xg[th])} gol beklentisi üretti.`],
-    ['mu', 'Topa sahip olma', `Top %${s.poss[us]} bizde, %${s.poss[th]} rakipteydi.`],
+    ['mu', 'Şutlar', tl('{a} şut ({ao} isabetli), rakip {b} ({bo} isabetli).', '{a} shots ({ao} on target), they had {b} ({bo} on target).', { a: s.shots[us], ao: s.onT?.[us] ?? '?', b: s.shots[th], bo: s.onT?.[th] ?? '?' })],
+    ['mu', 'Gol beklentisi', tl('Biz {a}, rakip {b} gol beklentisi üretti.', 'xG: us {a}, them {b}.', { a: fmt.dec(s.xg[us]), b: fmt.dec(s.xg[th]) })],
+    ['mu', 'Topa sahip olma', tl('Top %{a} bizde, %{b} rakipteydi.', 'Possession: {a}% us, {b}% them.', { a: s.poss[us], b: s.poss[th] })],
   ];
   for (const p of pad) { if (out.length >= 3) break; if (!out.some((x) => x[1] === p[1])) out.push(p); }
   return out.slice(0, 3);

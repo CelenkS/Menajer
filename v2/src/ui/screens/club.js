@@ -97,13 +97,14 @@ export function boardTrend() {
   const delta = (x) => { const i = tr.indexOf(x); return i > 0 ? x.v - tr[i - 1].v : 0; };
   return h('div', { class: 'cl-bt' },
     h('div', { class: 'cl-bt__h' }, h('small', null, 'Güvenin seyri'), h('span', { class: 't-s mu' }, `${bv.patienceText}; kovulma sınırı %${bv.threshold}`)),
-    lineChart({ label: 'Yönetim güveninin seyri', htmlAxis: true, height: 150, zero: false, fmt: (v) => `%${Math.round(v)}`, labels: pts.map((x) => fmt.dm(x.d)),
+    lineChart({ label: 'Yönetim güveninin seyri', htmlAxis: true, height: 150, zero: false, fmt: (v) => `%${Math.round(v)}`, labels: pts.map((x, i) => (narrow() && i % 4 ? '' : fmt.dm(x.d))) /* phone: every fourth date, or they run into each other */,
       series: [{ name: 'Güven', color: 'var(--gold)', values: pts.map((x) => x.v) }, { name: 'Sınır', color: 'var(--neg)', values: pts.map(() => bv.threshold) }] }),
     res.length ? h('ul', { class: 'cl-bt__r', 'aria-label': 'Son maçların güvene etkisi' }, res.map((x) => { const d = delta(x); const o = sel.club(x.o);
       return h('li', { 'data-tip': `${o ? o.name : ''} ${x.s}${x.c ? ' (kupa)' : ''}` }, h('i', { class: ['cl-bt__f', `is-${x.r === 'G' ? 'W' : x.r === 'B' ? 'D' : 'L'}`] }, x.r), h('span', { class: 'ell' }, h('span', { class: 'cl-bt__n' }, o ? clubShort(o) : ''), h('abbr', { class: 'cl-bt__n is-s', title: o ? o.name : '' }, o ? (o.abbr || clubShort(o).slice(0, 3)).toLocaleUpperCase('tr') : '')), h('b', { class: ['num', d < 0 ? 'neg' : d > 0 ? 'acc' : 'mu'] }, `${d > 0 ? '+' : d < 0 ? '−' : '±'}${fmt.dec(Math.abs(d), 1)}`)); })) : null,
     warn);
 }
 
+const narrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches;
 /** Facilities: level, where it ranks in the league, the running work or the next step's cost and the board's answer. */
 function facilitiesPanel(c, comp) {
   const pv = sel.projects?.(); const fac = c.facilities || {};

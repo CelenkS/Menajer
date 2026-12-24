@@ -14,7 +14,7 @@ import { playerValue, teamLevel, caOf, rankAtSlot } from './valuation.js';
 import * as T from './transfers.js';
 import { agentOf } from './agents.js';
 import { mail, news } from './events.js';
-import { para, negoText, L, fill } from './text.js';
+import { para, negoText, L, fill, inBoth } from './text.js';
 
 /** Rounds a selling club sits through before it stands up. */
 export const MAX_ROUNDS = 4;
@@ -265,8 +265,8 @@ export function liveLeave(W, ctx, offerId) {
   const p = W.players[o.pid]; const seller = W.clubs[o.from];
   o.respondOn = addDays(W.date, 3); o.leaveMailed = o.round;
   const MT = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'], ME = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  const by = `${+o.respondOn.slice(8, 10)} ${L(MT, ME)[+o.respondOn.slice(5, 7) - 1]}`;
-  mail(W, ctx, { from: seller.name, subject: L(`${p.name}: karşı teklif masada`, `${p.name}: counter-offer on the table`), body: L(`${seller.name} karşı teklifini ${by} tarihine kadar açık tutuyor: ${T.describeOffer(W, Object.assign({}, o, o.counter))}\n\nTransfer merkezindeki tekliflerinden görüşmeye dönebilirsin.`, `${seller.name} keep their counter-offer open until ${by}:\n\n${T.describeOffer(W, Object.assign({}, o, o.counter))}\n\nYou can return to the talks from your offers in the transfer centre.`), kind: 'transferReply', stop: false, refs: { offerId: o.id, playerId: p.id }, actions: [{ id: 'resume', label: L('Görüşmeye dön', 'Back to the talks') }] });
+  const by0 = () => `${+o.respondOn.slice(8, 10)} ${L(MT, ME)[+o.respondOn.slice(5, 7) - 1]}`;
+  mail(W, ctx, { from: seller.name, ...inBoth(() => { const by = by0(); return { subject: L(`${p.name}: karşı teklif masada`, `${p.name}: counter-offer on the table`), body: L(`${seller.name} karşı teklifini ${by} tarihine kadar açık tutuyor: ${T.describeOffer(W, Object.assign({}, o, o.counter))}\n\nTransfer merkezindeki tekliflerinden görüşmeye dönebilirsin.`, `${seller.name} keep their counter-offer open until ${by}:\n\n${T.describeOffer(W, Object.assign({}, o, o.counter))}\n\nYou can return to the talks from your offers in the transfer centre.`) }; }), kind: 'transferReply', stop: false, refs: { offerId: o.id, playerId: p.id }, actions: [{ id: 'resume', label: L('Görüşmeye dön', 'Back to the talks') }] });
   return { ok: true };
 }
 

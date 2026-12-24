@@ -3,7 +3,7 @@
 import { clamp, addDays, daysBetween, weightedPick, gauss, ageOf } from './util.js';
 import { effects } from './staff.js';
 import { mail, news } from './events.js';
-import { newsText, L, dataName } from './text.js';
+import { newsText, L, dataName, inBoth } from './text.js';
 
 /** Injury table: k, Turkish name, typical days [min,max], weight (frequency), contact (match) vs overuse (training). */
 export const TYPES = [
@@ -55,9 +55,9 @@ export function inflict(W, ctx, p, context = 'training', forcedType = null) {
   if (user) {
     const back = p.inj.until, bm = +back.slice(5, 7) - 1, bd = +back.slice(8, 10), tn = dataName(t.n);
     const backTr = `${bd} ${['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'][bm]}`, backEn = `${bd} ${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][bm]}`;
-    mail(W, ctx, { from: L('Sağlık ekibi', 'Medical team'), subject: L(`${p.name} sakatlandı`, `${p.name} is injured`),
+    mail(W, ctx, { ...inBoth(() => ({ from: L('Sağlık ekibi', 'Medical team'), subject: L(`${p.name} sakatlandı`, `${p.name} is injured`),
       body: L(`${p.name}: ${t.n}. Yaklaşık ${days} gün yok, ${backTr} civarında dönmesi bekleniyor. Bu süre fizyoterapistimizin katkısıyla hesaplandı; iyi bir fizyoterapist dönüşü kısaltır.`,
-        `${p.name}: ${tn}. Out for about ${days} days; expected back around ${backEn}. The estimate already includes our physio's work: a better physio shortens recovery.`), kind: 'injury', refs: { playerId: p.id } });
+        `${p.name}: ${dataName(t.n)}. Out for about ${days} days; expected back around ${backEn}. The estimate already includes our physio's work: a better physio shortens recovery.`) })), kind: 'injury', refs: { playerId: p.id } });
     if (days >= 21) news(W, ctx, Object.assign({ kind: 'injury', clubIds: [p.clubId], playerIds: [p.id], importance: days >= 60 ? 2 : 1 }, newsText(days >= 60 ? 'news.injury.long' : 'news.injury.short', { kulup: W.clubs[p.clubId].name, oyuncu: p.name, sakatlik: t.n.toLowerCase(), gun: String(days) }, `${p.name} ${days} gün yok`)));
   }
   return p.inj;
@@ -85,7 +85,7 @@ export function daily(W, ctx) {
       p.inj = null; set.delete(id);
       p.sharp = Math.min(p.sharp ?? 60, was.days >= 28 ? 35 : was.days >= 10 ? 55 : 70);
       p.returnedAt = W.date;
-      if ((W.me && W.me.clubId != null && p.clubId === W.me.clubId) && was.days >= 7) mail(W, ctx, { from: L('Sağlık ekibi', 'Medical team'), subject: L(`${p.name} sahalara döndü`, `${p.name} is back in training`), body: L(`${p.name} tedavisini tamamladı. Maç formu düşük; ilk haftalarda süresini sınırlı tut, yoksa yeniden sakatlanma riski yüksek.`, `${p.name} has finished his treatment. His match sharpness is low: limit his minutes for the first few weeks, or the risk of a new injury is high.`), kind: 'injury', refs: { playerId: p.id } });
+      if ((W.me && W.me.clubId != null && p.clubId === W.me.clubId) && was.days >= 7) mail(W, ctx, { ...inBoth(() => ({ from: L('Sağlık ekibi', 'Medical team'), subject: L(`${p.name} sahalara döndü`, `${p.name} is back in training`), body: L(`${p.name} tedavisini tamamladı. Maç formu düşük; ilk haftalarda süresini sınırlı tut, yoksa yeniden sakatlanma riski yüksek.`, `${p.name} has finished his treatment. His match sharpness is low: limit his minutes for the first few weeks, or the risk of a new injury is high.`) })), kind: 'injury', refs: { playerId: p.id } });
     } else {
       p.cond = Math.min(100, (p.cond ?? 80) + 2);
       p.sharp = Math.max(10, (p.sharp ?? 60) - 0.6);

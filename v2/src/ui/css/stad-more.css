@@ -1193,3 +1193,6 @@ a.gx-scs__i{color:inherit;text-decoration:none} a.gx-scs__i:hover b{color:var(--
 @media (max-width:760px){ .hm4-tt h3.is-long{font-size:15px;overflow-wrap:anywhere} }
 /* G14: pre-match pitch — the name-label rule (.pm-disc span) also clipped the face wrapper, cutting the shirt-number badge */
 .pm-disc .pm-disc__f{overflow:visible;max-width:none}
+/* G15 cila: Antrenman maç günü kartında uzun rakip adı karttan taşmasın; Altyapı yan sütunu geniş ekranda adları kesmesin */
+.tn-m__h{min-width:0;flex-direction:column;gap:6px} .tn-m__h b{min-width:0;max-width:100%;font-size:var(--fs-s);line-height:1.25;overflow-wrap:anywhere}
+@media (min-width:1400px){ .aca-l{grid-template-columns:minmax(0,1fr) 400px} }

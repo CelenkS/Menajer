@@ -6,7 +6,7 @@ import { countryRep, clubWealth, minWage } from './config.js';
 import { teamLevel } from './valuation.js';
 import { genPlayer } from './playergen.js';
 import { mail, news } from './events.js';
-import { newsText, L } from './text.js';
+import { newsText, L, inBoth } from './text.js';
 
 /** Intake day per country (MM-DD). */
 export const INTAKE_DAY = { DEFAULT: '03-20', TR: '03-15', EN: '03-25' };
@@ -48,8 +48,9 @@ export function intake(W, ctx, clubId) {
   if (W.career.intakeStats.length > 3000) W.career.intakeStats.splice(0, 1000);
   if (user) {
     const yq = fx.q.youth;
-    const lines = out.map((p) => { const st = starsFromPa(p.pa, lvl, yq, rng); return L(`• ${p.name} (${ageOf(W, p)}, ${p.pos[0]}) — altyapı sorumlusuna göre ${st} potansiyel`, `• ${p.name} (${ageOf(W, p)}, ${p.pos[0]}) — potential ${st} by the head of youth's view`); }).join('\n');
-    mail(W, ctx, { from: L('Altyapı sorumlusu', 'Head of youth development'), subject: golden ? L('Altın nesil geliyor!', 'A golden generation is coming!') : L('Altyapı seçmeleri tamamlandı', 'Youth intake complete'), body: L(`Bu yılın altyapı grubu (${n} oyuncu):\n${lines}\n\nEn umut vadeden isim: ${best.name}.`, `This year's youth intake (${n} players):\n${lines}\n\nMost promising: ${best.name}.`), kind: 'youth', important: true, refs: { clubId } });
+    const sts = out.map((p) => starsFromPa(p.pa, lvl, yq, rng));
+    const lines = () => out.map((p, i) => { const st = sts[i]; return L(`• ${p.name} (${ageOf(W, p)}, ${p.pos[0]}) — altyapı sorumlusuna göre ${st} potansiyel`, `• ${p.name} (${ageOf(W, p)}, ${p.pos[0]}) — potential ${st} by the head of youth's view`); }).join('\n');
+    mail(W, ctx, { ...inBoth(() => ({ from: L('Altyapı sorumlusu', 'Head of youth development'), subject: golden ? L('Altın nesil geliyor!', 'A golden generation is coming!') : L('Altyapı seçmeleri tamamlandı', 'Youth intake complete'), body: L(`Bu yılın altyapı grubu (${n} oyuncu):\n${lines()}\n\nEn umut vadeden isim: ${best.name}.`, `This year's youth intake (${n} players):\n${lines()}\n\nMost promising: ${best.name}.`) })), kind: 'youth', important: true, refs: { clubId } });
     news(W, ctx, Object.assign({ kind: 'youth', clubIds: [clubId], playerIds: out.map((p) => p.id), importance: golden ? 2 : 1 }, newsText('news.youth.intake', { kulup: club.name, oyuncu: best.name, sayi: String(n) }, `${club.name} altyapısından ${n} yeni isim`)));
   }
   return out;

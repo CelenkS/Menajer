@@ -330,3 +330,33 @@ test('stored text: news and an offer mail written in Turkish read in English whe
     assert.match(tr.describeOffer(W, off), /transfer fee for .*, 50% up front, the rest in 12 monthly instalments\.$/);
   } finally { globalThis.MJ_LANG = undefined; applyEnglish(back); S.setEnglish(false); }
 });
+
+test('stored text: briefings, L() mails and supporter posts written in Turkish read in English (and back) at load', async () => {
+  const T = await import('../src/career/text.js'); const B = await import('../src/career/briefing.js'); const F = await import('../src/career/fans.js');
+  const { W, ctx } = world({ userClubId: 1000 });
+  W.date = `${W.season}-07-06`; // a Monday in the summer window: the window digest is due
+  const before = (W.inbox || []).length; B.daily(W, ctx);
+  const dig = (W.inbox || []).slice(before).find((m) => m.kind === 'window');
+  assert.ok(dig && dig.tx && dig.tx.d && dig.tx.d.en && dig.tx.d.tr, 'window digest keeps both languages');
+  assert.match(dig.body, /Transfer bütçesi/); assert.match(dig.tx.d.en.body, /Transfer budget/);
+  const inj = T.inBoth(() => ({ subject: T.L('Sakat', 'Injured'), body: T.L(`€${(1.5).toFixed(1).replace('.', ',')}M`, '€1.5M') }));
+  assert.equal(inj.tx.d.en.subject, 'Injured'); assert.equal(inj.subject, 'Sakat');
+  const fake = { id: 'm9', subject: inj.subject, body: inj.body, tx: inj.tx };
+  // supporter posts carry the line chosen
+  const Sc = globalThis.Script; const post = Sc.fanPost('win', { kulup: W.clubs[1000].name, kisa: W.clubs[1000].short || W.clubs[1000].name }, () => 0.3);
+  const fp = { id: 'f1', text: post.text, name: post.name, tx: { ...T.lineTx('fans.win', post.c, post.hi), nm: post.nm } };
+  assert.ok(fp.tx && fp.tx.h >= 0);
+  W.career.fanFeed = { clubId: 1000, posts: [fp], seq: 1 }; W.inbox.push(fake);
+  const en = await import('../src/text/script-en.js'); const { applyEnglish } = await import('../src/text/script-lang.js');
+  const get = (path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), Sc.data);
+  const back = {}; for (const k in en.EN) { const v = get(k); if (typeof v === 'string') back[k] = v; }
+  const trText = fp.text; globalThis.MJ_LANG = 'en';
+  try {
+    applyEnglish(en.EN);
+    assert.ok(T.relangAll(W) >= 3);
+    assert.match(dig.body, /Transfer budget/); assert.match(dig.subject, /Transfer window/); assert.equal(fake.subject, 'Injured');
+    assert.notEqual(fp.text, trText); assert.equal(fp.tx.l, 'en');
+    void F;
+  } finally { globalThis.MJ_LANG = undefined; applyEnglish(back); Sc.setEnglish(false); }
+  assert.ok(T.relangAll(W) >= 3); assert.match(dig.body, /Transfer bütçesi/); assert.equal(fp.text, trText);
+});
