@@ -36,9 +36,13 @@ export function linkify(text, prefer = {}) {
     for (let len = Math.min(5, words.length - i); len >= 1 && !hit; len--) {
       const last = words[i + len - 1]; const gapOk = words.slice(i, i + len - 1).every((x, j) => /^\s+$/.test(s.slice(x.index + x[0].length, words[i + j + 1].index)));
       if (!gapOk) continue;
+      // the word pattern keeps dots and hyphens (initials, double names): a name that ends a sentence or a list
+      // ("… ve Max Riley.") arrives as "Riley.", so the bare form is tried as well
       const lastBase = last[0].split(/['’]/)[0];
-      const nm = s.slice(w.index, last.index) + lastBase;
-      const e = look(nm); if (e) { hit = e; end = i + len - 1; base = nm; }
+      for (const lb of new Set([lastBase, lastBase.replace(/[.\-]+$/, '')])) {
+        const nm = s.slice(w.index, last.index) + lb;
+        const e = lb && look(nm); if (e) { hit = e; end = i + len - 1; base = nm; break; }
+      }
     }
     if (!hit) continue;
     out.push(s.slice(at, w.index));

@@ -209,6 +209,13 @@ export const EN_EXTRA = {
   'ilk on': 'top ten', 'şampiyonluk': 'title', 'küme düşmeme': 'avoid relegation', 'orta sıralar': 'mid-table', 'play-off': 'play-offs',
   'G / B / M': 'W / D / L', 'G/B/M': 'W/D/L', 'yabancı': 'foreign', 'sezonu': 'season',
   'Ligi': 'League', 'Kupası': 'Cup', 'hafta': 'week', 'oyuncu': 'player', 'oyuncular': 'players', 'gün': 'days', 'yıl': 'years',
+  'Sıralama: önerilen': 'Sort: recommended', 'Değer (yüksek)': 'Value (high)', 'Değer (düşük)': 'Value (low)', 'Yaş (genç)': 'Age (youngest)', 'Yaş (tecrübeli)': 'Age (oldest)', // player search, phone sort menu
+  'Sırala': 'Sort', 'Gözlemlenmedi': 'Not scouted',
+  // player interest reasons (career/valuation.js), shown in the offer window
+  'Avrupa kupalarında oynamak istiyor': 'Wants to play in Europe', 'Daha büyük bir kulübe gitmek istiyor': 'Wants a bigger club', 'Ezeli rakibe geçmek istemiyor': "Won't join the arch-rivals",
+  'Forma şansı bulamayacağını düşünüyor': "Doesn't think he'd play", 'Kariyerinin sonunu üst seviyede geçirmek istiyor': 'Wants to end his career at the top level', 'Kulübünden ayrılmak istiyor': 'Wants to leave his club',
+  'Kulübünüzü kariyeri için bir adım geri görüyor': 'Sees your club as a step down', 'Serbest; kulüp arıyor': 'Free agent, looking for a club', 'Takımın seviyesini düşük buluyor': 'Thinks the team is not good enough', 'İlk 11 şansı görüyor': 'Sees a starting place',
+  'Oyuncu gelmek istemiyor; teklif gönderilemez.': "The player doesn't want to come; the offer can't be sent.", 'Bir bedel gir.': 'Enter a fee.', // offer window footer
   ...CAREER_MAIL,
 };
 

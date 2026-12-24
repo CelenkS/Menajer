@@ -20,7 +20,7 @@ import * as R2 from '../../match/roles2.js';
 import { POS_GROUP } from '../../match/roles1.js';
 import { v2 as tacV2, defsOf, GROUP_NAME } from './ipoop.js';
 import { starRow } from '../ds/stars.js';
-import { tl, ek } from '../../i18n/i18n.js';
+import { tl, ek, tx } from '../../i18n/i18n.js';
 
 /** Text library, loaded by the game port after this module: read lazily. */
 const Script = () => /** @type {any} */ (globalThis).Script || null;
@@ -158,7 +158,7 @@ export function openBid(pid, o = {}) {
           relPaid || closed ? null : btn('Bedeli öde', { kind: 'pri', size: 's', onClick: () => { st.fee = info.release; st.parts = 0; draw(); } })) : null,
         info.notForSale && !relPaid && !L ? h('div', { class: 'bd2-nfs' }, icon('info', { size: 16 }), h('span', null, h('b', null, 'Kulübü satmak istemiyor. '), info.reason || 'Normal bir teklif büyük ihtimalle reddedilir; ancak çok yüksek bir rakam masaya oturtabilir.')) : null,
         st.swap ? h('div', { class: 'lv-swap' }, icon('swap', { size: 16 }), h('span', null, h('b', null, `Takas: ${st.swap.name}`), ` teklife dahil (değeri ${fmt.money(st.swap.value)}). Anlaşma olursa sözleşmesiyle birlikte ${p.club?.name || 'kulübe'} geçer.`), btn('Çıkar', { kind: 'ghost', size: 's', onClick: () => { st.swap = null; draw(); } })) : null,
-        it && (!L || it.refuses) ? h('div', { class: ['bd2-int', it.refuses ? 'is-neg' : it.v > 0.48 ? 'is-ok' : 'is-warn'] }, h('b', null, `Oyuncunun ilgisi: ${itW}`), (it.reasons || []).length ? h('small', null, it.reasons.slice(0, 2).join(', ')) : null,
+        it && (!L || it.refuses) ? h('div', { class: ['bd2-int', it.refuses ? 'is-neg' : it.v > 0.48 ? 'is-ok' : 'is-warn'] }, h('b', null, `Oyuncunun ilgisi: ${itW}`), (it.reasons || []).length ? h('small', null, it.reasons.slice(0, 2).map((x) => tx(x)).join(', ')) : null,
           it.refuses ? h('small', null, 'Oyuncu kulübünüzle sözleşme görüşmeyi reddediyor. Bonservis anlaşması olsa bile imza atmaz, bu yüzden teklif gönderilemiyor.') : null) : null),
       h('div', { class: 'bd2-cmp' },
         h('section', { class: 'bd2-card is-me' }, h('small', null, L ? 'Yeni teklifin' : 'Senin teklifin'),
@@ -201,7 +201,11 @@ export function openBid(pid, o = {}) {
         h('div', { class: 'bd2-bud__bar' }, h('i', { class: over ? 'is-over' : '', style: { width: `${Math.min(100, payNow / Math.max(1, fin.transferBudget) * 100)}%` } }))),
       balance),
       dossier(p),
-      h('div', { class: 'k-sh__f bd2-foot' }, btn(L && !closed ? 'Kapat (teklif masada kalır)' : 'Vazgeç', { kind: 'ghost', onClick: () => sh.close() }),
+      h('div', { class: 'k-sh__f bd2-foot' },
+        // a greyed-out "Teklif yap" says why next to it (the reason sat far up the form, off screen on a phone)
+        closed ? null : (() => { const why = it?.refuses ? 'Oyuncu gelmek istemiyor; teklif gönderilemez.' : over ? tl('Bütçeyi {n} aşıyor. Bedeli düşür, taksite böl ya da maaş bütçesinden aktar.', 'Over budget by {n}. Lower the fee, pay in instalments or move money from the wage budget.', { n: fmt.money(payNow - fin.transferBudget) }) : st.fee <= 0 ? 'Bir bedel gir.' : null;
+          return why ? h('small', { class: 'bd2-why', role: 'status' }, icon('info', { size: 14 }), why) : null; })(),
+        btn(L && !closed ? 'Kapat (teklif masada kalır)' : 'Vazgeç', { kind: 'ghost', onClick: () => sh.close() }),
         closed ? null : btn(sendLabel, { kind: 'pri', icon: 'euro', disabled: over || st.fee <= 0 || !!it?.refuses, attrs: { 'data-test': 'send-bid' }, onClick: send }))].filter(Boolean));
   };
   const send = () => {
@@ -393,7 +397,10 @@ function openContract(p, offer) {
   };
   const propose = () => {
     const r = act.talkPropose(T.id, offerOf());
-    if (!r || r.ok === false) { say(r?.msg || 'Görüşme sürdürülemedi.', 'neg'); return; }
+    // the agent's answer sits at the top of the window: bring it into view (on a phone the button is at the bottom, the
+    // reply off screen, and "Teklifi sun" looked like it did nothing)
+    const showSaid = () => requestAnimationFrame(() => said.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }));
+    if (!r || r.ok === false) { say(r?.msg || 'Görüşme sürdürülemedi.', 'neg'); showSaid(); return; }
     st.round = r.round ?? st.round + 1; prev = { ...d }; if (r.demand) d = { ...r.demand };
     lastMoves = r.status === 'counter' ? movedList(r.changes) : null;
     if (r.status === 'accepted') {
@@ -404,7 +411,7 @@ function openContract(p, offer) {
     } else if (r.status === 'walked') {
       st.done = 'walk'; say(r.text || 'Görüşmeleri burada bitiriyoruz.', 'neg'); draw(); if (offer) blockNote?.remove(); requestAnimationFrame(() => foot.scrollIntoView?.({ block: 'center' }));
       foot.replaceChildren(h('div', { class: 'ng2-deal is-fail' }, h('b', null, 'Menajer masadan kalktı'), h('small', null, offer ? 'Transfer bozuldu; haberi çıktı. Devam artık serbest.' : 'Oyuncu bir süre yeniden görüşmek istemeyecek.'))); bar.replaceChildren(h('div', { class: 'k-sh__f' }, btn('Kapat', { kind: 'ghost', onClick: () => sh.close() })));
-    } else { say(r.text || 'Biraz daha yaklaşmamız lazım.'); draw(); }
+    } else { say(r.text || 'Biraz daha yaklaşmamız lazım.'); draw(); showSaid(); }
   };
   const sh = sheet({ title: offer ? 'Sözleşme görüşmesi' : 'Sözleşme yenileme', size: 'page', cls: 'ng2', onClose: () => { if (offer && !st.done) { const b = sel.blocking?.(); if (b && b.offerId === offer.id) toast('Görüşme açık kaldı: sonuçlanmadan Devam edemezsin', { tone: 'warn', key: 'blocking' }); } if (offer) refresh(); } },
     h('div', { class: 'ng2-who' }, face(p, p.club, 64), h('div', null, h('b', null, p.name), h('small', null, `${p.age} yaş, ${POS[p.pos[0]]?.[1] || p.pos[0]}, değer ${fmt.money(p.value)}`)),
@@ -765,6 +772,8 @@ const QUICK = [
   { n: '21 yaş altı', k: 'ageMax', v: 21 },
   { n: 'Bütçeme uygun', k: 'budget', v: true },
 ];
+// phone sort: the columns it sorts by are folded into the second line there
+const PHONE_SORT = [['', 'Sıralama: önerilen'], ['value:-1', 'Değer (yüksek)'], ['value:1', 'Değer (düşük)'], ['ab:-1', 'Yetenek'], ['potS:-1', 'Potansiyel'], ['age:1', 'Yaş (genç)'], ['age:-1', 'Yaş (tecrübeli)'], ['name:1', 'Ad']];
 function search() {
   const f = ui.f;
   const { starsAb, starsPot, ...portF } = f;
@@ -777,26 +786,29 @@ function search() {
   const attrCols = (f.attrs || []).map((a) => ({ k: `a:${a.k}`, l: ATTR[a.k].slice(0, 9), tip: ATTR[a.k], num: true, sort: (p) => (Array.isArray(p.at[a.k]) ? p.at[a.k][1] : p.at[a.k] || 0), cell: (p) => attr(p.at[a.k]) }));
   const roles = new Map();
   const roleOf = (p) => { if (!roles.has(p.id)) roles.set(p.id, bestRole(p)); return roles.get(p.id); };
+  // phone: one compact row per player, the hidden columns' facts on a second line (position · age · ability · value)
+  const phoneMeta = (p) => h('span', { class: 'trx-m' }, h('b', null, (p.pos || []).slice(0, 2).map((x) => POS[x]?.[0] || x).join(', ')), h('span', null, tl('{n} yaş', 'age {n}', { n: p.age })),
+    seen(p) ? starRow(p, 'ab', { size: 's' }) : h('span', { class: 'mu', 'data-tip': 'Gözlemlenmedi' }, '?'), h('span', { class: 'trx-val' }, fmt.money(p.value)));
   const cols = [
     { k: 'pick', l: 'Seç', w: '34px', phone: false, cls: 'trx-c-pick', cell: (p) => h('input', { type: 'checkbox', class: 'trx-pick', checked: ui.picked.has(p.id), 'aria-label': `${p.name}: seç`, onchange: (e) => { if (e.target.checked) ui.picked.add(p.id); else ui.picked.delete(p.id); refresh(); } }) },
     { k: 'st', l: 'Durum', w: '46px', cls: 'trx-c-st', tip: 'Durum: listede, kiralık, sözleşmesi bitiyor', sort: (p) => statusBadges(p).length, cell: (p) => { const b = statusBadges(p); return b.length ? h('span', { class: 'trx-bdg' }, b.slice(0, 2).map(([t, tip, tone]) => h('i', { class: `is-${tone}`, 'data-tip': tip, 'aria-label': tip }, t))) : null; } },
-    { k: 'name', l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => ctxOn(h('span', { class: 'trx-who' }, face(p, p.club, 24), h('a', { href: `#/oyuncu/${p.id}`, class: 'ell' }, p.name), p.approx ? h('span', { class: 'sr-approx', 'data-tip': 'Tahmini aralık filtreyle kısmen örtüşüyor' }, '~') : null), () => playerMenu(p), { title: p.name }) },
+    { k: 'name', l: 'Oyuncu', sticky: true, sort: (p) => p.name, cell: (p) => ctxOn(h('span', { class: 'trx-who' }, face(p, p.club, 24), h('span', { class: 'trx-who__t' }, h('span', { class: 'trx-who__n' }, h('a', { href: `#/oyuncu/${p.id}`, class: 'ell' }, p.name), p.approx ? h('span', { class: 'sr-approx', 'data-tip': 'Tahmini aralık filtreyle kısmen örtüşüyor' }, '~') : null), phoneMeta(p))), () => playerMenu(p), { title: p.name }) },
     { k: 'nat', l: 'Ülke', w: '72px', phone: false, sort: (p) => natName(p.nat), cell: (p) => h('span', { class: 'trx-nat', 'data-tip': natName(p.nat) }, hasFlag(p.nat) ? flag(p.nat, 18) : null, h('span', null, String(p.nat || '').toUpperCase())) },
     { k: 'club', l: 'Kulüp', phone: false, sort: (p) => (p.club ? clubShort(p.club) : ''), cell: (p) => (p.club ? h('a', { class: 'trx-club', href: `#/kulupler/${p.club.id}` }, crest(p.club, 18), h('span', { class: 'ell' }, clubShort(p.club))) : h('span', { class: 'mu' }, 'Serbest')) },
-    { k: 'pos', l: 'Mevki', sort: (p) => p.pos?.[0] || '', cell: (p) => { const r = roleOf(p); return h('span', { class: 'trx-pos' }, h('b', { class: 'ell', 'data-tip': p.posText || null }, (p.pos || []).slice(0, 2).map((x) => POS[x]?.[0] || x).join(', ')), h('small', { class: ['ell', !r && 'mu'] }, r || 'Bilinmiyor')); } },
-    { k: 'age', l: 'Yaş', num: true, w: '48px', sort: (p) => p.age, cell: (p) => p.age },
-    { k: 'ab', l: 'Yetenek', tip: 'Kulübüne göre şu anki seviyesi (5 yıldız)', sort: (p) => known(p, (x) => { const s = starsOf(x); return s.ab; }), cell: (p) => (seen(p) ? starRow(p, 'ab', { size: 's' }) : unknownCell()) },
-    { k: 'potS', l: 'Potansiyel', tip: 'Gözlemcinin potansiyel tahmini (açık kuyruk: emin değil)', sort: (p) => known(p, (x) => { const s = starsOf(x); return s.hi ?? s.ab; }), cell: (p) => (seen(p) ? starRow(p, 'pot', { size: 's' }) : unknownCell()) },
+    { k: 'pos', phone: false, l: 'Mevki', sort: (p) => p.pos?.[0] || '', cell: (p) => { const r = roleOf(p); return h('span', { class: 'trx-pos' }, h('b', { class: 'ell', 'data-tip': p.posText || null }, (p.pos || []).slice(0, 2).map((x) => POS[x]?.[0] || x).join(', ')), h('small', { class: ['ell', !r && 'mu'] }, r || 'Bilinmiyor')); } },
+    { k: 'age', phone: false, l: 'Yaş', num: true, w: '48px', sort: (p) => p.age, cell: (p) => p.age },
+    { k: 'ab', phone: false, l: 'Yetenek', tip: 'Kulübüne göre şu anki seviyesi (5 yıldız)', sort: (p) => known(p, (x) => { const s = starsOf(x); return s.ab; }), cell: (p) => (seen(p) ? starRow(p, 'ab', { size: 's' }) : unknownCell()) },
+    { k: 'potS', phone: false, l: 'Potansiyel', tip: 'Gözlemcinin potansiyel tahmini (açık kuyruk: emin değil)', sort: (p) => known(p, (x) => { const s = starsOf(x); return s.hi ?? s.ab; }), cell: (p) => (seen(p) ? starRow(p, 'pot', { size: 's' }) : unknownCell()) },
     { k: 'ovr', l: 'Güç', num: true, hide: true, sort: (p) => p.ovr ?? (p.ovrR ? p.ovrR[1] : 0), cell: (p) => ovr(p) },
     { k: 'pot', l: 'Pot.', num: true, hide: true, sort: (p) => p.pot || 0, cell: (p) => pot(p) },
     ...attrCols,
-    { k: 'value', l: 'Piyasa değeri', num: true, sort: (p) => p.value, cell: (p) => h('span', { class: 'trx-val' }, fmt.money(p.value)) },
+    { k: 'value', phone: false, l: 'Piyasa değeri', num: true, sort: (p) => p.value, cell: (p) => h('span', { class: 'trx-val' }, fmt.money(p.value)) },
     { k: 'wage', l: 'Maaş', num: true, phone: false, sort: (p) => p.wage, cell: (p) => (p.wage ? fmt.wage(p.wage) : '–') },
     { k: 'until', l: 'Sözl.', num: true, phone: false, hide: true, sort: (p) => p.until || '', cell: (p) => h('span', { class: untilTone(p.until) }, p.until ? p.until.slice(0, 4) : '–') },
-    { k: 'rec', l: 'Tavsiye', tip: 'Gözlemci raporunun notu', sort: (p) => GRADE_ORD[reps.get(p.id)?.grade] || 0, cell: (p) => { const r = reps.get(p.id);
+    { k: 'rec', phone: false, l: 'Tavsiye', tip: 'Gözlemci raporunun notu', sort: (p) => GRADE_ORD[reps.get(p.id)?.grade] || 0, cell: (p) => { const r = reps.get(p.id);
       return r?.grade ? h('span', { class: 'trx-rec', 'data-tip': r.recText || '' }, h('i', { class: ['trx-gr', `is-${gradeTone(r.grade)}`] }, r.grade), h('span', { class: 'ell' }, r.recText || '')) : h('span', { class: 'trx-rec is-none' }, h('i', { class: 'trx-gr is-none', 'aria-hidden': 'true' }, '–'), h('span', { class: 'ell mu' }, seen(p) ? 'Rapor yok' : 'Gözlenmedi')); } },
     { k: 'kn', l: 'Bilgi', num: true, phone: false, tip: 'Oyuncu hakkında ne kadar bilgimiz var', sort: (p) => p.kn ?? 100, cell: knCell },
-    { k: 'eye', l: '', cell: (p) => h('span', { class: 'row' }, cmpBtn(p), eyeBtn(p), menuBtn(p)) }];
+    { k: 'eye', l: '', cls: 'trx-c-act', cell: (p) => h('span', { class: 'row' }, cmpBtn(p), eyeBtn(p), menuBtn(p)) }];
   // sort the whole result set (not only the first 200) with the clicked column
   const sc = ui.sort && cols.find((c) => c.k === ui.sort.k);
   if (sc?.sort) { const fn = sc.sort, d = ui.sort.dir; all = all.slice().sort((a, b) => { const x = fn(a), y = fn(b); return (x < y ? -1 : x > y ? 1 : 0) * d; }); }
@@ -826,6 +838,7 @@ function search() {
             h('div', { class: 'sr-count trx-count', 'aria-live': 'polite' }, h('b', { class: 'num' }, fmt.int(all.length)), h('span', null, 'oyuncu bulundu'),
               n || ui.seenOnly ? h('small', { class: 'mu' }, ui.seenOnly && total !== all.length ? `(filtrelendi, ${fmt.int(total - all.length)} gözlenmemiş gizli)` : '(filtrelendi)') : null),
             h('div', { class: 'trx-tools' },
+              h('span', { class: 'trx-psort' }, select(PHONE_SORT.map(([v, l]) => ({ v, l })), ui.sort ? `${ui.sort.k}:${ui.sort.dir}` : '', (v) => { if (!v) ui.sort = null; else { const [k, d] = v.split(':'); ui.sort = { k, dir: +d }; } refresh(); }, { label: 'Sırala', width: 170 })),
               toggle('Sadece gözlemlenenler', ui.seenOnly, (v) => { ui.seenOnly = v; refresh(); }),
               btn('Temizle', { kind: 'ghost', size: 's', icon: 'x', disabled: !n && !ui.seenOnly, onClick: clearAll }))),
           h('div', { class: 'trx-quick', role: 'group', 'aria-label': 'Hızlı filtreler', 'data-hscroll': '' }, h('span', { class: 'mu t-s' }, 'Hızlı filtre'), QUICK.map((q) => chip(q.n, { on: quickOn(q), onClick: () => toggleQuick(q) }))),

@@ -222,3 +222,16 @@ test('contracts: academy players whose deals end on 30 June are named in the May
   const m = W.inbox.filter((x) => x.kind === 'contractExpiry');
   assert.equal(m.length, 1); assert.ok(m[0].body.includes(a.name)); assert.ok(!club.youthSquad.includes(a.id)); assert.ok(club.youthSquad.includes(b.id));
 });
+
+test('pre-match press lines say when the game is (match day, the day before, a weekday, later)', async () => {
+  const press = await import('../src/career/press.js'); (await import('../src/career/lines-tr.js')).registerLines();
+  assert.deepEqual(press.matchDayWords('2026-09-19', '2026-09-19'), { gun: 'bugün', gunki: 'bugünkü' });
+  assert.deepEqual(press.matchDayWords('2026-09-18', '2026-09-19'), { gun: 'yarın', gunki: 'yarınki' });
+  assert.deepEqual(press.matchDayWords('2026-09-16', '2026-09-19'), { gun: 'cumartesi', gunki: 'cumartesi günkü' });
+  assert.equal(press.matchDayWords('2026-09-01', '2026-09-19').gun, 'maç günü');
+  // every pre-match line that uses the slots is filled: no "{gun}" and no "Yarın" on match day
+  const S = globalThis.Script;
+  const P = S.data.press.pre; let n = 0;
+  for (const k in P) for (const q of P[k].qs) for (const t of [...q.q, ...q.a.map((a) => a[0])]) { if (/\{\^?gun(ki)?\}/.test(t)) n++; assert.ok(!/\byarın/i.test(t.replace(/\{[^}]*\}/g, '')), `still says tomorrow: ${t}`); }
+  assert.ok(n >= 28, `slot lines ${n}`);
+});

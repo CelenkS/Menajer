@@ -36,10 +36,12 @@ export function slotOf(pid) {
   return s ? { ...s, name: sel.roles()[s.role]?.name || '' } : t.bench.includes(pid) ? { bench: true } : null;
 }
 
+/** Readable injury name ("Diz bağı zorlanması"), never the code; low: lower case inside a sentence. */
+const injName = (p, low) => { const t = String(p.inj?.name || 'Sakatlık'); return low ? t.toLocaleLowerCase('tr') : t; };
 /** Status cell: injury, ban, unhappy, listed, low condition. */
 export function statusTags(p) {
   const out = [];
-  if (p.inj) out.push(h('span', { class: 'k-tag k-tag--neg', 'data-tip': `${p.inj.type}, dönüş ${fmt.dm(p.inj.until)}` }, icon('cross', { size: 12 }), fmt.diff(sel.date(), p.inj.until) > 0 ? `${Math.ceil(fmt.diff(sel.date(), p.inj.until) / 7)} hf` : 'Dönüyor'));
+  if (p.inj) out.push(h('span', { class: 'k-tag k-tag--neg', 'data-tip': `${injName(p)}, dönüş ${fmt.dm(p.inj.until)}` }, icon('cross', { size: 12 }), fmt.diff(sel.date(), p.inj.until) > 0 ? `${Math.ceil(fmt.diff(sel.date(), p.inj.until) / 7)} hf` : 'Dönüyor'));
   if (p.ban) out.push(h('span', { class: 'k-tag k-tag--neg', 'data-tip': `${p.ban} maç cezalı` }, icon('card', { size: 12 }), `${p.ban} maç`));
   if (p.wantsAway) out.push(tag('Ayrılmak istiyor', 'warn'));
   else if (p.morale < 40) out.push(tag('Mutsuz', 'warn'));
@@ -168,7 +170,7 @@ const squadState = (p, xi = xiIds(), bench = benchIds()) => (xi.has(p.id) ? 'xi'
 export function marksOf(p, xi, bench, today) {
   const out = [];
   if (xi?.has(p.id)) out.push(['İ11', 'xi', "İlk 11'de"]); else if (bench?.has(p.id)) out.push(['YDK', 'sub', 'Yedek kulübesinde']);
-  if (p.inj) out.push(['SAK', 'inj', `Sakat: ${p.inj.type || 'sakatlık'}${p.inj.until ? `, dönüş ${fmt.dm(p.inj.until)}` : ''}`]);
+  if (p.inj) out.push(['SAK', 'inj', `Sakat: ${injName(p, true)}${p.inj.until ? `, dönüş ${fmt.dm(p.inj.until)}` : ''}`]);
   if (p.ban) out.push(['CEZ', 'ban', `${p.ban} maç cezalı`]);
   if (!p.inj && p.cond != null && p.cond < 80) out.push(['YRG', 'tir', `Yorgun: kondisyon %${p.cond}`]);
   if (p.wantsAway) out.push(['AYR', 'unh', 'Ayrılmak istiyor']); else if (p.morale != null && p.morale < 40) out.push(['MTS', 'unh', `Mutsuz: moral ${p.morale}`]);
@@ -220,7 +222,7 @@ function squadCols(env) {
     { k: 'form5', g: g2, l: 'Son 5', tip: 'Son 5 maçın puanları (eskiden yeniye)', w: '96px', sort: (p) => env.form(p.id).avg, cell: (p) => form5(env.form(p.id)) },
     { k: 'mor', g: g2, l: 'Moral', w: '84px', sort: (p) => p.morale, cell: (p) => h('span', { class: p.morale < 40 ? 'kx-down' : p.morale >= 70 ? 'kx-up' : '' }, moraleWord(p.morale)) },
     { k: 'form', g: g2, l: 'Form', tip: 'Son 5 maçın ortalama puanı', num: true, w: '52px', sort: (p) => formAvg(p), cell: formCell },
-    { k: 'inj', g: g2, l: 'Sakatlık', sort: (p) => (p.inj?.until || (p.ban ? '0' : null)), cell: (p) => (p.inj ? `${p.inj.type || 'Sakat'}, ${fmt.dm(p.inj.until)}` : p.ban ? `${p.ban} maç ceza` : h('span', { class: 'dim' }, '–')) },
+    { k: 'inj', g: g2, l: 'Sakatlık', sort: (p) => (p.inj?.until || (p.ban ? '0' : null)), cell: (p) => (p.inj ? `${injName(p)}, ${fmt.dm(p.inj.until)}` : p.ban ? `${p.ban} maç ceza` : h('span', { class: 'dim' }, '–')) },
     { k: 'wage', g: g3, l: 'Haftalık', tip: 'Haftalık maaş', num: true, sort: (p) => p.wage, cell: (p) => fmt.money(p.wage) },
     { k: 'until', g: g3, l: 'Bitiş', tip: 'Sözleşme bitişi', num: true, sort: (p) => p.until, cell: (p) => (p.until ? h('span', { class: untilTone(p.until) }, fmt.until(p.until)) : '') },
     { k: 'left', g: g3, l: 'Kalan', tip: 'Sözleşmede kalan ay', num: true, sort: (p) => mLeft(p.until), cell: (p) => { const m = mLeft(p.until); return m == null ? '' : h('span', { class: m <= 6 ? 'kx-down' : m <= 12 ? 'kx-warn' : '' }, `${Math.max(0, Math.round(m))} ay`); } },

@@ -249,11 +249,11 @@ P.ilkBasin = { if: 'newManager', w: 120, qs: [
 
 // --- Derbi
 P.derbi = { if: 'derby', w: 100, qs: [
-  { q: ['Yarın {derbi}. Şehir başka bir şey konuşmuyor. Bu maç sizin için ne ifade ediyor?', '{rakip} derbisine saatler kaldı. Oyunculara derbinin ne demek olduğunu anlatmak gerekti mi?', '{derbi} haftası. Sokakta, kahvede, taksi durağında herkes bu maçı soruyor. Sizin mesajınız ne?'],
+  { q: ['{^gun} {derbi}. Şehir başka bir şey konuşmuyor. Bu maç sizin için ne ifade ediyor?', '{rakip} derbisi kapıda. Oyunculara derbinin ne demek olduğunu anlatmak gerekti mi?', '{derbi} haftası. Sokakta, kahvede, taksi durağında herkes bu maçı soruyor. Sizin mesajınız ne?'],
     a: [['Bu maç bir sezonun özeti gibi. Taraftarımız bu maçın acısını da sevincini de bir yıl taşıyor. Biz sevinci taşıtacağız.', 'Tutkulu', 'fans+5 team+3 rival+1 risk+1'],
       ['Derbiler duyguyla başlar, akılla kazanılır. Biz heyecanı tribüne bırakıp oyunu sahada oynayacağız.', 'Sakin', 'team+2 board+2'],
       ['Üç puan, öteki maçlar gibi. Ama yalan söylemeyeyim, bu üç puanın tadı başka.', 'Esprili', 'media+2 fans+2'],
-      ['{rakip} kendi evinde bile bizden çekiniyor. Yarın neden çekindiklerini bir kez daha göreceklerdir.', 'Kışkırtıcı', 'fans+6 team+2 rival+4 board-2 media+2 risk+2; ?underdog: fans-2'],
+      ['{rakip} kendi evinde bile bizden çekiniyor. {^gun} neden çekindiklerini bir kez daha göreceklerdir.', 'Kışkırtıcı', 'fans+6 team+2 rival+4 board-2 media+2 risk+2; ?underdog: fans-2'],
       ['Rakibe saygımız büyük. Ama saygı duymak, korkmak demek değil.', 'Dengeli', 'team+2 board+1 rival-1']] },
   { q: ['Derbilerde sertlik ve kart sayısı hep gündemde. Oyuncularınızı nasıl uyardınız?', 'Son derbide saha karışmıştı. Bu kez sinirlere hâkim olabilecek misiniz?'],
     a: [['Oyunculara tek şey söyledim: Bize on bir kişi lazım. Kendini kaybeden takımı yarı yolda bırakır.', 'Disiplinli', 'board+2 team+1 harmony+1'],
@@ -263,11 +263,11 @@ P.derbi = { if: 'derby', w: 100, qs: [
 
 // --- Hakem ataması / hakem gündemi
 P.hakem = { if: 'derby|titleRace|refBadPrev', w: 45, qs: [
-  { q: ['Maçı {hakem} yönetecek. Atama sizi rahatlattı mı, endişelendirdi mi?', 'Geçen hafta aleyhinize verilen kararlar hâlâ konuşuluyor. Yarınki hakemden beklentiniz ne?', 'Federasyonun hakem tercihleri tartışılıyor. Sizin yorumunuz?'],
+  { q: ['Maçı {hakem} yönetecek. Atama sizi rahatlattı mı, endişelendirdi mi?', 'Geçen hafta aleyhinize verilen kararlar hâlâ konuşuluyor. {^gunki} hakemden beklentiniz ne?', 'Federasyonun hakem tercihleri tartışılıyor. Sizin yorumunuz?'],
     a: [['Hakem kim olursa olsun, maçtan önce hakem konuşmam. Bizim işimiz top.', 'Profesyonel', 'board+3 media+1'],
       ['Tek beklentimiz adalet. Ne fazlası ne eksiği. Bunu istemek suç değil herhalde.', 'Dengeli', 'fans+2 board+1'],
       ['Geçen hafta yaşananları herkes gördü. Biz görmezden gelirsek bu böyle devam eder. Uyarıyoruz.', 'Hakeme yüklenen', 'fans+5 team+1 board-3 media-1 fine30'],
-      ['Hakemle ilgili tek tahminim var: Düdük ağzında olacak. Gerisini yarın göreceğiz.', 'Esprili', 'media+3 fans+1'],
+      ['Hakemle ilgili tek tahminim var: Düdük ağzında olacak. Gerisini {gun} göreceğiz.', 'Esprili', 'media+3 fans+1'],
       ['Bu ligde bazı kulüplerin telefonu daha hızlı açılıyor. İsim vermeyeceğim, herkes biliyor.', 'Kışkırtıcı', 'fans+6 board-5 media-3 rival+2 fine50']] }] };
 
 // --- Şampiyonluk yarışı
@@ -371,7 +371,7 @@ P.kupa = { if: 'cup !final', w: 50, qs: [
 
 // --- Final öncesi
 P.final = { if: 'final', w: 110, qs: [
-  { q: ['{kupa} finali. Kariyerinizin en önemli maçı mı?', 'Kupaya doksan dakika kaldı. Bu gece oyunculara ne söyleyeceksiniz?', 'Final maçları oynanmaz, kazanılır derler. Siz nasıl kazanacaksınız?'],
+  { q: ['{kupa} finali. Kariyerinizin en önemli maçı mı?', 'Kupaya doksan dakika kaldı. Maçtan önce oyunculara ne söyleyeceksiniz?', 'Final maçları oynanmaz, kazanılır derler. Siz nasıl kazanacaksınız?'],
     a: [['Bu kupayı yıllardır bekleyen taraftarlarımız için kaldırmak istiyoruz. Başka hiçbir şey düşünmüyorum.', 'Tutkulu', 'fans+5 team+3'],
       ['Finaller sinirleri en sağlam olanın maçıdır. Biz sakin kalacağız.', 'Sakin', 'team+2 board+2'],
       ['Kariyerimin en önemli maçı her zaman bir sonraki maçtır. Ama bu biraz daha önemli, kabul.', 'Esprili', 'media+3 team+1'],
@@ -432,7 +432,7 @@ P.genel = { w: 12, qs: [
     a: [['Kadroyu maç saatinde göreceksiniz. Rakibe hediye vermeyeyim.', 'Kısa', 'media-1'],
       ['Geçiş oyunlarını çok çalıştık. Top kaybettiğimiz anki beş saniye bu maçın kaderini belirleyecek.', 'Analitik', 'team+1 board+1 media+1'],
       ['Sürpriz olursa sürpriz olmaz ki. Ama evet, bir iki değişiklik var.', 'Esprili', 'media+2'],
-      ['Rakibin zaaflarını iyi biliyoruz. Yarın sahada göreceksiniz.', 'İddialı', 'team+2 rival+1 risk+1']] }] };
+      ['Rakibin zaaflarını iyi biliyoruz. {^gun} sahada göreceksiniz.', 'İddialı', 'team+2 rival+1 risk+1']] }] };
 
 // --- MAÇ SONU ---
 Q.farkliGalibiyet = { if: 'bigWin', w: 100, qs: [

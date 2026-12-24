@@ -2,7 +2,7 @@
 // Questions come from script-tr (situation-aware topics, anti-repeat). Effects: team morale, board confidence, fan mood,
 // media relationship, rival manager reaction, harmony, single-player morale, fines for referee criticism.
 import { eur } from './util.js';
-import { clamp, squadOf, slotOf, ageOf, daysBetween, seasonOf } from './util.js';
+import { clamp, squadOf, slotOf, ageOf, daysBetween, seasonOf, dow } from './util.js';
 import { FACTOR_TR } from './morale.js';
 import { registerLines } from './lines-tr.js';
 import { S, scriptPlayer } from './text.js';
@@ -93,6 +93,16 @@ function topicPlayers(W, clubId) {
 const TOPIC_PLAYER = { transferSoylenti: 'rumour', soylentiPost: 'rumour', yildizFormsuz: 'slump', yildizKotu: 'slump', sozlesme: 'contract', gencYildiz: 'young', gencParladi: 'youngP', sureSikayet: 'pt', sureSikayetPost: 'pt', kirmiziKart: 'redP' };
 
 /** Build a Script ctx for the user's club around a fixture. extra: {gf, ga, late, comeback, redUs, ...} */
+// pre-match lines say when the game is: the conference is usually held on match day, but the pre-match screen
+// (and its press button) is open in the days before too
+const DOW_TR = ['pazar', 'pazartesi', 'salı', 'çarşamba', 'perşembe', 'cuma', 'cumartesi'];
+const DOW_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** {gun} / {gunki} slots of the pre-match press lines (today / tomorrow / on Saturday / on match day). */
+export function matchDayWords(today, date) {
+  const d = daysBetween(today, date); const en = S()?.lang === 'en'; const w = dow(date);
+  if (en) return d <= 0 ? { gun: 'today', gunki: "today's" } : d === 1 ? { gun: 'tomorrow', gunki: "tomorrow's" } : d < 7 ? { gun: `on ${DOW_EN[w]}`, gunki: `${DOW_EN[w]}'s` } : { gun: 'on match day', gunki: 'the coming' };
+  return d <= 0 ? { gun: 'bugün', gunki: 'bugünkü' } : d === 1 ? { gun: 'yarın', gunki: 'yarınki' } : d < 7 ? { gun: DOW_TR[w], gunki: `${DOW_TR[w]} günkü` } : { gun: 'maç günü', gunki: 'o günkü' };
+}
 export function buildCtx(W, clubId, fixture, extra = {}, phase = 'pre') {
   const club = W.clubs[clubId];
   const oppId = fixture ? (fixture.home === clubId ? fixture.away : fixture.home) : null;
@@ -121,8 +131,9 @@ export function buildCtx(W, clubId, fixture, extra = {}, phase = 'pre') {
     window: !!(W.career.windowOpenUser), newManager: !!(club.board && club.board.played < 2),
     rivalTalked: !!(W.career.rivalStir && daysBetween(W.career.rivalStir.date, W.date) <= 7),
   };
+  if (phase === 'pre' && fixture && fixture.date) Object.assign(ctx, matchDayWords(W.date, fixture.date));
   if (comp && comp.kind !== 'league' && fixture && /final/i.test(fixture.rname || '') && !/yarı|çeyrek/i.test(fixture.rname || '')) ctx.final = true;
-  if (ctx.derby && opp) ctx.derbi = `${opp.name} derbisi`;
+  if (ctx.derby && opp) ctx.derbi = S()?.lang === 'en' ? `the ${opp.name} derby` : `${opp.name} derbisi`;
   // board pressure: ultimatum or critical confidence
   if (club.board && (club.board.ultimatum || (club.board.confidence ?? 60) < 22)) ctx.boardCritical = true;
   // last week: heavy defeat / big win / late winner

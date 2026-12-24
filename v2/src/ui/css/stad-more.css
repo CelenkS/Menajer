@@ -1139,3 +1139,28 @@ a.gx-scs__i{color:inherit;text-decoration:none} a.gx-scs__i:hover b{color:var(--
 /* press conference, one column (≤900px): the question and the answers come first; the room picture, the match card and the
    effects follow (on a phone the question used to start below the fold, after three panels) */
 @media (max-width:900px){ .pr2-side{order:2} .pr2-main>.pr2-card{order:-1} .pr2-main>.room--basin + .pr2-card{margin-top:0} }
+/* player search on a phone: one compact row per player; position · age · ability · value on a second line under the name
+   (before, only name and position fitted and the rest needed sideways scrolling); a sort menu stands in for the hidden headers */
+.trx-who__t{display:grid;min-width:0} .trx-who__n{display:flex;align-items:center;gap:6px;min-width:0}
+.trx-m,.trx-psort{display:none}
+@media (max-width:760px){
+  .trx-psort{display:inline-flex} .trx-tools{flex-wrap:wrap;row-gap:var(--sp-2)}
+  .trx-res .k-tbl td.is-sticky{width:100%}
+  .trx-res .trx-who{max-width:none;width:100%;align-items:flex-start}
+  .trx-res .trx-who .k-face{margin-top:2px}
+  .trx-m{display:flex;align-items:center;flex-wrap:wrap;gap:2px 10px;margin-top:2px;font-size:var(--fs-s);color:var(--tx2);font-weight:var(--fw-reg,400)}
+  .trx-m>b{color:var(--tx);font-weight:var(--fw-semi)} .trx-m .trx-val{color:var(--tx);font-variant-numeric:tabular-nums}
+  .trx-res td.k-th-ch,.trx-res th.k-th-ch{display:none}
+  .trx-res td.trx-c-act .row>:not(:last-child){display:none} .trx-res td.trx-c-act{padding-left:0}
+  :root[data-skin=stad] .trx-m .trx-val{font-size:13px;line-height:1.3}
+}
+/* a picker is a button with its own chevron: the stad select arrow drawn as a background made it show two arrows */
+:root[data-skin=stad] .k-sel.k-pick{background-image:none;padding-right:10px}
+/* transfer offer window: the footer (Vazgeç / Teklif yap) is a full-width bar flush with the bottom of the window; before, the
+   window's bottom padding and side gutters left a strip where the scrolled form showed under and beside the buttons */
+.bd2-foot{bottom:calc(-1 * var(--sp-6));margin-bottom:calc(-1 * var(--sp-6));padding:var(--sp-3) 0 var(--sp-5);z-index:3;isolation:isolate}
+.bd2-foot::before{content:"";position:absolute;inset:0 -100vw;z-index:-1;background:var(--s1);box-shadow:0 -1px 0 var(--rule)}
+@media (max-width:760px){ .bd2-foot{bottom:calc(-1 * var(--sp-4));margin-bottom:calc(-1 * var(--sp-4));padding:var(--sp-3) 0 var(--sp-4)} }
+.bd2-why{display:flex;align-items:center;gap:6px;margin-right:auto;max-width:min(560px,100%);font-size:var(--fs-s);line-height:1.35;color:var(--warn-tx,var(--tx2))}
+.bd2-why .ic{flex:none}
+@media (max-width:760px){ .bd2-why{flex:1 1 100%;margin:0 0 2px} }
