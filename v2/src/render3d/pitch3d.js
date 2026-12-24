@@ -198,20 +198,10 @@ export function createPitch3d(canvas, o) {
    */
   function posePlayer(q, v, view, dt, info, frame) {
     const t = view.t; const jumped = view.jumped || !v.angInit;
-    // goal: a team-mate further than 4.4 m from the scorer jogs in to the cluster (drawn offset jx/jy from his tape spot,
-    // a pure function of the time since the goal: a short acceleration, a jog, an easing stop 2.4-3.8 m from the
-    // scorer; he jogs back as the staging ends). His velocity includes the offset's, so he runs instead of waving.
-    let qvx = q.vx || 0, qvy = q.vy || 0, jx = 0, jy = 0, jogW = 0; const G0 = frame.goal;
-    if (G0 && G0.sx != null && q.side === G0.side && q.id !== G0.scorer && !info.gk) {
-      const dx = G0.sx - q.x, dy = G0.sy - q.y, d = Math.hypot(dx, dy), jw = clamp((d - 4.4) / 1.2, 0, 1) * clamp((30 - d) / 6, 0, 1); jogW = jw;   // the far defenders keep walking back to their places
-      if (jw > 0) { const L = Math.max(0, d - 2.4 - (v.seed % 4) * 0.45), ta = G0.u - 1.0 - (v.seed % 7) * 0.12, vj = 5 + (v.seed % 3) * 0.6;
-        const sd = ta <= 0 ? 0 : ta < 0.6 ? vj * ta * ta / 1.2 : vj * (ta - 0.3);
-        const tr = L < 1 ? L * (1 - Math.exp(-sd / Math.max(L, 0.01))) : sd < L - 1 ? sd : L - Math.exp(-(sd - L + 1));
-        const k = Math.min(tr, 16) * jw * (1 - ss01((G0.u - 8.5) / 2.5)) / d; jx = dx * k; jy = dy * k; }
-    }
-    if (!jumped && v.jOn && dt > 0) { qvx += (jx - v.jx) / dt; qvy += (jy - v.jy) / dt; }
-    const dJ = v.jOn && !jumped ? Math.hypot(jx - v.jx, jy - v.jy) : 0; v.jx = jx; v.jy = jy; v.jOn = true;
-    const qx = q.x + jx, qy = q.y + jy;
+    // goal: team-mates run into the pile in the staged positions themselves (render/adapter.js stageCelebration, at a
+    // human sprint), so the drawn position is the tape's.
+    const qvx = q.vx || 0, qvy = q.vy || 0;
+    const qx = q.x, qy = q.y;
     const sp = Math.hypot(qvx, qvy); v.sp += (sp - v.sp) * Math.min(1, dt * 8);
     if (jumped) { v.ang = Math.atan2(q.vy || 0, (q.vx || 0) || (q.side ? -1 : 1)); v.angInit = true; v.odo = q.odo; v.fade = 0; }
     // facing: towards the run when moving, the ball when standing; a slow move away from the ball is a back-pedal
@@ -224,7 +214,7 @@ export function createPitch3d(canvas, o) {
         if (q.id === G.scorer) { if (info.gk) { /* a keeper's goal: no run */ }
           else if (!useClip) { role = 1; gw = ss01((G.u - 0.3) / 0.6) * (1 - ss01((G.u - 9) / 1.5)); }
           else if (clip.soft && G.md < 2.2) { role = 2; hx = G.mx - q.x; hy = G.my - q.y; hd = G.md; gw = ss01((2.2 - G.md) / 0.8) * ss01((G.u - 2.4) / 0.6) * (1 - ss01((G.u - 9) / 1.5)); } }   // the first team-mate in: he holds him too
-        else if (!info.gk && G.sx != null && !jogW) { hx = G.sx - qx; hy = G.sy - qy; hd = Math.hypot(hx, hy); gw = clamp((4.4 - hd) / 1.6, 0, 1) * ss01((G.u - 1.4) / 0.8) * (1 - ss01((G.u - 9) / 1.5)); if (gw > 0.01) role = 2; }
+        else if (!info.gk && G.sx != null) { hx = G.sx - qx; hy = G.sy - qy; hd = Math.hypot(hx, hy); gw = clamp((4.4 - hd) / 1.6, 0, 1) * ss01((G.u - 1.4) / 0.8) * (1 - ss01((G.u - 9) / 1.5)); if (gw > 0.01) role = 2; }
       } else if (!(useClip && !clip.soft)) { role = 3; gw = ss01((G.u - 0.6) / 0.8) * (1 - ss01((G.u - 9.5) / 1.5)) * (sp > 4.5 ? 0.35 : 1); }
     }
     let fx, fy; let back = false;
@@ -239,7 +229,7 @@ export function createPitch3d(canvas, o) {
     v.ang += step; if (jumped) v.ang = ta;
     const turn = dt > 0 ? step / dt : 0; v.roll += (clamp(turn * v.sp * 0.05, -0.38, 0.38) - v.roll) * Math.min(1, dt * 7);   // banks into turns at speed
     // run cycle advanced by the odometer (ground distance), so feet do not slide
-    const dOdo = (v.odo == null ? 0 : q.odo - v.odo) + dJ; v.odo = q.odo;
+    const dOdo = (v.odo == null ? 0 : q.odo - v.odo); v.odo = q.odo;
     if (sp > 0.25) { const ca = Math.cos(v.ang), sa = Math.sin(v.ang); v.dir += (Math.atan2((qvx * sa - qvy * ca) / sp, (qvx * ca + qvy * sa) / sp) - v.dir) * (jumped ? 1 : Math.min(1, dt * 10)); }
     else v.dir *= Math.max(0, 1 - dt * 4);
     if (dt > 0) { v.acc += (clamp((v.sp - v.sp0) / dt, -9, 7) - v.acc) * Math.min(1, dt * 5); } v.sp0 = v.sp; if (jumped) v.acc = 0;

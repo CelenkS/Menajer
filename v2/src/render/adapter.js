@@ -161,8 +161,8 @@ export function wrapEngine(api, o = {}) {
     if (pounce) stagePounce();
   }
   // goal celebration staging: the engine walks everyone back for the kick-off at once and puts the ball on the
-  // centre spot. For the view, the ball stays in the net, the scorer runs to the corner flag and team-mates join him;
-  // positions blend smoothly back to the engine's over the last seconds (weight w: 0 → 1 → 0 over 8.5 s).
+  // centre spot. For the view, the ball stays in the net, the scorer runs towards the corner flag and team-mates join
+  // him at a sprint a person can run (stageCelebration below), then jog back until they meet their engine spots.
   // parry → pounce. Two engine behaviours are handled:
   //  - the parried ball runs loose (rebound) and the keeper reaches it: a 'gk' gather event at that moment (spring onto it);
   //  - the engine hands the ball straight back to the keeper (next tick): for the view the ball spills a couple of metres off
@@ -192,19 +192,44 @@ export function wrapEngine(api, o = {}) {
     if ((own != null && own !== p.gk) || u > 3) pounce = null;
   }
   let celeb = null;
+  // Each staged player is a small steering state {x,y,vx,vy} integrated per tick at human limits: the scorer sprints
+  // (8 m/s, 5 m/s²) at most 20 m towards the corner flag, team-mates within reach chase him (7-7.6 m/s, 4 m/s²) and
+  // ease into a slot of the pile around him, then jog back (≤ 6 m/s) to their engine spots, which keep walking for the
+  // kick-off; a player is handed back to the engine once he has caught up with it.
+  const CEL = { vS: 8, aS: 5, vM: 7, aM: 4, dec: 4, vB: 6, aB: 3.5, capS: 20, reach: 36, leaveS: 9, leaveM: 8.3 };
+  const SLOTS = [[1, -0.6], [1, 0.6], [1.9, -1.1], [1.9, 0], [1.9, 1.1], [2.8, -0.8], [2.8, 0.8], [2.8, 0], [3.6, -0.5], [3.6, 0.5]];
+  function steer(s, tx, ty, tvx, tvy, vmax, acc, dt) {
+    const dx = tx - s.x, dy = ty - s.y, L = Math.hypot(dx, dy);
+    const sp = L > 1e-4 ? Math.min(vmax, Math.sqrt(2 * CEL.dec * L), L / dt) : 0;   // never overshoot in a tick
+    let wx = tvx + (L > 1e-4 ? dx / L * sp : 0), wy = tvy + (L > 1e-4 ? dy / L * sp : 0); const wl = Math.hypot(wx, wy); if (wl > vmax) { wx *= vmax / wl; wy *= vmax / wl; }
+    let ax = wx - s.vx, ay = wy - s.vy; const al = Math.hypot(ax, ay), am = acc * dt; if (al > am) { ax *= am / al; ay *= am / al; }
+    s.vx += ax; s.vy += ay; s.x += s.vx * dt; s.y += s.vy * dt; return L;
+  }
   function stageCelebration() {
-    const c = celeb; const u = S.t - c.t0; if (u > 8.5 || S.phase === 'live') { celeb = null; return; }
-    const w = u < 1.4 ? u / 1.4 : u < 5.5 ? 1 : Math.max(0, 1 - (u - 5.5) / 3); const ws = w * w * (3 - 2 * w);
-    const sc = byId.get(c.scorer); const cx = c.gx - c.dir * 7, cy = c.cy;
+    const c = celeb; const u = S.t - c.t0; if (u > 40 || S.phase === 'live') { celeb = null; return; }
+    if (!c.st) { c.st = new Map(); c.last = S.t; c.ex = new Map();
+      const sc = byId.get(c.scorer); if (!sc || sc.gk) { celeb = null; return; }
+      const C = [c.gx - c.dir * 7, c.cy]; const D = Math.hypot(C[0] - sc.x, C[1] - sc.y), f = D > CEL.capS ? CEL.capS / D : 1;
+      c.end = [sc.x + (C[0] - sc.x) * f, sc.y + (C[1] - sc.y) * f]; c.a0 = Math.atan2(34 - c.end[1], 52.5 - c.end[0]);
+      c.st.set(sc.id, { x: sc.x, y: sc.y, vx: sc.vx || 0, vy: sc.vy || 0, scorer: true, dl: 0.15, leave: CEL.leaveS, v: CEL.vS, a: CEL.aS });
+      const mates = S.players.filter((q) => q.side === c.side && !q.gk && q.id !== sc.id && q.on !== false).map((q) => [q, Math.hypot(q.x - c.end[0], q.y - c.end[1])])
+        .filter((r) => r[1] <= CEL.reach).sort((p, q) => p[1] - q[1]);
+      mates.forEach(([q], i) => { const k = ((hashI(q.id) % 7) + 7) % 7; const sl = SLOTS[Math.min(i, SLOTS.length - 1)];
+        c.st.set(q.id, { x: q.x, y: q.y, vx: q.vx || 0, vy: q.vy || 0, dl: 0.3 + (k % 4) * 0.12, leave: CEL.leaveM + i * 0.18, v: CEL.vM + (k % 3) * 0.3, a: CEL.aM, slot: sl }); });
+    }
+    const dt = S.t - c.last; c.last = S.t; const sp = c.st.get(c.scorer);
     for (const q of S.players) {
-      if (q.side !== c.side || q.gk) continue;
-      let tx, ty; if (q.id === c.scorer) { tx = cx; ty = cy; }
-      else { const k = ((hashI(q.id) % 6) + 6) % 6; /* hashI can be negative: k < 0 put a player off the pitch */ if (!sc || Math.hypot((q.ex = q.x) - c.gx, q.y - 34) > 45) continue; tx = cx - c.dir * (1.1 + (k % 3) * 0.7); ty = cy + (k - 2.5) * 0.75 * (cy < 34 ? 1 : -1); }
-      // arrive along a path that starts where the player was at the goal (stored once)
-      if (!c.from.has(q.id)) c.from.set(q.id, [q.x, q.y]);
-      const f0 = c.from.get(q.id); const run = Math.min(1, u / (q.id === c.scorer ? 2.6 : 3.3)); const e = run * run * (3 - 2 * run);
-      const px = f0[0] + (tx - f0[0]) * e, py = f0[1] + (ty - f0[1]) * e;
-      q.x = q.x + (px - q.x) * ws; q.y = q.y + (py - q.y) * ws;
+      const s = c.st.get(q.id); if (!s) continue;
+      const pe = c.ex.get(q.id); const evx = pe && dt > 0 ? (q.x - pe[0]) / dt : 0, evy = pe && dt > 0 ? (q.y - pe[1]) / dt : 0; c.ex.set(q.id, [q.x, q.y]);
+      if (dt > 0 && dt < 0.5) {
+        if (u >= s.leave) {   // back to his engine spot, which is walking away for the kick-off
+          const L = steer(s, q.x, q.y, evx, evy, CEL.vB, CEL.aB, dt);
+          if (L < 0.25 && Math.hypot(s.vx - evx, s.vy - evy) < 0.6) { c.st.delete(q.id); if (!c.st.size) { celeb = null; } continue; }
+        } else if (u < s.dl) { s.vx *= 0.93; s.vy *= 0.93; s.x += s.vx * dt; s.y += s.vy * dt; }   // the reaction: carried on by the run he was on
+        else if (s.scorer) steer(s, c.end[0], c.end[1], 0, 0, s.v, s.a, dt);
+        else { const a = c.a0 + s.slot[1]; steer(s, sp.x + Math.cos(a) * s.slot[0], sp.y + Math.sin(a) * s.slot[0], u < sp.leave ? sp.vx : 0, u < sp.leave ? sp.vy : 0, s.v, s.a, dt); }
+      }
+      q.x = s.x; q.y = s.y; q.vx = s.vx; q.vy = s.vy;
     }
     if (u < 5.2) { S.ball.x = c.gx + c.dir * 1.3; S.ball.y = c.ny; S.ball.z = Math.max(0, c.nz - u * 1.6); S.ball.owner = null; }
   }
@@ -243,7 +268,7 @@ export function wrapEngine(api, o = {}) {
         pounceTick();
         for (; evIdx < m.events.length; evIdx++) { const i = evIdx;
           const raw = m.events[i]; const list = normalizeEvent(raw, ctx);
-          for (const e of list) { if (e.type === 'goal' && !e.og) { const sc = byId.get(e.by); const gx = S.dir[e.side] > 0 ? 105 : 0; celeb = { t0: S.t, side: e.side, scorer: e.by, gx, dir: S.dir[e.side] > 0 ? 1 : -1, cy: sc && sc.y < 34 ? 2.5 : 65.5, ny: e.net ? e.net.y : 34, nz: e.net ? e.net.z : 0.5, from: new Map() }; }
+          for (const e of list) { if (e.type === 'goal' && !e.og) { const sc = byId.get(e.by); const gx = S.dir[e.side] > 0 ? 105 : 0; celeb = { t0: S.t, side: e.side, scorer: e.by, gx, dir: S.dir[e.side] > 0 ? 1 : -1, cy: sc && sc.y < 34 ? 2.5 : 65.5, ny: e.net ? e.net.y : 34, nz: e.net ? e.net.z : 0.5 }; }
             if (e.type === 'save' && !e.catch && e.kind !== 'smother' && !(e.raw && e.raw.to === 'corner')) { const k = byId.get(e.by); const gx = k ? (k.x < 52.5 ? 0 : 105) : 0; const out = gx ? -1 : 1;
               const from = [S.ball.x, S.ball.y], dy = e.dive === 'N' ? -1 : e.dive === 'S' ? 1 : (hashI(e.by + S.t * 10) % 2 ? 1 : -1);
               pounce = { t0: S.t, gk: e.by, side: e.side, from, kp: k ? [k.x, k.y] : from, to: [Math.min(104, Math.max(1, from[0] + out * 2.2)), Math.min(60, Math.max(8, from[1] + dy * 1.8))] }; }

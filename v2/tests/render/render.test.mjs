@@ -1104,3 +1104,20 @@ test('board name labels never overlap each other or another player, and the ball
   for (const id of ids) { if (id === 3) continue; const A = box(id); for (const d of discs) if (d.id !== id) assert.ok(!(d.x + d.r > A.l && d.x - d.r < A.r && d.y + d.r > A.t && d.y - d.r < A.b), `label ${id} covers player ${d.id}`); }
   assert.ok(ids.length < discs.length, 'in a crowd some names are left out rather than stacked');
 });
+
+test('goal celebration staging: the scorer and team-mates run at a human sprint and a pile forms around him', () => {
+  globalThis.performance = globalThis.performance || { now: () => Date.now() };
+  const w = wrapEngine(createMatch({ home: HOME, away: AWAY, seed: 4, attendance: 20000 }), { home: HOME, away: AWAY });
+  let g = null, checked = 0; const prev = new Map();
+  w.on((e) => { if (e.type === 'goal' && !e.og && !g) g = { t: e.t, side: e.side, by: e.by, vmax: 0, pile: 0 }; });
+  for (let i = 0; i < 60000 && !(g && w.state.t - g.t > 12); i++) {
+    w.step(0.1); const S = w.state; if (w.state.phase === 'ft') break;
+    if (g && S.t > g.t) { const u = S.t - g.t; const sc = S.players.find((q) => q.id === g.by);
+      for (const q of S.players) { if (q.side !== g.side || q.gk) continue; const p = prev.get(q.id); if (p) { g.vmax = Math.max(g.vmax, Math.hypot(q.x - p[0], q.y - p[1]) / 0.1); checked++; } }
+      if (u > 3.5 && u < 8.5 && sc) g.pile = Math.max(g.pile, S.players.filter((q) => q.side === g.side && !q.gk && q.id !== g.by && Math.hypot(q.x - sc.x, q.y - sc.y) < 3).length); }
+    for (const q of S.players) prev.set(q.id, [q.x, q.y]);
+  }
+  assert.ok(g, 'the seed scores a goal'); assert.ok(checked > 100);
+  assert.ok(g.vmax <= 8.5, `nobody outruns a sprinter (${g.vmax.toFixed(1)} m/s)`);
+  assert.ok(g.pile >= 2, `team-mates reach the scorer (${g.pile})`);
+});
