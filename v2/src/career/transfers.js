@@ -11,7 +11,7 @@
 //   Agreed deals outside a window wait as 'waiting' and complete on the window's first day.
 import { clamp, ageOf, money, addDays, daysBetween, seasonOf, seasonEnd, slotOf, squadOf, gauss, feeStep, nextId, year, isHuman, setListed, loanOf } from './util.js';
 import { windowsFor, rulesFor, clubWealth, ROLE_TR } from './config.js';
-import { playerValue, teamLevel, caOf, paOf, interestIn, rankAtSlot, marketWage } from './valuation.js';
+import { playerValue, teamLevel, caOf, paOf, interestIn, rankAtSlot, marketWage, wageDemand } from './valuation.js';
 import { payFee, credit, debit, wageBill, init as initFinance } from './finance.js';
 import { demand, aiTerms, applyContract, openTalk, deservedRole, endLoan } from './contracts.js';
 import { feeDemand, agentOf } from './agents.js';
@@ -571,6 +571,7 @@ export function daily(W, ctx) {
   }
   loansDaily(W, ctx);
   mandatesDaily(W, ctx, rng);
+  listedDaily(W, ctx, rng);
   // prune old finished offers (keep 120 days)
   if (W.date.slice(8) === '01') for (const id in W.transfers.offers) { const o = W.transfers.offers[id]; if (!['pending', 'countered', 'agreed', 'terms', 'medical', 'waiting', 'outbid'].includes(o.status) && daysBetween(o.created, W.date) > 120) delete W.transfers.offers[id]; }
 }
@@ -681,6 +682,64 @@ function mandatesDaily(W, ctx, rng) {
     if (r.ok) { m.done = true; r.offer.brokerFee = money(r.offer.fee * m.commission); }
   }
   W.career.mandates = ms.filter((m) => !m.done && m.until >= W.date);
+}
+
+// ---------------- the user's transfer list ----------------
+const OPEN_ST = ['pending', 'countered', 'agreed', 'terms', 'medical', 'waiting', 'outbid'];
+/**
+ * Clubs come for the user's listed players. The need-based AI search (ai-squad findTarget) looks only at a club's top
+ * need and scans each slot from the bottom of its quality band, so a listed regular of a big club was almost never seen
+ * (3 listed players: no bid in 40 days). Here, while the user's window is open, each listed player is shopped around:
+ * about once a week, clubs that could use him look (quality fits their side, room at his position and in the
+ * squad, age policy, wage room, the player is open to the move) and one bids close to the asking price, spreading the
+ * fee in instalments when its budget is short. One open bid per player at a time, a pause after each, and a turned-down club stays away for weeks; an asking fee far above value scares
+ * most buyers off.
+ */
+function listedDaily(W, ctx, rng) {
+  const me = W.me && W.me.clubId; const myC = me != null ? W.clubs[me] : null;
+  if (!myC || !isOpen(W, myC.country)) return;
+  const offers = Object.values(W.transfers.offers);
+  for (const pid of myC.squad || []) {
+    const p = W.players[pid];
+    if (!p || p.clubId !== me || !(p.listed && p.listed.transfer) || loanOf(p) || p.preContract) continue;
+    if (p.listed.since && daysBetween(p.listed.since, W.date) < 2) continue;
+    const mine = offers.filter((o) => o.pid === p.id && o.kind !== 'loan' && o.from === me);
+    if (mine.some((o) => OPEN_ST.includes(o.status))) continue;
+    if (mine.some((o) => daysBetween(o.created, W.date) < 6)) continue; // after a bid ends, the next one takes a while
+    if (rng() > 0.15) continue;
+    const a = askingPrice(W, p);
+    const ask = p.listed.fee || a.price;
+    if (ask > a.value * 1.6 && rng() < 0.85) continue;
+    const ca = caOf(p); const age = ageOf(W, p); const slot = slotOf(p);
+    const cands = [];
+    for (const cid in W.clubs) {
+      const c = W.clubs[cid];
+      if (+cid === me || isHuman(W, +cid) || !isOpen(W, c.country) || (c.squad || []).length >= 28) continue;
+      if (Math.abs((c.rep || 50) - (myC.rep || 50)) > 30) continue;
+      if (mine.some((o) => o.to === +cid && daysBetween(o.created, W.date) < 45)) continue; // a turned-down club does not come straight back
+      const lvl = teamLevel(W, +cid);
+      if (ca < lvl - 8 || ca > lvl + 14) continue;
+      const r = c.rep || 50; const maxAge = (r >= 80 ? 30 : r >= 65 ? 29 : r >= 50 ? 28 : 27) + 1;
+      if (age > maxAge) continue;
+      const f = initFinance(W, c);
+      const budget = Math.max(0, Math.min(f.transferBudget || 0, Math.max(0, f.balance || 0) + 0.1 * (f.model?.revenue || 0)));
+      if (budget < ask * 0.35) continue;
+      cands.push({ c, lvl, f, budget });
+    }
+    for (let k = cands.length - 1; k > 0; k--) { const j = Math.floor(rng() * (k + 1)); [cands[k], cands[j]] = [cands[j], cands[k]]; }
+    for (const { c, lvl, f, budget } of cands.slice(0, 12)) {
+      const at = squadOf(W, c.id).filter((x) => slotOf(x) === slot && caOf(x) >= lvl - 20).length;
+      if (at >= 4 && rankAtSlot(W, c.id, p) > 1) continue; // well stocked there and he would not start
+      const wage = wageDemand(W, p, c); const room = Math.max(0, (f.wageBudget || 0) - wageBill(W, c.id));
+      if (wage > room || wage > (f.wageBudget || 1) * 0.18) continue;
+      if (interestIn(W, p, c).v < 0.3) continue;
+      const fee = money(ask * (0.8 + rng() * 0.2));
+      const o = { pid: p.id, to: c.id, kind: 'transfer', fee, maxFee: money(Math.max(ask, fee) * 1.08) };
+      if (fee > budget) { o.instalments = { n: 24, upfront: 0.3 }; if (payableThisSeason(W, o) > budget) continue; }
+      const res = makeOffer(W, ctx, o);
+      if (res.ok) break;
+    }
+  }
 }
 
 // ---------------- listing ----------------

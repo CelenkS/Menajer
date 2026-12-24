@@ -125,3 +125,23 @@ test('loan lives on con.loan (T1 schema): wage split, then the player returns to
   assert.equal(p.con.loan, null);
   assert.ok(!parent.loanedOut.includes(p.id)); assert.ok(!borrower.squad.includes(p.id)); assert.ok(parent.squad.includes(p.id));
 });
+
+test('listed players draw bids within a few weeks of an open window, one open bid per player at a time', async () => {
+  const { W } = makeGame();
+  const transfers = await import('../src/career/transfers.js');
+  const myId = W.me.clubId;
+  assert.ok(transfers.isOpen(W, W.clubs[myId].country), 'window open at the start ' + W.date);
+  const sq = Object.values(W.players).filter((p) => p.clubId === myId && !p.inj).sort((a, b) => b.ca - a.ca).slice(3, 6);
+  for (const p of sq) assert.ok(transfers.listPlayer(W, p.id, { transfer: true }).ok);
+  const rng = makeRng(7); const first = {};
+  for (let d = 1; d <= 28; d++) {
+    runDays(W, { rng, nameFn: null }, 1);
+    for (const o of Object.values(W.transfers.offers)) {
+      if (o.from !== myId || !sq.some((p) => p.id === o.pid)) continue;
+      if (first[o.pid] == null) first[o.pid] = d;
+      if (o.status === 'pending') transfers.respondAsSeller(W, { rng }, o.id, 'reject');
+    }
+    for (const p of sq) assert.ok(Object.values(W.transfers.offers).filter((o) => o.pid === p.id && o.from === myId && o.status === 'pending').length <= 1);
+  }
+  assert.ok(Object.keys(first).length >= 2, 'bids for listed players: ' + JSON.stringify(first));
+});

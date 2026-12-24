@@ -129,7 +129,10 @@ export function openBid(pid, o = {}) {
     const relPaid = info.release && st.fee >= info.release && !st.parts;
     const it = info.interest; const itW = !it ? null : it.refuses ? 'Gelmek istemiyor' : it.v > 0.72 ? 'Çok istekli' : it.v > 0.48 ? 'İlgili' : it.v > 0.26 ? 'Kararsız' : 'İsteksiz';
     const balance = h('div', { class: 'bd2-bal' }, h('div', { class: 'bd2-bal__h' }, h('b', null, 'Bütçe dengesi'), h('small', null, over ? `Bu teklif için transfer bütçesine ${fmt.money(payNow - fin.transferBudget)} daha lazım: maaş bütçesinden kaydırabilirsin` : 'Transfer ve maaş bütçesini buradan dengele')), budgetSlider({ compact: true, onChange: draw }));
-    const askNow = LO ? LO.ask : ask; const ratio = st.fee / Math.max(1, askNow);
+    const askNow = LO ? LO.ask : ask;
+    // instalments, add-ons and a sell-on change what the bid is worth to the seller: compare that figure with the demand
+    const worth = LO && LO.worth != null ? LO.worth : st.fee; const worthDiff = Math.abs(worth - st.fee) >= Math.max(25000, feeStep(st.fee || ask) / 2);
+    const ratio = worth / Math.max(1, askNow);
     // the meter reads the club's live answer: accept now, may settle (late in talks), counter, reject with its figure, or end
     const OUT = { release: ['Kulüp reddedemez', 'acc'], accept: ['Kabul eder', 'acc'], maybe: ['Kabul edebilir', 'warn'], counter: ['Karşı teklif gelir', 'warn'], reject: ['Reddeder, rakamını söyler', 'neg'], end: ['Görüşmeyi bitirir', 'neg'] };
     const [chWord, chTone] = LO ? OUT[LO.outcome] || OUT.counter : [info.notForSale ? 'Satılık değil' : ch >= 0.85 ? 'Çok yüksek' : ch >= 0.6 ? 'Yüksek' : ch >= 0.35 ? 'Pazarlık gerekir' : ch > 0.1 ? 'Düşük' : 'Reddedilir', info.notForSale ? 'neg' : ch >= 0.7 ? 'acc' : ch >= 0.35 ? 'warn' : 'neg'];
@@ -138,6 +141,7 @@ export function openBid(pid, o = {}) {
     const meterNote = relPaid ? 'Serbest kalma bedeli karşılandı: kulüp kabul etmek zorunda.' : LO
       ? `Kulübün şu anki isteği ${fmt.money(LO.ask)} · tur ${LO.round}/${LO.maxRounds} · sabır ${patW(LO.patience)}${LO.outcome === 'maybe' ? ` · alt sınırın (${fmt.money(LO.floor)}) üstündesin; uzatmak istemezlerse kabul ederler` : LO.outcome === 'end' && LO.ending ? ' · bu tur da anlaşılmazsa kulüp görüşmeleri bitirir' : LO.outcome === 'end' ? ' · bu kadar düşük teklif görüşmeyi bitirir' : ''}.`
       : 'Kulüp anında yanıt verir. Her tur sabrını azaltır; çok düşük teklif görüşmeyi bitirebilir.';
+    const worthNote = worthDiff && !relPaid ? (worth < st.fee ? `Taksitli ödeme kulübün gözünde teklifini ${fmt.money(worth)} değerine indiriyor; peşin ödersen ya da bedeli artırırsan arayı kapatırsın.` : `Koşullu ödemeler ve sonraki satış payıyla teklifin kulübe ${fmt.money(worth)} değerinde görünüyor.`) : null;
     const step = feeStep(st.fee || ask);
     const closed = L && !['countered', 'pending', 'outbid'].includes(L.status);
     const sendLabel = !L ? 'Teklif yap' : `Yeni teklifi gönder (tur ${(L.round || 0) + 1}/${L.maxRounds || 4})`;
@@ -166,9 +170,10 @@ export function openBid(pid, o = {}) {
         h('section', { class: 'bd2-card is-them' }, h('small', null, L?.status === 'countered' ? 'Kulübün son istediği' : 'Kulübün beklentisi'),
           h('strong', { class: 'bd2-ask' }, fmt.money(L?.status === 'countered' && L.counterTerms?.fee != null ? L.counterTerms.fee : askNow)),
           h('ul', { class: 'bd2-facts' },
+            worthDiff ? h('li', null, h('span', null, 'Kulübe göre değeri'), h('b', null, fmt.money(worth))) : null,
             h('li', null, h('span', null, 'Teklifin'), h('b', { class: ratio >= 1 ? 'acc' : ratio >= 0.85 ? 'warn' : 'neg' }, `%${Math.round(ratio * 100)}`)),
             info.release ? h('li', null, h('span', null, 'Serbest kalma bedeli'), h('b', null, fmt.money(info.release))) : null,
-            h('li', null, h('span', null, 'Fark'), h('b', null, st.fee >= askNow ? `+${fmt.money(st.fee - askNow)}` : `−${fmt.money(askNow - st.fee)}`))))),
+            h('li', null, h('span', null, 'Fark'), h('b', null, worth >= askNow ? `+${fmt.money(worth - askNow)}` : `−${fmt.money(askNow - worth)}`))))),
       h('div', { class: 'bd2-gap', 'aria-hidden': 'true' }, h('i', { style: { width: `${Math.min(100, ratio / 1.4 * 100)}%` }, class: ratio >= 1 ? 'is-ok' : '' }), h('span', { class: 'bd2-gap__ask', style: { left: `${100 / 1.4}%` } }, 'İstenen')),
       h('section', { class: 'bd2-terms' }, h('h3', null, 'Ödeme planı'),
         h('div', { class: 'bd2-terms__row' },
@@ -187,7 +192,7 @@ export function openBid(pid, o = {}) {
       h('div', { class: 'bd2-meter', role: 'meter', 'aria-valuenow': Math.round(ch * 100), 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': 'Kabul ihtimali', 'data-outcome': LO ? LO.outcome : null },
         h('div', { class: 'bd2-meter__h' }, h('strong', { class: 'bd2-meter__pc' }, `%${Math.round(ch * 100)}`), h('span', null, 'Kabul ihtimali'), h('b', { class: chTone }, chWord)),
         h('div', { class: 'bd2-meter__t' }, h('i', { class: `is-${chTone}`, style: { width: `${Math.round(fill * 100)}%` } })),
-        h('small', { class: 'mu' }, meterNote)),
+        h('small', { class: 'mu' }, meterNote), worthNote ? h('small', { class: 'mu bd2-meter__w' }, worthNote) : null),
       h('div', { class: 'bd2-side' }, h('div', { class: 'bd2-bud' },
         h('div', null, h('small', null, 'Transfer bütçesi'), h('b', null, fmt.money(fin.transferBudget)), fin.balance != null ? h('span', null, `Kulüp kasası ${fmt.money(fin.balance)}`) : null),
         h('div', null, h('small', null, st.parts ? 'Şimdi ödenecek' : 'Bu teklif'), h('b', null, fmt.money(payNow))),

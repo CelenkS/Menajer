@@ -5006,4 +5006,7 @@ export const EN = {
 "{0}. tur":"Round {0}",
 "Oyuncuyla konuş":"Talk to the player",
 "Oyuncu profili":"Player profile",
+"Kulübe göre değeri":"Worth to the club",
+"Taksitli ödeme kulübün gözünde teklifini {0} değerine indiriyor; peşin ödersen ya da bedeli artırırsan arayı kapatırsın.":"Paying in instalments makes your bid worth {0} to the club; pay up front or raise the fee to close the gap.",
+"Koşullu ödemeler ve sonraki satış payıyla teklifin kulübe {0} değerinde görünüyor.":"With add-ons and the sell-on clause, your bid is worth {0} to the club.",
 };
