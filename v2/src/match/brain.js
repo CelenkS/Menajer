@@ -525,7 +525,7 @@ function defendShape(m, T, c) {
   const boxMark = new Map();
   if (bd < 38 + 8 * dmk) {
     const threats = [];
-    for (const q of O.xi) { if (q.off || q.isGK || q === carrier) continue; const qa = L - q.fx, qy = W - q.fy; if (qa < 22 && Math.abs(qy - CY) < 22) threats.push([q, qa, qy]); }
+    for (const q of O.xi) { if (q.off || q.isGK || q === carrier) continue; const qa = L - q.fx, qy = W - q.fy; if (qa < 22 + (m.kDmz ?? 10) * dmk && Math.abs(qy - CY) < 22) threats.push([q, qa, qy]); } // a deep block also picks up the men arriving at the box edge (DMZ)
     threats.sort((a, b) => a[1] - b[1]);
     const free = xi.filter((p) => !p.isGK && !pressers.has(p) && ['CB', 'FB', 'WB', 'DM', 'CM', 'WM'].includes(p.sd.g));
     for (const [q, qa, qy] of threats) {
@@ -626,8 +626,9 @@ function defendShape(m, T, c) {
       if ((m.kMLag ?? 0) > 0 && m.ball.owner && hyp(mq.vx, mq.vy) > 2) { const lag = m.kMLag * (1.3 - p.e.ant) * (1 - 0.6 * dmk); /* a deep, defensive block marks the box tighter */ [qa, qy] = m.tf(side, mq.x - mq.vx * lag, mq.y - mq.vy * lag); }
       // tight, goal-side and slightly ball-side
       const gx = -qa, gy = CY - qy; const gn = hyp(gx, gy) || 1;
-      // late in the game tired / less focused markers leave more room (concentration and condition)
-      const slack = (m.kSlack ?? 1) * 1.1 + (m.period === 2 ? clamp((m.clock - 4200) / 1200, 0, 1) : m.period >= 3 ? 1 : 0) * (m.kLateSlack ?? 1) * (2.2 - 1.2 * p.e.con) * (1.3 - clamp(p.cond / 100, 0, 1));
+      // late in the game tired / less focused markers leave more room (concentration and condition); a deep, defensive block
+      // stands tighter on the men in its box (DMS): that is what it sits back for
+      const slack = (m.kSlack ?? 1) * 1.1 * (1 - (m.kDms ?? 1) * dmk) + (m.period === 2 ? clamp((m.clock - 4200) / 1200, 0, 1) : m.period >= 3 ? 1 : 0) * (m.kLateSlack ?? 1) * (2.2 - 1.2 * p.e.con) * (1.3 - clamp(p.cond / 100, 0, 1));
       ax = qa + gx / gn * slack + (bd - qa) * 0.04; ay = qy + gy / gn * slack + (by - qy) * 0.05;
       urg = 0.8; // box marking: stays with his man; a sprint only when the man is moving (urgency below follows the gap)
       if (hyp(mq.vx, mq.vy) > 4) urg = 1;

@@ -5,12 +5,16 @@ import assert from 'node:assert/strict';
 import { runPool, aggregate } from './tactic-lab.mjs';
 
 const N = 16;
+// the mentality pair's box-shot gap is a small difference of two noisy counts (sd about 1.2 at 16 seeds, about 0.45 at 128; the gap
+// itself is about 2.3): it is measured on 128 seeds, the other pairs' effects are many sd wide and keep 16
+const N_MENT = 128, MENT = ['ment 1 çok savunma', 'ment 5 çok hücum'];
 const PAIRS = ['press 1', 'press 3', 'direct 1 (kısa)', 'direct 3 (direkt)', 'width 1 (dar)', 'width 3 (geniş)', 'ment 1 çok savunma', 'ment 5 çok hücum',
   'line 1 (derin)', 'line 3 (yüksek)', 'cross 0', 'cross 2', 'DL+DR ofb (hücum bek)', 'DL+DR sfb (savunan bek)'];
 let AGG = null;
 async function agg() {
   if (AGG) return AGG;
   const jobs = []; for (let i = 0; i < N; i++) for (const v of PAIRS) jobs.push({ v, i });
+  for (let i = N; i < N_MENT; i++) for (const v of MENT) jobs.push({ v, i });
   AGG = aggregate(await runPool(jobs, 4));
   return AGG;
 }
