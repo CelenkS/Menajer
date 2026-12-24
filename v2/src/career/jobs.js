@@ -8,7 +8,7 @@ import { LICENCES, repText, clubWealth } from './config.js';
 import { teamLevel } from './valuation.js';
 import { mail, news } from './events.js';
 import { newsText } from './text.js';
-import { setExpectation, setBudgets, strengthRanks, ensure as ensureBoard } from './board.js';
+import { setExpectation, setBudgets, strengthRanks, ensure as ensureBoard, EXPECT_EN } from './board.js';
 import { nameFor } from './playergen.js';
 import { sack } from './board.js';
 import * as fam from './familiarity.js';
@@ -60,7 +60,7 @@ export function appoint(W, ctx, clubId, personId, terms = {}) {
     setBudgets(W, ctx, clubId, { newManager: true });
     setupUserClub(W, ctx, clubId, m);
   }
-  news(W, ctx, Object.assign({ kind: 'job', clubIds: [clubId], importance: user ? 3 : club.rep >= 70 ? 2 : 1 }, newsText('news.manager.hired', { kulup: club.name, hoca: m.name, baskan: W.people[club.chairmanId]?.name || 'Kulüp başkanı', hedef: (b.expectation?.text || 'başarı').toLowerCase() }, `${club.name} ${m.name} ile anlaştı`)));
+  news(W, ctx, Object.assign({ kind: 'job', clubIds: [clubId], importance: user ? 3 : club.rep >= 70 ? 2 : 1 }, newsText('news.manager.hired', { kulup: club.name, hoca: m.name, baskan: W.people[club.chairmanId]?.name || 'Kulüp başkanı', hedef: globalThis.MJ_LANG === 'en' ? (EXPECT_EN[b.expectation?.k] || 'success') : (b.expectation?.text || 'başarı').toLocaleLowerCase('tr') }, `${club.name} ${m.name} ile anlaştı`)));
   (W.career.appointments = W.career.appointments || []).push({ date: W.date, clubId, personId, user, rep: m.rep, need: needRep(W, club) });
   return { ok: true };
 }
@@ -449,6 +449,7 @@ function setupUserClub(W, ctx, clubId, person) {
 
 // ------------------------------------------------------------------------------------------------ selectors
 const REASON_TR = { sacked: 'Hocasını görevden aldı', resigned: 'Hocası istifa etti', poached: 'Hocası başka kulübe geçti', contract: 'Hocasının sözleşmesi bitti', retired: 'Hocası emekli oldu' };
+const REASON_EN = { sacked: 'Sacked their manager', resigned: 'Manager resigned', poached: 'Manager left for another club', contract: "Manager's contract ended", retired: 'Manager retired' };
 const VIA_TR = { approach: 'Kulüp size ulaştı', application: 'Başvurunuz kabul edildi' };
 const clubRow = (W, c) => ({ clubId: c.id, name: c.name, short: c.short || c.name, country: c.country, comp: (W.comps[c.compId] && W.comps[c.compId].name) || null, tier: tierOf(W, c), rep: Math.round(c.rep || 0), repText: repText(c.rep || 0) });
 /** Highest club reputation the user can manage now (reputation and licence). */
@@ -490,7 +491,7 @@ export function jobMarket(W, o = {}) {
   let rows = Object.values(W.career.vacancies || {}).filter((v) => W.clubs[v.clubId] && W.me.clubId !== v.clubId).map((v) => {
     const c = W.clubs[v.clubId]; const ch = me ? userChance(W, c.id) : { k: 'none', text: '' };
     const offer = offers.find((x) => x.clubId === c.id); const applied = v.applicants.includes('me');
-    return { ...clubRow(W, c), since: v.since, reason: v.reason, reasonText: REASON_TR[v.reason] || 'Teknik direktör arıyor', decideOn: v.decideOn, daysLeft: Math.max(0, daysBetween(W.date, v.decideOn)),
+    return { ...clubRow(W, c), since: v.since, reason: v.reason, reasonText: globalThis.MJ_LANG === 'en' ? REASON_EN[v.reason] || 'Looking for a manager' : REASON_TR[v.reason] || 'Teknik direktör arıyor', decideOn: v.decideOn, daysLeft: Math.max(0, daysBetween(W.date, v.decideOn)),
       need: v.need, needText: repText(v.need), chance: ch, canApply: ch.k !== 'none' && !applied && !offer, applied, status: offer ? 'offer' : applied ? 'applied' : 'open',
       offerId: offer ? offer.id : null, brief: clubBrief(W, c, ranks), shortlisted: !!(me && (v.shortlist || []).includes(me.id)), home: !!(me && c.country === me.nat) };
   });

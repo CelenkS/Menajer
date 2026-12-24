@@ -3,7 +3,7 @@
 import { h, icon, btn, panel, pageHead, crest, face, tag, empty, toggle, select, field, seg } from '../ds/ui.js';
 import { table } from '../ds/table.js';
 import { toast, confirmBox, sheet } from '../ds/overlay.js';
-import { fmt } from '../ds/football.js';
+import { fmt, expText } from '../ds/football.js';
 import { flag, hasFlag } from '../ds/flags.js';
 import { COUNTRY } from '../mock/names.js';
 import { sel, act } from '../port.js';
@@ -25,7 +25,11 @@ const eurS = (v) => (v == null ? '–' : v <= 0 ? 'Yok' : fmt.money(v));
 /** "5./18": the club's squad strength rank in its league. */
 const rankTip = (b) => (b && b.squadRank ? tl('Ligin {r}. güçlü kadrosu ({n} takım)', 'Squad strength {r} of {n} in the league', { r: b.squadRank, n: b.squadOf }) : '');
 /** One-line summary of a job ad: what the board wants, the money and how good the squad is. */
-const briefLine = (b) => (b ? [b.expectation && `Beklenti: ${b.expectation.toLocaleLowerCase('tr')}`, b.budget != null && `bütçe ${eurS(b.budget)}`, b.squadRank && `kadro ${b.squadRank}./${b.squadOf}`, b.pos && `ligde ${b.pos}.`].filter(Boolean).join(', ') : '');
+const briefLine = (b) => (b ? [b.expectation && tl('Beklenti: {e}', 'Board target: {e}', { e: expText(b.expectation).toLocaleLowerCase(globalThis.MJ_LANG === 'en' ? 'en' : 'tr') }), b.budget != null && tl('bütçe {v}', 'budget {v}', { v: eurS(b.budget) }),
+  b.squadRank && tl('kadro gücü {r}./{n}', 'squad strength {r}/{n}', { r: b.squadRank, n: b.squadOf }), b.pos && tl('ligde {p}.', '{p} in league', { p: globalThis.MJ_LANG === 'en' ? enOrd(b.pos) : b.pos })].filter(Boolean).join(', ') : '');
+/** Days until the board decides: "bugün" rather than "0 gün". */
+const daysTxt = (d) => (d <= 0 ? tl('bugün', 'today') : tl('{d} gün', d === 1 ? '1 day' : '{d} days', { d }));
+const enOrd = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 const res = (r, ok) => { if (r && r.ok === false) { toast(r.msg || 'İşlem yapılamadı', { tone: 'warn' }); return false; } if (ok) toast(ok); return true; };
 
 /** True when the manager has no club and T4's view says he is looking for work. */
@@ -64,7 +68,7 @@ export function acceptOffer(o0) {
     const left = Math.max(0, 3 - (o.rounds || 0));
     meterEl = h('div', { class: 'jn-meter' });
     sh.set(
-      h('header', { class: 'jn-h' }, c ? crest(c, 64) : null, h('div', null, h('small', null, o.viaText || 'İş teklifi'), h('h3', null, o.name), h('span', { class: 'mu' }, [o.comp, o.expectation && `Beklenti: ${o.expectation}`].filter(Boolean).join('. '))),
+      h('header', { class: 'jn-h' }, c ? crest(c, 64) : null, h('div', null, h('small', null, o.viaText || 'İş teklifi'), h('h3', null, o.name), h('span', { class: 'mu' }, [o.comp, o.expectation && tl('Beklenti: {e}', 'Board target: {e}', { e: expText(o.expectation) })].filter(Boolean).join('. '))),
         h('div', { class: 'jn-h__k' }, h('small', null, 'Transfer bütçesi'), h('b', { class: 'num' }, o.budget != null ? eur(o.budget) : '–'))),
       h('div', { class: 'jn-cols' },
         h('section', { class: 'jn-board' }, h('h4', null, o.final ? 'Yönetimin son teklifi' : o.agreed ? 'Anlaşılan şartlar' : 'Masadaki teklif'),
@@ -101,13 +105,13 @@ function offerCard(o) {
       h('div', { class: 'jh-offer__t' }, h('small', null, o.viaText || 'İş teklifi'), c ? h('a', { href: `#/kulupler/${o.clubId}` }, h('b', null, o.name)) : h('b', null, o.name),
         h('span', { class: 'jh-offer__m' }, o.comp, tierTag(o.tier), ctry(o.country))),
       h('span', { class: ['jh-left', o.daysLeft <= 2 && 'is-soon'] }, h('b', { class: 'num' }, o.daysLeft ?? '–'), h('small', null, 'gün'))),
-    h('dl', { class: 'jh-terms' }, [['Maaş', o.wageText], ['Süre', o.years ? `${o.years} yıl` : null], ['Beklenti', o.expectation], ['Transfer bütçesi', o.brief?.budget != null ? eurS(o.brief.budget) : null], ['Kadro gücü', o.brief?.squadRank ? `Ligde ${o.brief.squadRank}. (${o.brief.squadOf} takım)` : null], ['Lig sırası', o.brief?.pos ? `${o.brief.pos}. sırada` : null], ['Kulüp itibarı', o.repText]].filter(([, v]) => v).map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))),
+    h('dl', { class: 'jh-terms' }, [['Maaş', o.wageText], ['Süre', o.years ? `${o.years} yıl` : null], ['Beklenti', o.expectation ? expText(o.expectation) : null], ['Transfer bütçesi', o.brief?.budget != null ? eurS(o.brief.budget) : null], ['Kadro gücü', o.brief?.squadRank ? `Ligde ${o.brief.squadRank}. (${o.brief.squadOf} takım)` : null], ['Lig sırası', o.brief?.pos ? `${o.brief.pos}. sırada` : null], ['Kulüp itibarı', o.repText]].filter(([, v]) => v).map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))),
     h('div', { class: 'jh-offer__a' }, btn('Reddet', { kind: 'ghost', onClick: () => rejectOffer(o) }), btn('Sözleşmeyi görüş', { kind: 'pri', icon: 'check', onClick: () => acceptOffer(o) })));
 }
 function appRow(r) {
   return h('li', null, crestOf(r, 32),
     h('div', { class: 'ell' }, h('b', { class: 'ell' }, clubLink(r)), h('small', { class: 'ell' }, [r.comp, briefLine(r.brief), r.chance?.text && `şans: ${r.chance.text.toLocaleLowerCase('tr')}`].filter(Boolean).join(' · '))),
-    h('span', { class: 'jh-dec' }, h('small', null, 'Karar'), h('b', null, `${r.daysLeft} gün`)),
+    h('span', { class: 'jh-dec' }, h('small', null, 'Karar'), h('b', null, daysTxt(r.daysLeft))),
     btn('Geri çek', { kind: 'ghost', size: 's', onClick: () => withdraw(r) }));
 }
 /** A quiet empty-office drawing for "İş bulunamadı" (original line art). */
@@ -188,22 +192,22 @@ export function jobMarketScreen() {
   const cols = [
     { k: 'club', l: 'Kulüp', sticky: true, sort: (r) => r.name, cell: (r) => h('span', { class: 'jm-club' }, crestOf(r, 28), h('span', { class: 'ell' }, h('a', { href: `#/kulupler/${r.clubId}` }, r.name),
       h('small', { class: 'jm-sub ell' }, [r.comp, `${r.tier || 1}. seviye`].filter(Boolean).join(' · '), ' · ', ctry(r.country), h('span', { class: 'jm-lo' }, ` · ${r.reasonText}`)),
-      h('small', { class: 'jm-ph' }, [briefLine(r.brief), `${r.daysLeft} gün`].filter(Boolean).join(' · '), ' · ', h('span', { class: ['jm-ch', `is-${r.chance.k}`] }, r.chance.text)))) },
-    { k: 'exp', l: 'Beklenti', phone: false, sort: (r) => r.brief?.expectation || '', cell: (r) => h('span', { class: 'jm-exp' }, r.brief?.expectation || '–') },
-    { k: 'sq', l: 'Kadro', num: true, phone: false, sort: (r) => -(r.brief?.squadRank ? r.brief.squadRank / r.brief.squadOf : 1), cell: (r) => (r.brief?.squadRank ? h('span', { class: 'num jm-rk', 'data-tip': rankTip(r.brief) }, `${r.brief.squadRank}.`, h('small', null, ` / ${r.brief.squadOf}`)) : '–') },
-    !all.rows.some((r) => r.brief?.pos) ? null : { k: 'pos', l: 'Sıra', num: true, phone: false, cls: 'jm-lo', sort: (r) => -(r.brief?.pos || 99), cell: (r) => h('span', { class: 'num', 'data-tip': r.brief?.pos ? tl('{p} maçta {r}. sırada', '{r} after {p} games', { p: r.brief.played, r: r.brief.pos }) : tl('Lig henüz başlamadı', 'The league has not started') }, r.brief?.pos ? `${r.brief.pos}.` : '–') },
+      h('small', { class: 'jm-ph' }, [briefLine(r.brief), daysTxt(r.daysLeft)].filter(Boolean).join(' · '), ' · ', h('span', { class: ['jm-ch', `is-${r.chance.k}`] }, r.chance.text)))) },
+    { k: 'exp', l: 'Beklenti', phone: false, sort: (r) => r.brief?.expectation || '', cell: (r) => h('span', { class: 'jm-exp' }, r.brief?.expectation ? expText(r.brief.expectation) : '–') },
+    { k: 'sq', l: tl('Kadro gücü', 'Squad rank'), num: true, phone: false, sort: (r) => -(r.brief?.squadRank ? r.brief.squadRank / r.brief.squadOf : 1), cell: (r) => (r.brief?.squadRank ? h('span', { class: 'num jm-rk', 'data-tip': rankTip(r.brief) }, `${r.brief.squadRank}.`, h('small', null, ` / ${r.brief.squadOf}`)) : '–') },
+    !all.rows.some((r) => r.brief?.pos) ? null : { k: 'pos', l: tl('Ligde', 'League pos.'), num: true, phone: false, cls: 'jm-lo', sort: (r) => -(r.brief?.pos || 99), cell: (r) => h('span', { class: 'num', 'data-tip': r.brief?.pos ? tl('{p} maçta {r}. sırada', '{r} after {p} games', { p: r.brief.played, r: r.brief.pos }) : tl('Lig henüz başlamadı', 'The league has not started') }, r.brief?.pos ? `${r.brief.pos}.` : '–') },
     { k: 'bud', l: 'Bütçe', num: true, phone: false, sort: (r) => r.brief?.budget ?? -1, cell: (r) => h('span', { class: 'num', 'data-tip': r.brief?.wageBudget ? tl('Transfer bütçesi. Haftalık maaş bütçesi {w}', 'Transfer budget. Weekly wage budget {w}', { w: fmt.money(r.brief.wageBudget) }) : tl('Transfer bütçesi', 'Transfer budget') }, eurS(r.brief?.budget)) },
     { k: 'rep', l: 'İtibar', num: true, phone: false, sort: (r) => r.rep, cell: (r) => h('span', { class: 'jm-rep', 'data-tip': tl('Kulüp itibarı {n}', 'Club reputation {n}', { n: r.rep }) }, r.repText) },
-    { k: 'left', l: 'Karar', num: true, phone: false, sort: (r) => r.daysLeft, cell: (r) => h('span', { class: ['num', r.daysLeft <= 3 && 'is-soon'] }, `${r.daysLeft} gün`) },
+    { k: 'left', l: 'Karar', num: true, phone: false, sort: (r) => r.daysLeft, cell: (r) => h('span', { class: ['num', r.daysLeft <= 3 && 'is-soon'] }, daysTxt(r.daysLeft)) },
     { k: 'chance', l: 'Şansınız', phone: false, sort: (r) => ({ high: 3, mid: 2, low: 1, none: 0 }[r.chance.k] ?? 0), cell: (r) => h('span', { class: ['jm-ch', `is-${r.chance.k}`] }, h('i'), r.chance.text) },
     { k: 'st', l: '', cell: (r) => h('span', { class: 'jm-act' }, status(r), action(r)) },
   ].filter(Boolean);
-  const sub = `İtibarın ${meRep}. ${data.total ? `${all.total} açık ilan, ${all.reachable} tanesi sana uygun.` : ''}`;
+  const sub = `${tl('İtibarın {n}.', 'Your reputation is {n}.', { n: meRep })} ${data.total ? tl('{t} açık ilan, {r} tanesi sana uygun.', '{t} open vacancies, {r} within your reach.', { t: all.total, r: all.reachable }) : ''}`;
   const filtered = !!(ui.reachable || ui.country || ui.tier || q);
   const strip = h('div', { class: 'gx-scs jm-strip' }, [['Açık ilan', all.total, null], ['Sana uygun', all.reachable, all.total ? `%${Math.round(all.reachable / Math.max(1, all.total) * 100)}` : null], ['Başvurun', apps, null], ['Teklif', offers, offers ? 'yanıt bekliyor' : null], ['İtibarın', meRep, null]]
     .map(([l, v, s2]) => h('div', { class: 'gx-scs__i' }, h('small', null, l), h('b', { class: 'num' }, String(v)), s2 ? h('span', { class: 't-xs mu' }, s2) : null)));
   return h('div', { class: 'jm' },
-    pageHead({ title: 'İş piyasası', sub: jobless ? sub : `${sub} Kendi kulübün listede yok.` }),
+    pageHead({ title: 'İş piyasası', sub: jobless ? sub : `${sub} ${tl('Kendi kulübün listede yok.', 'Your own club is not listed.')}` }),
     strip,
     h('div', { class: 'jm-bar' }, toggle('Sadece uygun ilanlar', ui.reachable, (v) => { ui.reachable = v; refresh(); }),
       all.rows.length ? h('input', { class: 'k-in jm-q', type: 'search', placeholder: 'Kulüp ya da lig ara', 'aria-label': 'Kulüp ya da lig ara', value: ui.q, onchange: (e) => { ui.q = e.target.value; refresh(); } }) : null,

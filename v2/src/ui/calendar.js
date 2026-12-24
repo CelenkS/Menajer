@@ -12,6 +12,7 @@ import { sheet } from './ds/overlay.js';
 import { fmt, clubShort, addDays } from './ds/football.js';
 import { sel } from './port.js';
 import { catalogue } from './screens/training-data.js';
+import { up } from '../i18n/i18n.js';
 
 const WD = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 const EV_ICON = { deadline: 'clock', window: 'transfer', intl: 'flag', winter: 'flag', youth: 'squad', league: 'comps' };
@@ -78,7 +79,7 @@ export function monthCalendar(o = {}) {
         tabindex: d.date === (st.sel || today) ? '0' : '-1',
         onclick: () => { if (st.sel === d.date && d.date > today) { go('date', d.date); return; } pick(d.date); } },
       h('span', { class: 'mc-n num' }, fmt.dayNum(d.date), d.date === today ? h('small', null, 'Bugün') : null),
-      m && opp ? h('span', { class: 'mc-m' }, crest(opp, o.compact ? 22 : 28), h('span', { class: 'mc-m__t' }, h('b', null, (opp.abbr || clubShort(opp).slice(0, 3)).toLocaleUpperCase('tr')), res ? h('small', { class: ['mc-m__r', out && `is-${out.toLowerCase()}`] }, h('i', null, out), res) : h('small', null, home ? 'İç saha' : 'Deplasman'), !o.compact && tag ? h('em', { class: 'mc-m__c' }, tag) : null)) : null,
+      m && opp ? h('span', { class: 'mc-m' }, crest(opp, o.compact ? 22 : 28), h('span', { class: 'mc-m__t' }, h('b', null, up(opp.abbr || clubShort(opp).slice(0, 3))), res ? h('small', { class: ['mc-m__r', out && `is-${out.toLowerCase()}`] }, h('i', null, out), res) : h('small', null, home ? 'İç saha' : 'Deplasman'), !o.compact && tag ? h('em', { class: 'mc-m__c' }, tag) : null)) : null,
       ev.length ? h('span', { class: 'mc-e' }, icon(EV_ICON[ev[0].kind] || 'flag', { size: 12 }), h('span', { class: 'mc-e__t' }, ev[0].label)) : null,
       !ev.length && b && b.start === d.date ? h('span', { class: 'mc-e mc-e--b' }, icon('flag', { size: 12 }), h('span', { class: 'mc-e__t' }, b.name)) : null,
       // full page: the day's sessions in words (dots alone say nothing without a key); compact sheet keeps the dots

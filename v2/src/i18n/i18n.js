@@ -19,7 +19,13 @@ export const isEn = () => LANG === 'en';
  * never depends on matching the Turkish result afterwards. tl('{n}. gün', 'Day {n}', { n: 3 }).
  * Values are inserted as given (format dates and money with fmt, which already follows the language).
  */
-export function tl(tr, en, v = {}) { return String(LANG === 'en' ? en : tr).replace(/\{(\w+)\}/g, (_, k) => (v[k] != null ? String(v[k]) : '')); }
+export function tl(tr, en, v = {}) {
+  // English: a value is often Turkish data (an attribute, role, competition or round name); it goes through the dictionary so the sentence is not half Turkish
+  return String(LANG === 'en' ? en : tr).replace(/\{(\w+)\}/g, (_, k) => (v[k] != null ? (LANG === 'en' ? tx(String(v[k])) : String(v[k])) : ''));
+}
+
+/** Capitals for display (club codes, initials): Turkish rules in Turkish; in English a dotted İ (club codes made with Turkish rules at world creation) is a plain I. */
+export const up = (s) => (LANG === 'en' ? String(s).toLocaleUpperCase('en').replace(/İ/g, 'I') : String(s).toLocaleUpperCase('tr'));
 
 let EXACT = new Map(); let TPL = []; let LOWER = new Map(); let RULES = [];
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -27,16 +33,20 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Build lookups from a {turkish: english} dictionary. */
 export function setDictionary(dict) { MEMO?.clear?.();
   EXACT = new Map(); LOWER = new Map(); TPL = [];
-  for (const [tr, en] of Object.entries(dict || {})) {
+  for (let [tr, en] of Object.entries(dict || {})) {
     if (!en || en === tr) continue;
     if (/\{\d+\}/.test(tr)) {
+      if (tr.trim() !== tr) { tr = tr.trim(); en = en.trim(); } // matched against the text without its surrounding white space
       const lits = tr.split(/\{\d+\}/); const order = [...tr.matchAll(/\{(\d+)\}/g)].map((m) => +m[1]);
       const lead = lits.reduce((a, b) => (b.trim().length > a.length ? b.trim() : a), '');
       if (lead.length < 2) continue; // too loose to match safely
-      const re = new RegExp('^' + lits.map(esc).join('(.+?)') + '$', 's');
+      // a slot written as a Turkish ordinal ("{0}. tur", "{0}. hafta", "{0}./20") is a number: "İngiltere Kupası 2. tur" must not become "Round İngiltere Kupası 2"
+      const re = new RegExp('^' + lits.map((l, i) => (i ? (/^\.(\s+[a-zçğıöşü]|\/)/.test(l) ? '(\\d+)' : '(.+?)') : '') + esc(l)).join('') + '$', 's');
       // "{0} maç" must not swallow a whole list ("Avrupa Kupası, Lig aşaması 1. maç"): a lone leading slot takes no ", "
       const head = order.length === 1 && lits[0] === '';
-      TPL.push({ re, en, order, lead, len: tr.length, head });
+      // "{0} ve {1}": almost no fixed text; it must not swallow structured text ("Turnuva ve ödüller: 1", "a ve b, c") that the pieces pass handles
+      const loose = lits.join('').trim().length <= 3;
+      TPL.push({ re, en, order, lead, len: tr.length, head, loose });
     } else {
       EXACT.set(tr, en); const t = tr.trim(); if (t !== tr && !EXACT.has(t)) EXACT.set(t, en.trim());
       LOWER.set(t.toLocaleLowerCase('tr'), en.trim());
@@ -59,7 +69,7 @@ function tx0(s) {
   let v = EXACT.get(core);
   if (v == null) v = tpl(core);
   if (v == null && /[.:!?…]$/.test(core)) { const base = core.slice(0, -1), e = EXACT.get(base) ?? tpl(base); if (e != null) v = e + core.slice(-1); }
-  if (v == null) { const lo = LOWER.get(core.toLocaleLowerCase('tr')); if (lo != null) v = core[0] === core[0].toLocaleUpperCase('tr') ? lo[0].toUpperCase() + lo.slice(1) : lo; }
+  if (v == null) { const lo = LOWER.get(core.toLocaleLowerCase('tr')); if (lo != null) v = core[0] === core[0].toLocaleUpperCase('tr') ? lo[0].toUpperCase() + lo.slice(1) : /^.[a-z]/.test(lo) ? lo[0].toLowerCase() + lo.slice(1) : lo; } // in-sentence lower case stays lower case ("hızlanma" → "acceleration")
   if (v == null) for (const [re, en] of RULES) { const mm = re.exec(core); if (mm) { v = en.replace(/\$(\d)/g, (_, n) => { const x = mm[+n] || ''; return /^\d+$/.test(x) ? x : tx(x); }); break; } }
   if (v == null) v = pieces(core);
   return v == null ? s : m[1] + v + m[3];
@@ -85,7 +95,7 @@ const ONE = { matches: 'match', issues: 'issue', days: 'day', players: 'player',
 const one = (s) => s.replace(/(^|[^\d.,\-–])1 (matches|issues|days|players|goals|weeks|points|minutes|years|messages|offers|assists|appearances|wins|draws|defeats|losses|places|games|months|clubs|changes|items|starts)\b/g, (_, a, w) => `${a}1 ${ONE[w]}`);
 function tpl(core) {
   for (const t of TPL) {
-    if (!core.includes(t.lead)) continue;
+    if (!core.includes(t.lead) || (t.loose && /, |: | · |[()]/.test(core))) continue;
     const mm = t.re.exec(core); if (!mm || (t.head && mm[1].includes(', '))) continue;
     const vals = {}; t.order.forEach((n, i) => { vals[n] = mm[i + 1]; });
     return one(t.en.replace(/\{(\d+)\}/g, (_, n) => { const x = vals[n] ?? ''; const e = EXACT.get(x.trim()); if (e != null) return e; if (x.length >= 120) return x; const y = tpl(x); return y ?? (/[A-Za-zÇĞİÖŞÜçğıöşü]/.test(x) ? tx(x) : x); }));

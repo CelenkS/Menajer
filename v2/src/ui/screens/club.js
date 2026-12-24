@@ -14,6 +14,7 @@ import './facilities.js'; // Stadyum ve tesisler (kulup/stadyum)
 import { MATCH_FX } from '../../career/staff.js';
 import { starsEl, starsOf, leagueRef } from '../ds/stars.js';
 import { kitSetSvg } from '../ds/kitsvg.js';
+import { tl, tx } from '../../i18n/i18n.js';
 
 /** The club's home, away and third kits (procedural designs, crest on the chest). */
 function kitsPanel(c) {
@@ -136,7 +137,7 @@ function strengthPanel(c, comp, exp, ord) {
   const LN = [['gk', 'Kaleci'], ['def', 'Savunma'], ['mid', 'Orta saha'], ['att', 'Hücum'], ['depth', 'Yedekler']];
   const tone = (r) => (r <= Math.ceil(n * 0.25) ? 'acc' : r > n - Math.ceil(n * 0.25) ? 'neg' : '');
   const headline = xi.rank === 1 ? 'Ligin en güçlü kadrosu' : `Ligin ${ord(xi.rank)} en güçlü kadrosu`;
-  const target = exp?.pos ? `${expText(exp)} (${ord(exp.pos)} sıra ve üstü)` : expText(exp);
+  const target = exp?.pos ? `${expText(exp)} ${tl('({n}. sıra ve üstü)', '({n} or higher)', { n: globalThis.MJ_LANG === 'en' ? enOrd(exp.pos) : exp.pos })}` : expText(exp);
   const now = row && played ? `${ord(idx + 1)} sıra, ${played} maçta ${row.pts} puan` : 'Lig henüz başlamadı';
   const gap = row && played && exp?.pos ? idx + 1 - exp.pos : null;
   return panel('Kadro gücü ve tahmin', { sub: `${comp?.name || 'Lig'}, ${n} takım`, action: h('a', { class: 'k-link', href: '#/kadro' }, 'Kadro', icon('right', { size: 14 })) },
@@ -392,7 +393,7 @@ function openStaffOffer(row) {
   drawWage();
   const years = seg([1, 2, 3, 4].map((v) => ({ v, l: `${v} yıl` })), st.years, (v) => { st.years = v; upd(); }, { label: 'Sözleşme süresi' });
   const sh = sheet({ title: `${row.name}: ${roleName(row.role).toLocaleLowerCase('tr')} teklifi`, size: 'm', cls: 'so' },
-    h('div', { class: 'so-who' }, face(row.id, null, 48, row.ext?.look || {}), h('div', null, h('b', null, row.name), h('small', { class: 'mu' }, `${roleName(row.role)}, ${(ROLE_KEY[row.role] || []).map((k) => `${STAFF_TR[k] || k} ${row.sat?.[k] ?? '–'}`).join(', ')}`)), stars(row.stars)),
+    h('div', { class: 'so-who' }, face(row.id, null, 48, row.ext?.look || {}), h('div', null, h('b', null, row.name), h('small', { class: 'mu' }, `${roleName(row.role)}, ${(ROLE_KEY[row.role] || []).map((k) => `${staffLbl(k)} ${row.sat?.[k] ?? '–'}`).join(', ')}`)), stars(row.stars)),
     field('Haftalık maaş', wage, 'İsteğinin %90’ının altındaki teklifler reddedilir.'), field('Sözleşme süresi', years), board, prev,
     h('div', { class: 'k-sh__f' }, btn('Vazgeç', { kind: 'ghost', onClick: () => sh.close() }), okBtn));
   upd();
@@ -449,7 +450,7 @@ function staff() {
   const missing = STAFF_ROLES.filter((r) => !byRole[r]);
   const bill = list.reduce((a, p) => a + (p.contract?.wage || 0), 0);
   const member = (p) => h('li', null, face(p.id, sel.me().club, 40, p.ext?.look || {}),
-    h('div', { class: 'grow' }, h('b', null, p.name), h('small', null, (ROLE_KEY[p.role] || []).map((k) => `${STAFF_TR[k] || k} ${p.sat?.[k] ?? '–'}`).join(', ')),
+    h('div', { class: 'grow' }, h('b', null, p.name), h('small', null, (ROLE_KEY[p.role] || []).map((k) => `${staffLbl(k)} ${p.sat?.[k] ?? '–'}`).join(', ')),
       p.contract ? h('small', { class: 'mu num' }, `${fmt.wage(p.contract.wage || 0)}, ${fmt.until(p.contract.until)}`) : null),
     tag(of20(staffScore(p)), staffScore(p) >= 14 ? 'acc' : staffScore(p) < 8 ? 'warn' : 'mu'),
     act.releaseStaff ? iconBtn('x', `${p.name}: serbest bırak`, () => releaseStaff(p), { cls: 'cl-st__x' }) : null);
@@ -476,6 +477,9 @@ function staff() {
           { k: 'act', l: '', cell: (p) => { const off = !p.willing && !(p.code === 'limit' || p.code === 'budget' || p.code === 'wage'); const b = btn('Teklif', { kind: p.willing ? 'sec' : 'ghost', size: 's', onClick: () => openStaffOffer(p) }); if (off) { b.disabled = true; b.title = p.why || ''; } return b; } }] }))
       : null);
 }
+const enOrd = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+/** Staff attribute label in the interface language ("Uyum" here is adaptability, not tactical familiarity). */
+const staffLbl = (k) => (globalThis.MJ_LANG === 'en' ? ({ adaptability: 'Adaptability', tactical: 'Tactical', setPieces: 'Set pieces', fitness: 'Fitness' }[k] || tx(STAFF_TR[k] || k)) : STAFF_TR[k] || k);
 export const STAFF_TR = { attacking: 'Hücum', defending: 'Savunma', technical: 'Teknik', tactical: 'Taktik', mental: 'Zihinsel', fitness: 'Kondisyon', goalkeeping: 'Kalecilik', setPieces: 'Duran top',
   judgingAbility: 'Yetenek ölçme', judgingPotential: 'Potansiyel ölçme', motivation: 'Motivasyon', manMgmt: 'İnsan yönetimi', youth: 'Gençlerle çalışma', discipline: 'Disiplin', negotiation: 'Pazarlık',
   physio: 'Fizyoterapi', sportsScience: 'Spor bilimi', analysis: 'Analiz', adaptability: 'Uyum', determination: 'Kararlılık' };

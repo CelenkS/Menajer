@@ -5,7 +5,7 @@ import { table } from '../ds/table.js';
 import { fmt, addDays, expText, teamMood, clubShort, POS } from '../ds/football.js';
 import { sel, act } from '../port.js';
 import { register, go, refresh } from '../router.js';
-import { tl } from '../../i18n/i18n.js';
+import { tl, up } from '../../i18n/i18n.js';
 import { linkify } from '../ds/linkify.js';
 import { catalogue } from './training-data.js';
 import { jobHub, isJobless, acceptOffer as acceptJob, rejectOffer as rejectJob } from './jobs.js';
@@ -21,7 +21,7 @@ const ui = { newsTab: 'all', calMonth: null, mailF: 'all', folded: new Set() };
 export const oppOf = (f) => { const me = sel.me().club.id; return sel.club(f.home === me ? f.away : f.home); };
 export const isHome = (f) => f.home === sel.me().club.id;
 export const compName = (f) => sel.comp(f.compId)?.name || '';
-export const roundName = (f) => { const c = sel.comp(f.compId); if (c.kind === 'league') return `${f.round}. hafta`; if (c.kind === 'cup') return c.rounds?.[f.round - 1] || `${f.round}. tur`; if (c.kind === 'continental') return `Lig aşaması ${f.round}. maç`; return 'Final'; };
+export const roundName = (f) => { const c = sel.comp(f.compId); if (c.kind === 'league') return `${f.round}. hafta`; if (f.rname) return f.rname; /* knockout fixtures carry their stage name ("Son 32 turu"); their round number is the leg */ if (c.kind === 'cup') return c.rounds?.[f.round - 1] || `${f.round}. tur`; if (c.kind === 'continental') return `Lig aşaması ${f.round}. maç`; return 'Final'; };
 
 /** Supporter posts (mock: sel.fans(); game port: sel.fanFeed() when offered). */
 const fanFeed = () => { const x = sel.fanFeed ? sel.fanFeed() : sel.fans(); return Array.isArray(x) ? x : []; };
@@ -119,7 +119,7 @@ function winProb(f) {
 function kickoff(f) { const wd = new Date(`${f.date}T12:00:00Z`).getUTCDay(); const o = wd === 0 || wd === 6 ? ['14:00', '16:00', '16:00', '19:00', '21:45'] : ['20:00', '20:45', '21:45']; return o[(Number(f.id) * 7 + f.round) % o.length]; }
 const dayMonth = (iso) => `${fmt.dayNum(iso)} ${fmt.monthName(iso)}`;
 const firstWord = (c) => String(c.short || c.name).split(/\s+/)[0].replace(/\.$/, '');
-const abbr3 = (c) => c.abbr || String(c.short || c.name).replace(/[^\p{L}]/gu, '').slice(0, 3).toLocaleUpperCase('tr');
+const abbr3 = (c) => up(c.abbr || String(c.short || c.name).replace(/[^\p{L}]/gu, '').slice(0, 3));
 const DOT = { W: 'var(--good,#3CC48B)', D: 'var(--draw,#A9B1C2)', L: 'var(--neg,#F06363)' };
 function formDots(clubId) {
   const rs = sel.form(clubId, 5).map((x) => ({ G: 'W', B: 'D', M: 'L', W: 'W', D: 'D', L: 'L' }[x.r] || 'D'));
@@ -227,10 +227,10 @@ function pTable4() {
 function chairQuote(c, started) {
   const e = expText(c.board.expectation).toLocaleLowerCase('tr'); const v = c.board.confidence;
   if (!started) return tl('Yeni sezon, yeni umutlar. Hedefimizi biliyorsun: {e}.', 'A new season, new hopes. You know our target: {e}.', { e });
-  if (v >= 70) return 'Doğru yoldayız. Taraftar da biz de bu takıma güveniyoruz.';
+  if (v >= 70) return tl('Doğru yoldayız. Taraftar da biz de bu takıma güveniyoruz.', 'We are on the right track. The fans and the board both believe in this team.');
   if (v >= 50) return tl('Hedefimiz belli: {e}. Sabırlıyız ama sonuç bekliyoruz.', 'Our target is clear: {e}. We are patient, but we expect results.', { e });
-  if (v >= 35) return 'Son haftalar bizi rahatsız etti. Toparlanma görmek istiyoruz.';
-  return 'Sabrımızın sınırına geldik. Sonuçlar hemen değişmeli.';
+  if (v >= 35) return tl('Son haftalar bizi rahatsız etti. Toparlanma görmek istiyoruz.', 'The last few weeks have worried us. We want to see a recovery.');
+  return tl('Sabrımızın sınırına geldik. Sonuçlar hemen değişmeli.', 'Our patience is running out. Results must change now.');
 }
 function pPulse4() {
   const c = sel.me().club; const tm = teamMood(c, sel.squad(), sel.season());
@@ -344,10 +344,10 @@ function trainingBlock(m) {
 /** Contract notices naming several players (career/contracts.js expiryNotice, expireAll): one row each, with the way to renew. */
 function expiryBlock(m) {
   if (m.kind !== 'contractExpiry' || !Array.isArray(m.refs?.playerIds)) return null;
-  const ps = m.refs.playerIds.map((id) => sel.player(id)).filter(Boolean); if (!ps.length) return null;
+  const ps = m.refs.playerIds.map((id) => sel.player(id)).filter(Boolean); if (!ps.length) return null; const yIds = new Set(m.refs.youthIds || []);
   const open = (pid) => import('./transfer.js').then((x) => x.openBid && x.openBid(pid, { renew: true })).catch(() => null);
   return h('div', { class: 'fp-tr fp-tr--ex' }, h('section', { class: 'fp-tr__l', 'aria-label': 'Oyuncular' }, h('ul', { role: 'list' }, ps.map((p) => h('li', null, face(p, undefined, 40),
-    h('span', { class: 'fp-tr__t' }, h('a', { href: `#/oyuncu/${p.id}`, class: 'ell' }, p.name), h('small', null, `${p.age ? `${p.age} yaş, ` : ''}${(p.pos || []).map((q) => POS[q]?.[1] || q)[0] || ''}${p.stats?.apps ? `, ${p.stats.apps} maç` : ''}`)),
+    h('span', { class: 'fp-tr__t' }, h('a', { href: `#/oyuncu/${p.id}`, class: 'ell' }, p.name), h('small', null, `${yIds.has(p.id) ? tl('Altyapı · ', 'Academy · ') : ''}${[p.age ? tl('{a} yaş', 'age {a}', { a: p.age }) : null, (p.pos || []).map((q) => POS[q]?.[1] || q)[0], p.stats?.apps ? tl('{n} maç', '{n} apps', { n: p.stats.apps }) : null].filter(Boolean).join(', ')}`)),
     p.own ? btn('Sözleşme görüşmesi', { kind: 'sec', size: 's', icon: 'doc', onClick: () => open(p.id) }) : tag(p.club ? clubShort(p.club) : 'Serbest', 'mu'))))));
 }
 // Inbox v4 (Stad): a list pane (search, sort, quick folders Hepsi/Okunmamış/Karar + a category menu, avatar rows with

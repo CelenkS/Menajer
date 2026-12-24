@@ -33,6 +33,12 @@ if (globalThis.MJ_LANG === 'en') {
   Object.assign(ATTR3, { fin: 'FIN', lon: 'LON', pas: 'PAS', cro: 'CRO', dri: 'DRI', fir: 'FIR', tec: 'TEC', hea: 'HEA', tck: 'TCK', mar: 'MAR', fk: 'FK', pen: 'PEN', cor: 'COR',
     dec: 'DEC', ant: 'ANT', pos: 'POS', otb: 'OTB', vis: 'VIS', com: 'COM', cmp: 'CMP', con: 'CON', wor: 'WOR', agg: 'AGG', bra: 'BRA', ldr: 'LDR', tea: 'TEA', fla: 'FLA', det: 'DET',
     pac: 'PAC', acc: 'ACC', sta: 'STA', str: 'STR', agi: 'AGI', bal: 'BAL', jum: 'JUM', nat: 'NAT', ref: 'REF', han: 'HAN', one: '1V1', aer: 'AER', kic: 'KIC', thr: 'THR', cmd: 'CMD', ecc: 'ECC' });
+  // full attribute names: the DOM dictionary cannot tell "Orta" (crossing) from "orta" (medium) or "Güç" (strength) from a power rating
+  Object.assign(ATTR, { fin: 'Finishing', lon: 'Long shots', pas: 'Passing', cro: 'Crossing', dri: 'Dribbling', fir: 'First touch', tec: 'Technique', hea: 'Heading', tck: 'Tackling', mar: 'Marking',
+    fk: 'Free kicks', pen: 'Penalties', cor: 'Corners', dec: 'Decisions', ant: 'Anticipation', pos: 'Positioning', otb: 'Off the ball', vis: 'Vision', com: 'Communication', cmp: 'Composure',
+    con: 'Concentration', wor: 'Work rate', agg: 'Aggression', bra: 'Bravery', ldr: 'Leadership', tea: 'Teamwork', fla: 'Flair', det: 'Determination',
+    pac: 'Pace', acc: 'Acceleration', sta: 'Stamina', str: 'Strength', agi: 'Agility', bal: 'Balance', jum: 'Jumping reach', nat: 'Natural fitness',
+    ref: 'Reflexes', han: 'Handling', one: 'One on ones', aer: 'Aerial reach', kic: 'Kicking', thr: 'Throwing', cmd: 'Command of area', ecc: 'Eccentricity' });
   const PEN = { GK: 'Goalkeeper', DR: 'Right back', DC: 'Centre-back', DL: 'Left back', WBR: 'Right wing-back', WBL: 'Left wing-back', DM: 'Defensive midfielder', MR: 'Right midfielder', MC: 'Central midfielder', ML: 'Left midfielder', AMR: 'Right winger', AMC: 'Attacking midfielder', AML: 'Left winger', ST: 'Striker' };
   for (const k in POS) POS[k] = [k, PEN[k]];
 }
@@ -108,7 +114,10 @@ export const addDays = (iso, n) => { const d = D(iso); d.setUTCDate(d.getUTCDate
 const STYLE_TR = { possession: 'Topa sahip olma', counter: 'Kontra atak', press: 'Yüksek pres', pressing: 'Yüksek pres', gegenpress: 'Yüksek pres', direct: 'Direkt oyun', wing: 'Kanat oyunu', wings: 'Kanat oyunu', defensive: 'Savunma bloğu', park: 'Savunma bloğu', balanced: 'Dengeli', attacking: 'Hücum futbolu' };
 export const styleOf = (m) => { const v = (typeof m?.style === 'string' ? m.style : m?.style?.philosophy) || ''; return STYLE_TR[v] || v; };
 /** Board expectation as text (mock: string; game: {text, league, cup}). */
-export const expText = (e) => (typeof e === 'string' ? e : e?.text || (e?.league ? `${e.league}. sıra ve üstü` : 'Belirtilmedi'));
+// English: the board's targets have their own words ("İlk yarı" is the top half of the table here, not the first half of a match)
+const EXP_EN = { 'Şampiyonluk': 'Win the title', 'İlk üç': 'Top three', 'İlk 3': 'Top three', 'Avrupa kupası': 'European qualification', 'İlk yarı': 'Top half', 'Orta sıralar': 'Mid-table',
+  'Ligde kalmak': 'Avoid relegation', 'Şampiyon olup çıkmak': 'Win the title and go up', 'Play-off': 'Play-offs', 'Üst sıralar': 'Top places' };
+export const expText = (e) => { const t = typeof e === 'string' ? e : e?.text || (e?.league ? `${e.league}. sıra ve üstü` : 'Belirtilmedi'); return (globalThis.MJ_LANG === 'en' && EXP_EN[t]) || t; };
 
 /** Team morale and harmony: the club's own values when the game keeps them, else derived from the squad. */
 export function teamMood(c, sq, season) {

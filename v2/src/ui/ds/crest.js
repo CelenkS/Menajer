@@ -14,7 +14,7 @@
  * the same club gets the same crest everywhere (the match HUD only knows name and colours).
  * @module ui/ds/crest
  */
-import { tl } from '../../i18n/i18n.js';
+import { tl, up } from '../../i18n/i18n.js';
 
 // ---------------------------------------------------------------------------------------------- small helpers
 function hash(x) { let v = 2166136261; for (const c of String(x)) { v ^= c.charCodeAt(0); v = Math.imul(v, 16777619); } return v >>> 0; }
@@ -263,7 +263,7 @@ const NAME_SYM = [[/kartal|eagle|adler|aquila|águia|aigle/i, 'eagle'], [/aslan|
   [/kale|castle|castel|burg|tower|kule/i, 'tower'], [/dağ|mount|berg|monte|alp/i, 'mountain'], [/gemi|ship|navy|denizci|mariner/i, 'ship'], [/demir|iron|steel|çelik|maden|mine|industri/i, 'gear'], [/güneş|sun|sol\b/i, 'sun'], [/yıldız|star|stella|estrela|estrella/i, 'star']];
 const initials = (club) => {
   const ab = club.abbr || String(club.name || '?').split(/\s+/).filter((w) => w.length > 1 && !/^\d+$/.test(w) && !/^(fc|sk|sc|fk|ac|cf|de|of|the)$/i.test(w)).map((w) => w[0]).join('');
-  return String(ab || '?').slice(0, 3).toLocaleUpperCase('tr');
+  return up(String(ab || '?').slice(0, 3));
 };
 
 // the first create-club vocabulary (Turkish keys, painted emblem index) mapped onto this generator's options
@@ -302,7 +302,7 @@ export function crestSpec(club) {
   const rim = D.rim && RIMS.includes(D.rim) ? D.rim : wpick(r, [['gold', 2.4], ['silver', 1.6], ['ink', 2], ['club', 1.4]]);
   const stars = D.stars != null ? Math.max(0, Math.min(5, D.stars | 0)) : wpick(r, [[0, 7], [1, 1.2], [2, 0.8], [3, 0.8], [5, 0.2]]);
   const year = D.year || club.founded || 1880 + Math.floor(r() * 120);
-  const text = String(D.text || (name.length <= 20 ? name : club.short && club.short.length <= 20 ? club.short : name.split(/\s+/).slice(0, 2).join(' '))).toLocaleUpperCase('tr');
+  const text0 = String(D.text || (name.length <= 20 ? name : club.short && club.short.length <= 20 ? club.short : name.split(/\s+/).slice(0, 2).join(' '))); const text = up(text0);
   return { shape, division, symbol, layout, rim, stars, year, text, initials: String(D.initials || initials(club)).slice(0, 3), c1: A, c2: B, c3: C3, city: club.city || '' };
 }
 

@@ -8,7 +8,9 @@ import { ageOf, daysBetween } from './util.js';
 import { isMonday } from './familiarity.js';
 import * as fam from './familiarity.js';
 import { summary as finSummary } from './finance.js';
-import { ensure as boardEnsure } from './board.js';
+import { ensure as boardEnsure, EXPECT_EN } from './board.js';
+import { L, dataName } from './text.js';
+const ord = (n) => (globalThis.MJ_LANG === 'en' ? `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}` : `${n}.`);
 import { sessionsToday } from './training.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -89,22 +91,22 @@ export function monthlyReview(W, ctx, positions = {}) {
   S.lastRv = W.date;
   const items = [], good = [], bad = [];
   // club objectives: league position vs expectation
-  const pos = positions[cid]; const ex = b.expectation;
+  const pos = positions[cid]; const ex = b.expectation; const exEn = ex && (EXPECT_EN[ex.k] || dataName(ex.text || '').toLowerCase());
   if (pos && ex) {
     const d = (ex.pos - pos) / Math.max(1, ex.n) * 100; // positive = above target
     const sc = 62 + d * 2.2;
-    items.push({ k: 'club', grade: gradeOf(sc), text: d >= 0 ? `${pos}. sıradayız; sezon hedefi (${ex.text.toLocaleLowerCase('tr')}) için doğru yoldayız.` : `${pos}. sıradayız; hedefimiz ${ex.text.toLocaleLowerCase('tr')}. Aradaki farkı kapatmamız gerekiyor.` });
-    if (d >= 15) good.push(`Takım beklentinin üzerinde: hedef ${ex.pos}. sıra civarıyken ${pos}. sıradayız.`);
-    else if (d <= -15) bad.push(`Lig sıralaması beklentinin altında (${pos}. sıra, hedef ${ex.pos}. sıra civarı).`);
+    items.push({ k: 'club', grade: gradeOf(sc), text: d >= 0 ? L(`${pos}. sıradayız; sezon hedefi (${ex.text.toLocaleLowerCase('tr')}) için doğru yoldayız.`, `We are ${ord(pos)}, on course for the season target (${exEn}).`) : L(`${pos}. sıradayız; hedefimiz ${ex.text.toLocaleLowerCase('tr')}. Aradaki farkı kapatmamız gerekiyor.`, `We are ${ord(pos)}; the target is ${exEn}. We need to close the gap.`) });
+    if (d >= 15) good.push(L(`Takım beklentinin üzerinde: hedef ${ex.pos}. sıra civarıyken ${pos}. sıradayız.`, `The team is ahead of expectations: ${ord(pos)} against a target of around ${ord(ex.pos)}.`));
+    else if (d <= -15) bad.push(L(`Lig sıralaması beklentinin altında (${pos}. sıra, hedef ${ex.pos}. sıra civarı).`, `The league position is below expectations (${ord(pos)}, target around ${ord(ex.pos)}).`));
   }
   // results: recent form string G/B/M
   const form = b.form || '';
   if (form.length) {
     const pts = [...form].reduce((s, c) => s + (c === 'G' ? 3 : c === 'B' ? 1 : 0), 0);
-    const ppg = pts / form.length;
-    items.push({ k: 'match', grade: gradeOf(25 + ppg * 25), text: `Son ${form.length} maçta ${[...form].filter((c) => c === 'G').length} galibiyet, ${[...form].filter((c) => c === 'B').length} beraberlik, ${[...form].filter((c) => c === 'M').length} mağlubiyet.` });
-    if (form.endsWith('GGG')) good.push('Üst üste üç galibiyetle iyi bir seri yakaladık.');
-    if (form.endsWith('MMM')) bad.push('Üst üste üç maç kaybettik; takım toparlanmalı.');
+    const ppg = pts / form.length; const nG = [...form].filter((c) => c === 'G').length, nB = [...form].filter((c) => c === 'B').length, nM = [...form].filter((c) => c === 'M').length;
+    items.push({ k: 'match', grade: gradeOf(25 + ppg * 25), text: L(`Son ${form.length} maçta ${nG} galibiyet, ${nB} beraberlik, ${nM} mağlubiyet.`, `Last ${form.length} games: ${nG} won, ${nB} drawn, ${nM} lost.`) });
+    if (form.endsWith('GGG')) good.push(L('Üst üste üç galibiyetle iyi bir seri yakaladık.', 'Three wins in a row: a good run.'));
+    if (form.endsWith('MMM')) bad.push(L('Üst üste üç maç kaybettik; takım toparlanmalı.', 'Three defeats in a row; the team must recover.'));
   }
   // transfers: this season's business by the club
   const log = (W.transfers && W.transfers.log) || [];
@@ -116,36 +118,36 @@ export function monthlyReview(W, ctx, positions = {}) {
   if (ins.length || outs.length) {
     const value = ins.reduce((s, x) => s + (x.value || x.fee || 0), 0);
     const sc = 60 + (value > spent * 1.1 ? 15 : value < spent * 0.8 ? -15 : 0) + (fin.inRed ? -20 : 0) + Math.min(10, ins.length * 3);
-    items.push({ k: 'transfer', grade: gradeOf(sc), text: `${ins.length} oyuncu aldık (${eur(spent)}), ${outs.length} oyuncu sattık (${eur(got)}).` });
+    items.push({ k: 'transfer', grade: gradeOf(sc), text: L(`${ins.length} oyuncu aldık (${eur(spent)}), ${outs.length} oyuncu sattık (${eur(got)}).`, `Signed ${ins.length} (${eur(spent)}), sold ${outs.length} (${eur(got)}).`) });
     const top = ins.slice().sort((a, b2) => (b2.fee || 0) - (a.fee || 0))[0];
-    if (top && top.fee > 0 && (top.value || 0) >= top.fee) good.push(`${top.name} transferi piyasa değerine göre uygun bir fiyata yapıldı.`);
-  } else items.push({ k: 'transfer', grade: 'C', text: 'Bu sezon henüz transfer yapmadık.' });
-  if (fin.wageBudget && fin.wageBill > fin.wageBudget * 1.05) bad.push(`Haftalık maaşlar bütçeyi aşıyor (${eur(fin.wageBill)} / ${eur(fin.wageBudget)}).`);
-  else if (fin.wageBudget && fin.wageBill < fin.wageBudget * 0.9) good.push('Maaş yükü bütçenin altında, mali disiplin iyi.');
-  if (fin.balance < 0) bad.push('Kulübün kasası ekside; giderlere dikkat edilmeli.');
+    if (top && top.fee > 0 && (top.value || 0) >= top.fee) good.push(L(`${top.name} transferi piyasa değerine göre uygun bir fiyata yapıldı.`, `${top.name} was signed for a fair price compared with his market value.`));
+  } else items.push({ k: 'transfer', grade: 'C', text: L('Bu sezon henüz transfer yapmadık.', 'No transfers yet this season.') });
+  if (fin.wageBudget && fin.wageBill > fin.wageBudget * 1.05) bad.push(L(`Haftalık maaşlar bütçeyi aşıyor (${eur(fin.wageBill)} / ${eur(fin.wageBudget)}).`, `Weekly wages are over budget (${eur(fin.wageBill)} of ${eur(fin.wageBudget)}).`));
+  else if (fin.wageBudget && fin.wageBill < fin.wageBudget * 0.9) good.push(L('Maaş yükü bütçenin altında, mali disiplin iyi.', 'The wage bill is under budget: good financial discipline.'));
+  if (fin.balance < 0) bad.push(L('Kulübün kasası ekside; giderlere dikkat edilmeli.', 'The club is in the red; spending needs watching.'));
   // tactics: familiarity
   let fv = null; try { fv = fam.view(W, cid); } catch { fv = null; }
   if (fv) {
-    items.push({ k: 'tactic', grade: gradeOf(fv.overall), text: `Takımın taktiğe alışma düzeyi ${fv.word.toLocaleLowerCase('tr')} (%${fv.overall}).` });
-    if (fv.overall >= 80) good.push('Oyuncular taktiği iyi kavramış görünüyor.');
-    else if (fv.overall < 50) bad.push('Takım taktiğe henüz alışamadı; antrenmanda taktik çalışması artırılabilir.');
+    items.push({ k: 'tactic', grade: gradeOf(fv.overall), text: L(`Takımın taktiğe alışma düzeyi ${fv.word.toLocaleLowerCase('tr')} (%${fv.overall}).`, `Tactical familiarity: ${dataName(fv.word).toLowerCase()} (${fv.overall}%).`) });
+    if (fv.overall >= 80) good.push(L('Oyuncular taktiği iyi kavramış görünüyor.', 'The players seem to have understood the tactics well.'));
+    else if (fv.overall < 50) bad.push(L('Takım taktiğe henüz alışamadı; antrenmanda taktik çalışması artırılabilir.', 'The team has not got used to the tactics yet; more tactical work in training would help.'));
   }
   // squad: morale and injuries
   const sq = (club.squad || []).map((id) => W.players[id]).filter(Boolean);
   if (sq.length) {
     const mor = sq.reduce((s, p) => s + (p.morale ?? 60), 0) / sq.length;
     const inj = sq.filter((p) => injured(W, p)).length;
-    items.push({ k: 'squad', grade: gradeOf(mor + 8 - inj * 3), text: `Kadronun moral ortalaması ${mor >= 70 ? 'yüksek' : mor >= 50 ? 'normal' : 'düşük'}${inj ? `, ${inj} sakat oyuncumuz var` : ', sakatımız yok'}.` });
-    if (mor >= 72) good.push('Soyunma odasında hava çok iyi.');
-    if (mor < 45) bad.push('Oyuncuların morali düşük; iletişimi güçlendirmeniz bekleniyor.');
-    if (inj >= 4) bad.push(`Sakat oyuncu sayısı yüksek (${inj}).`);
+    items.push({ k: 'squad', grade: gradeOf(mor + 8 - inj * 3), text: L(`Kadronun moral ortalaması ${mor >= 70 ? 'yüksek' : mor >= 50 ? 'normal' : 'düşük'}${inj ? `, ${inj} sakat oyuncumuz var` : ', sakatımız yok'}.`, `Squad morale is ${mor >= 70 ? 'high' : mor >= 50 ? 'normal' : 'low'}${inj ? `, with ${inj} injured` : ', with no injuries'}.`) });
+    if (mor >= 72) good.push(L('Soyunma odasında hava çok iyi.', 'The mood in the dressing room is very good.'));
+    if (mor < 45) bad.push(L('Oyuncuların morali düşük; iletişimi güçlendirmeniz bekleniyor.', 'Player morale is low; the board expects you to communicate better.'));
+    if (inj >= 4) bad.push(L(`Sakat oyuncu sayısı yüksek (${inj}).`, `Too many injuries (${inj}).`));
     const young = sq.filter((p) => ageOf(W, p) <= 21 && (p.stats?.apps || 0) >= 3);
-    if (young.length) good.push(`${young[0].name} gibi genç oyunculara süre verilmesi takdir ediliyor.`);
+    if (young.length) good.push(L(`${young[0].name} gibi genç oyunculara süre verilmesi takdir ediliyor.`, `Giving minutes to young players such as ${young[0].name} is appreciated.`));
   }
   const conf = Math.round(b.confidence);
-  const ov = conf >= 75 ? 'Yönetim kurulu gidişattan çok memnun.' : conf >= 58 ? 'Yönetim kurulu genel olarak memnun.' : conf >= 42 ? 'Yönetim kurulu gidişatı yakından izliyor; daha iyi sonuçlar bekliyoruz.' : 'Yönetim kurulu sonuçlardan hiç memnun değil.';
+  const ov = conf >= 75 ? L('Yönetim kurulu gidişattan çok memnun.', 'The board is very pleased with how things are going.') : conf >= 58 ? L('Yönetim kurulu genel olarak memnun.', 'The board is broadly satisfied.') : conf >= 42 ? L('Yönetim kurulu gidişatı yakından izliyor; daha iyi sonuçlar bekliyoruz.', 'The board is watching closely; we expect better results.') : L('Yönetim kurulu sonuçlardan hiç memnun değil.', 'The board is not at all happy with the results.');
   const review = { overall: { grade: gradeOf(conf + 5), text: ov }, items, good: good.slice(0, 4), bad: bad.slice(0, 4) };
   const chair = W.people && W.people[club.chairmanId] ? W.people[club.chairmanId].name : 'Yönetim kurulu';
-  return mail(W, ctx, { from: chair, kind: 'review', subject: 'Aylık yönetim değerlendirmesi', stop: false,
-    body: `${ov} Yönetimin size olan güveni şu an %${conf} düzeyinde. Ayrıntılı değerlendirme aşağıda.`, refs: { clubId: cid }, review });
+  return mail(W, ctx, { from: chair, kind: 'review', subject: L('Aylık yönetim değerlendirmesi', 'Monthly board review'), stop: false,
+    body: L(`${ov} Yönetimin size olan güveni şu an %${conf} düzeyinde. Ayrıntılı değerlendirme aşağıda.`, `${ov} The board's confidence in you is now ${conf}%. The full assessment is below.`), refs: { clubId: cid }, review });
 }

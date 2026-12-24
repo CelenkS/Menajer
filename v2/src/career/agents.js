@@ -86,7 +86,7 @@ export function monthly(W, ctx) {
     const a = agentOf(W, p); if (!a) continue;
     sent++;
     const free = p.clubId == null;
-    mail(W, ctx, { from: `Menajer ${a.name}`, subject: `${p.name} için teklif bekliyoruz`, body: `${free ? 'Serbest oyuncu' : W.clubs[p.clubId].name + ' oyuncusu'} ${p.name} (${ageOf(W, p)}, ${p.pos[0]}) kulübünüzle ilgileniyor. ${free ? 'Bonservis bedeli yok.' : `Tahmini değeri ${eur(playerValue(W, p))}.`} Maaş beklentisi haftalık ~${eurWk(marketWage(W, p))}.`, kind: 'agent', stop: false, refs: { playerId: p.id } });
+    mail(W, ctx, { from: `Menajer ${a.name}`, subject: `${p.name} için teklif bekliyoruz`, body: `${free ? 'Serbest oyuncu' : W.clubs[p.clubId].name + ' oyuncusu'} ${p.name} (${ageOf(W, p)}, ${p.pos[0]}) kulübünüzle ilgileniyor. ${free ? 'Bonservis bedeli yok.' : `Tahmini değeri ${eur(playerValue(W, p))}.`} Maaş beklentisi ~${eurWk(marketWage(W, p))}.` /* eurWk already says "/hf" */, kind: 'agent', stop: false, refs: { playerId: p.id } });
   }
 }
 

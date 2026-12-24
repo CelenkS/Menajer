@@ -18,7 +18,7 @@ import { statusTags, moraleWord, slotOf, playerMenu } from './squad.js';
 import { openBid, scoutPlayer } from './transfer.js';
 import { cmpAdd } from './compare.js';
 import { roleFamWord } from './familiarity.js';
-import { tl } from '../../i18n/i18n.js';
+import { tl, tx } from '../../i18n/i18n.js';
 import { AREAS_TR, INTENSITY } from './training-data.js';
 import { guard } from './delegation.js';
 import * as D from './player-data.js';
@@ -158,7 +158,7 @@ function formPanel(p) {
 }
 
 // ------------------------------------------------------------------ reports
-const AT_LIST = (xs) => xs.map((x) => ATTR[x.k].toLocaleLowerCase('tr'));
+const AT_LIST = (xs) => xs.map((x) => (globalThis.MJ_LANG === 'en' ? tx(ATTR[x.k]).toLowerCase() : ATTR[x.k].toLocaleLowerCase('tr'))); // English: each name translated before the list is joined
 const join = (a) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} ${globalThis.MJ_LANG === 'en' ? 'and' : 've'} ${a[a.length - 1]}`);
 /** Verdict, strengths, weaknesses and a one-line summary, from attributes as we know them. */
 function reportData(p) {
@@ -170,10 +170,10 @@ function reportData(p) {
     : p.age >= 32 ? 'Kariyerinin son dönemi: düşüş yakın' : p.age >= 30 ? 'Tecrübeli: seviyesini koruyor' : 'Zirve yaşlarında';
   let sum = '';
   if (sw) {
-    const s = AT_LIST(sw.strong.slice(0, 3)); const w = AT_LIST(sw.weak.slice(0, 2)); const role = best ? best.r.name.toLocaleLowerCase('tr') : (POS[p.pos[0]]?.[1] || '').toLocaleLowerCase('tr');
-    sum = s.length && w.length ? (sw.rel ? tl('{s} yönleriyle öne çıkan bir {r}; {w} diğer yönlerinin gerisinde kalıyor.', 'A {r} who stands out for {s}; his {w} lag behind the rest of his game.', { s: join(s), w: join(w), r: role })
-      : tl('{s} yönleriyle öne çıkan bir {r}; {w} konusunda gelişmesi gerekiyor.', 'A {r} who stands out for {s}; needs to improve his {w}.', { s: join(s), w: join(w), r: role }))
-      : s.length ? tl('{s} yönleriyle öne çıkan, belirgin bir zaafı olmayan bir {r}.', 'A {r} who stands out for {s}, with no clear weakness.', { s: join(s), r: role })
+    const s = AT_LIST(sw.strong.slice(0, 3)); const w = AT_LIST(sw.weak.slice(0, 2)); const role0 = best ? best.r.name : (POS[p.pos[0]]?.[1] || ''); const en = globalThis.MJ_LANG === 'en'; const role = en ? tx(role0).toLowerCase() : role0.toLocaleLowerCase('tr'); const A = /^[aeiou]/.test(role) ? 'An' : 'A';
+    sum = s.length && w.length ? (sw.rel ? tl('{s} yönleriyle öne çıkan bir {r}; {w} diğer yönlerinin gerisinde kalıyor.', '{A} {r} who stands out for {s}; his {w} {lag} behind the rest of his game.', { s: join(s), w: join(w), r: role, A, lag: w.length > 1 ? 'lag' : 'lags' })
+      : tl('{s} yönleriyle öne çıkan bir {r}; {w} konusunda gelişmesi gerekiyor.', '{A} {r} who stands out for {s}; needs to improve his {w}.', { s: join(s), w: join(w), r: role, A }))
+      : s.length ? tl('{s} yönleriyle öne çıkan, belirgin bir zaafı olmayan bir {r}.', '{A} {r} who stands out for {s}, with no clear weakness.', { s: join(s), r: role, A })
         : w.length ? tl('Sıradan bir {r}; {w} konusunda zayıf.', 'An ordinary {r}; weak in {w}.', { w: join(w), r: role }) : tl('Dengeli ama sivrilmeyen bir {r}.', 'A balanced {r} without a standout trait.', { r: role });
   }
   if (sum) sum = sum.charAt(0).toLocaleUpperCase(globalThis.MJ_LANG === 'en' ? 'en' : 'tr') + sum.slice(1);

@@ -17,7 +17,7 @@ import { compLogo } from '../ds/complogo.js';
 import { mountScene } from '../../scenes/scenes.js';
 const SCENES = false; // press room and dressing room 3D scenes
 import { famData, famWord } from './familiarity.js';
-import { tl, tx } from '../../i18n/i18n.js';
+import { tl, tx, up } from '../../i18n/i18n.js';
 import { reducedMotion } from '../ds/dom.js';
 
 /** Competition logo + name above the page title. */
@@ -323,7 +323,7 @@ function watch(params) {
   // minutes may come as '45+2' (stoppage time): the viewer orders and reveals by the whole minute
   const ev = (f.events?.ev || []).map((e) => (Number.isFinite(e.min) ? e : { ...e, min: evMinute(e) })).sort((a, b) => a.min - b.min);
   const st = f.events?.stats || {};
-  const abbr = (c) => (c.abbr || clubShort(c).slice(0, 3)).toLocaleUpperCase('tr');
+  const abbr = (c) => up(c.abbr || clubShort(c).slice(0, 3));
   const sc = [h('b', { class: 'num' }, '0'), h('b', { class: 'num' }, '0')];
   const clock = h('b', { class: 'mw2-clock num' }, "0'");
   const bug = h('div', { class: 'mw2-bug', 'aria-live': 'off' },
@@ -772,7 +772,7 @@ function press(params, ctx) {
     h('ol', null, st.answers.map((a) => h('li', null,
       h('p', { class: 'pr2-log__q' }, h('small', null, [a.who, a.outlet].filter(Boolean).join(', ')), a.q),
       h('p', { class: 'pr2-log__a' }, h('small', null, 'Sen'), a.t))))) : null;
-  const initials = (n) => String(n || 'M').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toLocaleUpperCase('tr');
+  const initials = (n) => up(String(n || 'M').split(/\s+/).map((w) => w[0]).slice(0, 2).join(''));
   const main = done
     ? h('section', { class: 'k-pn pr2-card pr2-end' }, h('h2', { class: 'pr2-qq' }, total ? 'Toplantı bitti' : 'Bugün soru yok'),
         h('p', { class: 'mu' }, total ? 'Verdiğin cevapların etkisi solda. Takım, yönetim ve taraftar bunları hatırlayacak.' : 'Gazeteciler bu hafta başka konularla meşgul.'),
@@ -824,5 +824,5 @@ function plateNames(players) {
   const pool = [...xi, ...players.map((p) => p.id)].filter((id, i, a) => a.indexOf(id) === i).map((id) => sel.player(id)).filter(Boolean);
   const list = pool.filter((p) => p.id !== cap).slice(0, 8);
   const c = cap ? sel.player(cap) : null; if (c) list.splice(5, 0, c);
-  return list.slice(0, 8).map((p) => lastName(p.name).toLocaleUpperCase('tr'));
+  return list.slice(0, 8).map((p) => up(lastName(p.name)));
 }

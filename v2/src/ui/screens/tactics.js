@@ -18,6 +18,7 @@ import { openWizard } from './tactic-wizard.js';
 import { planFits, vsFormation } from '../../game/tactic-plan.js';
 import { delegBar, guard, delegated } from './delegation.js';
 import { ipui, v2, defsOf, ipPitch, fitKey, phaseToggle, setPhase, formationPills, validator, laneHeat, gfoot, rolePicker, piTags, swapIp, installPhaseKeys, applyPreset, presetTacText, applyV2 } from './ipoop.js';
+import { tl } from '../../i18n/i18n.js';
 
 const { laneStatic, PRESETS: R2PRESETS } = R2;
 const ui = { slot: null, panel: 'ti', pick: null, tiOpen: null };
@@ -661,12 +662,12 @@ const OI_PLAYMAKER = ['DM', 'MC', 'ML', 'MR', 'AMC', 'AML', 'AMR'];
 export function oiSuggest(p) {
   const a = (k) => atV(p, k); const g = p.pos?.[0] || '';
   if (g === 'GK') return null;
-  if (['ST', 'AMC', 'AML', 'AMR'].includes(g) && a('fin') >= 14) return { k: 'tight', v: 1, why: `golcü, bitiricilik ${Math.round(a('fin'))}` };
-  if (!['DC'].includes(g) && a('dri') >= 14 && a('pac') >= 13) return { k: 'tackle', v: -1, why: `çalımcı ve hızlı (dribling ${Math.round(a('dri'))}): ayakta kalalım, faule gitmeyelim` };
+  if (['ST', 'AMC', 'AML', 'AMR'].includes(g) && a('fin') >= 14) return { k: 'tight', v: 1, why: tl('golcü, bitiricilik {n}', 'a goalscorer, finishing {n}', { n: Math.round(a('fin')) }) };
+  if (!['DC'].includes(g) && a('dri') >= 14 && a('pac') >= 13) return { k: 'tackle', v: -1, why: tl('çalımcı ve hızlı (dribling {n}): ayakta kalalım, faule gitmeyelim', 'a quick dribbler (dribbling {n}): stay on our feet, no fouls', { n: Math.round(a('dri')) }) };
   // only a midfielder or a no. 10 is pressed as a playmaker: a ball-playing centre-back is left to the block
-  if (OI_PLAYMAKER.includes(g) && Math.max(a('vis'), a('pas')) >= 15) return { k: 'press', v: 1, why: `oyun kurucu (pas ${Math.round(Math.max(a('vis'), a('pas')))}): topu rahat almasın` };
-  if (['DL', 'DR', 'WBL', 'WBR', 'ML', 'MR'].includes(g) && a('cro') >= 14) return { k: 'foot', v: 1, why: `ortacı (orta ${Math.round(a('cro'))}): zayıf ayağına zorlayalım` };
-  if (g === 'ST' && a('hea') >= 15) return { k: 'tight', v: 1, why: `hava topunda güçlü (kafa ${Math.round(a('hea'))})` };
+  if (OI_PLAYMAKER.includes(g) && Math.max(a('vis'), a('pas')) >= 15) return { k: 'press', v: 1, why: tl('oyun kurucu (pas {n}): topu rahat almasın', 'a playmaker (passing {n}): do not let him receive the ball freely', { n: Math.round(Math.max(a('vis'), a('pas'))) }) };
+  if (['DL', 'DR', 'WBL', 'WBR', 'ML', 'MR'].includes(g) && a('cro') >= 14) return { k: 'foot', v: 1, why: tl('ortacı (orta {n}): zayıf ayağına zorlayalım', 'a crosser (crossing {n}): force him onto his weaker foot', { n: Math.round(a('cro')) }) };
+  if (g === 'ST' && a('hea') >= 15) return { k: 'tight', v: 1, why: tl('hava topunda güçlü (kafa {n})', 'strong in the air (heading {n})', { n: Math.round(a('hea')) }) };
   return null;
 }
 /** Plans ranked for our squad, cached per squad (planFits rates every player in every slot of every plan). */

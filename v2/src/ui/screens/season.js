@@ -3,7 +3,7 @@
 // the trophy cabinet, the awards our players won and every season's page.
 import { h, icon, btn, panel, pageHead, crest, face, empty, tag, bar, facts } from '../ds/ui.js';
 import { hbars } from '../ds/charts.js';
-import { fmt, clubShort } from '../ds/football.js';
+import { fmt, clubShort, expText } from '../ds/football.js';
 import { sel, act } from '../port.js';
 import { register, go } from '../router.js';
 import { openBid } from './transfer.js';
@@ -61,7 +61,7 @@ function boardPanel(v) {
   const [w, tone] = VERDICT[b.verdict] || VERDICT.neutral;
   return panel('Yönetimin değerlendirmesi', { action: tag(w, tone), cls: 'sz-board' },
     h('div', { class: 'sz-obj' },
-      h('div', null, h('small', null, 'Hedef'), h('b', null, b.expectation || '–'), b.expPos ? h('span', { class: 'mu t-s' }, `${b.expPos}. sıra ve üstü`) : null),
+      h('div', null, h('small', null, 'Hedef'), h('b', null, b.expectation ? expText(b.expectation) : '–'), b.expPos ? h('span', { class: 'mu t-s' }, `${b.expPos}. sıra ve üstü`) : null),
       icon('right', { size: 18 }),
       h('div', null, h('small', null, 'Sonuç'), h('b', null, b.pos ? `${b.pos}. sıra` : '–'), v.league?.move ? h('span', { class: 't-s' }, v.league.move > 0 ? 'Yükseldik' : 'Düştük') : null)),
     h('p', { class: 't-prose sz-board__p' }, b.text),

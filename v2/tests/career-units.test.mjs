@@ -166,6 +166,26 @@ test('contracts: the user hears about every expiring deal in May and June, and g
   assert.match(m2[0].body, new RegExp(`Kadroda şimdi ${n0 - 9} oyuncu var`));
   if (n0 - 9 < 20) assert.match(m2[0].body, /en az 20 oyuncu/);
   // nothing ending: no notice
-  W.inbox = []; W.date = '2028-05-20'; for (const p of club.squad.map((id) => W.players[id])) p.con.until = '2030-06-30';
+  W.inbox = []; W.date = '2028-05-20'; for (const p of club.squad.concat(club.youthSquad || []).map((id) => W.players[id])) if (p && p.con) p.con.until = '2030-06-30';
   contracts.expiryNotice(W, ctx); assert.equal(W.inbox.length, 0);
+});
+
+test('contracts: academy players whose deals end on 30 June are named in the May and final-week notices and in the leaving notice', async () => {
+  const contracts = await import('../src/career/contracts.js');
+  const { W, ctx } = world({ userClubId: 1000 });
+  const club = W.clubs[1000];
+  for (const id of club.squad) W.players[id].con.until = '2029-06-30';
+  // two senior players move to the academy list (the squad list no longer holds them), one of them out of contract
+  const [a, b] = club.squad.slice(-2).map((id) => W.players[id]); club.squad = club.squad.filter((id) => id !== a.id && id !== b.id); club.youthSquad = [a.id, b.id];
+  a.con.until = '2027-06-30'; b.con.until = '2028-06-30';
+  for (const [date, last] of [['2027-05-20', false], ['2027-06-23', true]]) {
+    W.inbox = []; W.date = date; contracts.expiryNotice(W, ctx, last);
+    const m = W.inbox.filter((x) => x.kind === 'contractExpiry');
+    assert.equal(m.length, 1, `${date}: one notice even when only the academy has expiring deals`);
+    assert.ok(m[0].stop); assert.ok(m[0].body.includes(a.name)); assert.ok(!m[0].body.includes(b.name));
+    assert.match(m[0].body, /Altyapıdan 1 oyuncunun/); assert.deepEqual(m[0].refs.youthIds, [a.id]); assert.ok(m[0].refs.playerIds.includes(a.id));
+  }
+  W.inbox = []; W.date = '2027-06-30'; contracts.expireAll(W, ctx);
+  const m = W.inbox.filter((x) => x.kind === 'contractExpiry');
+  assert.equal(m.length, 1); assert.ok(m[0].body.includes(a.name)); assert.ok(!club.youthSquad.includes(a.id)); assert.ok(club.youthSquad.includes(b.id));
 });

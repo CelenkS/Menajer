@@ -7,6 +7,7 @@
 //   anything else a roundel with the competition's short name
 import { h } from './dom.js';
 import { crestSymbol } from './crest.js';
+import { up } from '../../i18n/i18n.js';
 
 const strHash = (s) => { let x = 2166136261; for (const c of String(s)) { x ^= c.charCodeAt(0); x = Math.imul(x, 16777619); } return x >>> 0; };
 const f1 = (n) => +n.toFixed(2);
@@ -34,7 +35,7 @@ export function compSpec(c) {
   if (!c) return null;
   const k = String(c.key || c.name || ''); const kind = c.kind || 'league'; const tier = c.tier || 1;
   const hc = strHash(c.country || k);
-  const label = String(c.short || (c.country ? c.country : k)).replace(/[^\p{L}\p{N}]/gu, '').slice(0, 4).toLocaleUpperCase('tr');
+  const label = up(String(c.short || (c.country ? c.country : k)).replace(/[^\p{L}\p{N}]/gu, '').slice(0, 4)); // display capitals in the interface language
   if (kind === 'continental' || kind === 'supercontinental') {
     const n = kind === 'supercontinental' || /SC$/.test(k) ? 0 : CONT[k] || (strHash(k) % 3) + 1;
     return { type: n === 0 ? 'contsuper' : `cont${n}`, pal: [['#C9A13B', '#5A3E0E', '#1B1F24'], ['#0D1B3E', '#060D20', '#C9D3DA'], ['#1B1F24', '#0B0D10', '#F07A1A'], ['#0D5C4E', '#062E27', '#B7E36A']][n], metal: n === 0 ? 'gold' : 'silver', tier: 1, label };

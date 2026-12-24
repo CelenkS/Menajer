@@ -14,7 +14,7 @@ import { fmt, clubShort, addDays } from './ds/football.js';
 import { sel } from './port.js';
 import { catalogue } from './screens/training-data.js';
 import { ADV_PACE } from './advance-run.js';
-import { tl, tx } from '../i18n/i18n.js';
+import { tl, tx, up } from '../i18n/i18n.js';
 
 const WD = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 const MAIL_CAT = { training: 'Antrenman', trainingNote: 'Antrenman', preview: 'Rakip analizi', matchReport: 'Maç', health: 'Sağlık', injury: 'Sağlık', medical: 'Sağlık', league: 'Lig', fans: 'Taraftar', youth: 'Altyapı',
@@ -80,7 +80,7 @@ export function advancePanel(label, ctl = { mode: 'match', pace: 0 }, hooks = {}
         onclick: () => { if (d.date > cur) setTarget(d.date); },
         'aria-label': `${fmt.day3(d.date)} ${fmt.dm(d.date)}${opp ? `, ${opp.name} ${home ? 'iç saha' : 'deplasman'}` : ''}${ev.length ? `, ${ev.map((x) => x.label).join(', ')}` : ''}` },
         h('span', { class: 'adv-d__n num' }, fmt.dayNum(d.date)),
-        m && opp ? h('span', { class: 'adv-d__m' }, crest(opp, 22), h('b', null, (opp.abbr || clubShort(opp).slice(0, 3)).toLocaleUpperCase('tr')), h('small', null, home ? tl('İ', 'H') : tl('D', 'A')))
+        m && opp ? h('span', { class: 'adv-d__m' }, crest(opp, 22), h('b', null, up(opp.abbr || clubShort(opp).slice(0, 3))), h('small', null, home ? tl('İ', 'H') : tl('D', 'A')))
           : ev.length ? h('span', { class: 'adv-d__e', 'data-tip': ev.map((x) => x.label).join(', ') }, icon(EV_ICON[ev[0].kind] || 'flag', { size: 14 }))
             : ss.length ? h('span', { class: 'adv-d__tr', 'aria-hidden': 'true' }, ss.map((k) => h('i', { class: `tn-c--${cat[k].cat}` }))) : null,
         h('i', { class: 'adv-d__ok', 'aria-hidden': 'true' }, icon('check', { size: 12 })));

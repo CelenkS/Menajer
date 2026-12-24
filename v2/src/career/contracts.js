@@ -8,7 +8,7 @@ import { ROLE_SHARE, ROLE_TR, clubWealth, minWage, rulesFor } from './config.js'
 import { wageDemand, interestIn, teamLevel, caOf, playerValue, marketWage, rankAtSlot } from './valuation.js';
 import { feeDemand, agentOf, rounds as agentRounds, concession } from './agents.js';
 import { mail, news } from './events.js';
-import { negoText, newsText } from './text.js';
+import { negoText, newsText, L } from './text.js';
 
 export const ROLES = ['star', 'first', 'rotation', 'backup', 'youth'];
 const roleIdx = (r) => ROLES.indexOf(r);
@@ -227,7 +227,13 @@ export function daily(W, ctx) {
     if (user) {
       if ((left <= 185 && left > 150) || (left <= 95 && left > 62)) {
         const key = caOf(p) >= teamLevel(W, club.id) - 10;
-        if (key) mail(W, ctx, { from: 'Sportif direktörlük', subject: `${p.name}: sözleşme ${Math.round(left / 30)} ay sonra bitiyor`, body: `${p.name} (${ageOf(W, p)}) ile sözleşme ${p.con.until} tarihinde bitiyor. ${left <= 185 ? 'Yabancı kulüpler 1 Ocak\'tan itibaren ön sözleşme teklif edebilir.' : ''} Oyuncu ekranından yeni sözleşme görüşmesi açabilirsiniz.`, kind: 'contractExpiry', stop: true, refs: { playerId: p.id } });
+        if (key) {
+          const mo = Math.round(left / 30), until = dayMonth(p.con.until), pre = left <= 185, nowOpen = pre && W.date.slice(5) <= '06-30'; // Jan–Jun: pre-contracts already allowed
+          mail(W, ctx, { from: 'Sportif direktörlük', subject: L(`${p.name}: sözleşme ${mo} ay sonra bitiyor`, `${p.name}: contract expires in ${mo} months`),
+            body: L(`${p.name} (${ageOf(W, p)}) ile sözleşme ${until.tr} tarihinde bitiyor. ${pre ? (nowOpen ? 'Yabancı kulüpler artık ön sözleşme teklif edebilir; oyuncu bedelsiz ayrılabilir. ' : 'Yabancı kulüpler 1 Ocak\'tan itibaren ön sözleşme teklif edebilir. ') : ''}Oyuncu ekranından yeni sözleşme görüşmesi açabilirsiniz.`,
+              `The contract of ${p.name} (${ageOf(W, p)}) expires on ${until.en}. ${pre ? (nowOpen ? 'Foreign clubs can now offer him a pre-contract, so he could leave for nothing. ' : 'Foreign clubs can offer a pre-contract agreement from 1 January. ') : ''}You can open new contract talks from the player's screen.`),
+            kind: 'contractExpiry', stop: true, refs: { playerId: p.id } });
+        }
       }
       continue;
     }
@@ -243,10 +249,15 @@ export function daily(W, ctx) {
 }
 
 const nameList = (ps) => ps.map((p) => p.name).join(', ');
+const MON_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const MON_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** "30 Haziran 2027" / "30 June 2027" from an ISO date (mail text never shows a raw 2027-06-30). */
+const dayMonth = (d) => { const m = +d.slice(5, 7) - 1, day = +d.slice(8, 10), y = d.slice(0, 4); return { tr: `${day} ${MON_TR[m]} ${y}`, en: `${day} ${MON_EN[m]} ${y}` }; };
 /** Squad-size line after `n` players leave, with the league's minimum when the squad would fall under it. */
 function sizeLine(W, club, now, after) {
   const min = rulesFor(W, club.country).squadMin;
-  return `Kadro ${now} oyuncudan ${after} oyuncuya düşer.${after < min ? ` Lig kuralı en az ${min} oyuncu istiyor.` : ''}`;
+  return L(`Kadro ${now} oyuncudan ${after} oyuncuya düşer.${after < min ? ` Lig kuralı en az ${min} oyuncu istiyor.` : ''}`,
+    `The squad drops from ${now} to ${after} players.${after < min ? ` League rules require at least ${min}.` : ''}`);
 }
 /**
  * The user's club, 20 May and 23 June: one notice naming every player whose deal runs out on 30 June (the 6- and
@@ -255,18 +266,24 @@ function sizeLine(W, club, now, after) {
 export function expiryNotice(W, ctx, last = false) {
   const cid = W.me && W.me.clubId; const club = cid != null && W.clubs[cid]; if (!club) return;
   const end = `${W.date.slice(0, 4)}-06-30`;
-  const out = (club.squad || []).map((id) => W.players[id]).filter((p) => p && p.con && p.con.until <= end && !(loanOf(p) && loanOf(p).fromClubId != null && loanOf(p).fromClubId !== cid));
-  if (!out.length) return;
-  const n = out.length, sq = club.squad.length;
+  const ending = (ids) => (ids || []).map((id) => W.players[id]).filter((p) => p && p.con && p.con.until <= end && !(loanOf(p) && loanOf(p).fromClubId != null && loanOf(p).fromClubId !== cid));
+  const out = ending(club.squad);
+  // academy players on the user's books leave on 30 June too (expireAll releases them): they are named here as well
+  const aca = ending((club.youthSquad || []).filter((id) => !(club.squad || []).includes(id)));
+  if (!out.length && !aca.length) return;
+  const n = out.length + aca.length, sq = club.squad.length;
+  const acaLine = aca.length ? L(`Altyapıdan ${aca.length} oyuncunun da sözleşmesi bitiyor: ${nameList(aca)}. `, `${aca.length === 1 ? 'One academy player is' : `${aca.length} academy players are`} out of contract too: ${nameList(aca)}. `) : '';
+  const size = out.length ? `${sizeLine(W, club, sq, sq - out.length)} ` : '';
   mail(W, ctx, { from: 'Sportif direktörlük',
-    subject: last ? `Son hafta: ${n} oyuncunun sözleşmesi bitiyor` : `Sözleşmesi bitecek ${n} oyuncu`,
-    body: `30 Haziran'da sözleşmesi bitecek oyuncular: ${nameList(out)}. Yeni sözleşme imzalamayanlar serbest kalır. ${sizeLine(W, club, sq, sq - n)} Oyuncu ekranından sözleşme görüşmesi açabilirsiniz.`,
-    kind: 'contractExpiry', stop: true, link: '#/kadro?v=contract', refs: { playerIds: out.map((p) => p.id) } });
+    subject: L(last ? `Son hafta: ${n} oyuncunun sözleşmesi bitiyor` : `Sözleşmesi bitecek ${n} oyuncu`, last ? `Final week: ${n} contract${n === 1 ? ' is' : 's are'} running out` : `${n} player${n === 1 ? '' : 's'} out of contract on 30 June`),
+    body: L(`${out.length ? `30 Haziran'da sözleşmesi bitecek oyuncular: ${nameList(out)}. ` : ''}${acaLine}Yeni sözleşme imzalamayanlar serbest kalır. ${size}Oyuncu ekranından sözleşme görüşmesi açabilirsiniz.`,
+      `${out.length ? `Out of contract on 30 June: ${nameList(out)}. ` : ''}${acaLine}Anyone who has not signed a new deal leaves on a free. ${size}You can open contract talks from the player's screen.`),
+    kind: 'contractExpiry', stop: true, link: '#/kadro?v=contract', refs: { playerIds: out.concat(aca).map((p) => p.id), ...(aca.length ? { youthIds: aca.map((p) => p.id) } : {}) } });
 }
 
 /** Jun 30: expired contracts → free agents. Loans return. */
 export function expireAll(W, ctx) {
-  const mine = W.me && W.me.clubId != null ? W.clubs[W.me.clubId] : null; const gone = [];
+  const mine = W.me && W.me.clubId != null ? W.clubs[W.me.clubId] : null; const gone = [], goneY = [];
   for (const id in W.players) {
     const p = W.players[id];
     if (loanOf(p) && loanOf(p).until <= W.date) endLoan(W, ctx, p);
@@ -276,18 +293,21 @@ export function expireAll(W, ctx) {
     const club = W.clubs[p.clubId];
     // academy players are on rolling youth deals: the youth season-end review promotes or releases them, expiry does not
     if (club && (club.youthSquad || []).includes(p.id) && !isHuman(W, club.id)) { p.con.until = seasonEnd(seasonOf(W.date) + 1); continue; }
+    const wasYouth = (club.youthSquad || []).includes(p.id) && !(club.squad || []).includes(p.id);
     club.squad = (club.squad || []).filter((x) => x !== p.id);
     club.youthSquad = (club.youthSquad || []).filter((x) => x !== p.id);
     (p.history = p.history || []).push({ clubId: p.clubId, to: W.date, how: 'contractEnd' });
-    if (mine && mine === club) gone.push(p);
+    if (mine && mine === club) (wasYouth ? goneY : gone).push(p);
     p.clubId = null; p.con = null; p.freeSince = W.date; setListed(p, null);
   }
   // one notice for the user's club: who left and what the squad is now (stops Devam: the squad just shrank)
-  if (gone.length) {
-    const sq = mine.squad.length; const min = rulesFor(W, mine.country).squadMin;
-    mail(W, ctx, { from: 'Sportif direktörlük', subject: gone.length === 1 ? `${gone[0].name} kulüpten ayrıldı` : `Sözleşmesi biten ${gone.length} oyuncu ayrıldı`,
-      body: `Sözleşmesi sona eren oyuncular serbest kaldı: ${nameList(gone)}. Kadroda şimdi ${sq} oyuncu var.${sq < min ? ` Lig kuralı en az ${min} oyuncu istiyor; transfer döneminde kadroyu tamamlamalısınız.` : ''}`,
-      kind: 'contractExpiry', stop: true, link: '#/kadro?v=contract', refs: gone.length === 1 ? { playerId: gone[0].id } : { playerIds: gone.map((p) => p.id) } });
+  if (gone.length || goneY.length) {
+    const sq = mine.squad.length; const min = rulesFor(W, mine.country).squadMin; const all = gone.concat(goneY), n = all.length;
+    const subject = n === 1 ? L(`${all[0].name} kulüpten ayrıldı`, `${all[0].name} has left the club`) : L(`Sözleşmesi biten ${n} oyuncu ayrıldı`, `${n} players leave as their contracts end`);
+    const body = L(`${gone.length ? `Sözleşmesi sona eren oyuncular serbest kaldı: ${nameList(gone)}. ` : ''}${goneY.length ? `Altyapıdan ayrılanlar: ${nameList(goneY)}. ` : ''}Kadroda şimdi ${sq} oyuncu var.${sq < min ? ` Lig kuralı en az ${min} oyuncu istiyor; transfer döneminde kadroyu tamamlamalısınız.` : ''}`,
+      `${gone.length ? `These players are now free agents as their contracts have ended: ${nameList(gone)}. ` : ''}${goneY.length ? `Leaving the academy: ${nameList(goneY)}. ` : ''}The squad now has ${sq} players.${sq < min ? ` League rules require at least ${min}; fill the squad during the transfer window.` : ''}`);
+    mail(W, ctx, { from: 'Sportif direktörlük', subject, body,
+      kind: 'contractExpiry', stop: true, link: '#/kadro?v=contract', refs: n === 1 ? { playerId: all[0].id } : { playerIds: all.map((p) => p.id), ...(goneY.length ? { youthIds: goneY.map((p) => p.id) } : {}) } });
   }
 }
 /** End a loan: player returns to the parent club (obligation/option handled in transfers). */

@@ -44,6 +44,11 @@ const tr = (v) => String(v).replace('.', ',');
 /** Accessible text, e.g. "Yetenek 3,5 yıldız, potansiyel 4–4,5 yıldız". */
 export function starsText(s) {
   const abT = s.abR && s.abR[0] !== s.abR[1] ? `${tr(s.abR[0])}–${tr(s.abR[1])}` : tr(s.ab);
+  if (globalThis.MJ_LANG === 'en') { // written out in English: the dictionary template for this sentence cannot split "{1}{2}"
+    const n = (v) => String(v); const abE = s.abR && s.abR[0] !== s.abR[1] ? `${n(s.abR[0])}–${n(s.abR[1])}` : n(s.ab);
+    const potE = s.lo == null ? 'potential unknown' : s.lo === s.hi ? `potential ${n(s.hi)} stars` : `potential ${n(s.lo)}–${n(s.hi)} stars`;
+    return `Ability ${abE} stars, ${potE}${s.src === 'report' ? " (scout's view)" : s.src === 'fog' ? ' (estimate)' : ''}`;
+  }
   const pot = s.lo == null ? 'potansiyel bilinmiyor' : s.lo === s.hi ? `potansiyel ${tr(s.hi)} yıldız` : `potansiyel ${tr(s.lo)}–${tr(s.hi)} yıldız`;
   return `Yetenek ${abT} yıldız, ${pot}${s.src === 'report' ? ' (gözlemci görüşü)' : s.src === 'fog' ? ' (tahmin)' : ''}`;
 }

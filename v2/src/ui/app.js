@@ -168,7 +168,7 @@ function renderShell(sc, hash) {
     h('button', { type: 'button', class: 'k-ibtn sh-search-i', onclick: openSearch, 'aria-label': 'Ara', 'data-tip': 'Ara (/)' }, icon('search')),
     h('button', { type: 'button', class: 'k-ibtn sh-bell', onclick: openNotifications, 'aria-label': `Bildirimler${unread ? `: ${unread} okunmamış` : ''}`, 'data-tip': 'Bildirimler' }, icon('bell'), unread ? h('span', { class: 'k-badge k-badge--live' }, unread) : null),
     themeToggle(),
-    h('button', { type: 'button', class: 'sh-date', onclick: () => openCalendar(), 'aria-label': `${fmt.long(sel.date())}, ${fmt.dayName(sel.date())}: takvimi aç`, 'data-tip': 'Takvim' }, h('b', { class: 'sh-date__l' }, fmt.long(sel.date())), h('b', { class: 'sh-date__s' }, fmt.dm(sel.date())), h('small', null, fmt.dayName(sel.date()))),
+    h('button', { type: 'button', class: 'sh-date', onclick: () => openCalendar(), 'aria-label': tl('{d}, {w}: takvimi aç', '{d}, {w}: open the calendar', { d: fmt.long(sel.date()), w: fmt.dayName(sel.date()) }), 'data-tip': 'Takvim' }, h('b', { class: 'sh-date__l' }, fmt.long(sel.date())), h('b', { class: 'sh-date__s' }, fmt.dm(sel.date())), h('small', null, fmt.dayName(sel.date()))),
     devamButton(sc, 'top'));
 
   const tabs = sec && sec.tabs.length ? h('nav', { class: 'sh-tabs', 'aria-label': `${sec.l} alt sayfaları` }, h('div', { class: 'sh-tabs__in' }, sec.tabs.map(([href, l, badge, also]) => {

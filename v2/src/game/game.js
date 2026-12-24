@@ -23,6 +23,7 @@ import { createPerson, validate } from '../world/schema.js';
 import { stream, rngFrom, seedFor } from '../core/rng.js';
 import { nextId, syncSeq } from '../core/ids.js';
 import { addDays, weekday, formatDate, seasonLabel } from '../core/time.js';
+import { L, dataName } from '../career/text.js';
 import { Bus } from '../core/bus.js';
 import { openStore, metaOf } from '../core/store.js';
 import { drain, runSliced, yieldNow } from '../core/sched.js';
@@ -257,7 +258,7 @@ export class Game {
       }
     } else if (e.type === 'draw' && comp && comp.teams.includes(me)) {
       const st = comp.stages[comp.cur], tie = st && st.ties && st.ties.find(t => t.a === me || t.b === me);
-      if (tie) { const opp = W.clubs[tie.a === me ? tie.b : tie.a]; careerMail(W, ctx, { from: comp.name, kind: 'competition', subject: `${comp.name} ${st.name}: rakibimiz ${opp.name}`, body: `${comp.name} ${st.name.toLocaleLowerCase('tr')} kurasında ${opp.name} ile eşleştik. Maç ${formatDate(st.dates[0])} tarihinde ${tie.a === me ? 'kendi sahamızda' : 'deplasmanda'} oynanacak.`, refs: { compId: comp.id } }); }
+      if (tie) { const opp = W.clubs[tie.a === me ? tie.b : tie.a]; careerMail(W, ctx, { from: comp.name, kind: 'competition', subject: L(`${comp.name} ${st.name}: rakibimiz ${opp.name}`, `${dataName(comp.name)}, ${dataName(st.name)}: we face ${opp.name}`), body: L(`${comp.name} ${st.name.toLocaleLowerCase('tr')} kurasında ${opp.name} ile eşleştik. Maç ${formatDate(st.dates[0])} tarihinde ${tie.a === me ? 'kendi sahamızda' : 'deplasmanda'} oynanacak.`, `${dataName(comp.name)}, ${dataName(st.name)} draw: we have been paired with ${opp.name}. The match will be played ${tie.a === me ? 'at home' : 'away'} on ${new Date(st.dates[0] + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}.`), refs: { compId: comp.id } }); }
     } else if (e.type === 'intlCallups') {
       if (me != null) {
         const called = [];

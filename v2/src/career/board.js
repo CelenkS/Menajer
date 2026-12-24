@@ -9,6 +9,8 @@ import { mail, news } from './events.js';
 import { newsText } from './text.js';
 
 export const EXPECT_TR = { title: 'Şampiyonluk', top3: 'İlk üç', europe: 'Avrupa kupası', topHalf: 'İlk yarı', midTable: 'Orta sıralar', avoidRel: 'Ligde kalmak', promotion: 'Şampiyon olup çıkmak', playoff: 'Play-off', promoChallenge: 'Üst sıralar' };
+/** English words for the same targets ("İlk yarı" is the top half of the table, not a match half). */
+export const EXPECT_EN = { title: 'win the title', top3: 'a top-three finish', europe: 'European qualification', topHalf: 'a top-half finish', midTable: 'mid-table', avoidRel: 'avoiding relegation', promotion: 'the title and promotion', playoff: 'a play-off place', promoChallenge: 'a place near the top' };
 
 export function leagueTeams(W, compId) {
   const comp = W.comps && W.comps[compId];

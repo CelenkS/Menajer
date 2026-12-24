@@ -6,6 +6,7 @@ import { table } from '../ds/table.js';
 import { fmt, clubShort, LINE, LINE_NAME } from '../ds/football.js';
 import { sel } from '../port.js';
 import { register, go, refresh } from '../router.js';
+import { tl } from '../../i18n/i18n.js';
 
 const POS_TR = { GK: 'KL', DC: 'STP', DL: 'SLB', DR: 'SĞB', WBL: 'SLK', WBR: 'SĞK', DM: 'DOS', MC: 'OS', ML: 'SLO', MR: 'SĞO', AMC: 'OOS', AML: 'SLK', AMR: 'SĞK', ST: 'FV' };
 const KIND_TR = { qual: 'Eleme', friendly: 'Hazırlık', tour: 'Turnuva' };
@@ -144,7 +145,8 @@ function screen(params) {
   const picker = select(v.nations.map((n) => ({ v: n.code, l: n.name })), v.code, (c) => go(`#/maclar/milli/${c}`), { label: 'Milli takım' });
   const squad = ui.sq === 'ours' ? { ...v, team: { ...t, squad: t.squad.filter((p) => p.ours) } } : v;
   return h('div', { class: 'nt nt5' },
-    pageHead({ title: 'Milli takımlar', sub: `${v.comp.name}${v.comp.winner ? '' : v.comp.qualified.length ? ', turnuva' : ', elemeler'}. Milli aralarda lig maçı oynanmaz; çağrılan oyuncularımız kondisyon kaybederek döner.`,
+    pageHead({ title: 'Milli takımlar', sub: tl('{c}{s}. Milli aralarda lig maçı oynanmaz; çağrılan oyuncularımız kondisyon kaybederek döner.', '{c}{s}. No league matches are played during international breaks; our called-up players come back with lower condition.',
+      { c: v.comp.name, s: v.comp.winner ? '' : v.comp.qualified.length ? tl(', turnuva', ', finals') : tl(', elemeler', ', qualifiers') }),
       actions: h('div', { class: 'nt-pick' }, picker, v.mine && v.code !== v.mine ? btn('Ülkemiz', { kind: 'ghost', size: 's', onClick: () => go(`#/maclar/milli/${v.mine}`) }) : null) }),
     band,
     h('div', { class: 'nt5-top' }, callupsPanel(v, rows), impactPanel(v, rows, after)),

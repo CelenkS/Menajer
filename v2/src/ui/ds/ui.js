@@ -263,8 +263,10 @@ export function duel(label, a, b, o = {}) {
 }
 /** Form string G/B/M as small letters (not colour alone). */
 export function formRow(arr) {
-  return h('span', { class: 'k-form', 'aria-label': `Son maçlar: ${arr.join(' ')}` }, arr.map((r) => h('i', { class: `k-form--${r}` }, r)));
+  return h('span', { class: 'k-form', 'aria-label': `Son maçlar: ${arr.map(formLetter).join(' ')}` }, arr.map((r) => h('i', { class: `k-form--${r}` }, formLetter(r))));
 }
+/** Result letter shown to the player: G/B/M in Turkish, W/D/L in English (the class keeps the Turkish letter). */
+export const formLetter = (r) => (globalThis.MJ_LANG === 'en' ? { G: 'W', B: 'D', M: 'L' }[r] || r : r);
 /** Turkish relative date line. */
 export const when = (iso, now) => `${fmt.day3(iso)} ${fmt.dm(iso)}${now ? `, ${fmt.rel(now, iso)}` : ''}`;
 

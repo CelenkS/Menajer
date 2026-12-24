@@ -18,6 +18,7 @@ import { progressScreen } from './progress.js';
 import { famData, famWord } from './familiarity.js';
 import { SESSION_UNITS } from '../../career/familiarity.js';
 import { AREA_ATTR, KEY_ATTR } from '../../career/util.js';
+import { tl } from '../../i18n/i18n.js';
 
 const ui = { pick: { d: 0, i: 0 }, pl: 'all', plAll: false, ind: { unit: 'all', only: '', sort: { k: 'pos', dir: 1 } } };
 const DAY3 = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
@@ -316,7 +317,7 @@ function weekly() {
 function matchCell(d) {
   const me = sel.me().club; const opp = sel.club(d.m.home === me.id ? d.m.away : d.m.home); const comp = sel.comp(d.m.compId);
   return h('a', { class: 'tn-cell tn-cell--match', href: `#/mac/${d.m.id}`, style: { gridRow: 'span 3' } },
-    h('span', { class: 'tn-m__h' }, crest(opp, 24), h('b', null, `${clubShort(opp)} (${d.m.home === me.id ? 'İ' : 'D'})`)), h('small', null, comp?.short || comp?.name || ''), h('span', { class: 'tn-m__f' }, 'Maç günü'));
+    h('span', { class: 'tn-m__h' }, crest(opp, 24), h('b', null, `${clubShort(opp)} (${d.m.home === me.id ? tl('İ', 'H') : tl('D', 'A')})`)), h('small', null, comp?.short || comp?.name || ''), h('span', { class: 'tn-m__f' }, 'Maç günü'));
 }
 
 // ------------------------------------------------------------------ individual

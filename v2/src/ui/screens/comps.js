@@ -1,6 +1,7 @@
 // Maçlar: own fixtures, league tables (with zones and top scorers), domestic cup bracket, continental competitions
 // (qualifying ties, league phase table, knockout bracket) and the country / club coefficient tables.
-import { h, icon, btn, panel, pageHead, crest, seg, select, empty, formRow, tag, clubName, flag } from '../ds/ui.js';
+import { h, icon, btn, panel, pageHead, crest, seg, select, empty, formRow, formLetter, tag, clubName, flag } from '../ds/ui.js';
+import { tl } from '../../i18n/i18n.js';
 import { leagueChoices } from '../ds/leagues.js';
 import { compLogo, compTitle } from '../ds/complogo.js';
 import { table } from '../ds/table.js';
@@ -148,10 +149,10 @@ function fxRow(f, isNext, tbl) {
   }
   const li = h('li', { class: ['cp-fx__r', isNext && 'is-next'] }, h('a', { href: fxHref(f) },
     h('span', { class: 'cp-fx__d' }, h('b', null, fmt.dayNum(f.date)), h('small', null, fmt.day3(f.date))),
-    h('span', { class: 'cp-fx__c ell' }, comp ? compLogo(comp, 18) : null, h('small', { class: 'ell' }, [comp?.short || comp?.name, typeof f.round === 'number' ? `${f.round}. hafta` : (f.round || f.stageName)].filter(Boolean).join(', '))),
+    h('span', { class: 'cp-fx__c ell' }, comp ? compLogo(comp, 18) : null, h('small', { class: 'ell' }, [comp?.short || comp?.name, comp?.kind !== 'league' && f.rname ? f.rname : typeof f.round === 'number' ? `${f.round}. hafta` : (f.round || f.stageName)].filter(Boolean).join(', '))),
     h('span', { class: 'cp-fx__o ell' }, crest(o, 22), h('b', { class: 'ell' }, o.name), h('small', { class: 'mu' }, home ? 'İç saha' : 'Deplasman')),
     meta,
-    h('span', { class: 'cp-fx__s' }, f.result ? [h('i', { class: ['cp-res', `k-form--${r}`] }, r), h('b', { class: 'num' }, `${f.result[0]}–${f.result[1]}`)] : isNext ? tag('Sıradaki', 'acc') : h('span', { class: 'mu' }, fmt.rel(sel.date(), f.date)))),
+    h('span', { class: 'cp-fx__s' }, f.result ? [h('i', { class: ['cp-res', `k-form--${r}`] }, formLetter(r)), h('b', { class: 'num' }, `${f.result[0]}–${f.result[1]}`)] : isNext ? tag('Sıradaki', 'acc') : h('span', { class: 'mu' }, fmt.rel(sel.date(), f.date)))),
     ctxBtn(() => fxMenu(f), { title: () => `${o.name}, ${fmt.dm(f.date)}`, label: 'Maç işlemleri' }));
   return ctxOn(li, () => fxMenu(f), { title: `${o.name}, ${fmt.dm(f.date)}` });
 }
@@ -236,7 +237,7 @@ function posChart(hist, n) {
   const best = Math.min(...hist.map((x) => x.pos)), worst = Math.max(...hist.map((x) => x.pos));
   const last = hist[hist.length - 1];
   return h('figure', { class: 'cpx-pc' },
-    s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Sıra grafiği: ${hist.map((x) => `${x.r}. hafta ${x.pos}.`).join(', ')}` },
+    s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': tl('Sıra grafiği: {l}', 'Position chart: {l}', { l: hist.map((x) => tl('{r}. hafta {p}.', 'matchday {r} {p}', { r: x.r, p: x.pos })).join(', ') }) },
       [1, Math.ceil(n / 2), n].map((p) => [s('line', { x1: pl, x2: W - pr, y1: Y(p), y2: Y(p), class: 'cpx-pc__g' }), s('text', { x: pl - 6, y: Y(p) + 3, 'text-anchor': 'end', class: 'cpx-pc__ax' }, String(p))]).flat(),
       s('path', { d, class: 'cpx-pc__l' }),
       hist.map((x, i) => s('circle', { cx: X(i), cy: Y(x.pos), r: i === hist.length - 1 ? 4 : 2.2, class: i === hist.length - 1 ? 'cpx-pc__now' : 'cpx-pc__dot' }, s('title', null, `${x.r}. hafta: ${x.pos}. (${x.pts} puan)`))),
@@ -430,7 +431,11 @@ function cupStatus(comp) {
     return { text: comp.teams && !comp.teams.includes(id) ? 'Bu kupada yer almıyoruz' : `İlk tur, ${drawOf(ko[0])}` };
   }
   const s = ko[k]; const t = s.ties.find((x) => x.a === id || x.b === id); const v = tieView(t);
-  if (t.winner != null && t.winner !== id) return { text: `Kupaya veda ettik: ${s.name}, ${oppName(t)}${v.sa != null ? ` (${t.a === id ? v.sa : v.sb}–${t.a === id ? v.sb : v.sa})` : ''}`, kpi: { l: 'Elendiğimiz tur', v: s.name } };
+  if (t.winner != null && t.winner !== id) {
+    const x = t.a === id ? v.sa : v.sb, y = t.a === id ? v.sb : v.sa; // level on goals and still out: penalties (said, or 1–1 reads like a mistake)
+    const sc = v.sa == null ? '' : x === y ? tl(' ({x}–{y}, penaltılarla)', ' ({x}–{y}, on penalties)', { x, y }) : ` (${x}–${y})`;
+    return { text: tl('Kupaya veda ettik: {s}, {o}{sc}', 'Knocked out of the cup: {s}, {o}{sc}', { s: s.name, o: oppName(t), sc }), kpi: { l: 'Elendiğimiz tur', v: s.name } };
+  }
   if (t.winner === id) return k === ko.length - 1 ? { text: 'Kupayı kazandık', kpi: { l: 'Sonuç', v: 'Şampiyon' } } : { text: `${s.name} geçildi; ${ko[k + 1].name}, ${drawOf(ko[k + 1])}`, kpi: { l: 'Sıradaki tur', v: ko[k + 1].name } };
   return { text: `${s.name}: ${oppName(t)}${v.date ? `, ${fmt.long(v.date)}` : ''}`, kpi: { l: 'Şu anki tur', v: s.name } };
 }
