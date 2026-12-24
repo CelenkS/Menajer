@@ -12,9 +12,9 @@
  * Main thread. @module render3d/floodlit
  */
 let U = null;
-/** @param {any} THREE @returns {{uFlOn:{value:number}, uFlAmb:{value:number}}} shared uniforms */
+/** @param {any} THREE @returns {{uFlOn:{value:number}, uFlAmb:{value:number}, uFlSpill:{value:number}}} shared uniforms */
 export function floodLit(THREE) {
-  if (!U) U = { uFlOn: { value: 0 }, uFlAmb: { value: 0.16 } };
+  if (!U) U = { uFlOn: { value: 0 }, uFlAmb: { value: 0.16 }, uFlSpill: { value: 0.26 } };
   return U;
 }
 /** @param {any} u floodLit() @param {boolean} on night only */
@@ -22,7 +22,7 @@ export function setFloodLit(u, on) { u.uFlOn.value = on ? 1 : 0; }
 
 /** The light field (pure maths, mirrored by floodAtJs for tests). World: three axes, x 0..105 along, z 0..68 across. */
 export const FLOODLIT_GLSL = `
-uniform float uFlOn; uniform float uFlAmb;
+uniform float uFlOn; uniform float uFlAmb; uniform float uFlSpill;
 float flPool(vec2 p, vec2 c, float s) { vec2 d = p - c; return exp(-dot(d, d) / s); }
 float floodAt(vec3 w) {
   if (uFlOn < 0.5) return 1.0;
@@ -35,15 +35,19 @@ float floodAt(vec3 w) {
   float f = 0.42 + 0.8 * (1.0 - exp(-1.4 * pool));
   f *= 1.0 - 0.88 * smoothstep(0.0, 11.0, d);             // spill dies quickly outside the pitch: the stands sit in the dark
   f *= 1.0 - 0.6 * smoothstep(3.0, 20.0, w.y);            // the banks aim down: high rows and the roof get almost nothing
+  // spill: the edge of the beams still grazes the lower stands, so the first rows of the crowd read in a soft wash that
+  // fades with distance from the pitch and up the tier (the upper tier and the roof stay dark)
+  f = max(f, uFlSpill * exp(-d / 20.0) * (1.0 - 0.7 * smoothstep(2.0, 24.0, w.y)) * smoothstep(1.0, 5.0, d));
   return f;
 }`;
-/** JS mirror of floodAt (tests, tools). @param {number} x @param {number} y height @param {number} z */
-export function floodAtJs(x, y, z) {
+/** JS mirror of floodAt (tests, tools). @param {number} x @param {number} y height @param {number} z @param {number} [spill] uFlSpill */
+export function floodAtJs(x, y, z, spill = 0.26) {
   const sm = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   const ox = Math.max(-x, x - 105, 0), oz = Math.max(-z, z - 68, 0); const d = Math.hypot(ox, oz);
   const pl = (cx, cz, s) => Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / s);
   const pool = pl(22, 13, 330) + pl(83, 13, 330) + pl(22, 55, 330) + pl(83, 55, 330) + 0.85 * pl(52.5, 20, 260) + 0.85 * pl(52.5, 48, 260);
-  return (0.42 + 0.8 * (1 - Math.exp(-1.4 * pool))) * (1 - 0.88 * sm(0, 11, d)) * (1 - 0.6 * sm(3, 20, y));
+  const f = (0.42 + 0.8 * (1 - Math.exp(-1.4 * pool))) * (1 - 0.88 * sm(0, 11, d)) * (1 - 0.6 * sm(3, 20, y));
+  return Math.max(f, spill * Math.exp(-d / 20) * (1 - 0.7 * sm(2, 24, y)) * sm(1, 5, d));
 }
 
 /**
