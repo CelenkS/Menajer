@@ -200,10 +200,17 @@ function athleteMaterial(THREE, A, tex, gk, look, faceV) {
         if (reg > 0.5 && reg < 3.5) reflectedLight.directDiffuse *= 1.0 + 0.45 * fFr * fFr;   /* cloth sheen: woven fabric stays bright towards the silhouette */
         /* rim (uRimS: power, white share, gain): by day a faint sky edge tinted by the cloth; at night a hard, mostly white
            backlight from the floodlights, strongest on shoulders and head, so players stand out from the grass */
-        totalEmissiveRadiance += uRim * pow(fFr, uRimS.x) * (0.3 + 0.7 * saturate(normal.y + 0.45)) * mix(0.25 + diffuseColor.rgb, vec3(1.0), uRimS.y) * uRimS.z;
+        /* kept a thin edge: the band is capped to a few pixels from the silhouette (close-ups otherwise light whole
+           shoulders, which face a low camera at a grazing angle), and pale albedo (white kits, already near the top of
+           the curve under the floodlights) takes far less of it, so it never blooms into a glow */
+        { float rimPx = (1.0 - fFr) / max(fwidth(fFr), 1e-3);
+          float rimThin = 1.0 - smoothstep(1.2, 3.5, rimPx);
+          float rimLum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+          float rimK = rimThin * (1.0 - 0.72 * smoothstep(0.25, 0.75, rimLum));
+          totalEmissiveRadiance += uRim * pow(fFr, uRimS.x) * (0.3 + 0.7 * saturate(normal.y + 0.45)) * mix(0.25 + diffuseColor.rgb, vec3(1.0), uRimS.y) * uRimS.z * rimK; }
         if (reg < 0.5 || reg > 6.5) { float sss = pow(saturate(1.0 - abs(dot(normal, normalize(vViewPosition)))), 2.0); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.5, 0.18, 0.1) * sss * 0.18; }`);
   };
-  m.customProgramCacheKey = () => 'athlete-5';
+  m.customProgramCacheKey = () => 'athlete-6';
   return m;
 }
 /** Hairline height above the eyes (m) at angle a round the head (0 front, ±π back), per style. Pure. */
