@@ -1173,3 +1173,5 @@ a.gx-scs__i{color:inherit;text-decoration:none} a.gx-scs__i:hover b{color:var(--
   .bd2-terms .k-seg{display:flex;width:100%;max-width:100%;box-sizing:border-box}
   :root[data-skin=stad] .bd2-terms .k-seg button{flex:1 1 auto;min-width:0;padding:0 6px;white-space:nowrap}
 }
+/* G12 season review: the board-confidence bar fills its column (a 64px bar beside "%100" read as nearly empty) */
+.sz-conf .k-bar{display:block;width:100%;height:6px;border-radius:3px}

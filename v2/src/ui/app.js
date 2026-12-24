@@ -312,6 +312,9 @@ export async function busy(label, fn, o = {}) {
  */
 export async function devam(o = {}) {
   if (state.devamBusy) { if (state.adv) state.adv.pace = 0; return; }   // a second press while days run: skip the waiting
+  // the season review waits to be closed ("Yeni sezona başla"): Devam takes you there instead of creeping a day at a
+  // time behind it (each day used to bounce back to the review, and the new season's messages never surfaced)
+  if (sel.reviewPending?.() != null) { toast(tl('Önce sezon değerlendirmesini kapat', 'Close the season review first'), { key: 'review' }); return go('#/sezon-sonu'); }
   // a date target that a match interrupted is resumed by the plain Devam; any other explicit choice drops it
   const goal = pendingGoal();
   if (!o.mode && goal) o = { ...o, mode: 'date', until: goal.until };

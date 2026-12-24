@@ -7,6 +7,7 @@ import { fmt, clubShort, expText } from '../ds/football.js';
 import { sel, act } from '../port.js';
 import { register, go } from '../router.js';
 import { openBid } from './transfer.js';
+import { tl } from '../../i18n/i18n.js';
 
 const POS_TR = { GK: 'KL', DC: 'STP', DL: 'SLB', DR: 'SĞB', WBL: 'SLK', WBR: 'SĞK', DM: 'DOS', MC: 'OS', ML: 'SLO', MR: 'SĞO', AMC: 'OOS', AML: 'SLK', AMR: 'SĞK', ST: 'FV' };
 const VERDICT = { great: ['Beklentinin üzerinde', 'acc'], good: ['Hedef tuttu', 'acc'], neutral: ['İdare eder', 'mu'], bad: ['Beklentinin altında', 'warn'], sacked: ['Görevden alındın', 'neg'] };
@@ -203,6 +204,11 @@ function history() {
         : empty('book', 'Rekor yok', 'İlk sezon oynandığında rekorlar tutulmaya başlar.'))));
 }
 
-register({ id: 'season-review', path: 'sezon-sonu', section: 'home', title: 'Sezon değerlendirmesi', render: review });
+register({ id: 'season-review', path: 'sezon-sonu', section: 'home', title: 'Sezon değerlendirmesi', render: review,
+  // while the review waits, Devam is its "Yeni sezona başla" (the shell's Devam would only send you back here)
+  devam: (p) => { const pend = sel.reviewPending ? sel.reviewPending() : null; if (pend == null || (p && p.y != null && +p.y !== pend)) return null;
+    const v = sel.seasonReview ? sel.seasonReview(pend) : null; const job = !!(v && v.sacked) || !sel.me().club;
+    return { label: job ? 'İş piyasası' : 'Yeni sezon', short: job ? 'İş ara' : 'Başla', sub: tl('Değerlendirmeyi kapat', 'Close the review'), botSub: job ? tl('İş piyasası', 'Job market') : tl('Yeni sezon', 'New season'),
+      run: () => { act.reviewSeen?.(pend); go(job ? '#/kariyer/isler' : '#/merkez'); } }; } });
 register({ id: 'season-review-y', path: 'sezon/:y', section: 'club', title: 'Sezon değerlendirmesi', render: review });
 register({ id: 'history', path: 'kulup/tarih', section: 'club', title: 'Tarih kitabı', render: history });

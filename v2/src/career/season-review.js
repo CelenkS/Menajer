@@ -121,7 +121,9 @@ function build(W, rec) {
         value: k === 'topScorer' ? `${x.n} gol` : k === 'topAssists' ? `${x.n} asist` : k === 'goalkeeper' ? `${x.cs} gol yemediği maç` : x.avg != null ? `Ortalama ${x.avg.toFixed(2)}` : '' });
     }
     if (A.manager) out.awards.items.push({ k: 'manager', label: AWARD_LABEL.manager, personId: A.manager.personId, name: W.people[A.manager.personId] ? W.people[A.manager.personId].name : '–', clubId: A.manager.clubId, clubName: clubName(W, A.manager.clubId), mine: !!(W.me && A.manager.personId === W.me.personId), value: `${A.manager.pos}. sıra` });
-    out.awards.team = (A.team || []).map((id) => { const p = W.players[id]; return { playerId: id, name: playerName(W, id), pos: p ? p.pos[0] : null, g: p ? POS_GROUP(p.pos[0]) : 'M', clubId: p ? p.clubId : null, clubName: p ? clubName(W, p.clubId) : '', mine: !!(p && p.clubId === cid) }; });
+    // the club he played the season for: a player whose deal ran out on 30 June has no club when the review opens
+    const seasonClub = (p) => { const hx = (p.history || []).slice().reverse().find((x) => x.how === 'contractEnd' && x.to === seasonEnd(Y)); return hx ? hx.clubId : p.clubId; };
+    out.awards.team = (A.team || []).map((id) => { const p = W.players[id]; const c = p ? seasonClub(p) : null; return { playerId: id, name: playerName(W, id), pos: p ? p.pos[0] : null, g: p ? POS_GROUP(p.pos[0]) : 'M', clubId: c, clubName: c != null ? clubName(W, c) : '', mine: c != null && c === cid }; });
   }
   if (aw.world && aw.world.ballon) out.awards.world.push(...aw.world.ballon.slice(0, 3).map((x, i) => ({ k: 'ballon', label: i === 0 ? AWARD_LABEL.ballon : `Yılın Futbolcusu ${i + 1}.`, rank: i + 1, playerId: x.playerId, name: playerName(W, x.playerId), clubId: x.clubId, clubName: clubName(W, x.clubId), mine: x.clubId === cid })));
   if (aw.world && aw.world.boot) out.awards.world.push({ k: 'boot', label: AWARD_LABEL.boot, playerId: aw.world.boot.playerId, name: playerName(W, aw.world.boot.playerId), clubId: aw.world.boot.clubId, clubName: clubName(W, aw.world.boot.clubId), value: `${aw.world.boot.n} gol`, mine: aw.world.boot.clubId === cid });
