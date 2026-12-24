@@ -271,6 +271,9 @@
 .k-sh__b{padding:var(--sp-5) var(--sp-6) var(--sp-6);overflow:auto;flex:1;min-height:0}
 .k-sh__p{color:var(--tx2);margin-bottom:var(--sp-5);max-width:60ch}
 .k-sh__f{display:flex;justify-content:flex-end;gap:var(--sp-2);margin-top:var(--sp-5)}
+/* narrow screens: footer buttons wrap instead of widening the sheet body (a nowrap row set the grid track wider than the phone) */
+.k-sh__f{flex-wrap:wrap}
+@media (max-width:560px){.k-sh__f > .k-btn{flex:1 1 auto}}
 @keyframes k-fade{from{opacity:0}}
 @keyframes k-rise{from{transform:translateY(10px);opacity:0}}
 @keyframes k-slide{from{transform:translateX(30px);opacity:0}}
