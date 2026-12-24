@@ -165,7 +165,7 @@ function todo4() {
   const ob = sel.onboarding?.(); if (ob && !ob.done) { if (!ob.tactics) add('lo', 'tactic', 'Taktiği kur', 'Kadroya göre oyun tarzı ve diziliş', '#/taktik/kur', 'Başla', 'ok'); if (!ob.training) add('lo', 'train', 'Antrenmanı planla', 'Haftalık program', '#/antrenman', 'Başla', 'ok'); }
   // quiet days: what is coming up (the window, the next match, the board's long-term asks)
   const w = sel.window?.();
-  if (out.length < 3 && w && w.open && w.days > 7 && w.closes) add('lo', 'transfer', tl('{n} transfer dönemi açık', 'The {n} transfer window is open', { n: w.name || '' }), tl('{d} tarihinde kapanıyor', 'Closes on {d}', { d: fmt.long(w.closes) }), '#/transfer', tl('{n} gün', '{n} days', { n: w.days }), 'info');
+  if (out.length < 3 && w && w.open && w.days > 7 && w.closes) add('lo', 'transfer', tl('{n} transfer dönemi açık', 'The {n} transfer window is open', { n: tl(w.name || '', w.name === 'Ara' ? 'January' : 'summer') }), tl('{d} tarihinde kapanıyor', 'Closes on {d}', { d: fmt.long(w.closes) }), '#/transfer', tl('{n} gün', '{n} days', { n: w.days }), 'info');
   const nf = sel.nextFixture(); const nd = nf ? fmt.diff(sel.date(), nf.date) : null;
   if (out.length < 3 && nf && nd > 0) add('lo', 'whistle', tl('Sıradaki maç: {o}', 'Next match: {o}', { o: oppOf(nf).name }), `${compName(nf)} · ${roundName(nf)}`, '#/taktik/rakip', tl('{n} gün', '{n} days', { n: nd }), 'info');
   for (const v of (sel.me().club.board?.vision || []).slice(0, Math.max(0, 3 - out.length))) add('lo', 'briefcase', v.text, 'Yönetimin sezon isteği', '#/kulup', 'Hedef', 'ok');

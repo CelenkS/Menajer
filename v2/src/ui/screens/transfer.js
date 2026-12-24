@@ -20,6 +20,7 @@ import * as R2 from '../../match/roles2.js';
 import { POS_GROUP } from '../../match/roles1.js';
 import { v2 as tacV2, defsOf, GROUP_NAME } from './ipoop.js';
 import { starRow } from '../ds/stars.js';
+import { tl } from '../../i18n/i18n.js';
 
 /** Text library, loaded by the game port after this module: read lazily. */
 const Script = () => /** @type {any} */ (globalThis).Script || null;
@@ -426,9 +427,11 @@ export function reveal(pid) {
 }
 
 // ------------------------------------------------------------------ shared
+/** Window name for text: the port says 'Ara'/'Yaz'; English 'Ara' must read January, not the verb 'search'. */
+const winEn = (w) => (w.name === 'Ara' ? 'January' : 'Summer');
 function transferHead(sub, o = {}) {
   const fin = sel.finance(); const w = sel.window();
-  const line = w.open ? (w.days > 0 ? `${w.name} transfer dönemi açık, ${w.days} gün kaldı` : `${w.name} transfer dönemi açık, son gün`) : (w.opens ? `${w.name} dönemi ${fmt.long(w.opens)} tarihinde açılıyor` : 'Transfer dönemi kapalı');
+  const line = w.open ? (w.days > 0 ? tl('{n} transfer dönemi açık, {d} gün kaldı', '{n} transfer window open, {d} days left', { n: tl(w.name, winEn(w)), d: w.days }) : tl('{n} transfer dönemi açık, son gün', '{n} transfer window open, last day', { n: tl(w.name, winEn(w)) })) : (w.opens ? tl('{n} dönemi {d} tarihinde açılıyor', '{n} window opens on {d}', { n: tl(w.name, winEn(w)), d: fmt.long(w.opens) }) : 'Transfer dönemi kapalı');
   // the tab's own name goes to the top bar; the line under it always tells the window
   return pageHead({ title: o.title || sub || 'Transfer', sub: line,
     kpis: o.kpis === false ? null : [{ l: 'Transfer bütçesi', v: fmt.money(fin.transferBudget) }, { l: 'Maaş alanı', v: fmt.money(Math.max(0, fin.wageBudget - (fin.wageBill ?? fin.wages))), sub: '/hf' }, { l: 'Takip', v: String(sel.shortlist().length), sub: 'oyuncu' }] });
@@ -492,7 +495,7 @@ function windowCard(w) {
   const len = w.name === 'Ara' ? 31 : 70; const left = w.open ? Math.max(0, w.days ?? 0) : 0;
   const pct = w.open ? Math.max(4, Math.min(100, Math.round((1 - left / len) * 100))) : 0;
   return h('a', { class: ['gx-trw', w.open ? 'is-open' : 'is-shut', w.open && left <= 3 && 'is-late'], href: '#/transfer/son-gun' },
-    h('small', null, `${w.name} transfer dönemi`),
+    h('small', null, tl('{n} transfer dönemi', '{n} transfer window', { n: tl(w.name, winEn(w)) })),
     h('b', null, w.open ? (left ? `${left} gün` : 'Son gün') : 'Kapalı'),
     h('span', null, w.open ? (w.closes ? `Kapanış ${fmt.long(w.closes)}` : 'Dönem açık') : (w.opens ? `${fmt.long(w.opens)} açılıyor` : 'Dönem dışı')),
     h('i', { class: 'gx-trw__bar', 'aria-hidden': 'true' }, h('em', { style: { width: `${pct}%` } })));
@@ -644,7 +647,7 @@ function deadlineDay() {
   const D = sel.deadline ? sel.deadline() : null; const w = sel.window(); const me = sel.me().club.id;
   const today = D && D.date === sel.date();
   if (!today) {
-    return h('div', null, transferHead('Son gün'), panel(null, {}, empty('clock', 'Bugün son gün değil', w.open ? `${w.name} transfer dönemi ${fmt.long(w.closes)} gece yarısı kapanıyor. O gün bu ekran saat saat canlı oynanır; Devam seni buraya getirir.` : `${w.name} dönemi ${fmt.long(w.opens)} tarihinde açılıyor.`, btn('Transfer merkezi', { kind: 'sec', href: '#/transfer' }))));
+    return h('div', null, transferHead('Son gün'), panel(null, {}, empty('clock', 'Bugün son gün değil', w.open ? tl('{n} transfer dönemi {d} gece yarısı kapanıyor. O gün bu ekran saat saat canlı oynanır; Devam seni buraya getirir.', 'The {n} transfer window closes at midnight on {d}. That day this screen plays out live hour by hour; Continue brings you here.', { n: tl(w.name, winEn(w)), d: fmt.long(w.closes) }) : tl('{n} dönemi {d} tarihinde açılıyor.', '{n} window opens on {d}.', { n: tl(w.name, winEn(w)), d: fmt.long(w.opens) }), btn('Transfer merkezi', { kind: 'sec', href: '#/transfer' }))));
   }
   const hr = Math.min(HOURS, D.hour || 0); const closed = !!D.closed || hr >= HOURS; const blk = sel.blocking?.() || null;
   const feed = (D.feed || []).slice().reverse();
