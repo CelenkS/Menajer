@@ -2797,6 +2797,7 @@ export const EN = {
 "Sonraki ay":"Next month",
 "Sonraki pozisyona geçiliyor":"Moving to the next chance",
 "Sonuca git":"Skip to result",
+"Maç sona kadar oynatılıyor":"Playing the match to the end",
 "Sorumluluklar":"Responsibilities",
 "Soğukkanlı":"Composed",
 "Sponsorluk":"Sponsorship",

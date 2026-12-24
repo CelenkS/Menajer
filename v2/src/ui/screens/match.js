@@ -655,8 +655,21 @@ export function mountMatch(root, o) {
   function askSkip() {
     const dlg = h('div', { class: 'mx-dlg', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Sonuca git' },
       h('p', null, 'Maç sona kadar oynatılacak. Değişiklik ve taktik yapamazsınız.'),
-      h('div', { class: 'mx-dlg__b' }, btn('Vazgeç', () => dlg.remove()), btn('Sonuca git', () => { dlg.remove(); SFX.stop(); D.skipToEnd(); }, { cls: 'mx-btn--pri' })));
+      h('div', { class: 'mx-dlg__b' }, btn('Vazgeç', () => dlg.remove()), btn('Sonuca git', () => { dlg.remove(); SFX.stop(); runSkip(); }, { cls: 'mx-btn--pri' })));
     stage.appendChild(dlg); dlg.querySelector('.mx-btn--pri').focus();
+  }
+  /** the rest of the match is played in slices (highlights.js skipToEnd): a scrim over the whole screen blocks the controls
+   *  and shows how far it got; the full-time card replaces it. Leaving the screen stops it where it is (resumable). */
+  function runSkip() {
+    if (st.skipping) return; st.skipping = true;
+    const bar = h('i', { class: 'mx-busy__bar' }); const min = h('b', { class: 'mx-busy__m' }, `${S.minute | 0}'`);
+    const prog = h('div', { class: 'mx-busy__t', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '90', 'aria-valuenow': String(S.minute | 0), 'aria-label': 'Maç sona kadar oynatılıyor' }, bar);
+    const scrim = h('div', { class: 'mx-busy', role: 'alertdialog', 'aria-modal': 'true', 'aria-busy': 'true', 'aria-label': 'Maç sona kadar oynatılıyor' },
+      h('div', { class: 'mx-busy__c' }, h('p', null, 'Maç sona kadar oynatılıyor'), min, prog));
+    root.append(scrim);
+    const show = (m) => { const v = Math.max(0, Math.min(90, m | 0)); min.textContent = `${v}'`; bar.style.width = `${(v / 90) * 100}%`; prog.setAttribute('aria-valuenow', String(v)); };
+    show(S.minute);
+    D.skipToEnd(show, () => !st.destroyed && !st.suspended).then(() => { st.skipping = false; scrim.remove(); if (!st.destroyed) renderControls(); });
   }
 
   // ---------- commentary ticker under the pitch (desktop): the latest lines, the newest bright ----------
@@ -903,6 +916,7 @@ export function mountMatch(root, o) {
 
   // ---------- keyboard ----------
   function onKey(e) {
+    if (st.skipping) return;
     if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
     if (st.cer) { if (e.key !== 'Shift' && e.key !== 'Control' && e.key !== 'Alt' && e.key !== 'Meta') endCere(); return; }
     const lk = e.key.length === 1 ? e.key.toLocaleLowerCase('en') : '';

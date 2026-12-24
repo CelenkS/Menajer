@@ -189,7 +189,7 @@
   :root[data-skin=stad] .sh-bot>a.is-on{color:var(--gold2);background:rgba(217,180,106,.10)} :root[data-skin=stad] .sh-bot>a.is-on .ic{color:var(--gold2)}
   :root[data-skin=stad] .sh-devam-w--bot>.sh-devam--bot{height:100%;min-height:50px;padding:4px 8px;border-radius:18px;display:grid;justify-items:center;align-content:center;gap:2px;text-align:center}
   :root[data-skin=stad] .sh-devam-w--bot>.sh-devam--bot .sh-devam__tx{justify-items:center;max-width:100%}
-  :root[data-skin=stad] .sh-devam-w--bot>.sh-devam--bot .sh-devam__l{font-size:17px}
+  :root[data-skin=stad] .sh-devam-w--bot>.sh-devam--bot .sh-devam__l{font-size:17px;white-space:nowrap} /* two-word labels ("Maç günü") stay on one line */
   :root[data-skin=stad] .sh-devam-w--bot>.sh-devam--bot small{font-size:10.5px}
   :root[data-skin=stad] .sh-devam__more--bot{top:-8px;right:-4px;width:24px;height:24px;background:#1A1306;box-shadow:0 0 0 2px #0A1230,inset 0 0 0 1px rgba(217,180,106,.5)}
   :root[data-skin=stad] .sh-rail{padding:0}

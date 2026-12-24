@@ -430,3 +430,11 @@ button.mx-sq__r{cursor:pointer} button.mx-sq__r:hover{background:var(--mx-s2)} b
 /* light theme: the page tokens turn pale, but the match screen keeps its night ink (light text on dark glass), so pin
    its surfaces to the night values instead of inheriting the light ones (unreadable pale text on pale panels before) */
 :root[data-theme=light] .mx{--mx-bg:#0E1416;--mx-s1:#151D20;--mx-s2:#1C262A;--mx-s3:#253236;--mx-rule:#27353A;--mx-rule2:#36474D;color-scheme:dark}
+/* "Sonuca git" in progress (match.js runSkip): blocks the controls while the rest of the match is played in slices */
+.mx-busy{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(6,10,12,.55);backdrop-filter:blur(3px)}
+.mx-busy__c{display:grid;gap:10px;justify-items:center;min-width:min(300px,86vw);padding:18px 22px;border-radius:var(--mx-korner);background:var(--mx-glass);box-shadow:0 12px 40px rgba(0,0,0,.5),inset 0 0 0 1px var(--mx-line);color:var(--mx-tx)}
+.mx-busy__c p{margin:0;font-size:15px}
+.mx-busy__m{font:800 28px/1 var(--mx-f);font-variant-numeric:tabular-nums}
+.mx-busy__t{width:100%;height:6px;border-radius:3px;background:var(--mx-s3);overflow:hidden}
+.mx-busy__bar{display:block;height:100%;width:0;background:var(--mx-acc);transition:width .2s linear}
+@media (prefers-reduced-motion:reduce){.mx-busy__bar{transition:none}}

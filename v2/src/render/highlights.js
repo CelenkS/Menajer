@@ -176,7 +176,7 @@ export function createDirector(match, o = {}) {
   D.update = (dt) => {
     dt = Math.min(dt, 0.1); D.jumped = false;
     if (D.replay) return updateReplay(dt);
-    if (D.paused || D.state === 'ht' || D.state === 'ft') { D.sample = tape.sample(D.ph, D.sample || undefined); return D.sample; }
+    if (D.paused || D.busy || D.state === 'ht' || D.state === 'ft') { D.sample = tape.sample(D.ph, D.sample || undefined); return D.sample; }
     // skill emphasis: brief slow motion for successful moves at normal speeds
     const em = track.emphasisAt(D.ph); const want = em && em.success && D.speed <= 2 && D.mode !== 'key' ? 0.5 : 1;
     D.rate += (want - D.rate) * Math.min(1, dt * 8); D.emphasis = em && em.success ? em : null;
@@ -244,9 +244,24 @@ export function createDirector(match, o = {}) {
     D.skipping = true; dispatch(to, { skipping: true, all: true }); D.skipping = false;
     D.ph = to; D.jumped = true; D.fade = 0.4; D.replay = null; D.pendingReplay = null; D.cut = null;
   };
-  /** Run the engine to the end (Sonuca git): no rendering, events still dispatched (skipped). */
-  D.skipToEnd = () => { D.replay = null; D.pendingReplay = null; let n = 0; while (S.phase !== 'ft' && n++ < 200000) { if (S.phase === 'ht') { match.resume && match.resume(); } match.step(TICK); const f = tape.push(S); f.dir = S.dir ? S.dir.slice() : null; D.run.push(f); }
-    dispatch(1e9, { skipping: true }); D.ph = tape.end; D.state = 'ft'; o.onPhase && o.onPhase('ft'); };
+  /**
+   * Run the engine to the end (Sonuca git): no rendering, events still dispatched (skipped). Works in ~30 ms slices so
+   * the page never freezes (a whole match is tens of thousands of ticks, several seconds of work); `update()` holds the
+   * picture while it runs. `onProgress(minute)` after each slice; `alive()` false stops early (the screen was left) and
+   * the match stays at the tick it reached. Resolves true at full time.
+   * @param {(min:number)=>void} [onProgress] @param {()=>boolean} [alive] @returns {Promise<boolean>}
+   */
+  D.skipToEnd = (onProgress, alive) => new Promise((resolve) => {
+    D.replay = null; D.pendingReplay = null; D.busy = true; let n = 0;
+    const slice = () => {
+      if (alive && !alive()) { D.busy = false; resolve(false); return; }
+      const t0 = performance.now();
+      while (S.phase !== 'ft' && n < 200000 && performance.now() - t0 < 30) { n++; if (S.phase === 'ht') { match.resume && match.resume(); } match.step(TICK); const f = tape.push(S); f.dir = S.dir ? S.dir.slice() : null; D.run.push(f); }
+      if (S.phase !== 'ft' && n < 200000) { if (onProgress) onProgress(S.minute); setTimeout(slice, 0); return; }
+      D.busy = false; dispatch(1e9, { skipping: true }); D.ph = tape.end; D.state = 'ft'; o.onPhase && o.onPhase('ft'); resolve(true);
+    };
+    slice();
+  });
 
   // ---------------- replays ----------------
   function startReplay(e, full = false) {
