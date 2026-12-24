@@ -171,7 +171,7 @@ function openMenu(pid, c) {
         h('span', { class: 'fmt-sqm__r' }, ovr(p), starsEl(p, { size: 's' }),
           h('span', { class: ['num', 'fmt-cond', p.cond < 75 ? 'is-lo' : p.cond < 90 ? 'is-mid' : 'is-hi'] }, `Kondisyon %${p.cond}`),
           mo != null ? h('span', { class: 'mu' }, `Moral: ${moraleWord(mo)}`) : null),
-        unavailable(p) ? h('span', { class: 'k-tag k-tag--neg' }, p.inj ? `Sakat${p.inj.type ? `: ${p.inj.type}` : ''}` : 'Cezalı') : null),
+        unavailable(p) ? h('span', { class: 'k-tag k-tag--neg' }, p.inj ? `Sakat${p.inj.name || p.inj.type ? `: ${String(p.inj.name || p.inj.type).toLocaleLowerCase('tr')}` : ''}` : 'Cezalı') : null),
       btn('Profil', { kind: 'sec', size: 's', icon: 'user', href: `#/oyuncu/${p.id}`, title: 'Oyuncunun profilini aç', attrs: { onclick: () => hd?.close() } })),
     h('div', { class: 'fmt-sqm__b' }, row2),
     full && w.kind !== 'bench' ? h('p', { class: 't-s mu fmt-sqm__n' }, `Yedek kulübesi dolu (${BENCH_MAX}/${BENCH_MAX}). Yedeğe almak için önce bir yedeği çıkar ya da "Yer değiştir" ile bir yedekle değiştir.`) : null,

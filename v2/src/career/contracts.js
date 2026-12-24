@@ -270,7 +270,9 @@ export function expiryWarn(W, ctx) {
     const n = ps.length;
     const subject = n === 1
       ? L(`${ps[0].name}: sözleşme ${st} ay sonra bitiyor`, `${ps[0].name}: contract expires in ${st} months`)
-      : L(`${n} oyuncunun sözleşmesi ${st} ay içinde bitiyor`, `${n} contracts expire within ${st} months`);
+      : (() => { const sn = n - aca.length, ya = aca.length && sn ? L(` (+${aca.length} altyapı)`, ` (+${aca.length} academy)`) : '';
+        return sn ? L(`${sn} oyuncunun sözleşmesi ${st} ay içinde bitiyor${ya}`, `${sn} contract${sn === 1 ? '' : 's'} expire${sn === 1 ? 's' : ''} within ${st} months${ya}`)
+          : L(`Altyapıdan ${n} oyuncunun sözleşmesi ${st} ay içinde bitiyor`, `${n} academy contract${n === 1 ? '' : 's'} expire${n === 1 ? 's' : ''} within ${st} months`); })();
     const when = one ? L(`${one.tr} tarihinde`, `on ${one.en}`) : L(`${st} ay içinde`, `within ${st} months`);
     const keyLine = key.length ? L(`${key.length === 1 ? 'Kilit oyuncumuz' : 'Kilit oyuncularımız'} ${nameList(key)}: ${pre && nowOpen ? `yabancı kulüpler artık ön sözleşme teklif edebilir, bedelsiz ${key.length === 1 ? 'gidebilir' : 'gidebilirler'}` : pre ? `1 Ocak'tan itibaren yabancı kulüplerle ön sözleşme ${key.length === 1 ? 'imzalayabilir' : 'imzalayabilirler'}` : 'bedelsiz gitmesine az kaldı'}; görüşmeyi geciktirmeyin. `,
       `Key ${key.length === 1 ? 'player' : 'players'} ${nameList(key)}: ${pre && nowOpen ? 'foreign clubs can now offer a pre-contract, so we could lose them for nothing' : pre ? 'foreign clubs can offer a pre-contract from 1 January' : 'little time is left before a free transfer'}; do not put the talks off. `) : '';
