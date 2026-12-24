@@ -2,7 +2,7 @@
 import { h, icon, btn, panel, crest, face, empty, tag, bar, facts, clubName } from '../ds/ui.js';
 import { table } from '../ds/table.js';
 import { flag, hasFlag } from '../ds/flags.js';
-import { tl } from '../../i18n/i18n.js';
+import { tl, tx } from '../../i18n/i18n.js';
 import { boardTrend, STAFF_TR } from './club.js';
 import { toast } from '../ds/overlay.js';
 import { fmt, ageOf, styleOf, expText, clubShort } from '../ds/football.js';
@@ -80,7 +80,7 @@ function repPanel(p, rep) {
       h('div', { class: 'cr5-rep__lad', role: 'img', 'aria-label': tl('Ün {r} / 100', 'Reputation {r} / 100', { r: rep }) },
         h('span', { class: 'cr5-rep__bar' }, h('i', { style: { width: `${rep}%` } }), REP_TIERS.slice(1).map((t) => h('em', { style: { left: `${t[0]}%` } }))),
         h('span', { class: 'cr5-rep__lb' }, REP_TIERS.map((t, j) => h('small', { class: j === i ? 'is-on' : '', style: { left: `${t[0]}%` } }, t[1]))))),
-    h('p', { class: 't-s mu' }, next ? tl('{t} düzeyine {n} puan var. Ün kupalar, beklentiyi aşan sezonlar ve güçlü rakiplere karşı galibiyetlerle artar.', '{n} points to {t}. Reputation grows with trophies, seasons above expectation and wins over stronger sides.', { t: next[1], n: Math.ceil(next[0] - rep) }) : 'En üst ün düzeyindesin.'),
+    h('p', { class: 't-s mu' }, next ? tl('{t} düzeyine {n} puan var. Ün kupalar, beklentiyi aşan sezonlar ve güçlü rakiplere karşı galibiyetlerle artar.', '{n} points to {t}. Reputation grows with trophies, seasons above expectation and wins over stronger sides.', { t: tx(next[1]), n: Math.ceil(next[0] - rep) }) : 'En üst ün düzeyindesin.'),
     lic ? h('div', { class: 'cr5-lic' },
       h('ol', null, lics.map((l, j) => h('li', { class: [j < li && 'is-done', j === li && 'is-on'], 'data-tip': l.maxClubRep > 100 ? 'Her kulübü çalıştırabilir' : tl('Kulüp ünü {n} ve altı', 'Clubs up to reputation {n}', { n: l.maxClubRep }) }, h('i'), h('small', null, l.k === 'none' ? '–' : l.k.toUpperCase())))),
       h('p', { class: 't-s' }, h('b', null, lic.n), ' · ', lic.maxClubRep > 100 ? 'her düzeydeki kulübü çalıştırabilirsin.' : tl('ünü {n} ve altındaki kulüpleri çalıştırabilirsin.', 'you can manage clubs up to reputation {n}.', { n: lic.maxClubRep }),

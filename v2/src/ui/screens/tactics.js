@@ -296,7 +296,7 @@ const fitRow = (v, label = 'Rol uyumu') => h('span', { class: 'tc-stars fmt-st',
 /** Slot code (DCL, AMR, …) → Turkish abbreviation and full name. */
 const SLOT_BASE = { DCL: 'DC', DCR: 'DC', DML: 'DM', DMR: 'DM', MCL: 'MC', MCR: 'MC', AMCL: 'AMC', AMCR: 'AMC', STL: 'ST', STR: 'ST' };
 const slotAbbr = (sd) => { const b = SLOT_BASE[sd.slot] || sd.slot; const ab = POS[b]?.[0] || sd.slot; return SLOT_BASE[sd.slot] ? `${ab} ${sd.slot.endsWith('L') ? 'Sl' : 'Sğ'}` : ab; };
-const slotName = (sd) => { const b = SLOT_BASE[sd.slot] || sd.slot; const nm = POS[b]?.[1] || groupName[sd.g] || sd.slot; return SLOT_BASE[sd.slot] ? `${sd.slot.endsWith('L') ? 'Sol' : 'Sağ'} ${nm.toLocaleLowerCase('tr')}` : nm; };
+const slotName = (sd) => { const b = SLOT_BASE[sd.slot] || sd.slot; const nm = POS[b]?.[1] || groupName[sd.g] || sd.slot; return SLOT_BASE[sd.slot] ? (globalThis.MJ_LANG === 'en' ? `${sd.slot.endsWith('L') ? 'Left' : 'Right'} ${nm.toLowerCase()}` : `${sd.slot.endsWith('L') ? 'Sol' : 'Sağ'} ${nm.toLocaleLowerCase('tr')}`) : nm; };
 const PHASE_TAB = { poss: 'Topa sahipken', trans: 'Geçişler', def: 'Top rakipteyken' };
 const PHASE_HREF = { poss: '#/taktik/hucum', trans: '#/taktik/gecis', def: '#/taktik/savunma' };
 

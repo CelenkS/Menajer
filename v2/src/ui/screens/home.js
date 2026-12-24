@@ -47,11 +47,11 @@ const NEWS_KIND = { match: 'Maç', transfer: 'Transfer', board: 'Yönetim', yout
 const TONE_TR = { angry: 'Öfkeli', happy: 'Mutlu', neutral: 'Nötr' };
 export function fanPost(p, o = {}) {
   const tone = p.tone || 'neutral';
-  return h('li', { class: ['hm-fan', `is-${tone}`, p.rival && 'is-rival'] },
-    h('div', { class: 'hm-fan__h' }, h('b', null, p.name || p.user || p.u || 'Taraftar'), p.handle ? h('span', { class: 'mu' }, `@${String(p.handle).replace(/^@/, '')}`) : null,
+  return h('li', { class: ['nw5-fp', `is-${tone}`, p.rival && 'is-rival'] },
+    h('div', { class: 'nw5-fp__h' }, h('b', null, p.name || p.user || p.u || 'Taraftar'), p.handle ? h('span', { class: 'mu' }, `@${String(p.handle).replace(/^@/, '')}`) : null,
       p.rival ? tag('Rakip taraftar', 'warn') : null, h('span', { class: 'grow' }), p.date ? h('small', { class: 'mu num' }, fmt.dm(p.date)) : null),
     h('p', null, p.text || p.t || ''),
-    o.full && (p.likes != null || p.rt != null) ? h('div', { class: 'hm-fan__f mu num' }, h('span', { 'aria-label': `${p.likes || 0} beğeni` }, icon('star', { size: 12 }), fmt.int(p.likes || 0)), h('span', { 'aria-label': `${p.rt || 0} paylaşım` }, icon('swap', { size: 12 }), fmt.int(p.rt || 0)), h('span', { class: 'sr' }, TONE_TR[tone])) : null);
+    o.full && (p.likes != null || p.rt != null) ? h('div', { class: 'nw5-fp__f mu num' }, h('span', { 'aria-label': `${p.likes || 0} beğeni` }, icon('star', { size: 12 }), fmt.int(p.likes || 0)), h('span', { 'aria-label': `${p.rt || 0} paylaşım` }, icon('swap', { size: 12 }), fmt.int(p.rt || 0)), h('span', { class: 'sr' }, TONE_TR[tone])) : null);
 }
 // ------------------------------------------------------------------ Merkez (#/merkez), v3 "Kurmay"
 // The manager's desk: what needs a decision first (to-do), the next match, the inbox head, the run of fixtures, and on the
@@ -611,7 +611,7 @@ function newsFans() {
     list.length ? [h('div', { class: 'nw5-mood', role: 'img', 'aria-label': `Mutlu %${pc('happy')}, nötr %${pc('neutral')}, öfkeli %${pc('angry')}` },
       h('i', { class: 'is-happy', style: `flex:${c.happy}` }), h('i', { class: 'is-neutral', style: `flex:${c.neutral}` }), h('i', { class: 'is-angry', style: `flex:${c.angry}` })),
     h('p', { class: 'nw5-mood__l t-xs num' }, h('span', { class: 'is-happy' }, `Mutlu %${pc('happy')}`), h('span', null, `Nötr %${pc('neutral')}`), h('span', { class: 'is-angry' }, `Öfkeli %${pc('angry')}`)),
-    h('ul', { class: 'hm-fans' }, list.slice(0, n).map((p) => fanPost(p, { full: true }))),
+    h('ul', { class: 'nw5-fl' }, list.slice(0, n).map((p) => fanPost(p, { full: true }))),
     list.length > 6 ? h('button', { type: 'button', class: 'k-link nw5-more', onclick: () => { ui.fansAll = !ui.fansAll; refresh(); } }, ui.fansAll ? 'Daha az göster' : `Tümünü göster (${Math.min(20, list.length)})`) : null]
       : empty('heart', 'Tribün sessiz', 'İlk maçtan sonra taraftarlar konuşmaya başlar.'));
 }
