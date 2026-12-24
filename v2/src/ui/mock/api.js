@@ -357,6 +357,23 @@ export const sel = {
   history: () => W.history,
   lastMatch: () => (W.lastMatchId ? W.fixtures[W.lastMatchId] : null),
   weekSummary: () => W.lastWeek || null,
+  /** Same shape as ui-port sel.matchReaction (mock numbers: expectation from reputations, fixed confidence steps). */
+  matchReaction(fid) {
+    const f = W.fixtures[fid]; const me = myClubId();
+    if (!f || !f.result || (f.home !== me && f.away !== me)) return null;
+    const c = C(me); const us = f.home === me ? 0 : 1; const opp = C(us ? f.home : f.away);
+    const gf = f.result[us], ga = f.result[1 - us]; const pts = gf > ga ? 3 : gf === ga ? 1 : 0;
+    const exp = Math.round(Math.max(0.3, Math.min(2.6, 1.4 + (c.rep - opp.rep) / 25 + (us ? -0.2 : 0.2))) * 100) / 100;
+    const tr = c.board.trail || []; const i = tr.findIndex((x) => x.f === f.id); const pt = i >= 0 ? tr[i] : null, prev = i > 0 ? tr[i - 1] : null;
+    const cup = W.comps[f.compId]?.kind !== 'league';
+    return {
+      pts, exp, cup, derby: false,
+      confAfter: pt ? pt.v : null, confDelta: pt && prev ? Math.round((pt.v - prev.v) * 10) / 10 : null, conf: Math.round(c.board.confidence),
+      threshold: 30, trail: i >= 0 ? tr.slice(Math.max(0, i - 7), i + 1).map((x) => ({ d: x.d, v: x.v, r: x.r || null })) : [],
+      fanMood: Math.round(c.fans.mood), fanDelta: Math.round((pts - exp) * 3 + (gf - ga >= 3 ? 2 : 0)),
+      posts: W.fans.filter((x) => x.date === f.date).slice(0, 6).map((x) => ({ ...x, tone: x.tone || 'neutral' })),
+    };
+  },
   onboarding: () => W.ui.onboarding,
   attrLabel: (k) => ATTR[k],
   knowledge: (pid) => Math.round((W.knowledge[pid] ?? 0) * 100),
@@ -425,8 +442,12 @@ export const act = {
     const us = f.home === myClubId() ? 0 : 1;
     const d = f.result[us] - f.result[1 - us];
     const club = C(myClubId());
+    const conf0 = club.board.confidence, mood0 = club.fans.mood;
     club.board.confidence = Math.max(5, Math.min(100, club.board.confidence + (d > 0 ? 3 : d < 0 ? -4 : 0)));
     club.fans.mood = Math.max(5, Math.min(100, club.fans.mood + (d > 0 ? 4 : d < 0 ? -5 : 0)));
+    // the confidence trail the post-match screen reads (sel.matchReaction): one point per match, newest last
+    const tr = club.board.trail = club.board.trail || [{ d: addD(f.date, -7), v: conf0 }];
+    tr.push({ d: f.date, v: club.board.confidence, r: d > 0 ? 'G' : d < 0 ? 'M' : 'B', o: us ? f.home : f.away, f: f.id, mood0 }); if (tr.length > 60) tr.splice(0, tr.length - 60);
     club.morale = Math.max(5, Math.min(100, club.morale + (d > 0 ? 5 : d < 0 ? -6 : 0)));
     const prevPos = W.lastWeek?.pos ?? null;
     W.lastWeek = { fixtureId: f.id, pos: mine.pos, prevPos, n: tbl.length, conf: club.board.confidence, morale: club.morale, others: Object.values(W.fixtures).filter((x) => x.date === f.date && x.compId === f.compId && x.id !== f.id && x.result).map((x) => x.id),

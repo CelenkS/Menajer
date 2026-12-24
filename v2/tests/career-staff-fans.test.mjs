@@ -115,6 +115,31 @@ test('fan feed: a season of varied Turkish voices that follow results; anger, bo
   assert.equal(feed[0].id, fresh[fresh.length - 1].id);
 });
 
+test('fan feed: result voices fit how the match went (no lukewarm line after a dominant win, no wall after conceding)', () => {
+  // Arrange: a user home win, dominant on xG and shots, with a goal conceded
+  const { W, ctx } = world({ seed: 11 });
+  const club = W.clubs[W.me.clubId]; club.fans.mood = 70; club.board.form = 'GB';
+  const opp = Object.values(W.clubs).find((c) => c.id !== club.id && c.compId === club.compId);
+  const dominant = { hg: 3, ag: 1, ev: [{ t: 'g', m: 20, side: 'h' }, { t: 'g', m: 50, side: 'h' }, { t: 'g', m: 70, side: 'a' }, { t: 'g', m: 80, side: 'h' }],
+    stats: { h: { xg: 2.6, shots: 17, poss: 61 }, a: { xg: 0.5, shots: 5, poss: 39 } } };
+  const facts = { d: 2, gf: 3, ga: 1, home: true, st: { xgF: 2.6, xgA: 0.5, shF: 17, shA: 5, poss: 61 }, us1: 1, us2: 2, th1: 0, th2: 1, sunday: false, noWin: 0, injured: 0 };
+  // Assert: the rule table
+  assert.equal(fans.fitsMatch('Oyun eh işte ama puan tablosuna oyun yazılmıyor. Devam.', facts), false);
+  assert.equal(fans.fitsMatch('Defans bugün duvardı. Herkes forvetleri konuşacak ama asıl iş arkada bitti.', facts), false);
+  assert.equal(fans.fitsMatch('Galibiyet galibiyettir, devam #x', facts), true);
+  assert.equal(fans.fitsMatch('Oyun eh işte ama puan tablosuna oyun yazılmıyor. Devam.', { ...facts, d: 1, st: { xgF: 0.6, xgA: 1.7, shF: 6, shA: 15, poss: 40 } }), true);
+  // Act: many such matches through the real feed
+  const texts = [];
+  for (let k = 0; k < 30; k++) {
+    const id = 900000 + k; W.fixtures[id] = { id, compId: club.compId, date: W.date, home: club.id, away: opp.id, result: dominant };
+    texts.push(...fans.afterMatch(W, ctx, club.id, W.fixtures[id], { gf: 3, ga: 1, home: true }).map((p) => p.text));
+    delete W.fixtures[id];
+  }
+  // Assert: plenty of voices, none of them describing a poor game or a clean sheet
+  assert.ok(texts.length >= 10, 'posts ' + texts.length); // a line is used once a season, so the pool runs dry
+  assert.ok(!texts.some((t) => /eh işte|duvardı|kale gibiydi|Kalemizi gole kapattık|Zor maçtı|Bu yenilgiyi/.test(t)), texts.filter((t) => /eh işte|duvardı|kale gibiydi|Zor maçtı/.test(t)).join(' | '));
+});
+
 test('fan feed: transfers in and out and a new manager get their own voices', () => {
   // Arrange
   const { W, ctx } = world({ seed: 9 });

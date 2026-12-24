@@ -449,7 +449,8 @@ function markEls(k, pom) {
   if (k.off != null) out.push(h('small', { class: 'rs5-mk rs5-mk--off num', 'data-tip': `${k.off}' oyundan çıktı` }, `▼${k.off}'`));
   return out.length ? h('span', { class: 'rs5-mks' }, out) : null;
 }
-const rsv = { rt: null, rtFid: null, mom: 'all', cmp: 'match' };
+// mom null = not chosen yet: phones start on goals and chances (the full list runs long), wider screens on everything
+const rsv = { rt: null, rtFid: null, mom: null, cmp: 'match' };
 /** Both teams' ratings (team switch), starters then the substitutes who came on, with match marks. */
 function ratingsPanel(f, home, away, lu, rt, marks, us, pomId) {
   if (rsv.rtFid !== f.id) { rsv.rtFid = f.id; rsv.rt = us; }
@@ -491,6 +492,7 @@ function momentsPanel(f, home, away, ev) {
       [0, 15, 30, 45, 60, 75, 90].map((m) => h('small', { class: 'rs5-tl__tick num', style: { left: `${(m / end) * 100}%` } }, `${m}'`)),
       all.map((e) => h('span', { class: ['rs5-tl__ev', e.side ? 'is-a' : 'is-h', `is-${e.t}`], style: { left: `${(e.min / end) * 100}%` }, 'data-tip': `${e.min}' ${what(e)}${score.has(e) ? `, ${score.get(e)}` : ''}` }, glyph(e)))));
   const list = h('ol', { class: 'rs-ev rs5-ev' });
+  if (!rsv.mom) rsv.mom = globalThis.matchMedia?.('(max-width: 760px)').matches ? 'goals' : 'all';
   const draw = () => {
     const xs = all.filter(kinds[rsv.mom]);
     list.replaceChildren(...(xs.length ? xs.map((e) => h('li', { class: [e.side ? 'is-a' : 'is-h', `is-${e.t}`] }, h('span', { class: 'num' }, `${e.min}'`), glyph(e),

@@ -49,11 +49,12 @@ function fanCtx(W, clubId, fixture, extra, phase) {
 function post(W, F, ctx, types, n, rng, extra = {}) {
   const Sc = S(); if (!Sc || !Sc.fanPost) return [];
   const out = [];
-  for (let i = 0, g = 0; out.length < n && g < n * 4; g++, i++) {
+  for (let i = 0, g = 0; out.length < n && g < n * (extra.match ? 8 : 4); g++, i++) {
     const t = i < types.length ? types[i] : types[Math.floor(rng() * types.length)];
     let p = null; try { p = Sc.fanPost(t, ctx, rng); } catch (e) { p = null; }
     if (p && p.text && ((/küme|düşme|düşür|düşeriz/i.test(p.text) && !ctx.relegation && t !== 'relegation') || (/şampiyon/i.test(p.text) && !ctx.titleRace && !['title', 'champion'].includes(t)))) continue;
     if (!p || !p.text || out.some((x) => x.text === p.text) || F.posts.some((x) => x.text === p.text)) continue;
+    if (extra.match && !fitsMatch(p.text, extra.match)) { if (i < types.length) i--; continue; } // same type again: the result voice must not drop out
     // no line twice in a season: better a quieter feed than a repeated voice
     const hk = hash(p.text) % 1000003;
     if (F.used) { if (F.usedSeason !== W.season) { F.used = []; F.usedSeason = W.season; } if (F.used.includes(hk)) continue; F.used.push(hk); }
@@ -70,6 +71,60 @@ function post(W, F, ctx, types, n, rng, extra = {}) {
   return out;
 }
 
+/**
+ * What the stands saw in a played fixture, from clubId's side: margin, halves, xG/shots/possession when the result has
+ * stats, the weekday. Lines that describe the game (a lukewarm win, a keeper's day, a defence that kept it shut) are
+ * only used when these facts back them; see FIT.
+ */
+function matchSeen(W, clubId, fixture, r) {
+  const R = fixture && W.fixtures && W.fixtures[fixture.id] && W.fixtures[fixture.id].result; const us = r.home ? 'h' : 'a', th = r.home ? 'a' : 'h';
+  const m = { d: r.gf - r.ga, gf: r.gf, ga: r.ga, home: !!r.home, st: null, us1: 0, us2: 0, th1: 0, th2: 0, sunday: false, noWin: 0, injured: 0 };
+  for (const e of (R && R.ev) || []) if (e.t === 'g' || e.t === 'pen' || e.t === 'og') { const k = (e.side === us ? 'us' : 'th') + (e.m > 45 ? 2 : 1); m[k]++; }
+  const S = R && R.stats; const a = S && S[us], b = S && S[th];
+  if (a && b && a.xg != null && b.xg != null) m.st = { xgF: +a.xg, xgA: +b.xg, shF: a.shots ?? 0, shA: b.shots ?? 0, poss: a.poss ?? 50 };
+  const date = (fixture && fixture.date) || W.date; if (date) m.sunday = new Date(date + 'T12:00:00Z').getUTCDay() === 0;
+  const club = W.clubs[clubId]; m.noWin = (((club.board && club.board.form) || '').match(/[BM]+$/) || [''])[0].length;
+  m.injured = squadOf(W, clubId).filter((p) => p.inj && p.inj.until > W.date).length;
+  return m;
+}
+/** [pattern, test(match facts)]: a fan line matching the pattern is used only when the test holds. No stats → only tests that do not need them pass. */
+const FIT = [
+  // wins that the line calls narrow, lucky or poor
+  [/eh işte/, (m) => !!m.st && (m.st.xgF <= m.st.xgA || m.st.shF <= m.st.shA)],
+  [/Zor maçtı/, (m) => m.d === 1 || (!!m.st && m.st.xgA >= m.st.xgF * 0.8)],
+  [/ikinci yarı kalbimi yordu/, (m) => m.th2 > 0 || (m.d === 1 && m.us2 > 0)],
+  [/İlk yarı uyuduk, ikinci yarı uyandık/, (m) => m.us1 <= m.th1 && m.us2 > 0],
+  [/Sonunda rahat bir maç/, (m) => m.d >= 2 && (!m.st || m.st.xgA < m.st.xgF)],
+  [/kaçan pozisyonlar/, (m) => !!m.st && m.st.xgF - m.gf >= 0.7],
+  [/Orta saha bugün oyunu bıraktırmadı/, (m) => !m.st || m.st.poss >= 52],
+  [/Bugünkü oyunla gurur duydum/, (m) => !m.st || m.st.xgF >= m.st.xgA],
+  [/değişiklikleri (tam isabet|bugün şahaneydi)/, (m) => m.us2 > 0],
+  [/Pazar keyfi/, (m) => m.sunday],
+  [/bu kadar rahat oynadığımızı/, (m) => m.d >= 2],
+  // clean sheets and an opponent that never turned up
+  [/Defans bugün (duvardı|kale gibiydi)|Kalemizi gole kapattık|Gol yemeden kazanmak/, (m) => m.ga === 0],
+  [/ciddi zorlamadı/, (m) => m.ga === 0 && (!m.st || m.st.xgA < 0.7)],
+  [/sahaya çıktı mı\?/, (m) => (m.st ? m.st.xgA < 0.9 : m.ga === 0)],
+  // draws: who had the better of it
+  [/Kazanabileceğimiz bir maçtı|bu maç kazanılırdı|Oyun var, skor yok|Oyun var ama bitiricilik yok/, (m) => !m.st || m.st.xgF >= m.st.xgA],
+  [/Kaleci bugün kahraman oldu/, (m) => !!m.st && m.st.xgF >= m.st.xgA + 0.5],
+  [/Kaleci bizi kurtardı/, (m) => !!m.st && m.st.xgA >= m.st.xgF + 0.5],
+  [/Seksen dakika baskı/, (m) => !!m.st && m.st.poss >= 56],
+  [/Kötü oynayıp kaybetmemek/, (m) => !!m.st && m.st.xgF < m.st.xgA],
+  [/İkinci yarıdaki oyun ilk yarıda olsaydı/, (m) => m.us2 > m.us1 || (m.d === 0 && m.th1 > 0)],
+  [/Deplasmanda bir puan/, (m) => !m.home],
+  // defeats
+  [/Bu yenilgiyi hak ettik/, (m) => !m.st || m.st.xgF < m.st.xgA],
+  [/Bu kadar pozisyon kaçırırsan/, (m) => !!m.st && m.st.xgF >= 1.3],
+  [/Savunma bugün yoktu/, (m) => m.ga >= 2],
+  [/İkinci yarıda takım dağıldı/, (m) => m.th2 >= 1 && m.th2 >= m.th1],
+  [/kilometre yol geldim|Kilometrelerce yol geldik/, (m) => !m.home],
+  // the patient minority
+  [/Kötü bir seri/, (m) => m.noWin >= 2],
+  [/Kadroda sakat çok/, (m) => m.injured >= 3],
+];
+export function fitsMatch(text, m) { for (const [re, ok] of FIT) if (re.test(text) && !ok(m)) return false; return true; }
+
 /** After a user match: result voices, then mood (boos, protest, patience, praise, runs). */
 export function afterMatch(W, ctx, clubId, fixture, r) {
   if (!W.me || W.me.clubId !== clubId) return [];
@@ -83,7 +138,8 @@ export function afterMatch(W, ctx, clubId, fixture, r) {
   const noWin = (((club.board && club.board.form) || '').match(/[BM]+$/) || [''])[0].length;
   const bad = d < 0 || (d === 0 && (mood < 35 || noWin >= 4));
   if (bad) {
-    if ((r.home && (mood < 50 || d <= -2 || main === 'derbyLoss')) || d <= -3) types.push('boo');
+    // boos are home-stadium lines (the stands, the dressing-room walk, "we are the home side")
+    if (r.home && (mood < 50 || d <= -2 || main === 'derbyLoss')) types.push('boo');
     if (mood < 35 || c.loseStreak || noWin >= 5 || (conf < 35 && mood < 55)) types.push('protest');
     if (mood < 30 || conf < 30 || noWin >= 6) types.push('managerOut');
     if (mood < 25 || (windowOf(W, club.country) && !recentIn(W, clubId, 30) && conf < 50 && mood < 50)) types.push('boardOut');
@@ -99,7 +155,7 @@ export function afterMatch(W, ctx, clubId, fixture, r) {
   if (c.relegation && d <= 0) types.push('relegation');
   if (main === 'derbyLoss') types.push('rivalTaunt');
   const n = Math.min(c.derby || Math.abs(d) >= 3 || types.length >= 3 ? 4 : 3, types.length + 1);
-  return post(W, F, c, types, n, rng, { rivalOf: c.derby ? (W.clubs[fixture.home === clubId ? fixture.away : fixture.home]?.short || '') : '' });
+  return post(W, F, c, types, n, rng, { match: matchSeen(W, clubId, fixture, r), rivalOf: c.derby ? (W.clubs[fixture.home === clubId ? fixture.away : fixture.home]?.short || '') : '' });
 }
 function recentIn(W, clubId, days) {
   const L = W.transfers?.log || [];
