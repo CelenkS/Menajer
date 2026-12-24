@@ -43,9 +43,11 @@ const FATIGUE_K = 2.1;
  * far support spot, SUPL weight of a clean lane, SUPT weight of threat gained; SEP minimum distance between settled team-mates'
  * targets; HYST metres a jog-pace target must move before it is re-issued, TGV top travel speed (m/s) of a jog-pace target. LCS / LCA share of mentality's loss tolerance in a shot / in every other choice. TKL share of the loss price a take-on pays.
  * XGS: open-play xG scale inside 16 m, LONG: the scale from 24 m out (continuous in between).
+ * LSW: extra appetite for a shot from outside the box when the box is packed (full at 4 + LSG defenders in it, from five on); LSP: share of the
+ * wall-of-bodies penalty on such a shot that a packed box lifts.
  * FIT: attribute loss of a player out of position (decisions, positioning, first touch; × misfit 0..1). FITD: misfit added to his shape deficits (positional error, run timing, press reaction). FITN: posFit gap that counts as a full misfit, FITS: wrong-flank misfit.
  */
-export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.9, PB: 1.2, LONG: 0.7, TKO: 0.1, KSHOT: 0.09, FAT: FATIGUE_K, LATE: 0.1, LREC: 0.2, SPEN: 0.09, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.045, BOXR: 1.2, BOXC: 1, TKB: 1.0, FBL: 15, CBS: 1, LDROP: 5, MLAG: 0.7, LSLK: 0.3, SKC: 0, URG: 0.5, CLR0: 0.8, CLRW: 1.8, PRB: 0.5, PRP: 0.5, ZPEN: 1, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.35, CDEF: 0.3, OFFS: 0.06, BIGB: 0.35, CLR: 0.86, HDX: 0.95, FOUL: 0.12, TKR: 0.45, TKW: 0.45, DECT: 1.25, BOXF: 0.2, FKX: 0.7, DEFL: 0, DMC: 1, LOSE: 3.6, CLB: 0, LSB: 1.7, MATK: 1, PEX: 1.8, MSET: 2, FIT: 0.4, FITD: 1, FITS: 0.3, FITN: 0.6, VU: 0.35, TRN: 0.5, APP: 0.7, REB: 0.06, RCV: 0.8, LOSEC: 0.75, BOXT: 0.6, HOLDS: 0.85, TAUV: 0.03, CRV: 0.1, CAR: 0.7, SUPN: 5, SUPNF: 3, SUPU: 0.95, SUPR: 0.15, SUPL: 1.3, SUPT: 120, SEP: 5, HYST: 1.5, COVER: 4.5, LCS: 0.35, LCA: 1, TKL: 0.8, TGV: 5, PADV: 0.6, SWI: 0.006, EDGE: 0.016, SMO: 0.8, SUST: 1, TGU: 0.25, TKN: 0.4, TKH: 0.4, MS: 0.5, PBK: 0.75, SHF: 0.6, SHC: 16, CBW: 0.72, TUCK: 0.3, DIR: 3, HOME: HOME_ADV };
+export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.8, PB: 1.2, LONG: 0.7, KSHOT: 0.09, FAT: FATIGUE_K, LATE: 0.1, LREC: 0.2, SPEN: 0.09, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.08, BOXR: 1.2, BOXC: 1, TKB: 1.0, FBL: 15, CBS: 1, LDROP: 5, MLAG: 0.7, LSLK: 0.3, SKC: -0.06, URG: 0.5, CLR0: 0.8, CLRW: 1.8, PRB: 0.5, PRP: 0.5, ZPEN: 1, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.35, CDEF: 0.3, OFFS: 0.06, BIGB: 0.35, CLR: 0.86, HDX: 0.8, FOUL: 0.12, TKR: 0.45, TKW: 0.45, DECT: 1.7, BOXF: 0.2, FKX: 0.7, DEFL: 0, DMC: 1, LOSE: 4, CLB: 0, LSB: 1.7, MATK: 1, PEX: 1.8, MSET: 2, FIT: 0.4, FITD: 1, FITS: 0.3, FITN: 0.6, VU: 0.35, TRN: 0.5, APP: 0.7, REB: 0.06, RCV: 0.8, LOSEC: 0.75, BOXT: 0.6, HOLDS: 0.85, TAUV: 0.03, CRV: 0.1, CAR: 0.7, SUPN: 5, SUPNF: 3, SUPU: 0.95, SUPR: 0.15, SUPL: 1.3, SUPT: 120, SEP: 5, HYST: 1.5, COVER: 4.5, LCS: 0.35, LCA: 1, TKL: 0.8, TGV: 5, PADV: 0.6, SWI: 0.006, EDGE: 0.016, SMO: 0.8, SUST: 1, TGU: 0.25, TKN: 0.4, TKH: 0.4, MS: 0.5, PBK: 0.75, SHF: 0.6, SHC: 16, CBW: 0.72, TUCK: 0.3, DIR: 3, HLD: 0.5, PIN0: 1.5, PINT: 2.5, PINR: 0.4, MKH: 0.6, MKC: 0.3, CST: 0.25, PINC: 0, TOC: 0.06, TOH: 0, TOF: 0, TKO: -0.4, PIND: 4, SEPO: 4, CSTL: 1, HBL: 0.5, HSH: 0.35, LSW: 0.065, LSG: 3, LSP: 1, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -72,7 +74,7 @@ let EV_ID = 0;
 export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
-    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kTkb = K.TKB; this.kFbLeash = K.FBL; this.kCbStep = K.CBS; this.kLDrop = K.LDROP; this.kMLag = K.MLAG; this.kLateSlack = K.LSLK; this.kBoxCrowd = K.BOXC; this.kPrimeB = K.PRB; this.kPrimeP = K.PRP; this.kZonePen = K.ZPEN; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC; this.kLose = K.LOSE ?? 1; this.kPsd = K.PSD ?? 1; this.kClb = K.CLB ?? 1; this.kLsb = K.LSB ?? 1; this.kMentAtk = K.MATK ?? 0; this.kMentSet = K.MSET ?? 0; this.kVU = K.VU; this.kTrn = K.TRN; this.kApp = K.APP; this.kReb = K.REB; this.kRcv = K.RCV; this.kLoseC = K.LOSEC; this.kBoxTime = K.BOXT; this.kHoldS = K.HOLDS; this.kTauV = K.TAUV; this.kCrossV = K.CRV; this.kCar = K.CAR; this.kSupN = K.SUPN; this.kSupNF = K.SUPNF; this.kSupU = K.SUPU; this.kSupR = K.SUPR; this.kSupL = K.SUPL; this.kSupT = K.SUPT; this.kSep = K.SEP; this.kHyst = K.HYST; this.kCover = K.COVER; this.kSwarm = K.SWARM; this.kLcs = K.LCS; this.kLca = K.LCA; this.kTkl = K.TKL; this.kTgv = K.TGV; this.kMs = K.MS; this.kPback = K.PBK; this.kShf = K.SHF; this.kShc = K.SHC; this.kCbW = K.CBW; this.kTuck = K.TUCK; this.kPadv = K.PADV; this.kSwitch = K.SWI; this.kEdge = K.EDGE; this.kSmo = K.SMO; this.kSust = K.SUST; this.kTgu = K.TGU; this.kDir = K.DIR;
+    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kTkb = K.TKB; this.kFbLeash = K.FBL; this.kCbStep = K.CBS; this.kLDrop = K.LDROP; this.kMLag = K.MLAG; this.kLateSlack = K.LSLK; this.kBoxCrowd = K.BOXC; this.kPrimeB = K.PRB; this.kPrimeP = K.PRP; this.kZonePen = K.ZPEN; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC; this.kLose = K.LOSE ?? 1; this.kPsd = K.PSD ?? 1; this.kClb = K.CLB ?? 1; this.kLsb = K.LSB ?? 1; this.kMentAtk = K.MATK ?? 0; this.kMentSet = K.MSET ?? 0; this.kVU = K.VU; this.kTrn = K.TRN; this.kApp = K.APP; this.kReb = K.REB; this.kRcv = K.RCV; this.kLoseC = K.LOSEC; this.kBoxTime = K.BOXT; this.kHoldS = K.HOLDS; this.kTauV = K.TAUV; this.kCrossV = K.CRV; this.kCar = K.CAR; this.kSupN = K.SUPN; this.kSupNF = K.SUPNF; this.kSupU = K.SUPU; this.kSupR = K.SUPR; this.kSupL = K.SUPL; this.kSupT = K.SUPT; this.kSep = K.SEP; this.kHyst = K.HYST; this.kCover = K.COVER; this.kSwarm = K.SWARM; this.kLcs = K.LCS; this.kLca = K.LCA; this.kTkl = K.TKL; this.kTgv = K.TGV; this.kMs = K.MS; this.kPback = K.PBK; this.kShf = K.SHF; this.kShc = K.SHC; this.kCbW = K.CBW; this.kTuck = K.TUCK; this.kPadv = K.PADV; this.kSwitch = K.SWI; this.kEdge = K.EDGE; this.kSmo = K.SMO; this.kSust = K.SUST; this.kTgu = K.TGU; this.kDir = K.DIR; this.kHld = K.HLD; this.kPinR = K.PINR; this.kMkh = K.MKH; this.kMkc = K.MKC; this.kCst = K.CST; this.kPinC = K.PINC; this.kPin0 = K.PIN0; this.kPinT = K.PINT; this.kToc = K.TOC; this.kToh = K.TOH; this.kTof = K.TOF; this.kPinD = K.PIND; this.kSepO = K.SEPO; this.kCstL = K.CSTL; this.kLsw = K.LSW; this.kLsg = K.LSG; this.kLsp = K.LSP;
     this.seed = o.seed ?? 1;
     this.rng = makeRng(this.seed);
     this.neutral = !!o.neutral;
@@ -616,16 +618,19 @@ export class Match {
 
   inOwnBoxP(pl) { const ax = this.ax(pl), ay = this.ay(pl); return ax < BOX_D && Math.abs(ay - CY) < BOX_HW; }
 
-  /** Resolve a standing tackle / challenge by defender d on carrier o. */
-  tackle(d, o, takeOn = null) {
-    const O = d.T; const P = O.P; const r = this.rng;
+  /**
+   * The tackle model without the dice: P(defender wins it) and P(foul) for defender d on carrier o (take-on = the carrier
+   * runs at him). tackle() resolves with these; the carrier's decision reads them to price a take-on.
+   */
+  tackleOdds(d, o, takeOn = null) {
+    const O = d.T; const P = O.P;
     const att = 0.38 * o.e.dri + 0.18 * o.e.agi + 0.14 * o.e.bal + 0.14 * o.e.fir + 0.1 * o.e.tec + 0.06 * o.e.str;
     const def = 0.42 * d.e.tck + 0.18 * d.e.ant + 0.14 * d.e.pos + 0.14 * d.e.str + 0.12 * d.e.bal;
     const fromBehind = this.isBehind(d, o);
     // a carrier surrounded, or held up again and again, loses it: each extra man within 3 m and each recent hold-up adds to the win
-    if (this.clock - (o.heldT ?? -9) > 4) o.heldN = 0;
+    const heldN = this.clock - (o.heldT ?? -9) > 4 ? 0 : o.heldN || 0;
     let nN = 0; for (const q of O.xi) if (q !== d && !q.off && !q.isGK && !(q.beaten > 0) && hyp(q.x - o.x, q.y - o.y) < 3) nN++;
-    let pWin = sig(5.2 * (def - att) + 0.05 + (K.TKW ?? 0) + P.tackleWin + (takeOn ? (K.TKO ?? 0.26) + takeOn.bonus : 0) - (fromBehind ? 0.5 : 0) + (K.TKN ?? 0.4) * Math.min(2, nN) + (K.TKH ?? 0.4) * Math.min(3, o.heldN || 0));
+    let pWin = sig(5.2 * (def - att) + 0.05 + (K.TKW ?? 0) + P.tackleWin + (takeOn ? (K.TKO ?? 0.26) + takeOn.bonus : 0) - (fromBehind ? 0.5 : 0) + (K.TKN ?? 0.4) * Math.min(2, nN) + (K.TKH ?? 0.4) * Math.min(3, heldN));
     // foul: careless lunges more likely with aggression, poor technique, fatigue, hard tackling, from behind
     let pFoul = 0.83 * (d.rpO && !d.rpO.legacy && d.rpO.press >= 1.3 ? 1.15 : 1) * K.FOUL * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
     if (o.side === 0 && !this.neutral) pFoul *= 1 + 0.06 * this.crowd; else if (!this.neutral) pFoul *= 1 - 0.05 * this.crowd;
@@ -639,6 +644,14 @@ export class Match {
     const counter = this.clock - this.lastPossChange < 6 && oAx > 45 && oAx < 85 && this.countBehind(o) <= 3;
     if (counter) pFoul *= 1.6;
     if (oAx > L - BOX_D && Math.abs(this.ay(o) - CY) < BOX_HW) pFoul *= K.BOXF ?? 0.12; // was 0.07 before the extra ball-in-play time (penalties 0.5 → about 0.3 per match)
+    return { pWin, pFoul, att, def, fromBehind, counter };
+  }
+
+  /** Resolve a standing tackle / challenge by defender d on carrier o. */
+  tackle(d, o, takeOn = null) {
+    const r = this.rng;
+    if (this.clock - (o.heldT ?? -9) > 4) o.heldN = 0;
+    const { pWin, pFoul, att, def, fromBehind, counter } = this.tackleOdds(d, o, takeOn);
     const u = r();
     d.st.tackles++; d.act = 'tackle'; d.actT = 0.6;
     if (u < pFoul) { this.foul(d, o, { counter, fromBehind }); return; }
@@ -1130,6 +1143,7 @@ export class Match {
         const near = clamp(1 - (bx - ax) / 22, 0.15, 1);
         let pb = (fk ? 0.22 : K.PB * (d > 18 ? 0.7 : 1)) * near * (0.75 + 0.25 * dd.e.pos + 0.2 * dd.e.bra) * clamp(1 - s1 / (cone + 0.5), 0.2, 1) * 1.6;
         if (dd.beaten > 0) pb *= 0.4;
+        if (header) pb *= K.HBL ?? 1; // a header is met in the air over the bodies: the men in the cone rarely get in its way (3 of 10 headers were blocked)
         pb = clamp(pb, 0, 0.8); blockers.push([dd, pb]); pBlockKeep *= 1 - pb;
       }
     }
@@ -1406,6 +1420,8 @@ export class Match {
       const wa = this.ax(w), wy = this.ay(w);
       const d = goalDist(wa, wy);
       const contested = rival ? clamp(1 - (cand[0][1] - rival[1]) * 2.5, 0, 1) : 0;
+      // a man who wins a high ball in front of goal goes for goal about half the time (HSH + heading); otherwise he knocks it
+      // down or flicks it on (every won cross was a header at goal: ~10 headers a match where real football has ~4–5)
       if (d < (low ? 18 : 13.5) && Math.abs(wy - CY) < 14 && (low || r() < (K.HSH ?? 0.72) + 0.25 * w.e.hea)) {
         b.x = w.x; b.y = w.y;
         this.doShotFrom(w, { header: !low, kind: f.sp || 'open', weak: contested > 0.6, volley: false, contested });

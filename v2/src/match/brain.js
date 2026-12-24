@@ -317,7 +317,7 @@ function attackShape(m, T, c) {
     placed.push([p, ax, ay, urg]);
   }
   laneResolve(placed, c);
-  spread(placed, m.kSep ?? 0);
+  spread(placed, m.kSep ?? 0, owner && owner.side === T.side ? owner : null, m.kSepO ?? 4);
   for (const [p, ax, ay, urg] of placed) setT(m, p, clamp(ax, 3, L - 3), clamp(ay, 1.5, W - 1.5), urg);
   void L2;
 }
@@ -341,15 +341,24 @@ function laneResolve(placed, c) {
  * Minimum separation (§ no clumping): two settled team-mates (no run, no cross job) whose targets are closer than `sep` metres
  * are pushed apart along the line between them, the lower-priority one taking most of the move.
  */
-function spread(placed, sep) {
+function spread(placed, sep, own = null, sepO = 4) {
   if (!(sep > 0)) return;
   const free = (p) => !p.isGK && !(p.run && p.run.go) && !p.crossRun && !(p.ovl > 0);
-  for (let it = 0; it < 2; it++) for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
+  for (let it = 0; it < 2; it++) {
+  // the carrier is a fixed point too: a team-mate parked a metre off him only brings his marker onto the ball (a supporter
+  // whose angle went stale as the carrier dribbled at him was left standing beside him)
+  if (own && sepO > 0) for (const A of placed) {
+    if (!free(A[0])) continue; let dx = A[1] - own.fx, dy = A[2] - own.fy; let d = hyp(dx, dy); if (d >= sepO) continue;
+    if (d < 0.1) { dx = -1; dy = 0; d = 1; }
+    A[1] = own.fx + dx / d * sepO; A[2] = own.fy + dy / d * sepO;
+  }
+  for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
     const A = placed[i], B = placed[j]; if (!free(A[0]) || !free(B[0])) continue;
     let dx = B[1] - A[1], dy = B[2] - A[2]; let d = hyp(dx, dy); if (d >= sep) continue;
     if (d < 0.1) { dx = 0; dy = A[0].si < B[0].si ? 1 : -1; d = 1; }
     const push = sep - d, wA = A[0].si < B[0].si ? 0.35 : 0.65;
     A[1] -= dx / d * push * wA; A[2] -= dy / d * push * wA; B[1] += dx / d * push * (1 - wA); B[2] += dy / d * push * (1 - wA);
+  }
   }
 }
 
@@ -591,8 +600,19 @@ function defendShape(m, T, c) {
       const dist = (bd < 30 ? 1.8 : engage ? P.pressDist * (rp.press >= 1.3 ? 0.8 : 1) * (squeeze > 8 ? 0.6 : 1) : contain ? 2.6 : 4.5) * (1 + FAM_PDIST * (p.famD?.press || 0));
       // show outside / inside: the presser stays goal-side (an earlier version rotated his approach and opened the
       // straight route to goal: +1.2 xGA); the steer is in the carrier's options (decide: carries the blocked way are riskier)
-      ax = ca + dx / dn * dist; ay = cy + dy / dn * dist;
-      urg = (engage ? 0.95 : 0.7) * (1 - FAM_PURG * (p.famD?.press || 0));
+      // a carrier who stands on it (no progress, time on the ball) is not given the yard for ever: the jockeying man steps in
+      // to challenge (a winger shielding on the touchline for 15 s with a man 3 m off him was a stand-off nobody broke)
+      const tOn = carrier.gotAt != null ? m.clock - carrier.gotAt : 0;
+      // (out of the contain zone the nearest man stands off 4.5 m; on the touchline he closes the carrier who stands on it to
+      // the contain distance first, then steps in as above: half the pitch is shut behind the line, a stand-off there is free time)
+      const stand = clamp((tOn - 1.5) / 3, 0, 1);
+      const lineC = p === primary && !engage && !contain ? clamp((10 - Math.min(cy, W - cy)) / 4, 0, 1) * stand * (m.kCstL ?? 1) : 0;
+      const dist1 = dist + (2.6 * (1 + FAM_PDIST * (p.famD?.press || 0)) - dist) * lineC;
+      let dStep = bd < 30 || !(engage || contain || lineC > 0) ? dist : Math.max(1.4, dist1 * (1 - (m.kCst ?? 0.5) * stand * (engage || contain ? 1 : lineC)));
+      // and a man shielding it for many seconds is challenged: from 6 s on the ball the jockeying man closes to tackling range
+      if (dStep > 1.6 && bd >= 30 && (engage || contain || lineC > 0)) dStep -= (dStep - 1.6) * clamp((tOn - 6) / 3, 0, 1) * (m.kCsl ?? 1);
+      ax = ca + dx / dn * dStep; ay = cy + dy / dn * dStep;
+      urg = Math.max(engage ? 0.95 : 0.7, 0.7 + 0.25 * lineC) * (1 - FAM_PURG * (p.famD?.press || 0)); // (stepping in is brisk, not a jog behind him)
       p.press = engage; p.contain = contain;
       // near our box the second man does not double the carrier: he covers goal-side (closes the shot, picks up the dribble)
       if (collapse && p !== primary && !trig.has(p)) { const cd = (m.kCover ?? 4.5) * (pressers.size > 2 && p !== looseCover ? 1.6 : 1); ax = ca + dx / dn * cd; ay = cy + dy / dn * cd; urg = 0.85; p.press = false; p.contain = false; }
@@ -807,6 +827,9 @@ export function decide(m, p, o = {}) {
   const dHere = goalDist(ax, ay);
   const prime = !rs && !p.isGK && dHere <= 12.5 && Math.abs(ay - CY) <= 10;
   const onBall = clamp(m.clock - (p.gotAt ?? m.clock), 0, 3);
+  // pinned: a man on him (< 4 m: a marker 3 m off a winger on the line still shuts him in) while he has had the ball a while (open play)
+  const wideF = clamp((Math.min(ay, W - ay) - 8) / 8, 0, 1); // 0 within 8 m of the touchline, 1 from 16 m in
+  const pin0 = !rs && !o.gkHands && !p.isGK && press < (m.kPinD ?? 4) ? clamp((m.clock - (p.gotAt ?? m.clock) - (m.kPin0 ?? 1.5)) / (m.kPinT ?? 2.5), 0, 1.5) * clamp(((m.kPinD ?? 4) - press) / 1.8, 0, 1) * (1 - (1 - (m.kPinC ?? 1)) * wideF) : 0; // full on the touchline (half the pitch shut behind it), PINC of it in the middle
   // the box closes while he takes touches: every extra touch there loses value (first touch in front of goal is the chance)
   const boxT = (a, y) => { const g = goalDist(a, y); return g < 20 && Math.abs(y - CY) < 16 ? clamp((20 - g) / 10, 0, 1) : 0; };
   /** expected goals of q shooting from team-frame (a, y) with the nearest defender `pd` away (shot model × finishing) */
@@ -834,9 +857,15 @@ export function decide(m, p, o = {}) {
     const d = dHere;
     if (d < (rs ? 36 : p.e.lon > 0.75 || p.rp.long > 1.2 ? 32 : 29) && ax > 70) { // open play: nobody shoots from 30 m+ except a long-range specialist
       const e0 = eg(p, ax, ay, press, false);
-      let v = shotV(e0.g * appetite(p, d), e0.pBlock, ax, ay);
+      // a packed box (a low block, five or more men back): the way in is shut, so a real side tries its luck from the edge —
+      // a blocked hit there mostly runs out for a corner or a throw, or drops to a team-mate, rather than springing a break.
+      // LSW: value (possession units, × shooting appetite) added to such a shot, full with 4 + LSG defenders in the box (7)
+      const packed = !rs && ax < L - BOX_D && Math.abs(ay - CY) < BOX_HW && (m.kLsw ?? 0) > 0 ? clamp((countBox(m, p.side).def - 4) / (m.kLsg ?? 4), 0, 1) : 0;
+      const app = appetite(p, d);
+      let v = shotV(e0.g * app, e0.pBlock, ax, ay);
       // outside the box into a wall of bodies (e.g. after a corner): a hopeful hit, rarely worth it
-      if (d > 17 && e0.pBlock > 0.6) v -= 0.5 * Math.abs(v);
+      if (d > 17 && e0.pBlock > 0.6) v -= 0.5 * (1 - packed * (m.kLsp ?? 0)) * Math.abs(v);
+      if (packed > 0) v += (m.kLsw ?? 0) * packed * app;
       myShotV = v;
       opts.push({ k: 'shoot', v, xg: e0.g });
     }
@@ -900,7 +929,7 @@ export function decide(m, p, o = {}) {
       if (fwd < -5 && press > 4) b -= 0.0015;
       // tempo: a sideways or backward ball that gains nothing costs a little more the longer the move has stalled (fewer aimless passes)
       // (a ball to a clearly freer man is relief or a switch, not an aimless pass: it is not charged)
-      if (fwd < 4 && !gkRestart && !throwIn && restartType !== 'corner' && (qOpen < press + 3 || fwd < -3)) b -= (m.kPside ?? 0) * (1 + clamp(stall - 6, 0, 20) * 0.08) * (P.direct < 0 ? 0.5 : 1) * (qOpen < press + 3 ? 1 : m.kPback ?? 1); // a ball back to a clearly freer man (recycling under pressure) pays PBK of it
+      if (fwd < 4 && !gkRestart && !throwIn && restartType !== 'corner' && (qOpen < press + 3 || fwd < -3)) b -= (m.kPside ?? 0) * (1 + clamp(stall - 6, 0, 20) * 0.08) * (P.direct < 0 ? 0.5 : 1) * (qOpen < press + 3 ? 1 : (m.kPback ?? 1) * (1 - (m.kPinR ?? 0.7) * Math.min(1, pin0))); // a ball back to a clearly freer man (recycling under pressure) pays PBK of it; a pinned man's relief ball less
       // from the back, a long ball forward over the first line is a normal option (real teams play ~10% of passes long)
       if (lofted && fwd > 20 && ax < 45 && !throwIn) b += 0.005 + (q.rp.aerial > 0 || q.sd.g === 'ST' || q.sd.g === 'W' ? 0.0015 : 0);
       const plan = restartType === 'gk' ? rs.gkPlan : null; // the goal-kick shape the team set up for
@@ -944,22 +973,33 @@ export function decide(m, p, o = {}) {
     let traffic = 1; for (const d of O.xi) { if (d.off || d.beaten > 0 || d.isGK) continue; const dz = hyp(d.x - p.x, d.y - p.y); if (dz < 3.2) traffic *= 0.8 + 0.05 * dz; }
     let crowd = 0; for (const d of O.xi) { if (!d.off && !d.isGK && hyp(d.x - p.x, d.y - p.y) < 5) crowd++; }   // three men round him: a real player lays it off rather than run into them
     let tight = 0; if (prime) for (const d of O.xi) { if (!d.off && !d.isGK && hyp(d.x - p.x, d.y - p.y) < 3) tight++; }
-    const lossC = lam * vOpp(ax, ay) * (m.kLoseC ?? 0.75); // a lost carry: the man is still near, often a foul or a loose ball
+    const lossC = lam * vOpp(ax, ay) * (m.kLoseC ?? 0.75);
+    const mk0 = press < 2.2 ? m.nearestOpp(p)[0] : null; const mkW = mk0 ? m.tackleOdds(mk0, p).pWin : 0; // a lost carry: the man is still near, often a foul or a loose ball
     for (const [dx, dy] of dirs) {
       if (prime && tight >= 2) break; // two men on him in front of goal: no dribbling into them
       const len = press < 2.5 ? 5 : 8;
       const na = clamp(ax + dx * len, 1, L - 2), ny = clamp(ay + dy * len, 2, W - 2);
+      if (hyp(na - ax, ny - ay) < 0.4 * len) continue; // a carry into the corner flag that the lines cut short is standing still (a hold in disguise)
       const [nx, nyA] = m.tf(p.side, na, ny);
       // defender in path?
       let def = null, dd = 99;
       for (const d of O.xi) { if (d.off || d.isGK) continue; const [s, t] = segDist(d.x, d.y, p.x, p.y, nx, nyA); if (t > 0 && s < 2.2) { const dz = hyp(d.x - p.x, d.y - p.y); if (dz < dd) { dd = dz; def = d; } } }
-      let pk;
-      if (def) { const att = 0.4 * p.e.dri + 0.18 * p.e.agi + 0.17 * p.e.acc + 0.08 * p.e.pac + 0.09 * p.e.fla + 0.08 * p.e.bal; const dv = 0.42 * def.e.tck + 0.2 * def.e.ant + 0.18 * def.e.pos + 0.12 * def.e.acc + 0.08 * def.e.pac; pk = clamp(0.3 + (att - dv) * 1.3 + (def.beaten > 0 ? 0.35 : 0), 0.1, 0.8); }
-      else pk = 0.97 - 0.1 * clamp((3 - press) / 3, 0, 1);
+      let pk, pHeld = 0, pFoul = 0;
+      if (def) {
+        // the take-on is priced with the duel the engine will play (tackle odds: his man, the men round him, the times he was
+        // already held up), read with a dribbler's confidence: he beats him, is read and checks back (keeps it), is fouled, or loses it
+        const od = m.tackleOdds(def, p, { bonus: 0 });
+        const pRead = clamp(0.3 + 0.3 * (def.e.pos - 0.5) + 0.2 * (def.e.ant - 0.5), 0, 1);
+        const pW = clamp(od.pWin - (m.kToc ?? 0.06) * (dribMul - 1 + p.e.fla - 0.5), 0.02, 0.98); // flair / dribbling roles back themselves a little
+        pFoul = od.pFoul; pk = (1 - pFoul) * (1 - pW) * (1 - pRead); pHeld = (1 - pFoul) * (1 - pW) * pRead;
+      } else pk = 0.97 - 0.1 * clamp((3 - press) / 3, 0, 1);
       // defenders converging on the end point
       let nOpen = 30;
       for (const d of O.xi) { if (d.off || d === def) continue; const dz = hyp(d.x - nx, d.y - nyA); if (dz < nOpen) nOpen = dz; if (d === def || d.beaten > 0 || d.isGK) continue; if (dz < 3.5) pk *= 0.72 + 0.08 * dz; else if (dz < 6) pk *= 0.9 + 0.1 * (dz - 3.5) / 2.5; }
-      pk *= traffic;
+      if (!def) pk *= traffic; // (the duel odds already count the men round him)
+      // a tight marker beside or behind him is not in the path but goes with him: a carry away from him still has to survive
+      // his challenges (the hold-up / tackle odds the engine plays), so a pinned man does not simply dribble along the line
+      if (!def && press < 2.2 && mk0) pk *= 1 - (m.kMkh ?? 0.35) * (1 - (1 - (m.kMkc ?? 1)) * wideF) * clamp((2.2 - press) / 1.2, 0, 1) * mkW; // (in the middle a turn away from him opens the pitch: MKC of it)
       // the defence shows us outside / inside: carries the other way run into the presser's body
       if (OP.force !== 'mixed' && OP.force && press < 4) { const inward = Math.abs(ny - CY) < Math.abs(ay - CY) - 0.5, outward = Math.abs(ny - CY) > Math.abs(ay - CY) + 0.5; if ((OP.force === 'outside' && inward) || (OP.force === 'inside' && outward)) pk *= 0.85; else if ((OP.force === 'outside' && outward) || (OP.force === 'inside' && inward)) pk = Math.min(0.97, pk * 1.03); }
       // in the attacking third the carry ends where defenders have had time to close: the man on him stays about as close as now
@@ -969,7 +1009,9 @@ export function decide(m, p, o = {}) {
       const bz = boxT(na, ny);
       if (bz > 0 && na > 75) { const e1 = eg(p, na, ny, op2, false); vrec = Math.max(vrec, shotV(e1.g * appetite(p, goalDist(na, ny)), e1.pBlock, na, ny)); }
       vrec *= (1 - (1 - (m.kCar ?? 0.8)) * clamp((ax - 50) / 30, 0, 1)) * (1 - (m.kBoxTime ?? 0.3) * Math.max(bz, boxT(ax, ay))); // a carry into the attacking third takes time (the defence there is set and closes); in the box the chance closes
-      let v = pk * vrec - (1 - pk) * lossC * (def ? (m.kTkl ?? 0.6) : 1); // a failed take-on is often just held up / a throw (TKL)
+      let v;
+      if (def) { const pL = Math.max(0, 1 - pk - ((m.kToh ?? 0) > 0 ? pHeld : 0) - ((m.kTof ?? 0) > 0 ? pFoul : 0)); v = pk * vrec + pHeld * (m.kToh ?? 0.5) * V(ax, ay, press) + pFoul * (m.kTof ?? 0) * pv(ax, ay) - pL * lossC * (m.kTkl ?? 0.6); } // a lost duel is often a loose ball / a throw (TKL)
+      else v = pk * vrec - (1 - pk) * lossC;
       // take-ons follow the instruction and the role clearly: 'less' all but stops them, 'more' makes them a habit
       let b = def ? (dribMul - (m.kTkb ?? 1.32)) * 0.016 + (p.e.dri - 0.6) * 0.01 : (dribMul - 1) * 0.004;
       // along the touchline (not inward): half the pitch is shut behind the line, the ball can run out, the defence shows him there
@@ -1031,7 +1073,13 @@ export function decide(m, p, o = {}) {
     const holdT = T.P.waste && m.score[p.side] > m.score[1 - p.side] && m.clock > 4800 ? 0.0008 * T.P.waste : 0;
     const bzH = boxT(ax, ay);
     const vh = Math.max(V(ax, ay, myOpen), hereShot ? myShotV * (m.kHoldS ?? 0.7) : 0) * (1 - (m.kBoxTime ?? 0.3) * bzH * (1 + 0.5 * onBall)) * (1 - 0.5 * smo);
-    opts.push({ k: 'hold', v: keep * vh - (1 - keep) * lossC + u * (-0.002 + (p.rp.hold && !bzH ? 0.002 : 0) + holdT) });
+    // pinned: a man on him and the ball held. Standing on it buys nothing: the marker's chance grows with each hold-up, the runs
+    // die and the angles close, so holding pays the tempo price of an aimless pass, growing with his time on the ball (he
+    // recycles it, beats the man or plays forward instead of shielding for seconds on the touchline)
+    const pin = pin0 > 0 && !bzH && !holdT ? pin0 : 0;
+    const pinC = pin * (m.kHld ?? 1) * (m.kPside ?? 0) * (1 + clamp(stall - 6, 0, 20) * 0.08) * (p.rp.hold ? 0.6 : 1);
+    if (pin > 0 && p.heldN && m.clock - (p.heldT ?? -9) <= 4) keep *= 1 - 0.06 * Math.min(3, p.heldN); // held up already: the next challenge is likelier to take it
+    opts.push({ k: 'hold', v: keep * vh - (1 - keep) * lossC + u * (-0.002 + (p.rp.hold && !bzH ? 0.002 : 0) + holdT - pinC) });
   }
   if (!opts.length) { // GK in hands with nobody: kick long
     const [tx, ty] = m.tf(p.side, 65, CY + (r() - 0.5) * 30);
