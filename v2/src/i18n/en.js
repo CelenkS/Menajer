@@ -4997,4 +4997,5 @@ export const EN = {
 "Bedeli: {0}":"Cost: {0}",
 "{0} yaş · sonuncu":"{0} yrs · last",
 "{0} yaş · {1}. sırada":"{0} yrs · no. {1}",
+"Değişim yok":"No change",
 };

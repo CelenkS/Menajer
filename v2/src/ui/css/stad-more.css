@@ -1109,3 +1109,9 @@ a.gx-scs__i{color:inherit;text-decoration:none} a.gx-scs__i:hover b{color:var(--
 /* Haberler tribün kartı: uzun hesap adı tek satır */
 .nw5-fp__h>b{flex:0 0 auto;max-width:72%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nw5-fp__h>span.mu{flex:0 2 auto;min-width:0}
+/* Tarama 4, telefon: duran top kullanıcılarında seçici alt satırda tam genişlik (ad 2 harfe iniyordu) */
+@media (max-width:600px){
+  :root[data-skin=stad] .tc-taker{grid-template-columns:32px minmax(0,1fr);row-gap:8px}
+  :root[data-skin=stad] .tc-taker>:last-child{grid-column:1/-1}
+}
+.pg-areas__h{white-space:nowrap}
