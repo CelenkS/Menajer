@@ -204,5 +204,5 @@ function history() {
 }
 
 register({ id: 'season-review', path: 'sezon-sonu', section: 'home', title: 'Sezon değerlendirmesi', render: review });
-register({ id: 'season-review-y', path: 'sezon/:y', section: 'home', title: 'Sezon değerlendirmesi', render: review });
+register({ id: 'season-review-y', path: 'sezon/:y', section: 'club', title: 'Sezon değerlendirmesi', render: review });
 register({ id: 'history', path: 'kulup/tarih', section: 'club', title: 'Tarih kitabı', render: history });
