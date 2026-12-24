@@ -60,6 +60,15 @@ test('stride and swing amplitude keep the stance foot planted (no foot sliding)'
     const v = (reach(P0) - reach(P1)) / 1e-3; assert.ok(Math.abs(v - sp) / sp < 0.35, `speed ${sp}: foot ${v.toFixed(2)}`);
   }
 });
+test('a figure drawn larger than life (o.scale) shortens its stride on its own legs so the planted foot holds; cadence from the real speed', () => {
+  const reach = (P) => legReach(P[CH.thL], P[CH.knL]);
+  for (const sp of [3, 6.5]) for (const k of [1.2, 1.32]) {
+    const C = cycleLen(sp), dph = 2 * Math.PI * sp / C * 1e-3; const A0 = newPose(), A1 = newPose(), B0 = newPose(), B1 = newPose();
+    locomotion(A0, Math.PI, sp); locomotion(A1, Math.PI + dph, sp); locomotion(B0, Math.PI, sp, { scale: k }); locomotion(B1, Math.PI + dph, sp, { scale: k });
+    const va = (reach(A0) - reach(A1)) / 1e-3, vb = (reach(B0) - reach(B1)) / 1e-3;
+    assert.ok(Math.abs(vb * k / va - 1) < 0.06, `speed ${sp}, scale ${k}: drawn foot ${(vb * k).toFixed(2)} vs ${va.toFixed(2)}`);
+  }
+});
 test('locomotion keeps a foot on the turf and the pelvis at a human height', () => {
   const P = newPose();
   for (const sp of [0, 1, 3, 6, 9]) for (let ph = 0; ph < 6.3; ph += 0.3) {
@@ -352,4 +361,20 @@ test('replay close-up cranes up over a figure between the lens and the subject',
   const z = sightLift(s, [50.3, 42]); const u = 8 / 16; assert.ok(z > 2.3, 'in the way: higher');
   assert.ok(Math.abs(z + (s.lz - z) * u - 2.15) < 1e-9, 'the line to the subject just clears his head');
   const zn = sightLift(Object.assign({ fov: 30 }, s), [50.6, 48.5]); assert.ok(zn > 2.3 && zn < 7, 'beside the lens, low in the frame: up until he drops out of the bottom');
+});
+
+test('goal celebration staging: team-mates reach the scorer within about 3 s (the live close-up shows them together, not a lone runner)', async () => {
+  const { createMatch } = await import('../src/match/engine.js'); const { wrapEngine } = await import('../src/render/adapter.js'); const { makeTeam } = await import('./match-fixtures.mjs');
+  globalThis.performance = globalThis.performance || { now: () => Date.now() };
+  let n = 0, ok = 0;
+  for (const seed of [3, 21, 33, 11]) { if (n >= 4) break;
+    const home = makeTeam(14, 'h' + seed, { id: 100 + seed, name: 'E' }), away = makeTeam(13, 'a' + seed, { id: 200 + seed, name: 'D' });
+    const m = wrapEngine(createMatch({ home, away, seed, attendance: 20000 }), { home, away }); const goals = [];
+    m.on((e) => { if (e.type === 'goal' && !e.og) goals.push({ t: m.state.t, by: e.by, side: e.side, done: false }); });
+    for (let i = 0; i < 33000 && !(goals.length >= 2 && goals.every((g) => g.done)); i++) { m.step(0.1); const S = m.state;
+      for (const g of goals) { if (g.done || S.t - g.t < 3.2) continue; g.done = true; const sc = S.players.find((p) => p.id === g.by); if (!sc || sc.gk) continue;
+        let near = 99; for (const p of S.players) if (p.side === g.side && p.id !== g.by && !p.gk) near = Math.min(near, Math.hypot(p.x - sc.x, p.y - sc.y));
+        n++; if (near < 3.5) ok++; } }
+  }
+  assert.ok(n >= 3, `goals ${n}`); assert.ok(ok >= Math.ceil(n * 0.6), `${ok}/${n} with a team-mate at the scorer by 3.2 s`);
 });

@@ -39,6 +39,8 @@ export function neutral(P) {
  * Stride (metres per full two-step cycle) at a ground speed (m/s). `dir` is the travel direction relative to the facing
  * (0 forward, π backward, ±π/2 sideways): back-pedals and side-shuffles take shorter, quicker steps. Pure.
  */
+/** Dribbling steps are this much shorter (and quicker): callers advance the phase by odometer / (cycleLen · DRIB_K). */
+export const DRIB_K = 0.88;
 export function cycleLen(sp, dir = 0) {
   let c;
   if (sp <= 1.5) c = 1.0 + 0.25 * sp;
@@ -91,7 +93,8 @@ const ease = (a, b, u) => a + (b - a) * sstep(u);
  * Dribbling (o.dribble) adds a touch once a cycle with o.foot ('L'|'R', default 'R') at phase ≈ 3π/2 for the right foot
  * (π/2 for the left): the foot meets the ball as it reaches out (see dribbleOffset).
  * @param {Float32Array} P @param {number} ph @param {number} sp
- * @param {{t?:number, dribble?:boolean, gk?:boolean, foot?:string, dir?:number, acc?:number}} [o]
+ * o.scale: how many times life size the figure is drawn (the stride shrinks on its own legs so the planted foot holds).
+ * @param {{t?:number, dribble?:boolean, gk?:boolean, foot?:string, dir?:number, acc?:number, scale?:number}} [o]
  * @example const P = newPose(); locomotion(P, 1.2, 6.5); // a running frame
  */
 export function locomotion(P, ph, sp, o = {}) {
@@ -105,7 +108,11 @@ export function locomotion(P, ph, sp, o = {}) {
   // duty factor and contact length: walk ≈ 0.6 (double support), run → a flight phase
   const Smax = (0.84 + 0.08 * spr) * (1 - 0.25 * ath);
   let D = 0.6 + (clamp(Smax / C, 0.22, 0.6) - 0.6) * run; D = clamp(Math.min(D, Smax / C) + 0.06 * brake, 0.2, 0.62);
-  const S = D * C * sstep(sp / 0.7) * (dr ? 0.88 : 1);   // metres the body travels over a planted foot
+  // metres the body travels over a planted foot, in the figure's own units: a figure drawn o.scale times life size
+  // covers the same ground per cycle (cadence from the real speed), so its stride is that much shorter on its own legs,
+  // else the planted foot slides back by (scale − 1) × speed; dribbling: shorter, quicker steps (the caller's
+  // cycle is DRIB_K shorter too)
+  const S = D * C * sstep(sp / 0.7) * (dr ? DRIB_K : 1) / Math.max(0.5, o.scale || 1);
   const aTd = 0.42 - 0.04 * spr;                        // share of the contact ahead of the hip
   const xTd = S * aTd, xTo = xTd - S;
   // hip-joint height: mid-stance knee flexion sets it; walking vaults over the leg (highest mid-stance), running

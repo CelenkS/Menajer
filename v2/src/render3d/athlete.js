@@ -221,7 +221,7 @@ function athleteMaterial(THREE, A, tex, gk, look, faceV, dress = false) {
         { float rimPx = (1.0 - fFr) / max(fwidth(fFr), 1e-3);
           float rimThin = 1.0 - smoothstep(1.2, 3.5, rimPx);
           float rimLum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-          float rimK = rimThin * (1.0 - 0.72 * smoothstep(0.25, 0.75, rimLum)) * (reg > 7.5 ? 0.4 : 1.0);   /* painted hair: matte, like the shell */
+          float rimK = rimThin * (1.0 - 0.72 * smoothstep(0.25, 0.75, rimLum)) * (reg > 7.5 ? 0.4 : 1.0) * (uDress > 0.5 ? 0.5 : 1.0);   /* painted hair: matte, like the shell; the coach's matte tracksuit (and he stands off the lit pitch): half */
           totalEmissiveRadiance += uRim * pow(fFr, uRimS.x) * (0.3 + 0.7 * saturate(normal.y + 0.45)) * mix(0.25 + diffuseColor.rgb, vec3(1.0), uRimS.y) * uRimS.z * rimK; }
         if (reg < 0.5 || (reg > 6.5 && reg < 7.5)) { float sss = pow(saturate(1.0 - abs(dot(normal, normalize(vViewPosition)))), 2.0); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.5, 0.18, 0.1) * sss * 0.18; }`);
   };

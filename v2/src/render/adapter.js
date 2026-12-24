@@ -196,7 +196,9 @@ export function wrapEngine(api, o = {}) {
   // (8 m/s, 5 m/s²) at most 20 m towards the corner flag, team-mates within reach chase him (7-7.6 m/s, 4 m/s²) and
   // ease into a slot of the pile around him, then jog back (≤ 6 m/s) to their engine spots, which keep walking for the
   // kick-off; a player is handed back to the engine once he has caught up with it.
-  const CEL = { vS: 8, aS: 5, vM: 7, aM: 4, dec: 4, vB: 6, aB: 3.5, capS: 20, reach: 36, leaveS: 9, leaveM: 8.3 };
+  // (team-mates react within a quarter of a second and cut across to where he is going, so on the live close-up they are
+  // in the picture with him by about 3 s, as on television, instead of trailing a lone runner)
+  const CEL = { vS: 8, aS: 5, vM: 7.6, aM: 5, dec: 4, vB: 6, aB: 3.5, capS: 15, reach: 36, leaveS: 9, leaveM: 8.3 };
   const SLOTS = [[1, -0.6], [1, 0.6], [1.9, -1.1], [1.9, 0], [1.9, 1.1], [2.8, -0.8], [2.8, 0.8], [2.8, 0], [3.6, -0.5], [3.6, 0.5]];
   function steer(s, tx, ty, tvx, tvy, vmax, acc, dt) {
     const dx = tx - s.x, dy = ty - s.y, L = Math.hypot(dx, dy);
@@ -215,7 +217,7 @@ export function wrapEngine(api, o = {}) {
       const mates = S.players.filter((q) => q.side === c.side && !q.gk && q.id !== sc.id && q.on !== false).map((q) => [q, Math.hypot(q.x - c.end[0], q.y - c.end[1])])
         .filter((r) => r[1] <= CEL.reach).sort((p, q) => p[1] - q[1]);
       mates.forEach(([q], i) => { const k = ((hashI(q.id) % 7) + 7) % 7; const sl = SLOTS[Math.min(i, SLOTS.length - 1)];
-        c.st.set(q.id, { x: q.x, y: q.y, vx: q.vx || 0, vy: q.vy || 0, dl: 0.3 + (k % 4) * 0.12, leave: CEL.leaveM + i * 0.18, v: CEL.vM + (k % 3) * 0.3, a: CEL.aM, slot: sl }); });
+        c.st.set(q.id, { x: q.x, y: q.y, vx: q.vx || 0, vy: q.vy || 0, dl: 0.12 + (k % 4) * 0.07, leave: CEL.leaveM + i * 0.18, v: CEL.vM + (k % 3) * 0.3, a: CEL.aM, slot: sl }); });
     }
     const dt = S.t - c.last; c.last = S.t; const sp = c.st.get(c.scorer);
     for (const q of S.players) {
@@ -227,7 +229,9 @@ export function wrapEngine(api, o = {}) {
           if (L < 0.25 && Math.hypot(s.vx - evx, s.vy - evy) < 0.6) { c.st.delete(q.id); if (!c.st.size) { celeb = null; } continue; }
         } else if (u < s.dl) { s.vx *= 0.93; s.vy *= 0.93; s.x += s.vx * dt; s.y += s.vy * dt; }   // the reaction: carried on by the run he was on
         else if (s.scorer) steer(s, c.end[0], c.end[1], 0, 0, s.v, s.a, dt);
-        else { const a = c.a0 + s.slot[1]; steer(s, sp.x + Math.cos(a) * s.slot[0], sp.y + Math.sin(a) * s.slot[0], u < sp.leave ? sp.vx : 0, u < sp.leave ? sp.vy : 0, s.v, s.a, dt); }
+        else { const a = c.a0 + s.slot[1]; const w = Math.min(1, Math.hypot(s.x - sp.x, s.y - sp.y) / 12);   // far off: run at where he is heading
+          const ox = sp.x + (c.end[0] - sp.x) * w, oy = sp.y + (c.end[1] - sp.y) * w;
+          steer(s, ox + Math.cos(a) * s.slot[0], oy + Math.sin(a) * s.slot[0], u < sp.leave ? sp.vx * (1 - w) : 0, u < sp.leave ? sp.vy * (1 - w) : 0, s.v, s.a, dt); }
       }
       q.x = s.x; q.y = s.y; q.vx = s.vx; q.vy = s.vy;
     }

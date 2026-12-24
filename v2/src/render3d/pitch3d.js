@@ -14,7 +14,7 @@
  */
 import * as THREE from '../../vendor/three/three.module.js';
 import { createCam3d, follow3d, cineShot, crowdZoom, sightLift, MODES3D } from './cam3d.js';
-import { newPose, locomotion, clipPose, blendPose, cycleLen, dribbleOffset, goalPose, coachPose, COACH_G, CH } from './pose.js';
+import { newPose, locomotion, clipPose, blendPose, cycleLen, DRIB_K, dribbleOffset, goalPose, coachPose, COACH_G, CH } from './pose.js';
 import { createFigure, applyPose, figureLight } from './body.js';
 import { loadAthlete, createAthlete, SHADOW_LAYER } from './athlete.js';
 import { gfxTier } from './quality.js';
@@ -207,7 +207,7 @@ export function createPitch3d(canvas, o) {
   }
   const FADE = 0.12, FADE_OUT = 0.22;   // cross-fade into an action (contact frames stay on time) / back to running
   const GO = { w: 0, style: 0, seed: 0, t: 0, sp: 0 }, LO = { t: 0, dribble: false, foot: 'R', gk: false, dir: 0, acc: 0 }, CO = { side: undefined, t: 0, seed: 0, dv: undefined }, NO = {};   // reused option bags (no per-frame garbage)
-  const loOpts = (t, dir, acc, dribble, foot, gk) => { LO.t = t; LO.dir = dir; LO.acc = acc; LO.dribble = dribble; LO.foot = foot; LO.gk = gk; return LO; };
+  const loOpts = (t, dir, acc, dribble, foot, gk, scale = 1) => { LO.t = t; LO.dir = dir; LO.acc = acc; LO.dribble = dribble; LO.foot = foot; LO.gk = gk; LO.scale = scale; return LO; };
   /**
    * Pose one player from his sample + clip; returns the state (position, facing) used for the ball and labels.
    * @param {any} q sampled player {id, side, x, y, vx, vy, odo} @param {any} v visual state @param {any} view @param {number} dt @param {any} info
@@ -249,19 +249,20 @@ export function createPitch3d(canvas, o) {
     if (sp > 0.25) { const ca = Math.cos(v.ang), sa = Math.sin(v.ang); v.dir += (Math.atan2((qvx * sa - qvy * ca) / sp, (qvx * ca + qvy * sa) / sp) - v.dir) * (jumped ? 1 : Math.min(1, dt * 10)); }
     else v.dir *= Math.max(0, 1 - dt * 4);
     if (dt > 0) { v.acc += (clamp((v.sp - v.sp0) / dt, -9, 7) - v.acc) * Math.min(1, dt * 5); } v.sp0 = v.sp; if (jumped) v.acc = 0;
-    if (Math.abs(dOdo) < 3) v.ph += Math.abs(dOdo) / cycleLen(Math.max(0.3, v.sp), v.dir) * TAU;
+    const drib = view.owner === q.id && view.ball.z < 0.4 && !useClip; const fs = v.fig.scale * figK;   // drawn size (stride, see locomotion o.scale)
+    if (Math.abs(dOdo) < 3) v.ph += Math.abs(dOdo) / (cycleLen(Math.max(0.3, v.sp), v.dir) * (drib ? DRIB_K : 1)) * TAU;
     // pose
     let k;
     const owner = view.owner === q.id; const P = v.P;
     if (useClip) {
       let anim = clip.anim, side = clip.side; if (!side && /^(gkd[MLHC]|gktip|gkblk|gkup)([LR])$/.test(anim)) { side = anim.slice(-1); anim = anim.slice(0, -1); }
       if (anim !== 'getup') v.lastClip = anim; else if (v.lastClip === 'slide') anim = 'getup_b';
-      CO.side = side; CO.t = t; CO.seed = v.seed; CO.dv = clip.dv; const ok = clipPose(P, anim, clip.phase, CO); if (!ok) locomotion(P, v.ph, v.sp, loOpts(t + v.seed, v.dir, 0, false, 'R', false));
+      CO.side = side; CO.t = t; CO.seed = v.seed; CO.dv = clip.dv; const ok = clipPose(P, anim, clip.phase, CO); if (!ok) locomotion(P, v.ph, v.sp, loOpts(t + v.seed, v.dir, 0, false, 'R', false, fs));
       if (clip.lift) P[CH.y] += clip.lift; k = 'c:' + (clip.key || anim);
     } else if (view.holder === q.id && info.gk && sp < 2.4) { clipPose(P, 'gk_hold', 0.5, NO); k = 'hold'; }
     else if (!useClip && frame.throwTaker === q.id && sp < 0.8) { clipPose(P, 'throwin', 0.22, NO); k = 'thr'; fx = 0; fy = q.y < 34 ? 1 : -1; v.ang = Math.atan2(fy, fx); }
     else {
-      locomotion(P, v.ph, v.sp, loOpts(t + v.seed, v.dir, v.acc, owner && view.ball.z < 0.4, v.seed % 5 === 0 ? 'L' : 'R', !!info.gk && Math.hypot(bx, by) < 26));
+      locomotion(P, v.ph, v.sp, loOpts(t + v.seed, v.dir, v.acc, drib, v.seed % 5 === 0 ? 'L' : 'R', !!info.gk && Math.hypot(bx, by) < 26, fs));
       P[CH.roll] += v.roll; k = 'loco';
       if (info.gk && v.sp < 0.6 && (view.gkAlert === q.side || Math.hypot(bx, by) < 22)) { clipPose(v.Pc, 'gk_ready', 0.5, NO); blendPose(P, P, v.Pc, 0.85); k = 'gkr'; }
     }
@@ -305,7 +306,7 @@ export function createPitch3d(canvas, o) {
       a.ph += sp * Math.min(0.1, dt) / cycleLen(Math.max(0.3, sp), adir) * TAU;
       const face = i < 2 && sp < 1.2 ? Math.atan2(34 - a.y, 0) : sp > 0.8 && !(i < 2) ? Math.atan2(a.vy, a.vx) : i < 2 ? Math.atan2(0, a.vx) : Math.atan2(ball.y - a.y, ball.x - a.x);
       a.ang += shortest(a.ang, face) * Math.min(1, dt * 6); if (view.jumped) a.ang = face;
-      locomotion(a.P, a.ph, sp, loOpts(view.t + i, adir, 0, false, 'R', false));
+      locomotion(a.P, a.ph, sp, loOpts(view.t + i, adir, 0, false, 'R', false, a.fig.scale * figK));
       if (i < 2 && fl && arFor(fl.x) === i && fl.u < 3) { a.P[i ? CH.shR : CH.shL] = 2.9; a.P[i ? CH.elR : CH.elL] = 0.05; }
       applyPose(a.fig, a.P); a.fig.root.position.set(a.x, 0, a.y); a.fig.root.scale.setScalar(a.fig.scale * figK); if (!view.cere) footShadow(a.x, a.y, a.ang, false, figK); a.fig.root.rotation.y = Math.atan2(Math.cos(a.ang), Math.sin(a.ang));
       a.fig.root.visible = !view.cere;
@@ -349,7 +350,7 @@ export function createPitch3d(canvas, o) {
       const face = Math.atan2(ball.y - c.y, ball.x - c.x); c.ang += shortest(c.ang, face) * Math.min(1, dt * 2.5); if (view.jumped) c.ang = face;
       const ca = Math.cos(c.ang), sa = Math.sin(c.ang); const adir = sp > 0.2 ? Math.atan2((c.vx * sa - c.vy * ca) / sp, (c.vx * ca + c.vy * sa) / sp) : 0;
       c.ph += sp * Math.min(0.1, dt) / cycleLen(Math.max(0.3, sp), adir) * TAU;
-      locomotion(c.P, c.ph, sp, loOpts(view.t + 3 + k, adir, 0, false, 'R', false));
+      locomotion(c.P, c.ph, sp, loOpts(view.t + 3 + k, adir, 0, false, 'R', false, c.fig.scale * figK));
       // gesture: goal reactions override; otherwise one every few seconds, held 1.5-4 s, faded in and out
       let g = 0, gw = 0;
       if (G && G.u < 10) { g = G.side === k ? COACH_G.fists : COACH_G.head; gw = ss01((G.u - 0.4) / 0.6) * (1 - ss01((G.u - (G.side === k ? 6 : 4)) / 1.2)); }
@@ -567,8 +568,9 @@ export function createPitch3d(canvas, o) {
       // goal celebration (live, broadcast cameras): the wide shot first (the run, the beaten side's reaction), then a cut to the
       // low close camera on the scorer and the team-mates reaching him
       const G = frame.goal; const sv = G && !view.replay && G.scorer != null && G.u > 2.8 && G.u < 7 && (cam.mode === 'tv' || cam.mode === 'high') ? vis.get(G.scorer) : null;
-      if (sv) { let cx = 0, cy = 0, n = 0; for (const v of live) if (v.side === G.side && v !== sv && Math.hypot(v.px - sv.px, v.py - sv.py) < 7) { cx += v.px; cy += v.py; n++; }
-        CF.x = n ? sv.px + (cx / n - sv.px) * 0.35 : sv.px; CF.y = n ? sv.py + (cy / n - sv.py) * 0.35 : sv.py; f = CF; }
+      // (the frame takes in the team-mates running in from up to 11 m: centred between them and him, opened up to hold them)
+      let grp = 0; if (sv) { let cx = 0, cy = 0, n = 0; for (const v of live) if (v.side === G.side && v !== sv && !v.gk) { const d = Math.hypot(v.px - sv.px, v.py - sv.py); const w = clamp((11 - d) / 5, 0, 1); if (w > 0) { cx += v.px * w; cy += v.py * w; n += w; if (w > 0.35) grp = Math.max(grp, d); } }
+        const k = n ? 0.45 * Math.min(1, n) : 0; CF.x = n ? sv.px + (cx / n - sv.px) * k : sv.px; CF.y = n ? sv.py + (cy / n - sv.py) * k : sv.py; f = CF; }
       // goal replay, the slow-motion part (1.2 s before the goal to 1.2 s after): a cut to a lower, tighter angle on the
       // shooter, following the ball's path to the net (the framing opens up only as far as the ball has gone)
       let rs = null; if (view.replay && !sv && (cam.mode === 'tv' || cam.mode === 'high') && view.track && view.track.goalAt) {
@@ -588,7 +590,7 @@ export function createPitch3d(canvas, o) {
       let crowd = 0; if (!view.replay && !sv && !view.cere) { const d6 = BD6; d6.fill(99); for (const v of live) { const d = v.bd; if (d < d6[5]) { let k = 5; while (k > 0 && d6[k - 1] > d) { d6[k] = d6[k - 1]; k--; } d6[k] = d; } }
         crowd = crowdZoom(d6[5], S.ball.x, Math.hypot(f.vx || 0, f.vy || 0) / 0.3); }
       const tc = !view.replay && !sv && !view.cere ? tagCrowdK(BD6[5]) : 0; tagCrowd = view.jumped ? tc : tagCrowd + (tc - tagCrowd) * (1 - Math.exp(-dt / 0.5));
-      const shot = follow3d(cam, f, dt, { snap: !!view.jumped, zoomBoost: (view.zoomBoost || 0) * 0.7, span: rs ? rs.span : 0, goalS: rs ? rs.goalS : 0, nearY: nearY >= 0 ? nearY : null, crowd });
+      const shot = follow3d(cam, f, dt, { snap: !!view.jumped, zoomBoost: (view.zoomBoost || 0) * 0.7, span: rs ? rs.span : 0, goalS: rs ? rs.goalS : 0, grp, nearY: nearY >= 0 ? nearY : null, crowd });
       // low close-ups (the replay's slow-motion shot, the live cut to the scorer): the camera cranes up over anyone
       // walking between it and the subject instead of filling the frame with the back of his head (eased, capped at 7 m)
       let lift = 0; if (rs || sv || cam.eff === 'rep') { const pts = LIFTP; pts.length = 0; for (const v of live) pts.push(v.px, v.py); lift = Math.min(7, sightLift(shot, pts, 2.05 * figK, 0.85 * figK)) - shot.pz; }

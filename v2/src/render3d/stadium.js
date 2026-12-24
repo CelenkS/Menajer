@@ -34,7 +34,7 @@ const GX0 = -12, GX1 = 117, GY0 = -10, GY1 = 78;   // turf texture extent (m)
 
 // ---------- bowl layout (pure) ----------
 /** Inner edge of the bowl (three x/z = match x/y): a rounded rectangle 11 m behind the goal lines, 9 m off the touchlines. */
-const SEATW = 0.5, AISLE = 1.3;
+const SEATW = 0.5, AISLE = 1.1;   // a real stand's stair aisle (~1.1 m): wider read as pale stripes down every block on the broadcast picture
 /** Default inner edge {x0, x1, z0, z1, r0}; a style profile (stadiumStyleFor) moves the stands closer (boxy) or out (running track). */
 const GEO = { x0: -11, x1: 116, z0: -9, z1: 77, r0: 9 };
 /**
@@ -474,8 +474,9 @@ export function buildStadium(THREE, o) {
       const La = [ux, uy, 1, w], Lb = [-ux, -uy, -1, w];
       tri(a, b, c, La, Lb, Lb); tri(a, c, d, La, Lb, La);
     }
+    const SR = 0.12;   // centre and penalty marks: about a ball wide (a 40 cm disc read as a white puddle beside the ball in close-ups)
     for (const [x, y] of [[52.5, 34], [11, 34], [94, 34]]) for (let i = 0; i < 16; i++) { const a0 = i / 16 * TAU, a1 = (i + 1) / 16 * TAU;
-      tri([x, y], [x + Math.cos(a1) * 0.2, y + Math.sin(a1) * 0.2], [x + Math.cos(a0) * 0.2, y + Math.sin(a0) * 0.2], [0, 0, 0, 0.2], [Math.cos(a1), Math.sin(a1), 1, 0.2], [Math.cos(a0), Math.sin(a0), 1, 0.2]); }
+      tri([x, y], [x + Math.cos(a1) * SR, y + Math.sin(a1) * SR], [x + Math.cos(a0) * SR, y + Math.sin(a0) * SR], [0, 0, 0, SR], [Math.cos(a1), Math.sin(a1), 1, SR], [Math.cos(a0), Math.sin(a0), 1, SR]); }
     const gl = keep(new THREE.BufferGeometry()); gl.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gl.setAttribute('aL', new THREE.Float32BufferAttribute(aL, 4));
     const nrm = []; for (let i = 0; i < pos.length; i += 3) nrm.push(0, 1, 0); gl.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
     const uvs = []; for (let i = 0; i < pos.length; i += 3) uvs.push(pos[i] * 0.7, pos[i + 2] * 0.7); gl.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); gl.computeBoundingSphere();
@@ -582,7 +583,7 @@ export function buildStadium(THREE, o) {
   const segs = bowlPath(G); const TIERS = plan.tiers;
   const pal = seatPalette(THREE, o.colors && o.colors.length ? o.colors : [o.kits[0].main, o.kits[0].sec || '#ffffff']);
   const CONC = { cool: [0x666e6c, 0x4b5251, 0x9aa09d, 0x868c89], warm: [0x766a5e, 0x5a5048, 0xb0a290, 0x988a78], sand: [0x80745e, 0x62584a, 0xc2b294, 0xa8987c], grey: [0x5e6262, 0x464a4a, 0x8e9292, 0x7a7e7e] }[sty.conc] || [0x666e6c, 0x4b5251, 0x9aa09d, 0x868c89];
-  const concA = new THREE.Color(night ? CONC[0] : CONC[2]), concB = new THREE.Color(night ? CONC[1] : CONC[3]), stairC = new THREE.Color(night ? 0x7a8280 : 0x9aa09e);
+  const concA = new THREE.Color(night ? CONC[0] : CONC[2]), concB = new THREE.Color(night ? CONC[1] : CONC[3]), stairC = new THREE.Color(night ? 0x6c7472 : 0x868c8a);
   // seat-row treads: the floor between the seat rows, under the seats and the fans' feet, sits in their shadow; a bare
   // light concrete top read as a pale line under every row of a full stand (steep upper tiers most). Aisle stairs stay lighter.
   const treadA = concA.clone().multiplyScalar(night ? 0.62 : 0.5), treadB = concB.clone().multiplyScalar(night ? 0.62 : 0.5);
@@ -626,7 +627,7 @@ export function buildStadium(THREE, o) {
         stands.quad(P(si, I.u0, d0, R.H), P(si, I.u1, d0, R.H), P(si, I.u1, d1, R.H), P(si, I.u0, d1, R.H), vom ? darkC : (k % 2 ? treadB : treadA));
         if (vom) continue;
         // seats along this stretch of the row, centred, SEATW apart
-        const L = ivLen(I, d0 + R.depth * 0.42); const n = Math.floor((L - 0.25) / SEATW); if (n < 1) continue;
+        const L = ivLen(I, d0 + R.depth * 0.42); const n = Math.floor((L - 0.1) / SEATW); if (n < 1) continue;   // to the block's ends (the aisle is the only gap)
         const roofed = roofOn(si) && d0 + 2 >= plan.roofIn;
         for (let j = 0; j < n; j++) { const f = 0.5 + (j - (n - 1) / 2) * SEATW / L; const u = I.u0 + (I.u1 - I.u0) * f;
           const p = P(si, u, d0 + R.depth * 0.42, R.H); const nn = NRM(si, u);

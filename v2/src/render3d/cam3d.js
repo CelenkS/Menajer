@@ -304,6 +304,10 @@ export function follow3d(c, f, dt, o = {}) {
     const need = (o.span || 0) * 1.25 + 6; const sp = snap || c.spn == null ? need : c.spn + (need - c.spn) * Math.min(1, dt * 4); c.spn = sp;
     bst = Math.max(-0.65, Math.min(0, v0 / Math.max(v0, sp) - 1));
   } else c.spn = null;
+  // live goal close-up: opens up (eased, about .6 s) to hold the team-mates running in to the scorer (o.grp: the farthest
+  // of them, m), at most 1.35x the shot's own width
+  if (mode === 'rep' && o.grp != null) { const V = VIS.rep, v0 = V[1]; const need = Math.min(v0 * 1.35, o.grp > 0 ? o.grp * 1.2 + 5 : 0); const gT = Math.max(0, need / v0 - 1);
+    c.gw = snap || c.gw == null ? gT : c.gw + (gT - c.gw) * (1 - Math.exp(-dt / 0.6)); bst = (1 + bst) / (1 + c.gw) - 1; } else c.gw = null;
   // broadcast: tighter on a crowded phase (o.crowd, from crowdZoom), low-passed slowly (in about 1.2 s, out about 2 s) so
   // the frame closes in on a scramble and eases back as play opens, never pumping with each touch
   if (mode === 'tv') { const ct = Math.max(0, o.crowd || 0); c.cz = snap || c.cz == null ? ct : c.cz + (ct - c.cz) * (1 - Math.exp(-dt / (ct > c.cz ? 1.2 : 2)));
