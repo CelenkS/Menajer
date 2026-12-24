@@ -559,8 +559,10 @@ a.gx-scs__i{color:inherit;text-decoration:none} a.gx-scs__i:hover b{color:var(--
 .cl-fx__n{font-size:12px;color:var(--tx2)} .cl-fx__n.is-ok{color:var(--good-tx)} .cl-fx__n.is-run{color:var(--gold2)}
 .cl-fx__k{margin:12px 0 0}
 @media (max-width:900px){ .cl-bt__r{grid-template-columns:repeat(3,minmax(0,1fr))} .cl-bt__r li:nth-child(n+4){display:none} }
-/* phones: the opponent as its three-letter code (full name stays in the tooltip) */
-.cl-bt__n.is-s{display:none;text-decoration:none;letter-spacing:.04em} @media (max-width:600px){ .cl-bt__n{display:none} .cl-bt__n.is-s{display:inline} }
+/* chip: opponent name on its own full-width line above result + effect; a too-narrow chip falls back to the three-letter code (full name stays in the tooltip) */
+.cl-bt__r li{container-type:inline-size;grid-template-rows:auto auto;row-gap:6px}
+.cl-bt__r li>.ell{grid-column:1/-1;grid-row:1} .cl-bt__r .cl-bt__f{grid-row:2;width:22px;height:22px;font-size:11px} .cl-bt__r li b{grid-row:2}
+.cl-bt__n.is-s{display:none;text-decoration:none;letter-spacing:.04em} @container (max-width:84px){ .cl-bt__n{display:none} .cl-bt__n.is-s{display:inline} }
 
 /* Teknik ekip: empty roles, league comparison */
 .cl-gap__l{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}

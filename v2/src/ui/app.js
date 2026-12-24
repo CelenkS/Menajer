@@ -116,9 +116,9 @@ function sectionOf(sc) { return SECTIONS.find((s) => s.k === sc.section); }
 export const NAV = [
   { g: 'Oyun', items: [{ k: 'home', l: 'Merkez', i: 'home', href: '#/merkez', on: ['#/haberler'] }, { k: 'inbox', l: 'Gelen kutusu', i: 'mail', href: '#/gelen', badge: 'unread' }, { k: 'cal', l: 'Takvim', i: 'calendar', href: '#/takvim' }] },
   { g: 'Takım', club: true, items: [{ k: 'squad', l: 'Kadro', i: 'squad', href: '#/kadro', on: ['#/oyuncu', '#/karsilastir'] }, { k: 'tactics', l: 'Taktik', i: 'tactic', href: '#/taktik' }, { k: 'training', l: 'Antrenman', i: 'train', href: '#/antrenman' }, { k: 'youth', l: 'Gelişim ve altyapı', i: 'chart', href: '#/altyapi' }] },
-  { g: 'Rekabet', items: [{ k: 'comps', l: 'Maçlar', i: 'whistle', href: '#/maclar', on: ['#/mac/'] }, { k: 'table', l: 'Puan durumu', i: 'comps', href: '#/maclar/lig' }] },
+  { g: 'Rekabet', items: [{ k: 'comps', l: 'Maçlar', i: 'whistle', href: '#/maclar', on: ['#/mac/', '#/kulupler'] }, { k: 'table', l: 'Puan durumu', i: 'comps', href: '#/maclar/lig' }] },
   { g: 'Piyasa', club: true, items: [{ k: 'transfer', l: 'Transfer', i: 'transfer', href: '#/transfer' }, { k: 'scout', l: 'Gözlem', i: 'scout', href: '#/transfer/gozlem' }] },
-  { g: 'Kulüp', club: true, items: [{ k: 'club', l: 'Kulüp', i: 'club', href: '#/kulup', on: ['#/kulupler', '#/sezon'] }, { k: 'fin', l: 'Finans', i: 'euro', href: '#/finans' }, { k: 'staff', l: 'Teknik ekip', i: 'staff', href: '#/ekip' }] },
+  { g: 'Kulüp', club: true, items: [{ k: 'club', l: 'Kulüp', i: 'club', href: '#/kulup', on: ['#/sezon'] }, { k: 'fin', l: 'Finans', i: 'euro', href: '#/finans' }, { k: 'staff', l: 'Teknik ekip', i: 'staff', href: '#/ekip' }] },
   { g: 'Kariyer', items: [{ k: 'career', l: 'Menajer', i: 'briefcase', href: '#/kariyer' }, { k: 'jobs', l: 'İş piyasası', i: 'scout', href: '#/kariyer/isler' }] },
 ];
 /** The menu item a hash belongs to: exact landing hash first, then the longest prefix, then the screen's section landing. */
@@ -490,7 +490,7 @@ function masthead(sc, body, tabs, topBar) {
 }
 
 /** Title length class for the top bar: on a phone a long page name gets a smaller size and may wrap to two lines instead of being cut. */
-function titleLen(t) { const n = String(t || '').length; return n > 15 ? 'xl' : n > 11 ? 'l' : null; }
+function titleLen(t) { const n = String(t || '').length; return n > 20 ? 'xxl' : n > 15 ? 'xl' : n > 11 ? 'l' : null; }
 
 // ------------------------------------------------------------------ render loop
 export function rerender() { render(false); }

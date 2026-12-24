@@ -7,6 +7,7 @@ import { h, icon, btn, face, ovr } from '../ds/ui.js';
 import { toast, sheet } from '../ds/overlay.js';
 import { starsEl } from '../ds/stars.js';
 import { POS } from '../ds/football.js';
+import { tl } from '../../i18n/i18n.js';
 import { sel, act } from '../port.js';
 import { refresh } from '../router.js';
 import * as R2 from '../../match/roles2.js';
@@ -131,7 +132,7 @@ export function squadList(c) {
     pickP ? h('div', { class: 'fmt-sq__pick', role: 'status' }, face(pickP, pickP.club, 28),
       h('p', null, h('b', null, pickP.name), ` ${PLACE[pickW]}. Yer değiştireceği oyuncuya ya da sahadaki mevkiye dokun.`),
       btn('Vazgeç', { kind: 'ghost', size: 's', onClick: () => { sqUi.sel = null; refresh(); } })) : null,
-    h('div', { class: 'fmt-sq__cols', 'aria-hidden': 'true' }, h('span', null, 'Mevki'), h('span', { class: 'is-pl' }, 'Oyuncu'), h('span', { 'data-tip': 'İlk 11: mevki ve rol uyumu. Diğerleri: ilk 11\'de en uygun olduğu yerdeki uyum' }, 'Uyum'), h('span', null, 'Knd'), h('span', null, 'Mor'), h('span', null, 'Güç'), h('span')),
+    h('div', { class: 'fmt-sq__cols', 'aria-hidden': 'true' }, h('span', null, tl('Mevki', 'Pos.')), h('span', { class: 'is-pl' }, 'Oyuncu'), h('span', { 'data-tip': 'İlk 11: mevki ve rol uyumu. Diğerleri: ilk 11\'de en uygun olduğu yerdeki uyum' }, tl('Uyum', 'Fit')), h('span', null, tl('Knd', 'Cnd')), h('span', null, 'Mor'), h('span', null, 'Güç'), h('span')),
     section('xi', 'İlk 11', h('small', { class: ['num', filled < 11 && 'is-bad'] }, `${filled}/11`), order.map((i) => { const u = c.n.slots[i]; return row(u.pid != null ? sel.player(u.pid) : null, 'xi', i, c); })),
     section('bench', 'Yedekler', h('small', { class: ['num', full && 'is-full', over && 'is-bad'], 'aria-label': `${bench.length} / ${BENCH_MAX} yedek` }, `${bench.length}/${BENCH_MAX}`),
       bench.map((p, i) => row(p, 'bench', i, c)),
