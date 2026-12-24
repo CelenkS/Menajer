@@ -226,6 +226,16 @@ button.mx-sq__r{cursor:pointer} button.mx-sq__r:hover{background:var(--mx-s2)} b
 .mh-lb{position:absolute;left:0;right:0;height:0;background:#000;transition:height .3s}
 .mh-lb--t{top:0} .mh-lb--b{bottom:0}
 .mh--replay .mh-lb{height:24px}
+/* goal replays: the event band shrinks to a small tag under the score bug on the left and the TEKRAR badge moves to the right
+   (it used to sit on the bug), so the frame (the bottom third is where the finish usually is) stays clear */
+.mh.mh--replay .mh-l3.mh-l3{left:16px;right:auto;top:90px;bottom:auto;min-width:0;max-width:min(300px,40%);transform:none;clip-path:none;border-radius:var(--r-m,6px);box-shadow:0 4px 16px rgba(0,0,0,.4)}
+.mh.mh--replay .mh-l3 .mh-l3__k{font-size:15px;padding:0 10px;margin:0;border-radius:0;clip-path:none}
+.mh.mh--replay .mh-l3 .mh-l3__c{display:none}
+.mh.mh--replay .mh-l3 .mh-l3__t{padding:6px 12px 6px 10px}
+.mh.mh--replay .mh-l3 .mh-l3__t b{font-size:14px}
+.mh.mh--replay .mh-l3 .mh-l3__t span{display:none}
+.mh.mh--replay .mh-l3::before{display:none}
+.mh.mh--replay .mh-replay{top:90px;left:auto;right:16px;transform:none}
 .mh-skip{position:absolute;right:20px;bottom:20px;padding:6px 12px;background:var(--mx-glass);border-radius:var(--r-m,6px);font-size:13px;color:var(--mx-tx2);opacity:0;transition:opacity .2s}
 .mh--skip .mh-skip{opacity:1}
 .mh--intro .mh-mom,.mh--intro .mh-bugsub{opacity:0}
@@ -284,6 +294,11 @@ button.mx-sq__r{cursor:pointer} button.mx-sq__r:hover{background:var(--mx-s2)} b
   .mh-intro{padding:14px 16px} .mh-intro__m b{font-size:20px}
   .mh-pens{bottom:56px}
   .mh-replay{top:60px}
+  /* replay: band tag under the bug on the left, badge on the right (the bug fills the top row) */
+  .mh.mh--replay .mh-l3.mh-l3{left:8px;top:60px;max-width:calc(100% - 120px)}
+  .mh.mh--replay .mh-replay{top:60px;left:auto;right:8px;transform:none}
+  /* the replay buttons wrap under the speed row instead of pushing the page sideways */
+  .mx-g--play{flex-wrap:wrap;row-gap:6px} .mx-g--play>.mx-btn--ghost{flex:1 1 40%;height:36px}
 }
 /* ---------- phone landscape: pitch full-bleed, side panel slides in on demand ---------- */
 @media (max-height:520px) and (orientation:landscape){
@@ -303,6 +318,8 @@ button.mx-sq__r{cursor:pointer} button.mx-sq__r:hover{background:var(--mx-s2)} b
   .mh-wh{top:56px;left:10px}
   .mh-l3{bottom:8px;min-width:0} .mh-l3__k{font-size:16px;padding:0 12px} .mh-l3--goal .mh-l3__k,.mh-l3--goalop .mh-l3__k{font-size:18px} .mh-l3__t{padding:7px 14px 7px 10px} .mh-l3__t b{font-size:14px} .mh-l3__t span{font-size:11.5px} .mh-l3__c{display:none}
   .mh-replay{top:56px}
+  .mh.mh--replay .mh-l3.mh-l3{left:10px;top:56px}
+  .mh.mh--replay .mh-replay{top:56px;left:auto;right:10px;transform:none}
 }
 
 /* touch: every control is at least a 44×44 px target (WCAG 2.5.5); the bar scrolls sideways if it must */

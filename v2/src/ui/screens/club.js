@@ -14,7 +14,7 @@ import './facilities.js'; // Stadyum ve tesisler (kulup/stadyum)
 import { MATCH_FX } from '../../career/staff.js';
 import { starsEl, starsOf, leagueRef } from '../ds/stars.js';
 import { kitSetSvg } from '../ds/kitsvg.js';
-import { tl, tx } from '../../i18n/i18n.js';
+import { tl, tx, ek } from '../../i18n/i18n.js';
 
 /** The club's home, away and third kits (procedural designs, crest on the chest). */
 function kitsPanel(c) {
@@ -54,7 +54,7 @@ function clubHome() {
     const fill = f.base && st.seats ? Math.round(f.base / st.seats * 100) : null;
     return panel('Taraftar', { sub: f.base ? `${fmt.int(f.base)} kişilik çekirdek` : null },
       meter('Taraftar memnuniyeti', f.mood ?? 60),
-      facts([fill != null ? ['Çekirdek ve stadyum', fill >= 100 ? `Koltuk sayısından fazla (%${fill}); maç günü talep yüksek` : `Koltukların %${fill}'i kadar; kalanı maçın önemine bağlı`] : null]),
+      facts([fill != null ? ['Çekirdek ve stadyum', fill >= 100 ? `Koltuk sayısından fazla (%${fill}); maç günü talep yüksek` : `Koltukların ${ek(`%${fill}`, 'sı')} kadar; kalanı maçın önemine bağlı`] : null]),
       h('p', { class: 't-s mu cl-fan-why' }, 'Memnuniyeti galibiyetler, derbi sonuçları, gençlere verilen süre ve bilet fiyatları belirler.'),
       post ? h('blockquote', { class: 'cl-fanq' }, h('p', null, post.text), h('cite', null, post.name || post.user || 'Taraftar', post.handle ? h('span', null, ` @${String(post.handle).replace(/^@+/, '')}`) : null)) : null,
       rivals.length ? h('div', { class: 'cl-riv' }, h('span', { class: 't-s mu' }, 'Ezeli rakipler'), rivals.map((r) => h('a', { href: `#/kulupler/${r.id}`, class: 'cl-chip' }, crest(r, 18), clubShort(r)))) : null);
@@ -248,7 +248,7 @@ function finBand(f) {
   const next = [];
   if (f.balance < 0) next.push(['Kasa ekside', 'Teklifler', '#/transfer/teklifler', 'neg']);
   if (over) next.push(['Maaşlar bütçeyi aşıyor', 'Sözleşmeler', '#/kadro?v=contract', 'neg']);
-  else if (wr != null && wr > 70) next.push([`Maaş yükü gelirin %${wr}'i`, 'Sözleşmeler', '#/kadro?v=contract', '']);
+  else if (wr != null && wr > 70) next.push([`Maaş yükü gelirin ${ek(`%${wr}`, 'sı')}`, 'Sözleşmeler', '#/kadro?v=contract', '']);
   if (f.ticketPolicy && f.ticketPolicy !== 'normal') next.push([`Bilet: ${({ low: 'ucuz', high: 'pahalı', premium: 'çok pahalı' })[f.ticketPolicy] || f.ticketPolicy}`, 'Stadyum', '#/kulup/stadyum', '']);
   if (!next.length && f.transferBudget > 0) next.push(['Transfer bütçesi hazır', 'Transfer merkezi', '#/transfer', 'ok']);
   return h('section', { class: 'gx-scs fn-band', 'aria-label': 'Mali özet' },

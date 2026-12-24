@@ -159,7 +159,7 @@ function todo4() {
   for (const p of sq.filter((x) => xi.has(x.id) && (x.inj || x.ban)).slice(0, 3)) add('hi', 'plus', tl("{p} ilk 11'de, {s}", '{p} is in the XI, {s}', { p: p.name, s: p.inj ? tl('sakat', 'injured') : tl('cezalı', 'suspended') }), p.inj ? tl('{d} gün yok', 'out for {d} days', { d: p.inj.days || '?' }) : tl('{n} maç ceza', '{n} match ban', { n: p.ban }), '#/taktik', 'Acil');
   const tired = sq.filter((p) => xi.has(p.id) && !p.inj && p.cond < 85);
   if (tired.length) add('md', 'train', tl('{n} ilk 11 oyuncusu yorgun', '{n} starters are tired', { n: tired.length }), tired.slice(0, 3).map((p) => `${p.short || p.name} %${Math.round(p.cond)}`).join(', '), '#/kadro?v=fit', `%${Math.round(Math.min(...tired.map((p) => p.cond)))}`);
-  for (const p of sq.filter((x) => monthsLeft(x.until) <= 6 && x.ovr >= 60).sort((a, b) => b.ovr - a.ovr).slice(0, 2)) add('md', 'pen', tl("{p}'in sözleşmesi bitiyor", "{p}'s contract is running out", { p: p.short || p.name }), p.until ? fmt.long(p.until) : '', `#/oyuncu/${p.id}`, tl('{n} ay', '{n} mo', { n: Math.max(0, Math.round(monthsLeft(p.until))) }));
+  for (const p of sq.filter((x) => monthsLeft(x.until) <= 6 && x.ovr >= 60).sort((a, b) => b.ovr - a.ovr).slice(0, 2)) add('md', 'pen', tl('{p:ın} sözleşmesi bitiyor', "{p}'s contract is running out", { p: p.short || p.name }), p.until ? fmt.long(p.until) : '', `#/oyuncu/${p.id}`, tl('{n} ay', '{n} mo', { n: Math.max(0, Math.round(monthsLeft(p.until))) }));
   const sad = sq.filter((p) => p.morale < 40 || p.wantsAway);
   if (sad.length) add('md', 'heart', tl('{n} oyuncu mutsuz', '{n} players unhappy', { n: sad.length }), sad.slice(0, 3).map((p) => p.short || p.name).join(', '), '#/kadro/dinamik', 'Moral');
   const ob = sel.onboarding?.(); if (ob && !ob.done) { if (!ob.tactics) add('lo', 'tactic', 'Taktiği kur', 'Kadroya göre oyun tarzı ve diziliş', '#/taktik/kur', 'Başla', 'ok'); if (!ob.training) add('lo', 'train', 'Antrenmanı planla', 'Haftalık program', '#/antrenman', 'Başla', 'ok'); }
@@ -222,7 +222,7 @@ function pTable4() {
       h('tbody', null, rows.map((r) => h('tr', { class: [r.clubId === me.club.id && 'is-you', r.clubId === nextOpp && 'is-op'], onclick: () => go(r.clubId === me.club.id ? '#/kulup' : `#/kulupler/${r.clubId}`) },
         h('td', { class: 'hm4-ps' }, r.pos || t.indexOf(r) + 1), h('td', { class: 'hm4-tn' }, h('span', { class: 'hm4-nm' }, crest(r.club, 24), h('em', null, r.club.name))),
         h('td', null, r.p), h('td', null, fmt.signed(r.gf - r.ga)), h('td', { class: 'hm4-pt' }, r.pts))))),
-    h('div', { class: 'hm4-tleg' }, h('span', null, started ? tl('{n}. hafta sonunda', 'After matchday {n}', { n: Math.max(...t.map((r) => r.p)) }) : first ? tl("Sezon {d}'ta başlıyor", 'Season starts {d}', { d: dayMonth(first.date) }) : comp.name), oppIn ? h('span', null, 'Sarı nokta: sıradaki rakip') : null));
+    h('div', { class: 'hm4-tleg' }, h('span', null, started ? tl('{n}. hafta sonunda', 'After matchday {n}', { n: Math.max(...t.map((r) => r.p)) }) : first ? tl('Sezon {d:da} başlıyor', 'Season starts {d}', { d: dayMonth(first.date) }) : comp.name), oppIn ? h('span', null, 'Sarı nokta: sıradaki rakip') : null));
 }
 function chairQuote(c, started) {
   const e = expText(c.board.expectation).toLocaleLowerCase('tr'); const v = c.board.confidence;
@@ -344,10 +344,10 @@ function trainingBlock(m) {
 /** Contract notices naming several players (career/contracts.js expiryNotice, expireAll): one row each, with the way to renew. */
 function expiryBlock(m) {
   if (m.kind !== 'contractExpiry' || !Array.isArray(m.refs?.playerIds)) return null;
-  const ps = m.refs.playerIds.map((id) => sel.player(id)).filter(Boolean); if (!ps.length) return null; const yIds = new Set(m.refs.youthIds || []);
+  const ps = m.refs.playerIds.map((id) => sel.player(id)).filter(Boolean); if (!ps.length) return null; const yIds = new Set(m.refs.youthIds || []), kIds = new Set(m.refs.keyIds || []);
   const open = (pid) => import('./transfer.js').then((x) => x.openBid && x.openBid(pid, { renew: true })).catch(() => null);
   return h('div', { class: 'fp-tr fp-tr--ex' }, h('section', { class: 'fp-tr__l', 'aria-label': 'Oyuncular' }, h('ul', { role: 'list' }, ps.map((p) => h('li', null, face(p, undefined, 40),
-    h('span', { class: 'fp-tr__t' }, h('a', { href: `#/oyuncu/${p.id}`, class: 'ell' }, p.name), h('small', null, `${yIds.has(p.id) ? tl('Altyapı · ', 'Academy · ') : ''}${[p.age ? tl('{a} yaş', 'age {a}', { a: p.age }) : null, (p.pos || []).map((q) => POS[q]?.[1] || q)[0], p.stats?.apps ? tl('{n} maç', '{n} apps', { n: p.stats.apps }) : null].filter(Boolean).join(', ')}`)),
+    h('span', { class: 'fp-tr__t' }, h('a', { href: `#/oyuncu/${p.id}`, class: 'ell' }, p.name), h('small', null, `${kIds.has(p.id) ? tl('Kilit oyuncu · ', 'Key player · ') : ''}${yIds.has(p.id) ? tl('Altyapı · ', 'Academy · ') : ''}${[p.age ? tl('{a} yaş', 'age {a}', { a: p.age }) : null, (p.pos || []).map((q) => POS[q]?.[1] || q)[0], p.stats?.apps ? tl('{n} maç', '{n} apps', { n: p.stats.apps }) : null].filter(Boolean).join(', ')}`)),
     p.own ? btn('Sözleşme görüşmesi', { kind: 'sec', size: 's', icon: 'doc', onClick: () => open(p.id) }) : tag(p.club ? clubShort(p.club) : 'Serbest', 'mu'))))));
 }
 // Inbox v4 (Stad): a list pane (search, sort, quick folders Hepsi/Okunmamış/Karar + a category menu, avatar rows with

@@ -170,6 +170,39 @@ test('contracts: the user hears about every expiring deal in May and June, and g
   contracts.expiryNotice(W, ctx); assert.equal(W.inbox.length, 0);
 });
 
+test('contracts: the 6- and 3-month warnings come as ONE post each, naming every expiring player, key players first', async () => {
+  const contracts = await import('../src/career/contracts.js');
+  const { teamLevel } = await import('../src/career/valuation.js');
+  const { W, ctx } = world({ userClubId: 1000 });
+  const club = W.clubs[1000];
+  const sq = club.squad.map((id) => W.players[id]);
+  for (const p of sq) p.con.until = '2029-06-30';
+  for (const id of club.youthSquad || []) if (W.players[id]?.con) W.players[id].con.until = '2029-06-30';
+  const ending = sq.slice(0, 6); for (const p of ending) p.con.until = '2027-06-30';
+  const lvl = teamLevel(W, 1000);
+  const key = ending.filter((p) => (p.ca ?? 0) >= lvl - 10);
+  W.inbox = [];
+  // the daily pass runs every day from late December into February: still one post
+  W.date = '2026-12-20';
+  for (let d = 0; d < 50; d++) { contracts.daily(W, ctx); W.date = new Date(Date.parse(W.date) + 864e5).toISOString().slice(0, 10); }
+  const m6 = W.inbox.filter((m) => m.kind === 'contractExpiry');
+  assert.equal(m6.length, 1, `one 6-month post, got ${m6.map((m) => m.subject).join(' | ')}`);
+  assert.ok(m6[0].stop, 'it stops Devam once');
+  assert.deepEqual(m6[0].refs.playerIds.slice().sort(), ending.map((p) => p.id).sort());
+  for (const p of ending) assert.ok(m6[0].body.includes(p.name), `${p.name} named`);
+  assert.match(m6[0].subject, /6 oyuncunun sözleşmesi 6 ay içinde bitiyor/);
+  if (key.length) { assert.match(m6[0].body, /Kilit oyuncu/); assert.deepEqual(m6[0].refs.playerIds.slice(0, key.length).sort(), key.map((p) => p.id).sort(), 'key players lead the list'); }
+  // a second run of the same day sends nothing new
+  W.date = '2027-01-01'; contracts.expiryWarn(W, ctx); assert.equal(W.inbox.filter((m) => m.kind === 'contractExpiry').length, 1);
+  // 1 April: the 3-month post, again one
+  W.inbox = []; W.date = '2027-04-01'; contracts.expiryWarn(W, ctx); contracts.expiryWarn(W, ctx);
+  const m3 = W.inbox.filter((m) => m.kind === 'contractExpiry');
+  assert.equal(m3.length, 1); assert.match(m3[0].subject, /3 ay/); assert.equal(m3[0].refs.playerIds.length, 6);
+  // a single player: the single-player wording, one row
+  W.inbox = []; for (const p of sq) p.con.until = '2029-06-30', delete p.con.warned; ending[0].con.until = '2028-06-30'; W.date = '2028-01-01'; contracts.expiryWarn(W, ctx);
+  assert.equal(W.inbox.length, 1); assert.match(W.inbox[0].subject, new RegExp(`${ending[0].name}: sözleşme 6 ay sonra bitiyor`)); assert.equal(W.inbox[0].refs.playerId, ending[0].id);
+});
+
 test('contracts: academy players whose deals end on 30 June are named in the May and final-week notices and in the leaving notice', async () => {
   const contracts = await import('../src/career/contracts.js');
   const { W, ctx } = world({ userClubId: 1000 });

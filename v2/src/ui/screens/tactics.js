@@ -335,7 +335,7 @@ function slotsCtl() {
         onclick: async () => {
           if (on) { toast(`${x.name} zaten kullanılıyor`); return; }
           if (x) { if (await confirmBox({ title: `${x.name} yüklensin mi?`, text: 'Diziliş, roller, görevler ve tüm talimatlar değişir. İlk 11 korunur.', ok: 'Yükle' })) { applySnap(x); toast(`${x.name} yüklendi`); } return; }
-          saveSlot(i, `Taktik ${i + 1}: ${snap.formation}`); toast(`Yuva ${i + 1}'e kaydedildi`);
+          saveSlot(i, `Taktik ${i + 1}: ${snap.formation}`); toast(tl('Yuva {n:a} kaydedildi', 'Saved to slot {n}', { n: i + 1 }));
         } },
       h('b', { class: 'num' }, String(i + 1)), x ? h('span', { class: 'fmt-slot__f' }, x.formation) : null); }),
     h('a', { class: 'fmt-slot fmt-slot--m', href: '#/taktik/kayitli', 'aria-label': 'Kayıtlı taktikler ve hazır planlar', 'data-tip': 'Kayıtlı taktikler ve hazır planlar' }, icon('save', { size: 15 })));

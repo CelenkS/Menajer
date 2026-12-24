@@ -17,7 +17,7 @@ import { demand, aiTerms, applyContract, openTalk, deservedRole, endLoan } from 
 import { feeDemand, agentOf } from './agents.js';
 import { medical } from './injuries.js';
 import { mail, news, event } from './events.js';
-import { newsText, negoText, para, S as Script } from './text.js';
+import { newsText, negoText, para, ek, S as Script } from './text.js';
 
 // ---------------- windows ----------------
 /** Current window for a country (or null). */
@@ -443,7 +443,7 @@ export function complete(W, ctx, o) {
     if (isRecord) buyer.recordFee = o.fee;
     const path = o.kind === 'loan' ? 'news.transfer.loan' : o.kind === 'free' || o.kind === 'precontract' ? 'news.transfer.free' : isRecord ? 'news.transfer.record' : 'news.transfer.done';
     const nctx = { kulup: buyer.name, yeniKulup: buyer.name, eskiKulup: seller ? seller.name : 'serbest', satici: seller ? seller.name : '', oyuncu: p.name, ucret: para(o.fee || 0), yas: String(ageOf(W, p)), mevki: p.pos[0], sure: String(terms.years || 1), maas: para(terms.wage || 0) };
-    news(W, ctx, Object.assign({ kind: 'transfer', clubIds: [buyer.id, seller ? seller.id : null].filter((x) => x != null), playerIds: [p.id], importance: o.buyerUser || o.sellerUser ? 2 : o.fee >= 2e7 ? 2 : 1 }, newsText(path, nctx, `${p.name} ${buyer.name}'a geçti`)));
+    news(W, ctx, Object.assign({ kind: 'transfer', clubIds: [buyer.id, seller ? seller.id : null].filter((x) => x != null), playerIds: [p.id], importance: o.buyerUser || o.sellerUser ? 2 : o.fee >= 2e7 ? 2 : 1 }, newsText(path, nctx, `${p.name} ${ek(buyer.name, 'a')} geçti`)));
   }
   if (o.buyerUser) {
     let quote = '';

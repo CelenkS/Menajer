@@ -7,7 +7,7 @@ import { clamp, gauss, pick, addDays, daysBetween, seasonOf, seasonEnd, money, a
 import { LICENCES, repText, clubWealth } from './config.js';
 import { teamLevel } from './valuation.js';
 import { mail, news } from './events.js';
-import { newsText, L } from './text.js';
+import { newsText, L, ek } from './text.js';
 import { setExpectation, setBudgets, strengthRanks, ensure as ensureBoard, EXPECT_EN } from './board.js';
 import { nameFor } from './playergen.js';
 import { sack } from './board.js';
@@ -65,6 +65,7 @@ export function appoint(W, ctx, clubId, personId, terms = {}) {
   return { ok: true };
 }
 
+const REP_EN = { 'Dünya çapında': 'World-class', Kıtasal: 'Continental', Ulusal: 'National', Bölgesel: 'Regional', Yerel: 'Local', Tanınmıyor: 'Unknown' };
 /** Vacancy lifecycle */
 export function openVacancy(W, ctx, clubId, reason = 'sacked') {
   W.career.vacancies = W.career.vacancies || {};
@@ -73,8 +74,8 @@ export function openVacancy(W, ctx, clubId, reason = 'sacked') {
   const v = { clubId, since: W.date, reason, decideOn: addDays(W.date, 6 + Math.floor(ctx.rng() * 14)), applicants: [], approached: false, need: needRep(W, club) };
   W.career.vacancies[clubId] = v;
   if (W.me && W.me.clubId !== clubId && club.rep >= 25) {
-    const t = newsText('news.jobs.vacancy', { kulup: club.name }, `${club.name} teknik direktör arıyor`);
-    news(W, ctx, { kind: 'jobVacancy', title: t.title, body: (t.body ? t.body + ' ' : '') + `Kulüp en az "${repText(v.need).toLowerCase()}" düzeyde bir itibar arıyor.`, clubIds: [clubId], importance: club.rep >= 70 ? 2 : 1 });
+    const t = newsText('news.jobs.vacancy', { kulup: club.name }, L(`${club.name} teknik direktör arıyor`, `${club.name} are looking for a manager`));
+    news(W, ctx, { kind: 'jobVacancy', title: t.title, body: (t.body ? t.body + ' ' : '') + L(`Kulüp en az "${repText(v.need).toLowerCase()}" düzeyde bir itibar arıyor.`, `The club wants a manager with at least a${/^[UEIO]/.test(REP_EN[repText(v.need)] || '') ? 'n' : ''} ${(REP_EN[repText(v.need)] || '').toLowerCase()} reputation.`), clubIds: [clubId], importance: club.rep >= 70 ? 2 : 1 });
   }
   return v;
 }
@@ -284,7 +285,7 @@ export function respondOffer(W, ctx, offerId, accept) {
     const old = W.clubs[W.me.clubId];
     (me.history = me.history || []).push({ clubId: old.id, from: me.since, to: W.date, left: 'left' });
     old.managerId = null; openVacancy(W, ctx, old.id, 'poached');
-    news(W, ctx, Object.assign({ kind: 'job', clubIds: [old.id], importance: 2 }, newsText('news.manager.poached', { kulup: old.name, yeniKulup: W.clubs[o.clubId].name, hoca: me.name }, `${me.name} ${old.name}'dan ayrıldı`)));
+    news(W, ctx, Object.assign({ kind: 'job', clubIds: [old.id], importance: 2 }, newsText('news.manager.poached', { kulup: old.name, yeniKulup: W.clubs[o.clubId].name, hoca: me.name }, `${me.name} ${ek(old.name, 'dan')} ayrıldı`)));
   }
   appoint(W, ctx, o.clubId, me.id, { wage: o.wage, years: o.years });
   // terms won at the table: extra transfer budget the board promised

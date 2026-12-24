@@ -20,7 +20,7 @@ import * as R2 from '../../match/roles2.js';
 import { POS_GROUP } from '../../match/roles1.js';
 import { v2 as tacV2, defsOf, GROUP_NAME } from './ipoop.js';
 import { starRow } from '../ds/stars.js';
-import { tl } from '../../i18n/i18n.js';
+import { tl, ek } from '../../i18n/i18n.js';
 
 /** Text library, loaded by the game port after this module: read lazily. */
 const Script = () => /** @type {any} */ (globalThis).Script || null;
@@ -507,7 +507,7 @@ function budgetCard(fin) {
     h('div', null, h('small', null, 'Transfer bütçesi'), h('b', null, fmt.money(fin.transferBudget)), fin.balance != null ? h('span', null, `Kulüp kasası ${fmt.money(fin.balance)}`) : null),
     h('div', null, h('small', null, 'Maaş boşluğu'), h('b', { class: room > 0 ? null : 'is-neg' }, fmt.wage(room)),
       h('i', { class: ['gx-trb__bar', used >= 95 && 'is-hi'], 'aria-hidden': 'true' }, h('em', { style: { width: `${used}%` } })),
-      h('span', null, `Maaş bütçesinin %${used}'i kullanılıyor`)));
+      h('span', null, `Maaş bütçesinin ${ek(`%${used}`, 'sı')} kullanılıyor`)));
 }
 function needsPanel() {
   const rows = squadNeeds(); const lack = rows.filter((r) => r.st[2] > 0).sort((a, b) => b.st[2] - a.st[2]);

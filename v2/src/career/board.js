@@ -6,7 +6,7 @@ import { patienceOf, clubWealth } from './config.js';
 import { teamLevel } from './valuation.js';
 import { init as initFinance, wageBill, staffBill, summary as finSummary, forecast } from './finance.js';
 import { mail, news } from './events.js';
-import { newsText } from './text.js';
+import { newsText, ek } from './text.js';
 
 export const EXPECT_TR = { title: 'Şampiyonluk', top3: 'İlk üç', europe: 'Avrupa kupası', topHalf: 'Ligin ilk yarısı', midTable: 'Orta sıralar', avoidRel: 'Ligde kalmak', promotion: 'Şampiyon olup çıkmak', playoff: 'Play-off', promoChallenge: 'Üst sıralar' };
 /** English words for the same targets ("Ligin ilk yarısı" is the top half of the table, not a match half). */
@@ -302,7 +302,7 @@ export function setBudgets(W, ctx, clubId, opts = {}) {
   f.salesShare = clamp(0.5 + (debtF - 0.5) * 0.4, 0.3, 0.8); // share of sales returned to transfer budget
   b.budgetSet = W.date;
   if ((W.me && W.me.clubId != null && W.me.clubId === clubId) && !opts.silent) {
-    mail(W, ctx, { from: 'Yönetim kurulu', subject: 'Sezon bütçesi belirlendi', body: `Transfer bütçesi: ${fmt(f.transferBudget)}. Haftalık maaş bütçesi: ${fmt(f.wageBudget)} (şu anki maaş yükü ${fmt(wb)}). Satışlardan gelen paranın %${Math.round(f.salesShare * 100)}'i transfer bütçesine eklenecek.`, kind: 'board', stop: false, important: true });
+    mail(W, ctx, { from: 'Yönetim kurulu', subject: 'Sezon bütçesi belirlendi', body: `Transfer bütçesi: ${fmt(f.transferBudget)}. Haftalık maaş bütçesi: ${fmt(f.wageBudget)} (şu anki maaş yükü ${fmt(wb)}). Satışlardan gelen paranın ${ek(`%${Math.round(f.salesShare * 100)}`, 'sı')} transfer bütçesine eklenecek.`, kind: 'board', stop: false, important: true });
   }
   return { transferBudget: f.transferBudget, wageBudget: f.wageBudget };
 }

@@ -21,8 +21,20 @@ export const isEn = () => LANG === 'en';
  */
 export function tl(tr, en, v = {}) {
   // English: a value is often Turkish data (an attribute, role, competition or round name); it goes through the dictionary so the sentence is not half Turkish
-  const out = String(LANG === 'en' ? en : tr).replace(/\{(\w+)\}/g, (_, k) => (v[k] != null ? (LANG === 'en' ? tx(String(v[k])) : String(v[k])) : ''));
+  // Turkish: "{p:ın}" puts the case suffix after the value by its sound (Price'ın, Rory'nin, Emre'nin, 1 Nisan'da, %40'ı)
+  const out = String(LANG === 'en' ? en : tr).replace(/\{(\w+)(?::('?[a-zçğıöşü]+))?\}/g, (_, k, suf) => (v[k] != null ? (LANG === 'en' ? tx(String(v[k])) : suf ? ek(v[k], suf) : String(v[k])) : ''));
   return LANG === 'en' && /\{\w+\} \w+s\b/.test(en) ? one(out) : out; // "{n} decisions waiting" with n = 1
+}
+
+/**
+ * Turkish case or possessive suffix after a name or number, by how it is said (one helper for the whole UI):
+ * ek('Rory Price', 'ın') → "Rory Price'ın", ek('Emre', 'ın') → "Emre'nin", ek(3, 'a') → "3'e", ek('%40', 'sı') → "%40'ı".
+ * Uses the suffix engine of src/text/script-tr.js; in English the value comes back as it is.
+ */
+export function ek(w, suf) {
+  const S = globalThis.Script; const s = String(w ?? '');
+  if (LANG === 'en' || !s) return s;
+  return S && S.ek ? S.ek(s, suf) : `${s}'${String(suf).replace(/^'/, '')}`;
 }
 
 /** Capitals for display (club codes, initials): Turkish rules in Turkish; in English a dotted İ (club codes made with Turkish rules at world creation) is a plain I. */
@@ -39,10 +51,13 @@ export function setDictionary(dict) { MEMO?.clear?.();
     if (/\{\d+\}/.test(tr)) {
       if (tr.trim() !== tr) { tr = tr.trim(); en = en.trim(); } // matched against the text without its surrounding white space
       const lits = tr.split(/\{\d+\}/); const order = [...tr.matchAll(/\{(\d+)\}/g)].map((m) => +m[1]);
-      const lead = lits.reduce((a, b) => (b.trim().length > a.length ? b.trim() : a), '');
+      const SUF = /^'[a-zçğıöşü]+(?=$|[\s.,;:!?)])/; // a suffix written after a slot is not fixed text (see lit below)
+      const lead = lits.map((l, i) => (i ? l.replace(SUF, '') : l)).reduce((a, b) => (b.trim().length > a.length ? b.trim() : a), '');
       if (lead.length < 2) continue; // too loose to match safely
       // a slot written as a Turkish ordinal ("{0}. tur", "{0}. hafta", "{0}./20") is a number: "İngiltere Kupası 2. tur" must not become "Round İngiltere Kupası 2"
-      const re = new RegExp('^' + lits.map((l, i) => (i ? (/^\.(\s+[a-zçğıöşü]|\/)/.test(l) ? '(\\d+)' : '(.+?)') : '') + esc(l)).join('') + '$', 's');
+      // a suffix written after a slot ("{0}'in pasında") matches the one the value really took ("Price'ın", "Emre'nin") or none
+      const lit = (l, i) => { const m = i ? SUF.exec(l) : null; return m ? "(?:'[a-zçğıöşü]+)?" + esc(l.slice(m[0].length)) : esc(l); };
+      const re = new RegExp('^' + lits.map((l, i) => (i ? (/^\.(\s+[a-zçğıöşü]|\/)/.test(l) ? '(\\d+)' : '(.+?)') : '') + lit(l, i)).join('') + '$', 's');
       // "{0} maç" must not swallow a whole list ("Avrupa Kupası, Lig aşaması 1. maç"): a lone leading slot takes no ", "
       const head = order.length === 1 && lits[0] === '';
       // "{0} ve {1}": almost no fixed text; it must not swallow structured text ("Turnuva ve ödüller: 1", "a ve b, c") that the pieces pass handles

@@ -209,12 +209,13 @@ export function autoRoles(W, clubId) {
 }
 
 /**
- * Daily: expiry warnings for the user, AI renewals (monthly on the 1st), expiry at season end (Jun 30).
+ * Daily: expiry warnings for the user (monthly, one post), AI renewals (monthly on the 1st), expiry at season end (Jun 30).
  */
 export function daily(W, ctx) {
   const md = W.date.slice(5);
   if (md === '06-30') expireAll(W, ctx);
   if (md === '05-20' || md === '06-23') expiryNotice(W, ctx, md === '06-23');
+  if (W.date.slice(8) === '01') expiryWarn(W, ctx);
   // spread over the month: each day handles players with id % 28 === day − 1 (every player once a month)
   const dd = +W.date.slice(8); if (dd > 28) return;
   const rng = ctx.rng;
@@ -224,19 +225,7 @@ export function daily(W, ctx) {
     const club = W.clubs[p.clubId]; if (!club) continue;
     const left = daysBetween(W.date, p.con.until);
     const user = isHuman(W, p.clubId);
-    if (user) {
-      if ((left <= 185 && left > 150) || (left <= 95 && left > 62)) {
-        const key = caOf(p) >= teamLevel(W, club.id) - 10;
-        if (key) {
-          const mo = Math.round(left / 30), until = dayMonth(p.con.until), pre = left <= 185, nowOpen = pre && W.date.slice(5) <= '06-30'; // Jan–Jun: pre-contracts already allowed
-          mail(W, ctx, { from: 'Sportif direktörlük', subject: L(`${p.name}: sözleşme ${mo} ay sonra bitiyor`, `${p.name}: contract expires in ${mo} months`),
-            body: L(`${p.name} (${ageOf(W, p)}) ile sözleşme ${until.tr} tarihinde bitiyor. ${pre ? (nowOpen ? 'Yabancı kulüpler artık ön sözleşme teklif edebilir; oyuncu bedelsiz ayrılabilir. ' : 'Yabancı kulüpler 1 Ocak\'tan itibaren ön sözleşme teklif edebilir. ') : ''}Oyuncu ekranından yeni sözleşme görüşmesi açabilirsiniz.`,
-              `The contract of ${p.name} (${ageOf(W, p)}) expires on ${until.en}. ${pre ? (nowOpen ? 'Foreign clubs can now offer him a pre-contract, so he could leave for nothing. ' : 'Foreign clubs can offer a pre-contract agreement from 1 January. ') : ''}You can open new contract talks from the player's screen.`),
-            kind: 'contractExpiry', stop: true, refs: { playerId: p.id } });
-        }
-      }
-      continue;
-    }
+    if (user) continue;
     if (left > 365 || left < 0) continue;
     // AI renewal policy: keep useful, not-too-old players
     const lvl = teamLevel(W, club.id); const age = ageOf(W, p);
@@ -253,6 +242,48 @@ const MON_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz'
 const MON_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 /** "30 Haziran 2027" / "30 June 2027" from an ISO date (mail text never shows a raw 2027-06-30). */
 const dayMonth = (d) => { const m = +d.slice(5, 7) - 1, day = +d.slice(8, 10), y = d.slice(0, 4); return { tr: `${day} ${MON_TR[m]} ${y}`, en: `${day} ${MON_EN[m]} ${y}` }; };
+/**
+ * The user's club, on the 1st of each month: ONE post naming every player whose deal ends in about 6 months
+ * (1 January for 30 June) or about 3 months (1 April), instead of a post per player. Key players (ability within 10
+ * of the team level) get a stronger line in the same post. Each player is named once per stage (p.con.warned).
+ */
+export function expiryWarn(W, ctx) {
+  const cid = W.me && W.me.clubId; const club = cid != null && W.clubs[cid]; if (!club) return;
+  const lvl = teamLevel(W, club.id);
+  const ids = [...new Set((club.squad || []).concat(club.youthSquad || []))];
+  const hit = { 6: [], 3: [] };
+  for (const id of ids) {
+    const p = W.players[id];
+    if (!p || !p.con || p.clubId !== cid || p.preContract || (loanOf(p) && loanOf(p).fromClubId != null && loanOf(p).fromClubId !== cid)) continue;
+    const left = daysBetween(W.date, p.con.until);
+    const st = left <= 185 && left > 150 ? 6 : left <= 95 && left > 62 ? 3 : 0;
+    if (!st || (p.con.warned || 99) <= st) continue;
+    p.con.warned = st; hit[st].push(p);
+  }
+  for (const st of [6, 3]) {
+    const ps = hit[st]; if (!ps.length) continue;
+    const isY = (p) => (club.youthSquad || []).includes(p.id) && !(club.squad || []).includes(p.id);
+    const key = ps.filter((p) => !isY(p) && caOf(p) >= lvl - 10), rest = ps.filter((p) => !key.includes(p) && !isY(p)), aca = ps.filter(isY);
+    ps.sort((a, b) => (key.includes(b) - key.includes(a)) || isY(a) - isY(b) || caOf(b) - caOf(a));
+    const dates = [...new Set(ps.map((p) => p.con.until))], one = dates.length === 1 ? dayMonth(dates[0]) : null;
+    const pre = st === 6, nowOpen = pre && W.date.slice(5) <= '06-30'; // Jan–Jun: pre-contracts already allowed
+    const n = ps.length;
+    const subject = n === 1
+      ? L(`${ps[0].name}: sözleşme ${st} ay sonra bitiyor`, `${ps[0].name}: contract expires in ${st} months`)
+      : L(`${n} oyuncunun sözleşmesi ${st} ay içinde bitiyor`, `${n} contracts expire within ${st} months`);
+    const when = one ? L(`${one.tr} tarihinde`, `on ${one.en}`) : L(`${st} ay içinde`, `within ${st} months`);
+    const keyLine = key.length ? L(`${key.length === 1 ? 'Kilit oyuncumuz' : 'Kilit oyuncularımız'} ${nameList(key)}: ${pre && nowOpen ? `yabancı kulüpler artık ön sözleşme teklif edebilir, bedelsiz ${key.length === 1 ? 'gidebilir' : 'gidebilirler'}` : pre ? `1 Ocak'tan itibaren yabancı kulüplerle ön sözleşme ${key.length === 1 ? 'imzalayabilir' : 'imzalayabilirler'}` : 'bedelsiz gitmesine az kaldı'}; görüşmeyi geciktirmeyin. `,
+      `Key ${key.length === 1 ? 'player' : 'players'} ${nameList(key)}: ${pre && nowOpen ? 'foreign clubs can now offer a pre-contract, so we could lose them for nothing' : pre ? 'foreign clubs can offer a pre-contract from 1 January' : 'little time is left before a free transfer'}; do not put the talks off. `) : '';
+    const restLine = rest.length ? L(`${key.length ? 'Diğerleri' : 'Oyuncular'}: ${nameList(rest)}. `, `${key.length ? 'Others' : 'Players'}: ${nameList(rest)}. `) : '';
+    const acaLine = aca.length ? L(`Altyapıdan: ${nameList(aca)}. `, `Academy: ${nameList(aca)}. `) : '';
+    const body = L(`${n === 1 ? `${ps[0].name} (${ageOf(W, ps[0])}) ile sözleşme` : `${n} oyuncunun sözleşmesi`} ${when} bitiyor. `, `${n === 1 ? `The contract of ${ps[0].name} (${ageOf(W, ps[0])})` : `${n} contracts`} ${n === 1 ? 'expires' : 'expire'} ${when}. `)
+      + (n === 1 && key.length ? keyLine : n === 1 ? '' : keyLine + restLine) + acaLine
+      + L('Her oyuncunun satırından sözleşme görüşmesi açabilirsiniz.', 'You can open contract talks from each player\'s row.');
+    mail(W, ctx, { from: 'Sportif direktörlük', subject, body, kind: 'contractExpiry', stop: true, link: '#/kadro?v=contract',
+      refs: n === 1 ? { playerId: ps[0].id }
+        : { playerIds: ps.map((p) => p.id), ...(key.length ? { keyIds: key.map((p) => p.id) } : {}), ...(aca.length ? { youthIds: aca.map((p) => p.id) } : {}) } });
+  }
+}
 /** Squad-size line after `n` players leave, with the league's minimum when the squad would fall under it. */
 function sizeLine(W, club, now, after) {
   const min = rulesFor(W, club.country).squadMin;
@@ -261,7 +292,7 @@ function sizeLine(W, club, now, after) {
 }
 /**
  * The user's club, 20 May and 23 June: one notice naming every player whose deal runs out on 30 June (the 6- and
- * 3-month warnings cover key players only), so the squad never shrinks at the rollover without a word.
+ * 3-month posts came earlier), so the squad never shrinks at the rollover without a word.
  */
 export function expiryNotice(W, ctx, last = false) {
   const cid = W.me && W.me.clubId; const club = cid != null && W.clubs[cid]; if (!club) return;

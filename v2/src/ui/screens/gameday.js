@@ -17,7 +17,7 @@ import { compLogo } from '../ds/complogo.js';
 import { mountScene } from '../../scenes/scenes.js';
 const SCENES = false; // press room and dressing room 3D scenes
 import { famData, famWord } from './familiarity.js';
-import { tl, tx, up } from '../../i18n/i18n.js';
+import { tl, tx, up, ek } from '../../i18n/i18n.js';
 import { reducedMotion } from '../ds/dom.js';
 
 /** Competition logo + name above the page title. */
@@ -303,7 +303,7 @@ const EV_TXT = { goal: 'Gol', yellow: 'Sarı kart', red: 'Kırmızı kart', inj:
 function evLine(e, f, home, away) {
   const p = sel.player(e.by); const nm = p ? p.name : 'Bir oyuncu'; const club = e.side ? away : home;
   const as = e.as ? sel.player(e.as)?.name : null;
-  if (e.t === 'goal') return e.og ? `${nm} topu kendi ağlarına gönderdi. ${clubShort(club)} öne geçen tarafa yardım etti.` : `Gol! ${nm}${as ? `, ${as}'in pasında` : ''}${e.how && e.how !== 'ayak' ? ` ${e.how} ile` : ''} ağları buldu.`;
+  if (e.t === 'goal') return e.og ? `${nm} topu kendi ağlarına gönderdi. ${clubShort(club)} öne geçen tarafa yardım etti.` : `Gol! ${nm}${as ? `, ${ek(as, 'ın')} pasında` : ''}${e.how && e.how !== 'ayak' ? ` ${e.how} ile` : ''} ağları buldu.`;
   if (e.t === 'yellow') return `${nm} sarı kart gördü.`;
   if (e.t === 'red') return `${nm} kırmızı kartla oyundan atıldı. ${clubShort(club)} on kişi.`;
   if (e.t === 'inj') return `${nm} sakatlandı, sağlık ekibi sahada.`;
@@ -416,7 +416,7 @@ function reasons(f) {
   if (s.poss[us] <= 42) out.push([d > 0 ? 'acc' : 'neg', 'Rakip oyunu kontrol etti', `Top %${s.poss[th]} rakipteydi. ${d > 0 ? 'Kontra planı işe yaradı.' : 'Orta sahada sayıca az kaldık.'}`]);
   if (s.shots[us] - s.shots[th] >= 6) out.push(['acc', 'Baskı', `${s.shots[us]} şut çektik, rakip ${s.shots[th]}.`]);
   if (s.shots[th] - s.shots[us] >= 6) out.push(['neg', 'Savunma zorlandı', `Rakip ${s.shots[th]} şut çekti.`]);
-  const reds = f.events.ev.filter((e) => e.t === 'red'); for (const e of reds) out.push([e.side === us ? 'neg' : 'acc', e.side === us ? 'On kişi kaldık' : 'Rakip on kişi kaldı', `${e.side === us ? 'Bizden' : 'Rakipten'} ${sel.player(e.by)?.name || 'bir oyuncu'} ${e.min}'da kırmızı kart gördü.`]);
+  const reds = f.events.ev.filter((e) => e.t === 'red'); for (const e of reds) out.push([e.side === us ? 'neg' : 'acc', e.side === us ? 'On kişi kaldık' : 'Rakip on kişi kaldı', e.side === us ? tl('Bizden {p} {m:da} kırmızı kart gördü.', 'Our {p} was sent off ({m}\').', { p: sel.player(e.by)?.name || tl('bir oyuncu', 'a player'), m: e.min }) : tl('Rakipten {p} {m:da} kırmızı kart gördü.', 'Their {p} was sent off ({m}\').', { p: sel.player(e.by)?.name || tl('bir oyuncu', 'a player'), m: e.min })]);
   const gl = f.events.ev.filter((e) => e.t === 'goal');
   const byScorer = {}; for (const e of gl) if (e.side === us && e.by != null) byScorer[e.by] = (byScorer[e.by] || 0) + 1;
   for (const [pid, n] of Object.entries(byScorer)) if (n >= 3) out.unshift(['acc', n === 3 ? 'Hat-trick' : `${n} gol`, `${sel.player(+pid)?.name || 'Golcümüz'} tek başına ${n} kez ağları buldu.`]);

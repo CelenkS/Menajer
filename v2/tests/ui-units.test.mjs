@@ -134,3 +134,24 @@ test('kx table: multi-column sort keeps missing values last and ties stable', as
   saveCols(store, 't', ['b', 'gone']); assert.deepEqual(loadCols(store, 't', ['a'], cols), ['b']);
   resetCols(store, 't'); assert.deepEqual(loadCols(store, 't', ['a'], cols), ['a']);
 });
+
+test('Turkish suffixes after names and numbers follow how the word is said (one helper: ek, and {x:ın} in tl)', async () => {
+  await import('../src/text/script-tr.js');
+  const { ek, tl } = await import('../src/i18n/i18n.js');
+  // English names with a silent final e or a final y, French names with a silent e
+  assert.equal(ek('Rory Price', 'ın'), "Rory Price'ın");
+  assert.equal(ek('Rory', 'ın'), "Rory'nin");
+  assert.equal(ek('Luke Clarke', 'a'), "Luke Clarke'a");
+  assert.equal(ek('Pierre', 'ı'), "Pierre'i");
+  // Turkish and other names keep the written sound
+  assert.equal(ek('Emre', 'ın'), "Emre'nin");
+  assert.equal(ek('Göztepe', 'da'), "Göztepe'de");
+  assert.equal(ek('Koray', 'ın'), "Koray'ın");
+  // numbers, minutes and percentages
+  assert.equal(ek(3, 'a'), "3'e");
+  assert.equal(ek(45, 'da'), "45'te");
+  assert.equal(ek('%40', 'sı'), "%40'ı");
+  assert.equal(ek('%50', 'sı'), "%50'si");
+  assert.equal(tl('{p:ın} sözleşmesi bitiyor', "{p}'s contract is running out", { p: 'Rory Price' }), "Rory Price'ın sözleşmesi bitiyor");
+  assert.equal(tl('Sezon {d:da} başlıyor', 'Season starts {d}', { d: '8 Ağustos' }), "Sezon 8 Ağustos'ta başlıyor");
+});
