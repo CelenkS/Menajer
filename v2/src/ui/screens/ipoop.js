@@ -26,6 +26,7 @@ const saveUi = () => { try { localStorage.setItem('menajer2_ipoop_ui', JSON.stri
 
 export const PHASE_NAME = { ip: 'Top bizde', oop: 'Top rakipte', tr: 'Geçiş' };
 const LANE_NAME = ['Sol kanat', 'Sol iç', 'Merkez', 'Sağ iç', 'Sağ kanat'];
+const LANE_SHORT = ['Sol', 'Sol iç', 'Merkez', 'Sağ iç', 'Sağ'];
 const LANE_X = [0, 23.5, 41.2, 58.8, 76.5, 100];
 const BAND_Y = [0, 16, 33, 67, 100]; // Z4 box, Z3 final third, Z2 middle, Z1 build-up (attack upward)
 const GROUP_NAME = { GK: 'Kaleci', CB: 'Stoper', FB: 'Bek', WB: 'Kanat bek', DM: 'Ön libero', CM: 'Merkez orta saha', WM: 'Kenar orta saha', W: 'Kanat', AM: 'Ofansif orta saha', ST: 'Forvet' };
@@ -237,7 +238,7 @@ function laneLayer(n, ls) {
   const layer = h('div', { class: 'ipp-lanes', 'aria-hidden': 'true' });
   for (const x of LANE_X.slice(1, -1)) layer.appendChild(h('i', { class: 'ipp-lanes__v', style: { left: `${x}%` } }));
   for (const y of BAND_Y.slice(1, -1)) layer.appendChild(h('i', { class: 'ipp-lanes__h', style: { top: `${y}%` } }));
-  LANE_NAME.forEach((nm, l) => layer.appendChild(h('small', { class: 'ipp-lanes__t', style: { left: `${(LANE_X[l] + LANE_X[l + 1]) / 2}%` } }, nm)));
+  LANE_NAME.forEach((nm, l) => layer.appendChild(h('small', { class: 'ipp-lanes__t', style: { left: `${(LANE_X[l] + LANE_X[l + 1]) / 2}%` } }, h('span', { class: 'ipp-lanes__l' }, nm), h('span', { class: 'ipp-lanes__s' }, LANE_SHORT[l]))));
   layer.appendChild(h('small', { class: 'ipp-lanes__b', style: { top: `${(BAND_Y[1] + BAND_Y[2]) / 2}%` } }, 'Son üçlük'));
   layer.appendChild(h('small', { class: 'ipp-lanes__b', style: { top: `${(BAND_Y[3] + BAND_Y[4]) / 2}%` } }, 'Kuruluş'));
   for (const c of ls.conflicts) {

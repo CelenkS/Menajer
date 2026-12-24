@@ -1090,3 +1090,22 @@ a.gx-scs__i{color:inherit;text-decoration:none} a.gx-scs__i:hover b{color:var(--
   :root[data-skin=stad] .fmt-strip__a>.fmt-slots,:root[data-skin=stad] .fmt-strip__a>.k-btn{justify-self:start}
   :root[data-skin=stad] .fmt-gs>.fmt-g--fam{grid-column:1/-1;justify-self:start}
 }
+/* koridor adı: dar sahada kısa biçim */
+.ipp-lanes__s{display:none}
+/* Tarama 3: telefonda taktik sahası — küçük güç rozeti, sığan koridor adları, kenar bant etiketi yok */
+@media (max-width:760px){
+  :root[data-skin=stad] .fmt-pitch .tc-disc__f .k-ovr{min-width:22px;height:16px;padding:0 3px;border-radius:8px;font-size:11.5px;right:-13px;bottom:-3px}
+  :root[data-skin=stad] .fmt-pitch .tc-disc__no{left:-9px;top:-6px}
+  :root[data-skin=stad] .fmt-pitch .tc-disc .tc-disc__n{font-size:11px;padding:2px 6px}
+}
+@container (max-width:400px){
+  :root[data-skin=stad] .fmt-pitch .ipp-lanes__t{letter-spacing:.03em;padding:2px 5px;max-width:20%}
+  .ipp-lanes__t>.ipp-lanes__l{display:none} .ipp-lanes__t>.ipp-lanes__s{display:inline}
+  :root[data-skin=stad] .fmt-pitch .ipp-lanes__b{display:none}
+}
+/* Rakip raporu: iki bağımsız sütun (kısa panelin altında boşluk kalmaz) */
+.op-col{display:grid;gap:var(--gutter,20px);align-content:start;min-width:0}
+.op-col--full{margin-top:var(--gutter,20px)}
+/* Haberler tribün kartı: uzun hesap adı tek satır */
+.nw5-fp__h>b{flex:0 0 auto;max-width:72%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nw5-fp__h>span.mu{flex:0 2 auto;min-width:0}

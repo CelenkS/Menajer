@@ -190,18 +190,32 @@ export function createPitch3d(canvas, o) {
     vis.set(id, v); return v;
   }
   const FADE = 0.12, FADE_OUT = 0.22;   // cross-fade into an action (contact frames stay on time) / back to running
-  const GO = { w: 0, style: 0, seed: 0, t: 0 }, LO = { t: 0, dribble: false, foot: 'R', gk: false, dir: 0, acc: 0 }, CO = { side: undefined, t: 0, seed: 0, dv: undefined }, NO = {};   // reused option bags (no per-frame garbage)
+  const GO = { w: 0, style: 0, seed: 0, t: 0, sp: 0 }, LO = { t: 0, dribble: false, foot: 'R', gk: false, dir: 0, acc: 0 }, CO = { side: undefined, t: 0, seed: 0, dv: undefined }, NO = {};   // reused option bags (no per-frame garbage)
   const loOpts = (t, dir, acc, dribble, foot, gk) => { LO.t = t; LO.dir = dir; LO.acc = acc; LO.dribble = dribble; LO.foot = foot; LO.gk = gk; return LO; };
   /**
    * Pose one player from his sample + clip; returns the state (position, facing) used for the ball and labels.
    * @param {any} q sampled player {id, side, x, y, vx, vy, odo} @param {any} v visual state @param {any} view @param {number} dt @param {any} info
    */
   function posePlayer(q, v, view, dt, info, frame) {
-    const t = view.t; const sp = Math.hypot(q.vx || 0, q.vy || 0); v.sp += (sp - v.sp) * Math.min(1, dt * 8);
-    const jumped = view.jumped || !v.angInit;
+    const t = view.t; const jumped = view.jumped || !v.angInit;
+    // goal: a team-mate further than 4.4 m from the scorer jogs in to the cluster (drawn offset jx/jy from his tape spot,
+    // a pure function of the time since the goal: a short acceleration, a jog, an easing stop 2.4-3.8 m from the
+    // scorer; he jogs back as the staging ends). His velocity includes the offset's, so he runs instead of waving.
+    let qvx = q.vx || 0, qvy = q.vy || 0, jx = 0, jy = 0, jogW = 0; const G0 = frame.goal;
+    if (G0 && G0.sx != null && q.side === G0.side && q.id !== G0.scorer && !info.gk) {
+      const dx = G0.sx - q.x, dy = G0.sy - q.y, d = Math.hypot(dx, dy), jw = clamp((d - 4.4) / 1.2, 0, 1) * clamp((30 - d) / 6, 0, 1); jogW = jw;   // the far defenders keep walking back to their places
+      if (jw > 0) { const L = Math.max(0, d - 2.4 - (v.seed % 4) * 0.45), ta = G0.u - 1.0 - (v.seed % 7) * 0.12, vj = 5 + (v.seed % 3) * 0.6;
+        const sd = ta <= 0 ? 0 : ta < 0.6 ? vj * ta * ta / 1.2 : vj * (ta - 0.3);
+        const tr = L < 1 ? L * (1 - Math.exp(-sd / Math.max(L, 0.01))) : sd < L - 1 ? sd : L - Math.exp(-(sd - L + 1));
+        const k = Math.min(tr, 16) * jw * (1 - ss01((G0.u - 8.5) / 2.5)) / d; jx = dx * k; jy = dy * k; }
+    }
+    if (!jumped && v.jOn && dt > 0) { qvx += (jx - v.jx) / dt; qvy += (jy - v.jy) / dt; }
+    const dJ = v.jOn && !jumped ? Math.hypot(jx - v.jx, jy - v.jy) : 0; v.jx = jx; v.jy = jy; v.jOn = true;
+    const qx = q.x + jx, qy = q.y + jy;
+    const sp = Math.hypot(qvx, qvy); v.sp += (sp - v.sp) * Math.min(1, dt * 8);
     if (jumped) { v.ang = Math.atan2(q.vy || 0, (q.vx || 0) || (q.side ? -1 : 1)); v.angInit = true; v.odo = q.odo; v.fade = 0; }
     // facing: towards the run when moving, the ball when standing; a slow move away from the ball is a back-pedal
-    const bx = view.ball.x - q.x, by = view.ball.y - q.y;
+    const bx = view.ball.x - qx, by = view.ball.y - qy;
     const clip = view.track ? view.track.query(q.id, t) : null; const useClip = clip && (!clip.soft || sp < 2.4);
     // goal staging (frame.goal): 1 the scorer on his run, 2 a team-mate reaching him (a hug), 3 the side that conceded
     const G = frame.goal; let role = 0, gw = 0, hx = 0, hy = 0, hd = 0;
@@ -210,13 +224,13 @@ export function createPitch3d(canvas, o) {
         if (q.id === G.scorer) { if (info.gk) { /* a keeper's goal: no run */ }
           else if (!useClip) { role = 1; gw = ss01((G.u - 0.3) / 0.6) * (1 - ss01((G.u - 9) / 1.5)); }
           else if (clip.soft && G.md < 2.2) { role = 2; hx = G.mx - q.x; hy = G.my - q.y; hd = G.md; gw = ss01((2.2 - G.md) / 0.8) * ss01((G.u - 2.4) / 0.6) * (1 - ss01((G.u - 9) / 1.5)); } }   // the first team-mate in: he holds him too
-        else if (!info.gk && G.sx != null) { hx = G.sx - q.x; hy = G.sy - q.y; hd = Math.hypot(hx, hy); gw = clamp((4.4 - hd) / 1.6, 0, 1) * ss01((G.u - 1.4) / 0.8) * (1 - ss01((G.u - 9) / 1.5)); if (gw > 0.01) role = 2; }
+        else if (!info.gk && G.sx != null && !jogW) { hx = G.sx - qx; hy = G.sy - qy; hd = Math.hypot(hx, hy); gw = clamp((4.4 - hd) / 1.6, 0, 1) * ss01((G.u - 1.4) / 0.8) * (1 - ss01((G.u - 9) / 1.5)); if (gw > 0.01) role = 2; }
       } else if (!(useClip && !clip.soft)) { role = 3; gw = ss01((G.u - 0.6) / 0.8) * (1 - ss01((G.u - 9.5) / 1.5)) * (sp > 4.5 ? 0.35 : 1); }
     }
     let fx, fy; let back = false;
     if (useClip && clip.face && (clip.face[0] || clip.face[1])) { fx = clip.face[0]; fy = clip.face[1]; }
-    else if (sp > 0.6) { fx = q.vx; fy = q.vy;
-      const bd = Math.hypot(bx, by); const cosB = bd > 1 ? (q.vx * bx + q.vy * by) / (sp * bd) : 1;
+    else if (sp > 0.6) { fx = qvx; fy = qvy;
+      const bd = Math.hypot(bx, by); const cosB = bd > 1 ? (qvx * bx + qvy * by) / (sp * bd) : 1;
       if (sp < 3.2 && bd > 1 && cosB < -0.55) { fx = bx; fy = by; back = true; }
       else if (sp < 3.0 && bd > 2 && bd < 24 && Math.abs(cosB) < 0.6 && frame.defSide === q.side) { fx = bx; fy = by; back = true; } }   // jockeying defender: side-shuffle, eyes on the ball
     else { fx = bx; fy = by; if (Math.hypot(fx, fy) < 0.3) { fx = Math.cos(v.ang); fy = Math.sin(v.ang); } }
@@ -225,8 +239,8 @@ export function createPitch3d(canvas, o) {
     v.ang += step; if (jumped) v.ang = ta;
     const turn = dt > 0 ? step / dt : 0; v.roll += (clamp(turn * v.sp * 0.05, -0.38, 0.38) - v.roll) * Math.min(1, dt * 7);   // banks into turns at speed
     // run cycle advanced by the odometer (ground distance), so feet do not slide
-    const dOdo = v.odo == null ? 0 : q.odo - v.odo; v.odo = q.odo;
-    if (sp > 0.25) { const ca = Math.cos(v.ang), sa = Math.sin(v.ang); v.dir += (Math.atan2((q.vx * sa - q.vy * ca) / sp, (q.vx * ca + q.vy * sa) / sp) - v.dir) * (jumped ? 1 : Math.min(1, dt * 10)); }
+    const dOdo = (v.odo == null ? 0 : q.odo - v.odo) + dJ; v.odo = q.odo;
+    if (sp > 0.25) { const ca = Math.cos(v.ang), sa = Math.sin(v.ang); v.dir += (Math.atan2((qvx * sa - qvy * ca) / sp, (qvx * ca + qvy * sa) / sp) - v.dir) * (jumped ? 1 : Math.min(1, dt * 10)); }
     else v.dir *= Math.max(0, 1 - dt * 4);
     if (dt > 0) { v.acc += (clamp((v.sp - v.sp0) / dt, -9, 7) - v.acc) * Math.min(1, dt * 5); } v.sp0 = v.sp; if (jumped) v.acc = 0;
     if (Math.abs(dOdo) < 3) v.ph += Math.abs(dOdo) / cycleLen(Math.max(0.3, v.sp), v.dir) * TAU;
@@ -247,14 +261,14 @@ export function createPitch3d(canvas, o) {
     }
     // head follows the ball (within the neck's reach)
     if (!useClip || /^(pass|shot|gk_ready|gkcatch)$/.test(clip.anim)) { const la = shortest(v.ang, Math.atan2(by, bx)); P[CH.hy] = clamp(-la, -1.1, 1.1) * 0.7; }
-    if (role) { GO.w = gw; GO.style = G.style; GO.seed = v.seed; GO.t = t + v.seed; goalPose(P, role, GO); }
+    if (role) { GO.w = gw; GO.style = G.style; GO.seed = v.seed; GO.t = t + v.seed; GO.sp = v.sp; goalPose(P, role, GO); }
     // cross-fade between different animations
     if (k !== v.key) { if (v.key && !jumped) { v.Pf.set(v.Po); v.fadeD = (v.key === 'loco' && k === 'gkr') || (v.key === 'gkr' && k === 'loco') ? 0.3 : k === 'loco' ? FADE_OUT : FADE; v.fade = v.fadeD; } v.key = k; }
     if (v.fade > 0) { v.fade -= dt; const x = 1 - Math.max(0, v.fade) / v.fadeD; blendPose(v.Po, v.Pf, P, x * x * (3 - 2 * x)); } else v.Po.set(P);
     applyPose(v.fig, v.Po);
     // drawn position: keeper dives travel along the goal line (render/anim.js keeperAt)
-    let px = q.x, py = q.y; const w = useClip && clip.at ? clip.w : 0;
-    if (w > 0) { px += (clip.at[0] - q.x) * w; py += (clip.at[1] - q.y) * w; }
+    let px = qx, py = qy; const w = useClip && clip.at ? clip.w : 0;
+    if (w > 0) { px += (clip.at[0] - qx) * w; py += (clip.at[1] - qy) * w; }
     if (role === 2 && hd > 0.8 && q.id !== G.scorer) { const pull = (hd - 0.8) * gw * 0.9; px += hx / hd * pull; py += hy / hd * pull; }   // close enough to hold him
     v.px = px; v.py = py; v.back = back;
     const R = v.fig.root; R.position.set(px, 0, py); R.scale.setScalar(v.fig.scale * figK); R.rotation.y = Math.atan2(Math.cos(v.ang), Math.sin(v.ang)); R.visible = true;

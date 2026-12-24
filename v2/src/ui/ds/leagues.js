@@ -10,6 +10,9 @@ export function leagueShort(name, countryName, tier) {
   return n.replace(/ Ligi$/, ' Lig');
 }
 
+/** True when the league's own name already says the country ("İngiltere Ligi"), so the picker needs no country hint. */
+const hasCountry = (name, country) => !!country && String(name || '').toLocaleLowerCase('tr').startsWith(country.toLocaleLowerCase('tr'));
+
 /**
  * @param {{id:any, name:string, country:string, tier?:number, teams?:any[]}[]} comps
  * @param {{countries?:Object<string,{name:string, rep?:number}>, rank?:Object<string,number>, names?:Object<string,string>, value?:(c:any)=>string, first?:{v:string,l:string}[]}} [o]
@@ -23,7 +26,7 @@ export function leagueChoices(comps, o = {}) {
   const groups = keys.map((k) => {
     const ls = by.get(k).slice().sort((a, b) => (a.tier || 1) - (b.tier || 1));
     return { group: cname(k), icon: () => flag(k, 20), sub: ls.length > 1 ? `${ls.length} lig` : null,
-      items: ls.map((c) => ({ v: String(o.value ? o.value(c) : c.id), l: leagueShort(c.name, cname(k), c.tier || 1), sub: `${c.tier || 1}. kademe`, tsub: cname(k), meta: c.teams ? `${c.teams.length} kulüp` : null, kw: `${c.name} ${k}` })) };
+      items: ls.map((c) => ({ v: String(o.value ? o.value(c) : c.id), l: c.name || leagueShort(c.name, cname(k), c.tier || 1), sub: `${c.tier || 1}. kademe`, tsub: hasCountry(c.name, cname(k)) ? null : cname(k), meta: c.teams ? `${c.teams.length} kulüp` : null, kw: `${c.name} ${k}` })) };
   });
   return [...(o.first || []), ...groups];
 }

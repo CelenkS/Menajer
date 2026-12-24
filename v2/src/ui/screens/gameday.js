@@ -172,14 +172,19 @@ export function openTeamTalk(stage, fixtureId, o = {}) {
 }
 
 // ------------------------------------------------------------------ pre-match
+/** The opponent's likely setup — the same prediction the opponent report (Taktik > Rakip raporu) shows. */
+function oppPred(f, opp) { try { return sel.oppTactics ? sel.oppTactics(opp.id, f.id) : null; } catch (e) { return null; } }
+
 /** Horizontal pitch with our XI (left, attacking right) and the opponent's probable XI. */
 function duelPitch(f) {
   const t = sel.tactics(); const defs = sel.formation(t.formation);
-  const opp = oppClub(f); const oppForm = opp.tactics?.formation && sel.formation(opp.tactics.formation) ? opp.tactics.formation : '4-4-2';
+  const opp = oppClub(f); const pred = oppPred(f, opp);
+  const oppForm = pred?.formation || (opp.tactics?.formation && sel.formation(opp.tactics.formation) ? opp.tactics.formation : '4-4-2');
   const oppDefs = sel.formation(oppForm);
   const oppSq = sel.squad(opp.id).filter((p) => !p.inj && !p.ban);
   const used = new Set();
-  const oppXI = oppDefs.map((d) => { let best = null, bv = -1; for (const p of oppSq) { if (used.has(p.id)) continue; const v = (p.ovrR ? (p.ovrR[0] + p.ovrR[1]) / 2 : p.ovr) * sel.posFit(p.id, d.g); if (v > bv) { bv = v; best = p; } } if (best) used.add(best.id); return best; });
+  const predXI = pred?.slots?.length === oppDefs.length ? pred.slots.map((x) => (x.pid != null ? oppSq.find((p) => p.id === x.pid) || sel.player(x.pid) : null)) : null;
+  const oppXI = predXI && predXI.every(Boolean) ? predXI : oppDefs.map((d) => { let best = null, bv = -1; for (const p of oppSq) { if (used.has(p.id)) continue; const v = (p.ovrR ? (p.ovrR[0] + p.ovrR[1]) / 2 : p.ovr) * sel.posFit(p.id, d.g); if (v > bv) { bv = v; best = p; } } if (best) used.add(best.id); return best; });
   const pmFace = (p) => h('span', { class: 'pm-disc__f' }, h('span', { class: 'pm-disc__c' }, face(p, p.club, 40)), p.squadNo ? h('i', { class: 'pm-disc__no num' }, p.squadNo) : null);
   const probs = xiProblems();
   const wrap = h('div', { class: 'pm-pitch on-pitch' }, pitchSvg({ landscape: true, fit: 'none', cls: 'pm-pitch__svg' }));
@@ -234,7 +239,7 @@ function prematch(params) {
       h('aside', { class: 'pm-side' },
         matchDayPanel(f),
         panel('Rakip', { action: h('a', { class: 'k-link', href: '#/taktik/rakip' }, 'Rapor', icon('right', { size: 14 })) },
-          h('dl', { class: 'pm-opp' }, h('div', null, h('dt', null, 'Oyun tarzı'), h('dd', null, styleOf(mgr) || 'Dengeli')), h('div', null, h('dt', null, 'Teknik direktör'), h('dd', null, mgr?.name || '–')), h('div', null, h('dt', null, 'Diziliş'), h('dd', null, opp.tactics?.formation || '4-4-2'))),
+          h('dl', { class: 'pm-opp' }, h('div', null, h('dt', null, 'Oyun tarzı'), h('dd', null, styleOf(mgr) || 'Dengeli')), h('div', null, h('dt', null, 'Teknik direktör'), h('dd', null, mgr?.name || '–')), h('div', null, h('dt', null, 'Diziliş'), h('dd', null, oppPred(f, opp)?.formation || opp.tactics?.formation || '4-4-2'))),
           oppTop ? h('a', { class: 'pm-star', href: `#/oyuncu/${oppTop.id}` }, face(oppTop, opp, 44), h('span', null, h('b', null, oppTop.name), h('small', null, oppTop.stats.apps ? `${oppTop.stats.g} gol, ${oppTop.stats.apps} maç` : `${(POS[oppTop.pos[0]] || [oppTop.pos[0]])[0]}, ${oppTop.age} yaş, kadronun en iyisi`))) : null),
         h('section', { class: 'k-pn pm-go' }, h('h2', { class: 't-h' }, 'Hazır mısın?'),
           h('p', { class: 'mu' }, hard.length ? `Başlamadan önce ${hard.length} sorunu çözmelisin: ${problemList(hard)}.` : `İlk 11 tamam. Taktik uyumu %${famData().overall ?? 0}, ${famWord(famData().overall ?? 0).toLocaleLowerCase('tr')}.${bench.length ? '' : ' Yedek kulübesi boş.'}${ui.pressed[f.id] ? ' Basın toplantısı bitti.' : ''}`),

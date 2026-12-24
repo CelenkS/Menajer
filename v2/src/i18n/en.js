@@ -4995,4 +4995,6 @@ export const EN = {
 "Forma ve ürün satışı · %{0}: {1}":"Shirt and merchandise sales · {0}%: {1}",
 "Aylık gelir ve gider, son {0} ay":"Monthly income and expenses, last {0} months",
 "Bedeli: {0}":"Cost: {0}",
+"{0} yaş · sonuncu":"{0} yrs · last",
+"{0} yaş · {1}. sırada":"{0} yrs · no. {1}",
 };

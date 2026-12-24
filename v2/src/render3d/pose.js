@@ -430,8 +430,8 @@ export function blendPose(out, a, b, w) { for (let i = 0; i < NCH; i++) out[i] =
  * Goal staging layered over the pose already in P (locomotion or a clip): the channels move toward a target by weight w.
  * role 1 scorer on his run (style 0/2: arms out like wings, banking; 1: one arm up pointing at the crowd), 2 a team-mate
  * holding the scorer (arms round him, leaning in, head on his shoulder), 3 the side that conceded (head down; o.seed picks
- * hands on hips / hands on the head / arms hanging). o.t seconds (sway). Pure apart from P.
- * @param {Float32Array|number[]} P @param {number} role @param {{w:number, style?:number, seed?:number, t?:number}} o
+ * head dropped / hands on the head / a slump / hands on the knees). o.t seconds (sway). Pure apart from P.
+ * @param {Float32Array|number[]} P @param {number} role @param {{w:number, style?:number, seed?:number, t?:number, sp?:number}} o sp: m/s (role 3: hands on knees only when standing)
  */
 export function goalPose(P, role, o) {
   const w = Math.max(0, Math.min(1, o.w || 0)); if (w <= 0) return P; const t = o.t || 0;
@@ -445,10 +445,15 @@ export function goalPose(P, role, o) {
     to(CH.shL, 1.3 + b); to(CH.shR, 1.25 - b); to(CH.abL, 0.5); to(CH.abR, 0.45); to(CH.elL, 1.15); to(CH.elR, 1.05);
     to(CH.lean, 0.26); to(CH.hd, 0.22); to(CH.tw, 0.12); P[CH.y] -= P[CH.lift] * w; P[CH.lift] *= 1 - w;   // feet on the ground while holding him
   } else if (role === 3) {
-    const k = (o.seed || 0) % 3;
-    if (k === 0) { to(CH.shL, 0.05); to(CH.shR, 0.05); to(CH.abL, 0.78); to(CH.abR, 0.78); to(CH.elL, 1.75); to(CH.elR, 1.75); to(CH.hd, 0.6); to(CH.lean, 0.06); }
-    else if (k === 1) { to(CH.shL, 2.35); to(CH.shR, 2.35); to(CH.abL, 1.1); to(CH.abR, 1.1); to(CH.elL, 2.45); to(CH.elR, 2.45); to(CH.hd, 0.35); to(CH.lean, -0.04); }
-    else { to(CH.shL, 0.04); to(CH.shR, 0.04); to(CH.abL, 0.12); to(CH.abR, 0.12); to(CH.elL, 0.25); to(CH.elR, 0.25); to(CH.hd, 0.78); to(CH.lean, 0.16); }
+    // silhouettes that read at broadcast distance: a stoop with the head dropped, hands on the head, a deep slump,
+    // and (standing only) bent double with the hands on the knees
+    let k = (o.seed || 0) % 4; if (k === 3 && (o.sp || 0) > 1.2) k = 2;
+    if (k === 0) { to(CH.shL, 0.05); to(CH.shR, 0.05); to(CH.abL, 0.78); to(CH.abR, 0.78); to(CH.elL, 1.75); to(CH.elR, 1.75); to(CH.hd, 0.72); to(CH.lean, 0.2); }
+    else if (k === 1) { to(CH.shL, 2.35); to(CH.shR, 2.35); to(CH.abL, 1.1); to(CH.abR, 1.1); to(CH.elL, 2.45); to(CH.elR, 2.45); to(CH.hd, 0.48); to(CH.lean, 0.08); }
+    else if (k === 2) { to(CH.shL, 0.04); to(CH.shR, 0.04); to(CH.abL, 0.12); to(CH.abR, 0.12); to(CH.elL, 0.25); to(CH.elR, 0.25); to(CH.hd, 0.85); to(CH.lean, 0.32); to(CH.tw, 0.08 * Math.sin(t * 0.7)); }
+    else { const y0 = P[CH.y]; to(CH.thL, 0.62); to(CH.thR, 0.58); to(CH.knL, 0.95); to(CH.knR, 0.9); to(CH.lean, 0.82); to(CH.hd, 0.3);
+      to(CH.shL, 0.95); to(CH.shR, 0.95); to(CH.abL, 0.22); to(CH.abR, 0.22); to(CH.elL, 0.15); to(CH.elR, 0.15); to(CH.yw, 0);
+      settle(P); P[CH.y] = y0 + (P[CH.y] - y0) * w; }
   }
   return P;
 }

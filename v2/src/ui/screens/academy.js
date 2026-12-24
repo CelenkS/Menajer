@@ -124,7 +124,7 @@ function academy() {
   // ---- side: nearest to the first team
   const near = all.filter((x) => yIds.has(x.p.id)).sort((a, b) => a.st.rank / DEPTH[a.st.ln] - b.st.rank / DEPTH[b.st.ln] || (b.p.ovr ?? 0) - (a.p.ovr ?? 0)).slice(0, 4);
   const nearP = panel('A takıma en yakın', { sub: 'Bugünkü gücüyle bölgesindeki sırası' }, near.length
-    ? h('ul', { class: 'aca-near' }, near.map((x) => h('li', null, face(x.p, x.p.club, 34), h('div', { class: 'ell' }, h('a', { href: `#/oyuncu/${x.p.id}` }, h('b', null, x.p.name)), h('small', null, posChip(x.p.pos[0], { dim: true }), ` ${x.p.age} yaş · ${x.st.rank}./${x.st.of}`)),
+    ? h('ul', { class: 'aca-near' }, near.map((x) => h('li', null, face(x.p, x.p.club, 34), h('div', { class: 'ell' }, h('a', { href: `#/oyuncu/${x.p.id}` }, h('b', null, x.p.name)), h('small', null, posChip(x.p.pos[0], { dim: true }), x.st.rank >= x.st.of ? ` ${x.p.age} yaş · sonuncu` : ` ${x.p.age} yaş · ${x.st.rank}. sırada`)),
       h('span', { class: 'aca-near__m' }, h('i', { style: { width: `${Math.max(6, Math.min(100, (DEPTH[x.st.ln] / x.st.rank) * 60))}%` } })),
       x.st.ready ? btn('Yükselt', { kind: 'sec', size: 's', onClick: () => { act.promote(x.p.id); toast(`${x.p.name} A takıma yükseldi`); refresh(); } }) : h('small', { class: 'mu' }, 'henüz değil'))))
     : empty('user', 'Altyapı boş', 'Seçme gününden sonra en hazır gençler burada sıralanır.'));
@@ -132,10 +132,10 @@ function academy() {
   // ---- side: mentoring
   const pairs = A?.mentors || [];
   const mentP = act.setMentor ? panel('Ağabeylik', { id: 'aca-mentor', sub: '21 yaş altı genç, 24 yaş üstü örnek bir oyuncuyla eşleşir; profesyonellik ve azim ona geçer' },
-    pairs.length ? h('ul', { class: 'aca-pairs' }, pairs.map((x) => h('li', null, face(x.young, x.young.club, 28), h('a', { class: 'ell', href: `#/oyuncu/${x.young.id}` }, x.young.name), h('span', { class: 'mu', 'aria-hidden': 'true' }, '←'), face(x.mentor, x.mentor.club, 28), h('a', { class: 'ell', href: `#/oyuncu/${x.mentor.id}` }, x.mentor.name),
+    pairs.length ? h('ul', { class: 'aca-pairs' }, pairs.map((x) => h('li', null, face(x.young, x.young.club, 28), h('a', { class: 'ell', href: `#/oyuncu/${x.young.id}`, title: x.young.name }, x.young.short || x.young.name), h('span', { class: 'mu', 'aria-hidden': 'true' }, '←'), face(x.mentor, x.mentor.club, 28), h('a', { class: 'ell', href: `#/oyuncu/${x.mentor.id}`, title: x.mentor.name }, x.mentor.short || x.mentor.name),
       h('button', { type: 'button', class: 'k-link', onclick: () => { act.clearMentor(x.young.id); toast('Ağabeylik bitti'); refresh(); } }, 'Bitir')))) : null,
     unmentored.length ? h('div', { class: 'aca-sugs' }, h('small', { class: 'aca-sugs__h' }, 'Öneriler'),
-      h('ul', { class: 'aca-pairs' }, unmentored.sort((a, b) => (b.p.pot ?? 0) - (a.p.pot ?? 0)).slice(0, 4).map((x) => h('li', null, face(x.p, x.p.club, 28), h('a', { class: 'ell', href: `#/oyuncu/${x.p.id}` }, x.p.name), h('span', { class: 'mu', 'aria-hidden': 'true' }, '←'), face(x.sug, x.sug.club, 28), h('span', { class: 'ell', 'data-tip': gainTip(x.p, x.sug) }, x.sug.short || x.sug.name),
+      h('ul', { class: 'aca-pairs' }, unmentored.sort((a, b) => (b.p.pot ?? 0) - (a.p.pot ?? 0)).slice(0, 4).map((x) => h('li', null, face(x.p, x.p.club, 28), h('a', { class: 'ell', href: `#/oyuncu/${x.p.id}`, title: x.p.name }, x.p.short || x.p.name), h('span', { class: 'mu', 'aria-hidden': 'true' }, '←'), face(x.sug, x.sug.club, 28), h('span', { class: 'ell', 'data-tip': gainTip(x.p, x.sug) }, x.sug.short || x.sug.name),
         btn('Eşleştir', { kind: 'ghost', size: 's', onClick: () => setMentor(x.p, x.sug) })))))
       : pairs.length ? null : empty('heart', 'Eşleştirilecek genç yok', '21 yaş ve altı oyuncular geldikçe öneriler burada çıkar.')) : null;
 
