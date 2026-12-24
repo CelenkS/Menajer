@@ -40,5 +40,16 @@ export function xT(ax, ay) {
   return 0.006 + 0.0012 * ax / 10 + 0.34 * Math.exp(-d / 9.5) + 0.07 * Math.exp(-d / 26);
 }
 
+/**
+ * Possession value in the engine's own currency: the chance that a possession with the ball at this team-frame point ends in
+ * a goal (expected goals of its shots). Fitted to the engine (zone visits → xG of the shots that followed before the ball was
+ * lost; 120 AI matches): ~0.005 in our own third, ~0.009 at halfway, ~0.03 at the box edge, ~0.08 at the penalty spot.
+ * The decision layer prices every option in this unit (shots in xG), so a pass, a carry and a shot compete fairly.
+ */
+export function pv(ax, ay) {
+  const d = hyp(L - ax, ay - CY);
+  return 0.0082 - 0.0008 * ax / 100 + 0.405 * Math.exp(-d / 7) + 0.0544 * Math.exp(-(L - ax) / 20);
+}
+
 /** Penalty conversion (base) used by engine & fast sim. */
 export const PEN_BASE = 0.77;
