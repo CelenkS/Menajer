@@ -38,7 +38,7 @@ const MAIL_CAT = {
 };
 const mailCat = (m) => MAIL_CAT[m.kind] || ['Kulüp', 'mu'];
 /** Short day label for lists: Bugün, Dün, else "12 Eyl". Mails carry a date but no clock time. */
-const dayShort = (d) => { const n = fmt.diff(d, sel.date()); return n === 0 ? 'Bugün' : n === 1 ? 'Dün' : fmt.dm(d); };
+const dayShort = (d) => { const n = fmt.diff(d, sel.date()); return n === 0 ? tl('Bugün', 'Today') : n === 1 ? tl('Dün', 'Yesterday') : fmt.dm(d); };
 const dayGroup = (d) => { const n = fmt.diff(d, sel.date()); return `${n === 0 ? 'Bugün, ' : n === 1 ? 'Dün, ' : ''}${fmt.day3(d)} ${fmt.dm(d)}`; };
 const mailLinks = (m) => ({ players: [m.refs?.playerId, m.refs?.reportPid, m.refs?.pid].filter((x) => x != null), clubs: [m.refs?.clubId].filter((x) => x != null) });
 
@@ -198,8 +198,8 @@ function pSquad4() {
 }
 const NEWS_CARD = (n) => {
   const k = n.kind || 'general';
-  if (k === 'transfer' || k === 'rumour') return ['Transfer', 'tr', 'Transfer Masası'];
-  if (['match', 'competition', 'league', 'season', 'derby', 'award', 'record'].includes(k)) return ['Lig', 'lg', 'Lig Bülteni'];
+  if (k === 'transfer' || k === 'rumour') return ['Transfer', 'tr', tl('Transfer Masası', 'Transfer Desk')];
+  if (['match', 'competition', 'league', 'season', 'derby', 'award', 'record'].includes(k)) return ['Lig', 'lg', tl('Lig Bülteni', 'League Bulletin')];
   return ['Kulüp', 'cl', null];
 };
 function pNews4() {
@@ -208,7 +208,7 @@ function pNews4() {
     h('div', { class: 'hm4-nl' }, ns.map((n) => { const [tagL, cls, src] = NEWS_CARD(n); const c = (n.clubIds || []).map((id) => sel.club(id)).find(Boolean);
       return h('a', { class: 'hm4-nw', href: '#/haberler' },
         h('span', { class: ['hm4-th', `hm4-th--${cls}`], style: c ? { '--a': c.colors?.[0], '--b': c.colors?.[1] } : null }, h('span', null, tagL), c && cls !== 'lg' ? h('span', { class: 'hm4-th__cr' }, crest(c, 46)) : null),
-        h('h4', null, n.title), h('p', null, `${dayShort(n.date)} · ${src || (c ? tl('{c} Gazetesi', '{c} Gazette', { c: firstWord(c) }) : 'Spor Ajansı')}`)); })));
+        h('h4', null, n.title), h('p', null, `${dayShort(n.date)} · ${src || (c ? tl('{c} Gazetesi', '{c} Gazette', { c: firstWord(c) }) : tl('Spor Ajansı', 'Sports Agency'))}`)); })));
 }
 function pTable4() {
   const me = sel.me(); const comp = me.comp; const t = comp ? sel.table(comp.id) : []; if (!t.length) return null;

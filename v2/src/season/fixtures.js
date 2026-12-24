@@ -115,6 +115,32 @@ export { onOrAfter, weekday, diffDays };
 export function fxChanged(W) { W.ext = W.ext || {}; W.ext.fxv = (W.ext.fxv || 0) + 1; }
 
 /**
+ * Season rollover archive (run once the new season's fixtures exist) so a save does not grow by a whole season of
+ * results every year. Fixtures of `keepClubs` (the user's club and the clubs he managed before), the fixtures named in
+ * W.history.records and finals are never touched. Every other fixture of the previous season keeps only the score
+ * (extra time, penalties) and its goals (`slim: 2`): enough for form strips and "last five" lines that reach back over
+ * the summer. Fixtures two or more seasons old are removed: nothing on screen lists them any more (tables, winners and
+ * awards live in W.history.seasons, player numbers in p.stats[season]).
+ * @param {Object} W @param {Set<number>} keepClubs @returns {{compacted:number, removed:number}}
+ */
+export function archiveOldSeasons(W, keepClubs) {
+  const keepFx = new Set(); const rec = (W.history && W.history.records) || {};
+  for (const k in rec) if (rec[k] && rec[k].fixtureId != null) keepFx.add(rec[k].fixtureId);
+  let compacted = 0, removed = 0;
+  for (const id in W.fixtures) {
+    const f = W.fixtures[id];
+    if (f.season == null || f.season >= W.season || keepClubs.has(f.home) || keepClubs.has(f.away) || keepFx.has(f.id)) continue;
+    const fin = f.neutral && /Final/.test(f.rname || '');
+    if (!fin && (f.season < W.season - 1 || !f.result)) { delete W.fixtures[id]; removed++; continue; }
+    const r = f.result; if (!r || r.slim === 2) continue;
+    const goals = (r.ev || []).filter((e) => e.t === 'g' || e.t === 'og' || e.t === 'pen');
+    f.result = { hg: r.hg, ag: r.ag, et: !!r.et, pens: r.pens || null, ...(goals.length ? { ev: goals } : {}), ...(r.motm != null ? { motm: r.motm } : {}), ...(r.src ? { src: r.src } : {}), slim: 2 };
+    delete f.att; compacted++;
+  }
+  if (removed) fxChanged(W);
+  return { compacted, removed };
+}
+/**
  * Archive detail of old results to keep saves small: AI-vs-AI results older than `cutoff` keep score, goals,
  * cards, team stats and man of the match, but drop per-player ratings, line-ups and substitutions (those already
  * live on in each player's season stats). Fixtures of `keepClubs` and finals keep everything.

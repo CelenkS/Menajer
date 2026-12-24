@@ -874,6 +874,8 @@ export function mountMatch(root, o) {
       else if (!bad && st.gfxNote) { st.gfxNote.remove(); st.gfxNote = null; } }
     if (!assetsOk) { const cr = pitch.crowd(); if (cr) cr.urgent = true; assetsOk = (spritesOk && (!cr || cr.done || now - t0Mount > 1500)) || now - t0Mount > 3500; /* the crowd fills in while play runs; never hold a black screen long */ if (cr && cr.done && !st.crowdMark) { st.crowdMark = 1; performance.mark('mx-crowd'); } if (assetsOk) { performance.mark('mx-play'); if (cr) cr.urgent = false; } if (!assetsOk) { hud.intro(!st.resumed); if (baseOk && s0) pitch.render({ s: s0, t: D.viewTime(), track: D.track, info, jumped: true, emphasis: null, replay: false, names: st.names }, dt); return; } }
     if (st.cer) { cereStep(dt); return; }
+    // Sonuca git: the picture is held under the scrim, so redraw it only twice a second and leave the frame time to the engine slices
+    if (st.skipping) { st.skipFr = (st.skipFr || 0) + dt; if (st.skipFr < 0.5) return; st.skipFr = 0; }
     if (introT > 0) { if (D.ph > 5) introT = Math.min(introT, 0.01); introT -= dt; hud.intro(introT > 0.4); }
     if (st.reel) { const r = reelStep(dt); if (r && r.s) { pitch.setView('tv'); pitch.setZoom(1); pitch.render({ s: r.s, t: r.t, track: D.track, info, jumped: r.jumped, replay: true, names: st.names, an: anOpts(), tape: st.reel && st.reel.tape }, dt); } return; }
     const s = D.update(introT > 0 ? 0 : dt);

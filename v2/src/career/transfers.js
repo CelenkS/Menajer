@@ -572,8 +572,9 @@ export function daily(W, ctx) {
   loansDaily(W, ctx);
   mandatesDaily(W, ctx, rng);
   listedDaily(W, ctx, rng);
-  // prune old finished offers (keep 120 days)
-  if (W.date.slice(8) === '01') for (const id in W.transfers.offers) { const o = W.transfers.offers[id]; if (!['pending', 'countered', 'agreed', 'terms', 'medical', 'waiting', 'outbid'].includes(o.status) && daysBetween(o.created, W.date) > 120) delete W.transfers.offers[id]; }
+  // prune old finished offers: the user's own for 120 days (inbox links, the negotiation history), clubs' deals between
+  // themselves after 30 (only the transfer log is shown for those; a summer window leaves ~1000 of them otherwise)
+  if (W.date.slice(8) === '01') for (const id in W.transfers.offers) { const o = W.transfers.offers[id]; if (!['pending', 'countered', 'agreed', 'terms', 'medical', 'waiting', 'outbid'].includes(o.status) && daysBetween(o.created, W.date) > (o.buyerUser || o.sellerUser ? 120 : 30)) delete W.transfers.offers[id]; }
 }
 
 /** Rival bid on the user's target (FM24 praise: rivals compete more often). */
