@@ -347,11 +347,15 @@ function grassShading(THREE, m, det, lite, night) {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { float hx = dFdx(dH), hy = dFdy(dH); vec3 dpx = dFdx(vViewPosition), dpy = dFdy(vViewPosition);
         vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
-        vec3 grad = sign(det) * (hx * r1 + hy * r2); normal = normalize(abs(det) * normal - grad * ${lite ? '0.2' : '0.35'} * (1.0 - 0.6 * bare)); }`)
+        // the blade bump only holds while a blade texel spans a pixel or more: once several texels fall in one pixel
+        // (every match camera: ~13 at the close view, 40+ on the broadcast), the screen-space slope turns into
+        // pixel salt-and-pepper, so it fades out by the texel footprint
+        float tpp = max(length(dFdx(gp)), length(dFdy(gp))) * ${(1.66 * 512).toFixed(1)}; float bkF = 1.0 - smoothstep(1.0, 4.0, tpp);
+        vec3 grad = sign(det) * (hx * r1 + hy * r2); normal = normalize(abs(det) * normal - grad * ${lite ? '0.2' : '0.35'} * bkF * (1.0 - 0.6 * bare)); }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(0.8 + 0.18 * (1.0 - dH), 0.6, 1.0), 1.0, bare);')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n      { float sSh = sunShadeAt(vGW); reflectedLight.directDiffuse *= mix(0.1, 1.0, sSh); reflectedLight.directSpecular *= sSh; }');
   };
-  m.customProgramCacheKey = () => 'turf-hq-4' + (night ? 'n' : 'd');
+  m.customProgramCacheKey = () => 'turf-hq-5' + (night ? 'n' : 'd');
 }
 
 /**
