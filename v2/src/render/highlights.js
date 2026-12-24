@@ -75,7 +75,7 @@ export function buildUpStart(tape, e, side) {
  * own that time.
  */
 /** Seconds of live celebration after a goal before the in-match replay. */
-export const REPLAY_AFTER = 3.8;
+export const REPLAY_AFTER = 5.4;
 export const DEAD = { HOLD_IN: 1.0, HOLD_KO: 9.5, MIN_SAVE: 1.0, LEAD_OUT: { throw: 1.4, gk: 1.8, corner: 2.4, fk: 2.4, pen: 3.2, ko: 1.2, drop: 1.4 } };
 const deadKind = (r) => { const k = String((r && (r.kind || r.type)) || ''); return /^thr/.test(k) ? 'throw' : /^(gk|goal)/.test(k) ? 'gk' : /^cor/.test(k) ? 'corner' : /^(fk|free)/.test(k) ? 'fk' : /^pen/.test(k) ? 'pen' : /^(ko|kick)/.test(k) ? 'ko' : /^drop/.test(k) ? 'drop' : k ? 'other' : null; };
 /**

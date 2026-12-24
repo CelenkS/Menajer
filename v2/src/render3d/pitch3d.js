@@ -14,7 +14,7 @@
  */
 import * as THREE from '../../vendor/three/three.module.js';
 import { createCam3d, follow3d, cineShot, MODES3D } from './cam3d.js';
-import { newPose, locomotion, clipPose, blendPose, cycleLen, dribbleOffset, CH } from './pose.js';
+import { newPose, locomotion, clipPose, blendPose, cycleLen, dribbleOffset, goalPose, CH } from './pose.js';
 import { createFigure, applyPose, figureLight } from './body.js';
 import { loadAthlete, createAthlete, SHADOW_LAYER } from './athlete.js';
 import { gfxTier } from './quality.js';
@@ -33,6 +33,7 @@ import { refereeKit } from '../render/kits.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const ss01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const shortest = (a, b) => { let d = b - a; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; };
 
 /** Device-pixel caps per quality level (0 best). */
@@ -189,7 +190,7 @@ export function createPitch3d(canvas, o) {
     vis.set(id, v); return v;
   }
   const FADE = 0.12, FADE_OUT = 0.22;   // cross-fade into an action (contact frames stay on time) / back to running
-  const LO = { t: 0, dribble: false, foot: 'R', gk: false, dir: 0, acc: 0 }, CO = { side: undefined, t: 0, seed: 0, dv: undefined }, NO = {};   // reused option bags (no per-frame garbage)
+  const GO = { w: 0, style: 0, seed: 0, t: 0 }, LO = { t: 0, dribble: false, foot: 'R', gk: false, dir: 0, acc: 0 }, CO = { side: undefined, t: 0, seed: 0, dv: undefined }, NO = {};   // reused option bags (no per-frame garbage)
   const loOpts = (t, dir, acc, dribble, foot, gk) => { LO.t = t; LO.dir = dir; LO.acc = acc; LO.dribble = dribble; LO.foot = foot; LO.gk = gk; return LO; };
   /**
    * Pose one player from his sample + clip; returns the state (position, facing) used for the ball and labels.
@@ -202,6 +203,16 @@ export function createPitch3d(canvas, o) {
     // facing: towards the run when moving, the ball when standing; a slow move away from the ball is a back-pedal
     const bx = view.ball.x - q.x, by = view.ball.y - q.y;
     const clip = view.track ? view.track.query(q.id, t) : null; const useClip = clip && (!clip.soft || sp < 2.4);
+    // goal staging (frame.goal): 1 the scorer on his run, 2 a team-mate reaching him (a hug), 3 the side that conceded
+    const G = frame.goal; let role = 0, gw = 0, hx = 0, hy = 0, hd = 0;
+    if (G) {
+      if (q.side === G.side) {
+        if (q.id === G.scorer) { if (info.gk) { /* a keeper's goal: no run */ }
+          else if (!useClip) { role = 1; gw = ss01((G.u - 0.3) / 0.6) * (1 - ss01((G.u - 9) / 1.5)); }
+          else if (clip.soft && G.md < 2.2) { role = 2; hx = G.mx - q.x; hy = G.my - q.y; hd = G.md; gw = ss01((2.2 - G.md) / 0.8) * ss01((G.u - 2.4) / 0.6) * (1 - ss01((G.u - 9) / 1.5)); } }   // the first team-mate in: he holds him too
+        else if (!info.gk && G.sx != null) { hx = G.sx - q.x; hy = G.sy - q.y; hd = Math.hypot(hx, hy); gw = clamp((4.4 - hd) / 1.6, 0, 1) * ss01((G.u - 1.4) / 0.8) * (1 - ss01((G.u - 9) / 1.5)); if (gw > 0.01) role = 2; }
+      } else if (!(useClip && !clip.soft)) { role = 3; gw = ss01((G.u - 0.6) / 0.8) * (1 - ss01((G.u - 9.5) / 1.5)) * (sp > 4.5 ? 0.35 : 1); }
+    }
     let fx, fy; let back = false;
     if (useClip && clip.face && (clip.face[0] || clip.face[1])) { fx = clip.face[0]; fy = clip.face[1]; }
     else if (sp > 0.6) { fx = q.vx; fy = q.vy;
@@ -209,6 +220,7 @@ export function createPitch3d(canvas, o) {
       if (sp < 3.2 && bd > 1 && cosB < -0.55) { fx = bx; fy = by; back = true; }
       else if (sp < 3.0 && bd > 2 && bd < 24 && Math.abs(cosB) < 0.6 && frame.defSide === q.side) { fx = bx; fy = by; back = true; } }   // jockeying defender: side-shuffle, eyes on the ball
     else { fx = bx; fy = by; if (Math.hypot(fx, fy) < 0.3) { fx = Math.cos(v.ang); fy = Math.sin(v.ang); } }
+    if (role === 2 && gw > 0.3 && hd > 0.2) { fx = hx; fy = hy; }   // turn to the scorer
     const ta = Math.atan2(fy, fx); const rate = useClip ? 14 : sp > 4 ? 5.5 : 8; const da = shortest(v.ang, ta); const step = Math.sign(da) * Math.min(Math.abs(da), rate * dt);
     v.ang += step; if (jumped) v.ang = ta;
     const turn = dt > 0 ? step / dt : 0; v.roll += (clamp(turn * v.sp * 0.05, -0.38, 0.38) - v.roll) * Math.min(1, dt * 7);   // banks into turns at speed
@@ -235,6 +247,7 @@ export function createPitch3d(canvas, o) {
     }
     // head follows the ball (within the neck's reach)
     if (!useClip || /^(pass|shot|gk_ready|gkcatch)$/.test(clip.anim)) { const la = shortest(v.ang, Math.atan2(by, bx)); P[CH.hy] = clamp(-la, -1.1, 1.1) * 0.7; }
+    if (role) { GO.w = gw; GO.style = G.style; GO.seed = v.seed; GO.t = t + v.seed; goalPose(P, role, GO); }
     // cross-fade between different animations
     if (k !== v.key) { if (v.key && !jumped) { v.Pf.set(v.Po); v.fadeD = (v.key === 'loco' && k === 'gkr') || (v.key === 'gkr' && k === 'loco') ? 0.3 : k === 'loco' ? FADE_OUT : FADE; v.fade = v.fadeD; } v.key = k; }
     if (v.fade > 0) { v.fade -= dt; const x = 1 - Math.max(0, v.fade) / v.fadeD; blendPose(v.Po, v.Pf, P, x * x * (3 - 2 * x)); } else v.Po.set(P);
@@ -242,6 +255,7 @@ export function createPitch3d(canvas, o) {
     // drawn position: keeper dives travel along the goal line (render/anim.js keeperAt)
     let px = q.x, py = q.y; const w = useClip && clip.at ? clip.w : 0;
     if (w > 0) { px += (clip.at[0] - q.x) * w; py += (clip.at[1] - q.y) * w; }
+    if (role === 2 && hd > 0.8 && q.id !== G.scorer) { const pull = (hd - 0.8) * gw * 0.9; px += hx / hd * pull; py += hy / hd * pull; }   // close enough to hold him
     v.px = px; v.py = py; v.back = back;
     const R = v.fig.root; R.position.set(px, 0, py); R.scale.setScalar(v.fig.scale * figK); R.rotation.y = Math.atan2(Math.cos(v.ang), Math.sin(v.ang)); R.visible = true;
     if (v.fig.setLod) { const d = Math.hypot(camera.position.x - px, camera.position.y, camera.position.z - py) / Math.max(0.3, Math.tan(camera.fov * Math.PI / 360) / 0.27); v.fig.setLod(Math.max(TIER.lod, d > 70 ? 2 : d > 32 ? 1 : 0)); }   // detail by on-screen size
@@ -398,7 +412,7 @@ export function createPitch3d(canvas, o) {
   resize();
 
   // ---------- render ----------
-  const stats = { avg: 0, cpu: 0, p95: [], frames: 0 }; const frame = { n: 0, throwTaker: null, defSide: -1 };
+  const stats = { avg: 0, cpu: 0, p95: [], frames: 0 }; const frame = { n: 0, throwTaker: null, defSide: -1, goal: null };
   const byId = new Map(); const live = []; let figK = 1;
   function render(view, dt) {
     if (destroyed) return; const t0 = performance.now(); adaptQuality();
@@ -413,6 +427,9 @@ export function createPitch3d(canvas, o) {
     if (view.holder == null && S.ball.held && S.ball.owner != null) view.holder = S.ball.owner;
     const rs = S.frame && S.frame.restart; frame.throwTaker = null;
     if (rs && /^thr/.test(String(rs.kind || '')) && rs.taker != null) { const id = rs.taker.id ?? rs.taker; const q = byId.get(id); if (q && Math.hypot(q.x - S.ball.x, q.y - S.ball.y) < 2.5) frame.throwTaker = id; }
+    { const G = !view.cere && view.track && view.track.goalAt ? view.track.goalAt(view.t) : null; frame.goal = G && G.u < 11 ? G : null;
+      if (frame.goal) { const sq = G.scorer != null ? byId.get(G.scorer) : null; G.sx = sq ? sq.x : null; G.sy = sq ? sq.y : null; G.md = 1e9;
+        if (sq) for (const q of S.players) if (q !== sq && q.side === G.side && !q.gk) { const d = Math.hypot(q.x - sq.x, q.y - sq.y); if (d < G.md) { G.md = d; G.mx = q.x; G.my = q.y; } } } }
     live.length = 0; feetN = 0; floodN = 0; solesN = 0;
     for (const q of S.players) {
       const info = view.info(q.id) || { side: q.side, gk: !!q.gk, num: q.num, look: lookFor(q) };
@@ -454,7 +471,12 @@ export function createPitch3d(canvas, o) {
         if (view.jumped && !jump) REPF.lock = null; else if (jump && REPF.last) REPF.lock = REPF.last;
         REPF.bx = S.ball.x; REPF.by = S.ball.y; if (REPF.lock) f = REPF.lock; else REPF.last = { x: f.x, y: f.y, vx: 0, vy: 0 };
       } else { REPF.lock = REPF.last = null; REPF.bx = REPF.by = null; }
-      cam.dir = director(view, S);
+      // goal celebration (live, broadcast cameras): the wide shot first (the run, the beaten side's reaction), then a cut to the
+      // low close camera on the scorer and the team-mates reaching him
+      const G = frame.goal; const sv = G && !view.replay && G.scorer != null && G.u > 2.8 && G.u < 7 && (cam.mode === 'tv' || cam.mode === 'high') ? vis.get(G.scorer) : null;
+      if (sv) { let cx = 0, cy = 0, n = 0; for (const v of live) if (v.side === G.side && v !== sv && Math.hypot(v.px - sv.px, v.py - sv.py) < 7) { cx += v.px; cy += v.py; n++; }
+        CF.x = n ? sv.px + (cx / n - sv.px) * 0.35 : sv.px; CF.y = n ? sv.py + (cy / n - sv.py) * 0.35 : sv.py; f = CF; }
+      cam.dir = sv ? 'rep' : director(view, S);
       applyShot(follow3d(cam, f, dt, { snap: !!view.jumped, zoomBoost: (view.zoomBoost || 0) * 0.7 }));
     }
     updateTrail(dt, bR, !bJump && !view.cere && view.holder == null && dt > 0);
@@ -487,7 +509,7 @@ export function createPitch3d(canvas, o) {
    * the viewer picked are left alone (apart from replays).
    */
   const DIR = { goal: 0, hold: 0 };
-  const REPF = { lock: null, last: null, bx: null, by: null };
+  const REPF = { lock: null, last: null, bx: null, by: null }; const CF = { x: 52.5, y: 34, vx: 0, vy: 0 };
   function director(view, S) {
     if (view.replay) return cam.mode === 'tv' || cam.mode === 'high' ? (cam.zoom >= 1.5 ? 'rep' : null) : cam.mode === 'endR' || cam.mode === 'endL' ? 'repEnd' : null;
     if (cam.mode !== 'tv' && cam.mode !== 'high') { DIR.hold = 0; return null; }
@@ -525,7 +547,7 @@ export function createPitch3d(canvas, o) {
     /** stadium mood from the match screen: 0..1 tension near goal */
     setTension(v) { stadium.react('tension', null, v); },
     /** test hook (lab pages): the scene, camera and the drawn ball; not used by the game */
-    debug3d: () => ({ THREE, scene, camera, ball }),
+    debug3d: () => ({ THREE, scene, camera, ball, dbgGoal: () => ({ goal: frame.goal, pl: live.map((v) => ({ id: v.id, side: v.side, gk: v.gk, px: +v.px.toFixed(1), py: +v.py.toFixed(1), key: v.key, sp: +v.sp.toFixed(1) })) }) }),
     tier: TIER.name,
     stats() { const s = stats.p95.slice().sort((a, b) => a - b); const I = renderer.info.render; return { cpu: +(stats.cpu || 0).toFixed(2), avg: +stats.avg.toFixed(2), p95: +(s[Math.floor(s.length * 0.95)] || 0).toFixed(2), frames: stats.frames, quality: ql, tier: TIER.name, dpr, calls: I.calls, tris: I.triangles, mem: null, trail: +trM.uniforms.uO.value.toFixed(2) }; },
     destroy() {

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { shotFor, createCam3d, follow3d, cineShot } from '../src/render3d/cam3d.js';
-import { newPose, locomotion, clipPose, cycleLen, legDrop, legReach, dribbleOffset, CH, NCH, STAND_Y, CLIPS, kf, mirror } from '../src/render3d/pose.js';
+import { newPose, locomotion, clipPose, cycleLen, legDrop, legReach, dribbleOffset, CH, NCH, STAND_Y, CLIPS, kf, mirror, goalPose } from '../src/render3d/pose.js';
 
 test('broadcast camera: a fixed gantry high and far back in the main stand, about 46 m wide at the default zoom (players ~8 % of the frame), tighter with zoom', () => {
   const w = (z) => { const s = shotFor('tv', z, 52.5, 34, 16 / 9); const d = Math.hypot(s.px - s.lx, s.py - s.ly, s.pz - s.lz); return 2 * d * Math.tan(Math.atan(Math.tan(s.fov * Math.PI / 360) * 16 / 9)); };
@@ -233,4 +233,13 @@ test('behind the goal looking far up the pitch tilts up to the far stand but kee
   const down = Math.asin(f[2] / fl) - Math.asin(b[2] / bl);   // ball below the view axis (radians)
   const ndc = Math.tan(down) / Math.tan(far.fov * Math.PI / 360);
   assert.ok(ndc > 0.2 && ndc < 0.8, `ball at ${ndc.toFixed(2)} below centre`);
+});
+
+test('goal staging: the scorer runs with his arms out, a team-mate holds him, the beaten side drops its heads; weight 0 leaves the pose', () => {
+  const base = () => { const P = newPose(); locomotion(P, 1.2, 6, { t: 0 }); return P; };
+  const P0 = base(); const same = goalPose(base(), 3, { w: 0, seed: 0 }); for (let i = 0; i < NCH; i++) assert.equal(same[i], P0[i]);
+  const s = goalPose(base(), 1, { w: 1, style: 2, t: 0 }); assert.ok(s[CH.abL] > 1.3 && s[CH.abR] > 1.3, 'arms out like wings');
+  const u = goalPose(base(), 1, { w: 1, style: 1, t: 0 }); assert.ok(u[CH.shR] > 2.5, 'one arm up to the crowd');
+  const h = goalPose(base(), 2, { w: 1, t: 0 }); assert.ok(h[CH.shL] > 1.1 && h[CH.elL] > 0.9 && h[CH.lean] > 0.2, 'arms round him, leaning in');
+  for (let k = 0; k < 3; k++) { const c = goalPose(base(), 3, { w: 1, seed: k }); assert.ok(c[CH.hd] > 0.3, 'head down'); for (let i = 0; i < NCH; i++) assert.ok(Number.isFinite(c[i])); }
 });

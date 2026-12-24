@@ -199,10 +199,10 @@ export function wrapEngine(api, o = {}) {
     for (const q of S.players) {
       if (q.side !== c.side || q.gk) continue;
       let tx, ty; if (q.id === c.scorer) { tx = cx; ty = cy; }
-      else { const k = hashI(q.id) % 6; if (!sc || Math.hypot((q.ex = q.x) - c.gx, q.y - 34) > 45) continue; tx = cx - c.dir * (1.1 + (k % 3) * 0.7); ty = cy + (k - 2.5) * 0.75 * (cy < 34 ? 1 : -1); }
+      else { const k = ((hashI(q.id) % 6) + 6) % 6; /* hashI can be negative: k < 0 put a player off the pitch */ if (!sc || Math.hypot((q.ex = q.x) - c.gx, q.y - 34) > 45) continue; tx = cx - c.dir * (1.1 + (k % 3) * 0.7); ty = cy + (k - 2.5) * 0.75 * (cy < 34 ? 1 : -1); }
       // arrive along a path that starts where the player was at the goal (stored once)
       if (!c.from.has(q.id)) c.from.set(q.id, [q.x, q.y]);
-      const f0 = c.from.get(q.id); const run = Math.min(1, u / (q.id === c.scorer ? 3.2 : 4.2)); const e = run * run * (3 - 2 * run);
+      const f0 = c.from.get(q.id); const run = Math.min(1, u / (q.id === c.scorer ? 2.6 : 3.3)); const e = run * run * (3 - 2 * run);
       const px = f0[0] + (tx - f0[0]) * e, py = f0[1] + (ty - f0[1]) * e;
       q.x = q.x + (px - q.x) * ws; q.y = q.y + (py - q.y) * ws;
     }

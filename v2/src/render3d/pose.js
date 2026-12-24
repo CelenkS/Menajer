@@ -425,3 +425,30 @@ export function mirror(P) {
 }
 /** out = a + (b − a)·w per channel. Pure apart from out. */
 export function blendPose(out, a, b, w) { for (let i = 0; i < NCH; i++) out[i] = a[i] + (b[i] - a[i]) * w; return out; }
+
+/**
+ * Goal staging layered over the pose already in P (locomotion or a clip): the channels move toward a target by weight w.
+ * role 1 scorer on his run (style 0/2: arms out like wings, banking; 1: one arm up pointing at the crowd), 2 a team-mate
+ * holding the scorer (arms round him, leaning in, head on his shoulder), 3 the side that conceded (head down; o.seed picks
+ * hands on hips / hands on the head / arms hanging). o.t seconds (sway). Pure apart from P.
+ * @param {Float32Array|number[]} P @param {number} role @param {{w:number, style?:number, seed?:number, t?:number}} o
+ */
+export function goalPose(P, role, o) {
+  const w = Math.max(0, Math.min(1, o.w || 0)); if (w <= 0) return P; const t = o.t || 0;
+  const to = (ch, v) => { P[ch] += (v - P[ch]) * w; };
+  if (role === 1) {
+    if (o.style === 1) { to(CH.shR, 2.75); to(CH.elR, 0.22); to(CH.abR, 0.3); to(CH.shL, 0.35); to(CH.abL, 1.05); to(CH.elL, 0.35); to(CH.hd, -0.3); }
+    else { to(CH.abL, 1.42); to(CH.abR, 1.42); to(CH.shL, 0.18); to(CH.shR, 0.18); to(CH.elL, 0.12); to(CH.elR, 0.12); to(CH.hd, -0.22);
+      P[CH.side] += 0.24 * Math.sin(t * 2.3) * w; P[CH.roll] += 0.1 * Math.sin(t * 2.3) * w; }
+  } else if (role === 2) {
+    const b = 0.06 * Math.sin(t * 5.5);
+    to(CH.shL, 1.3 + b); to(CH.shR, 1.25 - b); to(CH.abL, 0.5); to(CH.abR, 0.45); to(CH.elL, 1.15); to(CH.elR, 1.05);
+    to(CH.lean, 0.26); to(CH.hd, 0.22); to(CH.tw, 0.12); P[CH.y] -= P[CH.lift] * w; P[CH.lift] *= 1 - w;   // feet on the ground while holding him
+  } else if (role === 3) {
+    const k = (o.seed || 0) % 3;
+    if (k === 0) { to(CH.shL, 0.05); to(CH.shR, 0.05); to(CH.abL, 0.78); to(CH.abR, 0.78); to(CH.elL, 1.75); to(CH.elR, 1.75); to(CH.hd, 0.6); to(CH.lean, 0.06); }
+    else if (k === 1) { to(CH.shL, 2.35); to(CH.shR, 2.35); to(CH.abL, 1.1); to(CH.abR, 1.1); to(CH.elL, 2.45); to(CH.elR, 2.45); to(CH.hd, 0.35); to(CH.lean, -0.04); }
+    else { to(CH.shL, 0.04); to(CH.shR, 0.04); to(CH.abL, 0.12); to(CH.abR, 0.12); to(CH.elL, 0.25); to(CH.elR, 0.25); to(CH.hd, 0.78); to(CH.lean, 0.16); }
+  }
+  return P;
+}

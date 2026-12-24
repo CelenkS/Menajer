@@ -155,6 +155,7 @@ export function createAnimTrack(ctx) {
   const emph = [];
   const shotW = [];
   /** @type {{t:number, x:number, side:number}[]} */ const flags = [];   // assistant referee flags (offside)
+  /** @type {{t:number, side:number, scorer:number|null, style:number}[]} */ const goals = [];   // goals (3D celebration staging)
   /** @type {Map<number, {t:number, ty:number|null, tz:number|null, by:number}>} */ const lastShot = new Map();   // per attacking side  // shot windows {t0,t1} for camera emphasis on the keeper   // skill emphasis windows {t0,t1,pid,label,k,success,x,y}
   const add = (c) => { const L = byP.get(c.pid) || []; L.push(c); byP.set(c.pid, L); if (L.length > 60) L.splice(0, L.length - 60); return c; };
   const clip = (pid, name, t, face, extra) => {
@@ -272,6 +273,7 @@ export function createAnimTrack(ctx) {
             const nz = e.net && e.net.z != null ? e.net.z : recent && recent.tz != null ? recent.tz : 0.5;
             const late = !!e.og || !!(e.gkd && e.gkd.dive === 'none');
             keeperSave(gkId, { tc: t - (late ? 0.05 : 0.12), ts: recent ? recent.t : null, ty: ny, z: nz, kind: 'parry', catch: false, vs: e.og ? null : p, beaten: true, late }); }
+          goals.push({ t, side, scorer: e.og ? null : p, style: e.og ? -1 : hsh(p) % 3 }); if (goals.length > 20) goals.shift();
           if (e.og) { for (const m of ctx.mates(side, t)) if (!ctx.isGK(m)) clip(m, 'celeb', t, null, { t0: t + 1.6 + (hsh(m) % 7) * 0.12, dur: 5.5, loop: true, soft: true, pri: 1 }); break; }
           const style = hsh(p) % 3;   // 0: knee slide, 1: run + jump, 2: arms out
           if (style === 0) clip(p, 'kneeslide', t + 1.9, null, { t0: t + 1.9, pri: 3, soft: false, dur: 1.2, hold: 0.4 });
@@ -317,6 +319,8 @@ export function createAnimTrack(ctx) {
       return { anim: c.after, side: c.afterSided ? c.side : undefined, phase: Math.min(0.999, (lt - c.dur - c.hold) / c.afterDur), face: c.face, soft: false, at: mv && mv.at, w: mv ? mv.w : 0, lying: false, key: c.after + c.t0 };
     },
     /** Assistant referee's raised flag at t (offside): { t0, x, side, u } with u = seconds since the call, or null. */
+    /** the latest goal up to 12 s before t (u = seconds since it), or null; style 0 knee slide, 1 run + jump, 2 arms out, -1 own goal */
+    goalAt(t) { for (let i = goals.length - 1; i >= 0; i--) { const g = goals[i]; if (t >= g.t - 0.05 && t <= g.t + 12) return { t0: g.t, side: g.side, scorer: g.scorer, style: g.style, u: t - g.t }; if (g.t < t - 12) break; } return null; },
     flagAt(t) { for (let i = flags.length - 1; i >= 0; i--) { const f = flags[i]; if (t >= f.t - 0.2 && t <= f.t + 3.2) return { t0: f.t, x: f.x, side: f.side, u: t - f.t }; if (f.t < t - 10) break; } return null; },
     /** True while a goalkeeper holds the ball (ball drawn in the hands). */
     holding(pid, t) { const H = holds.get(pid); return !!(H && H.some(h => t >= h.t0 && t < h.t1)); },
