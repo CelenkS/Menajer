@@ -8,6 +8,7 @@ import { flag, hasFlag } from '../ds/flags.js';
 import { COUNTRY } from '../mock/names.js';
 import { sel, act } from '../port.js';
 import { refresh, go } from '../router.js';
+import { tl } from '../../i18n/i18n.js';
 
 /** Market list filters (kept for the session). */
 const ui = { reachable: false, country: '', tier: 0, q: '', hotTier: 0 };
@@ -18,9 +19,11 @@ const clubOf = (r) => sel.club(r.clubId);
 const crestOf = (r, size) => { const c = clubOf(r); return c ? h('a', { href: `#/kulupler/${c.id}`, class: 'jm-crest', 'aria-label': `${c.name} kulüp sayfası` }, crest(c, size)) : h('span', { class: 'jm-nocrest' }); };
 const clubLink = (r) => r.clubId != null ? h('a', { href: `#/kulupler/${r.clubId}`, class: 'k-link-strong' }, r.name) : r.name;
 const tierTag = (t) => tag(`${t || 1}. seviye`, t > 1 ? 'mu' : '');
+/** Phones scroll the element sideways instead of wrapping it (the smoke check accepts data-hscroll overflow). */
+const hscroll = (el) => { el.setAttribute('data-hscroll', ''); return el; };
 const eurS = (v) => (v == null ? '–' : v <= 0 ? 'Yok' : fmt.money(v));
 /** "5./18": the club's squad strength rank in its league. */
-const rankTip = (b) => (b && b.squadRank ? `Ligin ${b.squadRank}. güçlü kadrosu (${b.squadOf} takım)` : '');
+const rankTip = (b) => (b && b.squadRank ? tl('Ligin {r}. güçlü kadrosu ({n} takım)', 'Squad strength {r} of {n} in the league', { r: b.squadRank, n: b.squadOf }) : '');
 /** One-line summary of a job ad: what the board wants, the money and how good the squad is. */
 const briefLine = (b) => (b ? [b.expectation && `Beklenti: ${b.expectation.toLocaleLowerCase('tr')}`, b.budget != null && `bütçe ${eurS(b.budget)}`, b.squadRank && `kadro ${b.squadRank}./${b.squadOf}`, b.pos && `ligde ${b.pos}.`].filter(Boolean).join(', ') : '');
 const res = (r, ok) => { if (r && r.ok === false) { toast(r.msg || 'İşlem yapılamadı', { tone: 'warn' }); return false; } if (ok) toast(ok); return true; };
@@ -188,9 +191,9 @@ export function jobMarketScreen() {
       h('small', { class: 'jm-ph' }, [briefLine(r.brief), `${r.daysLeft} gün`].filter(Boolean).join(' · '), ' · ', h('span', { class: ['jm-ch', `is-${r.chance.k}`] }, r.chance.text)))) },
     { k: 'exp', l: 'Beklenti', phone: false, sort: (r) => r.brief?.expectation || '', cell: (r) => h('span', { class: 'jm-exp' }, r.brief?.expectation || '–') },
     { k: 'sq', l: 'Kadro', num: true, phone: false, sort: (r) => -(r.brief?.squadRank ? r.brief.squadRank / r.brief.squadOf : 1), cell: (r) => (r.brief?.squadRank ? h('span', { class: 'num jm-rk', 'data-tip': rankTip(r.brief) }, `${r.brief.squadRank}.`, h('small', null, ` / ${r.brief.squadOf}`)) : '–') },
-    !all.rows.some((r) => r.brief?.pos) ? null : { k: 'pos', l: 'Sıra', num: true, phone: false, cls: 'jm-lo', sort: (r) => -(r.brief?.pos || 99), cell: (r) => h('span', { class: 'num', 'data-tip': r.brief?.pos ? `${r.brief.played} maçta ${r.brief.pos}. sırada` : 'Lig henüz başlamadı' }, r.brief?.pos ? `${r.brief.pos}.` : '–') },
-    { k: 'bud', l: 'Bütçe', num: true, phone: false, sort: (r) => r.brief?.budget ?? -1, cell: (r) => h('span', { class: 'num', 'data-tip': r.brief?.wageBudget ? `Transfer bütçesi. Haftalık maaş bütçesi ${fmt.money(r.brief.wageBudget)}` : 'Transfer bütçesi' }, eurS(r.brief?.budget)) },
-    { k: 'rep', l: 'İtibar', num: true, phone: false, sort: (r) => r.rep, cell: (r) => h('span', { class: 'jm-rep', 'data-tip': `Kulüp itibarı ${r.rep}` }, r.repText) },
+    !all.rows.some((r) => r.brief?.pos) ? null : { k: 'pos', l: 'Sıra', num: true, phone: false, cls: 'jm-lo', sort: (r) => -(r.brief?.pos || 99), cell: (r) => h('span', { class: 'num', 'data-tip': r.brief?.pos ? tl('{p} maçta {r}. sırada', '{r} after {p} games', { p: r.brief.played, r: r.brief.pos }) : tl('Lig henüz başlamadı', 'The league has not started') }, r.brief?.pos ? `${r.brief.pos}.` : '–') },
+    { k: 'bud', l: 'Bütçe', num: true, phone: false, sort: (r) => r.brief?.budget ?? -1, cell: (r) => h('span', { class: 'num', 'data-tip': r.brief?.wageBudget ? tl('Transfer bütçesi. Haftalık maaş bütçesi {w}', 'Transfer budget. Weekly wage budget {w}', { w: fmt.money(r.brief.wageBudget) }) : tl('Transfer bütçesi', 'Transfer budget') }, eurS(r.brief?.budget)) },
+    { k: 'rep', l: 'İtibar', num: true, phone: false, sort: (r) => r.rep, cell: (r) => h('span', { class: 'jm-rep', 'data-tip': tl('Kulüp itibarı {n}', 'Club reputation {n}', { n: r.rep }) }, r.repText) },
     { k: 'left', l: 'Karar', num: true, phone: false, sort: (r) => r.daysLeft, cell: (r) => h('span', { class: ['num', r.daysLeft <= 3 && 'is-soon'] }, `${r.daysLeft} gün`) },
     { k: 'chance', l: 'Şansınız', phone: false, sort: (r) => ({ high: 3, mid: 2, low: 1, none: 0 }[r.chance.k] ?? 0), cell: (r) => h('span', { class: ['jm-ch', `is-${r.chance.k}`] }, h('i'), r.chance.text) },
     { k: 'st', l: '', cell: (r) => h('span', { class: 'jm-act' }, status(r), action(r)) },
@@ -226,12 +229,12 @@ function hotSeats() {
   const cols = [
     { k: 'club', l: 'Kulüp', sticky: true, sort: (r) => r.club, cell: (r) => h('span', { class: 'jm-club' }, crestOf(r, 26), h('span', { class: 'ell' }, h('a', { href: `#/kulupler/${r.clubId}` }, r.club), h('small', { class: 'jm-sub ell' }, [r.comp, `${r.tier}. seviye`].join(' · ')))) },
     { k: 'mgr', l: 'Teknik direktör', phone: false, sort: (r) => r.name, cell: (r) => h('span', { class: 'ell' }, r.name, h('small', { class: 'mu' }, ` · ün ${r.rep}`)) },
-    { k: 'conf', l: 'Güven', num: true, sort: (r) => r.margin, cell: (r) => h('span', { class: ['cr5-cf', r.ultimatum ? 'is-ult' : r.margin < 10 ? 'is-hot' : r.margin < 20 ? 'is-warm' : ''], 'data-tip': `Kovulma sınırı %${r.threshold}` }, h('i', { style: { width: `${r.conf}%` } }), h('b', { class: 'num' }, `%${r.conf}`)) },
+    { k: 'conf', l: 'Güven', num: true, sort: (r) => r.margin, cell: (r) => h('span', { class: ['cr5-cf', r.ultimatum ? 'is-ult' : r.margin < 10 ? 'is-hot' : r.margin < 20 ? 'is-warm' : ''], 'data-tip': tl('Kovulma sınırı %{n}', 'Sack line {n}%', { n: r.threshold }) }, h('i', { style: { width: `${r.conf}%` } }), h('b', { class: 'num' }, `%${r.conf}`)) },
     { k: 'gap', l: 'Sınıra', num: true, phone: false, sort: (r) => r.margin, cell: (r) => h('b', { class: ['num', r.margin < 8 ? 'neg' : ''] }, `${Math.max(0, r.margin)} puan`) },
     { k: 'form', l: 'Form', phone: false, cell: (r) => h('span', { class: 'jm-form' }, [...(r.form || '').slice(-5)].map((x) => h('i', { class: ['gx-fcd', x === 'G' ? 'is-W' : x === 'M' ? 'is-L' : 'is-D'] }, x))) },
     { k: 'you', l: 'Senin için', cell: (r) => (r.ultimatum ? tag('Ültimatom', 'neg') : r.clubRep > maxRep ? tag('Belgen yetmez', 'mu') : tag('Belgen yeterli', 'acc')) },
   ];
   return panel('Koltuğu sallananlar', { flush: true, cls: 'jm-hot', sub: 'Yönetim güveni kovulma sınırına en yakın hocalar; görevden almalar yeni ilan demek',
-    action: tiers.length > 1 ? seg([{ v: 0, l: 'Tümü' }, ...tiers.map((t) => ({ v: t, l: `${t}. seviye` }))], ui.hotTier, (v) => { ui.hotTier = +v; refresh(); }, { label: 'Seviye' }) : null },
+    action: tiers.length > 1 ? hscroll(seg([{ v: 0, l: 'Tümü' }, ...tiers.map((t) => ({ v: t, l: `${t}. seviye` }))], ui.hotTier, (v) => { ui.hotTier = +v; refresh(); }, { label: 'Seviye' })) : null },
     table({ id: 'jobhot', cols, rows, rowKey: (r) => r.clubId, rowClass: (r) => (r.ultimatum ? 'is-offer' : '') }));
 }

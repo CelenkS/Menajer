@@ -559,6 +559,8 @@ a.gx-scs__i{color:inherit;text-decoration:none} a.gx-scs__i:hover b{color:var(--
 .cl-fx__n{font-size:12px;color:var(--tx2)} .cl-fx__n.is-ok{color:var(--good-tx)} .cl-fx__n.is-run{color:var(--gold2)}
 .cl-fx__k{margin:12px 0 0}
 @media (max-width:900px){ .cl-bt__r{grid-template-columns:repeat(3,minmax(0,1fr))} .cl-bt__r li:nth-child(n+4){display:none} }
+/* phones: the opponent as its three-letter code (full name stays in the tooltip) */
+.cl-bt__n.is-s{display:none;text-decoration:none;letter-spacing:.04em} @media (max-width:600px){ .cl-bt__n{display:none} .cl-bt__n.is-s{display:inline} }
 
 /* Teknik ekip: empty roles, league comparison */
 .cl-gap__l{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
@@ -594,6 +596,7 @@ a.gx-scs__i{color:inherit;text-decoration:none} a.gx-scs__i:hover b{color:var(--
 .cr5-rec div,.cr5-ach div{display:grid;gap:2px;min-width:0}
 .cr5-rec dt,.cr5-ach dt{font:var(--lbl);letter-spacing:.12em;text-transform:uppercase;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cr5-rec dd,.cr5-ach dd{margin:0;font:600 22px/1.1 var(--f-title);color:var(--tx)}
+@media (max-width:480px){ .cr5-ach{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:12px} }
 .cr5-last{list-style:none;margin:16px 0 0;padding:0;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
 .cr5-last a{display:grid;justify-items:center;gap:4px;padding:8px 2px;border-radius:12px;color:inherit;text-decoration:none;background:var(--s1);box-shadow:inset 0 0 0 1px var(--hair)}
 .cr5-last a:hover{box-shadow:inset 0 0 0 1px var(--gold)}
@@ -652,11 +655,11 @@ a.gx-scs__i{color:inherit;text-decoration:none} a.gx-scs__i:hover b{color:var(--
 .jm-hot{margin-top:var(--gutter,24px)}
 .jm-hot .k-pn__h{flex-wrap:wrap;gap:8px 14px}
 @media (max-width:900px){ .jm-strip .gx-scs__i{min-width:0;flex:1 1 30%;padding:12px 14px} .jm-q{min-width:0;flex:1 1 100%} }
-.jm-strip .gx-scs__i{flex:1 1 0}
+@media (min-width:901px){ .jm-strip .gx-scs__i{flex:1 1 0} }
 @media (min-width:901px){ :root[data-skin=stad] .jm .k-tbl td.is-sticky,:root[data-skin=stad] .cr5-peers .k-tbl td.is-sticky{background:transparent} }
 @media (max-width:900px){ .cr5 .cl-hero .k-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px;width:100%}
   .cr5 .cl-hero .k-kpi{min-width:0;border:0;padding:0} .cr5 .cl-hero .k-kpi dd{font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .jm-hot .k-seg{flex-wrap:wrap;height:auto;row-gap:4px} }
+  .jm-hot .k-pn__a{min-width:0;max-width:100%;flex:1 1 100%} .jm-hot .k-seg{flex-wrap:nowrap;max-width:100%;overflow-x:auto;scrollbar-width:none} .jm-hot .k-seg button{flex:none} }
 /* ---- Haberler v5 (home.js news(): nw5-*) */
 :root[data-skin=stad] .nw5 .nw{grid-template-columns:minmax(0,1fr) 340px;gap:28px}
 :root[data-skin=stad] .nw5 .nw-main{gap:14px}
