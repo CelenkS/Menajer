@@ -376,7 +376,10 @@ function impostorShader(sh, U) {
       vec3 bR = vec3(cd.y, 0.0, -cd.x), bD = vec3(cd.x, 0.0, cd.y);
       vec3 objectNormal = normalize(bD + bR * (position.x / 0.27) * 0.6 + vec3(0.0, 0.3, 0.0));`)
     .replace('#include <begin_vertex>', `
-      vec3 transformed = bR * position.x + vec3(0.0, position.y, 0.04) + bD * 0.12;
+      // seated height: the quad's shape runs from the hips (y .13) to the raised hands; a fan sits on a seat ~.4 m up, so
+      // the figure is lifted and drawn a little larger (head top ~1.2 m over the tread, as in a real full stand, where
+      // each row's heads cover the step behind the row in front instead of leaving a bare concrete band)
+      vec3 transformed = bR * position.x * 1.1 + vec3(0.0, position.y * 1.15 + 0.25, 0.04) + bD * 0.12;
       vQ = position.xy;
       float ph = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453);
       float hy = uHype + (aAway > 0.5 ? uSideHype.y : uSideHype.x);
@@ -717,7 +720,7 @@ export function buildStadium(THREE, o) {
   const crowdU = { uTime: { value: 0 }, uHype: { value: 0.1 }, uWave: { value: -1 }, uSideHype: { value: new THREE.Vector2(0, 0) }, uEye: { value: new THREE.Vector4(0, -999, 0, 0) } };
   eyeU = crowdU.uEye;
   const crowdM = std({ roughness: 0.9 }); crowdM.userData.floodBounce = 1; seatM.userData.floodBounce = 0.5;   // night: the floodlit turf lights the crowd (render3d/floodlit.js)
-  if (IMPF) { crowdM.alphaToCoverage = true; crowdM.onBeforeCompile = (sh) => impostorShader(sh, crowdU); crowdM.customProgramCacheKey = () => 'crowd-imp-1'; }
+  if (IMPF) { crowdM.alphaToCoverage = true; crowdM.onBeforeCompile = (sh) => impostorShader(sh, crowdU); crowdM.customProgramCacheKey = () => 'crowd-imp-2'; }
   else crowdM.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, crowdU);
     sh.vertexShader = 'uniform float uTime; uniform float uHype; uniform float uWave; uniform vec2 uSideHype; uniform vec4 uEye; attribute float aPart; attribute float aAway;\n' + sh.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
