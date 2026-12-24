@@ -2,7 +2,7 @@
  * Broadcast name tags over the players, shared by the 2D canvas pitch and the 3D view's DOM overlay: a compact dark
  * pill, a thin team-colour bar on the left, the shirt number in the team's tone and the short name in Instrument Sans
  * semibold with a little letter-spacing. Constant size on screen (CSS px), whatever the zoom. Declutter: tags that
- * would overlap are stacked upward, and the ones that still collide fade (the ball carrier always wins).
+ * would overlap are stacked upward (or, with lift 0, simply lose), and the ones that still collide fade (the ball carrier always wins).
  *
  *   const p = tagParts(9, 'Aslan');            // { num: '9', name: 'Aslan' }
  *   const s = tagSize(g, p, small);            // { w, h } in CSS px (canvas)
@@ -74,15 +74,17 @@ function rr(g, x, y, w, h, r) { g.beginPath(); if (g.roundRect) g.roundRect(x, y
 
 /**
  * Keep tags apart (pure, in place): by priority (higher first), each tag moves up past the ones already placed that it
- * overlaps (at most two steps of its own height); if it still overlaps it gets a = 0 (hidden), otherwise a = 1.
+ * overlaps (at most `lift` steps of its own height, default two); if it still overlaps it gets a = 0 (hidden), otherwise
+ * a = 1. lift 0: no stacking at all (a tag lifted off its player in a crowd reads as someone else's), the loser hides.
  * @param {{x:number, y:number, w:number, h:number, pri:number, a?:number}[]} L top-left corners in px
+ * @param {number} [lift]
  * @returns {typeof L}
  */
-export function declutter(L) {
+export function declutter(L, lift = 2) {
   const ord = L.slice().sort((a, b) => b.pri - a.pri); const done = [];
   const hit = (t) => done.some((o) => t.x < o.x + o.w + 2 && t.x + t.w + 2 > o.x && t.y < o.y + o.h + 1 && t.y + t.h + 1 > o.y);
   for (const t of ord) {
-    let k = 0; const y0 = t.y; while (hit(t) && k < 2) { k++; t.y = y0 - k * (t.h + 2); }
+    let k = 0; const y0 = t.y; while (hit(t) && k < lift) { k++; t.y = y0 - k * (t.h + 2); }
     if (hit(t)) { t.y = y0; t.a = 0; } else { t.a = 1; done.push(t); }
   }
   return L;

@@ -1,7 +1,7 @@
 // 3D match view: pure parts (camera shots, procedural poses). The WebGL view itself is checked in the browser.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shotFor, createCam3d, follow3d, cineShot } from '../src/render3d/cam3d.js';
+import { shotFor, createCam3d, follow3d, cineShot, crowdZoom } from '../src/render3d/cam3d.js';
 import { newPose, locomotion, clipPose, cycleLen, legDrop, legReach, dribbleOffset, CH, NCH, STAND_Y, CLIPS, kf, mirror, goalPose } from '../src/render3d/pose.js';
 
 test('broadcast camera: a fixed gantry high and far back in the main stand, about 46 m wide across the centre spot at the default zoom (players ~8 % of the frame), tighter with zoom', () => {
@@ -277,4 +277,20 @@ test('broadcast camera keeps the nearest player in the picture above the bottom 
   // follow3d low-passes the hint: one frame of a far hint barely moves the frame
   const c = createCam3d('tv', 1); c.shell = S6; c.aspect = A; follow3d(c, { x: 52.5, y: 34 }, 1 / 60, { snap: true, nearY: 40 }); const f0 = c.shot.fov;
   follow3d(c, { x: 52.5, y: 34 }, 1 / 60, { nearY: 60 }); assert.ok(Math.abs(c.shot.fov - f0) < 0.3, 'no jump');
+});
+
+test('broadcast camera: closes in on a crowded phase in the final third (players bigger, ball still framed), eases back as play opens', () => {
+  assert.equal(crowdZoom(22, 95), 0, 'open play: the wide shot');
+  assert.ok(crowdZoom(8, 95) > 0.35, 'a scramble in the box: about 40 % tighter');
+  assert.ok(crowdZoom(8, 52.5) < crowdZoom(8, 95) * 0.5, 'midfield: only a little');
+  assert.ok(crowdZoom(8, 95, 25) < 0.02, 'a long ball in flight: no tightening');
+  const A = 16 / 9; const c = createCam3d('tv', 1); c.aspect = A; follow3d(c, { x: 92, y: 30 }, 1 / 60, { snap: true }); const f0 = c.shot.fov;
+  follow3d(c, { x: 92, y: 30 }, 1 / 60, { crowd: 0.4 }); assert.ok(Math.abs(c.shot.fov - f0) < 0.2, 'no jump in one frame');
+  for (let i = 0; i < 300; i++) follow3d(c, { x: 92, y: 30 }, 1 / 60, { crowd: 0.4 });
+  assert.ok(c.shot.fov < f0 * 0.8, `tighter after a few seconds: ${f0} -> ${c.shot.fov}`);
+  const s = c.shot; const f = [s.lx - s.px, s.ly - s.py, s.lz - s.pz]; const fl = Math.hypot(...f); f.forEach((_, i) => { f[i] /= fl; });
+  const r = [f[1], -f[0], 0].map((x) => x / Math.hypot(f[0], f[1])); const d = [92 - s.px, 30 - s.py, 0.4 - s.pz]; const z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
+  const bx = (d[0] * r[0] + d[1] * r[1]) / z / Math.tan(s.fov * Math.PI / 360) / A; assert.ok(Math.abs(bx) < 0.8, `ball inside the frame: ${bx}`);
+  for (let i = 0; i < 600; i++) follow3d(c, { x: 92, y: 30 }, 1 / 60, { crowd: 0 });
+  assert.ok(Math.abs(c.shot.fov - f0) < 0.3, 'back to the wide shot');
 });

@@ -22,3 +22,9 @@ test('declutter: the carrier keeps his place, an overlapping tag moves up, a hop
   const crowd = Array.from({ length: 6 }, (_, i) => ({ x: 100, y: 100, w: 70, h: 18, pri: 1 - i * 0.01 })); declutter(crowd);
   assert.equal(crowd.filter((t) => t.a).length, 3, 'at most two steps up, the rest hidden');
 });
+test('declutter lift 0 (3D view): no stacking, the lower-priority tag of an overlapping pair hides, apart tags stay', () => {
+  const L = [{ x: 100, y: 100, w: 70, h: 18, pri: 1 }, { x: 110, y: 102, w: 70, h: 18, pri: 3 }, { x: 400, y: 100, w: 60, h: 18, pri: 1 }];
+  declutter(L, 0);
+  assert.equal(L[0].a, 0); assert.equal(L[0].y, 100, 'not moved off its player');
+  assert.equal(L[1].a, 1); assert.equal(L[2].a, 1);
+});

@@ -237,6 +237,22 @@ export function cineShot(q, aspect, out = {}, B = SHELL0) {
 }
 
 /** @returns {any} camera state. mode = the viewer's camera; dir = a director's cut over it (set pieces, replays), or null. */
+/**
+ * Broadcast tightening for a crowded phase (pure): how much the director zooms in when the players around the ball are
+ * packed (a scramble in the box, a press in a corner), as on television, where the main camera closes in on the action
+ * and lets the empty grass go. r6 = distance (m) from the ball to the sixth-nearest player (either side, keepers
+ * included); x = ball along the pitch. Full tightening (+TV_CZ, players about 40 % taller) with r6 <= 10 m in the final
+ * third, a third of it at midfield; nothing once r6 >= 20 m or the ball is travelling fast (a long ball needs the wide shot).
+ * @param {number} r6 @param {number} x @param {number} [speed] ball speed m/s @returns {number} zoom boost 0..TV_CZ
+ * @example crowdZoom(8, 95) // 0.4 ; crowdZoom(22, 95) // 0
+ */
+export function crowdZoom(r6, x, speed = 0) {
+  if (!Number.isFinite(r6)) return 0;
+  const tight = smooth01((20 - r6) / 10), third = smooth01((Math.abs(x - 52.5) - 14) / 18), calm = 1 - smooth01((speed - 9) / 8);
+  return TV_CZ * tight * (0.35 + 0.65 * third) * calm;
+}
+const TV_CZ = 0.4;
+
 export function createCam3d(mode = 'tv', zoom = 1) {
   return { mode: MODES3D.includes(mode) ? mode : 'tv', dir: null, zoom, x: 52.5, y: 34, vx: 0, vy: 0, ax: 52.5, ay: 34, z: zoom, zv: 0, b: 0, bv: 0, aspect: 16 / 9, shake: 0, shT: 0, init: false, ld: 0, fvx: 0, fvy: 0, endS: 1, eff: mode, shell: null, shot: { px: 52.5, py: 108, pz: 22, lx: 52.5, ly: 34, lz: 0, fov: 30 }, sm: null };
 }
@@ -247,8 +263,8 @@ function effMode(c) { const m = c.dir || c.mode; return m === 'end' ? (c.endS > 
  * Spring the camera toward a focus (ball + lead). dt = wall seconds. A change of shot (the viewer's camera, a director's
  * cut, the 'end' camera swapping goals) is a cut, as on television: the new shot starts framed, it never swoops across.
  * @param {any} c @param {{x:number,y:number,vx?:number,vy?:number}} f @param {number} dt
- * @param {{snap?:boolean, zoomBoost?:number, span?:number, goalS?:number}} [o] span / goalS (replay shot 'repS'): metres from the
- *   shooter to the ball, and which way he shoots (+1 toward x=105)
+ * @param {{snap?:boolean, zoomBoost?:number, span?:number, goalS?:number, nearY?:number, crowd?:number}} [o] span / goalS (replay shot 'repS'): metres from the
+ *   shooter to the ball, and which way he shoots (+1 toward x=105); crowd: broadcast tightening (crowdZoom)
  */
 export function follow3d(c, f, dt, o = {}) {
   if (c.mode === 'end' || c.dir === 'end') { if (f.x > 52.5 + 14) c.endS = 1; else if (f.x < 52.5 - 14) c.endS = -1; }   // hysteresis: no flip-flop at halfway
@@ -288,6 +304,10 @@ export function follow3d(c, f, dt, o = {}) {
     const need = (o.span || 0) * 1.25 + 6; const sp = snap || c.spn == null ? need : c.spn + (need - c.spn) * Math.min(1, dt * 4); c.spn = sp;
     bst = Math.max(-0.65, Math.min(0, v0 / Math.max(v0, sp) - 1));
   } else c.spn = null;
+  // broadcast: tighter on a crowded phase (o.crowd, from crowdZoom), low-passed slowly (in about 1.2 s, out about 2 s) so
+  // the frame closes in on a scramble and eases back as play opens, never pumping with each touch
+  if (mode === 'tv') { const ct = Math.max(0, o.crowd || 0); c.cz = snap || c.cz == null ? ct : c.cz + (ct - c.cz) * (1 - Math.exp(-dt / (ct > c.cz ? 1.2 : 2)));
+    bst = (1 + bst) * (1 + c.cz) - 1; } else c.cz = 0;
   // broadcast: how far toward the camera the play reaches (o.nearY, the nearest outfield player across the picture's
   // width), low-passed (about 1.5 s) so a full-back stepping up or back does not bob the frame
   if (o.nearY != null && Number.isFinite(o.nearY)) c.ny = snap || c.ny == null ? o.nearY : c.ny + (o.nearY - c.ny) * (1 - Math.exp(-dt / 1.5));

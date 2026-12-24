@@ -13,7 +13,7 @@
  * @module render3d/pitch3d
  */
 import * as THREE from '../../vendor/three/three.module.js';
-import { createCam3d, follow3d, cineShot, MODES3D } from './cam3d.js';
+import { createCam3d, follow3d, cineShot, crowdZoom, MODES3D } from './cam3d.js';
 import { newPose, locomotion, clipPose, blendPose, cycleLen, dribbleOffset, goalPose, CH } from './pose.js';
 import { createFigure, applyPose, figureLight } from './body.js';
 import { loadAthlete, createAthlete, SHADOW_LAYER } from './athlete.js';
@@ -381,21 +381,32 @@ export function createPitch3d(canvas, o) {
   }
   const carrierL = createCarrierLabel(); let tagN = 0; const pend = [];
   tagFontReady().then(() => { for (const T of tags) if (T) T.w = 0; });   // re-measure once the face has loaded
-  function showTag(v, p, col, alpha, small, pri) {
+  // each player's tag fades in and out (TAGF: key -> 0..1) instead of popping: a tag that loses its place in a crowd, or a
+  // player who drops out of the few named around the ball, dims over a fraction of a second; one already on screen keeps
+  // its place against a newcomer (hysteresis), so two tags never flicker in turn
+  const TAGF = new Map(); let tagDt = 0;
+  function showTag(v, p, col, alpha, small, pri, key, want = true) {
     v.fig.bonePos('head', tmpV); tmpV.y += 0.42 * v.fig.scale; tmpV.project(camera);
     if (tmpV.z > 1 || alpha < 0.02) return;
-    pend.push({ p, col, alpha, small, pri, sx: (tmpV.x * 0.5 + 0.5) * W, sy: (-tmpV.y * 0.5 + 0.5) * H, x: 0, y: 0, w: 0, h: 0, a: 1 });
+    const f = key != null ? TAGF.get(key) || 0 : 1; if (!want && f < 0.02) return;
+    pend.push({ p, col, alpha, small, pri: pri + (f > 0.5 ? 0.5 : 0) - (want ? 0 : 5), key, want, sx: (tmpV.x * 0.5 + 0.5) * W, sy: (-tmpV.y * 0.5 + 0.5) * H, x: 0, y: 0, w: 0, h: 0, a: 1 });
   }
   function flushTags() {
     for (let i = 0; i < pend.length; i++) { const q = pend[i]; const T = tag(i);
       if (fillTagEl(T, q.p, q.col, q.small) || !T.w) { T.e.style.display = 'block'; T.w = T.e.offsetWidth; T.h = T.e.offsetHeight; }
       q.w = T.w; q.h = T.h; q.x = Math.round(q.sx - T.w / 2); q.y = Math.round(q.sy - T.h - 4); }
-    declutter(pend);
-    for (let i = 0; i < pend.length; i++) { const q = pend[i], T = tags[i];
-      if (!q.a) { T.e.style.display = 'none'; continue; }
-      T.e.style.display = 'block'; T.e.style.opacity = String(Math.round(q.alpha * 100) / 100); T.e.style.transform = `translate(${q.x}px, ${q.y}px)`; }
+    declutter(pend, 0);
+    const seen = TAGS_SEEN; seen.clear();
+    for (let i = 0; i < pend.length; i++) { const q = pend[i], T = tags[i]; let k = 1;
+      if (q.key != null) { const f0 = TAGF.get(q.key) || 0, on = q.a && q.want; k = on ? Math.min(1, f0 + tagDt / 0.2) : Math.max(0, f0 - tagDt / 0.25); TAGF.set(q.key, k); seen.add(q.key); }
+      else if (!q.a) k = 0;
+      const op = Math.round(q.alpha * k * 100) / 100;
+      if (op < 0.02) { T.e.style.display = 'none'; continue; }
+      T.e.style.display = 'block'; T.e.style.opacity = String(op); T.e.style.transform = `translate(${q.x}px, ${q.y}px)`; }
+    for (const key of TAGF.keys()) if (!seen.has(key)) TAGF.delete(key);
     for (let i = pend.length; i < tagN; i++) tags[i].e.style.display = 'none'; tagN = pend.length; pend.length = 0;
   }
+  const TAGS_SEEN = new Set(); const NEAR = [];
 
   // ---------- sizing & adaptive quality ----------
   let W = 800, H = 500, dpr = 1, ql = lite ? 3 : 0, qWall = 0, qEma = 0, qN = 0, qSlow = 0, qFast = 0, qUp = 0, destroyed = false;
@@ -498,8 +509,12 @@ export function createPitch3d(canvas, o) {
       cam.dir = sv ? 'rep' : rs ? 'repS' : director(view, S);
       // broadcast: the nearest outfield player in the middle of the picture (within 16 m of the focus across; cam3d keeps
       // him above the bottom edge; a lone winger out wide may still be cut, as on television)
-      let nearY = -1; for (const v of live) if (!v.gk && Math.abs(v.px - cam.x) < 16 && v.py > nearY && v.py < 70) nearY = v.py;
-      applyShot(follow3d(cam, f, dt, { snap: !!view.jumped, zoomBoost: (view.zoomBoost || 0) * 0.7, span: rs ? rs.span : 0, goalS: rs ? rs.goalS : 0, nearY: nearY >= 0 ? nearY : null }));
+      // (the window narrows as the crowd tightening closes the frame in: a full-back off to the side is out of shot then)
+      const nw = 16 / (1 + (cam.cz || 0)); let nearY = -1; for (const v of live) if (!v.gk && Math.abs(v.px - cam.x) < nw && v.py > nearY && v.py < 70) nearY = v.py;
+      // crowded phase (live open play only): the sixth-nearest player to the ball sets how far the broadcast camera closes in
+      let crowd = 0; if (!view.replay && !sv && !view.cere) { const d6 = BD6; d6.fill(99); for (const v of live) { const d = v.bd; if (d < d6[5]) { let k = 5; while (k > 0 && d6[k - 1] > d) { d6[k] = d6[k - 1]; k--; } d6[k] = d; } }
+        crowd = crowdZoom(d6[5], S.ball.x, Math.hypot(f.vx || 0, f.vy || 0) / 0.3); }
+      applyShot(follow3d(cam, f, dt, { snap: !!view.jumped, zoomBoost: (view.zoomBoost || 0) * 0.7, span: rs ? rs.span : 0, goalS: rs ? rs.goalS : 0, nearY: nearY >= 0 ? nearY : null, crowd }));
     }
     updateTrail(dt, bR, !bJump && !view.cere && view.holder == null && dt > 0);
     // shadow box follows play (crisp player shadows without a huge map)
@@ -512,12 +527,18 @@ export function createPitch3d(canvas, o) {
     const cl = carrierL.update(dt, names === 'none' || view.cere ? null : (view.holder != null ? view.holder : S.ball.owner));
     const em = view.emphasis; const close = !!view.replay && (cam.eff === 'rep' || cam.eff === 'repS' || cam.eff === 'repEnd');   // replay close-ups: the carrier only
     const tp = (v) => tagParts(v.info.num, v.info.short);
+    tagDt = dt;
     if (cl.pid != null && cl.a > 0.01) { const v = vis.get(cl.pid); if (v && v.info && v.info.short) showTag(v, tp(v), kits[v.side].main, cl.a, false, 3); }
     if (!view.cere && !close && (names === 'all' || names === 'near')) {
+      // 'near': only the key players around the ball are named, as a broadcast graphic would: the carrier (above), the
+      // pass's intended receiver and the two nearest others within 9 m; the rest fade out (a box scramble no longer piles
+      // up a column of pills). 'all': everyone, fainter with distance; overlapping tags lose to the nearer player
+      const rcv = view.receiver != null ? view.receiver : -1; NEAR.length = 0;
       for (const v of live) { if (v.id === cl.pid || !v.info || !v.info.short) continue;
-        if (names === 'near' && v.bd >= 9) continue;
-        const a = names === 'near' ? 0.88 * Math.min(1, (9 - v.bd) / 3) : clamp(1.1 - v.bd / 45, 0.5, 0.92);   // far from the ball: fainter
-        showTag(v, tp(v), kits[v.side].main, a, true, 1 - v.bd / 200); }
+        if (names === 'near') { if (v.bd < 9 || v.id === rcv) NEAR.push(v); continue; }
+        showTag(v, tp(v), kits[v.side].main, clamp(1.1 - v.bd / 45, 0.5, 0.92), true, 1 - v.bd / 200, v.id); }
+      if (names === 'near') { NEAR.sort((a, b) => (b.id === rcv) - (a.id === rcv) || a.bd - b.bd);
+        for (let i = 0; i < NEAR.length; i++) { const v = NEAR[i], r = v.id === rcv; showTag(v, tp(v), kits[v.side].main, r ? 0.92 : 0.88 * Math.min(1, (9 - v.bd) / 3), true, (r ? 2 : 1) - v.bd / 200, v.id, i < (rcv >= 0 && NEAR[0].id === rcv ? 3 : 2)); } }
     }
     if (em && em.pid != null && em.label) { const v = vis.get(em.pid); if (v) showTag(v, tagParts('', em.label), em.success === false ? (INK.bad || '#E5484D') : (INK.ok || '#3FBF8E'), 1, false, 2); }
     flushTags();
@@ -531,7 +552,7 @@ export function createPitch3d(canvas, o) {
    * the viewer picked are left alone (apart from replays).
    */
   const DIR = { goal: 0, hold: 0 };
-  const REPF = { lock: null, last: null, bx: null, by: null }; const CF = { x: 52.5, y: 34, vx: 0, vy: 0 }; const RS = { x: 52.5, y: 34, vx: 0, vy: 0, on: false };
+  const REPF = { lock: null, last: null, bx: null, by: null }; const CF = { x: 52.5, y: 34, vx: 0, vy: 0 }; const RS = { x: 52.5, y: 34, vx: 0, vy: 0, on: false }; const BD6 = new Float32Array(6);
   function director(view, S) {
     if (view.replay) return cam.mode === 'tv' || cam.mode === 'high' ? (cam.zoom >= 1.5 ? 'rep' : null) : cam.mode === 'endR' || cam.mode === 'endL' ? 'repEnd' : null;
     if (cam.mode !== 'tv' && cam.mode !== 'high') { DIR.hold = 0; return null; }
@@ -569,7 +590,7 @@ export function createPitch3d(canvas, o) {
     /** stadium mood from the match screen: 0..1 tension near goal */
     setTension(v) { stadium.react('tension', null, v); },
     /** test hook (lab pages): the scene, camera and the drawn ball; not used by the game */
-    debug3d: () => ({ THREE, scene, camera, ball, shell: () => stadium.shell, post: () => post, renderer, figs: () => live.map((v) => v.fig), dbgGoal: () => ({ goal: frame.goal, pl: live.map((v) => ({ id: v.id, side: v.side, gk: v.gk, px: +v.px.toFixed(1), py: +v.py.toFixed(1), key: v.key, sp: +v.sp.toFixed(1) })) }) }),
+    debug3d: () => ({ THREE, scene, camera, ball, cam: () => cam, shell: () => stadium.shell, post: () => post, renderer, figs: () => live.map((v) => v.fig), dbgGoal: () => ({ goal: frame.goal, pl: live.map((v) => ({ id: v.id, side: v.side, gk: v.gk, px: +v.px.toFixed(1), py: +v.py.toFixed(1), key: v.key, sp: +v.sp.toFixed(1) })) }) }),
     tier: TIER.name,
     stats() { const s = stats.p95.slice().sort((a, b) => a - b); const I = renderer.info.render; return { cpu: +(stats.cpu || 0).toFixed(2), avg: +stats.avg.toFixed(2), p95: +(s[Math.floor(s.length * 0.95)] || 0).toFixed(2), frames: stats.frames, quality: ql, tier: TIER.name, dpr, calls: I.calls, tris: I.triangles, mem: null, trail: +trM.uniforms.uO.value.toFixed(2) }; },
     destroy() {
