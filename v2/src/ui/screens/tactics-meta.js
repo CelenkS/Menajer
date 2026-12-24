@@ -4,6 +4,7 @@
 import * as ENG from '../../match/tactics.js';
 import * as SP from '../../match/setpieces.js';
 import { sel } from '../port.js';
+import { tl } from '../../i18n/i18n.js';
 
 /** @typedef {{v:any, l:string, plus?:string|null, minus?:string|null}} MetaVal */
 /** @typedef {{id:string, label:string, hint?:string, group:'poss'|'trans'|'def', kind:'seg'|'toggle', values:MetaVal[], roles?:string[]|null, src:'engine'|'ui'}} MetaItem */
@@ -32,7 +33,7 @@ const LOCAL = [
     V(3, 'Geniş', 'Rakip savunma açılır, kanatlarda bire bir', 'Hatlar arası mesafe uzar, ortadan kontra riski')] },
   { id: 'focus', group: 'poss', label: 'Hücum yönü', hint: 'Atakların ağırlıklı geliştiği taraf', values: [
     V('mixed', 'Karışık'), V('left', 'Sol', 'Sol kanattaki oyuncularının gücünü kullanırsın', 'Rakip tek tarafa yığılırsa atak tıkanır'),
-    V('centre', 'Merkez', 'Kısa yoldan kaleye gidilir', 'Rakip merkezi kapatırsa top kaybı artar'), V('right', 'Sağ', 'Sağ kanattaki oyuncularının gücünü kullanırsın', 'Rakip tek tarafa yığılırsa atak tıkanır')] },
+    V('centre', tl('Merkez', 'Centre'), 'Kısa yoldan kaleye gidilir', 'Rakip merkezi kapatırsa top kaybı artar'), V('right', 'Sağ', 'Sağ kanattaki oyuncularının gücünü kullanırsın', 'Rakip tek tarafa yığılırsa atak tıkanır')] },
   { id: 'cross', group: 'poss', label: 'Orta', hint: 'Kanattan ceza sahasına orta sıklığı', values: [
     V(0, 'Az', 'Atak sabırla içeriden geliştirilir', 'Kafa topu iyi forvetlerin silahı boşa gider'), V(1, 'Normal'),
     V(2, 'Sık', 'Hava toplarında güçlüysen gol yolu', 'Ortaların çoğu rakipte kalır')] },

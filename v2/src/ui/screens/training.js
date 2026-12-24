@@ -297,7 +297,7 @@ function weekly() {
         h('div', { class: 'tn-scroll', 'data-hscroll': '' },
           h('div', { class: 'tn-grid', role: 'grid', 'aria-label': 'Haftalık antrenman programı' },
             h('span', { class: 'tn-corner' }),
-            mo.days.map((d) => h('div', { class: ['tn-day', d.d === mo.today && 'is-today', d.past && 'is-past'], role: 'columnheader' }, h('span', null, DAY3[d.i]), h('b', { class: 'num' }, fmt.dayNum(d.d)), !d.past && mdLabel(d) ? h('em', { class: ['tn-md', d.m && 'is-m'] }, mdLabel(d)) : null)),
+            mo.days.map((d) => h('div', { class: ['tn-day', d.d === mo.today && 'is-today', d.past && 'is-past'], role: 'columnheader' }, h('span', null, DAY3[d.i]), h('b', { class: 'num' }, fmt.dayNum(d.d)), !d.past && mdLabel(d) ? h('em', { class: ['tn-md', d.m && 'is-m'], title: mdLabel(d) }, h('span', { class: 'tn-md__l' }, mdLabel(d)), h('span', { class: 'tn-md__s', 'aria-hidden': 'true' }, d.m ? 'Maç' : `−${d.tm}`)) : null)),
             [0, 1, 2].map((i) => [h('span', { class: 'tn-slot', role: 'rowheader' }, SLOT[i]),
               mo.days.map((d) => (d.m ? (i === 0 ? matchCell(d) : null) : sessionCell(mo, d, i)))]),
             h('span', { class: 'tn-slot tn-slot--load' }, 'Günlük yük'),

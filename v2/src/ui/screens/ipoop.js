@@ -10,6 +10,7 @@ import { ATTR, ATTR3 } from '../ds/football.js';
 import { pitchSvg } from '../ds/charts.js';
 import { sel, act } from '../port.js';
 import { refresh } from '../router.js';
+import { tl } from '../../i18n/i18n.js';
 import { normTactics } from '../../match/tactics.js';
 import * as R2 from '../../match/roles2.js';
 import { roleFamWord } from './familiarity.js';
@@ -25,8 +26,10 @@ export const ipui = (() => {
 const saveUi = () => { try { localStorage.setItem('menajer2_ipoop_ui', JSON.stringify({ phase: ipui.phase, lanes: ipui.lanes })); } catch { /* quota */ } };
 
 export const PHASE_NAME = { ip: 'Top bizde', oop: 'Top rakipte', tr: 'Geçiş' };
-const LANE_NAME = ['Sol kanat', 'Sol iç', 'Merkez', 'Sağ iç', 'Sağ kanat'];
-const LANE_SHORT = ['Sol', 'Sol iç', 'Merkez', 'Sağ iç', 'Sağ'];
+// 'Merkez' alone is the Home section in the dictionary, so the pitch lane gets its own English form here.
+const MID = tl('Merkez', 'Centre');
+const LANE_NAME = ['Sol kanat', 'Sol iç', MID, 'Sağ iç', 'Sağ kanat'];
+const LANE_SHORT = ['Sol', 'Sol iç', MID, 'Sağ iç', 'Sağ'];
 const LANE_X = [0, 23.5, 41.2, 58.8, 76.5, 100];
 const BAND_Y = [0, 16, 33, 67, 100]; // Z4 box, Z3 final third, Z2 middle, Z1 build-up (attack upward)
 const GROUP_NAME = { GK: 'Kaleci', CB: 'Stoper', FB: 'Bek', WB: 'Kanat bek', DM: 'Ön libero', CM: 'Merkez orta saha', WM: 'Kenar orta saha', W: 'Kanat', AM: 'Ofansif orta saha', ST: 'Forvet' };

@@ -623,7 +623,7 @@ function result(params) {
   const us = mine ? usSide(f) : 0; const d = f.result[us] - f.result[1 - us];
   if (mine && d > 0) { achieve('FIRST_WIN'); if (d >= 5) achieve('BIG_WIN'); }
   const ev = (f.events?.ev || []).slice().sort((a, b) => a.min - b.min);
-  const goals = (side) => ev.filter((e) => e.t === 'goal' && e.side === side).map((e) => `${lastName(sel.player(e.by)?.name || '')} ${e.min}'`).join(', ');
+  const goals = (side) => ev.filter((e) => e.t === 'goal' && e.side === side).map((e) => `${lastName(sel.player(e.by)?.name || '')}\u00a0${e.min}'`).join(', ');
   const rt = f.events?.ratings || {};
   const lu = f.events?.lineups;
   const marks = marksOf(ev);
