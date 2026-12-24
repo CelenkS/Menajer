@@ -12,9 +12,9 @@
  * Main thread. @module render3d/floodlit
  */
 let U = null;
-/** @param {any} THREE @returns {{uFlOn:{value:number}, uFlAmb:{value:number}, uFlSpill:{value:number}}} shared uniforms */
+/** @param {any} THREE @returns {{uFlOn:{value:number}, uFlAmb:{value:number}, uFlSpill:{value:number}, uFlBounce:{value:number}}} shared uniforms */
 export function floodLit(THREE) {
-  if (!U) U = { uFlOn: { value: 0 }, uFlAmb: { value: 0.16 }, uFlSpill: { value: 0.26 } };
+  if (!U) U = { uFlOn: { value: 0 }, uFlAmb: { value: 0.16 }, uFlSpill: { value: 0.26 }, uFlBounce: { value: 0.55 } };
   return U;
 }
 /** @param {any} u floodLit() @param {boolean} on night only */
@@ -22,7 +22,7 @@ export function setFloodLit(u, on) { u.uFlOn.value = on ? 1 : 0; }
 
 /** The light field (pure maths, mirrored by floodAtJs for tests). World: three axes, x 0..105 along, z 0..68 across. */
 export const FLOODLIT_GLSL = `
-uniform float uFlOn; uniform float uFlAmb; uniform float uFlSpill;
+uniform float uFlOn; uniform float uFlAmb; uniform float uFlSpill; uniform float uFlBounce;
 float flPool(vec2 p, vec2 c, float s) { vec2 d = p - c; return exp(-dot(d, d) / s); }
 float floodAt(vec3 w) {
   if (uFlOn < 0.5) return 1.0;
@@ -39,7 +39,21 @@ float floodAt(vec3 w) {
   // fades with distance from the pitch and up the tier (the upper tier and the roof stay dark)
   f = max(f, uFlSpill * exp(-d / 20.0) * (1.0 - 0.7 * smoothstep(2.0, 24.0, w.y)) * smoothstep(1.0, 5.0, d));
   return f;
+}
+// pitch bounce: the floodlit turf is a huge bright area light, and what lets a crowd read at night is the light it throws
+// back up into the stands (on the faces turned to the pitch). Strongest on the first rows, fading with distance and up
+// the tier; 0 on the pitch itself and by day. Added (not scaled) for materials that opt in (floodLitMaterial bounce).
+float floodBounce(vec3 w) {
+  if (uFlOn < 0.5) return 0.0;
+  vec2 o = max(max(vec2(-w.x, -w.z), vec2(w.x - 105.0, w.z - 68.0)), 0.0); float d = length(o);
+  return uFlBounce * smoothstep(0.5, 3.0, d) / (1.0 + d / 18.0) * (1.0 - 0.35 * smoothstep(4.0, 30.0, w.y));
 }`;
+/** JS mirror of floodBounce. @param {number} x @param {number} y @param {number} z @param {number} [k] uFlBounce */
+export function floodBounceJs(x, y, z, k = 0.55) {
+  const sm = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const d = Math.hypot(Math.max(-x, x - 105, 0), Math.max(-z, z - 68, 0));
+  return k * sm(0.5, 3, d) / (1 + d / 18) * (1 - 0.35 * sm(4, 30, y));
+}
 /** JS mirror of floodAt (tests, tools). @param {number} x @param {number} y height @param {number} z @param {number} [spill] uFlSpill */
 export function floodAtJs(x, y, z, spill = 0.26) {
   const sm = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -53,10 +67,13 @@ export function floodAtJs(x, y, z, spill = 0.26) {
 /**
  * Patch a MeshStandardMaterial so its lighting follows the field (keeps any onBeforeCompile it already has, and a
  * later one assigned after this call is not seen: call this last). Idempotent.
+ * A material with userData.floodBounce = k (the crowd, the seats) also gets k x the pitch bounce (floodBounce) as
+ * extra diffuse light in the turf's lit colour.
  * @param {any} THREE @param {any} m
  */
 export function floodLitMaterial(THREE, m) {
   if (!m || !m.isMeshStandardMaterial || m.userData.flood) return m;
+  const bk = +m.userData.floodBounce || 0;
   m.userData.flood = true; const prev = m.onBeforeCompile; const prevKey = m.customProgramCacheKey; const u = floodLit(THREE);
   m.onBeforeCompile = function (sh, r) {
     if (prev) prev.call(this, sh, r);
@@ -71,8 +88,9 @@ export function floodLitMaterial(THREE, m) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFlW;' + FLOODLIT_GLSL)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       { float fl = floodAt(vFlW); reflectedLight.directDiffuse *= fl; reflectedLight.directSpecular *= fl;
-        reflectedLight.indirectDiffuse *= mix(uFlAmb, 1.0, fl); reflectedLight.indirectSpecular *= mix(uFlAmb, 1.0, fl); }`);
+        reflectedLight.indirectDiffuse *= mix(uFlAmb, 1.0, fl); reflectedLight.indirectSpecular *= mix(uFlAmb, 1.0, fl);
+        ${bk ? `reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.86, 0.95, 0.8) * (${bk.toFixed(3)} * floodBounce(vFlW));` : ''} }`);
   };
-  m.customProgramCacheKey = () => (prevKey ? prevKey.call(m) : '') + '|flood';
+  m.customProgramCacheKey = () => (prevKey ? prevKey.call(m) : '') + '|flood' + (bk ? bk.toFixed(3) : '');
   return m;
 }

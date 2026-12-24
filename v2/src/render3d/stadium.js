@@ -611,7 +611,7 @@ export function buildStadium(THREE, o) {
         roofB.quad(Q(I.u0, di, hi + 0.35), Q(I.u1, di, hi + 0.35), Q(I.u1, dO, ho + 0.35, true), Q(I.u0, dO, ho + 0.35, true), roofTop);
         roofB.quad(Q(I.u0, di, hi - 1.0), Q(I.u1, di, hi - 1.0), Q(I.u1, dO, ho - 0.3, true), Q(I.u0, dO, ho - 0.3, true), roofUnder);
         roofB.quad(Q(I.u0, di, hi - 1.75), Q(I.u1, di, hi - 1.75), Q(I.u1, di, hi + 0.35), Q(I.u0, di, hi + 0.35), roofEdge);
-        if (sty.strips) lit.quad(Q(I.u0, di - 0.1, hi - 1.7), Q(I.u1, di - 0.1, hi - 1.7), Q(I.u1, di - 0.1, hi - 1.15), Q(I.u0, di - 0.1, hi - 1.15), night ? [1.6, 1.58, 1.5] : [0.62, 0.66, 0.68]);
+        if (sty.strips) lit.quad(Q(I.u0, di - 0.1, hi - 1.7), Q(I.u1, di - 0.1, hi - 1.7), Q(I.u1, di - 0.1, hi - 1.15), Q(I.u0, di - 0.1, hi - 1.15), night ? [1.15, 1.14, 1.08] : [0.62, 0.66, 0.68]);
         if (!I.aisle) { const ru = I.u0;
           roofB.quad(Q(ru, di + 0.6, hT(di + 0.6) + 0.35), Q(ru, dO, ho + 0.35, true), Q(ru, dO, ho + 1.2, true), Q(ru, di + 0.6, hT(di + 0.6) + 2.2), ribTop);
           roofB.quad(Q(ru, di + 0.4, hT(di + 0.4) - 1.0), Q(ru, dO, ho - 0.3, true), Q(ru, dO, ho - 1.0, true), Q(ru, di + 0.4, hT(di + 0.4) - 1.75), ribUnder); }
@@ -712,7 +712,7 @@ export function buildStadium(THREE, o) {
     const geo = keep(new THREE.BufferGeometry()); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); geo.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 1)); geo.setIndex(idx); return geo; })();
   const crowdU = { uTime: { value: 0 }, uHype: { value: 0.1 }, uWave: { value: -1 }, uSideHype: { value: new THREE.Vector2(0, 0) }, uEye: { value: new THREE.Vector4(0, -999, 0, 0) } };
   eyeU = crowdU.uEye;
-  const crowdM = std({ roughness: 0.9 });
+  const crowdM = std({ roughness: 0.9 }); crowdM.userData.floodBounce = 1; seatM.userData.floodBounce = 0.5;   // night: the floodlit turf lights the crowd (render3d/floodlit.js)
   if (IMPF) { crowdM.alphaToCoverage = true; crowdM.onBeforeCompile = (sh) => impostorShader(sh, crowdU); crowdM.customProgramCacheKey = () => 'crowd-imp-1'; }
   else crowdM.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, crowdU);

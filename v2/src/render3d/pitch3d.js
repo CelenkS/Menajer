@@ -566,7 +566,7 @@ export function createPitch3d(canvas, o) {
     /** stadium mood from the match screen: 0..1 tension near goal */
     setTension(v) { stadium.react('tension', null, v); },
     /** test hook (lab pages): the scene, camera and the drawn ball; not used by the game */
-    debug3d: () => ({ THREE, scene, camera, ball, figs: () => live.map((v) => v.fig), dbgGoal: () => ({ goal: frame.goal, pl: live.map((v) => ({ id: v.id, side: v.side, gk: v.gk, px: +v.px.toFixed(1), py: +v.py.toFixed(1), key: v.key, sp: +v.sp.toFixed(1) })) }) }),
+    debug3d: () => ({ THREE, scene, camera, ball, post: () => post, renderer, figs: () => live.map((v) => v.fig), dbgGoal: () => ({ goal: frame.goal, pl: live.map((v) => ({ id: v.id, side: v.side, gk: v.gk, px: +v.px.toFixed(1), py: +v.py.toFixed(1), key: v.key, sp: +v.sp.toFixed(1) })) }) }),
     tier: TIER.name,
     stats() { const s = stats.p95.slice().sort((a, b) => a - b); const I = renderer.info.render; return { cpu: +(stats.cpu || 0).toFixed(2), avg: +stats.avg.toFixed(2), p95: +(s[Math.floor(s.length * 0.95)] || 0).toFixed(2), frames: stats.frames, quality: ql, tier: TIER.name, dpr, calls: I.calls, tris: I.triangles, mem: null, trail: +trM.uniforms.uO.value.toFixed(2) }; },
     destroy() {

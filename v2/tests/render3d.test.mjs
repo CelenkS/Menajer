@@ -256,3 +256,10 @@ test('goal replay shot camera (repS): lower and closer than the replay close-up,
   assert.ok(d1 > d0 + 2 || c.shot.fov > w0 + 5, `opens up for a 14 m ball path (${d0.toFixed(1)} -> ${d1.toFixed(1)} m, fov ${w0.toFixed(0)} -> ${c.shot.fov.toFixed(0)})`);
   for (const v of Object.values(c.shot)) assert.ok(Number.isFinite(v));
 });
+test('night pitch bounce lights the crowd: none on the pitch, strongest on the first rows, fading back and up the stand', async () => {
+  const { floodBounceJs, floodAtJs } = await import('../src/render3d/floodlit.js');
+  assert.equal(floodBounceJs(52.5, 0, 34), 0, 'not on the pitch');
+  const row1 = floodBounceJs(52.5, 2, 72), row30 = floodBounceJs(52.5, 12, 95), upper = floodBounceJs(52.5, 28, 115);
+  assert.ok(row1 > row30 && row30 > upper && upper > 0, `${row1} ${row30} ${upper}`);
+  assert.ok(row1 > floodAtJs(52.5, 2, 72), 'the first rows get more from the turf than from the beams\' spill');
+});
