@@ -2,7 +2,7 @@
 // Match reports (user always; AI for top-flight big clubs and derbies), streaks, derby build-up with rival quotes,
 // season-end titles/relegations/promotions, records, awards (T1 computes awards and calls awardNews), fan feed.
 import { squadOf } from './util.js';
-import { S } from './text.js';
+import { S, scriptTx } from './text.js';
 import { news } from './events.js';
 import { buildCtx } from './press.js';
 import { teamLevel } from './valuation.js';
@@ -21,7 +21,8 @@ export function matchNews(W, ctx, clubId, fixture, r) {
   let rep = null;
   try { rep = S().matchReport(sctx, ctx.rng); } catch (e) { rep = null; }
   if (!rep) return null;
-  return news(W, ctx, { kind: 'match', title: rep.title, body: rep.body, clubIds: [clubId, r.oppId], importance: user ? 2 : 1, refs: { fixtureId: fixture && fixture.id } });
+  const tx = scriptTx(rep.path || 'news.match.' + rep.type, sctx, rep);
+  return news(W, ctx, { kind: 'match', title: rep.title, body: rep.body, ...(tx ? { tx } : {}), clubIds: [clubId, r.oppId], importance: user ? 2 : 1, refs: { fixtureId: fixture && fixture.id } });
 }
 /** Streak and record news after a user match. */
 export function streakNews(W, ctx, clubId) {
@@ -79,5 +80,5 @@ export function fanFeed(W, rng, n = 5) {
   try { return S().fanFeed(ctx, n, rng) || []; } catch (e) { return []; }
 }
 function safe(path, ctx) {
-  try { const r = S().news(path, ctx); return r && r.title ? { title: r.title, body: r.body || '' } : null; } catch (e) { return null; }
+  try { const r = S().news(path, ctx); if (!r || !r.title) return null; const o = { title: r.title, body: r.body || '' }; const tx = scriptTx(path, ctx, r); if (tx) o.tx = tx; return o; } catch (e) { return null; }
 }

@@ -12,11 +12,13 @@ const label = (Y) => `${Y}/${String((Y + 1) % 100).padStart(2, '0')}`;
 const POS_GROUP = (pos) => (pos === 'GK' ? 'GK' : /^(DL|DC|DR|WBL|WBR)$/.test(pos) ? 'D' : /^(DM|ML|MC|MR|AMC)$/.test(pos) ? 'M' : 'A');
 const REC_TR = { mostPts: 'Bir sezonda en çok puan', mostGoals: 'Bir sezonda en çok gol', scorer: 'Bir sezonda en çok gol atan oyuncu' };
 
-/** Name of a player who may have retired since (W.career.retired keeps id → name). */
-function playerName(W, id) {
+/** Name of a player who may have retired since: the world, the name kept with the award or record, the retired list, the transfer log. */
+function playerName(W, id, nm) {
   const p = W.players[id]; if (p) return p.name;
-  const r = (W.career && W.career.retired || []).find((x) => x.id === id);
-  return r ? r.name : 'Bilinmeyen oyuncu';
+  if (nm) return nm;
+  const r = (W.career && W.career.retired || []).find((x) => x.id === id); if (r) return r.name;
+  const log = W.transfers && W.transfers.log || []; for (let i = log.length - 1; i >= 0; i--) if (log[i].pid === id && log[i].name) return log[i].name;
+  return 'Bilinmeyen oyuncu';
 }
 const clubName = (W, id) => (id != null && W.clubs[id] ? W.clubs[id].name : '–');
 
@@ -117,16 +119,16 @@ function build(W, rec) {
   if (A) {
     for (const k of ['player', 'topScorer', 'topAssists', 'young', 'goalkeeper']) {
       const x = A[k]; if (!x) continue;
-      out.awards.items.push({ k, label: AWARD_LABEL[k], playerId: x.playerId, name: playerName(W, x.playerId), clubId: x.clubId, clubName: clubName(W, x.clubId), mine: x.clubId === cid,
+      out.awards.items.push({ k, label: AWARD_LABEL[k], playerId: x.playerId, name: playerName(W, x.playerId, x.name), clubId: x.clubId, clubName: clubName(W, x.clubId), mine: x.clubId === cid,
         value: k === 'topScorer' ? `${x.n} gol` : k === 'topAssists' ? `${x.n} asist` : k === 'goalkeeper' ? `${x.cs} gol yemediği maç` : x.avg != null ? `Ortalama ${x.avg.toFixed(2)}` : '' });
     }
-    if (A.manager) out.awards.items.push({ k: 'manager', label: AWARD_LABEL.manager, personId: A.manager.personId, name: W.people[A.manager.personId] ? W.people[A.manager.personId].name : '–', clubId: A.manager.clubId, clubName: clubName(W, A.manager.clubId), mine: !!(W.me && A.manager.personId === W.me.personId), value: `${A.manager.pos}. sıra` });
+    if (A.manager) out.awards.items.push({ k: 'manager', label: AWARD_LABEL.manager, personId: A.manager.personId, name: W.people[A.manager.personId] ? W.people[A.manager.personId].name : A.manager.name || '–', clubId: A.manager.clubId, clubName: clubName(W, A.manager.clubId), mine: !!(W.me && A.manager.personId === W.me.personId), value: `${A.manager.pos}. sıra` });
     // the club he played the season for: a player whose deal ran out on 30 June has no club when the review opens
     const seasonClub = (p) => { const hx = (p.history || []).slice().reverse().find((x) => x.how === 'contractEnd' && x.to === seasonEnd(Y)); return hx ? hx.clubId : p.clubId; };
-    out.awards.team = (A.team || []).map((id) => { const p = W.players[id]; const c = p ? seasonClub(p) : null; return { playerId: id, name: playerName(W, id), pos: p ? p.pos[0] : null, g: p ? POS_GROUP(p.pos[0]) : 'M', clubId: c, clubName: c != null ? clubName(W, c) : '', mine: c != null && c === cid }; });
+    out.awards.team = (A.team || []).map((id, ti) => { const p = W.players[id]; const c = p ? seasonClub(p) : null; return { playerId: id, name: playerName(W, id, A.tn && A.tn[ti]), pos: p ? p.pos[0] : null, g: p ? POS_GROUP(p.pos[0]) : 'M', clubId: c, clubName: c != null ? clubName(W, c) : '', mine: c != null && c === cid }; });
   }
-  if (aw.world && aw.world.ballon) out.awards.world.push(...aw.world.ballon.slice(0, 3).map((x, i) => ({ k: 'ballon', label: i === 0 ? AWARD_LABEL.ballon : `Yılın Futbolcusu ${i + 1}.`, rank: i + 1, playerId: x.playerId, name: playerName(W, x.playerId), clubId: x.clubId, clubName: clubName(W, x.clubId), mine: x.clubId === cid })));
-  if (aw.world && aw.world.boot) out.awards.world.push({ k: 'boot', label: AWARD_LABEL.boot, playerId: aw.world.boot.playerId, name: playerName(W, aw.world.boot.playerId), clubId: aw.world.boot.clubId, clubName: clubName(W, aw.world.boot.clubId), value: `${aw.world.boot.n} gol`, mine: aw.world.boot.clubId === cid });
+  if (aw.world && aw.world.ballon) out.awards.world.push(...aw.world.ballon.slice(0, 3).map((x, i) => ({ k: 'ballon', label: i === 0 ? AWARD_LABEL.ballon : `Yılın Futbolcusu ${i + 1}.`, rank: i + 1, playerId: x.playerId, name: playerName(W, x.playerId, x.name), clubId: x.clubId, clubName: clubName(W, x.clubId), mine: x.clubId === cid })));
+  if (aw.world && aw.world.boot) out.awards.world.push({ k: 'boot', label: AWARD_LABEL.boot, playerId: aw.world.boot.playerId, name: playerName(W, aw.world.boot.playerId, aw.world.boot.name), clubId: aw.world.boot.clubId, clubName: clubName(W, aw.world.boot.clubId), value: `${aw.world.boot.n} gol`, mine: aw.world.boot.clubId === cid });
   // ------------------------------------------------------------------ our players' season
   if (club) {
     const ps = club.squad.concat(club.loanedOut || []).map((id) => W.players[id]).filter((p) => p && p.stats && p.stats[Y]);
@@ -148,7 +150,7 @@ function build(W, rec) {
     if (out.league && ck !== out.league.key) continue;
     if (!out.league) continue;
     const r = R[k];
-    out.records.push({ k: kind, label: REC_TR[kind], value: kind === 'mostPts' ? `${r.pts} puan` : kind === 'mostGoals' ? `${r.gf} gol` : `${r.n} gol`, who: kind === 'scorer' ? playerName(W, r.playerId) : clubName(W, r.clubId), clubName: clubName(W, r.clubId), season: r.season, seasonLabel: label(r.season), fresh: r.season === Y, mine: r.clubId === cid });
+    out.records.push({ k: kind, label: REC_TR[kind], value: kind === 'mostPts' ? `${r.pts} puan` : kind === 'mostGoals' ? `${r.gf} gol` : `${r.n} gol`, who: kind === 'scorer' ? playerName(W, r.playerId, r.name) : clubName(W, r.clubId), clubName: clubName(W, r.clubId), season: r.season, seasonLabel: label(r.season), fresh: r.season === Y, mine: r.clubId === cid });
   }
   out.road = club ? (club.hist || []).slice(-6).map((x) => ({ season: x.season, label: label(x.season), pos: x.pos, tier: x.tier, pts: x.pts, comp: (Object.values(W.comps).find((c) => c.key === x.compKey) || {}).name || x.compKey })) : [];
   // ------------------------------------------------------------------ squad changes: expiring contracts, retirements, youth intake
@@ -200,10 +202,10 @@ export function clubHonours(W, clubId = W.me && W.me.clubId) {
     const A = s.awards || { leagues: {}, world: {} };
     for (const lid in A.leagues) for (const k of ['player', 'topScorer', 'topAssists', 'young', 'goalkeeper', 'manager']) {
       const x = A.leagues[lid][k]; if (!x || x.clubId !== clubId) continue;
-      awards.push({ season: s.season, seasonLabel: s.label || label(s.season), k, label: AWARD_LABEL[k], name: k === 'manager' ? (W.people[x.personId] || {}).name || '–' : playerName(W, x.playerId), playerId: x.playerId ?? null });
+      awards.push({ season: s.season, seasonLabel: s.label || label(s.season), k, label: AWARD_LABEL[k], name: k === 'manager' ? (W.people[x.personId] || {}).name || x.name || '–' : playerName(W, x.playerId, x.name), playerId: x.playerId ?? null });
     }
-    if (A.world && A.world.ballon && A.world.ballon[0] && A.world.ballon[0].clubId === clubId) awards.push({ season: s.season, seasonLabel: s.label || label(s.season), k: 'ballon', label: AWARD_LABEL.ballon, name: playerName(W, A.world.ballon[0].playerId), playerId: A.world.ballon[0].playerId });
-    if (A.world && A.world.boot && A.world.boot.clubId === clubId) awards.push({ season: s.season, seasonLabel: s.label || label(s.season), k: 'boot', label: AWARD_LABEL.boot, name: playerName(W, A.world.boot.playerId), playerId: A.world.boot.playerId });
+    if (A.world && A.world.ballon && A.world.ballon[0] && A.world.ballon[0].clubId === clubId) awards.push({ season: s.season, seasonLabel: s.label || label(s.season), k: 'ballon', label: AWARD_LABEL.ballon, name: playerName(W, A.world.ballon[0].playerId, A.world.ballon[0].name), playerId: A.world.ballon[0].playerId });
+    if (A.world && A.world.boot && A.world.boot.clubId === clubId) awards.push({ season: s.season, seasonLabel: s.label || label(s.season), k: 'boot', label: AWARD_LABEL.boot, name: playerName(W, A.world.boot.playerId, A.world.boot.name), playerId: A.world.boot.playerId });
   }
   awards.sort((a, b) => b.season - a.season);
   const seasons = (W.history && W.history.seasons || []).slice().reverse().map((s) => {
@@ -216,15 +218,15 @@ export function clubHonours(W, clubId = W.me && W.me.clubId) {
     const A = s.awards && s.awards.leagues && myTop != null ? s.awards.leagues[myTop] : null;
     return { season: s.season, label: s.label || label(s.season), comp: l ? l.name : null, pos: row >= 0 ? row + 1 : null, n: l ? l.rows.length : null, pts: row >= 0 ? l.rows[row][7] : null,
       move: (s.moves || []).find(([c]) => c === clubId)?.[1] || 0, champion: topL ? { clubId: topL.champion, name: clubName(W, topL.champion), comp: topL.name } : null, cups,
-      player: A && A.player ? { name: playerName(W, A.player.playerId), clubName: clubName(W, A.player.clubId) } : null,
-      scorer: A && A.topScorer ? { name: playerName(W, A.topScorer.playerId), n: A.topScorer.n, clubName: clubName(W, A.topScorer.clubId) } : null,
+      player: A && A.player ? { name: playerName(W, A.player.playerId, A.player.name), clubName: clubName(W, A.player.clubId) } : null,
+      scorer: A && A.topScorer ? { name: playerName(W, A.topScorer.playerId, A.topScorer.name), n: A.topScorer.n, clubName: clubName(W, A.topScorer.clubId) } : null,
       reviewed: !!(W.ui && W.ui.reviews && W.ui.reviews[s.season]) };
   });
   const R = W.history && W.history.records || {};
   const leagueKeys = new Set(W.countries[club.country] ? W.countries[club.country].leagues.map((id) => W.comps[id] && W.comps[id].key) : []);
   const records = Object.entries(R).filter(([k]) => { const [kind, ck] = k.split(':'); return REC_TR[kind] && leagueKeys.has(ck); }).map(([k, r]) => {
     const [kind, ck] = k.split(':'); const comp = Object.values(W.comps).find((c) => c.key === ck);
-    return { label: REC_TR[kind], comp: comp ? comp.name : ck, value: kind === 'mostPts' ? `${r.pts} puan` : kind === 'mostGoals' ? `${r.gf} gol` : `${r.n} gol`, who: kind === 'scorer' ? playerName(W, r.playerId) : clubName(W, r.clubId), seasonLabel: label(r.season), mine: r.clubId === clubId };
+    return { label: REC_TR[kind], comp: comp ? comp.name : ck, value: kind === 'mostPts' ? `${r.pts} puan` : kind === 'mostGoals' ? `${r.gf} gol` : `${r.n} gol`, who: kind === 'scorer' ? playerName(W, r.playerId, r.name) : clubName(W, r.clubId), seasonLabel: label(r.season), mine: r.clubId === clubId };
   });
   return { clubId, clubName: club.name, trophies, awards, seasons, records };
 }

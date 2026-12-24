@@ -17,7 +17,7 @@ import { demand, aiTerms, applyContract, openTalk, deservedRole, endLoan } from 
 import { feeDemand, agentOf } from './agents.js';
 import { medical } from './injuries.js';
 import { mail, news, event } from './events.js';
-import { newsText, negoText, para, ek, S as Script } from './text.js';
+import { newsText, negoText, para, ek, S as Script, regText, textTx } from './text.js';
 
 // ---------------- windows ----------------
 /** Current window for a country (or null). */
@@ -144,7 +144,8 @@ export function makeOffer(W, ctx, o) {
   W.transfers.offers[id] = off;
   if (off.sellerUser) {
     off.respondOn = addDays(W.date, 3);
-    mail(W, ctx, { from: buyer.name, subject: `${p.name} için teklif: ${para(off.fee)}`, body: describeOffer(W, off) + `\n\nKabul edebilir, reddedebilir ya da karşı teklif yapabilirsiniz. ${daysBetween(W.date, off.respondOn)} gün içinde yanıt bekleniyor.`, kind: 'transferOffer', refs: { offerId: id, playerId: p.id, clubId: buyer.id }, actions: [{ id: 'accept', label: 'Kabul et' }, { id: 'counter', label: 'Karşı teklif' }, { id: 'reject', label: 'Reddet' }] });
+    const ta = { s: offerSnap(W, off), d: daysBetween(W.date, off.respondOn) };
+    mail(W, ctx, { from: buyer.name, ...offerInMail(ta), tx: textTx('offerIn', ta), kind: 'transferOffer', refs: { offerId: id, playerId: p.id, clubId: buyer.id }, actions: [{ id: 'accept', label: 'Kabul et' }, { id: 'counter', label: 'Karşı teklif' }, { id: 'reject', label: 'Reddet' }] });
     // player reacts to interest from a bigger club
     if (buyer.rep > (seller.rep || 0) + 8) p.happy = Object.assign(p.happy || {}, { bigInterest: W.date, bigClub: buyer.id });
   }
@@ -162,25 +163,45 @@ export function payableThisSeason(W, o) {
   const monthsLeft = clamp(Math.floor(daysBetween(W.date, seasonEnd(seasonOf(W.date))) / 30.4), 0, o.instalments.n);
   return money(up + (fee - up) / o.instalments.n * monthsLeft);
 }
-export function describeOffer(W, o) {
-  const p = W.players[o.pid];
-  const parts = [];
-  if (o.kind === 'loan') {
-    const L = o.loan; parts.push(`Kiralık (${L.until} tarihine kadar), maaşın %${Math.round((L.wageShare ?? 1) * 100)}'ini kiralayan kulüp öder`);
-    if (L.fee) parts.push(`kiralama bedeli ${para(L.fee)}`);
-    if (L.option) parts.push(`satın alma opsiyonu ${para(L.option.fee)}`);
-    if (L.obligation) parts.push(`${L.obligation.apps || 0} maç şartıyla zorunlu satın alma ${para(L.obligation.fee)}`);
-    if (L.recall) parts.push('geri çağırma maddesi');
+export function describeOffer(W, o) { return offerText(offerSnap(W, o)); }
+/** The parts of an offer its description needs (names resolved), small enough to keep in a mail. */
+function offerSnap(W, o) {
+  const s = { pn: W.players[o.pid]?.name || '', fee: o.fee || 0 };
+  if (o.kind === 'loan') { const L = o.loan || {}; s.loan = { until: L.until, ws: L.wageShare ?? 1, fee: L.fee || 0, opt: L.option ? L.option.fee : null, obl: L.obligation ? [L.obligation.apps || 0, L.obligation.fee] : null, rc: !!L.recall }; return s; }
+  if (o.instalments && o.instalments.n) s.inst = [o.instalments.upfront ?? 0.4, o.instalments.n];
+  if ((o.addons || []).length) s.add = o.addons.map((a) => [a.k, a.n || 0, a.amount || 0]);
+  if (o.sellOn && o.sellOn.pct) s.so = [o.sellOn.pct, !!o.sellOn.profitOnly];
+  if (o.buyBack) s.bb = o.buyBack.fee;
+  if (o.swap && W.players[o.swap.pid]) s.sw = [W.players[o.swap.pid].name, o.swap.value || 0];
+  return s;
+}
+/** Offer description in the current career language. */
+function offerText(s) {
+  const T = (tr, en) => (globalThis.MJ_LANG === 'en' ? en : tr); const parts = [];
+  if (s.loan) {
+    const L = s.loan; const pct = Math.round(L.ws * 100);
+    parts.push(T(`Kiralık (${L.until} tarihine kadar), maaşın %${pct}'ini kiralayan kulüp öder`, `Loan until ${L.until}, the borrowing club pays ${pct}% of the wages`));
+    if (L.fee) parts.push(T(`kiralama bedeli ${para(L.fee)}`, `loan fee ${para(L.fee)}`));
+    if (L.opt != null) parts.push(T(`satın alma opsiyonu ${para(L.opt)}`, `option to buy for ${para(L.opt)}`));
+    if (L.obl) parts.push(T(`${L.obl[0]} maç şartıyla zorunlu satın alma ${para(L.obl[1])}`, `obligation to buy for ${para(L.obl[1])} after ${L.obl[0]} appearances`));
+    if (L.rc) parts.push(T('geri çağırma maddesi', 'recall clause'));
   } else {
-    parts.push(`${p.name} için ${para(o.fee)} bonservis`);
-    if (o.instalments && o.instalments.n) parts.push(`%${Math.round((o.instalments.upfront ?? 0.4) * 100)} peşin, kalanı ${o.instalments.n} ay taksit`);
-    for (const a of o.addons || []) parts.push(a.k === 'apps' ? `${a.n} maç sonrası ${para(a.amount)}` : a.k === 'goals' ? `${a.n} gol sonrası ${para(a.amount)}` : a.k === 'promotion' ? `küme çıkarsa ${para(a.amount)}` : `kupa kazanırsa ${para(a.amount)}`);
-    if (o.sellOn && o.sellOn.pct) parts.push(`sonraki satıştan %${Math.round(o.sellOn.pct * 100)}${o.sellOn.profitOnly ? ' (kârdan)' : ''}`);
-    if (o.buyBack) parts.push(`geri alım hakkı ${para(o.buyBack.fee)}`);
-    if (o.swap && W.players[o.swap.pid]) parts.push(`artı ${W.players[o.swap.pid].name} (takas, değeri ${para(o.swap.value || 0)})`);
+    parts.push(T(`${s.pn} için ${para(s.fee)} bonservis`, `${para(s.fee)} transfer fee for ${s.pn}`));
+    if (s.inst) { const up = Math.round(s.inst[0] * 100); parts.push(T(`%${up} peşin, kalanı ${s.inst[1]} ay taksit`, `${up}% up front, the rest in ${s.inst[1]} monthly instalments`)); }
+    for (const [k, n, v] of s.add || []) parts.push(k === 'apps' ? T(`${n} maç sonrası ${para(v)}`, `${para(v)} after ${n} appearances`) : k === 'goals' ? T(`${n} gol sonrası ${para(v)}`, `${para(v)} after ${n} goals`) : k === 'promotion' ? T(`küme çıkarsa ${para(v)}`, `${para(v)} on promotion`) : T(`kupa kazanırsa ${para(v)}`, `${para(v)} if they win a trophy`));
+    if (s.so) { const pc = Math.round(s.so[0] * 100); parts.push(s.so[1] ? T(`sonraki satıştan %${pc} (kârdan)`, `${pc}% sell-on clause (of profit)`) : T(`sonraki satıştan %${pc}`, `${pc}% sell-on clause`)); }
+    if (s.bb != null) parts.push(T(`geri alım hakkı ${para(s.bb)}`, `buy-back clause ${para(s.bb)}`));
+    if (s.sw) parts.push(T(`artı ${s.sw[0]} (takas, değeri ${para(s.sw[1])})`, `plus ${s.sw[0]} (swap, valued at ${para(s.sw[1])})`));
   }
   return parts.join(', ') + '.';
 }
+// incoming offer mail, kept as offer parts so it reads in the language the career is opened in
+function offerInMail(a) {
+  const T = (tr, en) => (globalThis.MJ_LANG === 'en' ? en : tr);
+  return { subject: T(`${a.s.pn} için teklif: ${para(a.s.fee)}`, `Offer for ${a.s.pn}: ${para(a.s.fee)}`),
+    body: offerText(a.s) + T(`\n\nKabul edebilir, reddedebilir ya da karşı teklif yapabilirsiniz. ${a.d} gün içinde yanıt bekleniyor.`, `\n\nYou can accept, reject or make a counter-offer. A reply is expected within ${a.d} days.`) };
+}
+regText('offerIn', offerInMail);
 
 // ---------------- seller decision ----------------
 /**

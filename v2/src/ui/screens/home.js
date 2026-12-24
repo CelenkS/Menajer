@@ -116,7 +116,9 @@ function winProb(f) {
   memo4.k = k; memo4.v = v; return v;
 }
 /** Kick-off time: the game keeps dates only, so the slot follows the usual pattern (weekend afternoons and evenings, midweek nights). */
-function kickoff(f) { const wd = new Date(`${f.date}T12:00:00Z`).getUTCDay(); const o = wd === 0 || wd === 6 ? ['14:00', '16:00', '16:00', '19:00', '21:45'] : ['20:00', '20:45', '21:45']; return o[(Number(f.id) * 7 + f.round) % o.length]; }
+/** Kick-off time: the match day's broadcast conditions (the same time the pre-match screen and the match show). */
+function kickoff(f) { try { const k = sel.broadcast?.(f.id)?.conditions?.kickoff; if (k) return k; } catch (e) { /* fall back */ } return kickoffGuess(f); }
+function kickoffGuess(f) { const wd = new Date(`${f.date}T12:00:00Z`).getUTCDay(); const o = wd === 0 || wd === 6 ? ['14:00', '16:00', '16:00', '19:00', '21:45'] : ['20:00', '20:45', '21:45']; return o[(Number(f.id) * 7 + f.round) % o.length]; }
 const dayMonth = (iso) => `${fmt.dayNum(iso)} ${fmt.monthName(iso)}`;
 const firstWord = (c) => String(c.short || c.name).split(/\s+/)[0].replace(/\.$/, '');
 const abbr3 = (c) => up(c.abbr || String(c.short || c.name).replace(/[^\p{L}]/gu, '').slice(0, 3));
@@ -147,7 +149,7 @@ function hero4() {
   const rank = (c) => c.board?.expectation?.rank ?? null;
   const team = (c, side) => h('a', { class: ['hm4-team', `is-${side}`], href: c.id === me.id ? '#/kulup' : `#/kulupler/${c.id}`, style: { '--h1': c.colors?.[0] || '#9B2347', '--h2': c.colors?.[1] || '#7CC6F0' } },
     h('span', { class: 'hm4-cw' }, crest(c, 118)),
-    h('span', { class: 'hm4-tt' }, h('h3', null, c.name), rank(c) ? h('p', null, tl('Medya tahmini {n}.', 'Media prediction {n}th.', { n: rank(c) })) : null, formDots(c.id)));
+    h('span', { class: 'hm4-tt' }, h('h3', { class: Math.max(...String(c.name).split(/\s+/).map((w) => w.length)) > 9 ? 'is-long' : null }, c.name), rank(c) ? h('p', null, tl('Medya tahmini {n}.', 'Media prediction {n}th.', { n: rank(c) })) : null, formDots(c.id)));
   const chipTx = days <= 0 ? 'Bugün' : days === 1 ? 'Yarın' : tl('{n} gün kaldı', '{n} days to go', { n: days });
   return h('section', { class: ['hm4-hero', 'gx-g'], 'aria-label': 'Sonraki maç', style: { '--hh': H.colors?.[0] || '#9B2347', '--ha': A.colors?.[0] || '#F2B705' } },
     h('div', { class: 'hm4-hero__top' }, h('span', { class: 'gx-cap' }, 'Sonraki maç'), h('span', { class: 'hm4-hero__lg' }, `${compName(f)} · ${roundName(f)} · ${home ? 'İç saha' : 'Deplasman'}`), h('span', { class: 'gx-chip' }, chipTx)),
@@ -166,7 +168,7 @@ function hero4() {
 /** To-do v4: each item gets an icon tile and a due chip. */
 function todo4() {
   const out = []; const sq = sel.squad(); const xi = inXI(); const add = (sev, ic, title, line, href, due, dueT) => out.push({ sev, ic, title, line, href, due, dueT: dueT || sev });
-  for (const m of sel.inbox().filter((x) => (x.important || x.stop || (x.actions || []).length) && !x.done && !x.read && ((x.actions || []).length || !x.date || fmt.diff(x.date, sel.date()) <= 14)).slice(0, 4)) { const dec = (m.actions || []).length > 0; add('hi', 'mail', m.subject, dec ? tl('{f} · yanıt bekliyor', '{f} · awaiting reply', { f: m.from || 'Kulüp' }) : tl('{f} · okunmadı', '{f} · unread', { f: m.from || 'Kulüp' }), `#/gelen/${m.id}`, dec ? 'Karar' : 'Oku', 'md'); }
+  for (const m of sel.inbox().filter((x) => needsAct(x) || ((x.important || x.stop) && !(x.actions || []).length && !x.done && !x.read && (!x.date || fmt.diff(x.date, sel.date()) <= 14))).slice(0, 4)) { const dec = needsAct(m); add('hi', 'mail', m.subject, dec ? tl('{f} · yanıt bekliyor', '{f} · awaiting reply', { f: m.from || 'Kulüp' }) : tl('{f} · okunmadı', '{f} · unread', { f: m.from || 'Kulüp' }), `#/gelen/${m.id}`, dec ? 'Karar' : 'Oku', 'md'); }
   for (const o of sel.offers().filter((x) => x.kind === 'in' && x.status === 'open')) { const p = sel.player(o.pid); add('lo', 'transfer', tl('{p} için {m} teklif', '{m} offer for {p}', { p: p?.short || p?.name || 'Oyuncu', m: fmt.money(o.fee || 0) }), tl('{c} yanıt bekliyor', '{c} awaits a reply', { c: sel.club(o.from ?? o.to)?.name || 'Kulüp' }), '#/transfer/teklifler', 'Teklif', 'info'); }
   const off = !!sel.offSeason?.(); // between seasons no match is near: the XI's injuries, bans and fatigue are not to-dos
   if (!off && sel.xiComplete && !sel.xiComplete()) add('hi', 'tactic', 'İlk 11 eksik', 'Taktik ekranında boş mevki var', '#/taktik', 'Acil');
@@ -371,7 +373,14 @@ const ibx = { q: '', sort: 'date', order: [], auto: null };
 const CAT_ICON = { Transfer: 'swap', Menajerler: 'swap', Yönetim: 'briefcase', Sözler: 'briefcase', Sağlık: 'cross', Sözleşme: 'doc', Gözlem: 'scout', 'Teknik ekip': 'staff',
   Altyapı: 'squad', Antrenman: 'train', 'Rakip analizi': 'tactic', Maç: 'whistle', Turnuva: 'shield', Takvim: 'calendar', Kadro: 'squad', Lig: 'shield', Taraftar: 'heart', Oyuncular: 'user', Kariyer: 'briefcase', Basın: 'mic', Kulüp: 'club' };
 const CAT_TONE = { c1: 'md', c2: '', c3: 'hi', c4: 'hi', c5: 'lo', mu: '' };
-const needsAct = (m) => !!(m.important && !m.read) || (m.actions || []).length > 0 && !m.done;
+// a decision = a mail whose answer is still open (important info posts are only "unread"); shared with Yapılacaklar
+function needsAct(m) {
+  if (!(m.actions || []).length || m.done) return false;
+  const oid = m.offerId ?? m.refs?.offerId; if (oid == null) return true;
+  if (m.kind === 'contractTalk') { const d = act.dealState?.(oid); return !d || !!d.open; }
+  const o = sel.offers().find((x) => x.id === oid); if (!o) return false;
+  return (o.kind === 'in' && o.status === 'open') || (o.kind === 'out' && (o.status === 'countered' || (o.status === 'accepted' && ['agreed', 'terms', 'medical'].includes(o.stage))));
+}
 function inboxKeys(e) {
   if (!/^#\/gelen/.test(location.hash) || e.metaKey || e.ctrlKey || e.altKey) return;
   const t = /** @type {HTMLElement} */ (e.target); if (t && (t.closest('input,textarea,select,[contenteditable],.k-sh,.kx-ctx'))) return;
@@ -406,7 +415,7 @@ function inbox(params) {
       h('span', { class: 'gx-mail__av' }, mailArt(m, 34), !m.read ? h('i', { class: 'kx-dot', 'aria-label': 'Okunmamış' }) : null),
       h('span', { class: 'gx-mail__tx' },
         h('span', { class: 'gx-mail__top' }, h('span', { class: ['gx-cat', `gx-cat--${tone}`] }, cl), h('span', { class: 'kx-mail__f' }, m.from || 'Kulüp'), h('span', { class: 'kx-mail__d' }, dayShort(m.date))),
-        h('span', { class: 'kx-mail__s' }, needsAct(m) ? h('span', { class: 'gx-cat gx-cat--act' }, (m.actions || []).length && !m.done ? 'Karar' : 'Önemli') : null, m.subject))));
+        h('span', { class: 'kx-mail__s' }, needsAct(m) ? h('span', { class: 'gx-cat gx-cat--act' }, 'Karar') : m.important && !m.read ? h('span', { class: 'gx-cat gx-cat--act' }, 'Önemli') : null, m.subject))));
   }
   const search = h('input', { class: 'kx-search', type: 'search', placeholder: 'Mesajlarda ara', value: ibx.q, 'aria-label': 'Mesajlarda ara',
     oninput: debounceIb((e) => { ibx.q = e.target.value; refresh(); requestAnimationFrame(() => { const el = document.querySelector('.kx-inbox .kx-search'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }); }) });

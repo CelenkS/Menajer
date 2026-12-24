@@ -44,10 +44,13 @@ function distinctCands(list, n = 3) {
   return out;
 }
 /** Devam on match day while the XI cannot kick off: bring the first fix into view and focus it. */
+let fixAt = 0; // last Devam "Düzelt" press: a second press soon after takes the suggestion it pointed at
 function goFixXI() {
   const pickBtn = () => { const row = document.querySelector('.pm-probs li[data-hard]') || document.querySelector('.pm-probs'); return row ? [row, row.querySelector('.pm-cands button, .pm-cands a, button')] : [null, null]; };
   const [row, b] = pickBtn();
   if (!row) { go('#/taktik'); return; }
+  const again = Date.now() - fixAt < 60000; fixAt = Date.now();
+  if (again && b) { fixAt = 0; b.click(); return; } // pressing Devam again: the first suggestion (best replacement, or the assistant fills in)
   row.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
   if (!b) return;
   b.focus({ preventScroll: true, focusVisible: true }); // ring shows after a mouse press too

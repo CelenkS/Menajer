@@ -1684,7 +1684,7 @@ function pick(cat, ctx, rng) {
   for (let tries = 0; tries < 4; tries++) {
     const i = chooseIdx(cat, node, c, rng); if (i < 0) return null;
     const out = fillItem(node[i], c, rng); const key = typeof out === 'string' ? out : (out.t || out.q || out.h || '');
-    if (!OUT.includes(key) || tries === 3) { rememberOut(key); if (typeof out === 'object') { out._cat = cat; out._i = i; } return out; }
+    if (!OUT.includes(key) || tries === 3) { rememberOut(key); LAST_I = i; if (typeof out === 'object') { out._cat = cat; out._i = i; } return out; }
   }
   return null;
 }
@@ -1837,11 +1837,21 @@ function promiseRemind(key, ctx, rng) { const P = D.promises[key]; if (!P || !P.
 // =====================================================================
 // 10. HABER, TARAFTAR, PAZARLIK
 // =====================================================================
+let LAST_I = -1; // index of the template pick() last chose (news keeps it so the text can be drawn again in the other language)
 function news(cat, ctx, rng) {
   const c = norm(ctx); rng = rng || RNG; const node = getPath(cat); if (!node) return null;
-  if (Array.isArray(node)) { const t = pick(cat, c, rng); return t ? { title: t, body: '' } : null; }
-  const title = node.h ? pick(cat + '.h', c, rng) : null; const body = node.b ? pick(cat + '.b', c, rng) : '';
-  return title ? { title, body: body || '' } : null;
+  if (Array.isArray(node)) { LAST_I = -1; const t = pick(cat, c, rng); return t ? { title: t, body: '', hi: LAST_I, bi: -1 } : null; }
+  LAST_I = -1; const title = node.h ? pick(cat + '.h', c, rng) : null; const hi = LAST_I;
+  LAST_I = -1; const body = node.b ? pick(cat + '.b', c, rng) : ''; const bi = body ? LAST_I : -1;
+  return title ? { title, body: body || '', hi, bi } : null;
+}
+// the same news templates (indices from news()) filled again with the lines now loaded (Turkish or English)
+function newsAt(cat, ctx, hi, bi, rng) {
+  const c = norm(ctx); rng = rng || RNG; const node = getPath(cat); if (!node) return null;
+  const H = Array.isArray(node) ? node : node.h, B = Array.isArray(node) ? null : node.b;
+  const title = H && hi >= 0 && typeof H[hi] === 'string' ? fill(H[hi], c, rng) : null;
+  const body = B && bi >= 0 && typeof B[bi] === 'string' ? fill(B[bi], c, rng) : '';
+  return title ? { title, body } : null;
 }
 // maç sonucundan haber türü; ctx kulübün gözündendir (gf/ga, derby, cup, final, pens, late, comeback, hatTrick, underdog/favorite, redUs)
 function matchNewsType(ctx) {
@@ -1859,7 +1869,11 @@ function matchNewsType(ctx) {
   if (c.redUs && c.redDecisive) return 'redDecisive';
   return d <= -3 ? 'heavyLoss' : 'loss';
 }
-function matchReport(ctx, rng) { const type = matchNewsType(ctx); const n = news('news.match.' + type, ctx, rng) || news('news.match.' + (norm(ctx).diff > 0 ? 'win' : norm(ctx).diff < 0 ? 'loss' : 'draw'), ctx, rng); return n ? Object.assign({ type }, n) : null; }
+function matchReport(ctx, rng) {
+  const type = matchNewsType(ctx); let path = 'news.match.' + type; let n = news(path, ctx, rng);
+  if (!n) { path = 'news.match.' + (norm(ctx).diff > 0 ? 'win' : norm(ctx).diff < 0 ? 'loss' : 'draw'); n = news(path, ctx, rng); }
+  return n ? Object.assign({ type, path }, n) : null;
+}
 const slug = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i').replace(/İ/g, 'I').replace(/[^A-Za-z0-9]/g, '');
 function fanPost(type, ctx, rng) {
   rng = rng || RNG; const c0 = norm(ctx); const c = Object.assign({}, c0);
@@ -1907,7 +1921,7 @@ const Script = {
   // bağlam ve etkiler
   ctx: norm, cond, effects,
   // seçim
-  pick, pickN, seed: n => { RNG = mulberry32(n >>> 0); return Script; }, setRng: f => { RNG = f || Math.random; return Script; },
+  pick, pickN, newsAt, seed: n => { RNG = mulberry32(n >>> 0); return Script; }, setRng: f => { RNG = f || Math.random; return Script; },
   resetHistory: () => { HIST.clear(); OUT.length = 0; }, history: () => ({ cats: Object.fromEntries(HIST), out: OUT.slice() }),
   loadHistory: h => { HIST.clear(); if (h && h.cats) for (const k in h.cats) HIST.set(k, h.cats[k]); OUT.length = 0; if (h && h.out) OUT.push(...h.out.slice(-OUT_MAX)); },
   // basın

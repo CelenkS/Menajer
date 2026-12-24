@@ -24,13 +24,69 @@ export function seedText(rng) {
   if (s && rng) s.setRng(rng);
 }
 
-/** Safe Script.news → {title, body}; falls back to a plain title if the template set is missing. */
+/** Safe Script.news → {title, body, tx}; falls back to a plain title if the template set is missing.
+ * tx keeps the template path, the chosen lines and their values, so the text can be drawn again in the other language. */
 export function newsText(path, ctx, fallbackTitle = '') {
   try {
     const r = S().news(path, ctx);
-    if (r && (r.title || r.body)) return { title: r.title || fallbackTitle, body: r.body || '' };
+    if (r && (r.title || r.body)) { const o = { title: r.title || fallbackTitle, body: r.body || '' }; const tx = scriptTx(path, ctx, r); if (tx) o.tx = tx; return o; }
   } catch (e) { /* fall through */ }
   return { title: fallbackTitle, body: '' };
+}
+
+// ---------------------------------------------------------------- stored text in the current language
+// News and mail are stored as finished text. Items with tx {p, h, b, v, l} (Script news) or {f, a, l} (a renderer
+// registered below) are drawn again when the career is opened in the other language (relangAll, at load).
+const VAR_RX = /\{[\^!]?([A-Za-z_çğıöşüÇĞİÖŞÜ]\w*)/g;
+const NAMES = new Map();
+const getPath = (o, path) => { for (const k of path.split('.')) { if (o == null) return null; o = o[k]; } return o; };
+/** tx for a Script news result r ({hi, bi}): only the values the templates at this path can use. */
+export function scriptTx(path, ctx, r) {
+  const s = S(); if (!s || !r || r.hi == null || r.hi < 0) return null;
+  let names = NAMES.get(path);
+  if (!names) { names = new Set(); JSON.stringify(getPath(s.data, path) || '').replace(VAR_RX, (m, n) => { names.add(n); return m; }); NAMES.set(path, names); }
+  const c = s.ctx(ctx) || {}; const v = {};
+  for (const n of names) { const x = c[n] !== undefined ? c[n] : c.vars && c.vars[n]; if (typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean') v[n] = x; }
+  return { p: path, h: r.hi, b: r.bi ?? -1, v, l: s.lang === 'en' ? 'en' : 'tr' };
+}
+// values were formatted when written: money (€1,9M / €1.9M, € bin / K) and name lists (ve / and) follow the language
+function langVals(v, lang) {
+  const o = {};
+  for (const k in v) {
+    let x = v[k];
+    if (typeof x === 'string') x = lang === 'en' ? x.replace(/€(\d+),(\d)M/g, '€$1.$2M').replace(/€(\d+) bin/g, '€$1K').replace(/ ve (?=\S)/g, ' and ')
+      : x.replace(/€(\d+)\.(\d)M/g, '€$1,$2M').replace(/€(\d+)K\b/g, '€$1 bin').replace(/ and (?=\S)/g, ' ve ');
+    o[k] = x;
+  }
+  return o;
+}
+const RENDER = {};
+/** Register a renderer for stored text: fn(args) → {title?, subject?, body?} in the current language. */
+export function regText(name, fn) { RENDER[name] = fn; }
+/** tx for a registered renderer. */
+export const textTx = (f, a) => ({ f, a, l: isEn() ? 'en' : 'tr' });
+const seeded = (str) => { let a = 0; for (const ch of String(str)) a = (a * 31 + ch.charCodeAt(0)) | 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+/** Draw one stored item again if it was written in the other language. @returns {boolean} changed */
+export function relang(it) {
+  const t = it && it.tx; const lang = isEn() ? 'en' : 'tr'; if (!t || t.l === lang) return false;
+  try {
+    if (t.p) {
+      const s = S(); if (!s || (s.lang === 'en' ? 'en' : 'tr') !== lang) return false;
+      const r = s.newsAt(t.p, langVals(t.v || {}, lang), t.h, t.b, seeded(it.id || t.p)); if (!r) return false;
+      it.title = r.title; if (t.b >= 0) it.body = r.body;
+    } else if (t.f && RENDER[t.f]) {
+      const r = RENDER[t.f](t.a || {}); if (!r) return false;
+      for (const k of ['title', 'subject', 'body']) if (r[k] != null) it[k] = r[k];
+    } else return false;
+    t.l = lang; return true;
+  } catch (e) { return false; }
+}
+/** At load: news and mail written in the other language are drawn again. @returns {number} items changed */
+export function relangAll(W) {
+  let n = 0;
+  for (const x of W.news || []) if (x.tx && relang(x)) n++;
+  for (const x of W.inbox || []) if (x.tx && relang(x)) n++;
+  return n;
 }
 export function negoText(cat, ctx, fallback = '') {
   try { const r = S().nego(cat, ctx); if (r) return typeof r === 'string' ? r : r.t || r.text || fallback; } catch (e) { /* ignore */ }

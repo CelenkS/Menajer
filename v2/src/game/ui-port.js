@@ -9,6 +9,8 @@
  * Career systems (transfers, contracts, finance, training, scouting, morale, jobs) are T4's modules called through here.
  * @module game/ui-port
  */
+import { relangAll } from '../career/text.js';
+import { backfillNames } from '../season/history.js';
 import '../text/script-tr.js';
 import { Game, newCareer as startCareer, loadCareer, takeJob as gameTakeJob, licenceKey } from './game.js';
 import { mins } from './results.js';
@@ -147,6 +149,8 @@ function applyStartTactics(club, m) {
 function bind(game) {
   G = game; W = game.W;
   refreshAppearance(W);   // older saves: skin and hair from country and name
+  backfillNames(W);       // awards and records of older saves: names kept while the players can still be found
+  relangAll(W);           // news and mail written in the other language (kept with their template) read in this one
   regShapes();
   game.bus.on('saved', () => { emit('saved'); refreshCareers(); });
   game.bus.on('match', f => emit('match', f));

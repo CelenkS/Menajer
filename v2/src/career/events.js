@@ -19,6 +19,7 @@ export function emit(W, ctx, evt) {
     if (!(ctx && ctx.emitOwnsStorage)) W.inbox.push(evt);
   } else if (evt.type === 'news') {
     W.news = W.news || [];
+    const old = W.news[W.news.length - 400]; if (old && old.tx) delete old.tx; // only recent news keep their template (text/relang)
     if (!(ctx && ctx.emitOwnsStorage)) {
       W.news.push(evt);
       if (W.news.length > 1500) W.news.splice(0, W.news.length - 1500);

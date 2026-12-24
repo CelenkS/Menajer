@@ -293,3 +293,40 @@ test('names: a star\'s distinctive surname is never drawn for a generated person
   for (let i = 0; i < 300; i++) assert.ok(!/Zorblatt/.test(N.makeName(rng, pool).name));
   N.setFamous({ players: [] });
 });
+
+test('season awards and records keep the player\'s name; it reads after he leaves the world', async () => {
+  const { giveAwards } = await import('../src/season/awards.js');
+  const { recordHistory, backfillNames } = await import('../src/season/history.js');
+  const { W } = world();
+  const lg = Object.values(W.comps).find((c) => c.kind === 'league' && c.tier === 1);
+  Object.assign(lg, { active: true, key: 'T1', format: { rr: 2 }, table: lg.teams.map((clubId, i) => ({ clubId, pos: i + 1, p: 30, w: 10, d: 5, l: 15, gf: 40, ga: 40, pts: 35 - i })) });
+  for (const c of Object.values(W.comps)) if (c !== lg) c.active = false;
+  for (const cid of lg.teams) Object.assign(W.clubs[cid], { hist: [], trophies: {} });
+  W.cal = W.cal || {}; W.history = W.history || { seasons: [], records: {} };
+  const pl = lg.teams.flatMap((cid) => W.clubs[cid].squad).map((id) => W.players[id]).filter(Boolean);
+  const Y = W.season; pl.forEach((p, i) => { p.stats = { [Y]: { apps: 30, g: i % 7, a: i % 5, min: 2500, rSum: 700, rN: 100, cs: 3, byComp: { [lg.id]: { apps: 30, g: i % 7, a: i % 5, min: 2500 } } } }; });
+  const aw = giveAwards(W); const a = aw.leagues[lg.id];
+  assert.ok(a.topScorer && a.topScorer.name === W.players[a.topScorer.playerId].name);
+  assert.equal(a.tn.length, a.team.length);
+  recordHistory(W, {}, aw);
+  const rec = W.history.records['scorer:' + lg.key]; assert.equal(rec.name, a.topScorer.name);
+  // an old save: no names kept, the player is still in the world → the name is filled in at load
+  delete rec.name; delete a.topScorer.name; assert.ok(backfillNames(W) >= 2); assert.equal(rec.name, W.players[rec.playerId].name);
+});
+
+test('stored text: news and an offer mail written in Turkish read in English when the career opens in English', async () => {
+  const T = await import('../src/career/text.js'); const tr = await import('../src/career/transfers.js');
+  const n = { id: 'n1', ...T.newsText('news.transfer.record', { oyuncu: 'Aaa Bbb', yeniKulup: 'Ccc FC', ucret: '€1,9M' }, 'x') };
+  assert.ok(n.tx && n.tx.l === 'tr' && n.tx.p === 'news.transfer.record');
+  const { W } = world(); const p = Object.values(W.players)[0];
+  const off = { pid: p.id, kind: 'transfer', fee: 1.5e6, instalments: { n: 12, upfront: 0.5 }, addons: [], loan: null };
+  assert.match(tr.describeOffer(W, off), /için .* bonservis, %50 peşin, kalanı 12 ay taksit\.$/);
+  const S = globalThis.Script; const en = await import('../src/text/script-en.js'); const { applyEnglish } = await import('../src/text/script-lang.js');
+  const get = (path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), S.data);
+  const back = {}; for (const k in en.EN) { const v = get(k); if (typeof v === 'string') back[k] = v; } globalThis.MJ_LANG = 'en';
+  try {
+    applyEnglish(en.EN);
+    assert.ok(T.relang(n)); assert.ok(!/[ğışçöü]|'(?:ya|ye|a|e|da|de)\b/i.test(n.title), n.title); assert.equal(n.tx.l, 'en');
+    assert.match(tr.describeOffer(W, off), /transfer fee for .*, 50% up front, the rest in 12 monthly instalments\.$/);
+  } finally { globalThis.MJ_LANG = undefined; applyEnglish(back); S.setEnglish(false); }
+});

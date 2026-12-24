@@ -33,25 +33,25 @@ export function giveAwards(W) {
     const score = x => x.avg + (x.ls.g || 0) * 0.025 + (x.ls.a || 0) * 0.015 + (x.p.clubId === champ ? 0.12 : 0);
     const pick = (arr, key) => { let b = null, bv = -Infinity; for (const x of arr) { const v = key(x); if (v > bv) { bv = v; b = x; } } return b; };
     const a = {};
-    const sc = pick(list, x => (x.ls.g || 0) * 1000 - (x.ls.min || 0) / 100); if (sc && sc.ls.g) a.topScorer = { playerId: sc.p.id, clubId: sc.p.clubId, n: sc.ls.g };
-    const as = pick(list, x => (x.ls.a || 0) * 1000 - (x.ls.min || 0) / 100); if (as && as.ls.a) a.topAssists = { playerId: as.p.id, clubId: as.p.clubId, n: as.ls.a };
-    const best = pick(regular, score); if (best) a.player = { playerId: best.p.id, clubId: best.p.clubId, avg: +best.avg.toFixed(2) };
-    const young = pick(regular.filter(x => ageOn(x.p.born, W.date) <= 21), score); if (young) a.young = { playerId: young.p.id, clubId: young.p.clubId, avg: +young.avg.toFixed(2) };
-    const gk = pick(regular.filter(x => x.p.pos[0] === 'GK'), x => x.avg + (x.s.cs || 0) * 0.02); if (gk) a.goalkeeper = { playerId: gk.p.id, clubId: gk.p.clubId, cs: gk.s.cs || 0 };
+    const sc = pick(list, x => (x.ls.g || 0) * 1000 - (x.ls.min || 0) / 100); if (sc && sc.ls.g) a.topScorer = { playerId: sc.p.id, name: sc.p.name, clubId: sc.p.clubId, n: sc.ls.g };
+    const as = pick(list, x => (x.ls.a || 0) * 1000 - (x.ls.min || 0) / 100); if (as && as.ls.a) a.topAssists = { playerId: as.p.id, name: as.p.name, clubId: as.p.clubId, n: as.ls.a };
+    const best = pick(regular, score); if (best) a.player = { playerId: best.p.id, name: best.p.name, clubId: best.p.clubId, avg: +best.avg.toFixed(2) };
+    const young = pick(regular.filter(x => ageOn(x.p.born, W.date) <= 21), score); if (young) a.young = { playerId: young.p.id, name: young.p.name, clubId: young.p.clubId, avg: +young.avg.toFixed(2) };
+    const gk = pick(regular.filter(x => x.p.pos[0] === 'GK'), x => x.avg + (x.s.cs || 0) * 0.02); if (gk) a.goalkeeper = { playerId: gk.p.id, name: gk.p.name, clubId: gk.p.clubId, cs: gk.s.cs || 0 };
     // manager: champion's manager unless someone beat expectations by far more
     let mgr = null, mBest = -99;
     for (const r of comp.table) {
       const club = W.clubs[r.clubId]; if (club.managerId == null) continue;
       const exp = club.board && club.board.expectation && club.board.expectation.pos ? club.board.expectation.pos : (club.board?.expectation?.league ?? r.pos);
       const v = (exp - r.pos) / comp.teams.length * 10 + (r.pos === 1 ? 4 : 0);
-      if (v > mBest) { mBest = v; mgr = { personId: club.managerId, clubId: club.id, pos: r.pos }; }
+      if (v > mBest) { mBest = v; mgr = { personId: club.managerId, name: W.people[club.managerId]?.name, clubId: club.id, pos: r.pos }; }
     }
     if (mgr) a.manager = mgr;
     // team of the season 4-3-3
     const need = { GK: 1, D: 4, M: 3, A: 3 }, team = [];
     for (const x of regular) x.sc = score(x);
     for (const g of ['GK', 'D', 'M', 'A']) team.push(...regular.filter(x => posOf(x) === g).sort((x, y) => y.sc - x.sc).slice(0, need[g]).map(x => x.p.id));
-    a.team = team;
+    a.team = team; a.tn = team.map((id) => W.players[id].name); // names stay readable after players retire
     out.leagues[lid] = a;
     for (const [k, v] of Object.entries(a)) if (v && v.playerId != null) honour(W.players[v.playerId], { season: Y, award: k, compId: lid });
     for (const pid of team) honour(W.players[pid], { season: Y, award: 'team', compId: lid });
@@ -62,9 +62,9 @@ export function giveAwards(W) {
   const tro = trophyCounts(W);
   for (const e of all) e.w = e.x.avg * (strength[e.lid] / 150) + (e.x.s.g || 0) * 0.01 + (e.x.s.a || 0) * 0.006 + ((tro.get(e.x.p.clubId) || 0) * 0.08);
   const gold = all.sort((a, b) => b.w - a.w).slice(0, 10);
-  if (gold.length) { out.world.ballon = gold.map(({ x }) => ({ playerId: x.p.id, clubId: x.p.clubId })); honour(gold[0].x.p, { season: Y, award: 'ballon' }); }
+  if (gold.length) { out.world.ballon = gold.map(({ x }) => ({ playerId: x.p.id, name: x.p.name, clubId: x.p.clubId })); honour(gold[0].x.p, { season: Y, award: 'ballon' }); }
   const shoe = all.slice().sort((a, b) => (b.x.ls.g || 0) * strength[b.lid] - (a.x.ls.g || 0) * strength[a.lid])[0];
-  if (shoe && shoe.x.ls.g) { out.world.boot = { playerId: shoe.x.p.id, clubId: shoe.x.p.clubId, n: shoe.x.ls.g }; honour(shoe.x.p, { season: Y, award: 'boot' }); }
+  if (shoe && shoe.x.ls.g) { out.world.boot = { playerId: shoe.x.p.id, name: shoe.x.p.name, clubId: shoe.x.p.clubId, n: shoe.x.ls.g }; honour(shoe.x.p, { season: Y, award: 'boot' }); }
   return out;
 }
 function honour(p, h) { if (!p) return; p.ext = p.ext || {}; (p.ext.honours ||= []).push(h); }

@@ -62,3 +62,21 @@ export function winners(W, key) {
   }
   return out;
 }
+
+/** Older saves kept only player ids with awards and records: add the names while they can still be found
+ * (the world, the retired list, the transfer log), so a player who has since left the world keeps his name. */
+export function backfillNames(W) {
+  if (!W.history) return 0;
+  const log = (W.transfers && W.transfers.log) || [], ret = (W.career && W.career.retired) || [];
+  const nameOf = (id) => { if (id == null) return null; const p = W.players[id]; if (p) return p.name; const r = ret.find((x) => x.id === id); if (r) return r.name; for (let i = log.length - 1; i >= 0; i--) if (log[i].pid === id && log[i].name) return log[i].name; return null; };
+  let n = 0; const fix = (x) => { if (x && x.playerId != null && !x.name) { const nm = nameOf(x.playerId); if (nm) { x.name = nm; n++; } } };
+  for (const k in W.history.records || {}) fix(W.history.records[k]);
+  for (const s of W.history.seasons || []) {
+    const A = s.awards; if (!A) continue;
+    for (const lid in A.leagues || {}) { const a = A.leagues[lid]; for (const k in a) if (k !== 'team' && k !== 'tn') fix(a[k]);
+      if (a.manager && !a.manager.name && W.people[a.manager.personId]) { a.manager.name = W.people[a.manager.personId].name; n++; }
+      if (Array.isArray(a.team) && !a.tn) { const tn = a.team.map(nameOf); if (tn.some(Boolean)) { a.tn = tn; n++; } } }
+    if (A.world) { for (const x of A.world.ballon || []) fix(x); fix(A.world.boot); }
+  }
+  return n;
+}
