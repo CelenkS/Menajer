@@ -31,7 +31,7 @@ function springIn(c, k, kv, target, omega, dt) {
  * @returns {{px:number,py:number,pz:number,lx:number,ly:number,lz:number,fov:number}}
  * @example shotFor('tv', 1, 52.5, 34, 16 / 9).pz // ≈ 17 (gantry height in a middling stadium)
  */
-export function shotFor(mode, zoom, fx, fy, aspect, boost = 0, out = {}, lead = 0, B = null) {
+export function shotFor(mode, zoom, fx, fy, aspect, boost = 0, out = {}, lead = 0, B = null, nearY = null) {
   const V = VIS[mode] || VIS.tv; const zi = clamp(zoom, 0, 2); const i0 = Math.floor(zi), i1 = Math.min(2, i0 + 1);
   const vis = (V[i0] + (V[i1] - V[i0]) * (zi - i0)) / (1 + boost);
   if (mode === 'top') {
@@ -72,7 +72,7 @@ export function shotFor(mode, zoom, fx, fy, aspect, boost = 0, out = {}, lead = 
     out.px = clamp(lx - clamp(lead, -1, 1) * (r ? 8 : 6.5), -6, 111); out.py = Math.min(ly + (r ? 17 : 14.5 + 2 * (1 - zi / 2)), 79);
     out.pz = (r ? 4.4 : 6.2 - 0.6 * zi / 2) + Math.max(0, ly - 60) * 0.25;   // by the near touchline: stay over the track (dugouts), a little higher
   } else {
-    return tvShot(out, fx, fy, vis, aspect, B || SHELL0);
+    return tvShot(out, fx, fy, vis, aspect, B || SHELL0, nearY);
   }
   if (B && (mode === 'endR' || mode === 'endL' || mode === 'repEnd')) keepInBowl(out, B, true);
   // the broadcast lens is set between play at the middle of the pitch and the actual distance: when play comes to the
@@ -120,15 +120,15 @@ function gantry(B) {
  */
 // broadcast framing (NDC, +1 = top edge): the far touchline aims at 0.40 (held in 0.28..0.58, below the score bug), so a
 // band of the far stand shows above the boards; the ball stays between -0.72 and +0.58
-const TV_F = 0.4, TV_F0 = 0.28, TV_F1 = 0.58, TV_BT = 0.58, TV_BB = 0.72, TV_ANG = 20, TV_YAW = 19, TV_X = 0.8, TV_WC = 2.1, TV_SOFT = 0.06;
+const TV_F = 0.4, TV_F0 = 0.28, TV_F1 = 0.58, TV_BT = 0.58, TV_BB = 0.72, TV_ANG = 20, TV_YAW = 19, TV_X = 0.8, TV_WC = 2.1, TV_SOFT = 0.06, TV_ND = 16.5, TV_NM = 26, TV_NW = 1.15;
 /** clamp(v, lo, hi) with rounded corners (width k): the tilt eases onto a limit instead of stopping dead on it (a kink there
  * jerked the pan when the ball crossed into the limit). Exact in the middle and well past either limit; continuous slope. */
+function smoothMax(a, b, k) { const h = Math.max(k - Math.abs(a - b), 0) / (k || 1); return Math.max(a, b) + h * h * k * 0.25; }
 function softClamp(v, lo, hi, k) {
   if (hi - lo < 2 * k) k = Math.max(0, (hi - lo) / 2);
-  const sm = (a, b) => { const h = Math.max(k - Math.abs(a - b), 0) / (k || 1); return Math.max(a, b) + h * h * k * 0.25; };   // smooth max
-  return -sm(-sm(v, lo), -hi);
+  return -smoothMax(-smoothMax(v, lo, k), -hi, k);
 }
-function tvShot(out, fx, fy, vis, aspect, B) {
+function tvShot(out, fx, fy, vis, aspect, B, nearY) {
   const g = gantry(B); const py = g.py, pz = g.pz;
   const bx = clamp(fx, -2, 107), by = clamp(fy, -1, 69);
   const px = 52.5 + clamp((bx - 52.5) * 0.36, -16, 16);
@@ -153,7 +153,16 @@ function tvShot(out, fx, fy, vis, aspect, B) {
     const hvMin = Math.max((aF - aB) / (TV_BB - TV_F0), (aB - aF) / (TV_BT + TV_F1)) * 1.0005; wide = Math.max(wide, Math.tan(hvMin) / Math.tan(hv));
   }
   wide = Math.min(1.8, wide); hv = Math.atan(Math.tan(hv) * wide); th = th * wide;
-  [lo, hi] = solve(hv); let c = softClamp(aF + TV_F * hv, lo, Math.max(lo, hi), TV_SOFT * hv);
+  // the tilt aims the far touchline at TV_F but rises (far touchline toward TV_F1 at most) to keep the pitch in front of
+  // the ball above the bottom edge: TV_ND m of it, or as far as the nearest player in the picture (nearY, low-passed by
+  // follow3d; at most TV_NM m in front of the ball), so the near full-backs are not cut off at the knees
+  const yN = Math.min(69, by + clamp(nearY != null ? nearY + 1.2 - by : 0, TV_ND, TV_NM));
+  const aN = Math.atan2(pz, Math.hypot(bx - px, py - yN));
+  // a player nearer than the tilt can hold with the far touchline at its TV_F1 limit (small grounds, where the rail is low
+  // and close): the lens opens just enough for both, at most TV_NW (players about 13 % smaller for those moments)
+  if (yN > by + TV_ND + 0.01) { const hvN = (aN - aF) / (0.95 + TV_F1) * 1.0005; if (hvN > hv) { const k = Math.min(TV_NW, Math.tan(hvN) / Math.tan(hv)); wide *= k; th *= k; hv = Math.atan(Math.tan(hv) * k); } }
+  const aim = (hv) => smoothMax(aF + TV_F * hv, aN - 0.95 * hv, TV_SOFT * hv);
+  [lo, hi] = solve(hv); let c = softClamp(aim(hv), lo, Math.max(lo, hi), TV_SOFT * hv);
   // the yaw allowance above is measured on the ground; a ball low in the frame and close to the rail (near-side corners)
   // sits nearer the lens plane, so on screen it lands wider than that. Measure it on screen and open the lens by the
   // overshoot (continuous in the ball position, so the zoom never steps; same 1.8x cap)
@@ -162,7 +171,7 @@ function tvShot(out, fx, fy, vis, aspect, B) {
   for (let it = 0; it < 3 && wide < wMax; it++) {
     const zc = (dx * sy - dy * cyw) * Math.cos(c) - dz * Math.sin(c), xr = Math.abs(dx * cyw + dy * sy) / Math.max(1, zc);
     const k = Math.min(wMax / wide, xr / (TV_X * th)); if (k <= 1) break;
-    wide *= k; th *= k; hv = Math.atan(Math.tan(hv) * k); [lo, hi] = solve(hv); c = softClamp(aF + TV_F * hv, lo, Math.max(lo, hi), TV_SOFT * hv);
+    wide *= k; th *= k; hv = Math.atan(Math.tan(hv) * k); [lo, hi] = solve(hv); c = softClamp(aim(hv), lo, Math.max(lo, hi), TV_SOFT * hv);
   }
   const gd = pz / Math.tan(Math.max(4 * D2R, c));               // ground distance of the centre ray's hit
   out.px = px; out.py = py; out.pz = pz;
@@ -279,7 +288,11 @@ export function follow3d(c, f, dt, o = {}) {
     const need = (o.span || 0) * 1.25 + 6; const sp = snap || c.spn == null ? need : c.spn + (need - c.spn) * Math.min(1, dt * 4); c.spn = sp;
     bst = Math.max(-0.65, Math.min(0, v0 / Math.max(v0, sp) - 1));
   } else c.spn = null;
-  shotFor(mode, c.z, c.x, c.y, c.aspect, bst, c.shot, c.ld, c.shell);
+  // broadcast: how far toward the camera the play reaches (o.nearY, the nearest outfield player across the picture's
+  // width), low-passed (about 1.5 s) so a full-back stepping up or back does not bob the frame
+  if (o.nearY != null && Number.isFinite(o.nearY)) c.ny = snap || c.ny == null ? o.nearY : c.ny + (o.nearY - c.ny) * (1 - Math.exp(-dt / 1.5));
+  else if (snap) c.ny = null;
+  shotFor(mode, c.z, c.x, c.y, c.aspect, bst, c.shot, c.ld, c.shell, mode === 'tv' ? c.ny : null);
   if (c.shake > 0) { c.shake = Math.max(0, c.shake - dt * 1.8); c.shT += dt * 43; c.shot.pz += Math.sin(c.shT) * c.shake * 0.12; }
   return c.shot;
 }

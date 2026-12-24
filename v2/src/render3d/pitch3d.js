@@ -496,7 +496,10 @@ export function createPitch3d(canvas, o) {
       }
       if (!rs) RS.on = false;
       cam.dir = sv ? 'rep' : rs ? 'repS' : director(view, S);
-      applyShot(follow3d(cam, f, dt, { snap: !!view.jumped, zoomBoost: (view.zoomBoost || 0) * 0.7, span: rs ? rs.span : 0, goalS: rs ? rs.goalS : 0 }));
+      // broadcast: the nearest outfield player in the middle of the picture (within 16 m of the focus across; cam3d keeps
+      // him above the bottom edge; a lone winger out wide may still be cut, as on television)
+      let nearY = -1; for (const v of live) if (!v.gk && Math.abs(v.px - cam.x) < 16 && v.py > nearY && v.py < 70) nearY = v.py;
+      applyShot(follow3d(cam, f, dt, { snap: !!view.jumped, zoomBoost: (view.zoomBoost || 0) * 0.7, span: rs ? rs.span : 0, goalS: rs ? rs.goalS : 0, nearY: nearY >= 0 ? nearY : null }));
     }
     updateTrail(dt, bR, !bJump && !view.cere && view.holder == null && dt > 0);
     // shadow box follows play (crisp player shadows without a huge map)
@@ -566,7 +569,7 @@ export function createPitch3d(canvas, o) {
     /** stadium mood from the match screen: 0..1 tension near goal */
     setTension(v) { stadium.react('tension', null, v); },
     /** test hook (lab pages): the scene, camera and the drawn ball; not used by the game */
-    debug3d: () => ({ THREE, scene, camera, ball, post: () => post, renderer, figs: () => live.map((v) => v.fig), dbgGoal: () => ({ goal: frame.goal, pl: live.map((v) => ({ id: v.id, side: v.side, gk: v.gk, px: +v.px.toFixed(1), py: +v.py.toFixed(1), key: v.key, sp: +v.sp.toFixed(1) })) }) }),
+    debug3d: () => ({ THREE, scene, camera, ball, shell: () => stadium.shell, post: () => post, renderer, figs: () => live.map((v) => v.fig), dbgGoal: () => ({ goal: frame.goal, pl: live.map((v) => ({ id: v.id, side: v.side, gk: v.gk, px: +v.px.toFixed(1), py: +v.py.toFixed(1), key: v.key, sp: +v.sp.toFixed(1) })) }) }),
     tier: TIER.name,
     stats() { const s = stats.p95.slice().sort((a, b) => a - b); const I = renderer.info.render; return { cpu: +(stats.cpu || 0).toFixed(2), avg: +stats.avg.toFixed(2), p95: +(s[Math.floor(s.length * 0.95)] || 0).toFixed(2), frames: stats.frames, quality: ql, tier: TIER.name, dpr, calls: I.calls, tris: I.triangles, mem: null, trail: +trM.uniforms.uO.value.toFixed(2) }; },
     destroy() {

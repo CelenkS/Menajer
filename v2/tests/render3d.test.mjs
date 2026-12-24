@@ -263,3 +263,18 @@ test('night pitch bounce lights the crowd: none on the pitch, strongest on the f
   assert.ok(row1 > row30 && row30 > upper && upper > 0, `${row1} ${row30} ${upper}`);
   assert.ok(row1 > floodAtJs(52.5, 2, 72), 'the first rows get more from the turf than from the beams\' spill');
 });
+test('broadcast camera keeps the nearest player in the picture above the bottom edge (small ground: low, close rail)', () => {
+  const S6 = { x0: -11, x1: 116, y0: -9, y1: 77, r0: 9, back: 12.8, top: 8.63, roof: 'full', roofIn: 1.5, roofH: 12.83, tiers: [{ d0: 0, h0: 1.3, depth: 0.8, rise: 0.4886, rows: 16, fb: 0 }] };
+  const A = 2.12; const v = (s, P) => { const f = [s.lx - s.px, s.ly - s.py, s.lz - s.pz]; const fl = Math.hypot(...f); for (let i = 0; i < 3; i++) f[i] /= fl;
+    const rl = Math.hypot(f[1], f[0]); const r = [f[1] / rl, -f[0] / rl, 0]; const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+    const d = [P[0] - s.px, P[1] - s.py, P[2] - s.pz]; const z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; return (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / z / Math.tan(s.fov / 2 * Math.PI / 180); };
+  const s0 = shotFor('tv', 1, 52.5, 34, A, 0, {}, 0, S6), s1 = shotFor('tv', 1, 52.5, 34, A, 0, {}, 0, S6, 56.4);
+  assert.ok(v(s0, [22, 56.4, 0]) < -1, 'without the hint the near full-back is below the frame');
+  assert.ok(v(s1, [22, 56.4, 0]) > -0.97, `with it his feet are in: ${v(s1, [22, 56.4, 0])}`);
+  assert.ok(v(s1, [s1.lx, 0, 0]) < 0.62, 'far touchline stays below the score bug');
+  const h = (s) => (v(s, [52.5, 34, 1.8]) - v(s, [52.5, 34, 0])) * 50; assert.ok(h(s0) >= 8 && h(s1) >= 7, `player height ${h(s0)} / ${h(s1)}`);
+  assert.equal(shotFor('tv', 1, 52.5, 34, A, 0, {}, 0, S6, 40).fov, s0.fov, 'a player already in the picture changes nothing');
+  // follow3d low-passes the hint: one frame of a far hint barely moves the frame
+  const c = createCam3d('tv', 1); c.shell = S6; c.aspect = A; follow3d(c, { x: 52.5, y: 34 }, 1 / 60, { snap: true, nearY: 40 }); const f0 = c.shot.fov;
+  follow3d(c, { x: 52.5, y: 34 }, 1 / 60, { nearY: 60 }); assert.ok(Math.abs(c.shot.fov - f0) < 0.3, 'no jump');
+});
