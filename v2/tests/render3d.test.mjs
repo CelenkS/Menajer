@@ -534,3 +534,40 @@ test('broadcast camera: a small push-in and a few degrees more pan while the bal
   assert.ok(b.lx > a.lx + 3 && b.lx < 102, `pans on toward the goal, not centred on it: ${a.lx.toFixed(1)} -> ${b.lx.toFixed(1)}`);
   for (let i = 0; i < 300; i++) follow3d(c, { x: 100, y: 34 }, 1 / 60, { net: 0 }); assert.ok(c.pn < 0.01, 'eases back');
 });
+
+// ---------- director's main camera: look-ahead from the tape, safe frame, dead zone ----------
+import { predictBall, screenOf } from '../src/render3d/cam3d.js';
+/** a tape of a ball path f(t) -> [x, y, z, owner] at 10 Hz (one player standing still so the frame is valid) */
+function pathTape(f, T = 8) { const tp = createTape(400); for (let i = 0; i <= T * 10; i++) { const t = i / 10; const [x, y, z, ow] = f(t); tp.push({ t, players: [{ id: 1, side: 0, x: 50, y: 30, on: true }], ball: { x, y, z, owner: ow ?? null } }); } return tp; }
+test('predictBall: looks further ahead along a faster ball, finds where a lofted ball comes down and stops at a teleport', () => {
+  const slow = pathTape((t) => [30 + 3 * t, 34, 0]), fast = pathTape((t) => [30 + 22 * t, 34, 0]);
+  const a = predictBall(slow, 1, { x: 33, y: 34, z: 0 }, {}), b = predictBall(fast, 1, { x: 52, y: 34, z: 0 }, {});
+  assert.ok(a.x - 33 > 0.5 && a.x - 33 < 2, `slow look-ahead ${a.x - 33}`); assert.ok(b.x - 52 > 15, `fast look-ahead ${b.x - 52}`); assert.ok(Math.abs(b.sp - 22) < 0.5);
+  // a 1.6 s lofted pass from x=20 to x=52 (peak about 8 m): the landing point is known as soon as it is in the air
+  const lob = pathTape((t) => { const u = clamp01((t - 1) / 1.6); return [20 + 32 * u, 30, u > 0 && u < 1 ? 4 * 8 * u * (1 - u) : 0, u >= 1 ? 7 : null]; });
+  const c = predictBall(lob, 1.2, { x: 24, y: 30, z: 3.6 }, {}); assert.ok(c.land, 'lofted'); assert.ok(Math.abs(c.lx - 52) < 3, `lands at ${c.lx}`);
+  // the ball is placed for a free kick 30 m away 0.5 s from now: the prediction never runs across to it
+  const tel = pathTape((t) => (t < 1.5 ? [40 + 2 * t, 34, 0] : [75, 20, 0]));
+  const d = predictBall(tel, 1.1, { x: 42.2, y: 34, z: 0 }, {}); assert.ok(d.x < 46 && d.far < 6, `stopped at the teleport: ${d.x}, far ${d.far}`);
+});
+function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+test('director camera: on long balls, switches and clearances the ball stays inside 10..90 % of the frame, without jerks, at any aspect', () => {
+  for (const A of [16 / 9, 0.75]) for (const zoom of [0, 1, 2]) for (const [a, b, v, z] of [[[20, 60], [75, 10], 28, 0], [[30, 10], [85, 62], 30, 0], [[52, 34], [3, 34], 32, 0], [[80, 64], [25, 64], 26, 0], [[15, 34], [104, 30], 34, 9], [[60, 40], [101, 66], 24, 0], [[95, 6], [4, 62], 30, 12]]) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), T = L / v, t0 = 2;
+    const pos = (t) => { const u = clamp01((t - t0) / T); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, z * 4 * u * (1 - u)]; };
+    const tape = pathTape((t) => pos(t), t0 + T + 4); const c = createCam3d('tv', zoom); c.aspect = A;
+    let pv = null, prev = null, worst = 0;
+    for (let i = 0; i <= (t0 + T + 3) * 60; i++) { const t = i / 60; const [x, y, h] = pos(t);
+      const s = follow3d(c, { x, y }, 1 / 60, { snap: i === 0, ball: { x, y, z: h }, tape, t });
+      const p = screenOf(s, x, y, Math.min(2.2, h) + 0.15, A); worst = Math.max(worst, Math.abs(p.x));
+      assert.ok(Math.abs(p.x) <= 0.801 && p.y >= -0.801 && p.y <= 0.761, `A ${A.toFixed(2)} z${zoom} ball at ${x.toFixed(1)},${y.toFixed(1)}: ${p.x.toFixed(3)},${p.y.toFixed(3)}`);
+      const yaw = Math.atan2(s.lx - s.px, s.py - s.ly) * 180 / Math.PI; if (prev != null) { const vel = (yaw - prev) * 60; if (pv != null) assert.ok(Math.abs(vel - pv) * 60 < 900, `pan jerk ${((vel - pv) * 60).toFixed(0)} deg/s² at ${x.toFixed(1)},${y.toFixed(1)}`); pv = vel; } prev = yaw; }
+  }
+});
+test('director camera: a dead zone holds the frame while the ball is nudged about in midfield', () => {
+  const tape = pathTape((t) => [50 + Math.sin(t * 3) * 1.2, 34 + Math.cos(t * 2.3) * 0.6, 0], 12); const c = createCam3d('tv', 1); c.aspect = 16 / 9;
+  let lx0 = null, mx = 0;
+  for (let i = 0; i < 600; i++) { const t = i / 60; const x = 50 + Math.sin(t * 3) * 1.2, y = 34 + Math.cos(t * 2.3) * 0.6; const s = follow3d(c, { x, y }, 1 / 60, { snap: i === 0, ball: { x, y, z: 0 }, tape, t });
+    if (i === 180) lx0 = s.lx; if (i > 180) mx = Math.max(mx, Math.abs(s.lx - lx0)); }
+  assert.ok(mx < 0.6, `frame drifted ${mx.toFixed(2)} m`);
+});
