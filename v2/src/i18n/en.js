@@ -5182,4 +5182,12 @@ export const EN = {
 "Oyuncu değişikliği (S)":"Substitution (S)",
 "Fırsatları değerlendirdik":"We took our chances",
 "Fırsatlar rakipteydi":"They took their chances",
+// transfer search "İlgi %" (src/ui/screens/transfer.js, player.js, career/outlook.js)
+"İlgi":"Interest","İlgisiz":"Not interested","İlgi (yüksek)":"Interest (high)","İlgili olanlar (≥%50)":"Interested (≥50%)",
+"Oyuncunun kulübüne gelme ihtimali: ilgi, rolü ve maaş bütçen":"How likely the player is to join: his interest, his role and your wage budget",
+"Oyuncunun kulübüne gelme ihtimali (%): ilgisi, takımdaki yeri ve maaş bütçen. Dokun: nedenleri":"How likely the player is to join (%): his interest, his place in the side and your wage budget. Tap: the reasons",
+"Kulübüne gelme ihtimali":"Chance he joins you",
+"Başka bir kulüple ön sözleşme imzaladı":"Has signed a pre-contract with another club","Kulübünüzle ilgilenmiyor":"Not interested in your club",
+"Maaşı için transfer bütçesinden aktarma gerekir":"His wage needs a move from the transfer budget","Maaş beklentisi bütçeyi aşıyor":"His wage demand exceeds your budget",
+"Talebinin üstünde maaş bekliyor":"Expects more than his asking wage","Yıldız rolü ve forma garantisi istiyor":"Wants a star role and a guaranteed place",
 };

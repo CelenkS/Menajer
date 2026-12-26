@@ -114,3 +114,22 @@
 .sc-rep__d{display:block;color:var(--mu);font-size:var(--fs-xs)}
 @media (max-width:640px){.sc-rep__bar{padding:0 var(--sp-4) var(--sp-3)} .sc-grade span{display:none}}
 @media (max-width:900px){.sc-wrap .sc-side{display:contents} .sc-wrap .sc-new{order:1} .sc-wrap .sc-jobsp{order:2} .sc-wrap .sc-scouts{order:3} .sc-wrap .sc-rep{order:4}}
+
+/* ---------- "İlgi %": how likely the player is to sign for us (search column, offer window); tap for the reasons ---------- */
+.trx-ilgi{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:44px;padding:2px 6px;border:0;border-radius:var(--r-s);background:var(--s3);color:var(--tx2);font:var(--fw-bold) 12px/18px var(--f-data);font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap}
+.trx-ilgi>i{flex:none;position:relative;width:18px;height:4px;border-radius:2px;background:color-mix(in srgb,currentColor 22%,transparent);overflow:hidden}
+.trx-ilgi>i>b{position:absolute;inset:0 auto 0 0;background:currentColor;border-radius:2px}
+.trx-ilgi.is-ok{background:color-mix(in srgb,var(--acc) 20%,transparent);color:var(--acc-tx)}
+.trx-ilgi.is-warn{background:var(--warn-soft);color:var(--warn-tx)}
+.trx-ilgi.is-neg{background:var(--neg-soft);color:var(--neg-tx)}
+.trx-ilgi.is-refuse{background:transparent;color:var(--neg-tx);box-shadow:inset 0 0 0 1px currentColor;font-size:11px}
+.trx-ilgi.is-none{background:transparent;cursor:default;color:var(--mu)}
+.trx-ilgi:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.trx-ilgi.is-lg{font-size:14px;line-height:22px;padding:3px 9px} .trx-ilgi.is-lg>i{width:30px;height:5px}
+/* the mini bar only where the table has room; on a phone the badge sits between the name and the row menu */
+@media (max-width:1599px){ .trx-res .trx-ilgi>i{display:none} }
+@media (max-width:760px){ .trx-res td.trx-c-ilgi{padding-left:4px;padding-right:4px} .trx-ilgi{min-width:0;padding:2px 5px} }
+/* player profile, "Transfer durumu": the same badge with its reasons */
+.pp-ilgi{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin:10px 0 14px}
+.pp-ilgi>small{color:var(--mu)}
+.pp-ilgi.is-head{margin:0;gap:6px;align-self:center}

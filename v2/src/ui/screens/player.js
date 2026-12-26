@@ -15,7 +15,7 @@ import { starsEl, starsOf, starRow } from '../ds/stars.js';
 import { sel, act } from '../port.js';
 import { register, refresh } from '../router.js';
 import { statusTags, moraleWord, slotOf, playerMenu } from './squad.js';
-import { openBid, scoutPlayer } from './transfer.js';
+import { openBid, scoutPlayer, ilgiBadge } from './transfer.js';
 import { cmpAdd } from './compare.js';
 import { roleFamWord } from './familiarity.js';
 import { tl, tx } from '../../i18n/i18n.js';
@@ -377,7 +377,18 @@ function tabCon(p) {
     p.own ? panel('Sözleşmeyi yenile', {}, h('p', { class: 't-s mu' }, left != null && left < 400 ? 'Sözleşmesinin bitmesine bir yıldan az kaldı. Bitmeden altı ay önce başka kulüplerle konuşabilir.' : 'Sözleşmesi uzun süre devam ediyor. Erken yenileme maaş beklentisini artırabilir.'),
       exp ? h('p', { class: 'pp-exp' }, h('small', null, 'Maaş beklentisi'), h('b', { class: 'num' }, fmt.wage(exp)), h('span', { class: exp > p.wage ? 'warn' : 'mu' }, exp > p.wage ? tl('+%{n} artış ister', 'wants +{n}%', { n: Math.round((exp / Math.max(1, p.wage) - 1) * 100) }) : 'Mevcut maaşla uyumlu')) : null,
       btn('Görüşmeye başla', { kind: 'pri', icon: 'doc', onClick: () => openBid(p.id, { renew: true }) }))
-      : panel('Transfer durumu', {}, h('p', { class: 't-s' }, p.listed ? 'Kulübü bu oyuncuyu satışa çıkardı; istenen bedel daha düşük.' : `Kulübü satmaya istekli değil. İstenen bedel yaklaşık ${fmt.money(act.askingPrice(p.id))}.`), !sel.me()?.club ? h('p', { class: 'mu t-s' }, 'Bir kulübe imza attığında teklif yapabilir, gözlemci gönderebilirsin.') : btn('Teklif yap', { kind: 'pri', icon: 'euro', onClick: () => openBid(p.id) })));
+      : panel('Transfer durumu', {}, h('p', { class: 't-s' }, p.listed ? 'Kulübü bu oyuncuyu satışa çıkardı; istenen bedel daha düşük.' : `Kulübü satmaya istekli değil. İstenen bedel yaklaşık ${fmt.money(act.askingPrice(p.id))}.`), ilgiRow(p), !sel.me()?.club ? h('p', { class: 'mu t-s' }, 'Bir kulübe imza attığında teklif yapabilir, gözlemci gönderebilirsin.') : btn('Teklif yap', { kind: 'pri', icon: 'euro', onClick: () => openBid(p.id) })));
+}
+/** "İlgi %" on the profile: how likely he is to sign for us, with the top reasons (career/outlook.js). */
+function ilgiRow(p) {
+  const o = sel.me()?.club && typeof sel.signOutlook === 'function' ? sel.signOutlook(p.id) : null; if (!o) return null;
+  return h('div', { class: 'pp-ilgi' }, h('small', null, 'Kulübüne gelme ihtimali'), ilgiBadge(o, p.name),
+    o.reasons.length ? h('span', { class: 'mu t-s' }, o.reasons.map((r) => tx(r.t)).join(', ')) : null);
+}
+/** Header next to "Teklif yap": the İlgi % badge (tap: reasons) so a hopeless bid is visible before it is made. */
+function ilgiHead(p) {
+  const o = typeof sel.signOutlook === 'function' ? sel.signOutlook(p.id) : null;
+  return o ? h('span', { class: 'pp-ilgi is-head' }, h('small', null, 'İlgi'), ilgiBadge(o, p.name)) : null;
 }
 function tabDev(p) {
   const ser = p.own ? D.abilitySeries(p.id) : null;
@@ -429,7 +440,7 @@ function profile(params, ctx) {
     : p.own
       ? [btn('Konuş', { kind: 'sec', icon: 'mic', onClick: () => openTalk(p) }), btn(p.listed ? 'Listeden çıkar' : 'Transfer listesine koy', { kind: 'ghost', icon: 'swap', onClick: () => { act.setListed?.(p.id, !p.listed); toast(p.listed ? 'Transfer listesinden çıkarıldı' : 'Transfer listesine konuldu'); refresh(); } }), btn('Karşılaştır', { kind: 'ghost', icon: 'columns', onClick: () => cmpAdd(p.id, { open: true }) }),
         ctxBtn(() => playerMenu(p).filter((x) => x === '-' || !/^(Profili aç|Konuş|Karşılaştır)$/.test(x.l)), { title: p.name, label: 'Diğer işlemler' })]
-      : [btn('Teklif yap', { kind: 'pri', icon: 'euro', onClick: () => openBid(p.id), attrs: { 'data-test': 'bid' } }), btn(p.shortlisted ? 'Takipten çıkar' : 'Takibe al', { kind: 'sec', icon: p.shortlisted ? 'check' : 'eye', onClick: () => { const on = act.toggleShortlist(p.id); toast(on ? 'Takip listesine eklendi' : 'Takip listesinden çıkarıldı'); refresh(); } }),
+      : [ilgiHead(p), btn('Teklif yap', { kind: 'pri', icon: 'euro', onClick: () => openBid(p.id), attrs: { 'data-test': 'bid' } }), btn(p.shortlisted ? 'Takipten çıkar' : 'Takibe al', { kind: 'sec', icon: p.shortlisted ? 'check' : 'eye', onClick: () => { const on = act.toggleShortlist(p.id); toast(on ? 'Takip listesine eklendi' : 'Takip listesinden çıkarıldı'); refresh(); } }),
         btn('Gözlemci gönder', { kind: 'ghost', icon: 'scout', onClick: () => scoutPlayer(p.id) }), btn('Karşılaştır', { kind: 'ghost', icon: 'columns', onClick: () => cmpAdd(p.id, { open: true }) })];
   const fog = !p.own && p.kn < 100;
   const setTab = (k) => { ui.tab = k; if (ctx.query?.t) history.replaceState(null, '', `#/oyuncu/${p.id}`); refresh(); };

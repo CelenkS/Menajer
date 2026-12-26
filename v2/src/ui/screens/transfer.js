@@ -133,6 +133,7 @@ export function openBid(pid, o = {}) {
     const payNow = st.parts ? Math.round(st.fee * st.upfront) : st.fee; const over = payNow > fin.transferBudget;
     const later = st.parts ? (st.fee - payNow) / st.parts : 0; const addTotal = T0.addons.reduce((a, x) => a + x.amount, 0);
     const relPaid = info.release && st.fee >= info.release && !st.parts;
+    const IO = typeof sel.signOutlook === 'function' ? sel.signOutlook(pid) : null; // İlgi % with the wage budget as it stands now
     const it = info.interest; const itW = !it ? null : it.refuses ? 'Gelmek istemiyor' : it.v > 0.72 ? 'Çok istekli' : it.v > 0.48 ? 'İlgili' : it.v > 0.26 ? 'Kararsız' : 'İsteksiz';
     const balance = h('div', { class: 'bd2-bal' }, h('div', { class: 'bd2-bal__h' }, h('b', null, 'Bütçe dengesi'), h('small', null, over ? `Bu teklif için transfer bütçesine ${fmt.money(payNow - fin.transferBudget)} daha lazım: maaş bütçesinden kaydırabilirsin` : 'Transfer ve maaş bütçesini buradan dengele')), budgetSlider({ compact: true, onChange: draw }));
     const askNow = LO ? LO.ask : ask;
@@ -164,7 +165,8 @@ export function openBid(pid, o = {}) {
           relPaid || closed ? null : btn('Bedeli öde', { kind: 'pri', size: 's', onClick: () => { st.fee = info.release; st.parts = 0; draw(); } })) : null,
         info.notForSale && !relPaid && !L ? h('div', { class: 'bd2-nfs' }, icon('info', { size: 16 }), h('span', null, h('b', null, 'Kulübü satmak istemiyor. '), info.reason || 'Normal bir teklif büyük ihtimalle reddedilir; ancak çok yüksek bir rakam masaya oturtabilir.')) : null,
         st.swap ? h('div', { class: 'lv-swap' }, icon('swap', { size: 16 }), h('span', null, h('b', null, `Takas: ${st.swap.name}`), ` teklife dahil (değeri ${fmt.money(st.swap.value)}). Anlaşma olursa sözleşmesiyle birlikte ${p.club?.name || 'kulübe'} geçer.`), btn('Çıkar', { kind: 'ghost', size: 's', onClick: () => { st.swap = null; draw(); } })) : null,
-        it && (!L || it.refuses) ? h('div', { class: ['bd2-int', it.refuses ? 'is-neg' : it.v > 0.48 ? 'is-ok' : 'is-warn'] }, h('b', null, `Oyuncunun ilgisi: ${itW}`), (it.reasons || []).length ? h('small', null, it.reasons.slice(0, 2).map((x) => tx(x)).join(', ')) : null,
+        it && (!L || it.refuses) ? h('div', { class: ['bd2-int', it.refuses ? 'is-neg' : IO ? `is-${IO.refuses ? "neg" : IO.tone}` : it.v > 0.48 ? 'is-ok' : 'is-warn'] }, h('b', null, `Oyuncunun ilgisi: ${IO && !it.refuses ? ILGI_WORD[IO.tone] : itW}`), IO ? ilgiBadge(IO, p.name) : null,
+          IO && IO.reasons.length ? h('small', null, IO.reasons.slice(0, 3).map((x) => tx(x.t)).join(', ')) : (it.reasons || []).length ? h('small', null, it.reasons.slice(0, 2).map((x) => tx(x)).join(', ')) : null,
           it.refuses ? h('small', null, 'Oyuncu kulübünüzle sözleşme görüşmeyi reddediyor. Bonservis anlaşması olsa bile imza atmaz, bu yüzden teklif gönderilemiyor.') : null) : null),
       h('div', { class: 'bd2-cmp' },
         h('section', { class: 'bd2-card is-me' }, h('small', null, L ? 'Yeni teklifin' : 'Senin teklifin'),
@@ -700,7 +702,7 @@ function deadlineDay() {
 }
 
 // ------------------------------------------------------------------ search
-const activeCount = (f) => ['q', 'pos', 'ageMin', 'ageMax', 'potMin', 'valueMin', 'valueMax', 'wageMax', 'contract', 'status', 'league', 'club', 'nat', 'heightMin', 'foot', 'budget', 'starsAb', 'starsPot'].filter((k) => (Array.isArray(f[k]) ? f[k].length : f[k] != null && f[k] !== '' && f[k] !== false)).length + (f.attrs?.length || 0);
+const activeCount = (f) => ['q', 'pos', 'ageMin', 'ageMax', 'potMin', 'valueMin', 'valueMax', 'wageMax', 'contract', 'status', 'league', 'club', 'nat', 'heightMin', 'foot', 'budget', 'interest', 'starsAb', 'starsPot'].filter((k) => (Array.isArray(f[k]) ? f[k].length : f[k] != null && f[k] !== '' && f[k] !== false)).length + (f.attrs?.length || 0);
 function filterPanel() {
   const f = ui.f; const set = (k, v) => { if (v === '' || v == null || (Array.isArray(v) && !v.length)) delete f[k]; else f[k] = v; refresh(); };
   const num = (k, label, o = {}) => h('input', { class: 'k-in k-in--num', type: 'number', inputmode: 'numeric', min: o.min, max: o.max, value: f[k] != null ? (o.div ? f[k] / o.div : f[k]) : '', placeholder: o.ph || '', 'aria-label': label, onchange: (e) => set(k, e.target.value === '' ? null : +e.target.value * (o.div || 1)) });
@@ -732,6 +734,7 @@ function filterPanel() {
       field('Uyruk', select([{ v: '', l: 'Hepsi' }, ...sel.nations().map((c) => ({ v: c, l: natName(c), icon: hasFlag(c) ? () => flag(c, 20) : null })).sort((a, b) => a.l.localeCompare(b.l, 'tr'))], f.nat || '', (v) => set('nat', v), { label: 'Uyruk' })),
       h('div', { class: 'sr-two' }, field('Boy en az (cm)', num('heightMin', 'Boy en az', { min: 150, max: 210 })), field('Ayak', select([{ v: '', l: 'Hepsi' }, { v: 'L', l: 'Sol' }, { v: 'R', l: 'Sağ' }, { v: 'B', l: 'İki ayak' }], f.foot || '', (v) => set('foot', v), { label: 'Ayak' }))),
       toggle('Yalnızca bütçeme uyanlar', !!f.budget, (v) => set('budget', v || null)),
+      toggle(tl('Sadece ilgili olanlar (≥%{n})', 'Interested players only (≥{n}%)', { n: ILGI_MIN }), !!f.interest, (v) => set('interest', v ? ILGI_MIN : null), 'Oyuncunun kulübüne gelme ihtimali: ilgi, rolü ve maaş bütçen'),
       n ? btn(`Filtreleri temizle (${n})`, { kind: 'ghost', size: 's', icon: 'x', onClick: () => { ui.f = { attrs: [], strict: false }; ui.sort = null; refresh(); } }) : null));
 }
 function saveSearchSheet(f) {
@@ -770,6 +773,26 @@ function statusBadges(p) {
   if (p.wantsAway) out.push(['Ayr', 'Ayrılmak istiyor', 'neg']);
   return out;
 }
+/** "İlgi %" (career/outlook.js): how likely the player is to sign for us, from the rules that decide it. */
+const ILGI_MIN = 50;
+const ILGI_WORD = { refuse: 'Reddeder', ok: 'İstekli', warn: 'Kararsız', neg: 'İlgisiz' };
+const ilgiSort = (p) => (!p.ilgi ? -2 : p.ilgi.refuses ? -1 : p.ilgi.pct);
+/** Tooltip / toast text: the verdict and the top reasons (what puts him off first). */
+export function ilgiText(o) {
+  if (!o) return '';
+  const head = o.refuses ? tl('Reddeder: kulübünüzle görüşmez', 'Refuses: will not talk to your club') : tl('İlgi %{n}: {w}', 'Interest {n}%: {w}', { n: o.pct, w: ILGI_WORD[o.tone] });
+  const rs = (o.reasons || []).map((r) => (r.neg ? tx(r.t) : `+ ${tx(r.t)}`));
+  return rs.length ? `${head} — ${rs.join(' · ')}` : head;
+}
+/** Compact badge: percentage on a tone (≥70 green, 40–69 amber, <40 red), a struck "no" sign for a hard refusal; tap for the reasons. */
+export function ilgiBadge(o, name = '') {
+  if (!o) return h('span', { class: 'trx-ilgi is-none', 'aria-hidden': 'true' }, '–');
+  const tip = ilgiText(o);
+  return h('button', { type: 'button', class: ['trx-ilgi', `is-${o.tone}`], 'data-tip': tip, 'aria-label': `${name ? name + ': ' : ''}${tip}`, 'data-test': 'ilgi',
+    onclick: (e) => { e.stopPropagation(); toast(tip, { key: 'ilgi', tone: o.tone === 'ok' ? null : o.tone === 'warn' ? 'warn' : 'neg' }); } },
+    o.refuses ? icon('x', { size: 12 }) : h('i', { 'aria-hidden': 'true' }, h('b', { style: { width: `${o.pct}%` } })),
+    h('span', null, o.refuses ? tl('Reddeder', 'Refuses') : `%${o.pct}`));
+}
 const GRADE_ORD = { 'A+': 6, A: 5, 'B+': 4, B: 3, C: 2, D: 1 };
 const QUICK = [
   { n: 'Sözleşmesi bitenler', k: 'contract', v: 'season' },
@@ -777,9 +800,10 @@ const QUICK = [
   { n: 'Serbest', k: 'status', v: 'free' },
   { n: '21 yaş altı', k: 'ageMax', v: 21 },
   { n: 'Bütçeme uygun', k: 'budget', v: true },
+  { n: 'İlgili olanlar (≥%50)', k: 'interest', v: 50 },
 ];
 // phone sort: the columns it sorts by are folded into the second line there
-const PHONE_SORT = [['', 'Önerilen sıralama'], ['value:-1', 'Değer (yüksek)'], ['value:1', 'Değer (düşük)'], ['ab:-1', 'Yetenek'], ['potS:-1', 'Potansiyel'], ['age:1', 'Yaş (genç)'], ['age:-1', 'Yaş (tecrübeli)'], ['name:1', 'Ad']];
+const PHONE_SORT = [['', 'Önerilen sıralama'], ['value:-1', 'Değer (yüksek)'], ['value:1', 'Değer (düşük)'], ['ab:-1', 'Yetenek'], ['potS:-1', 'Potansiyel'], ['ilgi:-1', 'İlgi (yüksek)'], ['age:1', 'Yaş (genç)'], ['age:-1', 'Yaş (tecrübeli)'], ['name:1', 'Ad']];
 function search() {
   const f = ui.f;
   const { starsAb, starsPot, ...portF } = f;
@@ -805,6 +829,7 @@ function search() {
     { k: 'age', phone: false, l: 'Yaş', num: true, w: '48px', sort: (p) => p.age, cell: (p) => p.age },
     { k: 'ab', phone: false, l: 'Yetenek', tip: 'Kulübüne göre şu anki seviyesi (5 yıldız)', sort: (p) => known(p, (x) => { const s = starsOf(x); return s.ab; }), cell: (p) => (seen(p) ? starRow(p, 'ab', { size: 's' }) : unknownCell()) },
     { k: 'potS', phone: false, l: 'Potansiyel', tip: 'Gözlemcinin potansiyel tahmini (açık kuyruk: emin değil)', sort: (p) => known(p, (x) => { const s = starsOf(x); return s.hi ?? s.ab; }), cell: (p) => (seen(p) ? starRow(p, 'pot', { size: 's' }) : unknownCell()) },
+    { k: 'ilgi', l: 'İlgi', w: '60px', cls: 'trx-c-ilgi', tip: 'Oyuncunun kulübüne gelme ihtimali (%): ilgisi, takımdaki yeri ve maaş bütçen. Dokun: nedenleri', sort: ilgiSort, cell: (p) => ilgiBadge(p.ilgi, p.name) },
     { k: 'ovr', l: 'Güç', num: true, hide: true, sort: (p) => p.ovr ?? (p.ovrR ? p.ovrR[1] : 0), cell: (p) => ovr(p) },
     { k: 'pot', l: 'Pot.', num: true, hide: true, sort: (p) => p.pot || 0, cell: (p) => pot(p) },
     ...attrCols,
@@ -824,7 +849,7 @@ function search() {
   const ids = new Set(all.map((p) => p.id)); for (const id of [...ui.picked]) if (!ids.has(id)) ui.picked.delete(id);
   const picked = [...ui.picked];
   const n = activeCount(f);
-  const quickOn = (q) => (q.k === 'budget' ? !!f.budget : f[q.k] === q.v);
+  const quickOn = (q) => (q.k === 'budget' ? !!f.budget : q.k === 'interest' ? !!f.interest : f[q.k] === q.v);
   const toggleQuick = (q) => { if (quickOn(q)) delete f[q.k]; else f[q.k] = q.v; refresh(); };
   const clearAll = () => { ui.f = { attrs: [], strict: false }; ui.sort = null; ui.seenOnly = false; refresh(); };
   const bulk = picked.length ? h('div', { class: 'trx-bulk', role: 'status' }, h('b', null, `${picked.length} oyuncu seçili`),

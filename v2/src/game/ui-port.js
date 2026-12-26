@@ -29,6 +29,7 @@ import * as contracts from '../career/contracts.js';
 import * as live from '../career/live-nego.js';
 import * as finance from '../career/finance.js';
 import { interestIn as interestOf } from '../career/valuation.js';
+import { outlookFor } from '../career/outlook.js';
 import * as board from '../career/board.js';
 import * as scouting from '../career/scouting.js';
 import * as training from '../career/training.js';
@@ -515,6 +516,8 @@ export const sel = {
       if (f.status === 'sale' && !(p.ext?.career?.listed)) continue;
       if (f.foot && p.foot !== f.foot) continue;
       if (f.heightMin && p.height < f.heightMin) continue;
+      // "İlgi %" (career/outlook.js, memoised per day and budgets): only players who would talk to us
+      if (f.interest && me != null && !((outlookFor(W, p.id, me)?.pct ?? 0) >= f.interest)) continue;
       const v = pview(p);
       if (f.potMin && !(v.pot && v.pot >= f.potMin)) continue;
       let approx = false, ok = true;
@@ -528,11 +531,15 @@ export const sel = {
       if (out.length >= 1500) break;
     }
     const sk = f.sort || (f.attrs?.length ? 'a:' + f.attrs[0].k : 'ovr'), dir = f.dir || -1;
-    const key = x => (sk === 'ovr' ? x.ovr ?? (x.ovrR ? x.ovrR[1] : 0) : sk === 'age' ? x.age : sk === 'value' ? x.value : sk === 'wage' ? x.wage : sk === 'name' ? x.name : sk === 'pot' ? x.pot || 0 : sk.startsWith('a:') ? (Array.isArray(x.at[sk.slice(2)]) ? x.at[sk.slice(2)][1] : x.at[sk.slice(2)] || 0) : 0);
+    const key = x => (sk === 'ovr' ? x.ovr ?? (x.ovrR ? x.ovrR[1] : 0) : sk === 'age' ? x.age : sk === 'value' ? x.value : sk === 'wage' ? x.wage : sk === 'name' ? x.name : sk === 'pot' ? x.pot || 0 : sk === 'ilgi' ? (me != null ? outlookFor(W, x.id, me)?.pct ?? -1 : 0) : sk.startsWith('a:') ? (Array.isArray(x.at[sk.slice(2)]) ? x.at[sk.slice(2)][1] : x.at[sk.slice(2)] || 0) : 0);
     out.sort((a, b) => { const ka = key(a), kb = key(b); return (ka < kb ? -1 : ka > kb ? 1 : 0) * dir; });
-    return out.slice(0, 400);
+    const res = out.slice(0, 400);
+    if (me != null) for (const x of res) x.ilgi = outlookFor(W, x.id, me);
+    return res;
   },
   shortlist: () => W.ui.shortlist.map(id => pview(P(id))).filter(Boolean),
+  /** "İlgi %": how likely the player is to sign for us {pct, tone, refuses, reasons[{t,neg}]} (null: own player / no club). */
+  signOutlook: pid => (myId() == null || !P(pid) ? null : outlookFor(W, +pid, myId())),
   searches: () => W.ui.searches,
   scouting: () => ({ assignments: safe(() => scouting.assignments(W)) || [], reports: Object.values(W.career?.scouting?.reports || {}), scouts: safe(() => scouting.scouts(W)) || [] }),
   offers() {
