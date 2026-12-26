@@ -170,6 +170,19 @@ export function roleWeights(g, roleId) {
   for (const k in out) out[k] = Math.round(out[k] / max * 100) / 100;
   RW.set(key, out); return out;
 }
+/** Thresholds on roleWeights (share of the role's heaviest weight): ana (primary) and yardımcı (secondary) attributes. */
+export const ROLE_KEY_CUT = { primary: 0.6, secondary: 0.3 };
+/**
+ * Key attributes of a role, straight from the engine weights (roleWeights): primary ≥ .6 and secondary ≥ .3 of the
+ * heaviest weight, each heaviest first (ties by key). Attributes below .3 barely move the rating and are not listed.
+ * @param {string} g slot group @param {string} roleId
+ * @returns {{ w: Record<string, number>, primary: string[], secondary: string[] }}
+ */
+export function roleKeyAttrs(g, roleId) {
+  const w = roleWeights(g, roleId);
+  const ks = Object.keys(w).sort((a, b) => w[b] - w[a] || (a < b ? -1 : 1));
+  return { w, primary: ks.filter((k) => w[k] >= ROLE_KEY_CUT.primary), secondary: ks.filter((k) => w[k] >= ROLE_KEY_CUT.secondary && w[k] < ROLE_KEY_CUT.primary) };
+}
 /** Roles that can be chosen for the highlight: the engine's role list with its slot groups. */
 export const roleList = () => Object.values(ROLES).map((r) => ({ id: r.id, name: r.name, g: r.g }));
 

@@ -25,3 +25,4 @@ export const loanState = (pid) => safe((w) => (w.players[pid] && w.me?.clubId !=
 export const squadForms = (ids, n = 5) => safe((w) => new Map(ids.map((id) => [id, I.formOf(w, id, n)])), new Map());
 export const roleWeights = (g, roleId) => I.roleWeights(g, roleId);
 export const roleList = () => I.roleList();
+export const roleKeyAttrs = (g, roleId) => I.roleKeyAttrs(g, roleId);

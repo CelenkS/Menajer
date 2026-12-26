@@ -1,7 +1,7 @@
 // Player and squad insight selectors (src/game/player-insight.js) on a small hand-built world. No DOM, no generation.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchLog, formOf, compOf, slotPos, strengthsOf, roleWeights, squadStatus, careerOf, medicalOf, squadDepth, squadPlan, positionsOf } from '../src/game/player-insight.js';
+import { matchLog, formOf, compOf, slotPos, strengthsOf, roleWeights, roleKeyAttrs, ROLE_KEY_CUT, squadStatus, careerOf, medicalOf, squadDepth, squadPlan, positionsOf } from '../src/game/player-insight.js';
 
 const at = (v = 10, o = {}) => Object.assign(Object.fromEntries(['fin', 'lon', 'pas', 'cro', 'dri', 'fir', 'tec', 'hea', 'tck', 'mar', 'fk', 'pen', 'cor', 'dec', 'ant', 'pos', 'otb', 'vis', 'com', 'cmp', 'con', 'wor', 'agg', 'bra', 'ldr', 'tea', 'fla', 'det', 'pac', 'acc', 'sta', 'str', 'agi', 'bal', 'jum', 'nat', 'ref', 'han', 'one', 'aer', 'kic', 'thr', 'cmd', 'ecc'].map((k) => [k, v])), o);
 const player = (id, o = {}) => ({ id, name: `P${id}`, born: '2000-01-01', nat: 'EN', pos: ['ST'], posR: { ST: 20 }, at: at(), ca: 120, pa: 140, clubId: 1, con: { wage: 1000, until: '2028-06-30', role: 'first' }, stats: {}, ...o });
@@ -48,6 +48,22 @@ test('strengths are high attributes that matter for the position, weaknesses low
 test('role weights read the engine weights back: a target forward needs heading and strength', () => {
   const w = roleWeights('ST', 'tm');
   assert.equal(w.hea, 1); assert.ok(w.str > 0.8); assert.equal(w.tck, undefined);
+});
+
+test('role key attributes split the engine weights into ana (≥ .6) and yardımcı (≥ .3), heaviest first', () => {
+  // Arrange: a target forward and a goalkeeper, read from the same weights roleRating uses
+  const tm = roleKeyAttrs('ST', 'tm'); const gk = roleKeyAttrs('GK', 'gk');
+  // Assert: the split follows the weights exactly
+  assert.deepEqual(tm.w, roleWeights('ST', 'tm'));
+  for (const k of tm.primary) assert.ok(tm.w[k] >= ROLE_KEY_CUT.primary, k);
+  for (const k of tm.secondary) assert.ok(tm.w[k] >= ROLE_KEY_CUT.secondary && tm.w[k] < ROLE_KEY_CUT.primary, k);
+  for (const k in tm.w) if (tm.w[k] < ROLE_KEY_CUT.secondary) assert.ok(!tm.primary.includes(k) && !tm.secondary.includes(k), k);
+  assert.equal(tm.primary[0], 'hea'); assert.ok(tm.primary.includes('str')); assert.ok(!tm.primary.includes('tck') && !tm.secondary.includes('tck'));
+  for (let i = 1; i < tm.primary.length; i++) assert.ok(tm.w[tm.primary[i - 1]] >= tm.w[tm.primary[i]]);
+  // goalkeepers get their own attributes: reflexes first, no outfield finishing
+  assert.equal(gk.primary[0], 'ref'); assert.ok(gk.primary.includes('han')); assert.ok(!gk.primary.includes('fin') && !gk.secondary.includes('fin'));
+  // a role's extra weights change the list: the sweeper keeper puts one-on-ones first
+  assert.equal(roleKeyAttrs('GK', 'sk').primary[0], 'one');
 });
 
 test('squad status marks a young player far below a high potential as a hot prospect', () => {

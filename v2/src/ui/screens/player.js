@@ -23,7 +23,7 @@ import { AREAS_TR, INTENSITY } from './training-data.js';
 import { guard } from './delegation.js';
 import * as D from './player-data.js';
 
-const ui = { tab: 'gen', role: '' };
+const ui = { tab: 'gen', role: '', pg: '', rolePid: null };
 const TABS = [['gen', 'Genel'], ['rep', 'Raporlar'], ['form', 'Form'], ['car', 'Kariyer'], ['con', 'Sözleşme'], ['dev', 'Gelişim'], ['med', 'Sağlık']];
 /** Older links: ?t=car was "Kariyer ve istatistik". */
 const TAB_ALIAS = { stats: 'form' };
@@ -46,8 +46,9 @@ const pctStars = (pct) => Math.max(0.5, Math.round(pct / 10) / 2);
 const fogHidden = (p) => !p.own && (p.kn ?? 100) < 25;
 
 // ------------------------------------------------------------------ attributes
-/** One attribute row: name, 1–20 bar, value, a small arrow when it moved in the last eight weeks. */
-function attrRow(k, v, mark, d) {
+/** One attribute row: name, 1–20 bar, value, a small arrow when it moved in the last eight weeks.
+ *  mark: position key (gold dot); rk: role key from the chosen role (1 ana, 2 yardımcı, green row + marker + tooltip). */
+function attrRow(k, v, mark, d, rk, roleName) {
   const L = lvl(v), n = num(v);
   const val = v == null ? h('span', { class: 'pa-v pa-v--x', 'data-tip': 'Bilinmiyor: gözlemci raporu gerekli' }, '–')
     : Array.isArray(v) ? h('span', { class: `pa-v pa-v--r pa-v--l${L}`, 'data-tip': 'Tahmini aralık' }, `${v[0]}–${v[1]}`)
@@ -56,36 +57,86 @@ function attrRow(k, v, mark, d) {
     v == null ? null : Array.isArray(v) ? h('i', { class: `pa-l${L}`, style: { left: `${(v[0] - 1) / 19 * 100}%`, width: `${Math.max(4, (v[1] - v[0]) / 19 * 100)}%` } })
       : h('i', { class: `pa-l${L}`, style: { width: `${Math.max(4, (n - 1) / 19 * 100)}%` } }));
   const arrow = d ? h('b', { class: ['pp-tr', d > 0 ? 'is-up' : 'is-dn'], 'data-tip': tl('Son 8 haftada {d}', 'Last 8 weeks: {d}', { d: `${d > 0 ? '+' : ''}${d}` }), 'aria-label': `${d > 0 ? '+' : ''}${d}` }, d > 0 ? '▲' : '▼') : null;
-  return h('li', { class: ['pa-row', mark === 1 && 'is-key', mark === 2 && 'is-key2'] }, h('span', { class: 'pa-n', title: ATTR[k] }, ATTR[k]), bar, h('span', { class: 'pp-av' }, arrow, val));
+  const rkTxt = rk === 1 ? 'Ana özellik' : rk === 2 ? 'Yardımcı özellik' : null;
+  const tip = rkTxt ? tl('{a}: {r} rolü için {w}', '{a}: {w} for the {r} role', { a: ATTR[k], r: roleName, w: rk === 1 ? 'çok önemli' : 'önemli' }) : ATTR[k];
+  return h('li', { class: ['pa-row', !rk && mark === 1 && 'is-key', !rk && mark === 2 && 'is-key2', rk === 1 && 'is-rk1', rk === 2 && 'is-rk2'], title: rkTxt ? tip : null },
+    h('span', { class: 'pa-n', title: tip }, rk ? h('i', { class: 'pa-rk', 'aria-hidden': 'true' }, rk === 1 ? '◆' : '◇') : null, ATTR[k], rkTxt ? h('span', { class: 'sr' }, ` (${tx(rkTxt)})`) : null), bar, h('span', { class: 'pp-av' }, arrow, val));
 }
-function attrColumn(g, p, marks, trend) {
+function attrColumn(g, p, hl, trend) {
   const vals = g.a.map((k) => num(p.at[k])).filter((v) => typeof v === 'number');
   const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
   return h('div', { class: 'pl-acol pa-col' }, h('div', { class: 'pa-col__h' }, h('b', null, g.n), avg != null ? h('span', { class: `pa-avg pa-l${lvl(avg)}`, 'data-tip': 'Grup ortalaması' }, fmt.dec(avg, 1)) : null),
-    h('ul', null, g.a.slice().sort((a, b) => ATTR[a].localeCompare(ATTR[b], 'tr')).map((k) => attrRow(k, p.at[k], marks[k] || 0, trend[k]))));
+    h('ul', null, g.a.slice().sort((a, b) => ATTR[a].localeCompare(ATTR[b], 'tr')).map((k) => attrRow(k, p.at[k], hl.pos[k] || 0, trend[k], hl.rk[k] || 0, hl.name))));
 }
-/** Which attributes to mark: the chosen role's engine weights (≥ .6 key, ≥ .3 useful), else the position's key list. */
-function attrMarks(p) {
-  if (ui.role) { const [g, r] = ui.role.split(':'); const w = D.roleWeights(g, r); const m = {}; for (const k in w) m[k] = w[k] >= 0.6 ? 1 : w[k] >= 0.3 ? 2 : 0; return m; }
-  return Object.fromEntries((KEY_ATTR[p.pos[0]] || []).map((k) => [k, 1]));
+
+// ------------------------------------------------------------------ role highlight
+/** Slot groups of his positions, natural first. */
+const groupsOf = (p) => [...new Set(p.pos.map((x) => POS_G[x]).filter(Boolean))];
+/** Roles of one slot group, best for him first (stars from the same roleRating the game uses) unless his ratings are hidden. */
+function groupRoles(p, g) {
+  const hide = fogHidden(p);
+  const list = D.roleList().filter((r) => r.g.includes(g)).map((r) => {
+    const v = hide ? null : sel.roleRating(p.id, g, r.id);
+    return { r, g, v, pct: v == null ? null : Math.round(Math.max(0, Math.min(100, (v - 6) / 12 * 100))) };
+  });
+  return hide ? list : list.sort((a, b) => b.v - a.v);
+}
+/** The highlighted role "G:id" for this player: kept while on his profile, the best role on arrival, '' when cleared. */
+function curRole(p) {
+  if (ui.rolePid !== p.id) {
+    ui.rolePid = p.id; const best = fogHidden(p) ? null : roleFit(p)[0];
+    const g0 = groupsOf(p)[0]; const r0 = best ? `${best.g}:${best.r.id}` : g0 ? `${g0}:${groupRoles(p, g0)[0]?.r.id}` : '';
+    ui.role = r0; ui.pg = r0.split(':')[0] || g0 || '';
+  }
+  const gs = groupsOf(p);
+  if (ui.role && !gs.includes(ui.role.split(':')[0])) ui.role = '';
+  if (!gs.includes(ui.pg)) ui.pg = gs[0] || '';
+  return ui.role;
+}
+const setRole = (v) => { ui.role = v; if (v) ui.pg = v.split(':')[0]; refresh(); };
+/** What to mark: role keys (green) from the role's engine weights when a role is chosen, else the position's key list (gold). */
+function highlight(p) {
+  const v = curRole(p);
+  if (v) {
+    const [g, id] = v.split(':'); const k = D.roleKeyAttrs(g, id); const rk = {};
+    for (const a of k.primary) rk[a] = 1; for (const a of k.secondary) rk[a] = 2;
+    return { rk, pos: {}, name: D.roleList().find((r) => r.id === id)?.name || '', keys: k };
+  }
+  return { rk: {}, pos: Object.fromEntries((KEY_ATTR[p.pos[0]] || []).map((k) => [k, 1])), name: '', keys: null };
+}
+/** Position tabs, role chips with his suitability stars, and the "important for this role" line. */
+function rolePicker(p, hl) {
+  const gs = groupsOf(p); if (!gs.length) return null;
+  const g = ui.pg; const roles = groupRoles(p, g);
+  const pickGroup = (x) => { ui.pg = x; const top = groupRoles(p, x)[0]; ui.role = top ? `${x}:${top.r.id}` : ''; refresh(); };
+  const names = (ks) => ks.map((k) => tx(ATTR[k])).join(', ');
+  return h('div', { class: 'pp-rp' },
+    h('div', { class: 'pp-rp__top' },
+      h('span', { class: 'pp-rp__lbl', id: 'pp-rp-lbl' }, 'Rol seç'),
+      gs.length > 1 ? seg(gs.map((x) => ({ v: x, l: POS_LABEL_G[x] || x })), g, pickGroup, { size: 's', label: 'Mevki' }) : h('span', { class: 'pp-rp__g' }, POS_LABEL_G[g] || g),
+      ui.role ? h('button', { type: 'button', class: 'pp-rp__clr k-lnk', onclick: () => setRole('') }, icon('x', { size: 12 }), 'Vurguyu kaldır') : null),
+    h('div', { class: 'pp-rp__roles', role: 'group', 'aria-labelledby': 'pp-rp-lbl' }, roles.map((x) => {
+      const v = `${g}:${x.r.id}`; const on = ui.role === v;
+      return h('button', { type: 'button', class: ['pp-rp__chip', on && 'is-on'], 'aria-pressed': String(on), title: on ? 'Vurguyu kaldırmak için tekrar dokun' : 'Bu rolün önemli özelliklerini vurgula',
+        onclick: () => setRole(on ? '' : v) }, h('span', { class: 'pp-rp__n' }, x.r.name), x.pct != null ? starsFix(pctStars(x.pct)) : null);
+    })),
+    hl.keys ? h('p', { class: 'pp-rp__keys' }, h('span', null, tl('{r} için önemli:', 'Important for {r}:', { r: hl.name })), ' ',
+      h('b', { class: 'pp-rp__k1' }, names(hl.keys.primary)), hl.keys.secondary.length ? h('span', { class: 'pp-rp__k2' }, `; ${names(hl.keys.secondary)}`) : null)
+      : h('p', { class: 'pp-rp__keys mu' }, 'Bir rol seçince o rol için önemli özellikler yeşille işaretlenir.'));
 }
 function attrPanel(p, fog, jobless) {
   const gk = p.pos[0] === 'GK';
   const shown = gk ? [GROUPS[3], GROUPS[1], GROUPS[2]] : GROUPS.filter((g) => g.k !== 'gk');
   const trend = p.own ? D.attrTrend(p.id) : {};
-  const roles = D.roleList().filter((r) => gk ? r.g.includes('GK') : !r.g.includes('GK'));
-  const mine = new Set(p.pos.map((x) => POS_G[x]));
-  const opts = [{ v: '', l: `Mevki kritikleri (${POS[p.pos[0]]?.[0] || ''})` },
-    ...roles.filter((r) => r.g.some((g) => mine.has(g))).map((r) => ({ v: `${r.g.find((g) => mine.has(g))}:${r.id}`, l: r.name })),
-    ...roles.filter((r) => !r.g.some((g) => mine.has(g))).map((r) => ({ v: `${r.g[0]}:${r.id}`, l: `${r.name} · ${POS_LABEL_G[r.g[0]] || ''}` }))];
-  if (ui.role && !opts.some((o) => o.v === ui.role)) ui.role = '';
+  const hl = highlight(p);
   const sub = fog ? (p.kn < 25 ? (jobless ? 'İlk izlenim: geniş tahmini aralıklar. Bir kulübe geçip gözlemci gönderince daralır.' : 'İlk izlenim: geniş tahmini aralıklar. Gözlemci gönder, aralıklar daralsın.') : 'Çizgili değerler tahmini aralık; gözlem arttıkça daralır.')
     : Object.keys(trend).length ? 'Ok: son 8 haftada değişen özellik' : null;
-  return panel('Özellikler', { sub, cls: 'pl-attrs pp-attrs', action: h('label', { class: 'pp-rolesel' }, h('span', null, 'Rol vurgusu'),
-    select(opts, ui.role, (v) => { ui.role = v; refresh(); }, { label: 'Rol vurgusu' })) },
-  h('div', { class: 'pl-acols' }, shown.map((g) => attrColumn(g, p, attrMarks(p), trend))),
+  return panel('Özellikler', { sub, cls: 'pl-attrs pp-attrs' },
+  rolePicker(p, hl),
+  h('div', { class: 'pl-acols' }, shown.map((g) => attrColumn(g, p, hl, trend))),
   h('div', { class: 'pa-leg' }, [[5, '17–20'], [4, '14–16'], [3, '10–13'], [2, '6–9'], [1, '1–5']].map(([b, l]) => h('span', null, h('i', { class: `pa-l${b}` }), l)),
-    h('span', null, h('i', { class: 'pa-lk' }), ui.role ? 'Rol için kritik' : 'Mevki için kritik'), ui.role ? h('span', null, h('i', { class: 'pa-lk2' }), 'Rol için yararlı') : null,
+    hl.keys ? [h('span', { class: 'pa-leg__rk' }, h('i', { class: 'pa-lrk1', 'aria-hidden': 'true' }, '◆'), 'Ana özellik'), h('span', { class: 'pa-leg__rk' }, h('i', { class: 'pa-lrk2', 'aria-hidden': 'true' }, '◇'), 'Yardımcı özellik')]
+      : h('span', null, h('i', { class: 'pa-lk' }), 'Mevki için kritik'),
     fog ? h('span', null, h('i', { class: 'pa-lr' }), 'Tahmini aralık') : null));
 }
 const POS_LABEL_G = { GK: 'Kaleci', CB: 'Stoper', FB: 'Bek', WB: 'Kanat bek', DM: 'Ön libero', CM: 'Orta saha', WM: 'Kenar orta saha', W: 'Kanat', AM: 'On numara', ST: 'Forvet' };
@@ -128,9 +179,13 @@ function posStrength(list) {
 }
 function rolesPanel(p) {
   if (fogHidden(p)) return null;
-  const list = roleFit(p);
-  return panel('Rol uyumu', { sub: 'Mevkilerindeki en uygun roller' }, h('ul', { class: 'pp-roles' }, list.map(({ r, pct }, i) => h('li', { class: i === 0 ? 'is-best' : '' },
-    h('span', { class: 'pp-roles__n' }, r.name, i === 0 ? h('small', null, 'Önerilen') : null), starsFix(pctStars(pct)), h('b', { class: 'num' }, pct)))));
+  const list = roleFit(p); const cur = ui.tab === 'gen' ? curRole(p) : null;
+  return panel('Rol uyumu', { sub: ui.tab === 'gen' ? 'En uygun roller · dokun, özellikleri vurgulansın' : 'Mevkilerindeki en uygun roller' }, h('ul', { class: 'pp-roles' }, list.map(({ r, g, pct }, i) => {
+    const v = `${g}:${r.id}`; const on = cur === v;
+    const body = [h('span', { class: 'pp-roles__n' }, r.name, i === 0 ? h('small', null, 'Önerilen') : null), starsFix(pctStars(pct)), h('b', { class: 'num' }, pct)];
+    return h('li', { class: [i === 0 && 'is-best', on && 'is-on'] }, ui.tab === 'gen'
+      ? h('button', { type: 'button', class: 'pp-roles__b', 'aria-pressed': String(on), title: 'Bu rolün önemli özelliklerini vurgula', onclick: () => setRole(on ? '' : v) }, body) : body);
+  })));
 }
 /** Five stars for a fixed value (0.5 steps), styled like the ability stars. */
 function starsFix(v) {

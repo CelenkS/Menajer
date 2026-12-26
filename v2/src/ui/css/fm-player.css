@@ -47,3 +47,44 @@
 
 @media (max-width:1279px){ .pl-acol.pa-col li.pa-row{grid-template-columns:minmax(0,1fr) 36px 36px;gap:8px} }
 @media (max-width:720px){ .pa-sum{grid-template-columns:1fr} .pl-acol.pa-col li.pa-row{grid-template-columns:minmax(0,1fr) 60px 40px;height:36px} }
+
+/* Rol vurgusu: seçilen rolün ana (koyu yeşil, ◆) ve yardımcı (açık yeşil, ◇) özellikleri. Değer rengi korunur;
+   yalnızca satır zemini, sol çizgi, işaret ve etiket kalınlığı değişir (renk tek başına taşımaz). */
+.pl-acol.pa-col li.pa-row.is-rk1{background:color-mix(in srgb,var(--good,#3CC48B) 20%,transparent);box-shadow:inset 3px 0 0 var(--good,#3CC48B)}
+.pl-acol.pa-col li.pa-row.is-rk2{background:color-mix(in srgb,var(--good,#3CC48B) 8%,transparent);box-shadow:inset 3px 0 0 color-mix(in srgb,var(--good,#3CC48B) 45%,transparent)}
+.pl-acol.pa-col li.pa-row.is-rk1:hover{background:color-mix(in srgb,var(--good,#3CC48B) 26%,transparent)}
+.pl-acol.pa-col li.pa-row.is-rk2:hover{background:color-mix(in srgb,var(--good,#3CC48B) 13%,transparent)}
+.pa-row.is-rk1 .pa-n{color:var(--tx);font-weight:700;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--good,#3CC48B) 70%,transparent);text-decoration-thickness:2px;text-underline-offset:3px}
+.pa-row.is-rk2 .pa-n{color:var(--tx);font-weight:600}
+.pa-rk{font-style:normal;font-size:10px;margin-right:5px;color:var(--good-tx,#5FD7A2);display:inline-block;width:10px}
+.pa-leg__rk i{width:auto!important;height:auto!important;background:none!important;font-style:normal;font-size:11px;color:var(--good-tx,#5FD7A2)}
+.pa-leg__rk:first-of-type{padding:1px 6px;border-radius:4px;background:color-mix(in srgb,var(--good,#3CC48B) 20%,transparent)}
+.pa-leg__rk+.pa-leg__rk{padding:1px 6px;border-radius:4px;background:color-mix(in srgb,var(--good,#3CC48B) 8%,transparent)}
+
+/* Rol seçici */
+.pp-rp{display:flex;flex-direction:column;gap:10px;margin:0 0 var(--sp-4,16px);padding:12px 14px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid var(--rule)}
+.pp-rp__top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.pp-rp__lbl{font:700 10px/1 var(--f-head,inherit);letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
+.pp-rp__g{font-size:13px;font-weight:600;color:var(--tx)}
+.pp-rp__clr{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:12px;background:none;border:0;cursor:pointer;color:var(--mu);padding:4px 2px}
+.pp-rp__clr:hover{color:var(--tx)}
+.pp-rp__roles{display:flex;flex-wrap:wrap;gap:6px}
+.pp-rp__chip{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:4px 10px;border-radius:8px;border:1px solid var(--rule2,var(--rule));background:rgba(255,255,255,.04);color:var(--tx2,#C4CAD6);font:inherit;font-size:13px;cursor:pointer}
+.pp-rp__chip:hover{background:rgba(255,255,255,.08);color:var(--tx)}
+.pp-rp__chip.is-on{border-color:var(--good,#3CC48B);background:color-mix(in srgb,var(--good,#3CC48B) 16%,transparent);color:var(--tx);font-weight:600}
+.pp-rp__chip.is-on .pp-rp__n::before{content:"✓ ";color:var(--good-tx,#5FD7A2)}
+.pp-rp__chip:focus-visible,.pp-roles__b:focus-visible{outline:2px solid var(--good,#3CC48B);outline-offset:2px}
+.pp-rp__keys{margin:0;font-size:13px;line-height:1.45;color:var(--tx2,#C4CAD6)}
+.pp-rp__k1{color:var(--good-tx,#5FD7A2);font-weight:700}
+.pp-rp__k2{color:var(--tx2,#C4CAD6)}
+.pp-roles li:has(.pp-roles__b){display:block;padding:0}
+.pp-roles__b{display:grid;grid-template-columns:minmax(0,1fr) auto 30px;gap:10px;align-items:center;width:100%;padding:8px 0;font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+.pp-roles li:has(.pp-roles__b):hover{background:rgba(255,255,255,.03)}
+.pp-roles li.is-on{box-shadow:inset 3px 0 0 var(--good,#3CC48B);background:color-mix(in srgb,var(--good,#3CC48B) 10%,transparent)}
+.pp-roles li.is-on .pp-roles__b{padding-left:10px;padding-right:6px}
+@media (max-width:720px){
+  .pp-rp{padding:10px}
+  .pp-rp__roles{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -10px;padding:0 10px 2px}
+  .pp-rp__roles::-webkit-scrollbar{display:none}
+  .pp-rp__chip{flex:none;min-height:36px}
+}

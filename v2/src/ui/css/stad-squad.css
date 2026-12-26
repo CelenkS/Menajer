@@ -68,9 +68,6 @@ a.pp-m:hover{color:var(--gold2,var(--acc-tx))}
 .pp-ov{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;align-items:start}
 .pp-ov__main,.pp-ov__side{display:flex;flex-direction:column;gap:20px;min-width:0}
 .pp-grid{gap:20px;align-items:start}
-.pp-rolesel{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--mu)}
-.pp-rolesel>span{font:700 10px/1 var(--f-head);letter-spacing:.14em;text-transform:uppercase;white-space:nowrap}
-.pp-rolesel .k-pick{min-width:200px;max-width:240px}
 .pp-av{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px}
 .pp-tr{font-size:8.5px;line-height:1}
 .pp-tr.is-up{color:var(--good-tx,var(--good))} .pp-tr.is-dn{color:var(--neg-tx,var(--neg))}
@@ -223,8 +220,6 @@ b.pp-tr{font-size:12px}
   .pp-sw2,.pp-form{grid-template-columns:minmax(0,1fr)}
   .pp-rep__top{grid-template-columns:auto minmax(0,1fr)}
   .pp-rep__top .pp-verdict{grid-column:1/-1}
-  .pp-rolesel>span{display:none}
-  .pp-rolesel .k-pick{min-width:0;max-width:170px}
   .pp-bars{height:120px;gap:4px}
   .pp-tb{font-size:12.5px} .pp-tb td,.pp-tb th{padding-left:4px;padding-right:4px}
   .pp-hap li{grid-template-columns:minmax(0,1fr) 70px 36px}
