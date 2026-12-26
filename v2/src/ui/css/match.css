@@ -17,10 +17,10 @@
 
 
 /* ---------- control bar: four groups by purpose (playback · team · view · sound), then panel and "Sonuca git" ---------- */
-.mx-ctl{grid-area:ctl;display:flex;align-items:center;gap:6px;padding:8px 12px;background:var(--mx-s1);border-top:1px solid var(--mx-rule);overflow-x:auto;scrollbar-width:none}
+.mx-ctl{grid-area:ctl;display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--mx-bg);border-top:1px solid var(--mx-rule);overflow-x:auto;scrollbar-width:none}
 .mx-ctl *{white-space:nowrap}
 .mx-btn{height:36px;min-width:36px;padding:0 12px;border-radius:var(--r-m,6px);border:0;box-shadow:inset 0 0 0 1px var(--mx-rule2);background:transparent;cursor:pointer;font-weight:var(--mx-semi);font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:8px;color:var(--mx-tx)}
-.mx-btn:hover{background:var(--mx-s2)} .mx-btn:focus-visible{outline:2px solid var(--mx-acc);outline-offset:2px}
+.mx-btn:hover{background:var(--mx-s2)} .mx-btn:focus-visible{outline:2px solid var(--mx-acc);outline-offset:2px;position:relative;z-index:1}
 .mx-btn[disabled]{opacity:.45;cursor:default}
 .mx-btn--on{background:var(--mx-s3);box-shadow:inset 0 0 0 1px var(--mx-rule2)}
 .mx-btn--pri{background:var(--mx-acc);box-shadow:none;color:var(--mx-acc-on)} .mx-btn--pri:hover{background:var(--mx-acc-tx)}
@@ -29,27 +29,31 @@
 .mx-play:hover{background:var(--mx-acc-tx)} .mx-play .mx-ic{width:22px;height:22px}
 .mx-seg{display:flex;gap:2px;padding:3px;border-radius:var(--r-m,6px);box-shadow:inset 0 0 0 1px var(--mx-rule);flex:none}
 .mx-seg .mx-btn{height:32px;box-shadow:none;color:var(--mx-tx2);border-radius:4px;padding:0 9px}
-.mx-seg .mx-btn--on{background:var(--mx-s3);color:var(--mx-tx)}
+.mx-seg .mx-btn--on{background:color-mix(in srgb,var(--mx-acc) 20%,var(--mx-s2));color:var(--mx-acc-tx);font-weight:var(--mx-bold)}
 .mx-seg--wrap{flex-wrap:wrap;gap:6px;margin:6px 0;box-shadow:none;padding:0} .mx-seg--wrap .mx-btn{height:32px;font-size:13px;box-shadow:inset 0 0 0 1px var(--mx-rule2)}
 .mx-chip{height:30px;font-size:13px;padding:0 11px;border-radius:var(--r-s,4px)}
 .mx-chip.mx-btn--on{background:var(--mx-tx);color:#0E1416;box-shadow:none}
 .mx-ib{flex:none} .mx-ib span{font-weight:var(--mx-semi)}
-/* groups: a thin rule between them; the team group sits on a tray in the club colour (these are your decisions) */
-.mx-g{position:relative;display:flex;align-items:center;gap:6px;flex:none;padding:0 8px}
-.mx-g+.mx-g::before{content:"";position:absolute;left:-4px;top:8px;bottom:8px;width:1px;background:var(--mx-rule)}
-.mx-g--play{padding-left:0}
-.mx-g--team{padding:4px 6px;margin:0 4px;border-radius:10px;background:color-mix(in srgb,var(--club-ui,#6E9BE6) 13%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--club-ui,#6E9BE6) 30%,transparent)}
+/* groups: each cluster on its own tray (playback · team decisions · view · sound · panel and finish); the team tray is
+   tinted in the club colour (these are your decisions) */
+.mx-g{position:relative;display:flex;align-items:center;gap:4px;flex:none;padding:3px;border-radius:10px;background:var(--mx-s1);box-shadow:inset 0 0 0 1px var(--mx-rule)}
+.mx-g--play{padding-right:6px}
+.mx-g--play .mx-seg{box-shadow:none;padding:0 2px}
+.mx-g--team{padding:3px 6px 3px 3px;margin:0;border-radius:10px;background:color-mix(in srgb,var(--club-ui,#6E9BE6) 13%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--club-ui,#6E9BE6) 30%,transparent)}
 .mx-g--team::before,.mx-g--team+.mx-g::before{display:none}
 .mx-g--team .mx-btn:not(.mx-hlchip){box-shadow:none;background:rgba(233,240,238,.06)} .mx-g--team .mx-btn:not(.mx-hlchip):hover{background:rgba(233,240,238,.12)}
 .mx-g--view{margin-left:auto}
-.mx-g--end{padding-right:0}
+.mx-g--end{background:none;box-shadow:none;padding:0}
+.mx-skipbtn{color:var(--mx-acc-tx);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mx-acc) 45%,transparent)}
+.mx-skipbtn:hover{background:color-mix(in srgb,var(--mx-acc) 14%,transparent);color:var(--mx-acc-tx)}
 .mx-subs{display:flex;align-items:center;gap:6px;flex:none} .mx-subs small{color:var(--mx-tx2);font-size:12px;font-weight:var(--mx-semi);padding:2px 6px;border-radius:4px;background:rgba(233,240,238,.08)}
 /* toolbar buttons: icon over a short label */
 .mx-tb{flex-direction:column;gap:3px;height:46px;min-width:48px;padding:0 5px;box-shadow:none;color:var(--mx-tx2);border-radius:6px}
 .mx-tb .mx-ic{width:19px;height:19px}
 .mx-tb__l{font-size:11px;font-weight:var(--mx-semi);line-height:1;letter-spacing:.01em}
 .mx-tb:hover{color:var(--mx-tx)}
-.mx-tb.mx-btn--on{background:var(--mx-s2);color:var(--mx-tx);box-shadow:inset 0 -2px 0 var(--mx-acc)}
+.mx-tb.mx-btn--on{background:color-mix(in srgb,var(--mx-acc) 13%,transparent);color:var(--mx-acc-tx);box-shadow:inset 0 -2px 0 var(--mx-acc)}
+.mx-tb.mx-btn--on .mx-tb__l{color:var(--mx-tx)}
 .mx-skipbtn{min-width:62px}
 /* chips that open a small menu: "İzleme" (how much of the match) and "Bağırış" (touchline shout) */
 .mx-hlchip{display:inline-flex;padding:0 10px;height:40px;gap:8px}
@@ -385,12 +389,15 @@ button.mx-sq__r{cursor:pointer} button.mx-sq__r:hover{background:var(--mx-s2)} b
   .mx-tabx{display:grid}
   .mx-pane{flex:1;min-height:0;overflow:auto;padding:12px 14px 14px}
   .mx-ctl{padding:7px 12px;z-index:4}
-  .mx-w--tk{grid-area:tk;display:grid;gap:2px;align-content:center;min-height:52px;padding:6px 16px;background:var(--mx-bg);border-top:1px solid var(--mx-rule)}
+  .mx-w--tk{grid-area:tk;display:grid;gap:3px;align-content:center;min-height:58px;padding:7px 16px;background:var(--mx-s1);border-top:1px solid var(--mx-rule)}
   .mx-w--tk[hidden]{display:grid;visibility:hidden}
-  .mx-w__l{margin:0;display:grid;grid-template-columns:30px 4px minmax(0,1fr);gap:8px;align-items:center;font-size:13px;line-height:1.35;color:var(--mx-mu)}
+  .mx-w__l{margin:0;display:grid;grid-template-columns:38px 4px minmax(0,1fr);gap:10px;align-items:center;font-size:13px;line-height:1.35;color:var(--mx-mu)}
   .mx-w__l span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .mx-w__l b{text-align:right;font-weight:var(--mx-semi)}
-  .mx-w__l.is-new{color:var(--mx-tx);font-weight:var(--mx-semi)}
+  .mx-w__l.is-new{order:-1;color:var(--mx-tx);font-weight:var(--mx-semi);font-size:15px}
+  .mx-w__l.is-new b{justify-self:end;padding:1px 6px;border-radius:4px;background:var(--mx-s3);color:var(--mx-acc-tx)}
+  .mx-w__l.is-new.mx-fi--goal b{background:var(--mx-acc);color:var(--mx-acc-on)}
+  .mx-w__l .mx-fi__g{height:14px;width:4px;border-radius:2px}
   .mx--cere .mx-top{opacity:.35}
 }
 @media (min-width:1000px) and (max-width:1439px) and (min-height:521px){

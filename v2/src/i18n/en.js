@@ -5247,4 +5247,7 @@ export const EN = {
 "Kart sıkıntısı":"Card trouble",
 "Hat-trick":"Hat-trick",
 "Başla":"Start",
+// Live match board redesign (src/ui/screens/match.js)
+"Oyunun akışı ve önemli anlar":"Flow of play and key moments","Önemli anlar burada dakikasıyla listelenir.":"Key moments are listed here with their minute.","Henüz gol, kart ya da değişiklik yok.":"No goals, cards or substitutions yet.",
+"Takımın en iyisi":"Team's best so far","Yardımcı önerisi":"Assistant's suggestion","Maç istatistikleri":"Match stats","Maçta olanlar":"Match events","Ortalama konumlar":"Average positions","Canlı puan durumu":"Live table",
 };
