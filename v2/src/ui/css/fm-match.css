@@ -19,14 +19,17 @@
 .mx-board.is-grid .mx-bflow{grid-area:flow}
 /* side column: stats (as tall as their rows), the best ratings, then the events taking what is left; with no events yet
    the column packs to the top. Wide: stats on the left, ratings, events (and the assistant) on the right. */
-.mx-board.is-grid .mx-board__side{grid-auto-rows:auto;grid-area:side;gap:10px;grid-template-rows:fit-content(62%) auto minmax(120px,1fr) auto;align-content:stretch}
-.mx-board.is-grid .mx-board__side:has(.mx-bp--ev.is-empty){grid-template-rows:none;grid-auto-rows:max-content;align-content:start}
+.mx-board.is-grid .mx-board__side{grid-auto-rows:auto;grid-area:side;gap:10px;grid-template-rows:minmax(0,1fr) auto fit-content(40%) auto;align-content:stretch}
+.mx-board.is-grid:not(.is-wideside) .mx-bp--st{align-self:start;max-height:100%}
+.mx-board.is-grid .mx-board__side:has(.mx-bp--ev.is-empty){grid-template-rows:fit-content(64%) auto auto auto;align-content:start}
 .mx-board.is-grid.is-wideside .mx-board__side{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-auto-rows:auto;align-content:stretch}
 .mx-board.is-grid.is-wideside .mx-bp--st{grid-column:1;grid-row:1 / -1;align-self:start;max-height:100%}
 .mx-board.is-grid.is-wideside .mx-board__side>.mx-bp:not(.mx-bp--st){grid-column:2}
 .mx-board.is-grid.is-wideside .mx-board__side:has(.mx-bp--ev.is-empty){grid-template-rows:auto auto 1fr}
 .mx-board.is-grid.is-wideside .mx-board__side:has(.mx-bp--ev.is-empty) .mx-bp--ev{align-self:start}
-.mx-board.is-grid.is-tipside:not(.is-wideside) .mx-board__side{grid-template-rows:fit-content(48%) auto minmax(100px,1fr) fit-content(30%)}
+/* a short window (narrow pitch column, the assistant beside the events): the best ratings make way, the Kadro tab has them */
+.mx-board.is-grid.is-tipside:not(.is-wideside) .mx-board__side{grid-template-rows:minmax(0,1fr) fit-content(36%) fit-content(34%)}
+.mx-board.is-grid.is-tipside:not(.is-wideside) .mx-bp--top{display:none}
 .mx-board.is-grid .mx-board__low{grid-auto-rows:auto;grid-area:low;gap:10px;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);height:clamp(184px,21vh,240px)}
 .mx-board.is-grid .mx-board__low>.mx-bp{min-height:0}
 .mx-board.is-grid .mx-bp--live{grid-area:live;justify-content:center;padding:0;background:none}
@@ -36,7 +39,7 @@
 .mx-board.is-grid .mx-ap{flex:1;min-height:0;display:flex;justify-content:center}
 .mx-board.is-grid .mx-ap svg{width:auto;height:100%;max-width:100%}
 /* compact stat rows on the wide board: values either side of the label, the split bar under them */
-.mx-board.is-grid .mx-sb__r{grid-template-columns:58px minmax(0,1fr) 58px;grid-template-rows:auto auto;row-gap:4px;padding:5px 0}
+.mx-board.is-grid .mx-sb__r{grid-template-columns:58px minmax(0,1fr) 58px;grid-template-rows:auto auto;row-gap:3px;padding:4px 0}
 .mx-board.is-grid .mx-sb__r small{grid-column:2;grid-row:1;margin:0;align-self:center}
 .mx-board.is-grid .mx-sb__r>b{grid-row:1} .mx-board.is-grid .mx-sb__r>b:first-of-type{grid-column:1} .mx-board.is-grid .mx-sb__r>b:last-child{grid-column:3}
 .mx-board.is-grid .mx-sb__bar{grid-column:1 / -1;grid-row:2}
@@ -236,7 +239,9 @@
 .mx-sq__star{margin-left:4px;color:var(--mx-acc-tx);font-size:11px;line-height:1}
 
 /* board open on desktop: the side panel's xG / possession strip would repeat what the board shows */
-@media (min-width:1000px) and (min-height:521px){ .mx--board .mx-flow{display:none} }
+.mx--board .mx-flow{display:none}
+/* a short desktop window: the stats keep their rows, the best ratings (also in the Kadro tab) make way */
+@media (max-height:940px){ .mx-board.is-grid:not(.is-wideside) .mx-bp--top{display:none} }
 
 /* a narrow board (tablet with the match centre beside it, a phone): the scoreboard stacks crest over name, the flow
    strip runs full width under it */

@@ -396,7 +396,7 @@ export function mountMatch(root, o) {
   const live = h('section', { class: 'mx-bp mx-bp--live', 'aria-label': 'Canlı 2D saha' }, h('div', { class: 'mx-live' }, liveCv, liveCap, liveToast, liveKey));
   const infoById = new Map();
   const b2 = createBoard2d(liveCv, { kits, info: (id) => { let r = infoById.get(id); if (!r) { const p = S.players.find((q) => q.id === id); if (!p) return null; r = { num: p.num, gk: !!p.gk, side: p.side, name: nameOf(id) || p.short || p.name }; infoById.set(id, r); } return r; } });
-  const liveRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => b2.resize()) : null; if (liveRo) liveRo.observe(liveCv);
+  let liveRaf = 0; const liveRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (!liveRaf) liveRaf = requestAnimationFrame(() => { liveRaf = 0; b2.resize(); }); }) : null; if (liveRo) liveRo.observe(liveCv);
   // the board's scoreboard: crests, names, score, clock and period, the scorers under each club (always on top)
   const SB = scoreboardEl();
   // the match's story beside the scoreboard: momentum columns on a minute axis with the goals, cards and substitutions
@@ -428,7 +428,8 @@ export function mountMatch(root, o) {
     // keeps the average positions and the table at a readable width
     const tipSide = w < 760; board.classList.toggle('is-tipside', tipSide); if (tipSide) tipTo(bSide); else tipTo(bLow, BP.tbl.el);
   }
-  const boardRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitBoard()) : null; if (boardRo) boardRo.observe(board);
+  // fitted on the next frame: changing the grid inside the observer's own callback would loop ("ResizeObserver loop")
+  let fitRaf = 0; const boardRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (!fitRaf) fitRaf = requestAnimationFrame(() => { fitRaf = 0; fitBoard(); }); }) : null; if (boardRo) boardRo.observe(board);
   function setBoard(on, keep, auto) {
     if (!!on === st.board) return;
     st.board = !!on; root.classList.toggle('mx--board', st.board); board.hidden = !st.board; infoById.clear(); b2.clearTrail();
@@ -451,6 +452,7 @@ export function mountMatch(root, o) {
     return h('div', { class: 'mx-sb' },
       h('div', { class: 'mx-sb__hd' }, h('b', null, h('i', { style: { background: sideCol(0) } }), AB[0]), h('b', null, AB[1], h('i', { style: { background: sideCol(1) } }))),
       keys.map((k) => { const r = sp.find((x) => x.k === k); if (!r) return null; const a = +r.a || 0, b = +r.b || 0, t = a + b;
+        if ((k === 'yel' || k === 'red') && !t) return null;   // no cards yet: no row
         const lead = NOLEAD.has(k) || a === b ? -1 : a > b ? 0 : 1;
         return h('div', { class: 'mx-sb__r' + (lead === 0 ? ' is-l0' : lead === 1 ? ' is-l1' : '') + (NOLEAD.has(k) ? ' is-neg' : '') }, h('small', null, k === 'xg' ? 'xG (gol beklentisi)' : r.label), h('b', null, r.fa),
           h('span', { class: 'mx-sb__bar', 'aria-hidden': 'true' }, h('span', null, h('i', { style: { width: `${t ? a / t * 100 : 0}%`, background: sideCol(0) } })), h('span', null, h('i', { style: { width: `${t ? b / t * 100 : 0}%`, background: sideCol(1) } }))),
