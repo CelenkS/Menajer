@@ -680,6 +680,9 @@ function defendShape(m, T, c) {
     // back-line defenders do not follow their man out of the line while the ball is wide near our box (they mark goal-side
     // from the line; a winger's cross is defended from the box, not from 22 m)
     if (wideDanger && dD <= 0.15 && !pressers.has(p)) ax = Math.min(ax, line + 2.5);
+    // back-line defenders on their zone step with the line as one (urgent hysteresis and glide, at their own pace): a calm
+    // target held a metre short of the line left the last line ragged and the offside line a step deep
+    if (tb(m).LHOLD && dD <= 0.15 && !pressers.has(p) && !boxMark.has(p)) p._line = true;
     fin.push([p, ax, ay, urg, zoneX, zoneY]);
   }
   // no swarming: around the ball one man presses, one covers (plus a lane cutter at most); everybody else whose job drew him
@@ -712,7 +715,7 @@ function defendShape(m, T, c) {
     }
   }
   // set target: convert our-frame (own goal at 0) to attacking frame (ax' = L - ax)
-  for (const [p, ax, ay, urg] of fin) { setT(m, p, clamp(ax, 1, L - 1), clamp(ay, 1.2, W - 1.2), urg, !!p._snap); p._snap = false; }
+  for (const [p, ax, ay, urg] of fin) { setT(m, p, clamp(ax, 1, L - 1), clamp(ay, 1.2, W - 1.2), urg, p._snap ? true : p._line ? 'line' : false); p._snap = false; p._line = false; }
 }
 
 function gkPos(m, p, c, line) {

@@ -195,7 +195,7 @@ function teamShape(T, P, k, bx, by) {
 
 /** Engine knobs the map reads (match calibration constants). */
 function knobs(m) {
-  return { mAtk: m.kMentAtk ?? 0, line: m.kLine || 0, lDrop: m.kLDrop ?? 0, defMent: m.kDefMent || 0, depth: m.kDepth ?? 1, shf: m.kShf ?? 0.6, shc: m.kShc ?? 16,
+  return { mAtk: m.kMentAtk ?? 0, line: (m.kLine || 0) + tb(m).LADJ, lDrop: m.kLDrop ?? 0, defMent: m.kDefMent || 0, depth: m.kDepth ?? 1, shf: m.kShf ?? 0.6, shc: m.kShc ?? 16,
     cbW: m.kCbW ?? 0.72, tuck: m.kTuck ?? 0.3, bal: tb(m).BAL };
 }
 
@@ -205,9 +205,12 @@ function knobs(m) {
  * the ball, PRST press-trigger threshold (tactic intensity × cue clarity), PRSH press commitment (s), LINEV top speed of the
  * block's dynamic line offset (m/s), HYSTU urgent-job hysteresis (m), TGVU top glide speed of an urgent target (m/s), PINS how far
  * short of the last defender a centre-forward pins the centre-backs in the progression phase (m), PRSK presser keeps his job (m
- * head start), BOXK box marker keeps his man (m head start).
+ * head start), BOXK box marker keeps his man (m head start), MSPOT goal-side marking spot (markSpot) on/off, PTRIG team press
+ * triggers on/off, LHOLD back-line zone targets step with the line (urgent hysteresis and glide), LADJ out-of-possession line
+ * height on top of the engine's LINE (m). Calibrated against main 148a41b (200 matches): PINS 2, LHOLD 1, LADJ 1 keep corners,
+ * crosses and offsides within 5% of the pre-team-brain shape.
  */
-export const TB = { BAL: 0.15, TBI: 0.8, TBO: 0.6, PRST: 0.85, PRSH: 1.5, LINEV: 4, HYSTU: 0.6, TGVU: 7.2, PINS: 5, PRSK: 3, BOXK: 4, MSPOT: 1, PTRIG: 1 };
+export const TB = { BAL: 0.15, TBI: 0.8, TBO: 0.6, PRST: 0.85, PRSH: 1.5, LINEV: 4, HYSTU: 0.6, TGVU: 7.2, PINS: 2, PRSK: 3, BOXK: 4, MSPOT: 1, PTRIG: 1, LHOLD: 1, LADJ: 1 };
 /** Knobs of a match (cached). */
 export function tb(m) { return m._tb || (m._tb = { ...TB, ...(m.o && m.o.tune ? m.o.tune : {}) }); }
 
@@ -375,13 +378,14 @@ export function commit(m, p, x, y, urg, snap) {
   // second); the team brain does not pull them back to a shape spot in between (that flip-flopped their target every update)
   const b = m.ball;
   if (b.loose && !b.owner && !b.flight && m.phase === 'play' && Math.abs(p.tx - clamp(b.x + b.vx * 0.5, 0, L)) < 0.01 && Math.abs(p.ty - clamp(b.y + b.vy * 0.5, 0, W)) < 0.01) return;
-  if (snap || m.phase !== 'play' || p.cmtX == null || dt > 1) { p.cmtX = x; p.cmtY = y; p.cmtT = t; p.tx = x; p.ty = y; p.urg = urg; return; }
+  if ((snap && snap !== 'line') || m.phase !== 'play' || p.cmtX == null || dt > 1) { p.cmtX = x; p.cmtY = y; p.cmtT = t; p.tx = x; p.ty = y; p.urg = urg; return; }
   // the engine moved his target meanwhile (a ball to chase, a pass to meet, a cut-out): the glide starts from there
   if (p.tx !== p.cmtX || p.ty !== p.cmtY) { p.cmtX = p.tx; p.cmtY = p.ty; p.cmtT = t - 9; }
   const dx = x - p.cmtX, dy = y - p.cmtY, dn = hyp(dx, dy);
-  const h = urg < 0.8 ? m.kHyst ?? 1.5 : tb(m).HYSTU;
+  const calm = urg < 0.8 && snap !== 'line';
+  const h = calm ? m.kHyst ?? 1.5 : tb(m).HYSTU;
   if (dn < h * (0.6 + 0.4 * Math.min(1, hyp(p.x - x, p.y - y) / 8)) && t - p.cmtT < 3) { p.tx = p.cmtX; p.ty = p.cmtY; p.urg = urg; return; }
-  const cap = (urg < 0.8 ? m.kTgv ?? 5 : tb(m).TGVU) * Math.max(0.05, dt);
+  const cap = (calm ? m.kTgv ?? 5 : tb(m).TGVU) * Math.max(0.05, dt);
   if (dn > cap) { x = p.cmtX + dx / dn * cap; y = p.cmtY + dy / dn * cap; }
   p.cmtX = x; p.cmtY = y; p.cmtT = t; p.tx = x; p.ty = y; p.urg = urg;
 }
