@@ -390,7 +390,15 @@ export class Game {
     return this.exclusive(async () => {
       if (!this.store) this.store = await openStore();
       // storage was unavailable when the career opened (busy or blocked): try again so this save lands on disk
-      if (this.store.kind === 'memory' && !this.store.forced) { try { const s2 = await openStore(); if (s2.kind !== 'memory') this.store = s2; } catch { /* keep memory */ } }
+      // the slot id came from the store that was open then: in the real store it may belong to another career, so a
+      // career moving off a temporary store takes a slot id that is free there (never overwrites a save it did not load)
+      if (this.store.kind !== 'idb' && !this.store.forced && Date.now() >= (this.storeRetryAt || 0)) {
+        this.storeRetryAt = Date.now() + 30000;
+        try {
+          const s2 = await openStore();
+          if (s2.kind === 'idb') { this.store = s2; if (this.slot && (await s2.be.get('slots', this.slot) || await s2.be.get('worlds', this.slot))) { this.slot = await s2.newSlotId(); this.W.me.slot = this.slot; } }
+        } catch { /* keep the temporary store */ }
+      }
       if (!this.slot) { this.slot = await this.store.newSlotId(); this.W.me.slot = this.slot; }
       await this.store.save(this.slot, this.W);
       this.dirty = false;

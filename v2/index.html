@@ -53,6 +53,7 @@ try{if(window.caches)p.push(caches.keys().then(function(ks){return Promise.all(k
 try{if(navigator.serviceWorker)p.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}))}catch(e){}
 Promise.all(p).catch(function(){}).then(function(){location.reload()})};b.appendChild(k)}
 addEventListener('error',function(e){var f=e&&e.target;if(f&&f.tagName==='SCRIPT'&&stuck())offer('Oyun dosyaları yüklenemedi')},true);
+addEventListener('mj-boot-failed',function(){offer('Oyun dosyaları yüklenemedi. Kayıtların yerinde; yeniden dene.')});
 var iv=setInterval(function(){if(!stuck()){clearInterval(iv);return}if(Date.now()-t0>15000){clearInterval(iv);offer()}},1000)})();
 </script>
 </body>

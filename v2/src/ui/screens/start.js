@@ -3,7 +3,7 @@
 import { h, mount, icon, btn, crest, face, tag } from '../ds/ui.js';
 import { confirmBox, toast, sheet, closeAllSheets } from '../ds/overlay.js';
 import { fmt } from '../ds/football.js';
-import { sel, act } from '../port.js';
+import { sel, act, on } from '../port.js';
 import { busy } from '../app.js';
 import { register, go, refresh } from '../router.js';
 import { LANG, setLang } from '../../i18n/i18n.js';
@@ -83,6 +83,18 @@ ${tower(110, 40)}${tower(1490, 40)}
 
 // ------------------------------------------------------------------ saves
 const playable = () => sel.careers() || [];
+/** Save store state (game port); the mock port has none and counts as known good. */
+const status = () => sel.storageStatus?.() || { state: 'ok', recoverable: [] };
+/** Subtitle of the Kayıtlar tile: never "Kayıt yok" while the store is still opening or could not be read. */
+function savesSub(n, st) {
+  if (n) return `${n} kayıtlı kariyer`;
+  if (st.state === 'checking') return 'Kayıtlar okunuyor…';
+  if (st.state === 'degraded') return 'Kayıtlar okunamadı, dokun ve tekrar dene';
+  if (st.recoverable?.length) return `${st.recoverable.length} kurtarılabilir kayıt bulundu`;
+  if (st.scanning) return 'Yedekler taranıyor…';
+  return 'Kayıt yok, dosyadan yükleyebilirsin';
+}
+const SRC = { backup: 'otomatik yedekten', mirror: 'ek yedekten', fallback: 'geçici depodan' };
 const clubOf = (sv) => sv.club || 'Kulüpsüz';
 const titleOf = (sv) => sv.label || clubOf(sv);
 const modeOf = (sv) => (sv.mode === 'real' ? 'Gerçek takımlar' : 'Sanal dünya');
@@ -149,19 +161,68 @@ async function importFile() {
   };
   inp.click();
 }
+/** Storage state under the list: lasting storage or not, last backups, one-tap file backup. */
+function storagePanel(saves, st, redraw) {
+  const persisted = st.persisted;
+  const when = (ms) => (ms ? ago(ms).replace(' kaydedildi', '') : 'hiç');
+  const newest = saves[0];
+  return h('div', { class: ['sb-store', persisted === false && 'is-warn'], 'data-test': 'store-status' },
+    h('div', { class: 'sb-store__t' },
+      icon(persisted ? 'check' : 'bilgi', { size: 16 }),
+      h('b', null, persisted ? 'Kalıcı depolama açık' : persisted === false ? 'Kalıcı depolama kapalı' : 'Kalıcı depolama bilinmiyor'),
+      h('small', null, `Dosya yedeği: ${when(st.fileAt)} · Ek yedek: ${when(st.mirrorAt)}`)),
+    persisted === false ? h('p', null, 'Tarayıcı yer açarken site verisini silebilir. Oyunu uygulama olarak yükle ya da kariyerini dosyaya yedekle.') : null,
+    newest && act.exportCareer ? btn('Dosyaya yedekle', { kind: persisted === false ? 'pri' : 'ghost', size: 's', icon: 'save', onClick: async () => { await backup(newest); redraw(); } }) : null);
+}
+/** Saves found outside the list (backups without their slot, the extra backup, the temporary store). */
+function recoveredList(rec, redraw) {
+  return h('section', { class: 'sb-rec', 'data-test': 'recovered' },
+    h('h3', null, 'Kurtarılan kayıtlar'),
+    h('p', null, 'Bu kariyerler listede yoktu ama cihazda kopyaları duruyor. Geri yüklenen kayıt listeye eklenir; başka bir kayda dokunulmaz.'),
+    h('ul', { class: 'sb-slots' }, rec.map((sv) => h('li', { class: 'sb-slot' },
+      h('div', { class: 'sb-slot__open' }, crestOf(sv, 44),
+        h('span', { class: 'sb-slot__t' }, h('b', { class: 'ell' }, titleOf(sv)),
+          h('small', { class: 'ell' }, [sv.manager, sv.league?.name].filter(Boolean).join(' · ')),
+          h('small', { class: 'sb-slot__m' }, [sv.date && fmt.long(sv.date), standing(sv), SRC[sv.src] || null].filter(Boolean).join(' · ')))),
+      h('div', { class: 'sb-slot__a' }, h('span', { class: 'sb-slot__ago' }, ago(sv.savedAt) || ''),
+        btn('Geri yükle', { kind: 'pri', size: 's', onClick: async () => {
+          const ok = await busy('Kayıt geri yükleniyor', () => act.restoreRecovered(sv.key));
+          toast(ok ? 'Kariyer geri yüklendi' : 'Kayıt geri yüklenemedi', { tone: ok ? 'ok' : 'warn' }); redraw();
+        } }))))));
+}
+/** The store did not open: the list is unknown, not empty. */
+function degradedBox(st, redraw) {
+  return h('div', { class: 'sb-deg', role: 'alert', 'data-test': 'store-degraded' },
+    icon('uyari', { size: 22 }),
+    h('div', null, h('b', null, 'Kayıtlar şu an okunamıyor'),
+      h('p', null, 'Tarayıcının kayıt veritabanı açılmadı. Bu, kayıtların silindiği anlamına gelmez. Diğer Menajer sekmelerini kapatıp tekrar dene; olmazsa tarayıcıyı yeniden başlat.'),
+      st.error ? h('small', null, st.error) : null),
+    btn('Tekrar dene', { kind: 'pri', size: 's', icon: 'undo', onClick: async () => {
+      const r = await busy('Kayıtlar okunuyor', () => act.retryStore());
+      toast(r === 'ok' ? 'Kayıtlar okundu' : 'Kayıt veritabanı hâlâ açılmıyor', { tone: r === 'ok' ? 'ok' : 'warn' }); redraw();
+    } }));
+}
 /** Kayıtlar: every save with its details, newest first. */
 function loadSheet() {
   closeAllSheets();
   const body = h('div', { class: 'sb-slots-w' });
   const draw = () => {
-    const saves = playable();
+    const saves = playable(); const st = status(); const rec = st.recoverable || [];
+    const empty = st.state === 'checking' || st.scanning ? h('div', { class: 'sb-slots__e' }, icon('kaydet', { size: 28 }), h('b', null, st.scanning ? 'Yedekler taranıyor…' : 'Kayıtlar okunuyor…'))
+      : st.state === 'degraded' ? null
+      : rec.length ? null
+      : h('div', { class: 'sb-slots__e' }, icon('kaydet', { size: 28 }), h('b', null, 'Henüz kayıtlı kariyer yok'), h('p', null, 'İlk kariyerin birkaç dakikada hazır.'), btn('Yeni kariyer', { kind: 'pri', href: '#/yeni', onClick: () => closeAllSheets() }));
     mount(body,
-      saves.length ? h('ul', { class: 'sb-slots' }, saves.map((sv) => saveRow(sv, () => { draw(); refresh(); })))
-        : h('div', { class: 'sb-slots__e' }, icon('kaydet', { size: 28 }), h('b', null, 'Henüz kayıtlı kariyer yok'), h('p', null, 'İlk kariyerin birkaç dakikada hazır.'), btn('Yeni kariyer', { kind: 'pri', href: '#/yeni', onClick: () => closeAllSheets() })),
+      st.state === 'degraded' ? degradedBox(st, () => { draw(); refresh(); }) : null,
+      saves.length ? h('ul', { class: 'sb-slots' }, saves.map((sv) => saveRow(sv, () => { draw(); refresh(); }))) : empty,
+      rec.length ? recoveredList(rec, () => { draw(); refresh(); }) : null,
+      sel.storageStatus ? storagePanel(saves, st, draw) : null,
       h('div', { class: 'sb-slots__f' }, h('small', null, `${saves.length} kayıt · her kayıt son üç kaydını yedek olarak tutar`),
         act.importCareer && btn('Dosyadan yükle', { kind: 'ghost', size: 's', icon: 'kaydet', onClick: importFile })));
   };
   draw();
+  // the list may still be loading (or the recovery scan finishing): redraw when it arrives, stop once the sheet is gone
+  const off = on((topic) => { if (topic !== 'careers') return; if (!body.isConnected) { off(); return; } draw(); });
   sheet({ title: 'Kayıtlar', size: 'l', cls: 'sb-sheet' }, body);
 }
 
@@ -189,8 +250,18 @@ function firstCard() {
       h('p', { class: 'sb-cont__lede' }, 'Kendini oluştur, kulübünü seç, 1 Temmuz’da hazırlık başlasın. Gerçek ülkeler, her kariyerde yeniden kurulan kulüpler ve oyuncular.')),
     h('a', { class: 'k-btn k-btn--pri sb-cont__go', href: '#/yeni', 'data-test': 'new-career-hero' }, h('span', null, 'Yeni kariyer'), icon('ileri', { size: 22 })));
 }
+/** No save listed but the store is not known good (opening, failed) or copies were found: no "seat is empty" hero. */
+function storeCard(st) {
+  const deg = st.state === 'degraded', chk = st.state === 'checking' || (!deg && st.scanning && !st.recoverable?.length);
+  return h('section', { class: 'sb-cont sb-cont--first', 'data-test': 'store-card' },
+    h('div', { class: 'sb-cont__t' }, h('small', { class: 'sb-eyebrow' }, 'Kayıtlar'),
+      h('h2', null, chk ? 'Kayıtlar okunuyor…' : deg ? 'Kayıtlar şu an okunamıyor' : 'Kayıtların bulundu'),
+      h('p', { class: 'sb-cont__lede' }, chk ? 'Bir saniye.' : deg ? 'Kayıt veritabanı açılmadı; kayıtların silinmiş değil. Tekrar dene.' : `${st.recoverable.length} kariyer listede yoktu ama cihazda kopyası duruyor. Kayıtlar’dan geri yükle.`)),
+    chk ? null : h('button', { type: 'button', class: 'k-btn k-btn--pri sb-cont__go', 'data-test': 'store-open', onclick: async () => { if (!deg) { loadSheet(); return; } const r = await busy('Kayıtlar okunuyor', () => act.retryStore()); if (r !== 'ok') toast('Kayıt veritabanı hâlâ açılmıyor. Diğer Menajer sekmelerini kapat ya da tarayıcıyı yeniden başlat.', { tone: 'warn', ms: 8000 }); refresh(); } },
+      h('span', null, deg ? 'Tekrar dene' : 'Kayıtlar'), icon('ileri', { size: 22 })));
+}
 function startScreen() {
-  const saves = playable();
+  const saves = playable(); const st = status();
   const last = saves[0];
   const light = document.documentElement.dataset.theme === 'light';
   const theme = sel.settings().theme;
@@ -203,10 +274,10 @@ function startScreen() {
         h('img', { class: 'sb-brand__mark', src: 'assets/brand/mark.svg', alt: '', width: 52, height: 52 }),
         h('div', null, h('small', { class: 'sb-eyebrow' }, 'Futbol menajerlik oyunu'), h('h1', { class: 'sb-title' }, 'Menajer', h('em', null, '26')))),
       h('p', { class: 'sb-lede' }, 'Kulübünü seç, kadronu kur, sezonu sahada kazan.'),
-      last ? continueCard(last) : firstCard(),
+      last ? continueCard(last) : st.state !== 'ok' || st.scanning || st.recoverable?.length ? storeCard(st) : firstCard(),
       h('nav', { class: 'sb-menu', 'aria-label': 'Ana menü' },
         tile('arti', 'Yeni kariyer', last ? 'Menajerini oluştur, kulübünü seç' : 'Gerçek takımlar ya da sanal dünya', { href: '#/yeni', test: 'new-career', onClick: () => resetWizard() }),
-        tile('kaydet', 'Kayıtlar', saves.length ? `${saves.length} kayıtlı kariyer` : 'Kayıt yok, dosyadan yükleyebilirsin', { onClick: loadSheet, test: 'saves' }),
+        tile('kaydet', 'Kayıtlar', savesSub(saves.length, st), { onClick: loadSheet, test: 'saves', cls: st.state === 'degraded' || (!saves.length && st.recoverable?.length) ? 'is-warn' : null }),
         tile('ayarlar', 'Ayarlar', 'Görünüm, ses, kısayollar', { href: '#/ayarlar' })),
       h('footer', { class: 'sb-foot' },
         h('button', { type: 'button', class: 'sb-foot__b', 'aria-pressed': String(light), onclick: () => act.setSettings({ theme: theme === 'light' ? 'dark' : 'light' }) },

@@ -280,10 +280,16 @@ export function metaOf(W, slotId) {
 }
 
 // ------------------------------------------------------------------ backends
-function memoryBackend() {
+// Every backend: get / put / del / all / keys per store ('slots' metas, 'worlds' packed saves, 'backups' older saves)
+// and write(ops): a list of puts/deletes applied in order (IndexedDB: in one transaction, so a save lands whole or not at all).
+const STORES = ['slots', 'worlds', 'backups'];
+const seqWrite = (be) => async (ops) => { for (const o of ops) { if (o.del) await be.del(o.store, o.key); else await be.put(o.store, o.key, o.val); } };
+
+/** In-memory backend (node, tests, last resort in a browser that refuses storage). */
+export function memoryBackend() {
   const stores = { slots: new Map(), worlds: new Map(), backups: new Map() };
   const cl = v => (typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
-  return {
+  const be = {
     kind: 'memory',
     async get(store, key) { const v = stores[store].get(key); return v === undefined ? undefined : cl(v); },
     async put(store, key, val) { stores[store].set(key, cl(val)); },
@@ -291,6 +297,8 @@ function memoryBackend() {
     async all(store) { return [...stores[store].values()].map(cl); },
     async keys(store) { return [...stores[store].keys()]; }
   };
+  be.write = seqWrite(be);
+  return be;
 }
 
 function idbBackend(idb) {
@@ -300,7 +308,7 @@ function idbBackend(idb) {
     const to = setTimeout(() => rej(new Error('IndexedDB open timed out')), 8000);
     req.onupgradeneeded = () => {
       const db = req.result;
-      for (const s of ['slots', 'worlds', 'backups']) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
+      for (const s of STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
     };
     req.onsuccess = () => { clearTimeout(to); const d = req.result;
       // another window asking for a newer version, or the browser closing the connection: let go and reopen on next use
@@ -312,48 +320,54 @@ function idbBackend(idb) {
   });
   let dbp = null;
   const db = () => (dbp ||= open().catch((e) => { dbp = null; throw e; }));
-  const tx1 = async (store, mode, fn) => {
+  const txRun = async (names, mode, fn) => {
     const d = await db();
     return new Promise((res, rej) => {
-      let t; try { t = d.transaction(store, mode); } catch (e) { rej(e); return; }
-      const s = t.objectStore(store);
-      let out; const r = fn(s);
+      let t; try { t = d.transaction(names, mode); } catch (e) { rej(e); return; }
+      let out; const r = fn(t);
       if (r) r.onsuccess = () => { out = r.result; };
-      t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+      t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('IndexedDB transaction aborted'));
     });
   };
   // a connection the browser closed underneath us (sleep, storage pressure): reconnect once and retry
-  const tx = async (store, mode, fn) => {
-    try { return await tx1(store, mode, fn); }
-    catch (e) { if (e && (e.name === 'QuotaExceededError')) throw e; dbp = null; await new Promise((r) => setTimeout(r, 150)); return tx1(store, mode, fn); }
+  const tx = async (names, mode, fn) => {
+    try { return await txRun(names, mode, fn); }
+    catch (e) { if (e && (e.name === 'QuotaExceededError')) throw e; dbp = null; await new Promise((r) => setTimeout(r, 150)); return txRun(names, mode, fn); }
   };
+  const one = (store, mode, fn) => tx(store, mode, (t) => fn(t.objectStore(store)));
   return {
     kind: 'idb',
-    get: (store, key) => tx(store, 'readonly', s => s.get(key)),
-    put: (store, key, val) => tx(store, 'readwrite', s => s.put(val, key)),
-    del: (store, key) => tx(store, 'readwrite', s => s.delete(key)),
-    all: store => tx(store, 'readonly', s => s.getAll()),
-    keys: store => tx(store, 'readonly', s => s.getAllKeys())
+    get: (store, key) => one(store, 'readonly', s => s.get(key)),
+    put: (store, key, val) => one(store, 'readwrite', s => s.put(val, key)),
+    del: (store, key) => one(store, 'readwrite', s => s.delete(key)),
+    all: store => one(store, 'readonly', s => s.getAll()),
+    keys: store => one(store, 'readonly', s => s.getAllKeys()),
+    /** All ops in one readwrite transaction: either every record lands or none does. */
+    write: (ops) => tx([...new Set(ops.map((o) => o.store))], 'readwrite', (t) => { for (const o of ops) { const s = t.objectStore(o.store); if (o.del) s.delete(o.key); else s.put(o.val, o.key); } return null; })
   };
 }
 
 /**
- * Fallback when IndexedDB will not open: the browser's Cache Storage, which is kept on disk separately from IndexedDB.
+ * The browser's Cache Storage as a record store (kept on disk apart from IndexedDB). Two uses:
+ *  - 'menajer-kayit': fallback when IndexedDB will not open;
+ *  - 'menajer-kayit-yedek': a mirror of the newest verified save of every career (MIRROR_NAME), read back when
+ *    IndexedDB lost its records.
  * Records are stored as responses (packed saves as binary, metadata as JSON) under a private path.
  */
-const CACHE_NAME = 'menajer-kayit';
-function cacheBackend(cs) {
+export const CACHE_NAME = 'menajer-kayit';
+export const MIRROR_NAME = 'menajer-kayit-yedek';
+export function cacheBackend(cs, name = CACHE_NAME) {
   const base = (globalThis.location && globalThis.location.origin && globalThis.location.origin !== 'null' ? globalThis.location.origin : 'https://menajer.invalid') + '/__mjkayit/';
   const url = (store, key) => base + store + '/' + encodeURIComponent(String(key));
-  const c = () => cs.open(CACHE_NAME);
+  const c = () => cs.open(name);
   const read = async (r) => {
     if (!r) return undefined;
     if (r.headers.get('x-mj-z') === '1') { const bytes = new Uint8Array(await r.arrayBuffer()); return { z: 1, bytes, size: bytes.length }; }
     return JSON.parse(await r.text());
   };
   const keysOf = async (store) => { const pre = base + store + '/'; return (await (await c()).keys()).map((q) => q.url).filter((u) => u.startsWith(pre)).map((u) => decodeURIComponent(u.slice(pre.length))); };
-  return {
-    kind: 'cache',
+  const be = {
+    kind: 'cache', name,
     async get(store, key) { return read(await (await c()).match(url(store, key))); },
     async put(store, key, val) {
       const bin = val && val.z === 1 && val.bytes;
@@ -364,69 +378,188 @@ function cacheBackend(cs) {
     async all(store) { const C = await c(); const ks = await keysOf(store); const out = []; for (const k of ks) { const v = await read(await C.match(url(store, k))); if (v !== undefined) out.push(v); } return out; },
     keys: keysOf
   };
+  be.write = seqWrite(be);
+  return be;
 }
 
 /**
- * @param {{backend?:'idb'|'memory'}} [opt]
+ * Origin private file system (navigator.storage.getDirectory) as a second mirror: folder 'menajer-yedek',
+ * one file per record ('worlds~slot1' gzip bytes, 'slots~slot1' JSON meta). Optional: absent in older browsers.
+ */
+export function opfsBackend(getRoot) {
+  const dir = async () => (await getRoot()).getDirectoryHandle('menajer-yedek', { create: true });
+  const fname = (store, key) => `${store}~${encodeURIComponent(String(key))}`;
+  const read = async (store, key) => {
+    let fh; try { fh = await (await dir()).getFileHandle(fname(store, key)); } catch { return undefined; }
+    const f = await fh.getFile();
+    if (store === 'slots') return JSON.parse(await f.text());
+    const bytes = new Uint8Array(await f.arrayBuffer()); return { z: 1, bytes, size: bytes.length };
+  };
+  const keysOf = async (store) => { const out = []; for await (const k of (await dir()).keys()) if (k.startsWith(store + '~')) out.push(decodeURIComponent(k.slice(store.length + 1))); return out; };
+  const be = {
+    kind: 'opfs',
+    get: read,
+    async put(store, key, val) {
+      if (store !== 'slots' && !(val && val.z === 1)) throw new Error('opfs mirror keeps packed saves only');
+      const fh = await (await dir()).getFileHandle(fname(store, key), { create: true });
+      const w = await fh.createWritable(); await w.write(store === 'slots' ? JSON.stringify(val) : val.bytes); await w.close();
+    },
+    async del(store, key) { try { await (await dir()).removeEntry(fname(store, key)); } catch { /* absent */ } },
+    async all(store) { const out = []; for (const k of await keysOf(store)) { const v = await read(store, k); if (v !== undefined) out.push(v); } return out; },
+    keys: keysOf
+  };
+  be.write = seqWrite(be);
+  return be;
+}
+
+/** Same career state, whichever copy it came from (manager, world, club, game date, days played). */
+export const fingerprint = (m) => (m ? [m.cid || '', m.manager || m.name || '', m.mode || '', m.clubId ?? '', m.date || '', m.playDays || 0].join('|') : '');
+const fpLoose = (m) => fingerprint({ ...m, cid: '' });
+const newCid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/**
+ * @param {{backend?:'idb'|'memory', mirrors?:Object[]}} [opt]
  * @returns {Promise<Store>}
  */
 export async function openStore(opt = {}) {
   const idb = typeof indexedDB !== 'undefined' ? indexedDB : null;
   const cs = typeof caches !== 'undefined' ? caches : null;
-  if (opt.backend === 'memory' || (!idb && !cs)) return new Store(Object.assign(memoryBackend(), { forced: opt.backend === 'memory' }));
-  let be = null;
+  const mirrors = opt.mirrors || browserMirrors(cs);
+  if (opt.backend === 'memory' || (!idb && !cs)) return new Store(Object.assign(memoryBackend(), { forced: opt.backend === 'memory' }), { mirrors: opt.backend === 'memory' ? (opt.mirrors || []) : mirrors });
+  let be = null, error = null;
   if (idb) {
     // a busy or briefly failing IndexedDB (second window, wake from sleep) is retried before giving up on it
     for (const wait of [0, 400, 1200]) {
       if (wait) await new Promise((r) => setTimeout(r, wait));
-      const b = idbBackend(idb); try { await b.keys('slots'); be = b; break; } catch (e) { console.warn('[store] IndexedDB open failed', e); }
+      const b = idbBackend(idb); try { await b.keys('slots'); be = b; break; } catch (e) { error = e; console.warn('[store] IndexedDB open failed', e); }
     }
   }
-  if (be && cs) { try { await adoptCached(be, cacheBackend(cs)); } catch (e) { console.warn('[store] cached saves not moved', e); } }
-  if (!be && cs) { const b = cacheBackend(cs); try { await b.put('slots', '__probe', { probe: 1 }); await b.del('slots', '__probe'); be = b; } catch (e) { console.warn('[store] Cache Storage unavailable', e); } }
+  const fallback = cs ? cacheBackend(cs) : null;
+  if (be && fallback) { try { await adoptCached(be, fallback); } catch (e) { console.warn('[store] cached saves not moved', e); } }
+  if (!be && fallback) { try { await fallback.put('slots', '__probe', { probe: 1 }); await fallback.del('slots', '__probe'); be = fallback; } catch (e) { console.warn('[store] Cache Storage unavailable', e); } }
   if (!be) { be = memoryBackend(); be.failed = true; }
   // ask the browser not to evict the saves when it frees space
-  try { await globalThis.navigator?.storage?.persist?.(); } catch { /* not offered */ }
-  return new Store(be);
+  let persisted = null;
+  try { persisted = (await globalThis.navigator?.storage?.persist?.()) ?? null; } catch { /* not offered */ }
+  const st = new Store(be, { mirrors, fallback: be === fallback ? null : fallback, error, persisted });
+  // a career whose slot record is missing but whose packed save is still there gets its entry back at once
+  try { await st.heal(); } catch (e) { console.warn('[store] heal failed', e); }
+  return st;
 }
-/** Saves written to the Cache Storage fallback while IndexedDB was down: move them back (newer wins), then drop them. */
-async function adoptCached(idbBe, cb) {
-  const ks = await cb.keys('slots'); if (!ks.length) return;
+/** Mirrors for this browser: Cache Storage always, the origin private file system where offered. */
+function browserMirrors(cs) {
+  const out = [];
+  if (cs) out.push(cacheBackend(cs, MIRROR_NAME));
+  const sto = globalThis.navigator?.storage;
+  if (sto && typeof sto.getDirectory === 'function' && typeof globalThis.FileSystemFileHandle === 'function' && 'createWritable' in globalThis.FileSystemFileHandle.prototype) out.push(opfsBackend(() => sto.getDirectory()));
+  return out;
+}
+/**
+ * Saves written to the Cache Storage fallback while IndexedDB was down: copy them back. A slot id already used in
+ * IndexedDB by another career (or an older state of it) never gets overwritten: the cached save goes to a new slot.
+ * Cached copies are dropped only after the copy in IndexedDB reads back.
+ */
+export async function adoptCached(idbBe, cb) {
+  const ks = (await cb.keys('slots')).filter((k) => k !== '__probe'); if (!ks.length) return [];
+  const moved = [];
   for (const k of ks) {
-    const m = await cb.get('slots', k); const cur = await idbBe.get('slots', k);
-    if (m && (!cur || (m.savedAt || 0) > (cur.savedAt || 0))) { const w = await cb.get('worlds', k); if (w) { await idbBe.put('worlds', k, w); await idbBe.put('slots', k, m); } }
+    const m = await cb.get('slots', k); const w = await cb.get('worlds', k);
+    if (!m || !w) continue; // half a record: left for the recovery scan
+    const cur = await idbBe.get('slots', k);
+    let dest = k;
+    if (cur) {
+      if (fpLoose(cur) === fpLoose(m) && (cur.savedAt || 0) >= (m.savedAt || 0)) dest = null; // IndexedDB already has it
+      else dest = await freeSlot(idbBe);
+    }
+    if (dest) {
+      await idbBe.write([{ store: 'worlds', key: dest, val: w }, { store: 'slots', key: dest, val: { ...m, id: dest } }]);
+      const back = await idbBe.get('worlds', dest); if (!back || (back.size && w.size && back.size !== w.size)) continue;
+      moved.push(dest);
+    }
     for (const st of ['worlds', 'slots']) await cb.del(st, k);
     for (const bk of await cb.keys('backups')) if (bk.startsWith(k + ':')) await cb.del('backups', bk);
   }
+  return moved;
+}
+/** First 'slotN' not used by any record (meta, save or backup) in a backend. */
+async function freeSlot(be) {
+  const used = new Set([...(await be.keys('slots')), ...(await be.keys('worlds')), ...(await be.keys('backups')).map((k) => String(k).split(':')[0])]);
+  let i = 1; while (used.has('slot' + i)) i++; return 'slot' + i;
+}
+/** Meta of a packed save without a slot record (decodes the whole save: a second or two). */
+export async function metaFromRecord(rec, slotId) {
+  const W = migrate(await unpackSave(rec));
+  const m = metaOf(W, slotId);
+  const t = W.meta && W.meta.savedAt ? Date.parse(W.meta.savedAt) : NaN;
+  if (Number.isFinite(t)) m.savedAt = t;
+  if (W.meta && W.meta.cid) m.cid = W.meta.cid;
+  m.bytes = rec.size || (rec.bytes ? rec.bytes.length : null);
+  return m;
 }
 
 export class Store {
-  constructor(be) { this.be = be; this.kind = be.kind; this.failed = !!be.failed; this.forced = !!be.forced; }
+  /** @param {Object} be @param {{mirrors?:Object[], fallback?:Object|null, error?:any, persisted?:boolean|null}} [o] */
+  constructor(be, o = {}) {
+    this.be = be; this.kind = be.kind; this.failed = !!be.failed; this.forced = !!be.forced;
+    this.mirrors = o.mirrors || []; this.fallback = o.fallback || null; this.error = o.error || null; this.persisted = o.persisted ?? null;
+    this.lastMirrorAt = null;
+  }
+  /** 'ok' when saves last (IndexedDB), 'degraded' when IndexedDB is not open (Cache Storage or memory: the list may be incomplete). */
+  get health() { return this.kind === 'idb' || this.forced ? 'ok' : 'degraded'; }
   /** @returns {Promise<Object[]>} slot metas, newest first */
-  async list() { return (await this.be.all('slots')).sort((a, b) => b.savedAt - a.savedAt); }
-  /** Save W into slotId. Keeps the previous save as a rolling backup. @returns {Promise<{ms:number, meta:Object}>} */
+  async list() { return (await this.be.all('slots')).filter((m) => m && !m.probe).sort((a, b) => b.savedAt - a.savedAt); }
+  /**
+   * Save W into slotId. Order and safety:
+   *  1. pack the save; 2. one atomic write: older backup shifts, the previous save becomes backup 0, the new save and its
+   *  slot record land together (IndexedDB transaction: a tab closed or an update reload mid-save leaves the previous state
+   *  whole); 3. read back and verify; 4. copy to the mirrors outside IndexedDB.
+   * @returns {Promise<{ms:number, meta:Object}>}
+   */
   async save(slotId, W, { backup = true, onTick } = {}) {
     const t0 = Date.now();
-    if (W.meta) W.meta.savedAt = new Date().toISOString();
+    if (W.meta) { W.meta.savedAt = new Date().toISOString(); if (!W.meta.cid) W.meta.cid = newCid(); }
+    const rec = await packSave(W, { onTick });
+    const prevMeta = await this.be.get('slots', slotId).catch(() => null);
+    const meta = { ...metaOf(W, slotId), bytes: rec.size, ...(W.meta && W.meta.cid ? { cid: W.meta.cid } : {}), ...(prevMeta && prevMeta.label ? { label: prevMeta.label } : {}) };
+    const main = [{ store: 'worlds', key: slotId, val: rec }, { store: 'slots', key: slotId, val: meta }];
+    const rot = [];
     if (backup) {
       const prev = await this.be.get('worlds', slotId);
       if (prev) {
-        for (let i = BACKUPS - 1; i >= 1; i--) { const b = await this.be.get('backups', `${slotId}:${i - 1}`); if (b) await this.be.put('backups', `${slotId}:${i}`, b); }
-        await this.be.put('backups', `${slotId}:0`, prev);
+        for (let i = BACKUPS - 1; i >= 1; i--) { const b = await this.be.get('backups', `${slotId}:${i - 1}`); if (b) rot.push({ store: 'backups', key: `${slotId}:${i}`, val: b }); }
+        rot.push({ store: 'backups', key: `${slotId}:0`, val: prev });
       }
     }
-    const rec = await packSave(W, { onTick });
-    try { await this.be.put('worlds', slotId, rec); }
+    try { await this.be.write([...rot, ...main]); }
     catch (e) {
-      // disk quota: drop this slot's backups and try once more, the career itself matters most
+      // disk full: the career matters most. First without moving backups, then without the oldest backup; the previous
+      // save stays in place until the new one is written, so no step leaves the career without a copy
       console.warn('[store] save failed, retrying without backups', e);
-      for (let i = 0; i < BACKUPS; i++) { try { await this.be.del('backups', `${slotId}:${i}`); } catch { /* ignore */ } }
-      await this.be.put('worlds', slotId, rec);
+      try { await this.be.write(main); }
+      catch (e2) { try { await this.be.del('backups', `${slotId}:${BACKUPS - 1}`); } catch { /* ignore */ } await this.be.write(main); }
     }
-    const prevMeta = await this.be.get('slots', slotId).catch(() => null);
-    const meta = { ...metaOf(W, slotId), bytes: rec.size, ...(prevMeta && prevMeta.label ? { label: prevMeta.label } : {}) };
-    await this.be.put('slots', slotId, meta);
+    // verify: both records must read back (a write the browser silently dropped is reported, not trusted)
+    const back = await this.be.get('slots', slotId);
+    if (!back || back.savedAt !== meta.savedAt) throw new Error('Kayıt doğrulanamadı');
+    if (this.kind !== 'memory') { const wb = await this.be.get('worlds', slotId); if (!wb || (wb.size || 0) !== (rec.size || 0)) throw new Error('Kayıt doğrulanamadı'); }
+    await this.mirror(slotId, rec, meta);
     return { ms: Date.now() - t0, meta };
+  }
+  /** Copy a verified save to every mirror (world first, then its meta). Failures are logged, never thrown. */
+  async mirror(slotId, rec, meta) {
+    let ok = false;
+    for (const m of this.mirrors) {
+      try { await m.write([{ store: 'worlds', key: slotId, val: rec }, { store: 'slots', key: slotId, val: { ...meta, mirroredAt: Date.now() } }]); ok = true; }
+      catch (e) { console.warn('[store] mirror copy failed', m.kind, e); }
+    }
+    if (ok) this.lastMirrorAt = Date.now();
+    return ok;
+  }
+  /** Newest time any mirror was written (ms) or null. */
+  async mirrorTime() {
+    let t = this.lastMirrorAt || 0;
+    for (const m of this.mirrors) { try { for (const x of await m.all('slots')) t = Math.max(t, x.mirroredAt || 0); } catch { /* ignore */ } }
+    return t || null;
   }
   /** @returns {Promise<Object|null>} W */
   async load(slotId, opt = {}) {
@@ -434,14 +567,15 @@ export class Store {
     if (!X) return null;
     return migrate(await unpackSave(X, opt));
   }
-  /** Restore backup n (0 = newest) into the slot. */
+  /** Restore backup n (0 = newest) into the slot. The current save becomes backup n, so nothing is lost. */
   async restoreBackup(slotId, n = 0) {
     const b = await this.be.get('backups', `${slotId}:${n}`);
     if (!b) return false;
-    await this.be.put('worlds', slotId, b);
+    const cur = await this.be.get('worlds', slotId);
     const W = migrate(await unpackSave(b));
     const prevMeta = await this.be.get('slots', slotId).catch(() => null);
-    await this.be.put('slots', slotId, { ...metaOf(W, slotId), ...(prevMeta && prevMeta.label ? { label: prevMeta.label } : {}) });
+    const meta = { ...metaOf(W, slotId), bytes: b.size, ...(prevMeta && prevMeta.label ? { label: prevMeta.label } : {}) };
+    await this.be.write([...(cur ? [{ store: 'backups', key: `${slotId}:${n}`, val: cur }] : []), { store: 'worlds', key: slotId, val: b }, { store: 'slots', key: slotId, val: meta }]);
     return true;
   }
   /** Name a save on the load list (label kept across later saves; empty clears it). @returns {Promise<Object|null>} meta */
@@ -450,11 +584,92 @@ export class Store {
     const t = String(label || '').trim().slice(0, 40);
     const next = { ...m }; if (t) next.label = t; else delete next.label;
     await this.be.put('slots', slotId, next);
+    for (const mr of this.mirrors) { try { const mm = await mr.get('slots', slotId); if (mm) { const n2 = { ...mm }; if (t) n2.label = t; else delete n2.label; await mr.put('slots', slotId, n2); } } catch { /* ignore */ } }
     return next;
   }
+  /** Delete a career the user chose to delete: its save, backups and mirror copies. */
   async remove(slotId) {
-    await this.be.del('worlds', slotId); await this.be.del('slots', slotId);
+    await this.be.del('slots', slotId); await this.be.del('worlds', slotId);
     for (let i = 0; i < BACKUPS; i++) await this.be.del('backups', `${slotId}:${i}`);
+    for (const m of this.mirrors) { try { await m.del('slots', slotId); await m.del('worlds', slotId); } catch { /* ignore */ } }
+  }
+  /**
+   * Repairs that need no question: a packed save whose slot record is missing gets it back (rebuilt from the save);
+   * when no career is listed at all, the mirror copies are restored. @returns {Promise<string[]>} slot ids restored
+   */
+  async heal() {
+    const out = [];
+    const metas = await this.be.keys('slots');
+    const known = new Set(metas.map(String));
+    for (const k of await this.be.keys('worlds')) {
+      if (known.has(String(k))) continue;
+      try { const rec = await this.be.get('worlds', k); if (!rec) continue; const m = await metaFromRecord(rec, k); await this.be.put('slots', k, { ...m, recovered: 'world' }); known.add(String(k)); out.push(k); }
+      catch (e) { console.warn('[store] unreadable save', k, e); }
+    }
+    if (!known.size && this.kind !== 'memory') {
+      for (const c of await this.recoverable({ sources: ['mirror'] })) { try { out.push((await this.restore(c)).id); } catch (e) { console.warn('[store] mirror restore failed', e); } }
+    }
+    return out;
+  }
+  /**
+   * Saves that exist somewhere but are not on the list: backups of a slot without a save, mirror copies newer than
+   * (or missing from) the list, leftovers in the Cache Storage fallback. Newest state of each career first.
+   * @param {{sources?:string[]}} [o] @returns {Promise<Array<{key:string, src:string, slot:string, meta:Object}>>}
+   */
+  async recoverable(o = {}) {
+    const want = new Set(o.sources || ['backup', 'mirror', 'fallback']);
+    const listed = await this.list().catch(() => []);
+    const have = new Set(listed.map(fpLoose));
+    const newestListed = new Map(); for (const m of listed) { const k = m.cid || fpLoose(m); newestListed.set(k, Math.max(newestListed.get(k) || 0, m.savedAt || 0)); }
+    const known = new Set(listed.map((m) => String(m.id)));
+    const worlds = new Set((await this.be.keys('worlds').catch(() => [])).map(String));
+    const out = [], seen = new Set();
+    const add = (src, slot, meta, key, from) => {
+      if (!meta) return; const f = fpLoose(meta);
+      if (have.has(f) || seen.has(f)) return;
+      // an older state of a career that is listed with a newer save: not offered
+      if (meta.cid && (newestListed.get(meta.cid) || 0) >= (meta.savedAt || 0)) return;
+      seen.add(f); out.push({ key, src, slot, meta, from });
+    };
+    if (want.has('mirror')) for (const m of this.mirrors) {
+      let ks = []; try { ks = await m.keys('slots'); } catch { continue; }
+      for (const k of ks) { try { const meta = await m.get('slots', k); if (meta && (await m.keys('worlds')).includes(k)) add('mirror', k, meta, `mirror:${m.kind}:${k}`, m); } catch { /* ignore */ } }
+    }
+    if (want.has('fallback') && this.fallback && this.fallback !== this.be) {
+      const fb = this.fallback; let ks = [];
+      try { ks = await fb.keys('worlds'); } catch { ks = []; }
+      for (const k of ks) { try { let meta = await fb.get('slots', k); if (!meta) meta = await metaFromRecord(await fb.get('worlds', k), k); add('fallback', k, meta, `fallback:${k}`, fb); } catch { /* ignore */ } }
+    }
+    if (want.has('backup')) {
+      const bks = (await this.be.keys('backups').catch(() => [])).map(String).sort();
+      for (const bk of bks) {
+        const slot = bk.split(':')[0];
+        if (known.has(slot) || worlds.has(slot)) continue; // the slot is fine: its backups are reached from the slot itself
+        try { add('backup', slot, await metaFromRecord(await this.be.get('backups', bk), slot), `backup:${bk}`, null); } catch (e) { console.warn('[store] unreadable backup', bk, e); }
+      }
+    }
+    // one entry per career: the newest copy (two mirrors can hold different states of the same career)
+    const best = new Map();
+    for (const c of out) { const k = c.meta.cid || fpLoose(c.meta); const b = best.get(k); if (!b || (c.meta.savedAt || 0) > (b.meta.savedAt || 0)) best.set(k, c); }
+    return [...best.values()].sort((a, b) => (b.meta.savedAt || 0) - (a.meta.savedAt || 0));
+  }
+  /** Put a recoverable save back on the list (its own slot id when free, otherwise a new one). @returns {Promise<Object>} meta */
+  async restore(c) {
+    let rec;
+    if (c.src === 'backup') rec = await this.be.get('backups', c.key.slice('backup:'.length));
+    else rec = await c.from.get('worlds', c.slot);
+    if (!rec) throw new Error('Kurtarılacak kayıt okunamadı');
+    // already back on the list (another tab or an earlier pass restored it): nothing to write
+    const same = (await this.list()).find((m) => fpLoose(m) === fpLoose(c.meta));
+    if (same) return same;
+    const used = await this.be.get('slots', c.slot) || await this.be.get('worlds', c.slot);
+    const id = used ? await freeSlot(this.be) : c.slot;
+    const meta = { ...c.meta, id, bytes: rec.size || c.meta.bytes || null, recovered: c.src };
+    delete meta.mirroredAt;
+    await this.be.write([{ store: 'worlds', key: id, val: rec }, { store: 'slots', key: id, val: meta }]);
+    const back = await this.be.get('slots', id); if (!back) throw new Error('Kurtarılan kayıt yazılamadı');
+    if (c.src !== 'mirror') await this.mirror(id, rec, meta);
+    return meta;
   }
   /** JSON string of a slot (packed codec, not gzipped) for file export / cloud backup by the UI. */
   async exportJSON(slotId) {
@@ -470,9 +685,15 @@ export class Store {
     await this.save(slotId, W, { backup: false });
     return metaOf(W, slotId);
   }
-  /** Fresh unused slot id. */
-  async newSlotId() { const keys = new Set(await this.be.keys('slots')); let i = 1; while (keys.has('slot' + i)) i++; return 'slot' + i; }
+  /** Fresh slot id, unused by any save, backup or mirror copy (a recovered career never collides with a new one). */
+  async newSlotId() {
+    const used = new Set();
+    for (const st of STORES) for (const k of await this.be.keys(st).catch(() => [])) used.add(String(k).split(':')[0]);
+    for (const m of this.mirrors) for (const k of await m.keys('slots').catch(() => [])) used.add(String(k));
+    let i = 1; while (used.has('slot' + i)) i++; return 'slot' + i;
+  }
 }
+
 
 /**
  * Autosaver: call tick(W) after each day; it saves every `everyDays` days and always on demand via now().

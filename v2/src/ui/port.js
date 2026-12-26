@@ -10,12 +10,38 @@ import { GAME_PORT } from './port-config.js';
 
 export async function initPort() {
   let mod = null;
-  if (GAME_PORT) { try { mod = await import(GAME_PORT); } catch (e) { console.warn('Oyun bağlantısı yüklenemedi, deneme verisi kullanılıyor', e); } }
+  // The real game is never swapped for the mock silently: the mock has its own (empty) save list, so a failed load used
+  // to show "Kayıt yok" while the career was safe in IndexedDB. That happened after an update, when the page ran a mix
+  // of old and new files (slow network: the service worker served some from the old cache). Now: clear the file cache
+  // and reload once; if it still fails, say so with a retry (index.html boot guard).
+  if (GAME_PORT && !/[?&]mock\b/.test(globalThis.location?.search || '')) {
+    try { mod = await import(GAME_PORT); }
+    catch (e) { console.error('Oyun bağlantısı yüklenemedi', e); await portFailed(e); }
+  }
   if (!mod) mod = await import('./mock/api.js');
   sel = mod.sel; act = mod.act; on = mod.on; meta = mod.meta || { kind: 'game' };
-  if (meta.kind === 'game') await bridgeCareer();
+  if (meta.kind === 'game') { await bridgeCareer(); portOk(); }
   return meta;
 }
+
+/** The game modules did not load: reload once with fresh files, then hand over to the boot guard (never resolves). */
+async function portFailed(e) {
+  const KEY = 'menajer2_portReload';
+  let tried = false; try { tried = sessionStorage.getItem(KEY) === '1'; } catch { /* private mode */ }
+  if (!tried) {
+    try { sessionStorage.setItem(KEY, '1'); } catch { /* private mode */ }
+    // offline the cached files are all there is: keep them
+    if (navigator.onLine !== false) try { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k.startsWith('mj2-')).map((k) => caches.delete(k))); } catch { /* no caches */ }
+    try { const r = await navigator.serviceWorker?.getRegistration?.(); await r?.update?.(); } catch { /* offline */ }
+    location.reload();
+  } else {
+    try { sessionStorage.removeItem(KEY); } catch { /* private mode */ }
+    globalThis.dispatchEvent?.(new CustomEvent('mj-boot-failed', { detail: { message: String(e && (e.message || e)) } }));
+  }
+  return new Promise(() => {});
+}
+/** Called once the game is up: a later failure gets its one reload again. */
+export function portOk() { try { sessionStorage.removeItem('menajer2_portReload'); } catch { /* private mode */ } }
 
 /**
  * T4's career API (team talks, press) registers actions with T1's dispatcher but is not on ui-port yet.

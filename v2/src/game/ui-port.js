@@ -67,13 +67,45 @@ const emit = (topic, data) => { for (const f of listeners) { try { f(topic, data
 export function on(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 export const meta = { kind: 'game', name: 'Futbol Menajer 26' };
 
-async function getStore() { if (!store || (store.kind === 'memory' && G && G.store && G.store.kind !== 'memory')) store = G && G.store && G.store.kind !== 'memory' ? G.store : await openStore(); return store; }
-async function refreshCareers() {
+// Save store and the state of the save list. The list is only called empty when the store is known good: a store that
+// did not open (IndexedDB failed, Cache Storage or memory stand-in) or a list that could not be read is 'degraded' and
+// the start screen says so with a retry instead of "Kayıt yok".
+let storeStatus = { state: 'checking', kind: null, error: null, persisted: null, recoverable: [], mirrorAt: null };
+let storeRetryAt = 0;
+let storeOpening = null;
+async function getStore(force = false) {
+  if (G && G.store && G.store !== store && (!store || (G.store.health === 'ok' && store.health !== 'ok'))) store = G.store;
+  // a store that came up degraded is opened again (at most every 5 s, or at once when the user taps "Tekrar dene")
+  if (!store || (store.health === 'degraded' && (force || Date.now() >= storeRetryAt))) {
+    // callers at start-up (save list, storage check) share one opening: two openings would each run the repairs
+    if (!storeOpening) { storeRetryAt = Date.now() + 5000; storeOpening = openStore().finally(() => { storeOpening = null; }); }
+    const s2 = await storeOpening;
+    // a second degraded store would be empty (memory) or no better: keep the one that holds this session's saves
+    if (!store || s2.health === 'ok') store = s2;
+  }
+  return store;
+}
+const lastFileBackup = () => { try { return +globalThis.localStorage?.getItem('menajer2_lastFileBackup') || null; } catch { return null; } };
+async function refreshCareers(force = false) {
   try {
-    const st = await getStore();
+    const st = await getStore(force);
     careerList = await st.list();
     // no save is ever removed on its own: a club-less save is a career started out of work ('Boşta başla') or one the user was sacked in
-  } catch { careerList = []; }
+    let persisted = st.persisted;
+    try { persisted = (await globalThis.navigator?.storage?.persisted?.()) ?? persisted; } catch { /* not offered */ }
+    const scan = !G || force;
+    storeStatus = { ...storeStatus, state: st.health, kind: st.kind, error: st.error ? String(st.error.message || st.error) : null, persisted, mirrorAt: await st.mirrorTime().catch(() => null), scanning: scan };
+    emit('careers');
+    // the scan reads every copy outside the list (orphan backups need decoding): on the start screen, not after each in-game save
+    if (scan) {
+      try { storeStatus = { ...storeStatus, recoverable: await st.recoverable() }; } catch (e) { console.warn('[store] recovery scan failed', e); }
+      storeStatus = { ...storeStatus, scanning: false };
+    }
+  } catch (e) {
+    console.warn('[store] save list could not be read', e);
+    careerList = [];
+    storeStatus = { ...storeStatus, state: 'degraded', error: String(e && (e.message || e)) };
+  }
   emit('careers'); return careerList;
 }
 refreshCareers();
@@ -256,6 +288,8 @@ function tacticsView(clubId = myId()) {
 // ------------------------------------------------------------------------------------------ selectors
 export const sel = {
   careers: () => careerList,
+  /** Save store state for the Kayıtlar screen: {state:'checking'|'ok'|'degraded', kind, error, persisted, recoverable[], mirrorAt, fileAt}. */
+  storageStatus: () => ({ ...storeStatus, recoverable: storeStatus.recoverable.map((c) => ({ key: c.key, src: c.src, ...c.meta })), fileAt: lastFileBackup() }),
   /** New-career wizard: start effects of licence and playing past (respect, board), attribute budget. */
   managerStartFx: (lic, past) => managerStartFx(lic, past),
   /** Coaching licences: {k, n, maxClubRep} (the club reputation each one allows). */
@@ -771,6 +805,7 @@ export const act = {
     const bytes = await st.exportBytes(slot); if (!bytes) return null;
     const meta = (careerList || []).find((c) => c.slot === slot || c.id === slot) || {};
     const nm = String(meta.club || meta.clubName || meta.manager || 'kariyer').toLocaleLowerCase('tr').replace(/[^a-z0-9çğıöşü]+/g, '-').replace(/^-|-$/g, '');
+    try { globalThis.localStorage?.setItem('menajer2_lastFileBackup', String(Date.now())); } catch { /* private mode */ }
     return { bytes, name: `menajer-${nm || 'kariyer'}-${new Date().toISOString().slice(0, 10)}.mj2` };
   },
   /** Import a backup file (gzip .mj2 or plain JSON) into a new slot. @returns {Promise<string>} slot id */
@@ -790,6 +825,13 @@ export const act = {
       const back = await (G.store || st).be.get('slots', G.slot); if (!back) return { ok: false, msg: 'Kayıt doğrulanamadı, tekrar dene.' };
       return { ok: true, msg: 'Kariyer kaydedildi' };
     } catch (e) { console.warn('Kayıt başarısız', e); return { ok: false, msg: `Kayıt başarısız: ${e?.name === 'QuotaExceededError' ? 'diskte yer yok' : (e?.message || 'bilinmeyen hata')}` }; }
+  },
+  /** Open the save store again (after IndexedDB failed) and re-read the list. @returns {Promise<string>} 'ok' | 'degraded' */
+  async retryStore() { await refreshCareers(true); return storeStatus.state; },
+  /** Put a save found by the recovery scan back on the list. @returns {Promise<boolean>} */
+  async restoreRecovered(key) {
+    const st = await getStore(); const c = (storeStatus.recoverable || []).find((x) => x.key === key); if (!c) return false;
+    await st.restore(c); await refreshCareers(); return true;
   },
   /** 'idb' when saves last; 'memory' when the browser refused storage (private window, blocked). */
   async storageKind() { return (await getStore()).kind; },
