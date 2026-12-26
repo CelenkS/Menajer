@@ -22,7 +22,7 @@ import { controlAt, lossDanger, bestSupportCell } from './pitch-control.js';
 /** KEEPF: share of failed passes that stay ours (measured: off-target 36 %, deflected interceptions 34 %, heavy touch 79 %; weighted ≈ 0.4). */
 // Calibrated against main (engine v4) over 200 matches: LA 0.3→0.2, KEEPF 0.4→0.5 (passes back to ~main), SHOT 0.85→0.7,
 // PERCEIVE 1→0.6, BIASU 0.02→0.04 (take-ons back), THR 0.25→0.35, OFFS −0.22 (offsides 2.6→~3.5, toward real 3.5–4)
-export const PB = { LA: 0.2, LA_NODES: 40, COMMIT: 1, DANGER: 1, PERCEIVE: 0.6, KEEPF: 0.5, SWITCH: 0.3, BIASU: 0.04, SHOT: 0.7, RUN: 1, OFFS: -0.22, THR: 0.35, STALL: 0.03, STALL_T: 1.5, LSP: 0.3 };
+export const PB = { LA: 0.2, LA_NODES: 40, COMMIT: 1, DANGER: 1, PERCEIVE: 0.6, KEEPF: 0.5, SWITCH: 0.3, BIASU: 0.04, SHOT: 0.7, RUN: 1, OFFS: -0.22, THR: 0.35, STALL: 0.03, STALL_T: 1.5, LSP: 0.3, BYL: 0.006, CROWD: 2, LAYOFF: 0.004, BYV: 0.45, HOLDL: 14 };
 const PB0 = { ...PB };
 let pbTuned = false;
 /** Calibration hook: `tune.BRAIN` overrides PB for the next match (back to the defaults when a match comes without it). */

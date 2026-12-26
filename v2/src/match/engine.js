@@ -604,7 +604,7 @@ export class Match {
     // pressure, tempo and counter speed-ups never stack below 0.55 × the base decision time (old-engine lesson)
     const ms = this.kMentSet * pl.T.P.m * (this.ax(pl) > 60 ? 1 : 0); // very attacking: the ball moves quicker around the box
     const speed = Math.max(0.55, (1 - 0.38 * clamp((3.6 - pressure) / 2.4, 0, 1)) * pl.T.P.hold * (pl.T.counterUntil > this.clock ? 0.85 : 1) * (1 - 0.12 * ms));
-    pl.decT = (how === 'restart' ? 0.3 : 0.25 + (1 - pl.e.fir) * 0.35 + (1 - pl.e.dec) * 0.25) * speed * (pl.rp.dwell ? 1.4 : 1) * (0.7 + 0.6 * this.rng()) * (how === 'restart' ? 1 : K.DECT ?? 1);
+    pl.decT = (how === 'restart' ? 0.3 : this.brainV ? 0.15 + (1 - pl.e.fir) * 0.5 + (1 - pl.e.dec) * 0.35 : 0.25 + (1 - pl.e.fir) * 0.35 + (1 - pl.e.dec) * 0.25) * speed * (pl.rp.dwell ? 1.4 : 1) * (0.7 + 0.6 * this.rng()) * (how === 'restart' ? 1 : K.DECT ?? 1);
     // K1: in a crowded wide lane the carrier needs longer to find the pass
     const k1 = pl.T.lane?.act?.K1; if (k1 && (k1[0] > 0 || k1[1] > 0)) { const dy = this.ay(pl) - CY; if (Math.abs(dy) > 18) pl.decT *= 1 + 0.12 * k1[dy < 0 ? 0 : 1]; }
     // in front of goal there is no time to settle: strikers shoot early (first-time or after one touch)
@@ -1171,6 +1171,9 @@ export class Match {
       const sp = f.speed * (f.ground ? 0.55 : 0.4);
       const pr = bestO ? bso : 9;
       let pc = 0.985 - Math.max(0, sp - 8) * 0.012 * (1.3 - best.e.fir) - (f.h > 3 ? 0.06 * (1.2 - best.e.fir) : 0) - (pr < 1.5 ? 0.1 * (1.2 - best.e.fir - 0.3 * best.e.cmp) : 0);
+      // (v5) first touch tells a good player from a poor one (watch review #10): centred on a 12-rated touch, a 20 rarely lets
+      // it bounce off him, a 6 does so twice as often, more under a close man
+      if (this.brainV) pc += (K.FTQ ?? 0.05) * (best.e.fir - 0.6) * (pr < 2 ? 1.8 : 1);
       pc = clamp(pc, 0.55, 0.995);
       if (r() < pc) { this.passEvent(f, true, best); b.x = best.x; b.y = best.y; this.setOwner(best, f.kind === 'throw' ? 'throw' : 'pass'); if (f.kind === 'pass' || f.kind === 'gk') this.keyPassCheck(f, best); return; }
       // heavy touch
@@ -1483,7 +1486,10 @@ export class Match {
     const [lx, ly] = this.tf(att, b.x, b.y);
     if (gk && !gk.emergencyGK && lx > L - 7.5 && Math.abs(ly - CY) < 10) {
       const gd = hyp(gk.x - b.x, gk.y - b.y), gd0 = f.gkd0 ?? gd; // the claim odds use where he started (he has run toward the ball since)
-      const claimP = (gd > 3.2 ? 0 : 1) * clamp((low ? 0.55 : f.ck === 'whip' ? 0.22 : 0.38) + 0.35 * gk.e.cmd + 0.25 * gk.e.aer - gd0 * 0.06 - 0.12 * this.crowdedNear(b.x, b.y, att, 2.5), 0.05, 0.92);
+      // (v5) the keeper came off his line for it during the flight (brain.js gkPos): his own six-yard box is his — he claims or
+      // punches most of what drops there (a near-post header off a keeper rooted to his line: watch review #5)
+      const claimP = this.brainV ? (gd > 4.2 ? 0 : 1) * clamp((low ? 0.62 : f.ck === 'whip' ? 0.4 : 0.52) + 0.3 * gk.e.cmd + 0.2 * gk.e.aer - gd0 * 0.025 - 0.08 * this.crowdedNear(b.x, b.y, att, 2.5), 0.1, 0.92)
+        : (gd > 3.2 ? 0 : 1) * clamp((low ? 0.55 : f.ck === 'whip' ? 0.22 : 0.38) + 0.35 * gk.e.cmd + 0.25 * gk.e.aer - gd0 * 0.06 - 0.12 * this.crowdedNear(b.x, b.y, att, 2.5), 0.05, 0.92);
       if (r() < claimP) {
         const catchP = low ? 0.9 : 0.45 + 0.45 * gk.e.han;
         this.emit({ type: 'cross', side: att, by: f.by.id, ok: false, kind: f.ck, x: f.from.x, y: f.from.y, tx: b.x, ty: b.y });
