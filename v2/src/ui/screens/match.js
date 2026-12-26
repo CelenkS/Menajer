@@ -16,7 +16,7 @@ import { createMatchAdvisor } from '../../game/match-advice.js';
 import { resolveKits, lookFor, setFaceSource } from '../../render/sprites.js';
 import { createHud, hudFrame, clockText, addedText, momentumSeries, pendingReceiver, keyEvents, clubUi, statPairs, uniqueAbbrs, compLine } from '../../render/hud.js';
 export { statPairs };
-import { crest, face, ovr } from '../ds/ui.js';
+import { crest, faceImg, ovr } from '../ds/ui.js';
 import { starsEl } from '../ds/stars.js';
 import { lstar } from '../../render/palette.js';
 import { displayNames } from '../../render/names.js';
@@ -337,7 +337,7 @@ export function mountMatch(root, o) {
         'aria-label': `${p.num != null ? p.num + ' ' : ''}${nm}, ${posTr(p.pos || p.slot || (p.gk ? 'GK' : ''))}${isBench ? `, yedek, kondisyon yüzde ${Math.round(cond)}` : `, kondisyon yüzde ${Math.round(cond)}, puan ${fmt1(rt)}`}${p.card === 'y' ? ', sarı kart' : p.card === 'r' ? ', kırmızı kart' : ''}`,
         onclick: can ? () => goSub(p, isBench ? 'bench' : 'xi') : null },
         h('span', { class: 'mx-sq__n' }, p.num != null ? p.num : ''),
-        ((pv) => { let f = null; try { f = pv ? face(pv, pv.club, 26) : null; } catch (e) { f = null; } return f ? h('span', { class: 'mx-sq__face' }, f) : null; })(pvOf(p.id)),
+        ((f) => (f ? h('span', { class: 'mx-sq__face' }, f) : null))(pface(p.id, 28, 'sq')),
         h('em', { class: 'mx-sq__ps' }, posTr(p.pos || p.slot || (p.gk ? 'GK' : ''))),
         h('span', { class: 'mx-sq__nm' }, h('span', null, nameOf(p.id) || p.short || p.name), cardIc(p), p.inj ? h('i', { class: 'mx-inj', 'aria-label': 'Sakat' }, '+') : null, p.id === bestId && !isBench ? h('small', { class: 'mx-sq__star', title: 'Takımın en iyisi', 'aria-label': 'takımın en iyisi' }, '★') : null),
         h('span', { class: 'mx-sq__c' + (cond < 62 ? ' lo' : cond < 78 ? ' mid' : ''), title: `Kondisyon %${Math.round(cond)}` }, h('i', { style: { width: `${cond}%` } }), h('small', null, `%${Math.round(cond)}`)),
@@ -457,6 +457,7 @@ export function mountMatch(root, o) {
     P.head.replaceChildren(crestEl(sd, 38),
       h('div', { class: 'mx-tlh__t' }, h('b', { title: T.name }, T.short || T.name), h('small', null, [sd ? 'Deplasman' : 'Ev sahibi', mine ? 'Senin takımın' : null].filter(Boolean).join(' · '))),
       h('div', { class: 'mx-tlh__k' }, h('small', null, 'Ort. puan'), h('b', null, fmt1(avg)), mine ? h('small', { title: 'Yapılan değişiklik / hak' }, `Değ. ${maxS - left}/${maxS}`) : null));
+    const hasF = !!pvOf(xi[0] && xi[0].id);   // faces need the game's player data (not in the dev harness)
     const row = (p, isBench) => {
       const cond = Math.max(0, Math.min(100, p.cond ?? 100)); const rt = p.rating || 6; const nm = p.name || nameOf(p.id); const pos = posTr(p.pos || p.slot || (p.gk ? 'GK' : ''));
       const pv = isBench ? pvOf(p.id) : null;
@@ -464,16 +465,16 @@ export function mountMatch(root, o) {
         title: can ? (isBench ? `${nm}: oyuna almak için önce çıkacak oyuncuyu seçin` : `${nm}: oyundan almak için tıklayın`) : nm,
         'aria-label': `${p.num != null ? p.num + ' ' : ''}${nm}, ${pos}${isBench ? ', yedek' : `, kondisyon yüzde ${Math.round(cond)}, puan ${fmt1(rt)}`}${p.card === 'y' ? ', sarı kart' : p.card === 'r' ? ', kırmızı kart' : ''}${p.id === bestId ? ', maçın en iyisi' : ''}`,
         onclick: can ? () => goSub(p, isBench ? 'bench' : 'xi') : null },
-        h('span', { class: 'mx-tl__n' }, p.num != null ? p.num : ''), h('em', { class: 'mx-tl__ps' }, pos),
-        h('span', { class: 'mx-tl__nm' }, h('span', null, nameOf(p.id) || p.short || p.name), cardIc(p), p.inj ? h('i', { class: 'mx-inj', 'aria-label': 'Sakat' }, '+') : null, p.id === bestId ? h('small', { class: 'mx-sq__star', 'aria-hidden': 'true' }, '★') : null),
+        hasF ? pfNum(p, 'tl') : h('span', { class: 'mx-tl__n' }, p.num != null ? p.num : ''), h('em', { class: 'mx-tl__ps' }, pos),
+        h('span', { class: 'mx-tl__nm' }, h('span', null, nameOf(p.id) || p.short || p.name), cardIc(p), p.inj ? h('i', { class: 'mx-inj', 'aria-label': 'Sakat' }, '+') : null, p.id === bestId && !hasF ? h('small', { class: 'mx-sq__star', 'aria-hidden': 'true' }, '★') : null),   // with faces the best one's portrait is ringed instead
         h('span', { class: 'mx-tl__c' + (cond < 62 ? ' lo' : cond < 78 ? ' mid' : ''), title: `Kondisyon %${Math.round(cond)}` }, h('i', { style: { width: `${cond}%` } })),
         isBench ? (pv && pv.ovr != null ? h('b', { class: 'mx-sq__rt is-ov', title: `Güç ${pv.ovr}` }, String(pv.ovr)) : h('span', { class: 'mx-sq__rt is-na' }, '–')) : h('b', { class: 'mx-sq__rt' + (rt >= 7.5 ? ' hi' : rt < 6 ? ' lo' : '') }, fmt1(rt)));
     };
     P.body.replaceChildren(...[
       h('div', { class: 'mx-tl__h', 'aria-hidden': 'true' }, h('span', null, 'İlk 11'), h('span', null, 'Kond.'), h('span', null, 'Puan')),
-      h('div', { class: 'mx-tl__l' }, xi.map((p) => row(p, false))),
+      h('div', { class: 'mx-tl__l' + (hasF ? ' has-face' : '') }, xi.map((p) => row(p, false))),
       bench.length ? h('div', { class: 'mx-tl__h', 'aria-hidden': 'true' }, h('span', null, mine ? `Yedekler · ${left} hak` : 'Yedekler'), h('span', null, ''), h('span', null, pvOf(bench[0].id) ? 'Güç' : '')) : null,
-      bench.length ? h('div', { class: 'mx-tl__l' }, bench.map((p) => row(p, true))) : null,
+      bench.length ? h('div', { class: 'mx-tl__l' + (hasF ? ' has-face' : '') }, bench.map((p) => row(p, true))) : null,
       can ? h('div', { class: 'mx-tl__f' }, btn('Değişiklik yap', () => goSub(), { cls: 'mx-btn--pri', title: 'Oyuncu değişikliği (S)', disabled: !left })) : null].filter(Boolean));
   }
   /** wide board: the two team columns flank the middle, the match centre on the right is hidden (the columns show the
@@ -533,7 +534,7 @@ export function mountMatch(root, o) {
     const tx = (e) => e.type === 'goal' ? `${nameOf(e.by)}${e.og ? ' (k.k.)' : e.ast != null ? `, asist ${nameOf(e.ast)}` : ''}${e.score ? ` (${e.score[0]}-${e.score[1]})` : ''}` : e.type === 'card' ? `${nameOf(e.pid)}, ${e.card === 'r' ? 'kırmızı kart' : 'sarı kart'}` : `${nameOf(e.in)} girdi, ${nameOf(e.out)} çıktı`;
     // a central minute line: the home side's moments to its left, the away side's to its right (as on the scoreboard)
     return h('ol', { class: 'mx-evb' }, evs.map((e) => h('li', { class: 'mx-evb__e ' + (e.side === 1 ? 'is-a' : 'is-h') + ' is-' + e.type, title: teams[e.side]?.short || '' },
-      h('b', { class: 'mx-evb__m' }, `${e.min}'`), h('span', { class: 'mx-evb__x' }, crestEl(e.side, 18), ic(e), h('span', { class: 'mx-evb__t' }, tx(e))))));
+      h('b', { class: 'mx-evb__m' }, `${e.min}'`), h('span', { class: 'mx-evb__x' }, faceCr(e, 18), ic(e), h('span', { class: 'mx-evb__t' }, tx(e))))));
   }
   /** a player's average spot from his live heat grid (12 × 8, attacking frame), on the board's horizontal pitch */
   function avgPos(p) {
@@ -855,7 +856,7 @@ export function mountMatch(root, o) {
     if (key === keyBox.dataset.k) return; keyBox.dataset.k = key;
     const tx = (e) => e.type === 'goal' ? `${nameOf(e.by)}${e.og ? ' (kendi kalesine)' : e.ast != null ? `, asist ${nameOf(e.ast)}` : ''}${e.score ? ` (${e.score[0]}-${e.score[1]})` : ''}` : e.type === 'card' ? `${nameOf(e.pid)}, ${e.card === 'r' ? 'kırmızı kart' : 'sarı kart'}` : `${nameOf(e.in)} girdi, ${nameOf(e.out)} çıktı`;
     keyBox.replaceChildren(h('h4', { class: 'mx-ph' }, 'Önemli anlar'), evs.length ? h('ol', { class: 'mx-kev' }, evs.map((e) => h('li', { class: 'mx-kev__e' + (e.side === userSide ? ' is-me' : '') },
-      h('b', null, `${e.min}'`), crestEl(e.side, 18, 'mx-kev__k'), evIcon(e), h('span', null, tx(e))))) : h('p', { class: 'mx-empty' }, 'Henüz gol, kart ya da değişiklik yok.'));
+      h('b', null, `${e.min}'`), faceCr(e, 18, 'mx-kev__k'), evIcon(e), h('span', null, tx(e))))) : h('p', { class: 'mx-empty' }, 'Henüz gol, kart ya da değişiklik yok.'));
   }
   function renderFeed(append) {
     if (!append || !feedList || !pane.contains(feedList)) { keyBox = h('section', { class: 'mx-kevs' }); feedList = h('ol', { class: 'mx-feed' }); pane.replaceChildren(keyBox, h('h4', { class: 'mx-ph' }, 'Anlatım'), feedList); st.feedN = 0; renderKeyEvents(); }
@@ -897,9 +898,10 @@ export function mountMatch(root, o) {
   function topRated(bare) {
     const all = S.players.map((p) => ({ p, r: p.rating || 6 })); if (!all.length) return null;
     const best = all.reduce((a, b) => (b.r > a.r ? b : a));
-    const col = (sd) => h('ol', { class: 'mx-top3' }, all.filter((x) => x.p.side === sd).sort((a, b) => b.r - a.r).slice(0, 3).map(({ p, r }) => h('li', { class: p === best.p ? 'is-best' : null },
-      h('span', { class: 'mx-top3__n' }, nameOf(p.id) || p.short || p.name), p === best.p ? h('small', { title: 'Şu an maçın en iyisi' }, '★') : null,
-      h('b', { class: 'mx-sq__rt' + (r >= 7.5 ? ' hi' : r < 6 ? ' lo' : '') }, fmt1(r)))));
+    // with faces the leader's portrait is the larger, ringed one (no star: it would squeeze the name)
+    const col = (sd) => h('ol', { class: 'mx-top3' }, all.filter((x) => x.p.side === sd).sort((a, b) => b.r - a.r).slice(0, 3).map(({ p, r }) => ((f) => h('li', { class: p === best.p ? 'is-best' : null, title: p === best.p ? 'Şu an maçın en iyisi' : null },
+      f, h('span', { class: 'mx-top3__n' }, nameOf(p.id) || p.short || p.name), p === best.p && !f ? h('small', { title: 'Şu an maçın en iyisi' }, '★') : null,
+      h('b', { class: 'mx-sq__rt' + (r >= 7.5 ? ' hi' : r < 6 ? ' lo' : '') }, fmt1(r))))(pface(p.id, p === best.p ? 28 : 24))));
     if (bare) return h('div', { class: 'mx-top3w mx-top3w--b' }, [userSide, 1 - userSide].map((sd) => h('div', null, h('small', { class: 'mx-top3__t' }, h('i', { style: { background: sideCol(sd) } }), teams[sd].short || AB[sd]), col(sd))));
     return h('div', { class: 'mx-evl' }, h('h4', { class: 'mx-ph' }, 'Puanlar'), h('div', { class: 'mx-top3w' }, [0, 1].map((sd) => h('div', null, h('small', { class: 'mx-top3__t' }, crestEl(sd, 16), teams[sd].short || AB[sd]), col(sd)))));
   }
@@ -910,12 +912,30 @@ export function mountMatch(root, o) {
     if (!o.pview) return null; if (pvCache.has(id)) return pvCache.get(id);
     let v = null; try { v = o.pview(id) || null; } catch (e) { v = null; } pvCache.set(id, v); return v;
   }
+  /** A player's face beside his name (decorative img, alt=""), or null without game data. Lists rebuilt while the match
+   *  plays (board columns, Kadro, picker) pass `keep`: one node per list and player is reused, so a rebuild moves the
+   *  same <img> instead of making a new one. The SVG itself is built once per player (ds/ui.js faceImg). */
+  const faceKeep = new Map();
+  function pface(id, size, keep) {
+    if (id == null) return null;
+    const k = keep ? `${keep}|${id}|${size}` : null; if (k && faceKeep.has(k)) return faceKeep.get(k);
+    const pv = pvOf(id); let el = null; if (pv) { try { el = faceImg(pv, size, { cls: 'mx-pf' }); } catch (e) { el = null; } }
+    if (k) faceKeep.set(k, el); return el;
+  }
+  /** face with the shirt number on its corner (board columns: the number keeps its place without its own column) */
+  function pfNum(p, keep) {
+    return h('span', { class: 'mx-pfn' }, pface(p.id, 28, keep), p.num != null ? h('i', { class: 'mx-pfn__n', 'aria-hidden': 'true' }, String(p.num)) : null);
+  }
+  /** the face of the player an event is about: scorer, booked player, the one coming on */
+  const evFace = (e, size) => pface(e.type === 'goal' ? e.by : e.type === 'card' ? e.pid : e.in, size);
+  /** event row: that face with the club's crest on its corner, or the crest alone without player data */
+  const faceCr = (e, crSize, cls) => { const f = evFace(e, 24); return f ? h('span', { class: 'mx-pfc' + (cls ? ' ' + cls : '') }, f, crestEl(e.side, 13, 'mx-pfc__c')) : crestEl(e.side, crSize, cls); };
   /** Face, overall and stars for one picker row; empty without game data. starsEl reads the port, so it is guarded. */
   function pvBits(id) {
     const pv = pvOf(id); if (!pv) return { face: null, meta: null };
     let st2 = null; try { st2 = starsEl(pv, { size: 's' }); } catch (e) { st2 = null; }
     let ov = null; try { ov = ovr(pv, { size: 's' }); } catch (e) { ov = null; }
-    let fc = null; try { fc = face(pv, pv.club, 28); } catch (e) { fc = null; }
+    const fc = pface(id, 28, 'pl');
     return { face: fc && h('span', { class: 'mx-pl__f' }, fc), meta: (ov || st2) ? h('span', { class: 'mx-pl__m' }, ov, st2) : null };
   }
   function renderPlayers() {

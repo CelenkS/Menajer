@@ -221,6 +221,30 @@ export function face(seed, club, size = 40, o = {}) {
   return svgEl(faceSvg(seed, club, size, o));
 }
 
+/**
+ * The same drawn portrait as face(), as a decorative <img> (alt="") for long, often rebuilt lists (live match board,
+ * match report). The SVG string is built once per person and look and kept as a data URL: later copies are plain <img>
+ * nodes the browser already has decoded (no SVG parse, no id clashes between copies). The backdrop is left to CSS
+ * (.k-face--img background) so it follows the theme. Returns null without a person.
+ * @param {any} pv player view (id, face params or ext.look, club) @param {number} [size] @param {{cls?:string}} [o]
+ */
+const FACE_URL = new Map();
+export function faceImg(pv, size = 28, o = {}) {
+  if (!pv || pv.id == null) return null;
+  const club = pv.club; const look = lookOfF(pv);
+  const k = `${pv.id}|${(club?.colors || []).slice(0, 2).join(',')}|${JSON.stringify(look)}`;
+  let url = FACE_URL.get(k);
+  if (!url) {
+    const svg = faceSvg(pv.id, club, 64, look).replace('fill="var(--s3, #1E2A2E)"', 'fill="none"').replace(/ class="[^"]*"/, '').replace(' aria-hidden="true"', ' xmlns="http://www.w3.org/2000/svg"');
+    url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    if (FACE_URL.size > 4000) FACE_URL.clear();
+    FACE_URL.set(k, url);
+  }
+  return h('img', { class: ['k-face', 'k-face--img', o.cls], src: url, width: size, height: size, alt: '', decoding: 'async', draggable: 'false' });
+}
+/** Faces built so far (tests and the perf probe). */
+export const faceImgCount = () => FACE_URL.size;
+
 /** Empty state: what is missing and what to do. */
 export function empty(iconName, title, text, action) {
   // One serif sentence plus one action; no icon box (iconName kept for the call signature).

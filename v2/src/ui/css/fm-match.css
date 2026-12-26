@@ -87,6 +87,18 @@ button.mx-tl__r{cursor:pointer} button.mx-tl__r:hover{background:var(--mx-s2)} b
 .mx-tl__c{height:4px;border-radius:2px;background:rgba(233,240,238,.1);overflow:hidden}
 .mx-tl__c i{display:block;height:100%;background:#5FCB86} .mx-tl__c.mid i{background:var(--mx-yel,#F2C94C)} .mx-tl__c.lo i{background:var(--mx-neg,#FF7D5E)}
 .mx-tl__r .mx-sq__rt{justify-self:end}
+/* faces: the portrait takes the number's column, the shirt number sits on its corner */
+.mx-tl__l.has-face .mx-tl__r{grid-template-columns:28px 28px minmax(0,1fr) 20px 34px;gap:5px;min-height:32px}
+.mx-tl__l.has-face .mx-tl__ps{font-size:9.5px;letter-spacing:-.01em}
+.mx-pfn{position:relative;display:block;justify-self:center;width:28px;height:28px}
+.mx-pfn .mx-pf{width:28px;height:28px;background:var(--mx-s3)}
+.mx-pfn__n{position:absolute;right:-5px;bottom:-3px;min-width:15px;height:13px;padding:0 2px;border-radius:7px;background:var(--mx-s1);box-shadow:0 0 0 1px var(--mx-rule2);font-style:normal;font-size:9px;font-weight:var(--mx-bold,700);line-height:13px;text-align:center;color:var(--mx-tx2);font-variant-numeric:tabular-nums}
+.mx-tl__r.is-best .mx-pfn,.mx-tl__r.is-best .mx-pfn .mx-pf{width:32px;height:32px}
+.mx-tl__r.is-best .mx-pfn .mx-pf{box-shadow:0 0 0 2px var(--mx-acc)}
+.mx-tl__r.is-bench .mx-pfn .mx-pf{opacity:.85}
+.mx-pfc{position:relative;flex:none;display:block;width:24px;height:24px} .mx-pfc .mx-pf{width:24px;height:24px;background:var(--mx-s3)}
+.mx-kev__e .mx-pfc{overflow:visible}
+.mx-pfc__c{position:absolute;right:-5px;bottom:-4px;padding:1px;border-radius:50%;background:var(--mx-s1)}
 .mx-tl__f{padding:10px 2px 0} .mx-tl__f .mx-btn{width:100%}
 /* narrow board: crest switch over the team list */
 .mx-board__tsw{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border-radius:9px;background:var(--mx-s1)}
@@ -341,3 +353,7 @@ button.mx-tl__r{cursor:pointer} button.mx-tl__r:hover{background:var(--mx-s2)} b
 .mx-board:not(.is-grid) .mx-tlh{grid-template-columns:minmax(0,1fr);padding:8px 12px 6px}
 .mx-board:not(.is-grid) .mx-tlh__k{display:flex;align-items:baseline;gap:8px;justify-content:flex-start}
 .mx-board:not(.is-grid) .mx-tlh__k b{font-size:16px}
+
+/* faces on phones: a size smaller */
+@media (max-width:760px){ .mx-tl__l.has-face .mx-tl__r{grid-template-columns:26px 30px minmax(0,1fr) 22px 34px;min-height:30px} .mx-pfn,.mx-pfn .mx-pf{width:24px;height:24px}
+  .mx-tl__r.is-best .mx-pfn,.mx-tl__r.is-best .mx-pfn .mx-pf{width:28px;height:28px} .mx-pfc,.mx-pfc .mx-pf{width:22px;height:22px} }

@@ -4,7 +4,7 @@
 import { watchState, evMinute } from './watch-state.js';
 import { achieve } from '../../core/achieve.js';
 import { vizOf, shotMap, heatMap, passNet, HEAT_COLS } from '../ds/pitchviz.js';
-import { h, s, icon, btn, panel, pageHead, face, ovr, posChip, tag, empty, crest, formRow, duel, seg, clubName } from '../ds/ui.js';
+import { h, s, icon, btn, panel, pageHead, face, faceImg, ovr, posChip, tag, empty, crest, formRow, duel, seg, clubName } from '../ds/ui.js';
 import { pitchSvg } from '../ds/charts.js';
 import { fmt, styleOf, clubShort, POS } from '../ds/football.js';
 import { sheet, toast } from '../ds/overlay.js';
@@ -586,7 +586,7 @@ function ratingsPanel(f, home, away, lu, rt, marks, us, pomId) {
   const byR = (a, b) => (rt[b] || 0) - (rt[a] || 0);
   const row = (id, best) => { const p = sel.player(id); if (!p) return null; const r = rt[id];
     return h('li', null, h('a', { class: ['rs6-rt__row', id === pomId && 'is-pom', best && 'is-best'], href: `#/oyuncu/${p.id}`, 'aria-label': `${p.name}, ${r ? tl('puan {r}', 'rating {r}', { r: fmt.dec(r, 1) }) : tl('puan yok', 'no rating')}${id === pomId ? `, ${tx('Maçın oyuncusu')}` : ''}` },
-      posChip(p.pos[0]), h('span', { class: 'rs6-rt__n' }, h('span', { class: 'ell rs6-rt__full' }, p.name), h('span', { class: 'ell rs6-rt__short' }, lastName(p.name)), markEls(marks[id], false)),
+      posChip(p.pos[0]), pFace(p, id === pomId ? 32 : 28, 'rs6-rt__f'), h('span', { class: 'rs6-rt__n' }, h('span', { class: 'ell rs6-rt__full' }, p.name), h('span', { class: 'ell rs6-rt__short' }, lastName(p.name)), markEls(marks[id], false)),
       h('b', { class: ['num', 'rs6-rt__r', `is-${r ? rtTone(r) : 'mid'}`] }, r ? fmt.dec(r, 1) : '–'))); };
   const col = (sd) => {
     const ids = (sd === 0 ? lu.home : lu.away) || []; const xi = ids.slice(0, 11).sort(byR), bench = ids.slice(11).sort(byR);
@@ -602,6 +602,14 @@ function ratingsPanel(f, home, away, lu, rt, marks, us, pomId) {
     cols.querySelectorAll('.rs6-rt__col').forEach((c) => c.classList.toggle('is-on', +c.dataset.side === x)); }, { label: 'Takım', size: 's' });
   return h('section', { class: 'rs6-rt', 'aria-labelledby': 'rs6-rt-h' },
     h('header', { class: 'rs6-h' }, h('h2', { id: 'rs6-rt-h' }, tx('Oyuncu puanları')), h('div', { class: 'rs6-rt__sw' }, sw)), cols);
+}
+/** A player's face beside his name in the report (decorative img, alt=""), or null. */
+function pFace(p, size, cls) { if (!p) return null; try { return faceImg(p, size, { cls }); } catch (e) { return null; } }
+/** Event row's who: the player's face with the club crest on its corner (the crest alone without a player). */
+function evWho(e, club) {
+  const f = e.by != null ? pFace(sel.player(e.by), 26) : null;
+  return f ? h('span', { class: 'rs6-ev__cr has-face', 'aria-hidden': 'true' }, f, h('span', { class: 'rs6-ev__crb' }, crest(club, 14)))
+    : h('span', { class: 'rs6-ev__cr', 'aria-hidden': 'true' }, crest(club, 20));
 }
 /** Event glyph shared by the flow chart and the event list. */
 const evGlyph = (e, sz = 14) => e.t === 'goal' ? icon('ball', { size: sz }) : e.t === 'inj' ? icon('cross', { size: sz }) : e.t === 'sub' ? icon('sub', { size: sz }) : e.t === 'ch' ? h('i', { class: 'rs5-ch' }) : h('i', { class: e.t === 'red' ? 'ev-r' : 'ev-y' });
@@ -661,7 +669,7 @@ function eventsPanel(f, home, away, me) {
   const draw = () => {
     const xs = all.filter(kinds[rsv.mom]);
     list.replaceChildren(...(xs.length ? xs.map((e) => h('li', { class: [e.side ? 'is-a' : 'is-h', `is-${e.t}`] }, h('span', { class: 'num rs6-ev__m' }, `${e.min}'`),
-      h('span', { class: 'rs6-ev__x' }, h('span', { class: 'rs6-ev__cr', 'aria-hidden': 'true' }, crest(e.side ? away : home, 20)), h('span', { class: 'rs6-ev__g' }, evGlyph(e)),
+      h('span', { class: 'rs6-ev__x' }, evWho(e, e.side ? away : home), h('span', { class: 'rs6-ev__g' }, evGlyph(e)),
         h('span', { class: 'rs6-ev__t' }, what(e), h('small', null, clubShort(e.side ? away : home))), score.has(e) ? h('b', { class: 'num rs6-ev__s' }, score.get(e)) : null)))
       : [h('li', { class: 'rs6-ev__none' }, tx('Bu türde olay yok.'))]));
     fbox.replaceChildren(seg([{ v: 'all', l: 'Tümü' }, { v: 'goals', l: 'Gol ve fırsat' }, { v: 'cards', l: 'Kart ve sakatlık' }, { v: 'subs', l: 'Değişiklik' }], rsv.mom, (k) => { rsv.mom = k; draw(); fbox.querySelector('[aria-checked=true]')?.focus(); }, { label: 'Olay türü', size: 's' }));
@@ -804,7 +812,7 @@ function heroBoard(f, home, away, s, ev, mine, d, pom, rt, marks) {
     const gl = ev.filter((e) => e.t === 'goal' && e.side === side); const reds = ev.filter((e) => e.t === 'red' && e.side === side);
     if (!gl.length && !reds.length) return null;
     return h('ul', { class: 'rs6-hero__sc' },
-      gl.map((e) => h('li', null, icon('ball', { size: 13 }), h('span', null, h('b', null, lastName(nm(e.by)) || tx('Gol')), ' ', h('span', { class: 'num' }, `${e.min}'`), e.how === 'penaltı' ? h('small', null, ` ${tx('pen.')}`) : null, e.og ? h('small', null, ` ${tx('k.k.')}`) : null,
+      gl.map((e) => h('li', null, icon('ball', { size: 13 }), pFace(sel.player(e.by), 22, 'rs6-hero__f'), h('span', null, h('b', null, lastName(nm(e.by)) || tx('Gol')), ' ', h('span', { class: 'num' }, `${e.min}'`), e.how === 'penaltı' ? h('small', null, ` ${tx('pen.')}`) : null, e.og ? h('small', null, ` ${tx('k.k.')}`) : null,
         e.as != null ? h('small', { class: 'rs6-hero__as' }, ` · ${tx('asist')} ${lastName(nm(e.as))}`) : null))),
       reds.map((e) => h('li', { class: 'is-red' }, h('i', { class: 'ev-r', 'aria-hidden': 'true' }), h('span', null, h('b', null, lastName(nm(e.by))), ' ', h('span', { class: 'num' }, `${e.min}'`), h('small', null, ` ${tx('kırmızı kart')}`)))));
   };
