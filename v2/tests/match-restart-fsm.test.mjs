@@ -39,7 +39,7 @@ function watch(seed, mins = 90) {
 }
 
 test('engine v2: the ball rolls out and back (no jump at the whistle, at the kick or in between), nobody is teleported', () => {
-  assert.equal(ENGINE_V, 2);
+  assert.ok(ENGINE_V >= 2);   // (v3: locomotion on Yuka vehicles keeps these restarts)
   const { out } = watch(3);
   assert.ok(out.restarts > 40, `restarts played (${out.restarts})`);
   assert.equal(out.setJump, 0, 'the ball stays where it is when it goes dead');

@@ -11,6 +11,7 @@ import { teamDebt, DEBT0 } from './shape.js';
 import { adaptTeam, ATTR_KEYS } from './adapt.js';
 import { offBallTargets, decide, teamContext, PASS_SD, K_SHOT } from './brain.js';
 import { planRestart, pickTaker, cornerRoutine, applyRestartTargets, deliveryAim, setPieceDead, setPieceFlight } from './setpieces.js';
+import { vehicleOf, steer, tuneLoco, LOCO } from './locomotor.js';
 import { aiManage } from './manager.js';
 import { computeRatings } from './ratings.js';
 import { buildReport } from './report.js';
@@ -61,6 +62,7 @@ const INJ_TYPES = [['Darbe', 1, 5, 30], ['Kas yorgunluğu', 3, 8, 16], ['Baldır
 
 let EV_ID = 0;
 
+
 /**
  * @typedef {Object} MatchOptions
  * @property {any} home team input (see adapt.js)
@@ -79,15 +81,18 @@ let EV_ID = 0;
  * `engineV: 1` keeps the old restart behaviour (ball and taker snapped to the spot, v1 set-piece routines) bit for bit.
  * 2: restart state machine (the ball rolls out and is fetched, tossed or carried to the spot; no taker teleport) and
  * set-piece routines (delivery zones, trajectories, timed runs, marking schemes).
+ * 3: locomotion on Yuka vehicles (match/locomotor.js: turn and braking limits, arrive, pursuit, separation, target
+ * hysteresis); below 3 the v1 movement step is kept bit for bit.
  */
-export const ENGINE_V = 2;
+export const ENGINE_V = 3;
 
 export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
     this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kTkb = K.TKB; this.kFbLeash = K.FBL; this.kCbStep = K.CBS; this.kLDrop = K.LDROP; this.kMLag = K.MLAG; this.kLateSlack = K.LSLK; this.kBoxCrowd = K.BOXC; this.kPrimeB = K.PRB; this.kPrimeP = K.PRP; this.kZonePen = K.ZPEN; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC; this.kLose = K.LOSE ?? 1; this.kPsd = K.PSD ?? 1; this.kClb = K.CLB ?? 1; this.kLsb = K.LSB ?? 1; this.kMentAtk = K.MATK ?? 0; this.kMentSet = K.MSET ?? 0; this.kVU = K.VU; this.kTrn = K.TRN; this.kApp = K.APP; this.kReb = K.REB; this.kRcv = K.RCV; this.kLoseC = K.LOSEC; this.kBoxTime = K.BOXT; this.kHoldS = K.HOLDS; this.kTauV = K.TAUV; this.kCrossV = K.CRV; this.kCar = K.CAR; this.kSupN = K.SUPN; this.kSupNF = K.SUPNF; this.kSupU = K.SUPU; this.kSupR = K.SUPR; this.kSupL = K.SUPL; this.kSupT = K.SUPT; this.kSep = K.SEP; this.kHyst = K.HYST; this.kCover = K.COVER; this.kSwarm = K.SWARM; this.kLcs = K.LCS; this.kLca = K.LCA; this.kTkl = K.TKL; this.kTgv = K.TGV; this.kMs = K.MS; this.kPback = K.PBK; this.kShf = K.SHF; this.kShc = K.SHC; this.kCbW = K.CBW; this.kTuck = K.TUCK; this.kPadv = K.PADV; this.kSwitch = K.SWI; this.kEdge = K.EDGE; this.kSmo = K.SMO; this.kSust = K.SUST; this.kTgu = K.TGU; this.kDir = K.DIR; this.kHld = K.HLD; this.kPinR = K.PINR; this.kMkh = K.MKH; this.kMkc = K.MKC; this.kCst = K.CST; this.kPinC = K.PINC; this.kPin0 = K.PIN0; this.kPinT = K.PINT; this.kToc = K.TOC; this.kToh = K.TOH; this.kTof = K.TOF; this.kPinD = K.PIND; this.kSepO = K.SEPO; this.kCstL = K.CSTL; this.kLsw = K.LSW; this.kLsg = K.LSG; this.kLsp = K.LSP; this.kDms = K.DMS; this.kDmz = K.DMZ; this.kSpAnt = K.SPANT;
     this.seed = o.seed ?? 1;
-    this.engineV = o.engineV ?? ENGINE_V; this.v1 = this.engineV < 2;
+    // engine version (see ENGINE_V): v1 restarts below 2, v1 locomotion below 3
+    this.engineV = o.engineV ?? ENGINE_V; this.v1 = this.engineV < 2; this.loco = tuneLoco(o.tune && o.tune.LOCO);
     this.rng = makeRng(this.seed);
     this.neutral = !!o.neutral;
     this.attendance = o.attendance ?? 20000;
@@ -437,7 +442,70 @@ export class Match {
     for (const pl of this.ps) { if (pl.beaten > 0) pl.beaten -= DT; if (pl.actT > 0) { pl.actT -= DT; if (pl.actT <= 0) pl.act = ''; } }
   }
 
-  movePlayers() {
+  movePlayers() { if (this.engineV < 3) this.movePlayersV1(); else this.movePlayersV2(); }
+
+  /**
+   * Locomotion (engine v3): each player is a Yuka vehicle (match/locomotor.js) moved in the same alternating order as
+   * before. The brain's spot and the gait (urgency → top speed, walked small adjustments, standing on a settled spot,
+   * slower against the facing) are as in v1; what changes is how the velocity gets there: arrive with a slowdown radius,
+   * cornering and braking limits (no instant reversals: a curve, or a brake-plant-turn), offset pursuit of the carrier or
+   * the marked man (a little look-ahead), separation from team-mates as a force, and hysteresis on small target moves.
+   */
+  movePlayersV2() {
+    const ps = this.ps, nP = ps.length, rev = (this.tickN >> 1) & 1, play = this.phase === 'play';
+    const owner = this.ball.owner, fl = this.ball.flight;
+    for (let k = 0; k < nP; k++) { const pl = ps[k]; if (!pl.off) vehicleOf(pl).sync(); }
+    for (let k = 0; k < nP; k++) {
+      const pl = ps[rev ? nP - 1 - k : k];
+      if (pl.off) continue;
+      const v = pl.veh;
+      if (pl.lockT > 0) { pl.lockT -= DT; pl.vx *= 0.7; pl.vy *= 0.7; pl.x += pl.vx * DT; pl.y += pl.vy * DT; v.sync(); v.cut = false; v.plantT = 0; continue; }
+      const own = owner === pl;
+      // low-urgency off-ball spots: the same ~0.5 s low-pass as v1 (drift with the play), then the vehicle's hysteresis
+      let gx = pl.tx, gy = pl.ty;
+      if (!own && play && pl.urg < 0.8 && !pl.isGK) {
+        if (pl.sgx == null || hyp(pl.tx - pl.sgx, pl.ty - pl.sgy) > 12) { pl.sgx = pl.tx; pl.sgy = pl.ty; }
+        else { pl.sgx += (pl.tx - pl.sgx) * 0.2; pl.sgy += (pl.ty - pl.sgy) * 0.2; }
+        gx = pl.sgx; gy = pl.sgy;
+      } else { pl.sgx = pl.tx; pl.sgy = pl.ty; }
+      // pursuit: pressing / containing the carrier, or marking a man, when the spot is an offset from him
+      let leader = null;
+      if (!this.loco.PURSUE) { /* calibration switch */ }
+      else if (play && !own && owner && owner.side !== pl.side && (pl.press || pl.contain) && hyp(gx - owner.x, gy - owner.y) < 4) leader = owner;
+      else if (play && !own && pl.mark && !pl.mark.off && !(owner && owner.side === pl.side) && hyp(gx - pl.mark.x, gy - pl.mark.y) < 3) leader = pl.mark;
+      const dReal = hyp(gx - pl.x, gy - pl.y); v.aim(gx, gy, pl.urg >= 0.8 || !!leader, !play || own || !this.loco.HYST);   // (the carrier's spot is his own carry / step ahead: exact) gx = v.sx; gy = v.sy;
+      const dx = gx - pl.x, dy = gy - pl.y; const d = hyp(dx, dy);
+      const u = pl.urg; let vmax = own ? pl.vmax * (0.32 + 0.68 * u) : pl.vmax * Math.max(0.1 + 0.9 * u * u * Math.sqrt(u), Math.min(0.55, 0.1 + d / 60));
+      if (own) { const od = this.pressureOn(pl); vmax = Math.min(vmax, pl.vmax * (0.68 + 0.2 * pl.e.dri) * (pl.carry && pl.carry.fast ? 1.08 : 1) * (od < 3 ? 0.62 + 0.1 * od : 1)); }
+      if (pl.knock) vmax *= 0.9;
+      // body facing: as v1 (eyes on the ball near his spot, else the way he is going), but at a run the body points along
+      // the run (he curves now: the target direction is not where he is heading) and turns at a rate that falls with speed
+      const bdx = this.ball.x - pl.x, bdy = this.ball.y - pl.y; const sp0 = hyp(pl.vx, pl.vy);
+      let look = d > 0.3 ? (sp0 > 3 && !own && this.loco.FACEV ? Math.atan2(pl.vy, pl.vx) : Math.atan2(dy, dx)) : pl.face;
+      if (!own && d < 5 && hyp(bdx, bdy) < 35) look = Math.atan2(bdy, bdx);
+      else if (!own && d <= 0.3) look = Math.atan2(bdy, bdx);
+      const turn = (6 + 4 * (pl.e.agi ?? pl.e.acc)) * (own ? 0.8 : 1) * (sp0 > 6 ? 0.7 : sp0 > 3.5 && this.loco.FACEV ? 0.85 : 1) * DT;
+      const icp = pl.icpT > 0 && !(pl.lagUntil > this.clock); if (pl.icpT > 0) pl.icpT -= DT;
+      if (icp) { vmax *= 1.12; look = Math.atan2(dy, dx); }
+      let df = look - pl.face; if (df > Math.PI || df < -Math.PI) df -= TAU * Math.round(df / TAU);
+      const tr = icp ? (this.loco.FACEV ? turn * 2.5 : 9) : turn; pl.face += Math.abs(df) <= tr ? df : Math.sign(df) * tr;
+      if (pl.face > Math.PI || pl.face < -Math.PI) pl.face -= TAU * Math.round(pl.face / TAU);
+      const fc = Math.cos(pl.face), fs = Math.sin(pl.face);
+      // (a player already running is not slowed for the angle between his body and the spot: his body points along the
+      // run and the turn itself is the vehicle's cornering limit; v1 turned the body to the spot in a few tenths)
+      if (d > 0.3 && !icp && !(sp0 > 3 && !own && this.loco.FACEPEN)) { const kk = (1 + (dx * fc + dy * fs) / d) / 2, sm = kk * kk * (3 - 2 * kk); vmax *= pl.isGK ? 0.72 + 0.28 * sm : 0.55 + 0.45 * sm; }
+      const settle = !own && play && pl.urg < 0.8 && d < 1.2 && sp0 < 1.5;
+      const walk = !own && pl.urg < 0.75 && play;
+      v.setLimits(icp, own || pl.urg >= 0.8 || (fl && (fl.target === pl || (fl.res && fl.res.inter === pl)))); v.maxSpeed = vmax;
+      steer(v, gx, gy, { k: walk ? 0.9 : 1.8, c: walk ? 0.2 : 0, stop: settle, leader, dReal, mates: pl.T.xi, free: this.loco.FREE_ALL || (own && !this.loco.OWNER) || (!this.loco.RECV && fl && (fl.target === pl || (fl.res && fl.res.inter === pl))) });
+      v.update(DT);
+      pl.x = clamp(v.position.x, -1.5, L + 1.5); pl.y = clamp(v.position.z, -1.5, W + 1.5); pl.vx = v.velocity.x; pl.vy = v.velocity.z;
+      v.position.x = pl.x; v.position.z = pl.y; pl.gait = v.gait;
+    }
+  }
+
+  /** Locomotion of engines 1–2 (kept so a match saved half-way under them resumes exactly as it was played). */
+  movePlayersV1() {
     const sep = this.tickN % 2 === 0;
     // the update order alternates each tick: players moved first in a tick see the other side's old positions
     // (a fixed home-first order handed the home side ~10% more xG between identical teams on a neutral ground)

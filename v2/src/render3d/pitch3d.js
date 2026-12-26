@@ -14,7 +14,7 @@
  */
 import * as THREE from '../../vendor/three/three.module.js';
 import { createCam3d, follow3d, cineShot, crowdZoom, sightLift, MODES3D } from './cam3d.js';
-import { newPose, locomotion, clipPose, blendPose, cycleLen, DRIB_K, dribbleOffset, goalPose, coachPose, COACH_G, CH, KICKS } from './pose.js';
+import { newPose, locomotion, clipPose, blendPose, cycleLen, DRIB_K, dribbleOffset, goalPose, coachPose, COACH_G, CH, KICKS, createFootLock } from './pose.js';
 import { createFigure, applyPose, figureLight } from './body.js';
 import { loadAthlete, createAthlete, SHADOW_LAYER } from './athlete.js';
 import { gfxTier } from './quality.js';
@@ -256,7 +256,7 @@ export function createPitch3d(canvas, o) {
     const h = v.hpB && v.hpB.position; if (h) h.set(v.hp0[0] + (h.x - v.hp0[0]) * x, v.hp0[1] + (h.y - v.hp0[1]) * x, v.hp0[2] + (h.z - v.hp0[2]) * x);
   }
   const GO = { w: 0, style: 0, seed: 0, t: 0, sp: 0 }, LO = { t: 0, dribble: false, foot: 'R', gk: false, dir: 0, acc: 0 }, CO = { side: undefined, t: 0, seed: 0, dv: undefined, foot: 'R', hz: null }, NO = {};   // reused option bags (no per-frame garbage)
-  const loOpts = (t, dir, acc, dribble, foot, gk, scale = 1) => { LO.t = t; LO.dir = dir; LO.acc = acc; LO.dribble = dribble; LO.foot = foot; LO.gk = gk; LO.scale = scale; return LO; };
+  const loOpts = (t, dir, acc, dribble, foot, gk, scale = 1) => { LO.t = t; LO.dir = dir; LO.acc = acc; LO.dribble = dribble; LO.foot = foot; LO.gk = gk; LO.scale = scale; LO.lock = null; return LO; };
   /**
    * Pose one player from his sample + clip; returns the state (position, facing) used for the ball and labels.
    * @param {any} q sampled player {id, side, x, y, vx, vy, odo} @param {any} v visual state @param {any} view @param {number} dt @param {any} info
@@ -288,7 +288,11 @@ export function createPitch3d(canvas, o) {
       } else if (!(useClip && !clip.soft)) { role = 3; gw = ss01((G.u - 0.6) / 0.8) * (1 - ss01((G.u - 9.5) / 1.5)) * (sp > 4.5 ? 0.35 : 1); }
     }
     let fx, fy; let back = false;
+    // the engine's body heading (tape, engine v2): the view shows it instead of guessing from the velocity; staged
+    // players (goal pile-up, shoot-out line, walk-outs) and old tapes have none and keep the guess below
+    const eng = q.face != null && q.face === q.face;
     if (useClip && clip.face && (clip.face[0] || clip.face[1])) { fx = clip.face[0]; fy = clip.face[1]; }
+    else if (eng) { fx = Math.cos(q.face); fy = Math.sin(q.face); v.moving = sp > (v.moving ? 0.45 : 0.75); back = v.moving && fx * qvx + fy * qvy < -0.3 * sp; }
     else if (sp > (v.moving ? 0.45 : 0.75)) { fx = qvx; fy = qvy; v.moving = true;   // (hysteresis on every switch: no flicker between facings)
       const bd = Math.hypot(bx, by); const cosB = bd > 1 ? (qvx * bx + qvy * by) / (sp * bd) : 1; const wb = v.back;
       if (sp < (wb ? 3.6 : 3.2) && bd > 1 && cosB < (wb ? -0.35 : -0.55)) { fx = bx; fy = by; back = true; }
@@ -296,8 +300,10 @@ export function createPitch3d(canvas, o) {
     else { v.moving = false; fx = bx; fy = by; if (Math.hypot(fx, fy) < 0.3) { fx = Math.cos(v.ang); fy = Math.sin(v.ang); } }
     if (role === 2 && gw > 0.3 && hd > 0.2) { fx = hx; fy = hy; }   // turn to the scorer
     // turning: an angular spring (eases into and out of every turn) under a turn-rate cap that falls with speed
-    const ta = Math.atan2(fy, fx); const rate = useClip ? 14 : sp > 4 ? 5.5 : 8; const da = shortest(v.ang, ta);
-    const step = turnStep(v, da, useClip ? 18 : sp > 4 ? 9 : 12, rate, dt);
+    // (the engine heading is already rate-limited and interpolated: only a light spring that takes the corners off the
+    // 10 Hz frames; the guess keeps the 7191d7b spring)
+    const ta = Math.atan2(fy, fx); const engT = eng && !useClip && !(role === 2 && gw > 0.3); const rate = useClip ? 14 : engT ? 12 : sp > 4 ? 5.5 : 8; const da = shortest(v.ang, ta);
+    const step = turnStep(v, da, useClip ? 18 : engT ? 22 : sp > 4 ? 9 : 12, rate, dt);
     v.ang += step; if (jumped) { v.ang = ta; v.angV = 0; }
     const turn = dt > 0 ? step / dt : 0; v.roll += (clamp(turn * v.sp * 0.05, -0.38, 0.38) - v.roll) * Math.min(1, dt * 7);   // banks into turns at speed
     // run cycle advanced by the odometer (ground distance), so feet do not slide
@@ -320,7 +326,10 @@ export function createPitch3d(canvas, o) {
     } else if (view.holder === q.id && info.gk && sp < 2.4) { clipPose(P, 'gk_hold', 0.5, NO); k = 'hold'; }
     else if (!useClip && frame.throwTaker === q.id && sp < 0.8) { clipPose(P, 'throwin', 0.22, NO); k = 'thr'; fx = 0; fy = q.y < 34 ? 1 : -1; v.ang = Math.atan2(fy, fx); }
     else {
-      locomotion(P, v.ph, v.sp, loOpts(t + v.seed, v.dir, v.acc, drib, v.seed % 5 === 0 ? 'L' : 'R', !!info.gk && Math.hypot(bx, by) < 26, fs));
+      // planted feet locked in world space (pose.js createFootLock): the stance foot holds its spot while the body turns
+      const fl = v.fl || (v.fl = createFootLock()); if (jumped || v.key !== 'loco' && v.key !== 'gkr') fl.reset();
+      const lo = loOpts(t + v.seed, v.dir, v.acc, drib, v.seed % 5 === 0 ? 'L' : 'R', !!info.gk && Math.hypot(bx, by) < 26, fs); lo.lock = fl.pre(qx, qy, v.ang, fs);
+      locomotion(P, v.ph, v.sp, lo); fl.post(qx, qy, v.ang, fs);
       P[CH.roll] += v.roll; k = 'loco';
       if (info.gk && v.sp < 0.6 && (view.gkAlert === q.side || Math.hypot(bx, by) < 22)) { clipPose(v.Pc, 'gk_ready', 0.5, NO); blendPose(P, P, v.Pc, 0.85); k = 'gkr'; }
     }

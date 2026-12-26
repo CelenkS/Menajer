@@ -141,7 +141,7 @@ export function wrapEngine(api, o = {}) {
   };
   const mkP = (p) => {
     let q = byId.get(p.id); if (!q) { q = { id: p.id, side: p.side, num: p.num, name: p.name, short: p.short, pos: p.src && p.src.pos ? p.src.pos[0] : '', gk: !!p.isGK, traits: p.src && p.src.traits ? [...p.src.traits] : [] }; byId.set(p.id, q); }
-    q.x = p.x; q.y = p.y; q.vx = p.vx; q.vy = p.vy; q.on = !p.off; q.gk = !!p.isGK; q.card = p.red ? 'r' : p.yel ? 'y' : null; q.cond = p.cond; q.inj = !!p.injured; q.goals = p.st ? p.st.goals : 0;
+    q.x = p.x; q.y = p.y; q.vx = p.vx; q.vy = p.vy; q.face = p.face; q.on = !p.off; q.gk = !!p.isGK; q.card = p.red ? 'r' : p.yel ? 'y' : null; q.cond = p.cond; q.inj = !!p.injured; q.goals = p.st ? p.st.goals : 0;
     q.rating = ratings[p.id] != null ? ratings[p.id] : q.rating || 6.0; q.st = p.st; q.role = p.role; q.e = p.e;
     return q;
   };
@@ -235,7 +235,7 @@ export function wrapEngine(api, o = {}) {
           const ox = sp.x + (c.end[0] - sp.x) * w, oy = sp.y + (c.end[1] - sp.y) * w;
           steer(s, ox + Math.cos(a) * s.slot[0], oy + Math.sin(a) * s.slot[0], u < sp.leave ? sp.vx * (1 - w) : 0, u < sp.leave ? sp.vy * (1 - w) : 0, s.v, s.a, dt); }
       }
-      q.x = s.x; q.y = s.y; q.vx = s.vx; q.vy = s.vy;
+      q.x = s.x; q.y = s.y; q.vx = s.vx; q.vy = s.vy; q.face = null;   // staged: the view faces him itself
     }
   }
   // the ball in the net: the engine puts it on the centre spot in the tick it scores. For the view it carries on from
@@ -264,6 +264,7 @@ export function wrapEngine(api, o = {}) {
     const takerSide = side; const keeper = S.players.find((p) => p.gk && p.side !== takerSide);
     const line = penLine(S.players.filter((q) => !q.gk && q.on !== false));
     for (const q of S.players) {
+      q.face = null;   // staged line-up: the view faces them itself
       if (q.gk && q !== keeper) { q.x = gl - 4; q.y = 34 + 22; q.vx = 0; q.vy = 0; continue; }   // the waiting keeper by the corner of the box
       if (q === keeper) { q.x = gl - 0.4; q.y = 34; q.vx = 0; q.vy = 0; continue; }   // the dive itself (travel along the line) is drawn by the renderer
       const at = line.get(q.id); if (at) { q.x = at[0]; q.y = at[1]; q.vx = 0; q.vy = 0; }

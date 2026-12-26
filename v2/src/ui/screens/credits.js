@@ -41,7 +41,8 @@ function credits() {
         h('p', { class: 't-s mu' }, 'Lisans metinleri: assets/fonts/OFL-SofiaSans.txt, OFL-Newsreader.txt, OFL-SourceSerif4.txt ve OFL-InstrumentSans.txt.')),
       panel('Yazılım', {},
         h('p', { class: 't-prose' }, 'Maç analiz görünümü fikirleri: ', h('b', null, 'pitch-replay'), ' (MIT lisansı), Sujar Henry. Oyundaki kod bağımsız bir JavaScript uygulamasıdır; katman seti o projeyi yakından izlediği için lisans metni aşağıdadır.'),
-        h('details', { class: 'cr-lic' }, h('summary', null, 'MIT lisans metni'), h('p', { class: 't-s mu' }, MIT))),
+        h('details', { class: 'cr-lic' }, h('summary', null, 'MIT lisans metni'), h('p', { class: 't-s mu' }, MIT)),
+        h('p', { class: 't-prose' }, 'Canlı maçta oyuncu hareketi (yönelme, varış, ayrışma, takip): ', h('b', null, 'Yuka'), ' 0.7.8 (MIT lisansı), Yuka authors. Lisans metni: vendor/yuka/LICENSE.')),
       panel('Görseller', {},
         h('p', { class: 't-prose' }, 'Logo, simgeler, arma ve portre üreticileri, maç sahası çizimleri ve sinematik sahneler (soyunma odası, görüşme odası, yeni transfer tanıtımı) bu oyun için stüdyo içinde hazırlanmıştır. Sahneler Blender ile işlenmiş, kulüp renkleri oyun sırasında uygulanır.'))));
 }

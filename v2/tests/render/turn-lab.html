@@ -1,0 +1,53 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Yön değiştirme laboratuvarı</title>
+<style>html,body{margin:0;background:#0E0F11;height:100%;overflow:hidden}canvas{display:block;width:100vw;height:100vh}#cap{position:fixed;left:12px;top:10px;color:#E9F0EE;font:600 15px system-ui;background:rgba(9,15,16,.8);padding:4px 10px;border-radius:4px}</style></head>
+<body><canvas id="cv"></canvas><div id="cap"></div>
+<script type="module">
+// Direction-change lab: one player running at ?sp m/s is sent to a spot behind him (?turn degrees) at t = 1 s. The run is
+// simulated at the engine's 10 Hz (?model=v2: the engine's Yuka vehicle, match/locomotor.js, with its body heading on the
+// tape; ?model=v1: the old velocity/acceleration step, the view guessing the facing), put on a match tape and drawn by
+// the real 3D renderer, frame-exact (window.__at(t)), for before/after review shots of a turn.
+// ?cam=side|back|top
+import { createPitch3d } from '../../src/render3d/pitch3d.js';
+import { createTape } from '../../src/render/tape.js';
+import { resolveKits, lookFor } from '../../src/render/sprites.js';
+import { HOME, AWAY } from '../fixtures/teams.js';
+const Q = new URLSearchParams(location.search);
+const MODEL = Q.get('model') || 'v2', SP = +(Q.get('sp') || 6.5), TURN = +(Q.get('turn') || 150) * Math.PI / 180;
+const kits = resolveKits(HOME, AWAY);
+const pr = createPitch3d(document.getElementById('cv'), { kits, night: Q.get('day') == null, city: 'MERSİN', crowd: { fill: 0.85, hc: kits[0].main, hc2: '#FFFFFF', name: 'Mersin' }, view: 'high', zoom: 1 });
+const info = (id) => (id === 107 ? { side: 0, gk: false, num: 7, short: 'Yıldız', look: lookFor({ id: 1391 }) } : null);
+// the player (engine fields the movement reads); a winger-ish athlete
+const pl = { id: 107, side: 0, x: 60, y: 34, vx: SP, vy: 0, face: 0, e: { agi: 0.6, bal: 0.6, acc: 0.6 }, vmax: 8.4, amax: 5.2, T: { xi: [] } };
+const tape = createTape(); const DT = 0.1;
+let veh = null, steer = null;
+if (MODEL === 'v2') { const L = await import('../../src/match/locomotor.js'); veh = L.vehicleOf(pl); steer = L.steer; veh.sync(); }
+function target(t) { if (t < 1) return [pl.x + 20, 34]; const a = TURN; return [62 + Math.cos(a) * 14 + 6.5, 34 + Math.sin(a) * 14]; }
+for (let k = 0, t = 0; k < 60; k++, t += DT) {
+  tape.push({ t, players: [{ id: pl.id, side: 0, x: pl.x, y: pl.y, face: MODEL === 'v2' ? pl.face : undefined }], ball: { x: 30, y: 10, z: 0 } });
+  const [gx, gy] = target(t); const dx = gx - pl.x, dy = gy - pl.y, d = Math.hypot(dx, dy);
+  if (MODEL === 'v2') {
+    const sp0 = Math.hypot(pl.vx, pl.vy); const look = d > 0.3 ? (sp0 > 3 ? Math.atan2(pl.vy, pl.vx) : Math.atan2(dy, dx)) : pl.face;
+    const turn = (6 + 4 * pl.e.agi) * (sp0 > 6 ? 0.7 : sp0 > 3.5 ? 0.85 : 1) * DT; let df = look - pl.face; df -= 2 * Math.PI * Math.round(df / (2 * Math.PI)); pl.face += Math.abs(df) <= turn ? df : Math.sign(df) * turn;
+    const fc = Math.cos(pl.face), fs = Math.sin(pl.face); let vmax = pl.vmax * 0.8; if (d > 0.3) { const kk = (1 + (dx * fc + dy * fs) / d) / 2, sm = kk * kk * (3 - 2 * kk); vmax *= 0.55 + 0.45 * sm; }
+    veh.sync(); veh.setLimits(false); veh.maxSpeed = vmax; steer(veh, gx, gy, { k: 1.8, c: 0 }); veh.update(DT);
+    pl.x = veh.position.x; pl.y = veh.position.z; pl.vx = veh.velocity.x; pl.vy = veh.velocity.z;
+  } else {   // engine v1 movePlayers step (same formulas, one player, no team-mates)
+    let look = d > 0.3 ? Math.atan2(dy, dx) : pl.face; const sp0 = Math.hypot(pl.vx, pl.vy);
+    const turn = (6 + 4 * pl.e.agi) * (sp0 > 6 ? 0.7 : 1) * DT; let df = look - pl.face; df -= 2 * Math.PI * Math.round(df / (2 * Math.PI)); pl.face += Math.abs(df) <= turn ? df : Math.sign(df) * turn;
+    const fc = Math.cos(pl.face), fs = Math.sin(pl.face); let vmax = pl.vmax * 0.8; if (d > 0.3) { const kk = (1 + (dx * fc + dy * fs) / d) / 2, sm = kk * kk * (3 - 2 * kk); vmax *= 0.55 + 0.45 * sm; }
+    const want = Math.min(vmax, d * 1.8); const wx = d > 0.05 ? dx / d * want : 0, wy = d > 0.05 ? dy / d * want : 0;
+    let ax = wx - pl.vx, ay = wy - pl.vy; const a = Math.hypot(ax, ay), am = pl.amax * DT * (want < Math.hypot(pl.vx, pl.vy) ? 1.6 : 1); if (a > am) { ax = ax / a * am; ay = ay / a * am; }
+    pl.vx += ax; pl.vy += ay; pl.x += pl.vx * DT; pl.y += pl.vy * DT;
+  }
+}
+window.__path = tape.frames.map((f) => [f.t, f.P[0], f.P[1], f.H ? f.H[0] : null]);
+const CAM = { side: { dx: 0, dy: 9, pz: 2.4, lz: 0.9, visW: 7 }, q3: { dx: -5, dy: 6, pz: 4.5, lz: 0.6, visW: 7 }, top: { dx: 0, dy: 0.5, pz: 16, lz: 0, visW: 12 } }[Q.get('cam') || 'side'];
+let first = true; const S = { players: [], ball: {} };
+window.__at = (t) => { const s = tape.sample(t, S); s.frame = { min: 63 }; const p = s.players[0];
+  const cx = p.x, cy = p.y;   // the camera follows him const cine = { px: cx + CAM.dx, py: cy + CAM.dy, pz: CAM.pz, lx: cx, ly: cy, lz: CAM.lz, visW: CAM.visW };
+  document.getElementById('cap').textContent = (MODEL === 'v2' ? 'yeni (Yuka araç + motor yönü + ayak kilidi)' : 'eski (v1)') + ' · t=' + t.toFixed(2) + ' s · ' + Math.hypot(p.vx, p.vy).toFixed(1) + ' m/s';
+  pr.render({ s, t, info, jumped: first, cine, names: 'none' }, 1 / 30); first = false; return pr.stats(); };
+await pr.ready;
+for (let t = 0; t < 0.5; t += 1 / 30) window.__at(t);
+window.__ready = true;
+</script></body></html>

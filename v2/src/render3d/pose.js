@@ -108,7 +108,8 @@ const ease = (a, b, u) => a + (b - a) * sstep(u);
  * (π/2 for the left): the foot meets the ball as it reaches out (see dribbleOffset).
  * @param {Float32Array} P @param {number} ph @param {number} sp
  * o.scale: how many times life size the figure is drawn (the stride shrinks on its own legs so the planted foot holds).
- * @param {{t?:number, dribble?:boolean, gk?:boolean, foot?:string, dir?:number, acc?:number, scale?:number}} [o]
+ * o.lock: per foot [mode, a, b] from createFootLock (1: planted target fwd, X; 2: lift-off offset); FEET reports the feet.
+ * @param {{t?:number, dribble?:boolean, gk?:boolean, foot?:string, dir?:number, acc?:number, scale?:number, lock?:Float32Array}} [o]
  * @example const P = newPose(); locomotion(P, 1.2, 6.5); // a running frame
  */
 export function locomotion(P, ph, sp, o = {}) {
@@ -172,11 +173,17 @@ export function locomotion(P, ph, sp, o = {}) {
     // so it runs from about under its own hip out to a full step, the feet meet but never cross (leading foot: its
     // toe-off spot under the hip; trailing foot: its touchdown spot)
     const lead = cz * side > 0; const wide = Math.abs(cz) * Math.max(0, (lead ? -xTo : xTd) - 0.035);
+    const lk = o.lock, fb = s * 6;
     if (u < D) {   // stance: foot planted, the body passes over it
       const v = u / D; const x = xTd - S * v;
       ft = v < 0.18 ? ease(ftHs, 0, v / 0.18) : v > 0.55 ? ease(0, ftTo, (v - 0.55) / 0.45) : 0;
       const lift = ft > 0 ? 0.12 * Math.sin(ft) : 0.05 * Math.sin(-ft);
-      const hh = h; plant(x * cx, x * cz * side + wide + latOut + 0.012 * ath, hh - LEG.AH - lift, side); th = ikTh; kn = ikKn; ab = ikAb;
+      let fwd = x * cx, out = x * cz * side + wide + latOut + 0.012 * ath;
+      FEET[fb] = 1; FEET[fb + 1] = v; FEET[fb + 2] = fwd; FEET[fb + 3] = lat + side * (HIP_X + out);
+      // world-space foot lock (createFootLock): the planted foot stays on its spot while the body turns or changes pace
+      if (lk && lk[s * 3] === 1) { fwd = lk[s * 3 + 1]; out = side * (lk[s * 3 + 2] - lat) - HIP_X; }
+      FEET[fb + 4] = fwd; FEET[fb + 5] = lat + side * (HIP_X + out);
+      const hh = h; plant(fwd, out, hh - LEG.AH - lift, side); th = ikTh; kn = ikKn; ab = ikAb;
     } else {       // swing
       const sw = (u - D) / (1 - D);
       // joint-space path (forward running / walking)
@@ -184,7 +191,10 @@ export function locomotion(P, ph, sp, o = {}) {
       const knJ = sw < sk ? knTo + (knPk - knTo) * Math.sin(Math.PI / 2 * sstep(sw / sk)) : ease(knPk, knTd, (sw - sk) / (0.92 - sk));
       // foot-space path (back-pedal, shuffle): low step from the toe-off spot to the next touchdown spot
       const xs = xTo + (xTd - xTo) * sstep(sw); const fl = (0.06 + 0.05 * run) * w * Math.sin(Math.PI * sw);
-      ik3(xs * cx, xs * cz * side + wide + latOut + 0.012 * ath + (lw > 0.3 ? 0.03 * Math.sin(Math.PI * sw) : 0), h - LEG.AH - fl);
+      // a foot released from its lock leaves from where it was held, then joins the normal swing path
+      let oF = 0, oX = 0; if (lk && lk[s * 3] === 2) { const kk = 1 - sstep(sw / 0.35); oF = lk[s * 3 + 1] * kk; oX = side * lk[s * 3 + 2] * kk; }
+      FEET[fb] = 0; FEET[fb + 1] = sw;
+      ik3(xs * cx + oF, xs * cz * side + wide + latOut + 0.012 * ath + (lw > 0.3 ? 0.03 * Math.sin(Math.PI * sw) : 0) + oX, h - LEG.AH - fl);
       th = thJ * jw + ikTh * (1 - jw); kn = knJ * jw + ikKn * (1 - jw); ab = ikAb * (1 - jw);
       ft = sw < 0.35 ? ease(ftTo, 0.28 * w, sw / 0.35) : ease(0.28 * w, ftHs, (sw - 0.35) / 0.65);
       // never through the turf
@@ -222,6 +232,56 @@ export function locomotion(P, ph, sp, o = {}) {
     const y0 = P[CH.y]; settle(P); P[CH.y] = y0 * w + P[CH.y] * k;
   }
   return P;
+}
+
+/**
+ * Feet of the last locomotion() call, per foot (left, right) × 6: stance (1/0), stance or swing progress (0..1),
+ * the gait's own planted target (fwd, lateral X from the root, figure metres) and the target actually used.
+ */
+export const FEET = new Float32Array(12);
+
+/**
+ * World-space foot lock for one figure (pure maths, no three.js). Each frame: lock = fl.pre(x, y, ang, scale) before
+ * locomotion(P, …, { lock }), then fl.post(x, y, ang, scale). When a foot touches down its world spot is kept; while it
+ * stays planted locomotion aims the leg at that spot taken back into the figure's frame, so turning the body (the
+ * engine heading) or a change of pace does not drag the foot round with it. A spot further than REL from where the
+ * gait would put the foot is pulled along (a step adjustment, not a stretched leg); on lift-off the swing starts from
+ * the held spot. Root (x, y) and heading ang in pitch metres / radians (figure +Z = (cos ang, sin ang)); scale: drawn size.
+ */
+export function createFootLock(REL = 0.16) {
+  const on = [false, false], W = [0, 0, 0, 0], used = [0, 0, 0, 0], nat = [0, 0, 0, 0], prog = [0, 0];
+  const lock = new Float32Array(6);
+  return {
+    lock,
+    reset() { on[0] = on[1] = false; lock.fill(0); },
+    pre(x, y, ang, scale) {
+      const c = Math.cos(ang), sn = Math.sin(ang), k = 1 / Math.max(0.1, scale);
+      for (let s = 0; s < 2; s++) {
+        if (on[s]) {
+          const dx = (W[s * 2] - x) * k, dy = (W[s * 2 + 1] - y) * k;
+          let f = dx * c + dy * sn, X = dx * sn - dy * c;
+          const ef = f - nat[s * 2], eX = X - nat[s * 2 + 1], e = Math.hypot(ef, eX);
+          if (e > REL) { f = nat[s * 2] + ef / e * REL; X = nat[s * 2 + 1] + eX / e * REL;   // pulled along: move the held spot too
+            W[s * 2] = x + (f * c + X * sn) / k; W[s * 2 + 1] = y + (f * sn - X * c) / k; }
+          lock[s * 3] = 1; lock[s * 3 + 1] = f; lock[s * 3 + 2] = X;
+        } else if (lock[s * 3] !== 2) lock[s * 3] = 0;
+      }
+      return lock;
+    },
+    post(x, y, ang, scale) {
+      const c = Math.cos(ang), sn = Math.sin(ang);
+      for (let s = 0; s < 2; s++) {
+        const b = s * 6, st = FEET[b] === 1;
+        if (st) {
+          nat[s * 2] = FEET[b + 2]; nat[s * 2 + 1] = FEET[b + 3]; used[s * 2] = FEET[b + 4]; used[s * 2 + 1] = FEET[b + 5];
+          const fresh = !on[s] || FEET[b + 1] < prog[s] - 0.02; prog[s] = FEET[b + 1];   // (a whole step between two frames: a new spot)
+          if (fresh) { const f = FEET[b + 2], X = FEET[b + 3]; W[s * 2] = x + scale * (f * c + X * sn); W[s * 2 + 1] = y + scale * (f * sn - X * c); on[s] = true; }
+        } else if (on[s]) {   // lift-off: the swing leaves from the held spot
+          on[s] = false; lock[s * 3] = 2; lock[s * 3 + 1] = used[s * 2] - nat[s * 2]; lock[s * 3 + 2] = used[s * 2 + 1] - nat[s * 2 + 1];
+        } else if (lock[s * 3] === 2 && FEET[b + 1] > 0.4) lock[s * 3] = 0;
+      }
+    },
+  };
 }
 
 /**

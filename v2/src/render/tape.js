@@ -9,7 +9,7 @@
 
 /**
  * @typedef {{t:number, clock:number, min:number, half:number, phase:string, score:number[], poss:number,
- *   ball:number[], owner:number|null, ids:number[], sides:Uint8Array, P:Float32Array, restart:any}} Frame
+ *   ball:number[], owner:number|null, ids:number[], sides:Uint8Array, P:Float32Array, H:Float32Array|null, restart:any}} Frame
  */
 
 /** @param {number} [cap] frames kept (default 6000 = 10 min of physics time) */
@@ -32,6 +32,8 @@ export function createTape(cap = 6000) {
       const key = on.map(p => p.id).join(',');
       if (key !== lastIdsKey) { lastIds = on.map(p => p.id); lastIdsKey = key; }
       const n = on.length, P = new Float32Array(n * 3), sides = new Uint8Array(n);
+      // body facing from the engine (radians; NaN where the view stages the player itself: goal pile-ups, shoot-out line)
+      let H = null; if (on.some((p) => p.face != null)) { H = new Float32Array(n); for (let i = 0; i < n; i++) { const f = on[i].face; H[i] = f == null ? NaN : f; } }
       const prev = F[F.length - 1];
       for (let i = 0; i < n; i++) {
         const p = on[i]; let o = odo.get(p.id) || 0;
@@ -41,7 +43,7 @@ export function createTape(cap = 6000) {
       const b = s.ball || {};
       /** @type {Frame} */
       const fr = { t: s.t, clock: s.clock != null ? s.clock : s.t, min: s.minute != null ? s.minute : Math.floor((s.clock || s.t) / 60) + 1, half: s.half || 1, ml: s.minLabel || null, added: s.added || 0, phase: s.phase || 'live',
-        score: s.score ? s.score.slice() : [0, 0], poss: s.poss || 0, ball: [b.x || 0, b.y || 0, b.z || 0], owner: b.owner != null ? b.owner : null, held: !!b.held, ids: lastIds, sides, P,
+        score: s.score ? s.score.slice() : [0, 0], poss: s.poss || 0, ball: [b.x || 0, b.y || 0, b.z || 0], owner: b.owner != null ? b.owner : null, held: !!b.held, ids: lastIds, sides, P, H,
         restart: s.restart ? { kind: s.restart.kind || s.restart.type, side: s.restart.side, at: s.restart.at || (s.restart.x != null ? [s.restart.x, s.restart.y] : null), taker: s.restart.taker, stop: s.restart.stop || 0 } : null, pens: s.pens ? { score: (s.pens.score || [0, 0]).slice(), n: (s.pens.kicks || []).length } : null };
       F.push(fr);
       if (F.length > cap) { F.splice(0, F.length - cap); base += 1; }
@@ -54,7 +56,7 @@ export function createTape(cap = 6000) {
     },
     frameAt(time) { const i = tape.index(time); return i < 0 ? null : F[i]; },
     /**
-     * Interpolated view at `time`. Players: {id, side, x, y, vx, vy, odo}. Ball: {x,y,z,vx,vy,owner}.
+     * Interpolated view at `time`. Players: {id, side, x, y, vx, vy, odo, face} (face: engine heading, radians, or undefined). Ball: {x,y,z,vx,vy,owner}.
      * @param {number} time
      */
     sample(time, out) {
@@ -78,6 +80,9 @@ export function createTape(cap = 6000) {
         const q = pl[k] || (pl[k] = {});
         q.id = id; q.side = a.sides[k]; q.x = x; q.y = y; q.odo = o0 + (o1 - o0) * u;
         q.vx = jump ? 0 : crd(pmx, p0x, p1x, p2x, u) / span; q.vy = jump ? 0 : crd(pmy, p0y, p1y, p2y, u) / span;
+        // engine heading, shortest way round between the two frames (undefined: old tapes, staged players)
+        const h0 = a.H ? a.H[k] : NaN, h1 = jb >= 0 && b.H ? b.H[jb] : h0;
+        if (h0 === h0) { let dh = h1 === h1 ? h1 - h0 : 0; dh -= Math.PI * 2 * Math.round(dh / (Math.PI * 2)); q.face = jump ? (u < 0.5 ? h0 : h0 + dh) : h0 + dh * u; } else q.face = undefined;
       }
       const B = out.ball; B.x = a.ball[0] + (b.ball[0] - a.ball[0]) * u; B.y = a.ball[1] + (b.ball[1] - a.ball[1]) * u; B.z = a.ball[2] + (b.ball[2] - a.ball[2]) * u;
       B.vx = (b.ball[0] - a.ball[0]) / span; B.vy = (b.ball[1] - a.ball[1]) / span; B.vz = (b.ball[2] - a.ball[2]) / span; B.owner = u < 0.5 ? a.owner : b.owner; B.held = u < 0.5 ? !!a.held : !!b.held;
