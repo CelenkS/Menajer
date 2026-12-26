@@ -119,6 +119,16 @@ export function fastForward(match, snap, D) {
   return { tick: tickOf(match), applied: i, total: cmds.length };
 }
 
+// ---------- engine version ----------
+/**
+ * The match-engine version a save was made with (saves from before versioning are engine 1). A replay must run on that
+ * engine: the engine keeps the older behaviours behind `engineV` (createMatch option) so a half-played match finishes
+ * exactly as it started. @param {any} snap
+ */
+export function engineOf(snap) { const v = snap && Number(snap.ev); return v >= 1 ? Math.floor(v) : 1; }
+/** Can this build replay the save? (engine versions 1..current; a save from a newer build cannot be replayed). */
+export function resumable(snap, current) { const v = engineOf(snap); return v >= 1 && v <= (current || 1); }
+
 // ---------- storage ----------
 const store = () => { try { return globalThis.localStorage || null; } catch (e) { return null; } };
 

@@ -10,7 +10,7 @@ import { normTactics, teamParams, SHOUTS } from './tactics.js';
 import { teamDebt, DEBT0 } from './shape.js';
 import { adaptTeam, ATTR_KEYS } from './adapt.js';
 import { offBallTargets, decide, teamContext, PASS_SD, K_SHOT } from './brain.js';
-import { planRestart, pickTaker, cornerRoutine, applyRestartTargets } from './setpieces.js';
+import { planRestart, pickTaker, cornerRoutine, applyRestartTargets, deliveryAim, setPieceDead, setPieceFlight } from './setpieces.js';
 import { aiManage } from './manager.js';
 import { computeRatings } from './ratings.js';
 import { buildReport } from './report.js';
@@ -47,10 +47,10 @@ const FATIGUE_K = 2.1;
  * wall-of-bodies penalty on such a shot that a packed box lifts.
  * FLK: seconds the man who flicks a cross on cannot touch it again (the flick is for someone else). BOXF: foul share of a challenge in
  * the defender's own box (he stays on his feet: penalties). DMS: how much tighter a very defensive block marks in its box,
- * DMZ: metres beyond the box (22 m) out to which it marks the men arriving (both × the defensive mentality share). TKB: dribbling multiplier at which a take-on is neutral (above: fewer).
+ * DMZ: metres beyond the box (22 m) out to which it marks the men arriving (both × the defensive mentality share). SPDEF: the defenders' edge in the first contest of an engine-v2 set-piece delivery (they face the ball, set); SPANT: how far a set-piece marker reads his man's run (0 trails him, 1 goes where he goes); SPSL: share of the usual sliced-behind clearances when a set defence clears a v2 set piece. TKB: dribbling multiplier at which a take-on is neutral (above: fewer).
  * FIT: attribute loss of a player out of position (decisions, positioning, first touch; × misfit 0..1). FITD: misfit added to his shape deficits (positional error, run timing, press reaction). FITN: posFit gap that counts as a full misfit, FITS: wrong-flank misfit.
  */
-export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.98, PB: 1.2, LONG: 0.7, KSHOT: 0.09, FAT: FATIGUE_K, LATE: 0.1, LREC: 0.2, SPEN: 0.09, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.08, BOXR: 1.2, BOXC: 1, TKB: 2.4, FBL: 15, CBS: 1, LDROP: 5, MLAG: 0.7, LSLK: 0.3, SKC: -0.06, URG: 0.5, CLR0: 0.8, CLRW: 1.8, PRB: 0.5, PRP: 0.5, ZPEN: 1, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.3, CDEF: 0.3, OFFS: 0.06, BIGB: 0.35, CLR: 0.86, HDX: 1.25, FOUL: 0.12, TKR: 0.45, TKW: 0.45, DECT: 1.7, BOXF: 0.11, FKX: 0.7, DEFL: 0, DMC: 1, LOSE: 4, CLB: 0, LSB: 1.7, MATK: 1, PEX: 1.8, MSET: 2, FIT: 0.4, FITD: 1, FITS: 0.3, FITN: 0.6, VU: 0.35, TRN: 0.5, APP: 0.7, REB: 0.06, RCV: 0.8, LOSEC: 0.75, BOXT: 0.6, HOLDS: 0.85, TAUV: 0.03, CRV: 0.065, CAR: 0.7, SUPN: 5, SUPNF: 3, SUPU: 0.95, SUPR: 0.15, SUPL: 1.3, SUPT: 120, SEP: 5, HYST: 1.5, COVER: 4.5, LCS: 0.35, LCA: 1, TKL: 0.8, TGV: 5, PADV: 0.6, SWI: 0.006, EDGE: 0.016, SMO: 0.8, SUST: 1, TGU: 0.25, TKN: 0.4, TKH: 0.4, MS: 0.5, PBK: 0.75, SHF: 0.6, SHC: 16, CBW: 0.72, TUCK: 0.3, DIR: 3, HLD: 0.5, PIN0: 1.5, PINT: 2.5, PINR: 0.4, MKH: 0.6, MKC: 0.3, CST: 0.25, PINC: 0, TOC: 0.06, TOH: 0, TOF: 0, TKO: -0.75, PIND: 4, SEPO: 4, CSTL: 1, HBL: 0.5, HSH: 0.35, LSW: 0.072, LSG: 2.75, LSP: 1, FLK: 0.7, DMS: 1, DMZ: 10, HOME: HOME_ADV };
+export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.98, PB: 1.2, LONG: 0.7, KSHOT: 0.09, FAT: FATIGUE_K, LATE: 0.1, LREC: 0.2, SPEN: 0.09, COLL: 48, LINE: -3, DEPTH: 0.85, SLACK: 0.7, BOXI: 0.8, PSIDE: 0.08, BOXR: 1.2, BOXC: 1, TKB: 2.4, FBL: 15, CBS: 1, LDROP: 5, MLAG: 0.7, LSLK: 0.3, SKC: -0.06, URG: 0.5, CLR0: 0.8, CLRW: 1.8, PRB: 0.5, PRP: 0.5, ZPEN: 1, RUN: 1, OFFX: 1, LPEN: 0.02, CRS: 0.3, CDEF: 0.3, OFFS: 0.06, BIGB: 0.35, CLR: 0.86, HDX: 1.25, FOUL: 0.12, TKR: 0.45, TKW: 0.45, DECT: 1.7, BOXF: 0.11, FKX: 0.7, DEFL: 0, DMC: 1, LOSE: 4, CLB: 0, LSB: 1.7, MATK: 1, PEX: 1.8, MSET: 2, FIT: 0.4, FITD: 1, FITS: 0.3, FITN: 0.6, VU: 0.35, TRN: 0.5, APP: 0.7, REB: 0.06, RCV: 0.8, LOSEC: 0.75, BOXT: 0.6, HOLDS: 0.85, TAUV: 0.03, CRV: 0.065, CAR: 0.7, SUPN: 5, SUPNF: 3, SUPU: 0.95, SUPR: 0.15, SUPL: 1.3, SUPT: 120, SEP: 5, HYST: 1.5, COVER: 4.5, LCS: 0.35, LCA: 1, TKL: 0.8, TGV: 5, PADV: 0.6, SWI: 0.006, EDGE: 0.016, SMO: 0.8, SUST: 1, TGU: 0.25, TKN: 0.4, TKH: 0.4, MS: 0.5, PBK: 0.75, SHF: 0.6, SHC: 16, CBW: 0.72, TUCK: 0.3, DIR: 3, HLD: 0.5, PIN0: 1.5, PINT: 2.5, PINR: 0.4, MKH: 0.6, MKC: 0.3, CST: 0.25, PINC: 0, TOC: 0.06, TOH: 0, TOF: 0, TKO: -0.75, PIND: 4, SEPO: 4, CSTL: 1, HBL: 0.5, HSH: 0.35, LSW: 0.072, LSG: 2.75, LSP: 1, FLK: 0.7, DMS: 1, DMZ: 10, SPDEF: 0, SPANT: 0.3, SPSL: 0.55, HOME: HOME_ADV };
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -74,11 +74,20 @@ let EV_ID = 0;
  * @property {boolean} [lite] skip pass events storage (fast calibration); stats still counted
  */
 
+/**
+ * Engine version. Saved live matches replay "seed + commands", so they must finish on the engine version they started on:
+ * `engineV: 1` keeps the old restart behaviour (ball and taker snapped to the spot, v1 set-piece routines) bit for bit.
+ * 2: restart state machine (the ball rolls out and is fetched, tossed or carried to the spot; no taker teleport) and
+ * set-piece routines (delivery zones, trajectories, timed runs, marking schemes).
+ */
+export const ENGINE_V = 2;
+
 export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
-    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kTkb = K.TKB; this.kFbLeash = K.FBL; this.kCbStep = K.CBS; this.kLDrop = K.LDROP; this.kMLag = K.MLAG; this.kLateSlack = K.LSLK; this.kBoxCrowd = K.BOXC; this.kPrimeB = K.PRB; this.kPrimeP = K.PRP; this.kZonePen = K.ZPEN; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC; this.kLose = K.LOSE ?? 1; this.kPsd = K.PSD ?? 1; this.kClb = K.CLB ?? 1; this.kLsb = K.LSB ?? 1; this.kMentAtk = K.MATK ?? 0; this.kMentSet = K.MSET ?? 0; this.kVU = K.VU; this.kTrn = K.TRN; this.kApp = K.APP; this.kReb = K.REB; this.kRcv = K.RCV; this.kLoseC = K.LOSEC; this.kBoxTime = K.BOXT; this.kHoldS = K.HOLDS; this.kTauV = K.TAUV; this.kCrossV = K.CRV; this.kCar = K.CAR; this.kSupN = K.SUPN; this.kSupNF = K.SUPNF; this.kSupU = K.SUPU; this.kSupR = K.SUPR; this.kSupL = K.SUPL; this.kSupT = K.SUPT; this.kSep = K.SEP; this.kHyst = K.HYST; this.kCover = K.COVER; this.kSwarm = K.SWARM; this.kLcs = K.LCS; this.kLca = K.LCA; this.kTkl = K.TKL; this.kTgv = K.TGV; this.kMs = K.MS; this.kPback = K.PBK; this.kShf = K.SHF; this.kShc = K.SHC; this.kCbW = K.CBW; this.kTuck = K.TUCK; this.kPadv = K.PADV; this.kSwitch = K.SWI; this.kEdge = K.EDGE; this.kSmo = K.SMO; this.kSust = K.SUST; this.kTgu = K.TGU; this.kDir = K.DIR; this.kHld = K.HLD; this.kPinR = K.PINR; this.kMkh = K.MKH; this.kMkc = K.MKC; this.kCst = K.CST; this.kPinC = K.PINC; this.kPin0 = K.PIN0; this.kPinT = K.PINT; this.kToc = K.TOC; this.kToh = K.TOH; this.kTof = K.TOF; this.kPinD = K.PIND; this.kSepO = K.SEPO; this.kCstL = K.CSTL; this.kLsw = K.LSW; this.kLsg = K.LSG; this.kLsp = K.LSP; this.kDms = K.DMS; this.kDmz = K.DMZ;
+    this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kTkb = K.TKB; this.kFbLeash = K.FBL; this.kCbStep = K.CBS; this.kLDrop = K.LDROP; this.kMLag = K.MLAG; this.kLateSlack = K.LSLK; this.kBoxCrowd = K.BOXC; this.kPrimeB = K.PRB; this.kPrimeP = K.PRP; this.kZonePen = K.ZPEN; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC; this.kLose = K.LOSE ?? 1; this.kPsd = K.PSD ?? 1; this.kClb = K.CLB ?? 1; this.kLsb = K.LSB ?? 1; this.kMentAtk = K.MATK ?? 0; this.kMentSet = K.MSET ?? 0; this.kVU = K.VU; this.kTrn = K.TRN; this.kApp = K.APP; this.kReb = K.REB; this.kRcv = K.RCV; this.kLoseC = K.LOSEC; this.kBoxTime = K.BOXT; this.kHoldS = K.HOLDS; this.kTauV = K.TAUV; this.kCrossV = K.CRV; this.kCar = K.CAR; this.kSupN = K.SUPN; this.kSupNF = K.SUPNF; this.kSupU = K.SUPU; this.kSupR = K.SUPR; this.kSupL = K.SUPL; this.kSupT = K.SUPT; this.kSep = K.SEP; this.kHyst = K.HYST; this.kCover = K.COVER; this.kSwarm = K.SWARM; this.kLcs = K.LCS; this.kLca = K.LCA; this.kTkl = K.TKL; this.kTgv = K.TGV; this.kMs = K.MS; this.kPback = K.PBK; this.kShf = K.SHF; this.kShc = K.SHC; this.kCbW = K.CBW; this.kTuck = K.TUCK; this.kPadv = K.PADV; this.kSwitch = K.SWI; this.kEdge = K.EDGE; this.kSmo = K.SMO; this.kSust = K.SUST; this.kTgu = K.TGU; this.kDir = K.DIR; this.kHld = K.HLD; this.kPinR = K.PINR; this.kMkh = K.MKH; this.kMkc = K.MKC; this.kCst = K.CST; this.kPinC = K.PINC; this.kPin0 = K.PIN0; this.kPinT = K.PINT; this.kToc = K.TOC; this.kToh = K.TOH; this.kTof = K.TOF; this.kPinD = K.PIND; this.kSepO = K.SEPO; this.kCstL = K.CSTL; this.kLsw = K.LSW; this.kLsg = K.LSG; this.kLsp = K.LSP; this.kDms = K.DMS; this.kDmz = K.DMZ; this.kSpAnt = K.SPANT;
     this.seed = o.seed ?? 1;
+    this.engineV = o.engineV ?? ENGINE_V; this.v1 = this.engineV < 2;
     this.rng = makeRng(this.seed);
     this.neutral = !!o.neutral;
     this.attendance = o.attendance ?? 20000;
@@ -299,6 +308,7 @@ export class Match {
     if (this.phase === 'pens') { this.shootoutStep(); return; }
     if (this.phase === 'end') return;
     this.clock += DT;
+    const b0 = this.ball; this.pbx = b0.x; this.pby = b0.y; this.pbz = b0.z;   // the ball a tick ago (its speed when it goes dead)
     if (this.phase === 'dead') this.deadTick(); else this.playTick();
     if (this.tickN % 10 === 0) this.secondTick();
     this.checkPeriodEnd();
@@ -785,9 +795,15 @@ export class Match {
     const u = Math.min(1, f.t / f.T);
     const s = f.ground ? 1 - Math.pow(1 - u, 1.35) : u;
     b.x = f.from.x + (f.to.x - f.from.x) * s; b.y = f.from.y + (f.to.y - f.from.y) * s;
+    if (f.curve) { // curl (v2 set pieces): an inswinger bows away from goal and bends back in, an outswinger the other way
+      const dx = f.to.x - f.from.x, dy = f.to.y - f.from.y, dn = hyp(dx, dy) || 1, nx = -dy / dn, ny = dx / dn;
+      const sg = (nx * this.dirOf(f.by.side) > 0 ? -1 : 1) * Math.sign(f.curve), bow = Math.abs(f.curve) * 4 * u * (1 - u);
+      b.x += nx * sg * bow; b.y += ny * sg * bow;
+    }
     b.z = f.h > 0 ? 4 * f.h * u * (1 - u) + (f.zEnd || 0) * u : 0;
     // receivers/interceptors run to the arrival point
     if (f.target && !f.target.off) { f.target.tx = f.res.ix ?? f.to.x; f.target.ty = f.res.iy ?? f.to.y; f.target.urg = 1; }
+    if (f.spr) setPieceFlight(this, f);
     if (f.kind === 'cross' && f.by && f.gkd0 == null) { const gk = this.gk(1 - f.by.side); if (gk) f.gkd0 = hyp(gk.x - f.to.x, gk.y - f.to.y); }
     if (f.res && f.res.inter && !f.res.inter.off) { f.res.inter.tx = f.res.ix; f.res.inter.ty = f.res.iy; f.res.inter.urg = 1; f.res.inter.icpT = 0.25; } // icpT: all-out dash/lunge to the cut-out point
     if (f.res && f.res.it != null && f.t >= f.res.it) {
@@ -1356,14 +1372,17 @@ export class Match {
     const whip = tgt.kind === 'whip';
     const d0 = hyp(tgt.x - p.x, tgt.y - p.y);
     // early crosses from deep travel further: accuracy falls with distance beyond ~24 m; whipped crosses are harder to place
-    const sd = (tgt.kind === 'low' ? 1.4 : 2.0) * (1.5 - q) * (press < 2 ? 1.3 : 1) * p.T.P.passErr * (1 - (tgt.bonus || 0)) * (1 + Math.max(0, d0 - 24) * 0.025) * (whip ? 1.15 : 1) * (1 + (p.weakPen || 0));
+    let sd = (tgt.kind === 'low' ? 1.4 : 2.0) * (1.5 - q) * (press < 2 ? 1.3 : 1) * p.T.P.passErr * (1 - (tgt.bonus || 0)) * (1 + Math.max(0, d0 - 24) * 0.025) * (whip ? 1.15 : 1) * (1 + (p.weakPen || 0));
+    if (tgt.sd != null) { sd = tgt.sd; if (r() < tgt.mis) sd *= 3; } // v2 set piece: spread from the taker's delivery, now and then a mis-hit
     let tx = tgt.x + r.gauss() * sd, ty = tgt.y + r.gauss() * sd * 1.2;
     const d = hyp(tx - p.x, ty - p.y);
     const low = tgt.kind === 'low' || tgt.kind === 'cutback';
     const speed = low ? 17 : whip ? 24 : 19;
     const Tm = low ? d / speed + 0.15 : whip ? 0.3 + d / speed : 0.55 + d / speed * 1.1;
     const offIds = tgt.sp === 'corner' || !this.kOffX ? null : this.offsideSet(p);
-    this.launch({ kind: 'cross', ck: tgt.kind, offIds, by: p, to: { x: tx, y: ty }, T: Tm, h: low ? 0 : whip ? clamp(1.8 + d * 0.06, 2.2, 3.6) : clamp(2.5 + d * 0.12, 3, 7), ground: low, speed, target: tgt.to || null, res: {}, sp: tgt.sp, q });
+    const h = low ? 0 : tgt.h != null ? tgt.h : whip ? clamp(1.8 + d * 0.06, 2.2, 3.6) : clamp(2.5 + d * 0.12, 3, 7);
+    const Tf = tgt.h != null && !low ? Tm * (tgt.h > 4 ? 1.12 : 0.92) : Tm;   // floated: hangs longer; driven: quicker
+    this.launch({ kind: 'cross', ck: tgt.kind, offIds, by: p, to: { x: tx, y: ty }, T: Tf, h, ground: low, speed, target: tgt.to || null, res: {}, sp: tgt.sp, q, curve: tgt.curve || 0, zone: tgt.zone, spr: tgt.runs || tgt.marks ? { runs: tgt.runs, marks: tgt.marks, zones: tgt.zones } : null });
     p.st.crosses++;
     this.lastPass = { by: p, to: null, t: this.clock, kind: 'cross' };
   }
@@ -1396,7 +1415,7 @@ export class Match {
       if (p.off || p.isGK) continue;
       const d = hyp(p.x - b.x, p.y - b.y);
       if (d > (low ? 2.2 : 3.2)) continue;
-      const sc = (low ? 0.5 * p.e.acc + 0.3 * p.e.ant + 0.2 * p.e.otb : this.aerialScore(p)) * 1.2 - d * 0.22 + (p.side === att ? (0.12 * p.e.otb + (p === f.target ? 0.04 : 0)) : (K.CDEF ?? 0.23) + 0.12 * p.e.mar + 0.08 * p.e.pos) + r() * 0.35;
+      const sc = (low ? 0.5 * p.e.acc + 0.3 * p.e.ant + 0.2 * p.e.otb : this.aerialScore(p)) * 1.2 - d * 0.22 + (p.side === att ? (0.12 * p.e.otb + (p === f.target ? 0.04 : 0)) : (K.CDEF ?? 0.23) + 0.12 * p.e.mar + 0.08 * p.e.pos + (f.spr ? K.SPDEF ?? 0 : 0)) + r() * 0.35;
       cand.push([p, sc]);
     }
     if (!cand.length) {
@@ -1444,7 +1463,7 @@ export class Match {
     this.emit({ type: 'clearance', side: w.side, by: w.id, head: !low, x: b.x, y: b.y });
     const dirx = this.dirOf(w.side);
     const quality = 0.5 * (low ? w.e.tec : w.e.hea) + 0.5 * w.e.str;
-    if (r() < (K.SLICE ?? 0.36) * (1.2 - quality)) { // sliced behind for a corner
+    if (r() < (K.SLICE ?? 0.36) * (1.2 - quality) * (f.spr ? K.SPSL ?? 1 : 1)) { // sliced behind for a corner (a set defence facing a v2 set piece: SPSL of it)
       this.setRestart({ type: 'corner', side: att, x: this.dirOf(att) > 0 ? L : 0, y: b.y < CY ? 0 : W }); return;
     }
     const sp = 9 + quality * 12;
@@ -1498,7 +1517,9 @@ export class Match {
   // ───────────── restarts ─────────────
   setRestart(r) {
     const b = this.ball;
-    b.owner = null; b.flight = null; b.held = false; b.vx = b.vy = b.vz = 0; b.z = 0;
+    // v2: the ball is not moved to the spot. It keeps its speed (it rolls on over the line and is fetched: deadBall)
+    const vx0 = (b.x - (this.pbx ?? b.x)) / DT, vy0 = (b.y - (this.pby ?? b.y)) / DT, vz0 = (b.z - (this.pbz ?? b.z)) / DT;
+    b.owner = null; b.flight = null; b.held = false; b.vx = b.vy = b.vz = 0; if (this.v1) b.z = 0;
     this.phase = 'dead';
     if (r.type === 'pen') { const [x, y] = this.tf(r.side, L - 11, CY); r.x = x; r.y = y; }
     if (r.type === 'ko') { r.x = L / 2; r.y = CY; }
@@ -1511,7 +1532,7 @@ export class Match {
       if (ax < 5.5 && Math.abs(ay - CY) < 9.2) nx = 5.5; if (ax > L - BOX_D && Math.abs(ay - CY) < BOX_HW) nx = L - BOX_D - 0.5;
       [r.x, r.y] = this.tf(r.side, nx, ny);
     }
-    b.x = r.x; b.y = r.y;
+    if (this.v1) { b.x = r.x; b.y = r.y; } else this.ballOut(r, vx0, vy0, vz0);
     const T = this.teams[r.side];
     planRestart(this, r);
     const [rax] = this.tf(r.side, r.x, r.y);
@@ -1535,6 +1556,115 @@ export class Match {
 
   deadTick() {
     const r = this.restart; if (!r) { this.phase = 'play'; return; }
+    if (this.v1) { this.deadTick1(r); return; }
+    // restart state machine (v2): the ball rolls out → lies → is fetched (carried by the taker or tossed back to the spot)
+    // → set; the players walk to their marks meanwhile; the taker takes it once the ball is set, he is at it and the
+    // dead-ball time (RESTART_T) is up. Nobody is moved by hand: a taker who cannot get there in time is replaced.
+    this.deadBall(r);
+    if (this.tickN % 5 === 0) { this.ctx[0] = teamContext(this, 0); this.ctx[1] = teamContext(this, 1); offBallTargets(this); applyRestartTargets(this, r, false); }
+    let tk = r.taker && !r.taker.off ? r.taker : null;
+    if (tk) this.takerTarget(r, tk);
+    const near = tk && hyp(tk.x - tk.tx, tk.y - tk.ty) < 1.2;
+    setPieceDead(this, r, r.bst === 'set' && near && r.timer < 1.0);
+    this.movePlayers();
+    r.timer -= DT;
+    let ready = r.bst === 'set' && (!tk || hyp(tk.x - tk.tx, tk.y - tk.ty) < 1.2);
+    if (ready && r.type === 'gk' && r.timer <= 0 && r.timer > -4) ready = this.ps.every((p) => p.off || p.side !== r.side || p.isGK || hyp(p.tx - r.x, p.ty - r.y) > 26 || hyp(p.x - p.tx, p.y - p.ty) < 4);
+    if (r.timer <= 0 && ready) { if (tk) tk.face = Math.atan2(r.y - tk.y, r.x - tk.x); this.executeRestart(r); return; }
+    // late: every 4 s past the time the nearest team-mate to the ball takes over (keepers keep their goal kicks; penalties wait)
+    if (r.timer <= -4 && r.bst === 'set' && r.type !== 'pen' && r.type !== 'gk' && this.clock - (r.reT ?? -9) >= 4) {
+      r.reT = this.clock; const T = this.teams[r.side]; let best = null, bd = 1e9;
+      for (const q of T.xi) { if (q.off || q.isGK) continue; const d = hyp(q.x - r.tpos[0], q.y - r.tpos[1]); if (d < bd) { bd = d; best = q; } }
+      if (best && best !== tk && (!tk || bd + 3 < hyp(tk.x - r.tpos[0], tk.y - r.tpos[1]))) { r.taker = best; this.emit({ type: 'taker', side: r.side, by: best.id }); }
+    }
+  }
+
+  /** The taker's job while the ball is dead: fetch it (v2 'pick'), then stand behind the spot. */
+  takerTarget(r, tk) {
+    const b = this.ball;
+    if (r.bst === 'pick') { tk.tx = clamp(b.x, -1.4, L + 1.4); tk.ty = clamp(b.y, -1.4, W + 1.4); tk.urg = hyp(tk.x - tk.tx, tk.y - tk.ty) > 6 ? 0.9 : 0.6; return; }
+    tk.tx = r.tpos ? r.tpos[0] : r.x; tk.ty = r.tpos ? r.tpos[1] : r.y; tk.urg = hyp(tk.x - tk.tx, tk.y - tk.ty) > 8 ? 1 : 0.8;
+  }
+
+  /**
+   * v2: the ball as it goes dead (setRestart). It keeps its speed: over a line it rolls on to the boards; a restart given
+   * with the ball still on the pitch (a block, a parry or a sliced clearance behind, a throw-in from a tackle on the line)
+   * runs out over the line near where it is first; after a goal it stays in the net; at a period's kick-off it is on the spot.
+   */
+  ballOut(r, vx, vy, vz) {
+    const b = this.ball; const sp = hyp(vx, vy); if (sp > 30) { vx *= 30 / sp; vy *= 30 / sp; }
+    r.bst = 'roll'; r.bT = this.clock + (r.type === 'fk' || r.type === 'pen' ? 0.5 : r.type === 'throw' ? 0.9 : 1.2);
+    if (r.type === 'ko' && !r.afterGoal) { b.x = r.x; b.y = r.y; b.z = 0; r.bst = 'set'; return; }
+    if (r.afterGoal) { r.bst = 'rest'; r.bT = this.clock + 6; b.z = Math.min(b.z, 0.3); return; }   // in the net through the celebrations
+    const inside = r.type === 'throw' ? b.y >= 0 && b.y <= W : (r.type === 'corner' || r.type === 'gk') && b.x >= 0 && b.x <= L;
+    if (inside) { // send it over the line: 1.5 m past it at the end of the roll (friction OUT_K, OUT_ROLL s)
+      let ex, ey;
+      if (r.type === 'throw') { ex = b.x + (r.x - b.x) * 0.5; ey = r.y < CY ? -1.5 : W + 1.5; }
+      else { ex = r.x < L / 2 ? -1.5 : L + 1.5; ey = b.y + ((r.type === 'corner' ? r.y : CY) - b.y) * 0.35; }
+      const dist = hyp(ex - b.x, ey - b.y);
+      if (dist <= 10) { const f = (1 - Math.exp(-OUT_K * 1.2)) / OUT_K; vx = (ex - b.x) / f; vy = (ey - b.y) / f; vz = 0; b.z = Math.max(b.z, 0.6); r.bT = this.clock + 1.2; }
+      else { const ta = Math.max(0.7, dist / 25); vx = (ex - b.x) / ta; vy = (ey - b.y) / ta; vz = 4.9 * ta - b.z / ta; r.bT = this.clock + ta + 0.5; } // a big deflection: in the air over the line
+    }
+    b.vx = vx; b.vy = vy; b.vz = vz;
+  }
+
+  /** v2 dead-ball ball: roll → rest → pick/carry/place (by the taker) or toss (back to the spot) → set. No jumps. */
+  deadBall(r) {
+    const b = this.ball, now = this.clock;
+    switch (r.bst) {
+      case 'roll': {
+        if (b.z > 0 || b.vz > 0) { b.vz -= 9.81 * DT; b.z += b.vz * DT; if (b.z <= 0) { b.z = 0; if (b.vz < -2) { b.vz = -b.vz * 0.42; b.vx *= 0.8; b.vy *= 0.8; } else b.vz = 0; } }
+        else { const k = 1 - OUT_K * DT; b.vx *= k; b.vy *= k; }
+        // the boards stop a ball that reaches them; one already beyond them (flew over the hoardings) lands where it lands
+        const inX = b.x >= -BOARD[0] && b.x <= L + BOARD[0], inY = b.y >= -BOARD[1] && b.y <= W + BOARD[1];
+        b.x += b.vx * DT; b.y += b.vy * DT;
+        if (inX && (b.x < -BOARD[0] || b.x > L + BOARD[0])) { b.x = clamp(b.x, -BOARD[0], L + BOARD[0]); b.vx = -b.vx * 0.2; b.vy *= 0.5; }
+        if (inY && (b.y < -BOARD[1] || b.y > W + BOARD[1])) { b.y = clamp(b.y, -BOARD[1], W + BOARD[1]); b.vy = -b.vy * 0.2; b.vx *= 0.5; }
+        if ((now >= r.bT && b.z < 0.05) || now >= r.bT + 1.5 || (b.z === 0 && hyp(b.vx, b.vy) < 0.3)) { r.bst = 'rest'; r.bT = now + 0.3; b.vx = b.vy = b.vz = 0; b.z = 0; }
+        return;
+      }
+      case 'rest': {
+        if (now < r.bT) return;
+        const d = hyp(b.x - r.x, b.y - r.y), tk = r.taker && !r.taker.off ? r.taker : null;
+        if (d < 0.25) { r.bst = 'set'; b.x = r.x; b.y = r.y; b.z = 0; return; }
+        const reach = b.x > -1.3 && b.x < L + 1.3 && b.y > -1.3 && b.y < W + 1.3;
+        if (tk && reach && d < 9 && (r.type === 'throw' || r.type === 'fk' || r.type === 'pen') && hyp(tk.x - b.x, tk.y - b.y) < (r.type === 'throw' ? 7 : 12)) { r.bst = 'pick'; r.bT = now + 5; return; }
+        r.bst = 'toss'; r.toss = { x0: b.x, y0: b.y, z0: b.z, t0: now, T: clamp(0.45 + d / 13, 0.5, 3.4), h: clamp(d * 0.08, 0.2, 4.5) };
+        return;
+      }
+      case 'pick': {
+        const tk = r.taker && !r.taker.off ? r.taker : null;
+        if (!tk || now > r.bT) { r.bst = 'rest'; r.bT = now; r.taker = tk; if (!tk) return; const d = hyp(b.x - r.x, b.y - r.y); r.bst = 'toss'; r.toss = { x0: b.x, y0: b.y, z0: b.z, t0: now, T: clamp(0.45 + d / 13, 0.5, 3.4), h: clamp(d * 0.08, 0.2, 4.5) }; return; }
+        if (hyp(tk.x - b.x, tk.y - b.y) < 0.8) r.bst = 'carry';
+        return;
+      }
+      case 'carry': { // in his hands to the spot, then put down on it
+        const tk = r.taker && !r.taker.off ? r.taker : null;
+        if (!tk) { r.bst = 'place'; return; }
+        const nx = tk.x + Math.cos(tk.face) * 0.35, ny = tk.y + Math.sin(tk.face) * 0.35;
+        const dx = nx - b.x, dy = ny - b.y, dn = hyp(dx, dy), cap = 1.0; const k = dn > cap ? cap / dn : 1;
+        b.x += dx * k; b.y += dy * k; b.z += (1.0 - b.z) * 0.5;
+        if (hyp(tk.x - (r.tpos ? r.tpos[0] : r.x), tk.y - (r.tpos ? r.tpos[1] : r.y)) < 1.0 || hyp(b.x - r.x, b.y - r.y) < 0.6) r.bst = 'place';
+        return;
+      }
+      case 'place': {
+        const dx = r.x - b.x, dy = r.y - b.y, dn = hyp(dx, dy), k = dn > 0.6 ? 0.6 / dn : 1;
+        b.x += dx * k; b.y += dy * k; b.z = Math.max(0, b.z - 0.35);
+        if (dn <= 0.6 && b.z <= 0) { r.bst = 'set'; b.x = r.x; b.y = r.y; b.z = 0; }
+        return;
+      }
+      case 'toss': { // a ball boy / team-mate rolls or throws it back to the spot
+        const t = r.toss, u = Math.min(1, (now - t.t0) / t.T);
+        b.x = t.x0 + (r.x - t.x0) * u; b.y = t.y0 + (r.y - t.y0) * u; b.z = 4 * t.h * u * (1 - u) + (t.z0 || 0) * (1 - u);
+        if (u >= 1) { r.bst = 'set'; b.x = r.x; b.y = r.y; b.z = 0; }
+        return;
+      }
+      default: b.x = r.x; b.y = r.y; b.z = 0;
+    }
+  }
+
+  /** Engine v1 dead ball (saved matches only): ball pinned to the spot, the taker put on it after 6 s. */
+  deadTick1(r) {
     const b = this.ball; b.x = r.x; b.y = r.y; b.z = 0;
     if (this.tickN % 5 === 0) { this.ctx[0] = teamContext(this, 0); this.ctx[1] = teamContext(this, 1); offBallTargets(this); applyRestartTargets(this, r, false); }
     this.movePlayers();
@@ -1564,7 +1694,7 @@ export class Match {
       case 'corner': { const tgt = cornerRoutine(this, r, tk); if (tgt.short) decide(this, tk, { restart: r, short: true }); else this.doCross(tk, tgt); return; }
       case 'fk': {
         if (r.direct) { this.doShot(tk, { kind: 'fk' }); return; }
-        if (r.cross) { this.doCross(tk, r.cross); return; }
+        if (r.cross) { this.doCross(tk, this.v1 ? r.cross : deliveryAim(this, r, tk)); return; }
         decide(this, tk, { restart: r }); return;
       }
       default: decide(this, tk, { restart: r });
@@ -1829,6 +1959,8 @@ function newPStats() { return { touches: 0, passes: 0, passOk: 0, keyP: 0, shots
  * (treatment of an injured player, substitutions) add to the next restart. Time-wasting when leading
  * stretches it (wasteMul ≥ 1); chasing in the opponent half shortens it (chaseMul 0.8).
  */
+/** v2 out-of-play ball: friction off the pitch (1/s) and the boards' distance past the goal lines / touchlines (m). */
+const OUT_K = 1.6, BOARD = [3.6, 4.5];
 export const RESTART_T = { throw: [4.5, 6], gk: [8, 10], corner: [14, 19], fkOwn: [10, 14], fkFinal: [14, 19], fkDirect: [17, 20], pen: [24, 27], ko: [1.5, 2.5], koGoal: [55, 70], drop: [5, 8] };
 export function restartTime(type, ax, u, afterGoal = false, waste = 1, chase = 1, direct = false) {
   const k = type === 'fk' ? (direct ? 'fkDirect' : ax > 75 ? 'fkFinal' : 'fkOwn') : type === 'ko' ? (afterGoal ? 'koGoal' : 'ko') : RESTART_T[type] ? type : 'drop';

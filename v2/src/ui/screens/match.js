@@ -33,7 +33,7 @@ import { crowdKindOf } from '../../render/crowd.js';
 import { ZOOMS } from '../../render/camera.js';
 import * as SFX from '../../audio/sfx.js';
 import * as MUS from '../../audio/music.js';
-import { recordCommands, fastForward, tickOf, captureInputs, applyInputs, saveLive, loadLive, clearLive, matchesSetup } from './match-resume.js';
+import { recordCommands, fastForward, tickOf, captureInputs, applyInputs, saveLive, loadLive, clearLive, matchesSetup, engineOf, resumable } from './match-resume.js';
 
 const SPEEDS = [1, 2, 4, 8];
 const SHOUT_TR = { encourage: 'Cesaretlendir', demand: 'Daha fazlasını iste', calm: 'Sakinleş', focus: 'Konsantre ol', press: 'Bastırın', tighten: 'Kapanın', attack: 'Hücuma çıkın', waste: 'Oyunu yavaşlat' };
@@ -107,7 +107,7 @@ export function liveTable(rows, homeId, awayId, score) {
 export function mountMatch(root, o) {
   const userSide = o.userSide ?? 0; const venue = o.venue || {}; const comp = o.comp || {};
   const att = venue.attendance || 15000; const seats = venue.seats || Math.max(att, 20000);
-  const match = o.match || wrapEngine(o.engine.createMatch({ home: o.home, away: o.away, seed: o.seed ?? 1, attendance: att, comp, pauseAtBreaks: true }), { home: o.home, away: o.away, attendance: att });
+  const match = o.match || wrapEngine(o.engine.createMatch({ home: o.home, away: o.away, seed: o.seed ?? 1, attendance: att, comp, pauseAtBreaks: true, ...(o.engineV ? { engineV: o.engineV } : {}) }), { home: o.home, away: o.away, attendance: att });
   const S = match.state; const teams = S.teams;
   // distinct abbreviations for the two clubs (two "WEA"s become "WBA" and "WWA"), used everywhere on this screen
   const AB = uniqueAbbrs(teams[0], teams[1]);
@@ -1043,20 +1043,22 @@ async function routeRender(params, ctx, wrap) {
     const setup0 = sel && sel.matchSetup ? sel.matchSetup(+params.id) : null;
     // a saved match of this fixture: rebuild it at the saved minute with the kick-off inputs it had (no ceremony)
     const date = sel && sel.date ? sel.date() : undefined;
-    const saved = loadLive(); const resume = setup0 && matchesSetup(saved, params.id, setup0, date) ? saved : null;
+    const engine = await import('../../match/engine.js');
+    // a save from an older engine replays on that engine (engineV); one this build cannot replay starts the match afresh
+    const saved = loadLive(); const resume = setup0 && matchesSetup(saved, params.id, setup0, date) && resumable(saved, engine.ENGINE_V) ? saved : null;
     if (saved && !resume) clearLive();
+    const engineV = resume ? engineOf(resume) : engine.ENGINE_V;
     const inputs = resume ? resume.inputs : setup0 ? captureInputs(setup0) : null;
     const setup = resume ? applyInputs(setup0, resume.inputs) : setup0;
     if (!setup) { wrap.append(h('div', { class: 'k-empty' }, h('p', { class: 'k-empty__t' }, 'Canlı maç hazırlanamadı'), h('p', { class: 'k-empty__x' }, 'Maç kurulumu bulunamadı.'))); return; }
-    const engine = await import('../../match/engine.js');
     let openTeamTalk = null; try { ({ openTeamTalk } = await import('./gameday.js')); } catch (e) { /* T5 scene not present */ }
     let openScreenSheet = null; try { ({ openScreenSheet } = await import('./sheet.js')); } catch (e) { /* optional */ }
     let openLiveTactics = null; try { ({ openLiveTactics } = await import('./live-tactics.js')); } catch (e) { console.warn(e); }
     const root = h('div', { class: 'mx-host on-dark' }); wrap.append(root);
     let ctl = null;
-    const save = () => { if (!ctl || ctl.state.destroyed) return; const sn = ctl.snapshot(); if (sn.ended) return; saveLive({ fid: String(params.id), seed: setup.seed, date, tick: sn.tick, ph: sn.ph, cmds: sn.cmds, inputs }); };
+    const save = () => { if (!ctl || ctl.state.destroyed) return; const sn = ctl.snapshot(); if (sn.ended) return; saveLive({ fid: String(params.id), seed: setup.seed, date, tick: sn.tick, ph: sn.ph, cmds: sn.cmds, inputs, ev: engineV }); };
     ctl = mountMatch(root, Object.assign({ engine }, setup, {
-      resume: resume ? { tick: resume.tick, ph: resume.ph, cmds: resume.cmds } : undefined,
+      resume: resume ? { tick: resume.tick, ph: resume.ph, cmds: resume.cmds } : undefined, engineV,
       onCommand: () => save(),
       // the dressing-room scene (T5) holds the second half until the talk is done
       onHalfTime: openTeamTalk ? (c) => new Promise((res) => { const sc = c && c.match ? c.match.state.score : null; const us = setup.userSide || 0;

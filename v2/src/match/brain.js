@@ -4,6 +4,7 @@ import { L, W, CY, clamp, hyp, segDist, BOX_D, BOX_HW } from './geom.js';
 import { laneOf, zoneOf } from './roles2.js';
 import { pv, goalDist } from './model.js';
 import { STAFF_FX } from './staff-fx.js';
+import { setPieceFlight } from './setpieces.js';
 
 /** Shot appetite calibration (shots per match). */
 export const K_SHOT = 0.155; // 0.165 before carries and holds inside the box were valued on the shot scale; 0.14 before body facing/turn rate; 0.2 before close-range finishing (shots in front of goal taken early); 0.215 before the balance round (presets with team instructions, press-broken counters, home 0.045 lifted goals to 2.95); 0.27 before snappy restarts
@@ -45,6 +46,8 @@ export function offBallTargets(m, only = -1) {
     if (c.inPoss) attackShape(m, T, c); else defendShape(m, T, c);
     if (saved) for (const [p, tx, ty, u] of saved) if (m.ball.owner !== p) { p.tx = tx; p.ty = ty; p.urg = u; }
   }
+  // a set-piece delivery in the air (engine v2): the routine's runs, markers and zones have the last word
+  if (m.ball.flight && m.ball.flight.spr) setPieceFlight(m, m.ball.flight);
 }
 
 /** Run timing from off-the-ball, anticipation and decisions (0..1). */

@@ -246,7 +246,8 @@ export function wrapEngine(api, o = {}) {
     const c = netBall; const u = S.t - c.t0; if (u > 5.3 || S.phase === 'live') { netBall = null; return; }
     const p = netPath(c, u); S.ball.x = p[0]; S.ball.y = p[1]; S.ball.z = p[2]; S.ball.owner = null; S.ball.held = false;
   }
-  // ball out of play (throw-in, corner, goal kick): the engine puts the ball on the restart spot in the tick it crosses
+  // ball out of play (throw-in, corner, goal kick), ENGINE v1 ONLY (saved matches from before engine v2, which rolls the
+  // ball out, lets it lie and brings it back to the spot itself): the v1 engine puts the ball on the restart spot in the tick it crosses
   // the line. For the view it rolls on past the line at its speed and slows down (stopping at the advertising boards),
   // lies there a moment, then is rolled back to the spot (outPath), well before the engine plays the restart.
   let outBall = null;
@@ -298,7 +299,7 @@ export function wrapEngine(api, o = {}) {
               pounce = { t0: S.t, gk: e.by, side: e.side, from, kp: k ? [k.x, k.y] : from, to: [Math.min(104, Math.max(1, from[0] + out * 2.2)), Math.min(60, Math.max(8, from[1] + dy * 1.8))] }; }
             if (e.type === 'pass' && pounce && e.by === pounce.gk) pounce = null;
             if (e.type === 'save' && e.catch) outBall = null;
-            if (e.type === 'restart' && /^(throwin|corner|goalkick)$/.test(e.kind) && pb0 && m.restart && !(e.kind === 'goalkick' && ctx.held.has(e.taker))) {   // (a keeper's catch: no ball to roll)
+            if (m.v1 && e.type === 'restart' && /^(throwin|corner|goalkick)$/.test(e.kind) && pb0 && m.restart && !(e.kind === 'goalkick' && ctx.held.has(e.taker))) {   // engine v1 only: v2 rolls the ball out and back itself   // (a keeper's catch: no ball to roll)
               const r = m.restart; const v = pb1 ? [(pb0[0] - pb1[0]) / DT, (pb0[1] - pb1[1]) / DT] : [0, 0];
               const outside = Math.min(pb0[0], 105 - pb0[0], pb0[1], 68 - pb0[1]);   // < 0 over a line
               if (Math.hypot(pb0[0] - r.x, pb0[1] - r.y) > 0.4) {

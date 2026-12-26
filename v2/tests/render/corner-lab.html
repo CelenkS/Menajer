@@ -1,0 +1,45 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Korner laboratuvarı (gerçek motor)</title>
+<style>html,body{margin:0;background:#0E0F11;height:100%;overflow:hidden}canvas{display:block;width:100vw;height:100vh}#cap{position:fixed;left:12px;top:10px;color:#E9F0EE;font:600 14px system-ui;background:rgba(9,15,16,.8);padding:4px 10px;border-radius:4px}</style></head>
+<body><canvas id="cv"></canvas><div id="cap"></div>
+<script type="module">
+// Real-engine corner review: plays a match through the director, finds the n-th corner whose delivery goes to the given zone
+// (near | far: post side of the six-yard box) and renders it frame-exact at window.__at(dt), dt seconds from the delivery.
+// ?seed=4 &zone=near|far &n=0 &cam=behind|high|side
+import { createMatch } from '../../src/match/engine.js';
+import { wrapEngine } from '../../src/render/adapter.js';
+import { createDirector } from '../../src/render/highlights.js';
+import { resolveKits, lookFor } from '../../src/render/sprites.js';
+import { HOME, AWAY } from '../fixtures/teams.js';
+const Q = new URLSearchParams(location.search);
+const kits = resolveKits(HOME, AWAY);
+const W = wrapEngine(createMatch({ home: HOME, away: AWAY, seed: +(Q.get('seed') || 4), pauseAtBreaks: true }), { home: HOME, away: AWAY });
+const D = createDirector(W, { mode: 'full', speed: 1, replays: false, walkout: false });
+const ZONE = Q.get('zone') || 'near', N = +(Q.get('n') || 0);
+const E = W.raw ? W.raw.match : null;
+// the engine's own record of each corner delivery: zone + where it was aimed (doCross wrapped)
+const dels = []; const eng = W.raw && W.raw.match;
+if (eng) { const o = eng.doCross.bind(eng); eng.doCross = (p, tgt) => { if (tgt && tgt.zone && eng.restartDone && eng.restartDone.type === 'corner' && eng.restartDone.t === eng.clock) dels.push({ t: eng.clock, zone: tgt.zone, side: p.side, x: tgt.x, y: tgt.y }); return o(p, tgt); }; }
+let hit = null; let guard = 0;
+while (!hit && guard++ < 60000) { D.update(0.1); const S = W.state; if (S.phase === 'ht' || S.phase === 'ft') break;
+  const ok = dels.filter((d) => d.zone === ZONE && d.t < D.tape.end - 5); if (ok.length > N) hit = ok[N]; }
+const T0 = hit ? hit.t : 10;
+const info = (id) => { const p = W.state.players.find((q) => q.id === id); return p ? { side: p.side, gk: !!p.gk, num: p.num, short: p.short, look: lookFor({ id: id * 13 }) } : null; };
+const cv = document.getElementById('cv');
+const s0 = D.tape.sample(T0, { players: [], ball: {} }); const gx = s0.ball.x > 52.5 ? 105 : 0; const out = gx ? -1 : 1; const cy = s0.ball.y;
+let first = true;
+const { createPitch3d } = await import('../../src/render3d/pitch3d.js');
+const pr = createPitch3d(cv, { kits, night: true, city: 'MERSİN', crowd: { fill: 0.85, hc: kits[0].main, hc2: '#FFFFFF', name: 'Mersin' }, view: 'high', zoom: 1 });
+await pr.ready;
+const sc = { players: [], ball: {} };
+window.__info = hit ? { t: T0, zone: hit.zone, aim: [hit.x, hit.y], list: dels.map((d) => d.zone + '@' + d.t.toFixed(1)).join(' ') } : { list: dels.map((d) => d.zone + '@' + d.t.toFixed(1)).join(' ') };
+window.__at = (dt) => { const t = T0 + dt; const s = D.tape.sample(t, sc); s.frame = s.frame || { min: 60 };
+  { const CAM = Q.get('cam') || 'behind'; const fx = gx + out * 9, fy = 34;
+    const sg = cy < 34 ? -1 : 1;   // the flag's side
+    const cm = { behind: [gx + out * 34, 34 - sg * 4, 14, gx + out * 7, 34 + sg * 6, 0.5, 46], high: [gx + out * 30, 34 - sg * 30, 26, gx + out * 7, 34 + sg * 9, 0.5, 56], side: [gx + out * 10, 34 - sg * 34, 12, gx + out * 6, 34 + sg * 4, 1, 50] }[CAM];
+    pr.render({ s, t, track: D.track, info, tape: D.tape, jumped: first, names: 'none', cine: { px: cm[0], py: cm[1], pz: cm[2], lx: cm[3], ly: cm[4], lz: cm[5], visW: cm[6] } }, 1 / 30); }
+  first = false;
+  document.getElementById('cap').textContent = `Korner → ${hit ? (hit.zone === 'near' ? 'ön direk' : hit.zone === 'far' ? 'arka direk' : hit.zone) : '—'} · ${dt >= 0 ? '+' : ''}${dt.toFixed(2)} s`;
+  return true; };
+for (let t = -2; t < -1.6; t += 1 / 30) window.__at(t);
+window.__ready = true;
+</script></body></html>
