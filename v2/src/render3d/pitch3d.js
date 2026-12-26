@@ -36,6 +36,29 @@ const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ss01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const shortest = (a, b) => { let d = b - a; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; };
+/** Drawn-position smoothing (see posePlayer): spring stiffness (1/s) and the most the drawn figure may trail the tape (m). */
+const SM_W = 11, SM_CAP = 0.45;
+/**
+ * One player's drawn position follows the tape (x, y, velocity vx, vy): critically damped, velocity fed forward, so
+ * a steady run is not delayed and only changes of velocity are eased. Writes v.sx, v.sy, v.svx, v.svy.
+ */
+export function smoothFollow(v, x, y, vx, vy, dt) {
+  if (dt > 0.25) { v.sx = x; v.sy = y; v.svx = vx; v.svy = vy; return; }
+  let rem = dt; let n = 0;
+  while (rem > 1e-6 && n++ < 16) { const h = Math.min(rem, 1 / 60); rem -= h;
+    const ax = SM_W * SM_W * (x - v.sx) + 2 * SM_W * (vx - v.svx), ay = SM_W * SM_W * (y - v.sy) + 2 * SM_W * (vy - v.svy);
+    v.svx += ax * h; v.svy += ay * h; v.sx += v.svx * h; v.sy += v.svy * h; }
+  const ex = v.sx - x, ey = v.sy - y, e = Math.hypot(ex, ey); if (e > SM_CAP) { v.sx = x + ex / e * SM_CAP; v.sy = y + ey / e * SM_CAP; }
+}
+/** Angular spring step toward an angle da away (stiffness W 1/s, |rate| capped). Keeps v.angV. Returns the turn. */
+export function turnStep(v, da, W, rate, dt) {
+  let rem = Math.min(dt, 0.25), d = da, tot = 0, n = 0; v.angV = v.angV || 0;
+  while (rem > 1e-6 && n++ < 16) { const h = Math.min(rem, 1 / 60); rem -= h;
+    v.angV += (W * W * d - 2 * W * v.angV) * h; if (v.angV > rate) v.angV = rate; else if (v.angV < -rate) v.angV = -rate;
+    let s = v.angV * h; if (Math.abs(s) > Math.abs(d) && Math.sign(s) === Math.sign(d)) { s = d; v.angV *= 0.5; }
+    d -= s; tot += s; }
+  return tot;
+}
 
 /** Device-pixel caps per quality level (0 best). */
 const QL = [2, 1.7, 1.4, 1.15, 1, 0.8];
@@ -217,8 +240,13 @@ export function createPitch3d(canvas, o) {
     const t = view.t; const jumped = view.jumped || !v.angInit;
     // goal: team-mates run into the pile in the staged positions themselves (render/adapter.js stageCelebration, at a
     // human sprint), so the drawn position is the tape's.
-    const qvx = q.vx || 0, qvy = q.vy || 0;
-    const qx = q.x, qy = q.y;
+    // drawn path: the tape position followed by a critically damped spring with the tape velocity fed forward
+    // (no lag at a steady run, but the engine's abrupt starts, stops and cuts are eased over ~0.1 s; at most
+    // SM_CAP m behind). Rendering only: the engine and the tape are untouched.
+    if (jumped || v.sx == null || Math.hypot(q.x - v.sx, q.y - v.sy) > 3) { v.sx = q.x; v.sy = q.y; v.svx = q.vx || 0; v.svy = q.vy || 0; }
+    else smoothFollow(v, q.x, q.y, q.vx || 0, q.vy || 0, dt);
+    const qvx = v.svx, qvy = v.svy;
+    const qx = v.sx, qy = v.sy;
     const sp = Math.hypot(qvx, qvy); v.sp += (sp - v.sp) * Math.min(1, dt * 8);
     if (jumped) { v.ang = Math.atan2(q.vy || 0, (q.vx || 0) || (q.side ? -1 : 1)); v.angInit = true; v.odo = q.odo; v.qx0 = qx; v.qy0 = qy; v.fade = 0; }
     // facing: towards the run when moving, the ball when standing; a slow move away from the ball is a back-pedal
@@ -236,20 +264,22 @@ export function createPitch3d(canvas, o) {
     }
     let fx, fy; let back = false;
     if (useClip && clip.face && (clip.face[0] || clip.face[1])) { fx = clip.face[0]; fy = clip.face[1]; }
-    else if (sp > 0.6) { fx = qvx; fy = qvy;
-      const bd = Math.hypot(bx, by); const cosB = bd > 1 ? (qvx * bx + qvy * by) / (sp * bd) : 1;
-      if (sp < 3.2 && bd > 1 && cosB < -0.55) { fx = bx; fy = by; back = true; }
-      else if (sp < 3.0 && bd > 2 && bd < 24 && Math.abs(cosB) < 0.6 && frame.defSide === q.side) { fx = bx; fy = by; back = true; } }   // jockeying defender: side-shuffle, eyes on the ball
-    else { fx = bx; fy = by; if (Math.hypot(fx, fy) < 0.3) { fx = Math.cos(v.ang); fy = Math.sin(v.ang); } }
+    else if (sp > (v.moving ? 0.45 : 0.75)) { fx = qvx; fy = qvy; v.moving = true;   // (hysteresis on every switch: no flicker between facings)
+      const bd = Math.hypot(bx, by); const cosB = bd > 1 ? (qvx * bx + qvy * by) / (sp * bd) : 1; const wb = v.back;
+      if (sp < (wb ? 3.6 : 3.2) && bd > 1 && cosB < (wb ? -0.35 : -0.55)) { fx = bx; fy = by; back = true; }
+      else if (sp < (wb ? 3.4 : 3.0) && bd > 2 && bd < 24 && Math.abs(cosB) < (wb ? 0.72 : 0.6) && frame.defSide === q.side) { fx = bx; fy = by; back = true; } }   // jockeying defender: side-shuffle, eyes on the ball
+    else { v.moving = false; fx = bx; fy = by; if (Math.hypot(fx, fy) < 0.3) { fx = Math.cos(v.ang); fy = Math.sin(v.ang); } }
     if (role === 2 && gw > 0.3 && hd > 0.2) { fx = hx; fy = hy; }   // turn to the scorer
-    const ta = Math.atan2(fy, fx); const rate = useClip ? 14 : sp > 4 ? 5.5 : 8; const da = shortest(v.ang, ta); const step = Math.sign(da) * Math.min(Math.abs(da), rate * dt);
-    v.ang += step; if (jumped) v.ang = ta;
+    // turning: an angular spring (eases into and out of every turn) under a turn-rate cap that falls with speed
+    const ta = Math.atan2(fy, fx); const rate = useClip ? 14 : sp > 4 ? 5.5 : 8; const da = shortest(v.ang, ta);
+    const step = turnStep(v, da, useClip ? 18 : sp > 4 ? 9 : 12, rate, dt);
+    v.ang += step; if (jumped) { v.ang = ta; v.angV = 0; }
     const turn = dt > 0 ? step / dt : 0; v.roll += (clamp(turn * v.sp * 0.05, -0.38, 0.38) - v.roll) * Math.min(1, dt * 7);   // banks into turns at speed
     // run cycle advanced by the odometer (ground distance), so feet do not slide
     // (the drawn path, not the tape's odometer: that runs at each tick's chord speed while the drawn position follows a
     // spline, and the difference slid the planted foot, most visibly at a walk)
     const dOdo = (v.odo == null ? 0 : Math.hypot(qx - v.qx0, qy - v.qy0)); v.odo = q.odo; v.qx0 = qx; v.qy0 = qy;
-    if (sp > 0.25) { const ca = Math.cos(v.ang), sa = Math.sin(v.ang); v.dir += (Math.atan2((qvx * sa - qvy * ca) / sp, (qvx * ca + qvy * sa) / sp) - v.dir) * (jumped ? 1 : Math.min(1, dt * 10)); }
+    if (sp > 0.25) { const ca = Math.cos(v.ang), sa = Math.sin(v.ang); v.dir += shortest(v.dir, Math.atan2((qvx * sa - qvy * ca) / sp, (qvx * ca + qvy * sa) / sp)) * (jumped ? 1 : Math.min(1, dt * 6)); }
     else v.dir *= Math.max(0, 1 - dt * 4);
     if (dt > 0) { v.acc += (clamp((v.sp - v.sp0) / dt, -9, 7) - v.acc) * Math.min(1, dt * 5); } v.sp0 = v.sp; if (jumped) v.acc = 0;
     const drib = view.owner === q.id && view.ball.z < 0.4 && !useClip; const fs = v.fig.scale * figK;   // drawn size (stride, see locomotion o.scale)
@@ -440,7 +470,8 @@ export function createPitch3d(canvas, o) {
         const a = v.ang; let off = 0.42, lat = 0;
         if (v.clip && /^(shot|gkkick|longpass)$/.test(v.clip.anim)) { off = 0.36; lat = -0.11; }   // beside the plant foot, in line with the kicking (right) boot
         if (v.key === 'loco') { const d = dribbleOffset(v.ph, v.sp, v.seed % 5 === 0 ? 'L' : 'R', DOFF); const ks = v.fig.root.scale.x; off = d[0] * ks; lat = d[1] * ks; }   // the ball meets the touch foot (render3d/pose.js)
-        bt[0] = q.x + Math.cos(a) * off + Math.sin(a) * lat; bt[1] = q.y + Math.sin(a) * off - Math.cos(a) * lat; bt[2] = 0; return bt;
+        const ox = v.px != null ? v.px : q.x, oy = v.py != null ? v.py : q.y;   // the drawn (smoothed) figure, so ball and boot stay together
+        bt[0] = ox + Math.cos(a) * off + Math.sin(a) * lat; bt[1] = oy + Math.sin(a) * off - Math.cos(a) * lat; bt[2] = 0; return bt;
       }
     }
     bt[0] = B.x; bt[1] = B.y; bt[2] = B.z;

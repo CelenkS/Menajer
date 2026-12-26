@@ -1019,7 +1019,7 @@ test('deadCut leaves short dead balls, the goal celebration and the first second
   const fk = mk('fk', 30), thr = mk('throw', 2.4), ko = mk('ko', 30);
   // Act + Assert
   assert.equal(deadCut(fk, 10.5), null, 'the ball going dead is shown');
-  const c = deadCut(fk, 11.2); assert.ok(c && Math.abs(c.to - (c.tk - DEAD.LEAD_OUT.fk)) < 1e-6 && c.tk > 39.9 && c.tk < 40.2, JSON.stringify(c));
+  const c = deadCut(fk, 10 + DEAD.HOLD_IN + 0.2); assert.ok(c && Math.abs(c.to - (c.tk - DEAD.LEAD_OUT.fk)) < 1e-6 && c.tk > 39.9 && c.tk < 40.2, JSON.stringify(c));
   assert.equal(deadCut(fk, c.to + 0.1), null, 'no second cut after landing');
   assert.equal(deadCut(thr, 11.2), null, 'a quick throw-in plays out');
   assert.equal(deadCut(ko, 15), null, 'after a goal the celebration and replay keep their time');
@@ -1136,4 +1136,20 @@ test('compLine splits a knockout name and localises the round (intro card, score
   assert.equal(compLine({ name: 'Lig', round: '3. tur' }, 'tr').text, 'Lig · 3. Tur');
   assert.equal(compLine({ name: 'İngiltere Ligi' }, 'tr').text, 'İngiltere Ligi');
   assert.equal(compLine(null).text, '');
+});
+test('a ball going out of play rolls on past the line, then is rolled to the restart spot before the restart', async () => {
+  // Arrange
+  const { outPlan, outPath, outExit } = await import('../../src/render/adapter.js');
+  const c = outPlan({ x0: 104.6, y0: 20, z0: 0, vx: 8, vy: 1, to: [104.7, 0.3] }, 14);
+  const d = outPlan(outExit({ x0: 99, y0: 30, z0: 0, vx: 0, vy: 0, to: [104.7, 0.3] }, 'corner'), 14);
+  const q = outPlan({ x0: 50, y0: 67.9, z0: 0, vx: 1, vy: 6, to: [50, 68] }, 1.2);
+  // Act
+  const at = (o, u) => outPath(o, u);
+  // Assert
+  assert.ok(at(c, c.tr)[0] > 105.5 && at(c, c.tr)[0] <= 105 + 3.6 + 1e-9, 'it carries on over the line and stops at the boards');
+  const s1 = Math.hypot(at(c, 0.2)[0] - at(c, 0.1)[0], at(c, 0.2)[1] - at(c, 0.1)[1]), s2 = Math.hypot(at(c, c.tr)[0] - at(c, c.tr - 0.1)[0], at(c, c.tr)[1] - at(c, c.tr - 0.1)[1]);
+  assert.ok(s2 < s1, 'and slows down');
+  const e = at(c, c.T); assert.ok(Math.hypot(e[0] - 104.7, e[1] - 0.3) < 1e-6 && c.T < 14 - 0.39, 'on the spot in time');
+  assert.ok(at(d, d.tr)[0] > 105, 'a parry for a corner runs out over the goal line');
+  assert.ok(q.T <= 0.8 + 1e-9 && Math.hypot(at(q, q.T)[0] - 50, at(q, q.T)[1] - 68) < 1e-6, 'a short dead time squeezes the staging');
 });

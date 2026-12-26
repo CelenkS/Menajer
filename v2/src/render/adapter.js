@@ -160,6 +160,7 @@ export function wrapEngine(api, o = {}) {
     if (celeb) stageCelebration();
     if (netBall) stageNet();
     if (pounce) stagePounce();
+    if (outBall) stageOut();
   }
   // goal celebration staging: the engine walks everyone back for the kick-off at once and puts the ball on the
   // centre spot. For the view, the ball stays in the net, the scorer runs towards the corner flag and team-mates join
@@ -245,6 +246,15 @@ export function wrapEngine(api, o = {}) {
     const c = netBall; const u = S.t - c.t0; if (u > 5.3 || S.phase === 'live') { netBall = null; return; }
     const p = netPath(c, u); S.ball.x = p[0]; S.ball.y = p[1]; S.ball.z = p[2]; S.ball.owner = null; S.ball.held = false;
   }
+  // ball out of play (throw-in, corner, goal kick): the engine puts the ball on the restart spot in the tick it crosses
+  // the line. For the view it rolls on past the line at its speed and slows down (stopping at the advertising boards),
+  // lies there a moment, then is rolled back to the spot (outPath), well before the engine plays the restart.
+  let outBall = null;
+  function stageOut() {
+    const c = outBall; const u = S.t - c.t0;
+    if (S.phase !== 'restart' || !m.restart || m.restart !== c.r || u > c.T) { outBall = null; return; }
+    const p = outPath(c, u); S.ball.x = p[0]; S.ball.y = p[1]; S.ball.z = p[2]; S.ball.owner = null; S.ball.held = false;
+  }
   // shoot-out staging: the engine does not move players during pens, so the presentation lines them up
   // (penLine below: one line across the centre circle, arm in arm, each team on its own half of the line).
   let penKick = null;
@@ -287,6 +297,15 @@ export function wrapEngine(api, o = {}) {
               const from = [S.ball.x, S.ball.y], dy = e.dive === 'N' ? -1 : e.dive === 'S' ? 1 : (hashI(e.by + S.t * 10) % 2 ? 1 : -1);
               pounce = { t0: S.t, gk: e.by, side: e.side, from, kp: k ? [k.x, k.y] : from, to: [Math.min(104, Math.max(1, from[0] + out * 2.2)), Math.min(60, Math.max(8, from[1] + dy * 1.8))] }; }
             if (e.type === 'pass' && pounce && e.by === pounce.gk) pounce = null;
+            if (e.type === 'save' && e.catch) outBall = null;
+            if (e.type === 'restart' && /^(throwin|corner|goalkick)$/.test(e.kind) && pb0 && m.restart && !(e.kind === 'goalkick' && ctx.held.has(e.taker))) {   // (a keeper's catch: no ball to roll)
+              const r = m.restart; const v = pb1 ? [(pb0[0] - pb1[0]) / DT, (pb0[1] - pb1[1]) / DT] : [0, 0];
+              const outside = Math.min(pb0[0], 105 - pb0[0], pb0[1], 68 - pb0[1]);   // < 0 over a line
+              if (Math.hypot(pb0[0] - r.x, pb0[1] - r.y) > 0.4) {
+                const c = { t0: S.t - DT, r, x0: pb0[0], y0: pb0[1], z0: pb0[2], vx: v[0], vy: v[1], to: [r.x, r.y] };
+                if (outside >= 2.5) outExit(c, e.kind);   // deflected / parried out from inside the pitch: it runs out over the line
+                outBall = outPlan(c, r.timer || 4);
+                stageOut(); } }
             if (e.type === 'gk' && (e.k === 'smother' || e.k === 'pickup' || e.k === 'claim') && lastGather && lastGather.gk === e.by && S.t - lastGather.t < 1) continue;
             if (e.type === 'penkick') penKick = { t: S.t, dive: e.dive, scored: e.scored, how: e.how }; W.events.push(e); for (const f of listeners) { try { f(e); } catch (err) { console.error(err); } } }
         }
@@ -304,6 +323,48 @@ export function wrapEngine(api, o = {}) {
   };
   refresh();
   return W;
+}
+
+/** Ball out of play (view only): rolling friction (1/s), the boards' distance past the lines (m), the most staged time (s). */
+export const OUT_T = { k: 1.6, board: [4.5, 3.6], roll: 1.2, rest: 0.35, back: 9 };
+/**
+ * Timings of an out-of-play ball (pure): c.tr rolling out, c.tb lying still until, c.T at the spot; all inside the
+ * engine's dead time (`timer` s) with 0.4 s to spare. The ball is rolled back at about OUT_T.back m/s on average.
+ */
+export function outPlan(c, timer) {
+  const p = outPath(Object.assign({}, c, { tr: OUT_T.roll, tb: 99, T: 99 }), OUT_T.roll); const d = Math.hypot(c.to[0] - p[0], c.to[1] - p[1]);
+  const want = OUT_T.roll + OUT_T.rest + Math.min(4, Math.max(0.7, d / OUT_T.back)); const T = Math.max(0.6, Math.min(want, timer - 0.4)); const f = T / want;
+  return Object.assign(c, { tr: OUT_T.roll * f, tb: (OUT_T.roll + OUT_T.rest) * f, T });
+}
+/**
+ * A ball the engine sends out from inside the pitch (a parry or block for a corner): give it the speed that carries it
+ * to a point 1.5 m past the line it goes over, near where it lies, in the rolling-out time (pure, writes c.vx/c.vy).
+ */
+export function outExit(c, kind) {
+  let ex, ey;
+  if (kind === 'throwin') { ex = c.x0 + (c.to[0] - c.x0) * 0.5; ey = c.to[1] < 34 ? -1.5 : 69.5; }
+  else { ex = c.to[0] < 52.5 ? -1.5 : 106.5; ey = c.y0 + ((kind === 'corner' ? c.to[1] : 34) - c.y0) * 0.35; }
+  const f = (1 - Math.exp(-OUT_T.k * OUT_T.roll)) / OUT_T.k; c.vx = (ex - c.x0) / f; c.vy = (ey - c.y0) / f; c.z0 = Math.max(c.z0 || 0, 0.6);
+  return c;
+}
+
+/**
+ * The ball's way after it goes out of play (view only, pure). c: {x0,y0,z0} the ball a tick before the engine moved it
+ * to the restart spot, vx/vy its speed (m/s), to the spot, tr/tb/T the timings (outPlan); u seconds since (x0,y0,z0).
+ * Rolls on with exponential friction, a ball in the air drops and bounces, it stops at the boards; then lies a moment
+ * and is rolled (eased, along the ground) to the spot, arriving at T. @returns {number[]} [x, y, z]
+ */
+export function outPath(c, u) {
+  const k = OUT_T.k; const tr = c.tr;   // rolling out
+  let vx = c.vx, vy = c.vy; const sp = Math.hypot(vx, vy); if (sp > 30) { vx *= 30 / sp; vy *= 30 / sp; }
+  const lo = [-OUT_T.board[1], -OUT_T.board[0]], hi = [105 + OUT_T.board[1], 68 + OUT_T.board[0]];
+  const roll = (w) => { const f = (1 - Math.exp(-k * w)) / k; return [Math.min(hi[0], Math.max(lo[0], c.x0 + vx * f)), Math.min(hi[1], Math.max(lo[1], c.y0 + vy * f))]; };
+  const hop = (w) => { const z0 = Math.max(0, c.z0 || 0); if (z0 < 0.05) return 0; const tf = Math.sqrt(2 * z0 / 9.8); if (w < tf) return z0 - 4.9 * w * w; const vb = 9.8 * tf * 0.4, w2 = w - tf; return Math.max(0, vb * w2 - 4.9 * w2 * w2); };
+  if (u <= tr) { const p = roll(Math.max(0, u)); return [p[0], p[1], hop(Math.max(0, u))]; }
+  const p = roll(tr); const tb = c.tb;
+  if (u <= tb) return [p[0], p[1], hop(u)];
+  const e = Math.min(1, (u - tb) / Math.max(0.2, c.T - tb)); const w = 1 - (1 - e) * (1 - e);   // rolled in, slowing as it arrives
+  return [p[0] + (c.to[0] - p[0]) * w, p[1] + (c.to[1] - p[1]) * w, 0];
 }
 
 /**
