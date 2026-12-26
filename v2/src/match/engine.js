@@ -659,6 +659,8 @@ export class Match {
     const b = this.ball;
     if (b.held) { // keeper with ball in hands: cannot be challenged
       o.tx = o.x; o.ty = o.y; o.urg = 0.2;
+      // (v4) a keeper who caught the ball on the run brakes inside the pitch instead of coasting over his goal line
+      if (this.engineV >= 4) { o.tx = clamp(o.x, 1, L - 1); o.ty = clamp(o.y, 1, W - 1); }
       o.decT -= DT; if (o.decT <= 0) this.gkDistribute(o); return;
     }
     // tackles / challenges from opponents
