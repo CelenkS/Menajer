@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { frameKey, pickDir, resolveKits } from '../../src/render/sprites.js';
 import { createTape } from '../../src/render/tape.js';
 import { CLIP, createAnimTrack, gkSaveKind, diveAnim, gkSide, saveStyle, gkTimeline, keeperAt, spriteAnim, fadeKey } from '../../src/render/anim.js';
-import { highlightTail, buildUpStart } from '../../src/render/highlights.js';
+import { highlightTail, buildUpStart, HL } from '../../src/render/highlights.js';
 import { planGoalReplay } from '../../src/render/replay.js';
 import { normalizeEvent, wrapEngine } from '../../src/render/adapter.js';
 import { clockText, pensRows, hudFrame, abbrOf, uniqueAbbrs, clubUi, pendingReceiver, keyEvents, momentumSeries, statPairs, addedText, compLine, roundLabel } from '../../src/render/hud.js';
@@ -105,11 +105,11 @@ test('highlight tails keep goals in every mode and leave dribbles out of both su
   assert.equal(highlightTail({ type: 'goal' }, 'full'), 0);
 });
 
-test('highlight build-up starts 5 to 14 seconds before the event', () => {
+test('highlight build-up starts MIN_LEAD to MAX_LEAD seconds before the event (no tape: the engine chain hint)', () => {
   const tape = { frames: [], index: () => 0 };
-  assert.equal(buildUpStart(tape, { t: 100, chainStart: 70 }, 0), 86);
-  assert.equal(buildUpStart(tape, { t: 100, chainStart: 99 }, 0), 95);
-  assert.equal(buildUpStart(tape, { t: 100, chainStart: 90 }, 0), 88.5);
+  assert.equal(buildUpStart(tape, { t: 100, chainStart: 70 }, 0), 100 - HL.MAX_LEAD);
+  assert.equal(buildUpStart(tape, { t: 100, chainStart: 99 }, 0), 100 - HL.MIN_LEAD);
+  assert.equal(buildUpStart(tape, { t: 100, chainStart: 91 }, 0), 89.5);
 });
 
 test('the extended goal replay shows two angles, the second behind the goal in slow motion', () => {

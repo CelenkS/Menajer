@@ -8,7 +8,7 @@
  * Programmatic: mountMatch(root, opts) → controller (used by the route and by tests/render/match-harness.html).
  * @module ui/screens/match
  */
-import { createDirector, MODES } from '../../render/highlights.js';
+import { createDirector, MODES, mountVeil } from '../../render/highlights.js';
 import { createBoard2d } from '../../render/board2d.js';
 import { createPitch } from '../../render/pitch.js';
 import { createMatchView } from '../../render3d/view.js';
@@ -291,7 +291,7 @@ export function mountMatch(root, o) {
     // assistant advice: kept even when the moment itself is skipped (highlight modes); shown as a bubble and on the board
     if (e.type === 'advice' && e.side === userSide && !st.ended && ADVICE[e.reason]) addTip(e);
     if (TA && !st.ended) { const E = engM(); TA.observe(E); if (e.min !== taMin) { taMin = e.min; const a = TA.check(E); if (a) addTacTip(a); } }
-    if (inf.skipped) return;
+    if (inf.skipped && !(e.type === 'sub' && D.mode === 'ext')) return;   // Genel özet: a substitution between moments is still shown as a band
     if (e.type === 'goal') { const how = e.how === 'pen' ? 'Penaltı' : e.how === 'header' ? 'Kafa vuruşu' : e.how === 'fk' ? 'Serbest vuruş' : e.how === 'long' ? 'Uzaktan şut' : '';
       hud.event({ k: 'Gol', title: `${nameOf(e.by)}${e.og ? ' (k.k.)' : ''}, ${e.min}'`, sub: [how, e.ast != null && !e.og ? `Asist: ${nameOf(e.ast)}` : ''].filter(Boolean).join(' · ') || `${teams[e.side].short}`, em: e.score ? `${e.score[0]}-${e.score[1]}` : '', side: e.side, tone: e.side === userSide ? 'goal' : 'goalop', ms: 6500 });
       pitch.shake(0.8); if (!e.og) celebE = e; }
@@ -377,6 +377,7 @@ export function mountMatch(root, o) {
   // rebuilt at most once a second, from the same tick as the side panel. Styles: src/ui/css/fm-match.css (.mx-board, .mx-bp*).
   const board = h('div', { class: 'mx-board', hidden: true, role: 'region', 'aria-label': 'Maç panosu' });
   root.append(board);
+  const veil = mountVeil(root);   // highlight transitions: dip / wipe over the stage and the board, the minute card after a jump
   st.board = false; st.boardJump = false; st.tips = [];
   const boardSrc = o.board || {};
   const COL = (c, d) => (/^#[0-9a-f]{3,8}$/i.test(String(c || '')) ? String(c) : d);
@@ -1031,6 +1032,7 @@ export function mountMatch(root, o) {
     const f = hudFrame(D, s); if (f) st.lastFrame = f;
     if (f) { hud.score(f.score || S.score); hud.clock(f.clock != null ? f.clock : S.clock, f.ml || String(f.min), f.added != null ? f.added : S.added); }
     hud.skipping(D.skipping && !D.replay);
+    veil.set(D.veil());
     // a cut to the next moment: say when it is, who is attacking and the score, so the jump is easy to follow
     if (D.cut && D.cut !== st.lastCut) { st.lastCut = D.cut; const e0 = D.cut.seg.es?.[0]; const sd = e0 ? (e0.side ?? null) : null; const sc = (f && f.score) || S.score;
       if (sd != null && teams[sd]) hud.whisper({ text: `${f ? f.min : S.minute}. dakika: ${teams[sd].name} hücumda (${sc[0]}-${sc[1]})`, ms: 2600 }); }
