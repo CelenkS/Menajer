@@ -75,9 +75,9 @@ export function repairTactics(W, clubId, fill = true) {
 }
 
 /** The assistant's bench for a set XI: a keeper first, then the strongest free players (at most 9). */
-export function benchFor(W, clubId, t) {
+export function benchFor(W, clubId, t, compId = null) {
   const used = new Set(t.slots.map(s => s.pid).filter(x => x != null));
-  const rest = availablePlayers(W, clubId).filter(p => !used.has(p.id)).sort((a, b) => b.ca - a.ca);
+  const rest = availablePlayers(W, clubId, compId).filter(p => !used.has(p.id)).sort((a, b) => b.ca - a.ca);
   const gk = rest.find(p => p.pos[0] === 'GK');
   return (gk ? [gk] : []).concat(rest.filter(p => p !== gk)).slice(0, 9).map(p => p.id);
 }
@@ -101,6 +101,8 @@ export function matchTactics(W, clubId, compId = null) {
     for (const s of t.slots) if (s.pid == null) { const p = players.find(x => !taken.has(x.id)); if (p) { s.pid = p.id; taken.add(p.id); } }
     t.bench = t.bench.filter(id => !taken.has(id));
   }
+  // no substitute left (an XI set without a bench, or every pick out): the assistant names the bench for this match only
+  if (!t.bench.length) t.bench = benchFor(W, clubId, t, compId);
   return t;
 }
 

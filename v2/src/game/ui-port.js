@@ -19,7 +19,7 @@ import { openStore } from '../core/store.js';
 import { addDays, windowState, formatDate, buildCalendar } from '../core/time.js';
 import { ageOn, clamp } from '../core/util.js';
 import { POS_LABEL } from '../world/schema.js';
-import { autoTactics, blankTactics, predictOpponent, repairTactics, xiComplete } from './tactics.js';
+import { autoTactics, benchFor, blankTactics, predictOpponent, repairTactics, xiComplete } from './tactics.js';
 import { xiAdvice } from './xi-advice.js';
 import { FORMATIONS, ROLES, roleRating, posFit, buildShape, registerShape } from '../match/roles.js';
 import { defaultTactics, normTactics } from '../match/tactics.js';
@@ -185,6 +185,8 @@ function bind(game) {
   backfillNames(W);       // awards and records of older saves: names kept while the players can still be found
   relangAll(W);           // news and mail written in the other language (kept with their template) read in this one
   regShapes();
+  // saves from before the fix: an XI inherited at a job-offer hire came with no bench; the assistant names one
+  { const id = W.me && W.me.clubId, t = id != null ? W.clubs[id]?.tactics : null; if (t && xiComplete(t) && !(t.bench || []).length) t.bench = benchFor(W, id, t); }
   game.bus.on('saved', () => { emit('saved'); refreshCareers(); });
   game.bus.on('match', f => emit('match', f));
   // any hire of the user (job offer accepted, approach, respondJob) starts onboarding at the new club, as takeJob does
@@ -989,6 +991,7 @@ export const act = {
     for (const c of ch) { const s = t.slots.find(x => x.slot === c.slot); if (!s) continue; if (s.pid != null) outs.push(s.pid); s.pid = c.pid; }
     const okOut = outs.filter(id => W.players[id] && W.players[id].clubId === myId() && !S.unavailable(W, W.players[id]));
     t.bench = [...(t.bench || []).filter(id => !ins.has(id)), ...okOut.filter(id => !(t.bench || []).includes(id))].slice(0, 9);
+    if (!t.bench.length && xiComplete(t)) t.bench = benchFor(W, myId(), t); // the assistant finished the XI: it names the substitutes too
     touch();
   },
   /** Put a squad player on the bench (max 9). @returns {boolean} false when the bench is full */

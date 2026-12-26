@@ -12,6 +12,7 @@ import { setExpectation, setBudgets, strengthRanks, ensure as ensureBoard, EXPEC
 import { nameFor } from './playergen.js';
 import { sack } from './board.js';
 import * as fam from './familiarity.js';
+import { benchFor, xiComplete } from '../game/tactics.js';
 import { dow } from './util.js';
 
 export const STYLES = ['possession', 'pressing', 'counter', 'direct', 'balanced', 'wing'];
@@ -437,6 +438,8 @@ export function withdraw(W, clubId) {
 function setupUserClub(W, ctx, clubId, person) {
   const club = W.clubs[clubId];
   if (!club.tactics || !club.tactics.slots) club.tactics = fam.inheritedTactics(W, clubId);
+  // the inherited XI comes with the assistant's bench (a keeper first, the strongest free players, at most 9); a bench already set is kept
+  if (xiComplete(club.tactics) && (!Array.isArray(club.tactics.bench) || !club.tactics.bench.length)) club.tactics.bench = benchFor(W, clubId, club.tactics);
   W.knowledge = W.knowledge || {};
   for (const id of club.squad || []) W.knowledge[id] = 1;
   for (const id of club.youthSquad || []) W.knowledge[id] = 1;

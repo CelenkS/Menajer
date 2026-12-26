@@ -36,7 +36,8 @@ export function lineupOf(W, clubId, compId) {
       if (xi.length === 11) {
         for (const x of xi) x.a = abilityAt(W.players[x.id], x.pos);
         const used = new Set(xi.map(x => x.id));
-        const bench = (t.bench || []).filter(id => W.players[id] && W.players[id].clubId === clubId && !unavailable(W, W.players[id], compId) && !used.has(id)).slice(0, 9);
+        let bench = (t.bench || []).filter(id => W.players[id] && W.players[id].clubId === clubId && !unavailable(W, W.players[id], compId) && !used.has(id)).slice(0, 9);
+        if (!bench.length) bench = pool.filter(id => !used.has(id)).slice(0, 9); // no bench set: the assistant's subs for this match
         return { formation: t.formation, xi, bench };
       }
     }
@@ -44,7 +45,8 @@ export function lineupOf(W, clubId, compId) {
       const shape = ENGINE_FORMATIONS[t.formation] || [];
       const xi = t.slots.map((s, i) => ({ pos: slotPos(s.slot || (shape[i] && shape[i].slot)) || gToPos(s.g || (shape[i] && shape[i].g)), id: s.pid, a: 0 }));
       for (const x of xi) x.a = abilityAt(W.players[x.id], x.pos); // same scale as pickXI (position-adjusted)
-      const bench = (t.bench || []).filter(id => W.players[id] && W.players[id].clubId === clubId && !unavailable(W, W.players[id], compId) && !ids.includes(id)).slice(0, 9);
+      let bench = (t.bench || []).filter(id => W.players[id] && W.players[id].clubId === clubId && !unavailable(W, W.players[id], compId) && !ids.includes(id)).slice(0, 9);
+      if (!bench.length) { const free = pickXI(W, clubId, null, compId); bench = free.xi.map(x => x.id).concat(free.bench).filter(id => !ids.includes(id)).slice(0, 9); } // no bench set: the assistant's subs for this match
       return { formation: t.formation, xi, bench };
     }
   }
