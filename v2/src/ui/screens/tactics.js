@@ -563,13 +563,15 @@ function tiPitch(group) {
       return h('span', { class: ['fmt-tb', pt.g === 'GK' && 'is-gk'], style: { position: 'absolute', transform: 'translate(-50%,-50%)', 'max-width': '26%', overflow: 'hidden', 'text-overflow': 'ellipsis', left: `${Math.max(13, Math.min(87, pt.x))}%`, top: `${pt.y}%` } },
         h('b', { class: 'fmt-tb__r', 'data-tip': roleOf2(ph, id)?.name || '' }, roleShort(ph, id)), h('small', { class: 'fmt-tb__n' }, p ? lastName(p.name) : 'Boş')); }));
 }
+/** After a change re-renders the screen, put focus back on the chosen control (else it falls to the page body). */
+const refocus = (q) => setTimeout(() => /** @type {HTMLElement|null} */ (document.querySelector(q))?.focus({ preventScroll: true }), 0);
 /** Open card: every value with what it gains and costs, the chosen one lit. */
 function tiOptions(m, cur, dg) {
   return h('div', { class: 'fmt-opt', id: `fmt-opt-${m.id}`, role: 'region', 'aria-label': `${m.label} seçenekleri` },
     h('header', { class: 'fmt-opt__h' }, h('div', null, h('h3', null, m.label), m.hint ? h('small', null, m.hint) : null),
       btn(null, { kind: 'ghost', size: 's', icon: 'x', title: 'Kapat', onClick: () => { ui.tiOpen = null; refresh(); } })),
     h('div', { class: 'fmt-opt__v', role: 'radiogroup', 'aria-label': m.label }, m.values.map((x) => { const on = x.v === cur;
-      return h('button', { type: 'button', role: 'radio', 'aria-checked': String(on), class: ['fmt-ov8', on && 'is-on'], onclick: () => { if (!on) { act.setTactics({ [m.id]: x.v }); toast(`${m.label}: ${x.l}`); } } },
+      return h('button', { type: 'button', role: 'radio', 'aria-checked': String(on), class: ['fmt-ov8', on && 'is-on'], onclick: () => { if (!on) { act.setTactics({ [m.id]: x.v }); toast(`${m.label}: ${x.l}`); refocus(`#fmt-opt-${m.id} .fmt-ov8.is-on`); } } },
         h('b', null, x.l), x.plus ? h('small', { class: 'fmt-ov8__p' }, `+ ${x.plus}`) : null, x.minus ? h('small', { class: 'fmt-ov8__m' }, `− ${x.minus}`) : null, !x.plus && !x.minus ? h('small', { class: 'mu' }, 'Varsayılan ayar') : null); })),
     dg?.text ? h('p', { class: 'fmt-opt__d' }, dg.text) : null);
 }

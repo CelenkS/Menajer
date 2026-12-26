@@ -29,7 +29,16 @@ const P = (d) => ({ x: 50 + d.l * 40, y: d.d === -1 ? 89 : 71.5 - d.d * 55.5 });
 const neutral = (m) => (m.values.find((x) => x.v === 0 || x.v === false || x.v === 'mixed' || x.v === 'normal') || m.values.find((x) => !x.benefit && !x.cost && !x.plus && !x.minus) || m.values[0]).v;
 const plain = (p) => ({ pos: p.pos, at: Object.fromEntries(Object.entries(p.at || {}).map(([k, v]) => [k, Array.isArray(v) ? (v[0] + v[1]) / 2 : v])) });
 const last = (n) => String(n || '').split(' ').slice(-1)[0];
-const ui = { tab: 'subs', pick: null, slot: null, piSlot: null };
+const ui = { tab: 'subs', pick: null, slot: null, piSlot: null, open: /** @type {Record<string, boolean>} */ ({}) };
+/** Controls that can hold focus; their order is stable between two draws of the same tab, so the index finds the twin. */
+const FOCUSABLE = 'button,select,input,summary,[tabindex]:not([tabindex="-1"])';
+/**
+ * A collapsible block whose open state survives the panel's re-draws (every change re-renders the body: without this
+ * the block folded up after each tap and the sheet jumped back to the top).
+ * @param {string} key @param {boolean} dflt @param {string} cls @param {any} summary @param {...any} kids
+ */
+const keepOpen = (key, dflt, cls, summary, ...kids) => h('details', { class: cls, 'data-keep': key, open: (ui.open[key] ?? dflt) ? '' : null,
+  ontoggle: (e) => { ui.open[key] = /** @type {HTMLDetailsElement} */ (e.currentTarget).open; } }, summary, ...kids);
 const t0 = new WeakMap(); // tactic at the first opening, per match ("Maç başındaki taktik")
 
 /**
@@ -103,8 +112,14 @@ export function openLiveTactics(ctl, o = {}) {
     actions: btn('Maça dön', { kind: 'pri', size: 's', onClick: () => sh.close() }),
     onClose: () => { document.body.classList.remove('lt-open'); useSource(null); ui.pick = null; ui.slot = null; if (!wasPaused) ctl.setPaused?.(false); changed(); } }, host);
 
+  let drawnTab = null;
   function draw() {
-    if (!host.isConnected && host.parentNode == null) { /* first draw */ }
+    // Keep the reader where they were: the sheet body's scroll and the focused control (a re-draw replaces every node,
+    // so a tapped option would lose focus and the browser would let the sheet fall back to the top).
+    const sc = sh?.body; const top0 = sc ? sc.scrollTop : 0;
+    const ae = /** @type {HTMLElement|null} */ (document.activeElement);
+    const foc = ae && host.contains(ae) ? [...host.querySelectorAll(FOCUSABLE)].indexOf(ae) : -1;
+    const sameTab = drawnTab === ui.tab; drawnTab = ui.tab;
     const fNow = famNow();
     const tac = T().tac;
     const top = h('div', { class: 'lt-top' },
@@ -119,7 +134,14 @@ export function openLiveTactics(ctl, o = {}) {
       TABS.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(ui.tab === k), class: ui.tab === k ? 'is-on' : '', onclick: () => { ui.tab = k; draw(); } }, l)));
     const body = ui.tab === 'subs' ? subsTab() : ui.tab === 'shape' ? shapeTab() : ui.tab === 'team' ? teamTab() : ui.tab === 'pi' ? piTab() : ui.tab === 'opp' ? oppTab() : ui.tab === 'shout' ? shoutTab() : savedTab();
     host.replaceChildren(...[top, tabs, ended() ? h('p', { class: 'lt-ended' }, 'Maç bitti; değişiklik yapılamaz.') : null, h('div', { class: ['lt-body', ended() && 'is-off'], role: 'tabpanel' }, body)].filter(Boolean));
-    host.querySelector('.lt-tabs .is-on')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+    // Only the tab strip scrolls sideways to show the current tab; scrollIntoView also scrolled the sheet back up.
+    const strip = /** @type {HTMLElement|null} */ (host.querySelector('.lt-tabs')); const on = /** @type {HTMLElement|null} */ (strip?.querySelector('.is-on'));
+    if (strip && on && strip.scrollWidth > strip.clientWidth) { const a = on.getBoundingClientRect(), b = strip.getBoundingClientRect(); strip.scrollLeft += a.left - b.left - (b.width - a.width) / 2; }
+    if (sc) {
+      if (sameTab) sc.scrollTop = top0;
+      else if (strip) { const lim = Math.max(0, strip.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop); sc.scrollTop = Math.min(top0, lim); } // new tab: start under the tabs
+    }
+    if (sameTab && foc >= 0) /** @type {HTMLElement|undefined} */ ([...host.querySelectorAll(FOCUSABLE)][foc])?.focus?.({ preventScroll: true });
   }
 
   // ------------------------------------------------------------ Değişiklik
@@ -177,7 +199,7 @@ export function openLiveTactics(ctl, o = {}) {
     return h('div', { class: 'lt-subs' },
       h('div', { class: 'lt-subs__p' }, pitch),
       h('div', { class: 'lt-subs__s' }, h('h3', { class: 'lt-h' }, 'Yedekler', h('small', null, `${bn.length} oyuncu`)), benchEl, h('p', { class: 'lt-hint' }, icon('info', { size: 14 }), hint),
-        h('details', { class: 'lt-xi-d', open: !phone || null }, h('summary', null, 'Sahadakiler', h('small', null, 'kondisyon ve puan')), xiList)));
+        keepOpen('xi', !phone, 'lt-xi-d', h('summary', null, 'Sahadakiler', h('small', null, 'kondisyon ve puan')), xiList)));
   }
   function onDragDrop(src, target) {
     const [kind, idS] = target.split(':'); const id = isNaN(+idS) ? idS : +idS;
@@ -213,7 +235,7 @@ export function openLiveTactics(ctl, o = {}) {
     const GROUP = { poss: 'Top bizdeyken', trans: 'Geçişler', def: 'Top rakipteyken' };
     return h('div', { class: 'lt-team' },
       h('div', { class: 'lt-tis' }, keyM.map((m) => tiRow(m, tac[m.id], true))),
-      h('details', { class: 'lt-more' }, h('summary', null, 'Diğer talimatlar', h('small', null, `${rest.length} ayar`)),
+      keepOpen('more', false, 'lt-more', h('summary', null, 'Diğer talimatlar', h('small', null, `${rest.length} ayar`)),
         Object.entries(GROUP).map(([g, l]) => h('section', null, h('h3', { class: 'lt-h' }, l), h('div', { class: 'lt-tis' }, rest.filter((m) => m.group === g).map((m) => tiRow(m, tac[m.id], false)))))));
   }
   function tiRow(m, cur, withDiagram) {
