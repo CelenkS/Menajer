@@ -114,6 +114,9 @@ export function createDirector(match, o = {}) {
     teamOf: sideOf,
     pos: (pid, t) => { const s = tape.sample(t, scratch); if (!s) return null; const q = s.players.find(p => p.id === pid); return q ? [q.x, q.y] : null; },
     goalX: (side, t) => { const f = tape.frameAt(t); const dir = f && f.dir ? f.dir[side] : (S.dir ? S.dir[side] : (side ? -1 : 1)); return dir > 0 ? 105 : 0; },
+    // keeper save staging (render/anim.js readSave): the recorded ball frame at t and how far the tape reaches
+    ballAt: (t) => { const f = tape.frameAt(t + 0.02); return f ? { t: f.t, b: f.ball, owner: f.owner } : null; },
+    tapeEnd: () => tape.end,
     mates: (side, t) => { const f = tape.frameAt(t); if (!f) return []; const r = []; for (let i = 0; i < f.ids.length; i++) if (f.sides[i] === side) r.push(f.ids[i]); return r; },
   };
   const track = createAnimTrack(ctx);

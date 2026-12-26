@@ -14,7 +14,7 @@
  */
 import * as THREE from '../../vendor/three/three.module.js';
 import { createCam3d, follow3d, cineShot, crowdZoom, sightLift, MODES3D } from './cam3d.js';
-import { newPose, locomotion, clipPose, blendPose, cycleLen, DRIB_K, dribbleOffset, goalPose, coachPose, COACH_G, CH } from './pose.js';
+import { newPose, locomotion, clipPose, blendPose, cycleLen, DRIB_K, dribbleOffset, goalPose, coachPose, COACH_G, CH, KICKS } from './pose.js';
 import { createFigure, applyPose, figureLight } from './body.js';
 import { loadAthlete, createAthlete, SHADOW_LAYER } from './athlete.js';
 import { gfxTier } from './quality.js';
@@ -230,7 +230,32 @@ export function createPitch3d(canvas, o) {
     vis.set(id, v); return v;
   }
   const FADE = 0.12, FADE_OUT = 0.22;   // cross-fade into an action (contact frames stay on time) / back to running
-  const GO = { w: 0, style: 0, seed: 0, t: 0, sp: 0 }, LO = { t: 0, dribble: false, foot: 'R', gk: false, dir: 0, acc: 0 }, CO = { side: undefined, t: 0, seed: 0, dv: undefined }, NO = {};   // reused option bags (no per-frame garbage)
+  /**
+   * Cross-fade length between two animation keys (seconds): into a strike or a save it is short enough that the contact
+   * frame is fully the clip's (a share of the clip's own lead-in), out of an action it is long and eased, so a follow-through
+   * or a keeper back on his feet melts into the run instead of snapping.
+   */
+  function fadeFor(from, to, clip) {
+    if ((from === 'loco' && to === 'gkr') || (from === 'gkr' && to === 'loco')) return 0.3;
+    if (to === 'loco' || to === 'gkr' || to === 'hold') return /^c:(gkup|getup|gkdC|gk_smother|slide)/.test(from) ? 0.42 : /^c:(shot|header|longpass|gkkick|cross|volley)/.test(from) ? 0.36 : 0.3;
+    if (clip && clip.lead != null) return clamp(clip.lead * 0.55, 0.08, 0.2);
+    return 0.16;
+  }
+  const smoother = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (x * (x * 6 - 15) + 10));
+  const qA = new THREE.Quaternion(), qB = new THREE.Quaternion();
+  /** Remember the bone rotations and hip position drawn last frame (start of a cross-fade). */
+  function snapBones(v) {
+    const bs = v.fig.bones; if (!bs) return; if (!v.qs || v.qs.length !== bs.length * 4) v.qs = new Float32Array(bs.length * 4);
+    for (let i = 0; i < bs.length; i++) bs[i].quaternion.toArray(v.qs, i * 4);
+    const h = bs[0].position; v.hp0 = v.hp0 || [0, 0, 0]; v.hp0[0] = h.x; v.hp0[1] = h.y; v.hp0[2] = h.z; v.hpB = bs[0];
+  }
+  /** Bones from the remembered rotations toward the pose just applied (spherical blend by x). */
+  function slerpBones(v, x) {
+    const bs = v.fig.bones; if (!bs || !v.qs) return;
+    for (let i = 0; i < bs.length; i++) { qA.fromArray(v.qs, i * 4); qB.copy(bs[i].quaternion); bs[i].quaternion.slerpQuaternions(qA, qB, x); }
+    const h = v.hpB && v.hpB.position; if (h) h.set(v.hp0[0] + (h.x - v.hp0[0]) * x, v.hp0[1] + (h.y - v.hp0[1]) * x, v.hp0[2] + (h.z - v.hp0[2]) * x);
+  }
+  const GO = { w: 0, style: 0, seed: 0, t: 0, sp: 0 }, LO = { t: 0, dribble: false, foot: 'R', gk: false, dir: 0, acc: 0 }, CO = { side: undefined, t: 0, seed: 0, dv: undefined, foot: 'R', hz: null }, NO = {};   // reused option bags (no per-frame garbage)
   const loOpts = (t, dir, acc, dribble, foot, gk, scale = 1) => { LO.t = t; LO.dir = dir; LO.acc = acc; LO.dribble = dribble; LO.foot = foot; LO.gk = gk; LO.scale = scale; return LO; };
   /**
    * Pose one player from his sample + clip; returns the state (position, facing) used for the ball and labels.
@@ -290,7 +315,7 @@ export function createPitch3d(canvas, o) {
     if (useClip) {
       let anim = clip.anim, side = clip.side; if (!side && /^(gkd[MLHC]|gktip|gkblk|gkup)([LR])$/.test(anim)) { side = anim.slice(-1); anim = anim.slice(0, -1); }
       if (anim !== 'getup') v.lastClip = anim; else if (v.lastClip === 'slide') anim = 'getup_b';
-      CO.side = side; CO.t = t; CO.seed = v.seed; CO.dv = clip.dv; const ok = clipPose(P, anim, clip.phase, CO); if (!ok) locomotion(P, v.ph, v.sp, loOpts(t + v.seed, v.dir, 0, false, 'R', false, fs));
+      CO.side = side; CO.t = t; CO.seed = v.seed; CO.dv = clip.dv; CO.foot = clip.foot || 'R'; CO.hz = clip.hz != null ? clip.hz : null; const ok = clipPose(P, anim, clip.phase, CO); if (!ok) locomotion(P, v.ph, v.sp, loOpts(t + v.seed, v.dir, 0, false, 'R', false, fs));
       if (clip.lift) P[CH.y] += clip.lift; k = 'c:' + (clip.key || anim);
     } else if (view.holder === q.id && info.gk && sp < 2.4) { clipPose(P, 'gk_hold', 0.5, NO); k = 'hold'; }
     else if (!useClip && frame.throwTaker === q.id && sp < 0.8) { clipPose(P, 'throwin', 0.22, NO); k = 'thr'; fx = 0; fy = q.y < 34 ? 1 : -1; v.ang = Math.atan2(fy, fx); }
@@ -300,12 +325,14 @@ export function createPitch3d(canvas, o) {
       if (info.gk && v.sp < 0.6 && (view.gkAlert === q.side || Math.hypot(bx, by) < 22)) { clipPose(v.Pc, 'gk_ready', 0.5, NO); blendPose(P, P, v.Pc, 0.85); k = 'gkr'; }
     }
     // head follows the ball (within the neck's reach)
-    if (!useClip || /^(pass|shot|gk_ready|gkcatch)$/.test(clip.anim)) { const la = shortest(v.ang, Math.atan2(by, bx)); P[CH.hy] = clamp(-la, -1.1, 1.1) * 0.7; }
+    if (!useClip || /^(pass|shot|shot_place|volley|cross|longpass|gk_ready|gkcatch)$/.test(clip.anim)) { const la = shortest(v.ang, Math.atan2(by, bx)); P[CH.hy] = clamp(-la, -1.1, 1.1) * 0.7; }
     if (role) { GO.w = gw; GO.style = G.style; GO.seed = v.seed; GO.t = t + v.seed; GO.sp = v.sp; goalPose(P, role, GO); }
     // cross-fade between different animations
-    if (k !== v.key) { if (v.key && !jumped) { v.Pf.set(v.Po); v.fadeD = (v.key === 'loco' && k === 'gkr') || (v.key === 'gkr' && k === 'loco') ? 0.3 : k === 'loco' ? FADE_OUT : FADE; v.fade = v.fadeD; } v.key = k; }
-    if (v.fade > 0) { v.fade -= dt; const x = 1 - Math.max(0, v.fade) / v.fadeD; blendPose(v.Po, v.Pf, P, x * x * (3 - 2 * x)); } else v.Po.set(P);
-    applyPose(v.fig, v.Po);
+    // (rotations blend as quaternions from the pose last drawn, so a fade that starts mid-fade carries on smoothly; the
+    // channel blend is kept for the height and lying tests below)
+    if (k !== v.key) { if (v.key && !jumped) { v.Pf.set(v.Po); v.fadeD = fadeFor(v.key, k, useClip ? clip : null); v.fade = v.fadeD; snapBones(v); } v.key = k; }
+    if (v.fade > 0) { v.fade -= dt; const x = smoother(1 - Math.max(0, v.fade) / v.fadeD); blendPose(v.Po, v.Pf, P, x); applyPose(v.fig, P); slerpBones(v, x); }
+    else { v.Po.set(P); applyPose(v.fig, v.Po); }
     // drawn position: keeper dives travel along the goal line (render/anim.js keeperAt)
     let px = qx, py = qy; const w = useClip && clip.at ? clip.w : 0;
     if (w > 0) { px += (clip.at[0] - qx) * w; py += (clip.at[1] - qy) * w; }
@@ -428,7 +455,7 @@ export function createPitch3d(canvas, o) {
       const kv = ball.kicker != null ? vis.get(ball.kicker) : null; const an = kv && kv.clip ? kv.clip.anim : '';
       const hx = dx / d, hy = dy / d; const sgn = curl.fl ? Math.sign(curl.fl.A) : kv && kv.seed % 2 ? 1 : -1;   // roll axis (topspin) is (hy, 0, −hx); side spin about +y bends the ball left of travel (render3d/curl.js)
       let top = 0.35, side = 0.25, rate = 14;
-      if (an === 'shot') { top = 1; side = 0.35 * sgn; rate = 26; } else if (an === 'header') { top = 0.3; side = 0.6; rate = 6; }
+      if (an === 'shot' || an === 'volley') { top = 1; side = 0.35 * sgn; rate = 26; } else if (an === 'shot_place') { top = 0.5; side = 0.7 * sgn; rate = 18; } else if (/^header/.test(an)) { top = 0.3; side = 0.6; rate = 6; }
       else { top = -1; side = 0.55 * sgn; rate = 20; }   // lofted pass / cross / clearance: backspin and curl
       ball.spin.set(hy * top, side, -hx * top).normalize(); ball.rate = rate;
     }
@@ -458,6 +485,8 @@ export function createPitch3d(canvas, o) {
 
   // ---------- ball placement (mirrors render/pitch.js ballTarget) ----------
   const bt = [0, 0, 0]; const DOFF = [0, 0];
+  /** clips that release the ball at their contact frame (render/anim.js CLIP contact) */
+  const STRIKE = /^(shot|shot_place|volley|cross|pass|header|header_clear|header_dive|throwin|gkthrow|gkkick|longpass)$/;
   function ballTarget(view, byId, frame) {
     const B = view.ball;
     if (frame.throwTaker != null) { const v = vis.get(frame.throwTaker); if (v && v.key === 'thr') { v.fig.bonePos('handL', tmpV); v.fig.bonePos('handR', tmpV2); bt[0] = (tmpV.x + tmpV2.x) / 2; bt[1] = (tmpV.z + tmpV2.z) / 2; bt[2] = (tmpV.y + tmpV2.y) / 2 + 0.06; return bt; } }
@@ -466,9 +495,9 @@ export function createPitch3d(canvas, o) {
     if (B.owner != null && B.z < 0.4) {
       const q = byId.get(B.owner), v = vis.get(B.owner);
       // the ball stays at the boot until the clip's contact frame (a driven shot meets it at 0.55), then flies from there
-      if (q && v && Math.hypot(q.x - B.x, q.y - B.y) < 2.2 && !(v.clip && /^(shot|pass|header|throwin|gkthrow|gkkick|longpass)$/.test(v.clip.anim) && v.clip.phase > (/^(shot|gkkick|longpass)$/.test(v.clip.anim) ? 0.55 : 0.5))) {
+      if (q && v && Math.hypot(q.x - B.x, q.y - B.y) < 2.2 && !(v.clip && STRIKE.test(v.clip.anim) && v.clip.phase > (v.clip.cf != null ? v.clip.cf : 0.5))) {
         const a = v.ang; let off = 0.42, lat = 0;
-        if (v.clip && /^(shot|gkkick|longpass)$/.test(v.clip.anim)) { off = 0.36; lat = -0.11; }   // beside the plant foot, in line with the kicking (right) boot
+        if (v.clip && KICKS.test(v.clip.anim) && v.clip.anim !== 'pass') { off = 0.36; lat = v.clip.foot === 'L' ? 0.11 : -0.11; }   // beside the plant foot, in line with the kicking boot
         if (v.key === 'loco') { const d = dribbleOffset(v.ph, v.sp, v.seed % 5 === 0 ? 'L' : 'R', DOFF); const ks = v.fig.root.scale.x; off = d[0] * ks; lat = d[1] * ks; }   // the ball meets the touch foot (render3d/pose.js)
         const ox = v.px != null ? v.px : q.x, oy = v.py != null ? v.py : q.y;   // the drawn (smoothed) figure, so ball and boot stay together
         bt[0] = ox + Math.cos(a) * off + Math.sin(a) * lat; bt[1] = oy + Math.sin(a) * off - Math.cos(a) * lat; bt[2] = 0; return bt;
@@ -477,7 +506,34 @@ export function createPitch3d(canvas, o) {
     bt[0] = B.x; bt[1] = B.y; bt[2] = B.z;
     // a free ball in flight: the drawn path bends (curl), anchored to the engine's strike and arrival points
     const fl = curlFor(view); if (fl) { curlAt(fl, view.t, curl.o); bt[0] += curl.o[0]; bt[1] += curl.o[1]; }
+    saveContact(view);
     return bt;
+  }
+  /**
+   * A save reads as a save: the drawn ball reaches the keeper at the height it was struck at (render/anim.js saveLift),
+   * and over the last 0.22 s it is drawn into the glove that makes the save (the lead hand of a dive, both hands
+   * otherwise), so hand and ball meet on the frame the ball changes direction; after a parry the small offset fades
+   * out over 0.3 s as the ball leaves along its recorded path. Writes bt.
+   */
+  const MAG = { tc: -1, o: [0, 0, 0] };
+  function saveContact(view) {
+    const tr = view.track; const r = tr && tr.saveAt && !view.cere ? tr.saveAt(view.t) : null; if (!r) return;
+    const t = view.t; bt[2] += tr.ballLift(t, bt[2]);
+    if (t < r.tc - 0.22 || t > r.tc + 0.3) return;
+    const v = vis.get(r.pid);
+    if (t <= r.tc) {
+      if (!v || !v.clip || !v.fig.root.visible) return;
+      v.fig.root.updateMatrixWorld(true); const sd = v.clip.side;
+      if (sd && /^gk(d[MLH]|tip)$/.test(v.clip.anim)) v.fig.bonePos(sd === 'L' ? 'handL' : 'handR', tmpV);
+      else { v.fig.bonePos('handL', tmpV); v.fig.bonePos('handR', tmpV2); tmpV.add(tmpV2).multiplyScalar(0.5); }
+      // the ball's centre a ball-radius in front of the palm, toward the pitch
+      const fx = Math.cos(v.ang), fy = Math.sin(v.ang); const hx = tmpV.x + fx * 0.1, hy = tmpV.z + fy * 0.1, hz = Math.max(0, tmpV.y - 0.12);
+      const dd = Math.hypot(hx - bt[0], hy - bt[1], hz - bt[2]); const w = 0.92 * ss01((t - (r.tc - 0.22)) / 0.22) * (dd > 1.2 ? 1.2 / dd : 1);
+      MAG.tc = r.tc; MAG.o[0] = (hx - bt[0]) * w; MAG.o[1] = (hy - bt[1]) * w; MAG.o[2] = (hz - bt[2]) * w;
+      bt[0] += MAG.o[0]; bt[1] += MAG.o[1]; bt[2] += MAG.o[2];
+    } else if (MAG.tc === r.tc && r.type !== 'catch' && r.type !== 'smother') {
+      const k = 1 - ss01((t - r.tc) / 0.3); bt[0] += MAG.o[0] * k; bt[1] += MAG.o[1] * k; bt[2] = Math.max(0, bt[2] + MAG.o[2] * k);
+    }
   }
   /** the curl flight at the view time (cached per tape frame), only when the tape matches the sample being drawn */
   const curl = { tape: null, i: -2, fl: null, o: [0, 0] };

@@ -17,7 +17,7 @@ import * as CAM from './camera.js';
 import { actionFocus } from './focus.js';
 const FOC = { x: 52.5, y: 34, vx: 0, vy: 0 };
 import { createCrowd } from './crowd.js';
-import { spriteAnim, fadeKey } from './anim.js';
+import { spriteAnim, spritePhase, fadeKey } from './anim.js';
 import { AR, offsideLine, flagPose, arFor } from './officials.js';
 import { offiWalkAt, TUNNEL_NEAR } from './ceremony.js';
 import { stadiumPalette, INK, FONT, TAG_FONT, fontsReady, boardFont } from './palette.js';
@@ -489,7 +489,7 @@ export function createPitch(canvas, o) {
     const owner = view.owner === q.id;
     let anim, phase, face = null, oneShot = false;
     if (clip && (!clip.soft || sp < 2.4)) {
-      anim = spriteAnim(clip, hasAnim); phase = clip.phase; face = clip.face; oneShot = true;
+      anim = spriteAnim(clip, hasAnim); phase = spritePhase(clip); face = clip.face; oneShot = true;
       if (!hasAnim(anim)) anim = anim === 'gk_hold' ? 'idle' : /^gk/.test(anim) ? 'gkcatch' : 'idle';
     } else if (v.run) { anim = owner ? 'dribble' : 'run'; phase = v.ph; }
     else if (info.gk && (view.gkAlert === q.side || Math.hypot(view.ball.x - q.x, view.ball.y - q.y) < 26)) { anim = SP.anims().gk_ready ? 'gk_ready' : 'idle'; phase = sp > 0.25 ? 0.75 : 0.1; }
@@ -649,7 +649,8 @@ export function createPitch(canvas, o) {
         return [q.x + Math.cos(a) * off, q.y + Math.sin(a) * off * 0.9, 0];
       }
     }
-    return [B.x, B.y, B.z];
+    // around a save the ball is drawn reaching the keeper at the height it was struck at (render/anim.js saveLift)
+    return [B.x, B.y, B.z + (view.track && view.track.ballLift ? view.track.ballLift(view.t, B.z) : 0)];
   }
   /**
    * Diving save: around the contact the drawn ball is pulled onto the keeper's outstretched glove (the sprite is larger

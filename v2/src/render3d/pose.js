@@ -369,8 +369,62 @@ export const CLIPS = {
   skill: { thR: [0, 0, 0.3, 0.5, 0.5, 0.1, 0.7, 0.45, 1, 0], abtR: [0, 0, 0.3, 0.4, 0.5, -0.2, 1, 0], knR: [0, 0.2, 0.3, 0.8, 0.6, 0.3, 1, 0.1],
     tw: [0, 0, 0.3, 0.3, 0.6, -0.3, 1, 0], lean: [0, 0.15, 1, 0.15], roll: [0, 0, 0.3, -0.12, 0.6, 0.12, 1, 0], abL: [0, 0.2, 0.5, 0.6, 1, 0.15], abR: [0, 0.2, 0.5, 0.6, 1, 0.15] },
 };
+/**
+ * Re-time a clip's keys so its contact moves from fraction c0 to c1 (piecewise linear in u): used to give a strike a longer
+ * follow-through (contact earlier in a longer clip) without re-authoring the pose sequence. Pure.
+ * @param {Object<string, number[]>} clip @param {number} c0 @param {number} c1 @param {Object<string, number[]>} [over] channels replaced after
+ */
+export function retime(clip, c0, c1, over) {
+  const m = (u) => (u <= c0 ? u * c1 / c0 : c1 + (u - c0) * (1 - c1) / (1 - c0)); const o = {};
+  for (const k of Object.keys(clip)) { const a = clip[k].slice(); for (let i = 0; i < a.length; i += 2) a[i] = m(a[i]); o[k] = a; }
+  return Object.assign(o, over || {});
+}
+// driven shot: the same strike with the contact at 0.45 of a 0.9 s clip (render/anim.js CLIP): a longer follow-through,
+// the kicking leg carried high and landed forward, the opposite arm out wide for balance through it
+CLIPS.shot = retime(CLIPS.shot, 0.55, 0.45, {
+  abL: [0, 0.2, 0.3, 1.3, 0.45, 1.15, 0.62, 0.85, 0.85, 0.35, 1, 0.15], shL: [0, -0.2, 0.3, 0.6, 0.45, 0.4, 0.62, 0.15, 1, 0],
+  shR: [0, 0.3, 0.3, -0.55, 0.45, -0.25, 0.62, 0.5, 0.85, 0.2, 1, 0], abR: [0, 0.15, 0.3, 0.6, 0.45, 0.5, 0.7, 0.3, 1, 0.15],
+  lift: [0, 0.02, 0.16, 0.04, 0.31, 0, 0.45, 0, 0.56, 0.09, 0.66, 0.07, 0.8, 0, 1, 0], fwd: [0, 0, 0.45, 0.1, 0.8, 0.28, 1, 0.12] });
+// placed side-foot finish: a shorter backswing, the hips and the kicking foot opened to the target (inside of the foot
+// through the ball), body over it, a short follow-through toward the corner
+CLIPS.shot_place = { thL: [0, 0.2, 0.3, 0.3, 0.5, 0.2, 0.75, 0.1, 1, 0.04], knL: [0, 0.35, 0.3, 0.42, 0.5, 0.5, 0.75, 0.25, 1, 0.1],
+  thR: [0, -0.1, 0.3, -0.55, 0.5, 0.32, 0.68, 0.7, 0.85, 0.3, 1, 0.05], knR: [0, 0.35, 0.3, 1.2, 0.5, 0.3, 0.68, 0.35, 1, 0.1],
+  abtR: [0, 0.03, 0.3, 0.28, 0.5, -0.2, 0.68, -0.18, 1, 0.02], ftR: [0, 0.1, 0.3, 0.2, 0.5, -0.25, 0.8, -0.05, 1, 0],
+  yaw: [0, 0, 0.3, 0.14, 0.5, -0.26, 0.7, -0.2, 1, 0], roll: [0, 0, 0.5, 0.1, 1, 0], lean: [0, 0.1, 0.3, 0.06, 0.5, 0.2, 0.75, 0.12, 1, 0.06],
+  tw: [0, 0, 0.3, 0.18, 0.5, -0.16, 1, 0], abL: [0, 0.2, 0.4, 0.95, 0.6, 0.85, 1, 0.15], shL: [0, 0.1, 0.4, 0.35, 1, 0], elL: [0, 0.5, 1, 0.45],
+  shR: [0, 0, 0.3, -0.35, 0.5, -0.05, 0.7, 0.25, 1, 0], abR: [0, 0.15, 0.5, 0.45, 1, 0.15], elR: [0, 0.55, 1, 0.45], hd: [0, 0.3, 0.5, 0.55, 1, 0.15] };
+// volley: the plant knee bent, the body leaning away from the kicking side, the leg swung round and over the ball from the side
+CLIPS.volley = Object.assign({}, CLIPS.shot, {
+  thR: [0, 0.3, 0.2, -0.05, 0.31, -0.5, 0.45, 0.85, 0.58, 1.2, 0.75, 0.55, 1, 0.08], knR: [0, 0.3, 0.2, 0.9, 0.31, 1.6, 0.45, 0.25, 0.58, 0.35, 0.8, 0.4, 1, 0.12],
+  abtR: [0, 0.02, 0.31, 0.45, 0.45, 0.62, 0.6, 0.4, 1, 0.03], side: [0, 0, 0.31, -0.25, 0.45, -0.45, 0.65, -0.25, 1, 0], roll: [0, 0, 0.31, -0.18, 0.45, -0.3, 0.7, -0.1, 1, 0],
+  knL: [0, 0.6, 0.2, 0.4, 0.31, 0.55, 0.45, 0.62, 0.7, 0.35, 1, 0.12], lean: [0, 0.1, 0.31, -0.05, 0.45, 0.08, 0.7, 0.12, 1, 0.06],
+  abL: [0, 0.2, 0.31, 1.35, 0.45, 1.45, 0.7, 0.8, 1, 0.15], abR: [0, 0.15, 0.31, 0.9, 0.45, 1.0, 0.7, 0.4, 1, 0.15], lift: [0, 0, 1, 0] });
+// cross: approach at an angle, the hips open, the foot wrapped round the ball (the leg swings across the body) and the
+// follow-through finishing across the standing leg, arms out
+CLIPS.cross = Object.assign({}, CLIPS.shot, {
+  abtR: [0, 0.02, 0.31, 0.3, 0.45, -0.12, 0.6, -0.38, 0.8, -0.2, 1, 0.02], yaw: [0, 0, 0.31, 0.3, 0.45, -0.1, 0.62, -0.38, 1, 0],
+  tw: [0, 0, 0.31, 0.25, 0.45, -0.15, 0.62, -0.3, 1, 0], roll: [0, 0, 0.31, 0.15, 0.45, 0.22, 0.7, 0.08, 1, 0], lean: [0, 0.1, 0.31, -0.12, 0.45, 0.02, 0.62, 0.1, 1, 0.06],
+  thR: [0, 0.35, 0.16, -0.08, 0.3, -0.7, 0.39, -0.12, 0.45, 0.45, 0.52, 1.0, 0.6, 1.1, 0.76, 0.35, 1, 0.08] });
+// header (contact at 0.55 of 0.8 s): two-footed crouch and arm swing, take-off at 0.3, the apex at the contact (height
+// scaled by o.hz, the ball's height), arched back then the neck and chest snapped through the ball, landing absorbed
+CLIPS.header = both(both(both({ lift: [0, 0, 0.3, 0, 0.42, 0.75, 0.55, 1, 0.68, 0.75, 0.8, 0, 1, 0],
+  lean: [0, 0.1, 0.2, 0.32, 0.3, 0.1, 0.46, -0.36, 0.6, 0.45, 0.8, 0.25, 1, 0.06], hd: [0, -0.1, 0.2, 0.12, 0.46, -0.5, 0.6, 0.62, 0.8, 0.2, 1, 0.05],
+  thL: [0, 0.15, 0.2, 0.62, 0.3, 0.12, 0.55, 0.55, 0.8, 0.5, 1, 0.05], knL: [0, 0.3, 0.2, 1.0, 0.3, 0.2, 0.55, 1.15, 0.8, 0.8, 1, 0.1],
+  thR: [0, 0.15, 0.2, 0.58, 0.3, 0.08, 0.55, 0.25, 0.8, 0.45, 1, 0.05], knR: [0, 0.3, 0.2, 0.95, 0.3, 0.15, 0.55, 0.7, 0.8, 0.75, 1, 0.1],
+  ftL: [0, 0, 0.3, 0.55, 0.65, 0.4, 0.8, 0, 1, 0], ftR: [0, 0, 0.3, 0.55, 0.65, 0.4, 0.8, 0, 1, 0] },
+  'sh', [0, 0.2, 0.2, -0.65, 0.33, 1.15, 0.55, 1.3, 0.8, 0.45, 1, 0.1]), 'ab', [0, 0.2, 0.2, 0.3, 0.55, 0.85, 0.8, 0.4, 1, 0.12]), 'el', [0, 0.4, 0.2, 0.3, 0.33, 1.0, 0.55, 1.4, 0.8, 0.6, 1, 0.25]);
+// clearing header: the same jump, the head snapped up and through (height and distance, not down), arms wide
+CLIPS.header_clear = Object.assign({}, CLIPS.header, { lean: [0, 0.1, 0.2, 0.3, 0.3, 0.05, 0.46, -0.42, 0.6, 0.12, 0.8, 0.15, 1, 0.06],
+  hd: [0, -0.1, 0.2, 0.1, 0.46, -0.6, 0.6, 0.1, 0.8, 0.1, 1, 0.05] });
+// diving header: a low ball met with the body launched flat, arms forward to land, then down on the turf (getup follows)
+CLIPS.header_dive = both(both(both({ pitch: [0, 0.1, 0.25, 0.4, 0.45, 1.3, 0.75, 1.42, 1, 1.42], yw: [0, 0, 0.2, 0.6, 0.35, 1, 1, 1], yA: [0, 0.95, 0.25, 0.7, 0.45, 0.55, 0.75, 0.25, 1, 0.17],
+  fwd: [0, 0, 0.45, 0.6, 0.8, 1.1, 1, 1.2], hd: [0, 0.1, 0.4, -0.55, 0.5, -0.3, 1, -0.6], lean: [0, 0.2, 0.45, 0.05, 1, 0],
+  thL: [0, 0.4, 0.25, 0.7, 0.45, -0.1, 1, -0.05], knL: [0, 0.6, 0.25, 1.1, 0.45, 0.4, 1, 0.3], thR: [0, 0.2, 0.25, -0.3, 0.45, -0.15, 1, 0.05], knR: [0, 0.4, 0.25, 0.6, 0.45, 0.5, 1, 0.5] },
+  'sh', [0, 0.3, 0.25, 0.9, 0.45, 2.3, 0.75, 2.5, 1, 2.3]), 'ab', [0, 0.2, 0.45, 0.45, 1, 0.35]), 'el', [0, 0.4, 0.45, 0.35, 0.75, 0.6, 1, 0.7]);
 CLIPS.gkkick = CLIPS.shot; CLIPS.longpass = CLIPS.shot; CLIPS.parry = CLIPS.gkpar; CLIPS.gk_claimC = CLIPS.gk_claim;
 const CH_NAMES = Object.keys(CH);
+/** Clips struck with one foot (authored for the right; o.foot 'L' mirrors them). */
+export const KICKS = /^(shot|shot_place|volley|cross|longpass|pass|gkkick)$/;
 // compile: name → [[channel index, keys], ...]
 const COMPILED = new Map();
 function compiled(name) {
@@ -450,7 +504,10 @@ export function clipPose(P, name, u, o = {}) {
   const c = compiled(/^skill_/.test(name) ? 'skill' : name);
   if (!c) { settle(P); return false; }
   for (let i = 0; i < c.length; i++) P[c[i][0]] = kf(c[i][1], u);
+  // headers: the jump reaches the ball (o.hz its height in metres: 0.12–0.62 m of lift; a ball at head height barely leaves the turf)
+  if (/^header(_clear)?$/.test(name)) P[CH.lift] *= (o.hz != null ? clamp((o.hz - 1.55) / 0.9, 0.12, 0.62) : 0.36);
   if (o.side === 'R' && /^gk(blk|up|dC)$/.test(name)) mirror(P);
+  if (o.foot === 'L' && KICKS.test(name)) mirror(P);   // struck with the left foot
   settle(P); return true;
 }
 
