@@ -1,0 +1,28 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Menajer 26 · 3D top sürme ve yağmur (test sayfası)</title>
+<link rel="stylesheet" href="../../src/ui/ds/tokens.css"><link rel="stylesheet" href="../../src/ui/css/match.css"><link rel="stylesheet" href="../../src/ui/css/fm-match.css"><link rel="stylesheet" href="../../src/ui/css/broadcast.css">
+<style>html,body{margin:0;background:#0E0F11;height:100%}</style></head>
+<body><div id="app" class="mx-host on-dark"></div>
+<script type="module">
+// 3D match on a manual clock for frame captures of the ball carrier and the weather:
+// ?seed=3&t=113 (skip to engine time) &wx=rain|heavyRain|clear (match conditions) &rainfx=on|off (the Ayarlar setting)
+import { mountMatch } from '../../src/ui/screens/match.js';
+import * as engine from '../../src/match/engine.js';
+import { broadcastFor } from '../../src/render/broadcast.js';
+import { HOME, AWAY } from '../fixtures/teams.js';
+const Q = new URLSearchParams(location.search);
+try { if (Q.get('rainfx')) localStorage.setItem('menajer2_match_rain', Q.get('rainfx')); else localStorage.removeItem('menajer2_match_rain'); } catch (e) { /* private */ }
+const wx = Q.get('wx');
+const comp = { name: 'Süper Lig', round: '12. hafta' };
+if (wx) { comp.broadcast = broadcastFor({ country: 'TR', seed: 5 }); comp.conditions = { kickoff: '20:00', night: true, month: 11, temp: 9, weather: { kind: wx, label: wx }, pitch: { kind: 'good', label: 'İyi', q: 0.8 } }; }
+const ctl = mountMatch(document.getElementById('app'), {
+  engine, home: HOME, away: AWAY, seed: +(Q.get('seed') || 3), userSide: 0, comp, render: '3d',
+  venue: { stadium: 'Liman Stadyumu', city: 'Mersin', seats: 25000, attendance: 21400, night: Q.get('day') == null, atmo: 0.8 },
+  ceremony: false, assets: { sprites: '../../assets/sprites/', audio: '../../assets/audio/' },
+  mode: 'full', speed: 1, onHalfTime: () => {}, manualClock: true,
+  onFullTime: () => {}, onLeave: () => {},
+});
+window.__ctl = ctl; window.__pr = ctl.pitch; window.__d = ctl.director;
+const skipTo = +(Q.get('t') || 0); if (skipTo) { while (ctl.director.ph < skipTo && ctl.director.state === 'live') ctl.director.update(0.1); }
+window.__ok = true;
+</script></body></html>

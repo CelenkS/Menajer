@@ -159,6 +159,9 @@ const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) 
  *   comp?:{name?:string, euro?:boolean, round?:string}, venue?:{stadium?:string, city?:string, attendance?:number, night?:boolean},
  *   userSide?:number, crest?:(team:any, size:number)=>Node}} o
  */
+/** The 'Yağmur efekti' setting (streaks over the picture on a rainy match): off unless turned on in Ayarlar. */
+export function rainFxOn() { try { return !!globalThis.localStorage && localStorage.getItem('menajer2_match_rain') === 'on'; } catch (e) { return false; } }
+
 export function createHud(host, o) {
   const us = o.userSide ?? 0; const T = [o.home, o.away];
   const root = el('div', 'mh hud'); if (o.clubUi !== false) root.style.setProperty('--club-ui', o.clubUi || clubUi(T[us].colors && T[us].colors[0])); host.appendChild(root);
@@ -175,8 +178,10 @@ export function createHud(host, o) {
   }
   const AB = uniqueAbbrs(T[0], T[1]); const abOf = (t) => (t === T[1] ? AB[1] : AB[0]);
   const label = (t) => (LK ? teamLabel(t, LK.abbr, abOf(t)) : abOf(t));
-  // weather layer (rain, snow, fog) under the HUD islands
-  if (BC && BC.weather && ['rain', 'heavyRain', 'snow', 'fog'].includes(BC.weather.kind)) { const wx = el('div', `mh-wx mh-wx--${BC.weather.kind}`); wx.setAttribute('aria-hidden', 'true'); root.appendChild(wx); }
+  // weather layer (rain, snow, fog) under the HUD islands; the rain streaks only with the Ayarlar setting 'Yağmur efekti'
+  // (menajer2_match_rain 'on', default off): otherwise a rainy match gets a faint mist here and the pitch shows the rain
+  const WXK = BC && BC.weather ? BC.weather.kind : null; const rainFx = o.rainFx != null ? !!o.rainFx : rainFxOn();
+  if (WXK && ['rain', 'heavyRain', 'snow', 'fog'].includes(WXK)) { const wet = WXK === 'rain' || WXK === 'heavyRain'; const wx = el('div', `mh-wx mh-wx--${wet && !rainFx ? 'mist' : WXK}`); wx.setAttribute('aria-hidden', 'true'); root.appendChild(wx); }
   // score bug
   const bug = el('div', 'mh-bug'); bug.setAttribute('role', 'status'); bug.setAttribute('aria-live', 'off');
   const crestOf = (t) => { if (o.crest) { try { const c = o.crest(t, 30); if (c) { const w = el('span', 'mh-crest'); w.append(c); return w; } } catch (e) { /* no crest */ } } const i = el('i', 'mh-sw'); i.style.background = t.colors[0]; i.style.borderColor = t.colors[1] || t.colors[0]; return i; };
@@ -227,6 +232,8 @@ export function createHud(host, o) {
   const pop = (e) => { e.classList.remove('mh-pop'); void e.offsetWidth; e.classList.add('mh-pop'); };
   const api = {
     root,
+    /** Today's weather kind ('rain', 'heavyRain', 'snow', ...) or null without a broadcast identity. */
+    weather: WXK,
     /** @param {number[]} s */
     score(s) { const t = `${s[0]}:${s[1]}`; if (t !== last.s) { const [a, b] = last.s ? last.s.split(':') : ['0', '0']; last.s = t; s0.textContent = String(s[0]); s1.textContent = String(s[1]); if (a !== String(s[0])) pop(s0); if (b !== String(s[1])) pop(s1); } },
     clock(clockS, minLabel, added) { const t0 = clockText(clockS, minLabel); const t = LK ? clockFor(LK.clockFmt, t0, minLabel) : t0; if (t !== last.c) { last.c = t; clkT.textContent = t; } const a = addedText(t, added); if (add.textContent !== a) add.textContent = a; },

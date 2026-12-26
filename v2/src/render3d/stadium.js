@@ -354,8 +354,9 @@ function grassDetail() {
  * Turf shading on top of the painted pitch: world-space blade detail (albedo + bump, faded by distance through the
  * mip chain), soft clumps at two scales, and a view-dependent sheen on the mowing stripes (blades laid one way in a
  * light stripe, the other way in a dark one: the contrast flips with the camera side, as on a real pitch).
+ * wet (0..1, a rainy match): darker, glossier turf (smoother blades catch the floodlights and the sky).
  */
-function grassShading(THREE, m, det, lite, night) {
+function grassShading(THREE, m, det, lite, night, wet = 0) {
   det.wrapS = det.wrapT = THREE.RepeatWrapping; det.anisotropy = lite ? 2 : 8; det.colorSpace = THREE.NoColorSpace;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uDet = { value: det }; Object.assign(sh.uniforms, sunShade(THREE));
@@ -392,7 +393,8 @@ function grassShading(THREE, m, det, lite, night) {
       float lt = clamp(sin(gp.x * ${(Math.PI / (105 / 18)).toFixed(5)}) * 7.0 + (gn(gp * vec2(0.5, 0.12)) - 0.5) * 2.0, -1.0, 1.0);
       vec3 Vw = normalize(cameraPosition - vGW);
       float along = Vw.z / max(0.2, length(Vw.xz)), graze = 1.0 - Vw.y;
-      diffuseColor.rgb *= 1.0 + ${night ? '0.11' : '0.14'} * lt * along * (0.3 + 0.7 * graze * graze) * (1.0 - bare);`)
+      diffuseColor.rgb *= 1.0 + ${night ? '0.11' : '0.14'} * lt * along * (0.3 + 0.7 * graze * graze) * (1.0 - bare);${wet ? `
+      diffuseColor.rgb *= ${(1 - 0.2 * wet).toFixed(3)} * mix(vec3(1.0), vec3(0.96, 0.99, 1.04), ${wet.toFixed(2)});   // wet grass: darker, a little cooler` : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { float hx = dFdx(dH), hy = dFdy(dH); vec3 dpx = dFdx(vViewPosition), dpy = dFdy(vViewPosition);
         vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
@@ -401,10 +403,10 @@ function grassShading(THREE, m, det, lite, night) {
         // pixel salt-and-pepper, so it fades out by the texel footprint
         float tpp = max(length(dFdx(gp)), length(dFdy(gp))) * ${(1.66 * 512).toFixed(1)}; float bkF = 1.0 - smoothstep(1.0, 4.0, tpp);
         vec3 grad = sign(det) * (hx * r1 + hy * r2); normal = normalize(abs(det) * normal - grad * ${lite ? '0.2' : '0.35'} * bkF * (1.0 - 0.6 * bare)); }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(0.8 + 0.18 * (1.0 - dH), 0.6, 1.0), 1.0, bare);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(0.8 + 0.18 * (1.0 - dH), 0.6, 1.0), 1.0, bare)' + (wet ? ` * ${(1 - 0.42 * wet).toFixed(3)}` : '') + ';')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n      { float sSh = sunShadeAt(vGW); reflectedLight.directDiffuse *= mix(0.1, 1.0, sSh); reflectedLight.directSpecular *= sSh; }');
   };
-  m.customProgramCacheKey = () => 'turf-hq-5' + (night ? 'n' : 'd');
+  m.customProgramCacheKey = () => 'turf-hq-5' + (night ? 'n' : 'd') + (wet ? 'w' + wet.toFixed(2) : '');
 }
 
 /**
@@ -510,7 +512,7 @@ export function buildStadium(THREE, o) {
 
   // ---------- ground ----------
   const turf = keep(new THREE.CanvasTexture(turfCanvas(night, lite, o.pitch, sty.grass))); turf.colorSpace = THREE.SRGBColorSpace; turf.anisotropy = lite ? 4 : 8;
-  const groundM = std({ map: turf, roughness: 0.88 }); if (o.grassHQ !== false) grassShading(THREE, groundM, keep(new THREE.CanvasTexture(grassDetail())), lite, night);
+  const groundM = std({ map: turf, roughness: 0.88 }); if (o.grassHQ !== false) grassShading(THREE, groundM, keep(new THREE.CanvasTexture(grassDetail())), lite, night, Math.min(1, Math.max(0, +o.wet || 0)));
   const ground = new THREE.Mesh(keep(new THREE.PlaneGeometry(GX1 - GX0, GY1 - GY0)), groundM);
   ground.rotation.x = -Math.PI / 2; ground.position.set((GX0 + GX1) / 2, 0, (GY0 + GY1) / 2); ground.receiveShadow = true; group.add(ground);
   // surround between the pitch and the stands (a darker grass apron), and the ground outside the bowl

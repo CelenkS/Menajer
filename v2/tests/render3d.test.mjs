@@ -149,17 +149,17 @@ test('clip keys: motion flows through a key that is not a turning point and neve
   const k = [0, 0, 0.5, 1, 1, 3]; const v = (u) => kf(k, u);
   assert.ok((v(0.52) - v(0.48)) / 0.04 > 1, 'still moving at the middle key');
   const t = [0, 0, 0.5, 2, 1, 0]; for (let u = 0; u <= 1; u += 0.01) assert.ok(kf(t, u) <= 2 + 1e-9 && kf(t, u) >= -1e-9);
-  // the shot: the kicking foot is still travelling forward fast at the contact
-  const P = newPose(); clipPose(P, 'shot', 0.53, {}); const a = legReach(P[CH.thR], P[CH.knR]); clipPose(P, 'shot', 0.57, {}); const b = legReach(P[CH.thR], P[CH.knR]);
-  assert.ok((b - a) / (0.04 * 0.7) > 5, `foot speed at contact ${((b - a) / 0.028).toFixed(1)} m/s`);
+  // the shot: the kicking foot is still travelling forward fast at the contact (render/anim.js CLIP.shot: 0.9 s, contact 0.45)
+  const P = newPose(); clipPose(P, 'shot', 0.43, {}); const a = legReach(P[CH.thR], P[CH.knR]); clipPose(P, 'shot', 0.47, {}); const b = legReach(P[CH.thR], P[CH.knR]);
+  assert.ok((b - a) / (0.04 * 0.9) > 5, `foot speed at contact ${((b - a) / 0.036).toFixed(1)} m/s`);
   // after a slide the get-up starts on the back; new celebrations are finite
   clipPose(P, 'getup_b', 0, {}); assert.ok(P[CH.pitch] < -0.8); for (const seed of [5, 6]) { clipPose(P, 'celeb', 0.3, { seed, t: 1 }); for (let i = 0; i < NCH; i++) assert.ok(Number.isFinite(P[i])); }
 });
 test('driven shot: plant step, full backswing, a near-straight leg at the contact, a follow-through square to the target', () => {
   // Arrange
   const P = newPose(); const at = (u) => { clipPose(P, 'shot', u, {}); return Float64Array.from(P); };
-  // Act
-  const plant = at(0.2), back = at(0.36), hit = at(0.55), follow = at(0.72);
+  // Act (the clip is re-timed to its contact at 0.45, pose.js CLIPS.shot = retime(..., 0.55, 0.45))
+  const plant = at(0.164), back = at(0.295), hit = at(0.45), follow = at(0.658);
   // Assert
   assert.ok(plant[CH.thL] > 0.35, 'the last stride reaches forward onto the plant foot');
   assert.ok(back[CH.knR] > 1.8 && back[CH.thR] < -0.6, 'backswing: heel up behind, thigh back');

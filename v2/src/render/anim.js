@@ -245,6 +245,7 @@ export function createAnimTrack(ctx) {
   /** @type {Map<number, {t0:number, t1:number}[]>} */ const holds = new Map();   // GK holding the ball
   const emph = [];
   const shotW = [];
+  /** @type {Map<number, {t:number, vs:number|null, ok:boolean}[]>} */ const takes = new Map();   // carriers' take-ons (3D dribble: feint and knock past)
   /** @type {{t:number, x:number, side:number}[]} */ const flags = [];   // assistant referee flags (offside)
   /** @type {{t:number, side:number, scorer:number|null, style:number}[]} */ const goals = [];   // goals (3D celebration staging)
   /** @type {Map<number, {t:number, ty:number|null, tz:number|null, by:number}>} */ const lastShot = new Map();   // per attacking side  // shot windows {t0,t1} for camera emphasis on the keeper   // skill emphasis windows {t0,t1,pid,label,k,success,x,y}
@@ -381,7 +382,10 @@ export function createAnimTrack(ctx) {
         case 'foul': if (e.vs != null) clip(e.vs, 'fall', t + 0.05, null, { pri: 2 }); break;
         case 'injury': if (e.pid != null) clip(e.pid, 'fall', t + 0.1, null, { hold: 4, pri: 3 }); break;
         case 'block': if (p != null) clip(p, 'tackle', t, null); break;
-        case 'dribble': if (e.success && e.vs != null && !track._skillAt(e.vs, t)) clip(e.vs, 'def_beaten', t + 0.05, null); break;
+        case 'dribble': {
+          if (p != null) { const L = takes.get(p) || []; L.push({ t, vs: e.vs ?? null, ok: !!e.success }); if (L.length > 8) L.shift(); takes.set(p, L); }
+          if (e.success && e.vs != null && !track._skillAt(e.vs, t)) clip(e.vs, 'def_beaten', t + 0.05, null); break;
+        }
         case 'skill': {
           if (p == null || !e.k) break; const name = 'skill_' + e.k; const C = CLIP[name] || CLIP.skill_feint;
           clip(p, name, t, null, { pri: 2 });
@@ -422,6 +426,8 @@ export function createAnimTrack(ctx) {
         case 'offside': { const pp = p != null ? ctx.pos(p, t) : null; const x = e.x != null ? e.x : pp ? pp[0] : 52.5; flags.push({ t, x, side: e.side }); if (flags.length > 20) flags.shift(); break; }
       }
     },
+    /** The carrier's take-on nearest to t within 0.8 s ({t, vs, ok}), or null (render3d/dribble.js). */
+    takeOn(pid, t) { const L = takes.get(pid); if (!L) return null; let b = null; for (const x of L) if (Math.abs(x.t - t) < 0.8 && (!b || Math.abs(x.t - t) < Math.abs(b.t - t))) b = x; return b; },
     _skillAt(pid, t) { const L = byP.get(pid); return !!(L && L.some(c => c.anim === 'def_beaten' && Math.abs(c.t0 - t) < 1)); },
     /**
      * Active clip for a player at time t, or null (→ locomotion).
@@ -458,7 +464,7 @@ export function createAnimTrack(ctx) {
     shotAt(t) { for (let i = shotW.length - 1; i >= 0; i--) { const w = shotW[i]; if (t >= w.t0 && t <= w.t1) return true; if (w.t1 < t - 10) break; } return false; },
     /** Skill emphasis active at t (label + optional slow motion). */
     emphasisAt(t) { for (const e of emph) if (t >= e.t0 && t <= e.t1) return e; return null; },
-    clear() { byP.clear(); holds.clear(); pending.length = 0; saves.length = 0; emph.length = 0; shotW.length = 0; flags.length = 0; lastShot.clear(); },
+    clear() { byP.clear(); holds.clear(); takes.clear(); pending.length = 0; saves.length = 0; emph.length = 0; shotW.length = 0; flags.length = 0; lastShot.clear(); },
   };
   return track;
 }

@@ -109,7 +109,9 @@ const ease = (a, b, u) => a + (b - a) * sstep(u);
  * @param {Float32Array} P @param {number} ph @param {number} sp
  * o.scale: how many times life size the figure is drawn (the stride shrinks on its own legs so the planted foot holds).
  * o.lock: per foot [mode, a, b] from createFootLock (1: planted target fwd, X; 2: lift-off offset); FEET reports the feet.
- * @param {{t?:number, dribble?:boolean, gk?:boolean, foot?:string, dir?:number, acc?:number, scale?:number, lock?:Float32Array}} [o]
+ * o.tch: scheduled touches from render3d/dribble.js ({nPh, nS, lPh, lS, cut, lCut}: phases and feet of the next and the
+ * last touch, cut +1 inside / −1 outside of the boot); without it a dribble touches once a cycle with o.foot.
+ * @param {{t?:number, dribble?:boolean, gk?:boolean, foot?:string, dir?:number, acc?:number, scale?:number, lock?:Float32Array, tch?:any}} [o]
  * @example const P = newPose(); locomotion(P, 1.2, 6.5); // a running frame
  */
 export function locomotion(P, ph, sp, o = {}) {
@@ -119,7 +121,7 @@ export function locomotion(P, ph, sp, o = {}) {
   const jw = sstep(cx * 1.4 - 0.2);             // forward gait share (joint-space swing, knee drive, big arm swing)
   const lw = Math.abs(cz), bw = Math.max(0, -cx); const ath = Math.max(lw, bw);   // athletic (shuffle / back-pedal) share
   const acc = clamp(o.acc || 0, -8, 6) * jw; const brake = sstep(-acc / 5);
-  const C = cycleLen(sp, dir); const dr = o.dribble ? 1 : 0; const tf = o.foot === 'L' ? 0 : 1;
+  const C = cycleLen(sp, dir); const dr = o.dribble ? 1 : 0; const tf = o.foot === 'L' ? 0 : 1; const T = dr ? o.tch : null; let tk = 0;
   // duty factor and contact length: walk ≈ 0.6 (double support), run → a flight phase
   const Smax = (0.84 + 0.08 * spr) * (1 - 0.25 * ath);
   let D = 0.6 + (clamp(Smax / C, 0.22, 0.6) - 0.6) * run; D = clamp(Math.min(D, Smax / C) + 0.06 * brake, 0.2, 0.62);
@@ -132,7 +134,7 @@ export function locomotion(P, ph, sp, o = {}) {
   const xTd = S * aTd, xTo = xTd - S;
   // hip-joint height: mid-stance knee flexion sets it; walking vaults over the leg (highest mid-stance), running
   // compresses (lowest mid-stance, highest in flight)
-  const km = 0.1 + 0.12 * w + run * (0.42 - 0.1 * spr) + 0.25 * ath * w + 0.2 * brake + (o.gk ? 0 : 0);
+  const km = 0.1 + 0.12 * w + run * (0.42 - 0.1 * spr) + 0.25 * ath * w + 0.2 * brake;
   const amp = w * ((1 - run) * -0.018 + run * (0.034 - 0.01 * spr)) * (1 - 0.7 * ath);
   const ftTo = (0.35 + 0.3 * run) * w * (1 - 0.5 * ath);   // toe-off plantar flexion (heel up, the ankle rises)
   const liftTo = 0.12 * Math.sin(ftTo);
@@ -140,6 +142,7 @@ export function locomotion(P, ph, sp, o = {}) {
   let hb = LEG.AH + dropAt(km) + amp;                    // hip height at mid-stance = hb − amp
   const cD = Math.cos(TAU * D);                         // touchdown / toe-off sit at step phase 0 and 2D
   hb = Math.min(hb, LEG.AH + Math.sqrt(Math.max(0.01, Lm * Lm - xTd * xTd)) + amp * cD, LEG.AH + liftTo + Math.sqrt(Math.max(0.01, Lm * Lm - xTo * xTo)) + amp * cD);
+  if (dr) hb -= (0.05 + 0.03 * run) * w;   // on the ball: knees softer, hips a few cm lower (the shorter stride would raise them)
   const uL = frac((ph - Math.PI / 2) / TAU);            // left foot's cycle position, 0 = its touchdown
   const q = frac(uL * 2);                               // step phase (each foot's stance starts at 0)
   const h = hb - amp * Math.cos(TAU * (q - D));
@@ -201,9 +204,15 @@ export function locomotion(P, ph, sp, o = {}) {
       const ah = h - legDrop(th, kn) * Math.cos(ab);
       if (ah < LEG.AH + 0.01) { ik2(legReach(th, kn), h - LEG.AH - 0.01); th = ikTh; kn = ikKn; }
     }
-    // dribble touch: late in the swing the touch foot reaches a little further, ankle locked, toe down
-    if (dr && s === tf) { const e = wrapPi(TAU * (u + 0.01)); const k = Math.exp(-e * e * 7) * (0.6 + 0.4 * w);
-      th += 0.12 * k; kn = kn * (1 - 0.35 * k) + 0.1 * k; ft = ft * (1 - k) + 0.32 * k; ab -= 0.05 * k; }
+    // dribble touch: late in the swing the touch foot reaches a little further, ankle locked, toe down. With o.tch
+    // (render3d/dribble.js) the touches are the scheduled ones (every N steps, either foot), and a cut touch turns the
+    // foot in (inside of the boot, the leg across the body) or out (outside of the boot)
+    if (dr) { let k = 0, cut = 0;
+      if (T) { const kn1 = s === T.nS ? Math.exp(-((ph - T.nPh + 0.06) ** 2) * 7) : 0, kl = s === T.lS ? Math.exp(-((ph - T.lPh + 0.06) ** 2) * 7) : 0;
+        k = Math.max(kn1, kl); cut = kn1 >= kl ? T.cut || 0 : T.lCut || 0; }
+      else if (s === tf) { const e = wrapPi(TAU * (u + 0.01)); k = Math.exp(-e * e * 7); }
+      k *= 0.6 + 0.4 * w; tk = Math.max(tk, k);
+      th += 0.12 * k; kn = kn * (1 - 0.35 * k) + 0.1 * k; ft = ft * (1 - k) + 0.32 * k; ab -= 0.05 * k + (cut > 0 ? 0.3 : cut < 0 ? -0.18 : 0) * k; }
     const b = s ? 4 : 0; P[b] = th; P[b + 1] = kn; P[b + 2] = ft; P[b + 3] = ab + 0.02;
     // arms: swing against the same-side leg (forward-most as that leg leaves the ground); elbow ≈ 90° jogging, at a
     // sprint more closed in front (hand to the chin) and open behind (hand past the hip)
@@ -212,7 +221,7 @@ export function locomotion(P, ph, sp, o = {}) {
     const k2 = jw + (1 - jw) * 0.35;
     P[a] = (sg > 0 ? shF * sg : shB * sg) * k2 + 0.04 * run + 0.25 * ath * w;
     P[a + 1] = 0.22 + w * ((1 - run) * (0.2 + 0.12 * sg) + run * (1.18 + 0.12 * spr + (0.3 + 0.12 * spr) * sg)) * (1 - 0.3 * ath) + 0.25 * ath * w;
-    P[a + 2] = 0.13 + 0.1 * run - 0.04 * run * Math.max(0, sg) + (dr ? 0.16 : 0) + 0.22 * ath * w;   // elbows away from the body (balance on the ball)
+    P[a + 2] = 0.13 + 0.1 * run - 0.04 * run * Math.max(0, sg) + (dr ? 0.2 : 0) + 0.22 * ath * w;   // elbows away from the body (balance on the ball)
   }
   // torso and head: lean with speed and acceleration (back when braking); pelvis turns with the legs, shoulders against
   P[CH.lean] = 0.03 + 0.06 * w + 0.1 * run + 0.12 * spr + acc * 0.05 + (dr ? 0.12 : 0) + 0.12 * ath * w - 0.05 * bw * w;
@@ -222,7 +231,8 @@ export function locomotion(P, ph, sp, o = {}) {
   P[CH.roll] = 0.028 * w * (1 - 0.6 * run) * Math.cos(TAU * (uL - (D + 1) / 2));
   P[CH.lat] = lat;
   P[CH.side] = 0.08 * cz * w * ath;   // shuffling: shoulders lean a touch into the move
-  P[CH.hd] = -P[CH.lean] * 0.85 + (dr ? 0.3 : 0); P[CH.hy] = -(P[CH.yaw] + P[CH.tw]) * 0.8;
+  // on the ball: eyes down to the ball around each touch, up to scan between touches
+  P[CH.hd] = -P[CH.lean] * 0.85 + (dr ? (T ? 0.08 + 0.36 * tk : 0.3) : 0); P[CH.hy] = -(P[CH.yaw] + P[CH.tw]) * 0.8;
   P[CH.y] = h + LEG.HJ;
   if (w < 1) {   // idle: breathing, a slow weight shift and a glance round (blended in as the figure slows down)
     const k = 1 - w; P[CH.lean] += k * 0.015 * Math.sin(t * 1.7); P[CH.roll] += k * 0.025 * Math.sin(t * 0.45); P[CH.lat] += k * 0.02 * Math.sin(t * 0.45);

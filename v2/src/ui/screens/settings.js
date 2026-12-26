@@ -11,7 +11,7 @@ import * as MUS from '../../audio/music.js';
 // Defaults (mirror of DEF_SETTINGS in src/game/ui-port.js): rows that differ get a mark and their own reset.
 const DEF = { skin: 'stad', theme: 'dark', nav: 'rail', density: 'comfortable', text: 'm', motion: 'auto', cb: false, music: true, musicVol: 0.6, sfx: true, sfxVol: 0.8,
   autosave: 'weekly', advMode: 'event', advPace: 'normal', continueStops: { mail: 'important', scout: true, deadline: true }, matchHighlights: 'key' };
-const MDEF = { hl: 'full', speed: '1', names: 'carrier', cere: 'on', flares: 'on' };
+const MDEF = { hl: 'full', speed: '1', names: 'carrier', cere: 'on', flares: 'on', rain: 'off' };
 const SECS = [
   { id: 'gor', l: 'Görünüm', icon: 'eye' }, { id: 'ses', l: 'Ses', icon: 'mic' }, { id: 'akis', l: 'Oyun akışı', icon: 'next' },
   { id: 'mac', l: 'Canlı maç', icon: 'whistle' }, { id: 'yedek', l: 'Kayıt ve yedek', icon: 'save' }, { id: 'kbd', l: 'Klavye', icon: 'menu' }, { id: 'hak', l: 'Hakkında', icon: 'info' },
@@ -178,6 +178,8 @@ function matchPanel(nChg) {
     row('Oyuncu isimleri', 'Sahadaki oyuncuların üstünde', seg([{ v: 'none', l: 'Kapalı' }, { v: 'carrier', l: 'Topu taşıyan' }, { v: 'all', l: 'Hepsi' }], MS('names', 'carrier'), put('names'), { label: 'Oyuncu isimleri' }), { chg: mc('names'), reset: mr('names') }),
     row('Maç öncesi seremoni', 'Takımların sahaya çıkışı ve tribün gösterisi; her an geçilebilir', toggle('Maç öncesi seremoni', MS('cere', 'on') !== 'off', (v) => put('cere')(v ? 'on' : 'off')), { chg: mc('cere'), reset: mr('cere') }),
     row('Meşale ve duman', 'Derbilerde tribün şovu', toggle('Meşale ve duman', MS('flares', 'on') !== 'off', (v) => put('flares')(v ? 'on' : 'off')), { chg: mc('flares'), reset: mr('flares') }),
+    // the streaks over the picture on a rainy match (render/hud.js); off: the rain shows on the pitch only (wet turf, mist, spray)
+    row('Yağmur efekti', 'Yağmurlu maçlarda ekranın üstünde yağmur çizgileri; kapalıyken yağmur sahada ıslak zemin ve hafif sisle görünür', toggle('Yağmur efekti', MS('rain', 'off') === 'on', (v) => put('rain')(v ? 'on' : 'off')), { chg: mc('rain'), reset: mr('rain'), q: 'hava yağış' }),
     // 3D tiers (render3d/quality.js 'menajer2_gfx3d'); the older match_quality key still drives the 2D pitch's lite mode
     row('Görüntü kalitesi', 'Düşük: telefonda daha akıcı, daha az seyirci ve efekt', seg([{ v: 'auto', l: 'Otomatik' }, { v: 'low', l: 'Düşük' }, { v: 'medium', l: 'Orta' }, { v: 'high', l: 'Yüksek' }], GFX(), (v) => { try { localStorage.setItem('menajer2_gfx3d', v); } catch { /* private mode */ } put('quality')(v === 'medium' ? 'high' : v); }, { label: 'Görüntü kalitesi' }),
       { chg: GFX() !== 'auto', reset: () => { try { localStorage.removeItem('menajer2_gfx3d'); localStorage.removeItem('menajer2_match_quality'); } catch { /* private mode */ } refresh(); }, q: 'grafik performans' }));

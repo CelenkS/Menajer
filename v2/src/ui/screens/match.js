@@ -209,6 +209,7 @@ export function mountMatch(root, o) {
   // 2D canvas view or the 3D view (setting menajer2_match_render '2d'|'3d'; 3D falls back to 2D without WebGL)
   const pitch = createMatchView(cv, {
     base: (o.assets && o.assets.sprites) || 'assets/sprites/', kits, view: st.view, zoom: st.zoom, lite, night: venue.night !== false, big: seats > 30000, city: (venue.city || '').toLocaleUpperCase('tr'), country: teams[0].country, seats, stadium: teams[0].design && teams[0].design.stadium,
+    wet: hud.weather === 'heavyRain' ? 1 : hud.weather === 'rain' ? 0.6 : 0,   // rain on the 3D pitch: wet turf, mist, spray (render3d/pitch3d.js)
     crowd: { fill: Math.min(1, att / seats), awayFill: venue.awayFill ?? 0.6, hc: kits[0].main, hc2: kits[0].sec, ac: kits[1].main, ac2: kits[1].sec, atmo: venue.atmo ?? 0.7, name: teams[0].short },
   }, { create2d: createPitch, kind: o.render || kindFor(st.mode), onCanvas: (c) => { try { if (ro) { ro.disconnect(); ro.observe(c); } } catch (e) { /* not mounted yet */ } }, onKind: () => { try { renderControls(); } catch (e) { /* first call */ } } });
 

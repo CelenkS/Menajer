@@ -20,6 +20,7 @@ import { loadAthlete, createAthlete, SHADOW_LAYER } from './athlete.js';
 import { gfxTier } from './quality.js';
 import { buildStadium, rng } from './stadium.js';
 import { curlFlight, curlAt } from './curl.js';
+import { createDribble, stepDribble, tapeAhead, skillBall } from './dribble.js';
 import { boardPanels } from '../render/pitch.js';
 import { sunShade, setSunShade, sunShadeJs, shadeIris } from './sunshade.js';
 import { actionFocus } from '../render/focus.js';
@@ -79,6 +80,8 @@ export function loadRetry(f, gone = () => false, n = 4) {
  */
 export function createPitch3d(canvas, o) {
   const TIER = gfxTier(o); const lite = TIER.name === 'low';
+  // a rainy match (o.wet 0..1, from the match conditions): wet turf, a little mist, spray at the feet; no streaks over the picture
+  const WET = clamp(+o.wet || 0, 0, 1);
   let ATH = null, post = null;   // post: render3d/post.js finish (loaded on demand)
     // the human body mesh (render3d/athlete.js), swapped in once loaded; the procedural figures stand in meanwhile
   const night = o.night !== false; const kits = o.kits; const REFKIT = refereeKit(kits);
@@ -128,10 +131,10 @@ export function createPitch3d(canvas, o) {
   const C0 = o.crowd || {}; const SD = o.stadium || C0.stadium || {};
   const stOpts = () => ({ night, lite, floodlit: true, sunDir: [KEYDIR.x, KEYDIR.y, KEYDIR.z], kits, crowd: o.crowd, crowdK: TIER.crowdK, crowdImp: true, panels: boardPanels(o.city, C0.name, kits[0]), font: FONT, seed: 11,
     seats: o.seats || C0.seats || (o.big ? 42000 : 24000), colors: o.colors || C0.colors || [C0.hc || kits[0].main, C0.hc2 || kits[0].sec],
-    roof: SD.roof, pitch: SD.pitch, kind: SD.kind, name: C0.name, awayName: (o.teams && o.teams[1] && (o.teams[1].short || o.teams[1].name)) || '', city: o.city, country: o.country || C0.country || '', clubId: o.clubId ?? C0.clubId, style: o.style || C0.style });
-  // the national weather sets the air: fog colour/range and exposure (render3d/stadium.js stadiumStyleFor)
+    roof: SD.roof, pitch: SD.pitch, kind: SD.kind, name: C0.name, awayName: (o.teams && o.teams[1] && (o.teams[1].short || o.teams[1].name)) || '', city: o.city, country: o.country || C0.country || '', clubId: o.clubId ?? C0.clubId, style: o.style || C0.style, wet: WET });
+  // the national weather sets the air: fog colour/range and exposure (render3d/stadium.js stadiumStyleFor); rain (WET) a light mist
   let EXPO = night ? 1.05 : 1.1;
-  const applyEnv = (E) => { if (!E) return; scene.fog.color.setHex(E.fog); scene.fog.near = E.near; scene.fog.far = E.far; scene.background.setHex(E.fog); EXPO = night ? E.exposure * 0.86 : 1.1; renderer.toneMappingExposure = EXPO; };
+  const applyEnv = (E) => { if (!E) return; scene.fog.color.setHex(E.fog); scene.fog.near = E.near * (1 - 0.4 * WET); scene.fog.far = E.far * (1 - 0.22 * WET); scene.background.setHex(E.fog); EXPO = night ? E.exposure * 0.86 : 1.1; renderer.toneMappingExposure = EXPO; };
   const SHADE = sunShade(THREE); const IRISP = [[0, 0, 0.4], [-14, 0, 0.15], [14, 0, 0.15], [0, -9, 0.15], [0, 9, 0.15]]; let iris = 1;
   let stadium = buildStadium(THREE, stOpts()); applyEnv(stadium.env); cam.shell = stadium.shell; setSunShade(SHADE, KEYDIR, stadium.shell, !night);
   scene.add(stadium.group);
@@ -255,6 +258,9 @@ export function createPitch3d(canvas, o) {
     for (let i = 0; i < bs.length; i++) { qA.fromArray(v.qs, i * 4); qB.copy(bs[i].quaternion); bs[i].quaternion.slerpQuaternions(qA, qB, x); }
     const h = v.hpB && v.hpB.position; if (h) h.set(v.hp0[0] + (h.x - v.hp0[0]) * x, v.hp0[1] + (h.y - v.hp0[1]) * x, v.hp0[2] + (h.z - v.hp0[2]) * x);
   }
+  // the carried ball (render3d/dribble.js): one carrier at a time, touches on the run cycle's foot contacts
+  const DRS = createDribble(); const AHD = [0, 0, 0]; const DI = { pid: 0, px: 0, py: 0, ang: 0, sp: 0, ph: 0, vx: 0, vy: 0, ex: 0, ey: 0, foot: 'R', press: 99, ks: 1, t: 0, ahead: null, take: null, bx: 0, by: 0, reset: false };
+  const TK = { t: 0, side: 1 };
   const GO = { w: 0, style: 0, seed: 0, t: 0, sp: 0 }, LO = { t: 0, dribble: false, foot: 'R', gk: false, dir: 0, acc: 0 }, CO = { side: undefined, t: 0, seed: 0, dv: undefined, foot: 'R', hz: null }, NO = {};   // reused option bags (no per-frame garbage)
   const loOpts = (t, dir, acc, dribble, foot, gk, scale = 1) => { LO.t = t; LO.dir = dir; LO.acc = acc; LO.dribble = dribble; LO.foot = foot; LO.gk = gk; LO.scale = scale; LO.lock = null; return LO; };
   /**
@@ -328,9 +334,21 @@ export function createPitch3d(canvas, o) {
     else {
       // planted feet locked in world space (pose.js createFootLock): the stance foot holds its spot while the body turns
       const fl = v.fl || (v.fl = createFootLock()); if (jumped || v.key !== 'loco' && v.key !== 'gkr') fl.reset();
-      const lo = loOpts(t + v.seed, v.dir, v.acc, drib, v.seed % 5 === 0 ? 'L' : 'R', !!info.gk && Math.hypot(bx, by) < 26, fs); lo.lock = fl.pre(qx, qy, v.ang, fs);
+      const foot = v.seed % 5 === 0 ? 'L' : 'R';
+      const lo = loOpts(t + v.seed, v.dir, v.acc, drib, foot, !!info.gk && Math.hypot(bx, by) < 26, fs); lo.lock = fl.pre(qx, qy, v.ang, fs);
+      if (drib) {   // the ball at his feet: touches scheduled on his own foot contacts (render3d/dribble.js)
+        DI.pid = q.id; DI.px = qx; DI.py = qy; DI.ang = v.ang; DI.sp = v.sp; DI.ph = v.ph; DI.vx = qvx; DI.vy = qvy; DI.foot = foot; DI.ks = fs; DI.t = t;
+        DI.ex = view.ball.x + (qx - q.x); DI.ey = view.ball.y + (qy - q.y); DI.press = frame.press; DI.bx = ball.init ? ball.x : DI.ex; DI.by = ball.init ? ball.y : DI.ey;
+        DI.reset = jumped || v.key !== 'loco' || DRS.rel != null || Math.abs(t - DRS.t) > 0.5;
+        const tape = view.tape, pid = q.id; DI.ahead = tape ? (T) => tapeAhead(tape, pid, t + T, AHD) : null;
+        const tk = view.track && view.track.takeOn ? view.track.takeOn(q.id, t) : null; DI.take = null;
+        if (tk) { const dq = tk.vs != null ? byId.get(tk.vs) : null; TK.t = tk.t; TK.side = dq ? ((dq.x - qx) * Math.sin(v.ang) - (dq.y - qy) * Math.cos(v.ang) >= 0 ? 1 : -1) : (v.seed % 2 ? 1 : -1); TK.ok = tk.ok; DI.take = TK; }
+        stepDribble(DRS, DI, dt); DRS.rel = null; lo.tch = DRS;
+      }
       locomotion(P, v.ph, v.sp, lo); fl.post(qx, qy, v.ang, fs);
       P[CH.roll] += v.roll; k = 'loco';
+      if (drib && DRS.feint > 0) { const f = DRS.feint * DRS.fSide; P[CH.side] += 0.2 * f; P[CH.roll] += 0.1 * f; P[CH.tw] += 0.16 * f; P[CH.lean] += 0.06 * DRS.feint; P[CH.hd] += 0.1 * DRS.feint; }   // the shoulder drop before a take-on
+      if (drib && DRS.takeT >= 0 && TK.ok !== false && t > DRS.takeT && t < DRS.takeT + 0.6) P[CH.lean] += 0.1 * Math.sin(Math.PI * (t - DRS.takeT) / 0.6);   // and the burst away
       if (info.gk && v.sp < 0.6 && (view.gkAlert === q.side || Math.hypot(bx, by) < 22)) { clipPose(v.Pc, 'gk_ready', 0.5, NO); blendPose(P, P, v.Pc, 0.85); k = 'gkr'; }
     }
     // head follows the ball (within the neck's reach)
@@ -474,7 +492,11 @@ export function createPitch3d(canvas, o) {
   }
   let S0 = { ball: null };
   // slide-tackle dust: a few soft puffs kicked up along the slide (one instanced draw, recycled)
-  const DUSTN = 24; const dustM = new THREE.MeshBasicMaterial({ map: blob, color: night ? 0x8a8f7a : 0xb9b08a, transparent: true, opacity: 0.5, depthWrite: false });
+  const DUSTN = WET ? 64 : 24; const dustM = new THREE.MeshBasicMaterial({ map: blob, color: night ? 0x8a8f7a : 0xb9b08a, transparent: true, opacity: 0.5, depthWrite: false });
+  // rain: fine spray off the boots at each footfall of a running player and behind a ball skidding over the wet turf
+  const sprayM = WET ? new THREE.MeshBasicMaterial({ map: blob, color: night ? 0xc4d2dc : 0xe4ecf2, transparent: true, opacity: 0.35, depthWrite: false }) : null;
+  const spray = WET ? new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), sprayM, DUSTN) : null; if (spray) { spray.frustumCulled = false; spray.count = 0; scene.add(spray); }
+  const drops = WET ? Array.from({ length: DUSTN }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 9, life: 0.4, s: 0.2 })) : []; let dropI = 0;
   const dust = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), dustM, DUSTN); dust.frustumCulled = false; dust.count = 0; scene.add(dust);
   const puffs = Array.from({ length: DUSTN }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, age: 9, life: 0.8 })); let puffI = 0;
   const dQ = new THREE.Quaternion(), dS = new THREE.Vector3(), dP = new THREE.Vector3(), dM = new THREE.Matrix4();
@@ -483,6 +505,24 @@ export function createPitch3d(canvas, o) {
     v.dustT = (v.dustT || 0) - dt; if (v.dustT > 0) return; v.dustT = 0.05;
     const p = puffs[puffI++ % DUSTN]; const fx = Math.cos(v.ang), fy = Math.sin(v.ang); const r = Math.sin(v.seed + c.phase * 37);
     p.x = v.px + fx * 0.6 + fy * r * 0.25; p.y = v.py + fy * 0.6 - fx * r * 0.25; p.z = 0.08; p.vx = fx * 1.6 + fy * r; p.vy = fy * 1.6 - fx * r; p.age = 0; p.life = 0.7 + 0.3 * Math.abs(r);
+  }
+  function emitSpray(x, y, vx, vy, sz, n) {
+    if (!spray) return;
+    for (let i = 0; i < n; i++) { const p = drops[dropI++ % DUSTN]; const r1 = Math.sin(dropI * 12.9898) * 0.5, r2 = Math.sin(dropI * 78.233) * 0.5;
+      p.x = x + r1 * 0.2; p.y = y + r2 * 0.2; p.z = 0.03; p.vx = vx * 0.25 + r1 * 0.6; p.vy = vy * 0.25 + r2 * 0.6; p.vz = 0.9 + Math.abs(r1) * 0.6; p.age = 0; p.life = 0.32 + 0.12 * Math.abs(r2); p.s = sz * (0.8 + 0.4 * Math.abs(r1)); }
+  }
+  function sprayStep(v) {   // one splash per footfall (run cycle: a foot lands every π of phase) of a player running on the wet turf
+    if (!spray || v.key !== 'loco' || v.sp < 2.6) { v.stepN = Math.floor(v.ph / Math.PI); return; }
+    const n = Math.floor(v.ph / Math.PI); if (n === v.stepN) return; v.stepN = n;
+    const fx = Math.cos(v.ang), fy = Math.sin(v.ang), side = n % 2 ? -0.1 : 0.1;
+    emitSpray(v.px + fx * 0.15 + fy * side, v.py + fy * 0.15 - fx * side, fx * v.sp, fy * v.sp, 0.22 * WET + 0.08, 1);
+  }
+  function updateSpray(dt) {
+    if (!spray) return; let n = 0; dQ.copy(camera.quaternion);
+    for (const p of drops) { if (p.age >= p.life) continue; p.age += dt; const k = p.age / p.life; if (k >= 1) continue;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z = Math.max(0.02, p.z + p.vz * dt); p.vz -= 6 * dt; p.vx *= 1 - dt * 4; p.vy *= 1 - dt * 4;
+      const sz = p.s * (0.6 + 0.8 * k); dP.set(p.x, p.z, p.y); dS.set(sz, sz * 0.6, 1); dM.compose(dP, dQ, dS); spray.setMatrixAt(n++, dM); }
+    spray.count = n; sprayM.opacity = 0.32 * WET + 0.1; spray.instanceMatrix.needsUpdate = true;
   }
   function updateDust(dt) {
     let n = 0; dQ.copy(camera.quaternion);
@@ -505,10 +545,18 @@ export function createPitch3d(canvas, o) {
       const q = byId.get(B.owner), v = vis.get(B.owner);
       // the ball stays at the boot until the clip's contact frame (a driven shot meets it at 0.55), then flies from there
       if (q && v && Math.hypot(q.x - B.x, q.y - B.y) < 2.2 && !(v.clip && STRIKE.test(v.clip.anim) && v.clip.phase > (v.clip.cf != null ? v.clip.cf : 0.5))) {
-        const a = v.ang; let off = 0.42, lat = 0;
-        if (v.clip && KICKS.test(v.clip.anim) && v.clip.anim !== 'pass') { off = 0.36; lat = v.clip.foot === 'L' ? 0.11 : -0.11; }   // beside the plant foot, in line with the kicking boot
-        if (v.key === 'loco') { const d = dribbleOffset(v.ph, v.sp, v.seed % 5 === 0 ? 'L' : 'R', DOFF); const ks = v.fig.root.scale.x; off = d[0] * ks; lat = d[1] * ks; }   // the ball meets the touch foot (render3d/pose.js)
+        const a = v.ang; let off = 0.42, lat = 0; const ks = v.fig.root.scale.x;
         const ox = v.px != null ? v.px : q.x, oy = v.py != null ? v.py : q.y;   // the drawn (smoothed) figure, so ball and boot stay together
+        if (v.key === 'loco' && DRS.live && DRS.pid === B.owner && DRS.rel == null) { bt[0] = DRS.x; bt[1] = DRS.y; bt[2] = 0; return bt; }   // rolled and touched (render3d/dribble.js)
+        let w = 1;
+        if (v.clip && KICKS.test(v.clip.anim) && v.clip.anim !== 'pass') { off = 0.36; lat = v.clip.foot === 'L' ? 0.11 : -0.11; }   // beside the plant foot, in line with the kicking boot
+        if (v.clip && /^skill/.test(v.clip.anim)) { skillBall(v.clip.phase, v.clip.cf != null ? v.clip.cf : 0.6, v.seed % 2 ? 1 : -1, DOFF); off = DOFF[0] * ks; lat = DOFF[1] * ks; w = ss01(v.clip.phase / 0.3); }   // feet round the ball, then knocked past
+        else if (v.clip && STRIKE.test(v.clip.anim)) w = ss01(v.clip.phase / Math.max(0.1, v.clip.cf != null ? v.clip.cf : 0.5));   // the plant step closes on the rolling ball by the contact
+        if (v.key === 'loco' && !(DRS.live && DRS.pid === B.owner)) { const d = dribbleOffset(v.ph, v.sp, v.seed % 5 === 0 ? 'L' : 'R', DOFF); off = d[0] * ks; lat = d[1] * ks; }   // (no rolled ball yet: the phase-locked offset)
+        else if (DRS.live && DRS.pid === B.owner && v.key !== 'loco') {   // from a dribble into a clip: start from where the rolled ball was, in his frame
+          if (DRS.rel == null) { const rx = DRS.x - ox, ry = DRS.y - oy; DRS.rel = [rx * Math.cos(a) + ry * Math.sin(a), rx * Math.sin(a) - ry * Math.cos(a)]; }
+          off = DRS.rel[0] + (off - DRS.rel[0]) * w; lat = DRS.rel[1] + (lat - DRS.rel[1]) * w;
+        }
         bt[0] = ox + Math.cos(a) * off + Math.sin(a) * lat; bt[1] = oy + Math.sin(a) * off - Math.cos(a) * lat; bt[2] = 0; return bt;
       }
     }
@@ -616,7 +664,7 @@ export function createPitch3d(canvas, o) {
   resize();
 
   // ---------- render ----------
-  const stats = { avg: 0, cpu: 0, p95: [], frames: 0 }; const frame = { n: 0, throwTaker: null, defSide: -1, goal: null };
+  const stats = { avg: 0, cpu: 0, p95: [], frames: 0 }; const frame = { n: 0, throwTaker: null, defSide: -1, goal: null, press: 99 };
   const byId = new Map(); const live = []; let figK = 1;
   // ---------- walk-outs out of the far-side players' tunnel (stadium.js) ----------
   // Pre-match ceremony (view.cere, render/ceremony.js): the 2D script walks the teams out from under the main stand; here
@@ -646,7 +694,8 @@ export function createPitch3d(canvas, o) {
     // about 1.2x so the run cycle, kicks and shirt numbers read at that distance; close angles stay near life size
     figK = view.cine ? 1 : cam.mode === 'top' ? 2.5 - 0.45 * cam.z : cam.mode === 'high' ? 1.5 - 0.14 * cam.z : cam.eff === 'tv' ? 1.2 + 0.1 * Math.max(0, 1 - cam.z) : 1.1 + 0.12 * Math.max(0, 1 - cam.z);
     byId.clear(); for (const q of S.players) byId.set(q.id, q);
-    view.ball = S.ball; view.owner = S.ball.owner; { const oq = S.ball.owner != null ? byId.get(S.ball.owner) : null; frame.defSide = oq ? 1 - oq.side : -1; }
+    view.ball = S.ball; view.owner = S.ball.owner; { const oq = S.ball.owner != null ? byId.get(S.ball.owner) : null; frame.defSide = oq ? 1 - oq.side : -1;
+      frame.press = 99; if (oq) for (const q of S.players) if (q.side !== oq.side) { const d = Math.hypot(q.x - oq.x, q.y - oq.y); if (d < frame.press) frame.press = d; } }   // how closely the carrier is marked (dribble touches)
     if (view.holder == null && view.track && S.ball.owner != null && view.track.holding && view.track.holding(S.ball.owner, view.t)) view.holder = S.ball.owner;
     if (view.holder == null && S.ball.held && S.ball.owner != null) view.holder = S.ball.owner;
     const rs = S.frame && S.frame.restart; frame.throwTaker = null;
@@ -658,11 +707,12 @@ export function createPitch3d(canvas, o) {
     for (const q of S.players) {
       const info = view.info(q.id) || { side: q.side, gk: !!q.gk, num: q.num, look: lookFor(q) };
       const v = figFor(q.id, { side: q.side ?? info.side, gk: info.gk, num: info.num ?? q.num, name: info.short || q.short || null, look: info.look });
-      v.info = info; v.bd = Math.hypot(q.x - S.ball.x, q.y - S.ball.y); posePlayer(q, v, view, dt, info, frame); emitDust(v, dt); live.push(v);
+      v.info = info; v.bd = Math.hypot(q.x - S.ball.x, q.y - S.ball.y); posePlayer(q, v, view, dt, info, frame); emitDust(v, dt); sprayStep(v); live.push(v);
     }
     for (const [id, v] of vis) if (v.seen !== frame.n) { if (frame.n - v.seen > 120) { v.fig.dispose(); vis.delete(id); } else v.fig.root.visible = false; }
     // ball
-    S0 = S; const b = ballTarget(view, byId, frame);
+    S0 = S; if (DRS.live && (S.ball.owner !== DRS.pid || S.ball.z >= 0.4 || view.holder === DRS.pid)) { DRS.live = false; DRS.rel = null; }
+    const b = ballTarget(view, byId, frame);
     // a replay tape holds one reset frame at the goal instant (ball on the centre spot) that the sampler blends into its
     // neighbours: in a replay a jump of more than 6 m in one frame is held for a moment (the ball stays in the net)
     // instead of the ball flashing across the pitch and back; a real cut (view.jumped) or a lasting jump still snaps
@@ -679,6 +729,7 @@ export function createPitch3d(canvas, o) {
     const ov0 = view.owner != null ? vis.get(view.owner) : null;
     ring.visible = !!(ov0 && !view.cere && !view.replay && view.owner !== view.holder);   // no game marker in a replay if (ring.visible) ring.position.set(ov0.px, 0.015, ov0.py);
     updateOfficials(view, dt, live); updateCoaches(view, dt, frame); updateDust(dt);
+    if (spray) { const bv = dt > 0 && !bJump ? Math.hypot(ball.x - (ball.sx ?? ball.x), ball.y - (ball.sy ?? ball.y)) / dt : 0; if (ball.z < 0.08 && bv > 7 && Math.sin(frame.n * 2.3) > 0.4) emitSpray(ball.x, ball.y, (ball.x - ball.sx) / dt, (ball.y - ball.sy) / dt, 0.2, 1); ball.sx = ball.x; ball.sy = ball.y; updateSpray(dt); }
     feet.count = feetN; feet.instanceMatrix.needsUpdate = true; soles.count = solesN; soles.instanceMatrix.needsUpdate = true; if (FLOODN) { flood.count = floodN; flood.instanceMatrix.needsUpdate = true; }
     stadium.update(view.t, dt, { x: ball.x, y: ball.y, z: ball.z });
     // camera
@@ -820,7 +871,7 @@ export function createPitch3d(canvas, o) {
     destroy() {
       if (destroyed) return; destroyed = true;
       for (const v of vis.values()) v.fig.dispose(); vis.clear(); for (const a of offi) if (a) a.fig.dispose();
-      stadium.dispose(); ballM.geometry.dispose(); ballM.material.dispose(); ballTex.dispose(); blob.dispose(); blobM.dispose(); ring.geometry.dispose(); ringM.dispose(); feet.geometry.dispose(); footM.dispose(); feet.dispose(); soles.geometry.dispose(); soleM.dispose(); soleTex.dispose(); soles.dispose(); flood.geometry.dispose(); floodM.dispose(); streak.dispose(); flood.dispose(); ballBlob.geometry.dispose(); ballCtM.geometry.dispose(); ctM.dispose(); ballCt.dispose(); trG.dispose(); trM.dispose(); dust.geometry.dispose(); dustM.dispose(); dust.dispose();
+      stadium.dispose(); ballM.geometry.dispose(); ballM.material.dispose(); ballTex.dispose(); blob.dispose(); blobM.dispose(); ring.geometry.dispose(); ringM.dispose(); feet.geometry.dispose(); footM.dispose(); feet.dispose(); soles.geometry.dispose(); soleM.dispose(); soleTex.dispose(); soles.dispose(); flood.geometry.dispose(); floodM.dispose(); if (spray) { spray.geometry.dispose(); sprayM.dispose(); spray.dispose(); } streak.dispose(); flood.dispose(); ballBlob.geometry.dispose(); ballCtM.geometry.dispose(); ctM.dispose(); ballCt.dispose(); trG.dispose(); trM.dispose(); dust.geometry.dispose(); dustM.dispose(); dust.dispose();
       ov.remove(); if (post) post.dispose(); envRT.dispose(); renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) { /* already lost */ }
     },
   };
