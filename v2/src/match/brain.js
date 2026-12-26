@@ -482,7 +482,7 @@ function defendShape(m, T, c) {
   const lanes = [];
   // K1 on the attackers' crowded wing: our second presser doubles the carrier instead of cutting a lane
   const dbl = carrier && OL && OL.K1 && (OL.K1[0] > 0 || OL.K1[1] > 0) && laneOf(carrier.fy - CY) % 4 === 0;
-  if (carrier && pressers.size > 1 && !collapse && !dbl) {
+  if (carrier && pressers.size > 1 && (!collapse || T.brainV) && !dbl) { // (v5: near our box too, the second and third pressers cut the passing lanes instead of escorting the carrier)
     const ca = L - carrier.fx, cy = W - carrier.fy;
     const opts = [];
     for (const q of O.xi) { if (q.off || q === carrier || q.isGK) continue; const qa = L - q.fx, qy = W - q.fy; const dd = hyp(qa - ca, qy - cy); if (dd < 28) opts.push([dd - (ca - qa) * 0.15, qa, qy]); }
@@ -839,8 +839,10 @@ export function decide(m, p, o = {}) {
       const app = appetite(p, d);
       let v = shotV(e0.g * app, e0.pBlock, ax, ay);
       // outside the box into a wall of bodies (e.g. after a corner): a hopeful hit, rarely worth it
-      if (d > 17 && e0.pBlock > 0.6) v -= 0.5 * (1 - packed * (m.kLsp ?? 0)) * Math.abs(v);
-      if (packed > 0) v += (m.kLsw ?? 0) * packed * app;
+      // (v5) the packed-box term no longer cancels the wall-of-bodies price, and its bonus shrinks with the bodies in the line
+      // of the shot: a 25 m hit into a box of fourteen was the most attractive shot on the pitch (watch review)
+      if (d > 17 && e0.pBlock > 0.6) v -= 0.5 * (1 - packed * (nb ? PB.LSP : m.kLsp ?? 0)) * Math.abs(v);
+      if (packed > 0) v += (m.kLsw ?? 0) * packed * app * (nb ? clamp(1 - e0.pBlock, 0, 1) : 1);
       if (nb && v > 0) v *= PB.SHOT; // the brain also sees what the ball could do next (look-ahead), so a speculative shot is worth a little less
       myShotV = v;
       opts.push({ k: 'shoot', v, xg: e0.g });
