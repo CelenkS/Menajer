@@ -591,8 +591,8 @@ function ratingsPanel(f, home, away, lu, rt, marks, us, pomId) {
   const col = (sd) => {
     const ids = (sd === 0 ? lu.home : lu.away) || []; const xi = ids.slice(0, 11).sort(byR), bench = ids.slice(11).sort(byR);
     const a = avg(ids); const bestId = [...ids].sort(byR)[0];
-    return h('div', { class: ['rs6-rt__col', sd === rsv.rt && 'is-on'], 'data-side': sd },
-      h('div', { class: 'rs6-rt__ch' }, crest(clubs[sd], 22), h('b', { class: 'ell' }, clubShort(clubs[sd])), a ? h('span', { class: 'rs6-rt__avg' }, tx('Ort.'), ' ', h('b', { class: 'num' }, fmt.dec(a, 2))) : null),
+    return h('div', { class: ['rs6-rt__col', sd === rsv.rt && 'is-on'], 'data-side': sd, style: { '--tc': clubs[sd].colors?.[0] || 'var(--rs-edge)' } },
+      h('div', { class: 'rs6-rt__ch' }, crest(clubs[sd], 30), h('b', { class: 'ell' }, clubShort(clubs[sd])), a ? h('span', { class: 'rs6-rt__avg' }, tx('Ort.'), ' ', h('b', { class: 'num' }, fmt.dec(a, 2))) : null),
       h('ol', { class: 'rs6-rt__l' }, xi.map((id) => row(id, id === bestId && id !== pomId))),
       bench.length ? h('p', { class: 'rs6-rt__h' }, tx('Oyuna girenler')) : null,
       bench.length ? h('ol', { class: 'rs6-rt__l' }, bench.map((id) => row(id, id === bestId && id !== pomId))) : null);
@@ -641,7 +641,7 @@ function flowPanel(f, home, away, shots, me, cols) {
   const xgTot = [0, 1].map((sd) => shots.filter((x) => x.side === sd).reduce((a, x) => a + (x.xg || 0), 0));
   const goals = all.filter((e) => e.t === 'goal');
   const label = tl('Maçın akışı: {h} {hx}, {a} {ax} gol beklentisi; {g} gol.', 'Match flow: {h} {hx}, {a} {ax} xG; {g} goals.', { h: clubShort(home), hx: fmt.dec(xgTot[0]), a: clubShort(away), ax: fmt.dec(xgTot[1]), g: goals.length });
-  const side = (sd) => h('div', { class: ['rs6-flow__k', sd ? 'is-a' : 'is-h'] }, h('i', { style: { background: cols[sd] } }), h('b', { class: 'ell' }, clubShort(sd ? away : home)), h('span', { class: 'num' }, fmt.dec(xgTot[sd]), h('small', null, ' xG')));
+  const side = (sd) => h('div', { class: ['rs6-flow__k', sd ? 'is-a' : 'is-h'] }, crest(sd ? away : home, 20), h('i', { style: { background: cols[sd] } }), h('b', { class: 'ell' }, clubShort(sd ? away : home)), h('span', { class: 'num' }, fmt.dec(xgTot[sd]), h('small', null, ' xG')));
   return h('section', { class: 'rs6-flow', 'aria-labelledby': 'rs6-flow-h' },
     h('header', { class: 'rs6-h' }, h('h2', { id: 'rs6-flow-h' }, tx('Maçın akışı')), h('span', { class: 'rs6-h__sub' }, tx('Çubuk: 3 dakikalık pozisyon baskısı (gol beklentisi)'))),
     h('div', { class: 'rs6-flow__g' },
@@ -660,8 +660,9 @@ function eventsPanel(f, home, away, me) {
   const fbox = h('div', { class: 'rs6-ev__f', 'data-hscroll': '' });
   const draw = () => {
     const xs = all.filter(kinds[rsv.mom]);
-    list.replaceChildren(...(xs.length ? xs.map((e) => h('li', { class: [e.side ? 'is-a' : 'is-h', `is-${e.t}`] }, h('span', { class: 'num rs6-ev__m' }, `${e.min}'`), h('span', { class: 'rs6-ev__g' }, evGlyph(e)),
-      h('span', { class: 'rs6-ev__t' }, what(e), h('small', null, clubShort(e.side ? away : home))), score.has(e) ? h('b', { class: 'num rs6-ev__s' }, score.get(e)) : h('span')))
+    list.replaceChildren(...(xs.length ? xs.map((e) => h('li', { class: [e.side ? 'is-a' : 'is-h', `is-${e.t}`] }, h('span', { class: 'num rs6-ev__m' }, `${e.min}'`),
+      h('span', { class: 'rs6-ev__x' }, h('span', { class: 'rs6-ev__cr', 'aria-hidden': 'true' }, crest(e.side ? away : home, 20)), h('span', { class: 'rs6-ev__g' }, evGlyph(e)),
+        h('span', { class: 'rs6-ev__t' }, what(e), h('small', null, clubShort(e.side ? away : home))), score.has(e) ? h('b', { class: 'num rs6-ev__s' }, score.get(e)) : null)))
       : [h('li', { class: 'rs6-ev__none' }, tx('Bu türde olay yok.'))]));
     fbox.replaceChildren(seg([{ v: 'all', l: 'Tümü' }, { v: 'goals', l: 'Gol ve fırsat' }, { v: 'cards', l: 'Kart ve sakatlık' }, { v: 'subs', l: 'Değişiklik' }], rsv.mom, (k) => { rsv.mom = k; draw(); fbox.querySelector('[aria-checked=true]')?.focus(); }, { label: 'Olay türü', size: 's' }));
   };
@@ -715,7 +716,7 @@ function statsPanel(f, s, ev, home, away, mine, us, cols) {
   const sw = avg ? seg([{ v: 'match', l: 'İki takım' }, { v: 'season', l: 'Sezon ortalamamız' }], rsv.cmp, (k) => { rsv.cmp = k; const nx = statsPanel(f, s, ev, home, away, mine, us, cols); pn.replaceWith(nx); nx.querySelector('[aria-checked=true]')?.focus(); }, { label: 'Karşılaştırma', size: 's' }) : null;
   pn = h('section', { class: 'rs6-stp', 'aria-labelledby': 'rs6-st-h' },
     h('header', { class: 'rs6-h' }, h('h2', { id: 'rs6-st-h' }, tx('İstatistikler')), sw ? h('div', { class: 'rs6-h__a' }, sw) : null),
-    season ? null : h('div', { class: 'rs6-sts__k', 'aria-hidden': 'true' }, h('span', null, h('i', { style: { background: cols[0] } }), clubShort(home)), h('span', null, clubShort(away), h('i', { style: { background: cols[1] } }))),
+    season ? null : h('div', { class: 'rs6-sts__k', 'aria-hidden': 'true' }, h('span', null, crest(home, 22), h('b', null, clubShort(home)), h('i', { style: { background: cols[0] } })), h('span', null, h('i', { style: { background: cols[1] } }), h('b', null, clubShort(away)), crest(away, 22))),
     body);
   return pn;
 }
@@ -883,7 +884,7 @@ function weekPanel(w) {
     conf != null && !w.hideConf ? h('li', null, h('span', null, 'Yönetim güveni'), h('b', null, `%${Math.round(conf)}`)) : null,
     mor != null ? h('li', null, h('span', null, 'Takım morali'), h('b', null, `${moodW(mor)} (${mor})`)) : null,
     w.unavailable?.length ? h('li', null, h('span', null, 'Forma giyemeyecek'), h('b', null, w.unavailable.map((id) => lastName(sel.player(id)?.name || '')).join(', '))) : null,
-    nf && !w.hideNext ? h('li', null, h('span', null, 'Sıradaki'), h('a', { href: `#/mac/${nf.id}` }, h('b', null, `${clubShort(oppClub(nf))}, ${fmt.dm(nf.date)}`))) : null));
+    nf && !w.hideNext ? h('li', null, h('span', null, 'Sıradaki'), h('a', { href: `#/mac/${nf.id}`, class: 'rs-week__opp' }, crest(oppClub(nf), 18), h('b', null, `${clubShort(oppClub(nf))}, ${fmt.dm(nf.date)}`))) : null));
 }
 
 // ------------------------------------------------------------------ press conference

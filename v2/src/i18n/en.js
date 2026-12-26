@@ -5250,4 +5250,5 @@ export const EN = {
 // Live match board redesign (src/ui/screens/match.js)
 "Oyunun akışı ve önemli anlar":"Flow of play and key moments","Önemli anlar burada dakikasıyla listelenir.":"Key moments are listed here with their minute.","Henüz gol, kart ya da değişiklik yok.":"No goals, cards or substitutions yet.",
 "Takımın en iyisi":"Team's best so far","Yardımcı önerisi":"Assistant's suggestion","Maç istatistikleri":"Match stats","Maçta olanlar":"Match events","Ortalama konumlar":"Average positions","Canlı puan durumu":"Live table",
+"Konumlar":"Positions","Skorlar":"Scores","Canlı skorlar":"Live scores","Maç ayrıntıları":"Match details","Takım seç":"Choose team","{0} hak":"{0} left","Değ. {0}":"Subs {0}","maçın en iyisi":"best in the match","Yapılan değişiklik":"Substitutions made",
 };

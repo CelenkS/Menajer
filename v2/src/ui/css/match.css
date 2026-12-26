@@ -81,6 +81,7 @@
 .mx-st__r>b{font-weight:var(--mx-bold)} .mx-st__r>b:last-child{text-align:right}
 .mx-st__m{display:grid;gap:4px} .mx-st__m small{text-align:center;color:var(--mx-mu);font-size:12px}
 .mx-st__bar{display:flex;height:6px;gap:2px} .mx-st__bar i{display:block;border-radius:2px;background:var(--club-ui,#6E9BE6)} .mx-st__bar i+i{background:#C9D2CF}
+.mx-st.is-away .mx-st__bar i{background:#C9D2CF} .mx-st.is-away .mx-st__bar i+i{background:var(--club-ui,#6E9BE6)}
 .mx-rt,.mx-evl{margin-top:14px;border-top:1px solid var(--mx-rule);padding-top:10px}
 .mx-rt h4,.mx-evl h4{margin:0 0 6px;font-size:13px;font-weight:var(--mx-semi);display:flex;justify-content:space-between}
 .mx-rt h4 span{color:var(--mx-mu);font-weight:400;font-size:12px}
@@ -128,7 +129,7 @@
 /* Kadro */
 .mx-sq__teams{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border-radius:9px;background:var(--mx-bg);margin-bottom:10px}
 .mx-sq__tm{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:8px;align-items:center;padding:5px 9px;border:0;border-radius:7px;background:transparent;color:var(--mx-tx2);text-align:left;cursor:pointer;min-width:0}
-.mx-sq__tm i{grid-row:span 2;width:4px;height:26px;border-radius:2px;box-shadow:0 0 0 1px rgba(255,255,255,.18)}
+.mx-sq__tm>.mx-cr{grid-row:span 2}
 .mx-sq__tm span{font-weight:var(--mx-bold);font-size:14px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mx-sq__tm small{font-size:11px;color:var(--mx-mu);line-height:1.2}
 .mx-sq__tm.is-on{background:var(--mx-s3);color:var(--mx-tx)} .mx-sq__tm:hover{color:var(--mx-tx)} .mx-sq__tm:focus-visible{outline:2px solid var(--mx-acc);outline-offset:-2px}
@@ -159,14 +160,14 @@ button.mx-sq__r{cursor:pointer} button.mx-sq__r:hover{background:var(--mx-s2)} b
 .mx-q small{color:var(--mx-tx2);font-size:12px}
 /* İstatistik */
 .mx-st__hd{display:flex;justify-content:space-between;margin-bottom:10px;font-size:13px}
-.mx-st__hd b{display:inline-flex;align-items:center;gap:7px;font-weight:var(--mx-bold)} .mx-st__hd i{width:10px;height:10px;border-radius:2px}
+.mx-st__hd b{display:inline-flex;align-items:center;gap:7px;font-weight:var(--mx-bold)} .mx-st__hd b.is-me{color:var(--club-ui,#6E9BE6)}
 /* Olaylar */
 .mx-kevs{padding-bottom:4px}
 .mx-kev{list-style:none;margin:0;padding:0}
-.mx-kev__e{display:grid;grid-template-columns:32px 4px 16px minmax(0,1fr);gap:8px;align-items:center;min-height:28px;font-size:13px;color:var(--mx-tx2);border-bottom:1px solid var(--mx-rule)}
+.mx-kev__e{display:grid;grid-template-columns:32px 18px 16px minmax(0,1fr);gap:8px;align-items:center;min-height:28px;font-size:13px;color:var(--mx-tx2);border-bottom:1px solid var(--mx-rule)}
 .mx-kev__e.is-me{color:var(--mx-tx)} .mx-kev__e b{text-align:right;font-weight:var(--mx-semi)} .mx-kev__e .mx-ic{width:15px;height:15px}
 .mx-kev__e span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mx-kev__k{width:4px;height:16px;border-radius:2px}
+.mx-kev__k{justify-self:center}
 .mx-fi{grid-template-columns:32px 4px 1fr} .mx-fi__g{width:4px;height:14px;border-radius:2px}
 
 
@@ -427,7 +428,8 @@ button.mx-sq__r{cursor:pointer} button.mx-sq__r:hover{background:var(--mx-s2)} b
 .mx-flow{flex:none;padding:10px 14px 8px;border-bottom:1px solid var(--mx-rule);display:grid;gap:4px}
 .mx-flow__h{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;font-size:13px}
 .mx-flow__h>small{font-size:10.5px;letter-spacing:.12em;font-weight:var(--mx-bold);color:var(--mx-mu)}
-.mx-flow__t{display:flex;align-items:center;gap:7px;min-width:0} .mx-flow__t.is-op{justify-content:flex-end}
+.mx-flow__t{display:flex;align-items:center;gap:7px;min-width:0} .mx-flow__t.is-a{justify-content:flex-end}
+.mx-flow__t.is-me b{color:var(--club-ui,#6E9BE6)}
 .mx-flow__t i{width:10px;height:10px;border-radius:2px;flex:none}
 .mx-flow__t b{font-weight:var(--mx-bold);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mx-flow__t em{font-style:normal;font-family:var(--mx-fd);font-size:22px;line-height:1;font-weight:var(--mx-black)}
@@ -438,7 +440,7 @@ button.mx-sq__r{cursor:pointer} button.mx-sq__r:hover{background:var(--mx-s2)} b
 .mx-flow__cv .xl{fill:none;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round} .mx-flow__cv .xl.me{stroke:var(--club-ui,#6E9BE6)} .mx-flow__cv .xl.op{stroke:#C9D2CF}
 .mx-flow__cv .g{stroke:var(--mx-s1);stroke-width:1.5;vector-effect:non-scaling-stroke} .mx-flow__cv .g.me{fill:var(--club-ui,#6E9BE6)} .mx-flow__cv .g.op{fill:#C9D2CF}
 .mx-flow__f{display:grid;gap:4px} .mx-flow__f small{font-size:11.5px;color:var(--mx-tx2)}
-.mx-flow__poss{display:flex;height:4px;border-radius:2px;overflow:hidden;gap:2px} .mx-flow__poss i:first-child{background:var(--club-ui,#6E9BE6)} .mx-flow__poss i:last-child{background:#C9D2CF}
+.mx-flow__poss{display:flex;height:4px;border-radius:2px;overflow:hidden;gap:2px} .mx-flow__poss i.me{background:var(--club-ui,#6E9BE6)} .mx-flow__poss i.op{background:#C9D2CF}
 .mx-sq__rt.is-ov{background:none;box-shadow:inset 0 0 0 1px var(--mx-rule2);color:var(--mx-tx2)}
 .mx-top3w{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .mx-top3{list-style:none;margin:0;padding:0;display:grid;gap:4px}

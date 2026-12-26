@@ -69,7 +69,7 @@ a.rs6-act__b:hover,button.rs6-act__b:hover{background:var(--s2)}
 /* ---- flow chart */
 .rs6-flow__g{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .rs6-flow__k{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--tx2);min-width:0}
-.rs6-flow__k i{width:10px;height:10px;border-radius:2px;flex:none} .rs6-flow__k b{font-weight:600;color:var(--tx)} .rs6-flow__k span{margin-left:auto;color:var(--tx)} .rs6-flow__k small{color:var(--mu)}
+.rs6-flow__k i{width:4px;height:16px;border-radius:2px;flex:none} .rs6-flow__k>svg{flex:none} .rs6-flow__k b{font-weight:600;color:var(--tx)} .rs6-flow__k span{margin-left:auto;color:var(--tx)} .rs6-flow__k small{color:var(--mu)}
 .rs6-flow__plot{position:relative;display:grid;grid-template-rows:42px 104px 42px 18px;margin:0 6px}
 .rs6-flow__bars{position:relative;border-top:1px solid transparent}
 .rs6-flow__bars::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid var(--rule2,var(--rs-line))}
@@ -104,7 +104,7 @@ a.rs6-act__b:hover,button.rs6-act__b:hover{background:var(--s2)}
 
 /* ---- stats */
 .rs6-sts__k{display:flex;justify-content:space-between;font-size:12px;color:var(--tx2);margin:-4px 0 6px}
-.rs6-sts__k span{display:flex;align-items:center;gap:6px} .rs6-sts__k i{width:10px;height:10px;border-radius:2px}
+.rs6-sts__k span{display:flex;align-items:center;gap:8px} .rs6-sts__k b{font-weight:600;color:var(--tx)} .rs6-sts__k i{width:4px;height:16px;border-radius:2px}
 .rs6-sts{display:grid}
 .rs6-st{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;align-items:center;column-gap:10px;row-gap:4px;padding:6px 0}
 .rs6-st__l{text-align:center;font-size:13px;color:var(--tx2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -118,7 +118,23 @@ a.rs6-act__b:hover,button.rs6-act__b:hover{background:var(--s2)}
 /* ---- events */
 .rs6-ev__f{margin:-2px 0 8px}
 .rs6-ev{list-style:none;margin:0;padding:0;display:grid}
-.rs6-ev li{display:grid;grid-template-columns:38px 20px minmax(0,1fr) auto;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--rs-line);font-size:14px;color:var(--tx)}
+.rs6-evp{container:rs6ev / inline-size}
+.rs6-ev li{display:grid;grid-template-columns:38px minmax(0,1fr);align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--rs-line);font-size:14px;color:var(--tx)}
+.rs6-ev__x{display:flex;align-items:center;gap:10px;min-width:0}
+.rs6-ev__cr{flex:none;display:grid;place-items:center;width:20px;height:20px;line-height:0} .rs6-ev__cr svg{width:100%;height:100%}
+.rs6-ev__x .rs6-ev__t{flex:1} .rs6-ev__x .rs6-ev__s{flex:none}
+/* wide enough: a central minute line, the home side's moments to its left (crest by the line), the away side's right */
+@container rs6ev (min-width:460px){
+  .rs6-ev li{position:relative;grid-template-columns:minmax(0,1fr) 52px minmax(0,1fr);gap:0;border-top:0;padding:5px 0}
+  .rs6-ev li::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--rs-line)}
+  .rs6-ev li:not(.rs6-ev__none) .rs6-ev__m{position:relative;grid-column:2;grid-row:1;justify-self:center;text-align:center;min-width:36px;padding:2px 6px;border-radius:5px;background:var(--s2);color:var(--tx2)}
+  .rs6-ev li.is-goal .rs6-ev__m{background:var(--gold,var(--acc));color:var(--s1)}
+  .rs6-ev li .rs6-ev__x{grid-row:1;padding:4px 10px;border-radius:6px}
+  .rs6-ev li.is-h .rs6-ev__x{grid-column:1;flex-direction:row-reverse;text-align:right}
+  .rs6-ev li.is-a .rs6-ev__x{grid-column:3}
+  .rs6-ev li.is-goal .rs6-ev__x{background:color-mix(in srgb,var(--s2) 70%,transparent)}
+  .rs6-ev li.rs6-ev__none::before{display:none}
+}
 .rs6-ev li:first-child{border-top:0}
 .rs6-ev__m{color:var(--mu);font-size:13px;text-align:right}
 .rs6-ev__g{display:grid;place-items:center;color:var(--tx2)} .rs6-ev__g .ev-y,.rs6-ev__g .ev-r{margin:0}
@@ -198,3 +214,26 @@ a.rs6-act__b:hover,button.rs6-act__b:hover{background:var(--s2)}
   .rs6-hero__sc li,.rs6-hero__team.is-a .rs6-hero__sc li{justify-content:center;flex-wrap:wrap} .rs6-hero__as{display:none}
   .rs6-hero__nm small{justify-self:center}
 }
+
+/* ---- wide report (PLAN): the home side's ratings left of the report, the away side's right of it, each its own card
+   under its crest; the middle keeps flow, findings, stats and the event line. Pure layout: the ratings panel's two
+   columns become grid items of the report grid. */
+@media (min-width:1340px){
+  .rs6-grid:not(.is-solo){grid-template-columns:clamp(250px,17vw,340px) minmax(0,1fr) clamp(250px,17vw,340px);grid-template-areas:"h m a"}
+  .rs6-grid:not(.is-solo)>.rs6-main{grid-area:m}
+  .rs6-grid:not(.is-solo)>.rs6-side,.rs6-grid:not(.is-solo) .rs6-rt,.rs6-grid:not(.is-solo) .rs6-rt__cols{display:contents}
+  .rs6-grid:not(.is-solo) .rs6-rt>.rs6-h{display:none}
+  .rs6-grid:not(.is-solo) .rs6-rt__col{position:sticky;top:12px;align-self:start;padding:var(--rs-pad) 10px 10px;background:var(--rs-surf);border:1px solid var(--rs-edge);border-radius:var(--r-l,10px);border-top:3px solid var(--tc,var(--rs-edge))}
+  .rs6-grid:not(.is-solo) .rs6-rt__col+.rs6-rt__col{border-left:1px solid var(--rs-edge)}
+  .rs6-grid:not(.is-solo) .rs6-rt__col[data-side="0"]{grid-area:h} .rs6-grid:not(.is-solo) .rs6-rt__col[data-side="1"]{grid-area:a}
+  .rs6-grid:not(.is-solo) .rs6-rt__ch{padding:0 6px 10px;font-size:15px}
+  .rs6-grid:not(.is-solo) .rs6-rt__ch svg{width:32px;height:32px}
+  .rs6-grid:not(.is-solo) .rs6-rt__full{display:none} .rs6-grid:not(.is-solo) .rs6-rt__short{display:block}
+  .rs6-pair{grid-template-columns:minmax(0,1fr)} .rs6-pair>*+*{border-left:0;border-top:1px solid var(--rs-line)}
+  .rs6-why__l{grid-template-columns:minmax(0,1fr)} .rs6-why__l li{padding:12px 0;border-left:0;border-top:1px solid var(--rs-line)} .rs6-why__l li:first-child{padding-top:0;border-top:0}
+}
+@media (min-width:1900px){
+  .rs6-grid:not(.is-solo) .rs6-rt__full{display:block} .rs6-grid:not(.is-solo) .rs6-rt__short{display:none}
+  .rs6-why__l{grid-template-columns:repeat(3,minmax(0,1fr))} .rs6-why__l li{padding:2px 16px;border-top:0;border-left:1px solid var(--rs-line)} .rs6-why__l li:first-child{padding-left:0;border-left:0}
+}
+.rs-week__opp{display:inline-flex;align-items:center;gap:8px}
