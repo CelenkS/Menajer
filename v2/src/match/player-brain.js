@@ -22,7 +22,7 @@ import { controlAt, lossDanger, bestSupportCell } from './pitch-control.js';
 /** KEEPF: share of failed passes that stay ours (measured: off-target 36 %, deflected interceptions 34 %, heavy touch 79 %; weighted ≈ 0.4). */
 // Calibrated against main (engine v4) over 200 matches: LA 0.3→0.2, KEEPF 0.4→0.5 (passes back to ~main), SHOT 0.85→0.7,
 // PERCEIVE 1→0.6, BIASU 0.02→0.04 (take-ons back), THR 0.25→0.35, OFFS −0.22 (offsides 2.6→~3.5, toward real 3.5–4)
-export const PB = { LA: 0.2, LA_NODES: 40, COMMIT: 1, DANGER: 1, PERCEIVE: 0.6, KEEPF: 0.5, SWITCH: 0.3, BIASU: 0.04, SHOT: 0.7, RUN: 1, OFFS: -0.22, THR: 0.35 };
+export const PB = { LA: 0.2, LA_NODES: 40, COMMIT: 1, DANGER: 1, PERCEIVE: 0.6, KEEPF: 0.5, SWITCH: 0.3, BIASU: 0.04, SHOT: 0.7, RUN: 1, OFFS: -0.22, THR: 0.35, STALL: 0.03, STALL_T: 1.5 };
 const PB0 = { ...PB };
 let pbTuned = false;
 /** Calibration hook: `tune.BRAIN` overrides PB for the next match (back to the defaults when a match comes without it). */
@@ -57,7 +57,12 @@ class FamilyEvaluator extends GoalEvaluator {
     let b = -Infinity; for (const op of host.opts) if (famOf(op) === this.fam && op.v > b) b = op.v;
     return b + (this.characterBias - 1) * PB.BIASU * (host.m.kVU ?? 0.35);
   }
-  setGoal(host) { host.think.clearSubgoals(); host.think.addSubgoal(new ActionGoal(host.p, this.fam, host.m.clock, host.chosen)); }
+  setGoal(host) {
+    // the same family chosen again continues the goal (its start time stays): commitment runs out after commitT instead of
+    // renewing itself on every re-decision, and the time he has spent holding the ball keeps counting
+    const cur = host.think.current(); const t0 = cur && cur.fam === this.fam ? cur.t0 : host.m.clock;
+    host.think.clearSubgoals(); host.think.addSubgoal(new ActionGoal(host.p, this.fam, t0, host.chosen));
+  }
 }
 
 /** Think with a softmax + commitment arbitration in place of Yuka's arg-max. */
@@ -82,6 +87,9 @@ class PlayerThink extends Think {
     // whose value is negative (a take-on is usually priced below zero by its loss risk)
     const u = m.kVU ?? 0.35;
     for (const ev of this.evaluators) if (ev.characterBias !== 1) for (const op of opts) if (famOf(op) === ev.fam) op.v += (ev.characterBias - 1) * PB.BIASU * u;
+    // standing on the ball: after STALL_T seconds of holding, every further second costs (a real player does not shield it
+    // for eight seconds at the corner flag; he lays it off, crosses or takes the man on)
+    if (cur && cur.fam === 'hold' && PB.STALL > 0) { const over = m.clock - cur.t0 - PB.STALL_T; if (over > 0) for (const op of opts) if (op.k === 'hold') op.v -= PB.STALL * u * over; }
     let mx = -1e9; for (const op of opts) if (op.v > mx) mx = op.v;
     const w = opts.map((op) => Math.exp((op.v - mx) / host.tau));
     const ch = opts[r.wpick(w)];
