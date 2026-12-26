@@ -22,7 +22,9 @@ import { controlAt, lossDanger, bestSupportCell } from './pitch-control.js';
 /** KEEPF: share of failed passes that stay ours (measured: off-target 36 %, deflected interceptions 34 %, heavy touch 79 %; weighted ≈ 0.4). */
 // Calibrated against main (engine v4) over 200 matches: LA 0.3→0.2, KEEPF 0.4→0.5 (passes back to ~main), SHOT 0.85→0.7,
 // PERCEIVE 1→0.6, BIASU 0.02→0.04 (take-ons back), THR 0.25→0.35, OFFS −0.22 (offsides 2.6→~3.5, toward real 3.5–4)
-export const PB = { LA: 0.2, LA_NODES: 40, COMMIT: 1, DANGER: 1, PERCEIVE: 0.6, KEEPF: 0.5, SWITCH: 0.3, BIASU: 0.04, SHOT: 0.7, RUN: 1, OFFS: -0.22, THR: 0.35, STALL: 0.03, STALL_T: 1.5, LSP: 0.3, BYL: 0.006, CROWD: 2, LAYOFF: 0.004, BYV: 0.45, HOLDL: 14 };
+// v5 watch-review keys (oturum 5): BYL byline-carry price, CROWD ×crowd penalty, LAYOFF dead-end layoff, BYV byline-strip discount
+// (carry / hold), HOLDL line-hold depth, WFSUP wide-carrier support, CBW wider cut-back window, CRX ×cross odds, PSM ×tempo price
+export const PB = { LA: 0.2, LA_NODES: 40, COMMIT: 1, DANGER: 1, PERCEIVE: 0.6, KEEPF: 0.5, SWITCH: 0.3, BIASU: 0.065, SHOT: 0.7, RUN: 1, OFFS: -0.08, THR: 0.35, STALL: 0.03, STALL_T: 1.5, LSP: 0.3, BYL: 0.004, CROWD: 1.5, LAYOFF: 0.001, BYV: 0.45, HOLDL: 14, WFSUP: 1, CBW: 0, CRX: 1.6, PSM: 2.4 };
 const PB0 = { ...PB };
 let pbTuned = false;
 /** Calibration hook: `tune.BRAIN` overrides PB for the next match (back to the defaults when a match comes without it). */
@@ -80,7 +82,7 @@ class PlayerThink extends Think {
     // that is only marginally better), unless something clearly better (> hysteresis) has appeared
     const cur = this.current();
     // trapped (two or more opponents within 3.5 m): no commitment to keeping the ball, and holding costs from half a second on
-    let n35 = 0; for (const d of m.teams[1 - p.side].xi) if (!d.off && !d.isGK && Math.hypot(d.x - p.x, d.y - p.y) < 3.5) n35++;
+    let n35 = 0; if (m.teams) for (const d of m.teams[1 - p.side].xi) if (!d.off && !d.isGK && Math.hypot(d.x - p.x, d.y - p.y) < 3.5) n35++;
     const trapped = n35 >= 2;
     if (!trapped && cur && PB.COMMIT > 0 && m.clock - cur.t0 < ATTR.commitT(p.e) && m.clock >= cur.t0) {
       const hy = ATTR.hysteresis(p.e) * PB.COMMIT;

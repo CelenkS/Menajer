@@ -169,7 +169,7 @@ function attackShape(m, T, c) {
   // and the nearest men still offer him a short angle (the box runners alone left a winger at the byline with nobody to
   // lay it off to: watch review #2 / #8)
   let wfEdge = null;
-  if (T.brainV && boxSlots && sOwn) {
+  if (T.brainV && boxSlots && sOwn && PB.WFSUP) {
     const near = bay < CY ? -1 : 1; const ex = L - 16, ey = CY + near * 3; let bd = 1e9;
     for (const q of T.xi) { if (q.off || q.isGK || q === sOwn || q === spotRun || q.rp.box || (q.run && q.run.go)) continue; const g = q.sd.g; if (!(g === 'CM' || g === 'AM' || g === 'DM')) continue; const dd = hyp(q.fx - ex, q.fy - ey) + (q.duty === 'de' ? 10 : 0) + (g === 'AM' ? 25 : 0); if (dd < bd) { bd = dd; wfEdge = q; } }
   }
@@ -290,7 +290,7 @@ function attackShape(m, T, c) {
     // stay onside (non-runners)
     if (!(p.run && p.run.go)) ax = Math.min(ax, c.offL - onsideMargin(m, p));
     // support: nearest players offer an angle
-    if (sOwn && !p.run && (!boxSlots || (T.brainV && !gotBox)) && supSet.has(p) && p !== spotRun) {
+    if (sOwn && !p.run && (!boxSlots || (T.brainV && PB.WFSUP && !gotBox)) && supSet.has(p) && p !== spotRun) {
       nSupport++; const owner = sOwn;
       // the angle is re-read every ~0.75 s for the same carrier (it is sticky anyway; halves the cost of the search)
       const ps0 = p.supSpot && p.supSpot.o === owner ? p.supSpot : null;
@@ -615,7 +615,7 @@ function defendShape(m, T, c) {
       ax = qa + gx / gn * slack + (bd - qa) * 0.04; ay = qy + gy / gn * slack + (by - qy) * 0.05;
       // (v5) the line holds while the ball is out wide or at the box edge: a man drifting onto the six-yard line is left offside,
       // not followed there by three centre-backs (watch review #6); the line drops only once the ball is played in
-      if (T.brainV && bd > 18 && !(m.ball.flight && m.ball.flight.kind === 'cross')) ax = Math.max(ax, clamp(bd - PB.HOLDL, 6, 15));
+      if (T.brainV && PB.HOLDL > 0 && bd > 18 && !(m.ball.flight && m.ball.flight.kind === 'cross')) ax = Math.max(ax, clamp(bd - PB.HOLDL, 6, 15));
       urg = 0.8; // box marking: stays with his man; a sprint only when the man is moving (urgency below follows the gap)
       if (hyp(mq.vx, mq.vy) > 4) urg = 1;
     } else {
@@ -809,8 +809,9 @@ export function decide(m, p, o = {}) {
   /** our possession value at team-frame (a, y) for a man with `op` metres of space */
   // (v5) the strip wide of the goal at the byline is a dead end in this engine (no angle, the cross and the cut-back are what is
   // left): the distance-only map rated the corner flag above the edge of the box, so carries ran there (watch review #2)
-  const V = nb ? (a, y, op) => pv(a, y) * (1 - PB.BYV * clamp((a - (L - 20)) / 15, 0, 1) * clamp((Math.abs(y - CY) - 9) / 12, 0, 1)) * (0.6 + 0.4 * clamp(op / 7, 0, 1))
-    : (a, y, op) => pv(a, y) * (0.6 + 0.4 * clamp(op / 7, 0, 1));
+  // (carries and holding only: a ball played out there is still the start of a cross)
+  const V = (a, y, op) => pv(a, y) * (0.6 + 0.4 * clamp(op / 7, 0, 1));
+  const Vb = nb ? (a, y, op) => V(a, y, op) * (1 - PB.BYV * clamp((a - (L - 20)) / 15, 0, 1) * clamp((Math.abs(y - CY) - 9) / 12, 0, 1)) : V;
   const counter = T.counterUntil > m.clock;
   const mSetP = P.m * (m.kMentSet ?? 0); // mentality in a settled attack (final-ball risk)
   // patience runs out: the longer a possession stalls in our own half, the more forward options are valued
@@ -879,7 +880,7 @@ export function decide(m, p, o = {}) {
   const mates = T.xi;
   const visP = 0.35 + 0.65 * Math.max(p.e.vis, p.rp.playmaker * 0.8);
   // (v5) a dead end: wide of the goal near the byline, closed down. The ball back to a free man is the move, not an aimless pass
-  const deadEnd = nb && !rs && ax > L - 20 && goalAngle(ax, ay) < 16 && press < 4;
+  const deadEnd = nb && PB.LAYOFF > 0 && !rs && ax > L - 20 && goalAngle(ax, ay) < 16 && press < 4;
   for (const q of mates) {
     if (q === p || q.off) continue;
     if (q.isGK && (ax > 45 || press > 4 || throwIn)) continue;
@@ -941,7 +942,7 @@ export function decide(m, p, o = {}) {
       // tempo: a sideways or backward ball that gains nothing costs a little more the longer the move has stalled (fewer aimless passes)
       // (a ball to a clearly freer man is relief or a switch, not an aimless pass: it is not charged)
       if (deadEnd && fwd < 0 && qOpen > 3.5 && !lofted) b += PB.LAYOFF * clamp((qOpen - 3.5) / 4, 0, 1);
-      else if (fwd < 4 && !gkRestart && !throwIn && restartType !== 'corner' && (qOpen < press + 3 || fwd < -3)) b -= (m.kPside ?? 0) * (1 + clamp(stall - 6, 0, 20) * 0.08) * (P.direct < 0 ? 0.5 : 1) * (qOpen < press + 3 ? 1 : (m.kPback ?? 1) * (1 - (m.kPinR ?? 0.7) * Math.min(1, pin0))); // a ball back to a clearly freer man (recycling under pressure) pays PBK of it; a pinned man's relief ball less
+      else if (fwd < 4 && !gkRestart && !throwIn && restartType !== 'corner' && (qOpen < press + 3 || fwd < -3)) b -= (m.kPside ?? 0) * (nb ? PB.PSM : 1) * (1 + clamp(stall - 6, 0, 20) * 0.08) * (P.direct < 0 ? 0.5 : 1) * (qOpen < press + 3 ? 1 : (m.kPback ?? 1) * (1 - (m.kPinR ?? 0.7) * Math.min(1, pin0))); // a ball back to a clearly freer man (recycling under pressure) pays PBK of it; a pinned man's relief ball less
       // from the back, a long ball forward over the first line is a normal option (real teams play ~10% of passes long)
       if (lofted && fwd > 20 && ax < 45 && !throwIn) b += 0.005 + (q.rp.aerial > 0 || q.sd.g === 'ST' || q.sd.g === 'W' ? 0.0015 : 0);
       const plan = restartType === 'gk' ? rs.gkPlan : null; // the goal-kick shape the team set up for
@@ -1018,7 +1019,7 @@ export function decide(m, p, o = {}) {
       // in the attacking third the carry ends where defenders have had time to close: the man on him stays about as close as now
       // a man beaten is out of the play: the space behind him counts without him (his pressure leaves with him)
       const op2 = ax > 66 && !def ? Math.min(nOpen, Math.max(0.8, press) + 2) : nOpen;
-      let vrec = V(na, ny, op2);
+      let vrec = Vb(na, ny, op2);
       const bz = boxT(na, ny);
       if (bz > 0 && na > 75) { const e1 = eg(p, na, ny, op2, false); const sv = shotV(e1.g * appetite(p, goalDist(na, ny)), e1.pBlock, na, ny); vrec = nb ? vrec + Math.max(0, sv - vrec) * clamp((goalAngle(na, ny) - 9) / 10, 0, 1) : Math.max(vrec, sv); } // (v5: a carry to a tight angle buys no shot)
       vrec *= (1 - (1 - (m.kCar ?? 0.8)) * clamp((ax - 50) / 30, 0, 1)) * (1 - (m.kBoxTime ?? 0.3) * Math.max(bz, boxT(ax, ay))); // a carry into the attacking third takes time (the defence there is set and closes); in the box the chance closes
@@ -1051,7 +1052,7 @@ export function decide(m, p, o = {}) {
           // a lofted ball into a box with one man in it is a hopeful punt: a real winger checks back, cuts in or waits for the runners
           let lone = inBox.att <= 1 ? (k === 'high' || k === 'whip' ? 0.3 : 0.6) : 1;
           if (lone < 1 && (wd > 0 || ofb)) lone += (1 - lone) * 0.35 * Math.max(wd, ofb); // a wide side plays for the cross: the runners are expected to arrive
-          const pW = clamp(share * lone * crossMul * (m.kCross ?? 0.35) * 1.6, 0, 0.8) * (inBox.att * 2.5 < inBox.def ? 0.5 : 1); // two men against six: recycle
+          const pW = clamp(share * lone * crossMul * (m.kCross ?? 0.35) * 1.6 * (nb ? PB.CRX : 1), 0, 0.8) * (inBox.att * 2.5 < inBox.def ? 0.5 : 1); // two men against six: recycle
           const vLand = (m.kCrossV ?? 0.1) * (k === 'high' ? 1 : k === 'whip' ? 0.95 : 0.8);
           const v = pW * vLand - (1 - pW) * lam * 0.5 * vOpp(L - 10, CY);
           opts.push({ k: 'cross', v, kind: k });
@@ -1059,11 +1060,12 @@ export function decide(m, p, o = {}) {
       }
     }
     // cut-back: from the byline or the wide channel of the box, pulled back to the free man arriving at the penalty spot
-    if (ax > L - (nb ? 21 : 18) && Math.abs(ay - CY) > (nb ? 7 : 8) && (P.crossType !== 'high' || nb)) {
+    const cbw = nb && PB.CBW > 0;
+    if (ax > L - (cbw ? 21 : 18) && Math.abs(ay - CY) > (cbw ? 7 : 8) && (P.crossType !== 'high' || cbw)) {
       let best = null, bv = -1;
       for (const q of mates) {
         if (q === p || q.off || q.isGK) continue;
-        const qa = m.ax(q), qy = m.ay(q); if (qa < L - (nb ? 25 : 18) || qa > L - 4 || Math.abs(qy - CY) > (nb ? 14 : 10) || qa > ax + (nb ? -1 : 1)) continue;
+        const qa = m.ax(q), qy = m.ay(q); if (qa < L - (cbw ? 25 : 18) || qa > L - 4 || Math.abs(qy - CY) > (cbw ? 14 : 10) || qa > ax + (cbw ? -1 : 1)) continue;
         const [tx, ty] = [q.x + q.vx * 0.4, q.y + q.vy * 0.4]; const dd = hyp(tx - p.x, ty - p.y); if (dd < 4 || dd > 26) continue;
         const qo = open(tx, ty, p.side); if (qo < 1.8) continue;
         const ps = nb ? passSafety(m, p, q, tx, ty, { lofted: false, press, noise: r.gauss() * ATTR.perceive(p.e.vis) * PB.PERCEIVE }).ps : passProbLegacy(m, p, q, tx, ty, dd, false, false, press, false);
@@ -1087,7 +1089,7 @@ export function decide(m, p, o = {}) {
     keep *= 1 - (m.kSmo ?? 0.2) * smo * (n35 - 1);
     const holdT = T.P.waste && m.score[p.side] > m.score[1 - p.side] && m.clock > 4800 ? 0.0008 * T.P.waste : 0;
     const bzH = boxT(ax, ay);
-    const vh = Math.max(V(ax, ay, myOpen), hereShot ? myShotV * (m.kHoldS ?? 0.7) : 0) * (1 - (m.kBoxTime ?? 0.3) * bzH * (1 + 0.5 * onBall)) * (1 - 0.5 * smo);
+    const vh = Math.max(Vb(ax, ay, myOpen), hereShot ? myShotV * (m.kHoldS ?? 0.7) : 0) * (1 - (m.kBoxTime ?? 0.3) * bzH * (1 + 0.5 * onBall)) * (1 - 0.5 * smo);
     // pinned: a man on him and the ball held. Standing on it buys nothing: the marker's chance grows with each hold-up, the runs
     // die and the angles close, so holding pays the tempo price of an aimless pass, growing with his time on the ball (he
     // recycles it, beats the man or plays forward instead of shielding for seconds on the touchline)

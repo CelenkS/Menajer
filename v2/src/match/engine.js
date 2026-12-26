@@ -604,7 +604,7 @@ export class Match {
     // pressure, tempo and counter speed-ups never stack below 0.55 × the base decision time (old-engine lesson)
     const ms = this.kMentSet * pl.T.P.m * (this.ax(pl) > 60 ? 1 : 0); // very attacking: the ball moves quicker around the box
     const speed = Math.max(0.55, (1 - 0.38 * clamp((3.6 - pressure) / 2.4, 0, 1)) * pl.T.P.hold * (pl.T.counterUntil > this.clock ? 0.85 : 1) * (1 - 0.12 * ms));
-    pl.decT = (how === 'restart' ? 0.3 : this.brainV ? 0.15 + (1 - pl.e.fir) * 0.5 + (1 - pl.e.dec) * 0.35 : 0.25 + (1 - pl.e.fir) * 0.35 + (1 - pl.e.dec) * 0.25) * speed * (pl.rp.dwell ? 1.4 : 1) * (0.7 + 0.6 * this.rng()) * (how === 'restart' ? 1 : K.DECT ?? 1);
+    pl.decT = (how === 'restart' ? 0.3 : this.brainV && (K.DECV ?? 1) ? 0.15 + (1 - pl.e.fir) * 0.5 + (1 - pl.e.dec) * 0.35 : 0.25 + (1 - pl.e.fir) * 0.35 + (1 - pl.e.dec) * 0.25) * speed * (pl.rp.dwell ? 1.4 : 1) * (0.7 + 0.6 * this.rng()) * (how === 'restart' ? 1 : K.DECT ?? 1);
     // K1: in a crowded wide lane the carrier needs longer to find the pass
     const k1 = pl.T.lane?.act?.K1; if (k1 && (k1[0] > 0 || k1[1] > 0)) { const dy = this.ay(pl) - CY; if (Math.abs(dy) > 18) pl.decT *= 1 + 0.12 * k1[dy < 0 ? 0 : 1]; }
     // in front of goal there is no time to settle: strikers shoot early (first-time or after one touch)
