@@ -20,7 +20,18 @@ import { controlAt, lossDanger, bestSupportCell } from './pitch-control.js';
 
 /** Tunables of the player brain (exposed for the calibration / balance labs). */
 /** KEEPF: share of failed passes that stay ours (measured: off-target 36 %, deflected interceptions 34 %, heavy touch 79 %; weighted ≈ 0.4). */
-export const PB = { LA: 0.3, LA_NODES: 40, COMMIT: 1, DANGER: 1, PERCEIVE: 1, KEEPF: 0.4, SWITCH: 0.3, BIASU: 0.02, SHOT: 0.85 };
+// Calibrated against main (engine v4) over 200 matches: LA 0.3→0.2, KEEPF 0.4→0.5 (passes back to ~main), SHOT 0.85→0.7,
+// PERCEIVE 1→0.6, BIASU 0.02→0.04 (take-ons back), THR 0.25→0.35, OFFS −0.22 (offsides 2.6→~3.5, toward real 3.5–4)
+export const PB = { LA: 0.2, LA_NODES: 40, COMMIT: 1, DANGER: 1, PERCEIVE: 0.6, KEEPF: 0.5, SWITCH: 0.3, BIASU: 0.04, SHOT: 0.7, RUN: 1, OFFS: -0.22, THR: 0.35 };
+const PB0 = { ...PB };
+let pbTuned = false;
+/** Calibration hook: `tune.BRAIN` overrides PB for the next match (back to the defaults when a match comes without it). */
+export function tunePB(t) {
+  if (!t && !pbTuned) return;
+  for (const k in PB) PB[k] = PB0[k];
+  if (t) Object.assign(PB, t);
+  pbTuned = !!t;
+}
 
 export const ON_BALL = ['shoot', 'pass', 'through', 'cross', 'carry', 'dribble', 'hold', 'clear'];
 export const OFF_BALL = ['support', 'runBehind', 'press', 'mark', 'cover', 'recover', 'shape'];
@@ -222,7 +233,7 @@ export function offBallIntent(m, p) {
 export function runFactor(m, p) {
   const it = offBallIntent(m, p);
   const base = ATTR.runWill(p.e);
-  return clamp(base * (it.goal === 'runBehind' ? 1.25 : 0.9), 0.5, 1.6);
+  return clamp(base * (it.goal === 'runBehind' ? 1.25 : 0.9), 0.5, 1.6) * PB.RUN;
 }
 /** Individual press willingness (work rate, stamina, condition): divides his distance when pressers are picked. */
 export function pressWill(p) { return ATTR.pressWill(p.e, p.cond); }

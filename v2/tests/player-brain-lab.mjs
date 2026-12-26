@@ -4,7 +4,7 @@
 //   node tests/player-brain-lab.mjs gap [N per cell=80] [workers=4]   win/draw/loss vs rating gap (ovr points)
 //   node tests/player-brain-lab.mjs attr [N pairs=40] [workers=4]      one boosted player vs the same match without
 //   node tests/player-brain-lab.mjs reliab [N=12] [workers=4]          Brier / calibration of the pass estimate
-//   add --json out.json to keep raw rows; --src <dir> to run another checkout's engine (before/after tables)
+//   add --json out.json to keep raw rows; --tune '{...}' engine tune keys (gap mode); --src <dir> to run another checkout's engine (before/after tables)
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import os from 'node:os';
@@ -12,6 +12,7 @@ import path from 'node:path';
 
 const SELF = fileURLToPath(import.meta.url);
 const ROOT = path.resolve(path.dirname(SELF), '..');
+const GAPS = [0, 5, 10, 15, 20];
 const OVR_PER_LEVEL = 4.5; // ovr = 0.45·CA + 2 and CA = 10 × mean attribute → one attribute level is 4.5 ovr points
 
 async function mods(src) {
@@ -46,7 +47,7 @@ async function runTask(t) {
     // strong side gets +gap ovr (gap/4.5 attribute levels); home/away alternate so the home edge separates out
     const lv0 = 10.5 + (t.i % 5) * 0.6; const dl = t.gap / OVR_PER_LEVEL; const strongHome = t.i % 2 === 0;
     const H = makeTeam(lv0 + (strongHome ? dl : 0), 'gh' + t.i, { id: 1 }), A = makeTeam(lv0 + (strongHome ? 0 : dl), 'ga' + t.i, { id: 2 });
-    const { result } = simulateMatch({ home: H, away: A, seed: 'gap' + t.i, lite: true, attendance: 20000 });
+    const { result } = simulateMatch({ home: H, away: A, seed: 'gap' + t.i, lite: true, attendance: 20000, ...(t.tune ? { tune: t.tune } : {}) });
     const sg = strongHome ? result.hg : result.ag, wg = strongHome ? result.ag : result.hg;
     return { gap: t.gap, strongHome, sg, wg, hg: result.hg, ag: result.ag };
   }
@@ -89,8 +90,9 @@ async function main() {
   const N = Number(process.argv[3] || (mode === 'attr' ? 40 : mode === 'reliab' ? 12 : 80));
   const NW = Number(process.argv[4] || Math.min(4, os.cpus().length));
   const src = process.argv.includes('--src') ? path.resolve(process.argv[process.argv.indexOf('--src') + 1]) : null;
+  const tune = process.argv.includes('--tune') ? JSON.parse(process.argv[process.argv.indexOf('--tune') + 1]) : null;
   const tasks = [];
-  if (mode === 'gap') for (const gap of [0, 5, 10, 15]) for (let i = 0; i < N; i++) tasks.push({ kind: 'gap', gap, i, src });
+  if (mode === 'gap') for (const gap of GAPS) for (let i = 0; i < N; i++) tasks.push({ kind: 'gap', gap, i, src, tune });
   if (mode === 'attr') for (let c = 0; c < ATTR_CASES.length; c++) for (let i = 0; i < N; i++) tasks.push({ kind: 'attr', c, i: i + 100 * c, src });
   if (mode === 'reliab') for (let i = 0; i < N; i++) tasks.push({ kind: 'reliab', i, src });
   const out = []; let next = 0, done = 0;
@@ -107,7 +109,7 @@ async function main() {
   if (mode === 'gap') {
     console.log(`\nKazanma oranı / reyting farkı (${N} maç/hücre, güçlü taraf yarı yarıya evde)${src ? ' — ' + src : ''}\n`);
     console.log('| Fark (reyting) | Güçlü G / B / M % | Güçlü evde G % | Güçlü deplasmanda G % | Gol (güçlü–zayıf) | Ev G / B / M % (tümü) |\n|---|---|---|---|---|---|');
-    for (const gap of [0, 5, 10, 15]) {
+    for (const gap of GAPS) {
       const R = out.filter((r) => r.gap === gap); const n = R.length;
       const w = R.filter((r) => r.sg > r.wg).length / n, d = R.filter((r) => r.sg === r.wg).length / n;
       const hR = R.filter((r) => r.strongHome), aR = R.filter((r) => !r.strongHome);

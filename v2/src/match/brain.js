@@ -855,7 +855,7 @@ export function decide(m, p, o = {}) {
     if (o.gkHands && open(q.x, q.y, p.side) < 7 && hyp(q.x - p.x, q.y - p.y) < 40) continue; // keeper won't throw to a marked man
     if (restartType === 'gk' && open(q.x, q.y, p.side) < 5 && hyp(q.x - p.x, q.y - p.y) < 35) continue; // nor play a short goal kick to one
     // players see (most) offside positions; poor vision/decisions sometimes miss it
-    if (!throwIn && !gkRestart && restartType !== 'corner' && m.isOffside(q, p) && r() < (q.run && q.run.go ? 0.55 : 0.78) + 0.25 * Math.max(p.e.dec, p.e.vis) + (m.kOffSee ?? 0)) continue; // a runner on the move is hard to judge
+    if (!throwIn && !gkRestart && restartType !== 'corner' && m.isOffside(q, p) && r() < (q.run && q.run.go ? 0.55 : 0.78) + 0.25 * Math.max(p.e.dec, p.e.vis) + (m.kOffSee ?? 0) + (nb ? PB.OFFS : 0)) continue; // a runner on the move is hard to judge
     const variants = [];
     const lead = P.lead ?? 0.55; // to feet vs into space
     variants.push([q.x + q.vx * lead, q.y + q.vy * lead, false]);
@@ -877,7 +877,7 @@ export function decide(m, p, o = {}) {
       // pass safety: interception-time model over the engine's own flight, best ground pace, perceived with his vision
       const sf = nb ? bestPace(m, p, q, tx, ty, { lofted, thr, press, throwIn, noise: r.gauss() * ATTR.perceive(p.e.vis) * PB.PERCEIVE }) : null;
       const ps = nb ? sf.r.ps : passProbLegacy(m, p, q, tx, ty, d, lofted, thr, press, throwIn);
-      if (ps < (thr ? (nb ? 0.25 : 0.35) : 0.08)) continue; // (the safety model prices a ball in behind about 30 % lower than the old estimate did) // a ball in behind is played when it can arrive, not as a hopeful punt
+      if (ps < (thr ? (nb ? PB.THR : 0.35) : 0.08)) continue; // (the safety model prices a ball in behind about 30 % lower than the old estimate did) // a ball in behind is played when it can arrive, not as a hopeful punt
       const qOpen = open(tx, ty, p.side);
       // a free man is worth where he can take the ball (space in front of him), not only the spot he receives it on: a full-back
       // alone on the far side is a real option, a marked man in the same zone is not
