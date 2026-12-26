@@ -83,8 +83,9 @@ let EV_ID = 0;
  * set-piece routines (delivery zones, trajectories, timed runs, marking schemes).
  * 3: locomotion on Yuka vehicles (match/locomotor.js: turn and braking limits, arrive, pursuit, separation, target
  * hysteresis); below 3 the v1 movement step is kept bit for bit.
+ * 4: team brain (formation map, team state, target commitment; teambrain.js); below 4 the off-ball shape runs offball-v2.js.
  */
-export const ENGINE_V = 3;
+export const ENGINE_V = 4;
 
 export class Match {
   /** @param {MatchOptions} o */
