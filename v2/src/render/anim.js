@@ -188,7 +188,7 @@ export function readSave(o) {
   }
   const zT = Math.max(0, c[2]); const gz = o.gz != null ? o.gz : zT;
   const smother = !!o.smother || o.k === 'smother';
-  const cz = smother ? Math.min(zT, 0.4) : clamp(Math.max(zT, 0.85 * gz), 0.1, 2.3);
+  const cz = smother && held ? Math.min(zT, 0.4) : clamp(Math.max(zT, 0.85 * gz), 0.1, 2.3);
   const lat = c[1] - o.gk[1];
   const post = held ? [] : (o.post || []); const q = post.length ? post[Math.min(1, post.length - 1)] : null;
   const defl = q ? [q[0] - c[0], q[1] - c[1], q[2] - c[2]] : null;
@@ -315,7 +315,7 @@ export function createAnimTrack(ctx) {
       const R = readSave({ gk: pp, at: f0.b, pre: fm && fm.t < f0.t - 0.05 ? fm.b : null, pre2: fm2 && fm2.t < f0.t - 0.15 ? fm2.b : null, post, held: cat, owned: f0.owner === p, to: raw.to, k: raw.k || e.kind, gz: e.z, smother: sm });
       ty = pp[1] + R.side * Math.abs(R.lat); z = R.cz;
       kind = R.type === 'catch' ? 'catch' : R.type === 'smother' ? 'smother' : R.type === 'over' ? 'tip' : 'parry';
-      gd = sm ? 'smother' : null;
+      gd = sm && R.type !== 'over' ? 'smother' : null;   // a close-range ball pushed over the bar is a reflex hand, not a spread block
       saves.push({ pid: p, ts: sh ? sh.t : t - 0.5, tc: t, dz: R.cz - R.zT, type: R.type, side: R.side, cx: R.cx, cy: R.cy, cz: R.cz }); if (saves.length > 30) saves.shift();
     }
     keeperSave(p, { tc: t, ts: sh ? sh.t : null, ty, z, kind, catch: cat, gd, vs: e.vs });

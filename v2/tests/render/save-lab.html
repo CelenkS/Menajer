@@ -4,7 +4,7 @@
 <script type="module">
 // Real-engine lab: plays a match through the director (tape + animation track exactly as in the game), picks the n-th
 // event of a kind and renders it in 3D, frame-exact (window.__at(dt) with dt seconds from the event), for review strips.
-// ?seed=4 &t=716 (event time) &ev=save|shot|header &type=over|round|rebound|catch|smother|punch (saves; shots: head|foot) &n=0 &cam=front|side|back|wide
+// ?seed=4 &t=716 (event time) &ev=save|shot|header &type=over|round|rebound|catch|smother|punch (saves; shots: head|foot) &n=0 &cam=front|side|back|wide|post
 import { createPitch3d } from '../../src/render3d/pitch3d.js';
 import { createMatch } from '../../src/match/engine.js';
 import { wrapEngine } from '../../src/render/adapter.js';
@@ -39,7 +39,7 @@ let first = true;
 window.__list = D.events.filter((e) => e.type === EV).map((e) => { const r = EV === 'save' ? D.track.saveAt(e.t) : null; return `${e.t.toFixed(1)}:${r ? r.type : e.header ? 'head' : e.clear ? 'clear' : ''}`; }).join(' ');
 window.__info = hit ? { t: T0, type: hit.type, kind: hit.kind, catch: hit.catch, z: hit.z, rec: D.track.saveAt(T0), raw: hit.raw && { k: hit.raw.k, to: hit.raw.to, dive: hit.raw.dive } } : { list: window.__list };
 window.__at = (dt) => { const t = T0 + dt; const s = D.tape.sample(t, sc); s.frame = s.frame || { min: 60 };
-  const fx = at0.x, fy = at0.y; const cm = { front: [out * 9, 5.5, 2.4, 0.9, 9], side: [out * 1.5, 9, 1.8, 0.9, 8], back: [-out * 6, 2.5, 2.4, 1, 10], wide: [out * 16, 18, 9, 0.5, 26] }[CAM];
+  const gx = at0.x > 52.5 ? 105 : 0; const fx = CAM === 'post' ? gx : at0.x, fy = CAM === 'post' ? 34 : at0.y; const cm = { post: [out * 7, 13, 3.4, 0.9, 12], high: [out * 5, 8, 4.5, 1, 9], front: [out * 7, 4.5, 2.0, 0.9, 7], side: [out * 1.5, 9, 1.8, 0.9, 8], back: [-out * 6, 2.5, 2.4, 1, 10], wide: [out * 16, 18, 9, 0.5, 26] }[CAM];
   pr.render({ s, t, track: D.track, info, tape: D.tape, jumped: first, names: 'none', cine: { px: fx + cm[0], py: fy + cm[1], pz: cm[2], lx: fx + out * 1.2, ly: fy, lz: cm[3], visW: cm[4] } }, 1 / 30); first = false;
   const r = window.__info; document.getElementById('cap').textContent = `${hit ? hit.type : '—'} ${r && r.rec ? r.rec.type : ''} · ${dt >= 0 ? '+' : ''}${dt.toFixed(2)} s`;
   return pr.stats ? pr.stats() : null; };
