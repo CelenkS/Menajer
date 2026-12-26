@@ -203,7 +203,7 @@ a.rs6-act__b:hover,button.rs6-act__b:hover{background:var(--s2)}
   .rs6-fact--pom{grid-column:1/-1;max-width:none;border-top:0} .rs6-fact--pom+.rs6-fact{border-left:0}
   .rs6-rt__sw{display:block} .rs6-rt__cols{grid-template-columns:minmax(0,1fr)} .rs6-rt__col{display:none;padding:0 8px} .rs6-rt__col.is-on{display:block} .rs6-rt__col+.rs6-rt__col{border-left:0}
   .rs6-flow__plot{margin:0} .rs6-flow__ticks small:nth-child(even):not(:last-child){display:none}
-  .rs6-ev li{grid-template-columns:32px 18px minmax(0,1fr) auto;gap:8px}
+  .rs6-ev li{grid-template-columns:32px minmax(0,1fr);gap:8px}
   .rs6-more>.rs-maps,.rs6-more>.rs5-rx{grid-column:auto}
   .rs6-foot .k-btn{width:100%}
 }
