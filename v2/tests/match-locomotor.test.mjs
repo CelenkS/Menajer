@@ -75,7 +75,7 @@ test('locomotion: target hysteresis and glide: small moves held, big re-plans gl
 });
 
 test('engine version: v3 is current; saves from engines 1–2 replay with the old locomotion', () => {
-  assert.equal(ENGINE_V, 3);
+  assert.ok(ENGINE_V >= 3); // 5: player brain (match-player-brain.test.mjs checks that versions below 5 skip it)
   assert.equal(engineOf({}), 1); assert.equal(engineOf({ ev: 2 }), 2);
   const A = mkMatch(3, { engineV: 2 }), B = mkMatch(3);
   for (let i = 0; i < 1500; i++) { A.tick(); B.tick(); }

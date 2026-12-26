@@ -7,6 +7,9 @@ import { STAFF_FX } from './staff-fx.js';
 import { setPieceFlight } from './setpieces.js';
 import { offBallTargetsV2 } from './offball-v2.js';
 import { TEAMBRAIN_V, formationMap, queryMap, teamState, pressTrigger, pressState, lineOffset, markSpot, commit, tb } from './teambrain.js';
+import { bestPace, passSafety } from './pass-safety.js';
+import { ATTR } from './attr-model.js';
+import { PB, lookAhead, chooseOnBall, dangerMul, runFactor, pressWill } from './player-brain.js';
 
 /** Shot appetite calibration (shots per match). */
 export const K_SHOT = 0.155; // 0.165 before carries and holds inside the box were valued on the shot scale; 0.14 before body facing/turn rate; 0.2 before close-range finishing (shots in front of goal taken early); 0.215 before the balance round (presets with team instructions, press-broken counters, home 0.045 lifted goals to 2.95); 0.27 before snappy restarts
@@ -238,7 +241,7 @@ function attackShape(m, T, c) {
       const run = p.run;
       const rt = rp.runType || 'behind';
       const startOk = rt === 'late' ? bax > 60 && m.ax(p) < bax + 2 : rt === 'box' ? bax > 55 && m.ax(p) > bax - 20 : bax > 35 && m.ax(p) > bax - 15;
-      if (!run && carrierFree && startOk && r() < rp.run * 0.03 * (m.kRun ?? 1) * (P.runMul || 1) * (1 - 0.3 * Math.max(0, -P.m) * (m.kDefMent || 0) - 0.25 * Math.max(0, -mAtk) + 0.4 * Math.max(0, mAtk)) * (counter ? 2 : 1) * (T.shout === 'attack' ? 1.3 : 1) * (rp.legacy ? 1 : capMul * (lm.runMul || 1))) {
+      if (!run && carrierFree && startOk && r() < rp.run * 0.03 * (m.kRun ?? 1) * (m.brainV ? runFactor(m, p) : 1) * (P.runMul || 1) * (1 - 0.3 * Math.max(0, -P.m) * (m.kDefMent || 0) - 0.25 * Math.max(0, -mAtk) + 0.4 * Math.max(0, mAtk)) * (counter ? 2 : 1) * (T.shout === 'attack' ? 1.3 : 1) * (rp.legacy ? 1 : capMul * (lm.runMul || 1))) {
         const timing = 0.45 * p.e.otb + 0.35 * p.e.ant + 0.2 * p.e.dec;
         const side = Math.sign(sd.l || (m.ay(p) - CY) || 1);
         if (rt === 'late' || rt === 'box') p.run = { type: rt, t0: m.clock, go: true, goT: m.clock, early: false, ay: CY + side * (rt === 'late' ? 4 : 3) };
@@ -374,7 +377,7 @@ function supportSpot(m, p, owner, ax, ay, sc = 1, prev = null) {
 
 // ───────────────────────── out of possession ─────────────────────────
 /** Presser selection weight: press-heavy roles step out first (legacy slots: distance only). */
-const pw = (p) => (p.rpO && !p.rpO.legacy ? 1 / (1 + 0.5 * (p.rp.press - 1)) : 1);
+const pw = (p) => (p.rpO && !p.rpO.legacy ? 1 / (1 + 0.5 * (p.rp.press - 1)) : 1) / (p.T.brainV ? pressWill(p) : 1); // pressWill: player brain (work rate, stamina, condition)
 /** Opponent build-up quality 0..1 (outfield passing, first touch, composure, technique; keeper's kicking), cached per match. */
 export function buildQ(O) {
   if (O._buildQ != null) return O._buildQ;
@@ -770,7 +773,7 @@ function decP(m, T) {
   return D;
 }
 export function decide(m, p, o = {}) {
-  const r = m.rng; const T = p.T, P = decP(m, T);
+  const r = m.rng; const T = p.T, P = decP(m, T); const nb = !!m.brainV; // engine v5 player brain
   const ax = m.ax(p), ay = m.ay(p);
   const press = m.pressureOn(p);
   const rs = o.restart;
@@ -838,6 +841,7 @@ export function decide(m, p, o = {}) {
       // outside the box into a wall of bodies (e.g. after a corner): a hopeful hit, rarely worth it
       if (d > 17 && e0.pBlock > 0.6) v -= 0.5 * (1 - packed * (m.kLsp ?? 0)) * Math.abs(v);
       if (packed > 0) v += (m.kLsw ?? 0) * packed * app;
+      if (nb && v > 0) v *= PB.SHOT; // the brain also sees what the ball could do next (look-ahead), so a speculative shot is worth a little less
       myShotV = v;
       opts.push({ k: 'shoot', v, xg: e0.g });
     }
@@ -870,8 +874,10 @@ export function decide(m, p, o = {}) {
       if ((d > 28 || thr) && r() > visP) continue;
       const [ta, tyy] = m.tf(p.side, tx, ty);
       const lofted = !throwIn && (d > 34 || (d > 18 && laneBlocked(m, p, tx, ty)));
-      const ps = passProb(m, p, q, tx, ty, d, lofted, thr, press, throwIn);
-      if (ps < (thr ? 0.35 : 0.08)) continue; // a ball in behind is played when it can arrive, not as a hopeful punt
+      // pass safety: interception-time model over the engine's own flight, best ground pace, perceived with his vision
+      const sf = nb ? bestPace(m, p, q, tx, ty, { lofted, thr, press, throwIn, noise: r.gauss() * ATTR.perceive(p.e.vis) * PB.PERCEIVE }) : null;
+      const ps = nb ? sf.r.ps : passProbLegacy(m, p, q, tx, ty, d, lofted, thr, press, throwIn);
+      if (ps < (thr ? (nb ? 0.25 : 0.35) : 0.08)) continue; // (the safety model prices a ball in behind about 30 % lower than the old estimate did) // a ball in behind is played when it can arrive, not as a hopeful punt
       const qOpen = open(tx, ty, p.side);
       // a free man is worth where he can take the ball (space in front of him), not only the spot he receives it on: a full-back
       // alone on the far side is a real option, a marked man in the same zone is not
@@ -886,8 +892,10 @@ export function decide(m, p, o = {}) {
       if (thr) vrec *= 1.12 * (P.thrMul ?? 1);
       if (q.isGK) vrec *= 0.5;
       // the loss point is about where defenders sit along the lane
-      const la = (ax + ta) / 2, ly = (ay + tyy) / 2;
-      let v = ps * vrec - (1 - ps) * lam * vOpp(la, ly);
+      // (where it would be lost: the expected interception point of the safety model, × who controls the space there)
+      const [la, ly] = nb ? m.tf(p.side, sf.r.ix, sf.r.iy) : [(ax + ta) / 2, (ay + tyy) / 2];
+      // a failed pass is not always a lost ball: about a third of off-target / deflected balls stay ours (PB.KEEPF)
+      let v = !nb ? ps * vrec - (1 - ps) * lam * vOpp(la, ly) : ps * vrec - (1 - ps) * ((1 - PB.KEEPF) * lam * vOpp(la, ly) * dangerMul(m, p.side, sf.r.ix, sf.r.iy) - PB.KEEPF * 0.5 * V(ax, ay, press));
       const fwd = ta - ax;
       let b = 0; // style / role terms in legacy units (× u below)
       // directness graded by length: direct sides value the long forward ball, short-passing sides the short one (and recycle)
@@ -921,10 +929,10 @@ export function decide(m, p, o = {}) {
       // the overlapping full-back on the outside is the natural ball for the wide carrier
       if (q.ovl > m.clock && !gkRestart && fwd > 0) b += 0.002;
       // switch of play: the ball side is crowded and a team-mate is free on the far side
-      if (!gkRestart && !throwIn && Math.abs(tyy - ay) > 25 && qOpen > 8 && press < 6) b += (m.kSwitch ?? 0.006) * clamp((qOpen - 8) / 6, 0, 1);
+      if (!gkRestart && !throwIn && Math.abs(tyy - ay) > 25 && qOpen > 8 && press < 6) b += (m.kSwitch ?? 0.006) * (nb ? PB.SWITCH : 1) * clamp((qOpen - 8) / 6, 0, 1); // (the old estimate under-rated the switch ~0.4 vs 0.7 realised; the bonus made up for it)
       v += b * u;
       const kind = throwIn ? 'throw' : thr ? 'through' : lofted ? (Math.abs(tyy - ay) > 30 ? 'switch' : 'long') : fwd < -3 ? 'back' : 'short';
-      opts.push({ k: 'pass', v, vr: vrec, bu: b * u, to: q, x: tx, y: ty, lofted, kind, ps, gk: gkRestart, noOff: throwIn || gkRestart || restartType === 'corner' });
+      opts.push({ k: 'pass', v, vr: vrec, bu: b * u, to: q, x: tx, y: ty, lofted, kind, ps, pace: nb ? sf.pace : 1, sfr: nb ? sf.r : null, gk: gkRestart, noOff: throwIn || gkRestart || restartType === 'corner' });
     }
   }
   if (throwIn && !opts.length) { // never stuck: throw down the line
@@ -1023,9 +1031,9 @@ export function decide(m, p, o = {}) {
         const qa = m.ax(q), qy = m.ay(q); if (qa < L - 18 || qa > L - 4 || Math.abs(qy - CY) > 10 || qa > ax + 1) continue;
         const [tx, ty] = [q.x + q.vx * 0.4, q.y + q.vy * 0.4]; const dd = hyp(tx - p.x, ty - p.y); if (dd < 4 || dd > 26) continue;
         const qo = open(tx, ty, p.side); if (qo < 1.8) continue;
-        const ps = passProb(m, p, q, tx, ty, dd, false, false, press, false);
+        const ps = nb ? passSafety(m, p, q, tx, ty, { lofted: false, press, noise: r.gauss() * ATTR.perceive(p.e.vis) * PB.PERCEIVE }).ps : passProbLegacy(m, p, q, tx, ty, dd, false, false, press, false);
         const er = eg(q, qa, qy, Math.max(0.5, qo - 1), false);
-        const v = ps * Math.max(V(qa, qy, qo), shotV(er.g * (m.kRcv ?? 0.8) * clamp((qo - 0.8) / 3, 0.25, 1), er.pBlock, qa, qy)) - (1 - ps) * lam * vOpp(ax, ay);
+        const v = ps * Math.max(V(qa, qy, qo), shotV(er.g * (m.kRcv ?? 0.8) * clamp((qo - 0.8) / 3, 0.25, 1), er.pBlock, qa, qy)) - (1 - ps) * (nb ? 1 - PB.KEEPF : 1) * lam * vOpp(ax, ay);
         if (v > bv) { bv = v; best = { q, x: tx, y: ty }; }
       }
       if (best) opts.push({ k: 'cross', v: bv + (P.crossType === 'low' || P.crossType === 'whipped' ? 0.001 * u : 0), kind: 'cutback', to: best.q, x: best.x, y: best.y });
@@ -1058,14 +1066,15 @@ export function decide(m, p, o = {}) {
     opts.push({ k: 'pass', v: 0, to: null, x: tx, y: ty, lofted: true, kind: 'long', ps: 0.5, gk: true, noOff: true });
   }
   if (!rs) laneAdjust(m, p, opts, ax, ay, u);
+  // one-step look-ahead: the best K passes (K from vision) are worth what the receiver can do next
+  if (nb && !o.gkHands && restartType !== 'gk') lookAhead(m, p, opts, { V, open, lam, vOpp });
   // choose: softmax; better decision-makers (and composed ones near goal) pick the best more often. The temperature follows
   // the size of what is at stake (a box decision is between chances worth 0.1, a midfield one between 0.01s)
   let mx = -1e9; for (const op of opts) if (op.v > mx) mx = op.v;
-  const cmpK = prime || dHere < 20 ? 0.5 * p.e.dec + 0.5 * p.e.cmp : p.e.dec;
-  const tau = TAU * u * (1.5 - cmpK) * (1 + 0.25 * clamp((3.6 - press) / 2.4, 0, 1)) * P.rush * (P.tauMul ?? 1) * (1 + FAM_TAU * (p.famD?.tempo || 0)) * (1 + Math.max(0, mx) / (m.kTauV ?? 0.03)); // fast tempo: hurried, noisier choices; expressive: freer
-  mx = -1e9; for (const op of opts) { op.v += r.gauss() * 0.0025 * u * (1.3 - p.e.dec) * (P.noiseMul ?? 1) * (1 + Math.max(0, op.v) / (m.kTauV ?? 0.03)); if (op.v > mx) mx = op.v; }
-  const w = opts.map((op) => Math.exp((op.v - mx) / tau));
-  const ch = opts[r.wpick(w)];
+  const tau = TAU * u * (nb ? ATTR.decTemp(p.e.dec, p.e.cmp, prime || dHere < 20) : 1.5 - (prime || dHere < 20 ? 0.5 * p.e.dec + 0.5 * p.e.cmp : p.e.dec)) * (1 + 0.25 * clamp((3.6 - press) / 2.4, 0, 1)) * P.rush * (P.tauMul ?? 1) * (1 + FAM_TAU * (p.famD?.tempo || 0)) * (1 + Math.max(0, mx) / (m.kTauV ?? 0.03)); // fast tempo: hurried, noisier choices; expressive: freer
+  mx = -1e9; for (const op of opts) { op.v += r.gauss() * 0.0025 * u * (nb ? ATTR.decNoise(p.e.dec) : 1.3 - p.e.dec) * (P.noiseMul ?? 1) * (1 + Math.max(0, op.v) / (m.kTauV ?? 0.03)); if (op.v > mx) mx = op.v; }
+  // Yuka Think: evaluators per family, softmax arbitration with commitment (player-brain.js)
+  const ch = nb ? chooseOnBall(m, p, opts, tau, r) : opts[r.wpick(opts.map((op) => Math.exp((op.v - mx) / tau)))];
   if (globalThis.__decLog) globalThis.__decLog(m, p, ch, opts, ax, ay, press);
   execute(m, p, ch, o);
 }
@@ -1075,8 +1084,8 @@ function laneBlocked(m, p, tx, ty) {
   return false;
 }
 
-/** Estimated pass success probability. */
-function passProb(m, p, q, tx, ty, d, lofted, thr, press, throwIn) {
+/** The old crude estimate (segment distance + sigmoid): engine versions below 5 (frozen), and the lab's before/after. */
+export function passProbLegacy(m, p, q, tx, ty, d, lofted, thr, press, throwIn) {
   let keep = 1;
   const speed = lofted ? clamp(13 + d * 0.22, 14, 28) : clamp(11 + d * 0.32, 10, 24);
   const Tm = lofted ? 0.6 + d / speed * 1.05 : d / speed * 1.18 + 0.1;
@@ -1166,12 +1175,12 @@ function execute(m, p, ch, o) {
     }
     case 'carry': {
       p.carry = { x: ch.x, y: ch.y, fast: ch.fast };
-      p.decT = clamp((0.35 + 0.45 * r()) * p.T.P.hold, 0.3, 1.0);
+      p.decT = clamp((0.35 + 0.45 * r()) * p.T.P.hold * (m.brainV ? ATTR.thinkDelay(p.e) : 1), 0.3, 1.0);
       if (ch.def && hyp(ch.def.x - p.x, ch.def.y - p.y) < 3.2 && ch.def.beaten <= 0) takeOn(m, p, ch.def);
       return;
     }
     default: { // hold
-      p.carry = null; p.decT = clamp((0.3 + 0.4 * r()) * p.T.P.hold, 0.25, 0.9);
+      p.carry = null; p.decT = clamp((0.3 + 0.4 * r()) * p.T.P.hold * (m.brainV ? ATTR.thinkDelay(p.e) : 1), 0.25, 0.9);
       // nobody near: a real player conducts the ball forward at a jog while he looks for the pass, he does not stand on it
       const pr = m.pressureOn(p);
       if (pr > 5.5 && !p.isGK && m.ax(p) < 75) { const ax = m.ax(p), ay = m.ay(p); const [x, y] = m.tf(p.side, clamp(ax + 4, 1, L - 2), clamp(ay + (CY - ay) * 0.1, 2, W - 2)); p.carry = { x, y, fast: false, slow: true }; }

@@ -10,6 +10,7 @@ import { normTactics, teamParams, SHOUTS } from './tactics.js';
 import { teamDebt, DEBT0 } from './shape.js';
 import { adaptTeam, ATTR_KEYS } from './adapt.js';
 import { offBallTargets, decide, teamContext, PASS_SD, K_SHOT } from './brain.js';
+import { ATTR } from './attr-model.js';
 import { planRestart, pickTaker, cornerRoutine, applyRestartTargets, deliveryAim, setPieceDead, setPieceFlight } from './setpieces.js';
 import { vehicleOf, steer, tuneLoco, LOCO } from './locomotor.js';
 import { aiManage } from './manager.js';
@@ -84,16 +85,19 @@ let EV_ID = 0;
  * 3: locomotion on Yuka vehicles (match/locomotor.js: turn and braking limits, arrive, pursuit, separation, target
  * hysteresis); below 3 the v1 movement step is kept bit for bit.
  * 4: team brain (formation map, team state, target commitment; teambrain.js); below 4 the off-ball shape runs offball-v2.js.
+ * 5: player brain (pass safety, one-step look-ahead, Yuka Think arbitration, attribute model; player-brain.js).
  */
-export const ENGINE_V = 4;
+export const ENGINE_V = 5; // 5: player brain (pass safety, look-ahead, Yuka Think, attribute model; player-brain.js); below 5 the on-ball choice runs the old estimate bit for bit
 
 export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
     this.o = o; K = { ...TUNE, ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kTkb = K.TKB; this.kFbLeash = K.FBL; this.kCbStep = K.CBS; this.kLDrop = K.LDROP; this.kMLag = K.MLAG; this.kLateSlack = K.LSLK; this.kBoxCrowd = K.BOXC; this.kPrimeB = K.PRB; this.kPrimeP = K.PRP; this.kZonePen = K.ZPEN; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC; this.kLose = K.LOSE ?? 1; this.kPsd = K.PSD ?? 1; this.kClb = K.CLB ?? 1; this.kLsb = K.LSB ?? 1; this.kMentAtk = K.MATK ?? 0; this.kMentSet = K.MSET ?? 0; this.kVU = K.VU; this.kTrn = K.TRN; this.kApp = K.APP; this.kReb = K.REB; this.kRcv = K.RCV; this.kLoseC = K.LOSEC; this.kBoxTime = K.BOXT; this.kHoldS = K.HOLDS; this.kTauV = K.TAUV; this.kCrossV = K.CRV; this.kCar = K.CAR; this.kSupN = K.SUPN; this.kSupNF = K.SUPNF; this.kSupU = K.SUPU; this.kSupR = K.SUPR; this.kSupL = K.SUPL; this.kSupT = K.SUPT; this.kSep = K.SEP; this.kHyst = K.HYST; this.kCover = K.COVER; this.kSwarm = K.SWARM; this.kLcs = K.LCS; this.kLca = K.LCA; this.kTkl = K.TKL; this.kTgv = K.TGV; this.kMs = K.MS; this.kPback = K.PBK; this.kShf = K.SHF; this.kShc = K.SHC; this.kCbW = K.CBW; this.kTuck = K.TUCK; this.kPadv = K.PADV; this.kSwitch = K.SWI; this.kEdge = K.EDGE; this.kSmo = K.SMO; this.kSust = K.SUST; this.kTgu = K.TGU; this.kDir = K.DIR; this.kHld = K.HLD; this.kPinR = K.PINR; this.kMkh = K.MKH; this.kMkc = K.MKC; this.kCst = K.CST; this.kPinC = K.PINC; this.kPin0 = K.PIN0; this.kPinT = K.PINT; this.kToc = K.TOC; this.kToh = K.TOH; this.kTof = K.TOF; this.kPinD = K.PIND; this.kSepO = K.SEPO; this.kCstL = K.CSTL; this.kLsw = K.LSW; this.kLsg = K.LSG; this.kLsp = K.LSP; this.kDms = K.DMS; this.kDmz = K.DMZ; this.kSpAnt = K.SPANT;
+    this.kPex = K.PEX ?? 1; this.kPbad = K.PBAD ?? 1; // read by pass-safety.js (the passer's estimate of his own scatter)
     this.seed = o.seed ?? 1;
     // engine version (see ENGINE_V): v1 restarts below 2, v1 locomotion below 3
     this.engineV = o.engineV ?? ENGINE_V; this.v1 = this.engineV < 2; this.loco = tuneLoco(o.tune && o.tune.LOCO);
+    this.brainV = this.engineV >= 5; // below 5: the old on-ball brain, bit for bit
     this.rng = makeRng(this.seed);
     this.neutral = !!o.neutral;
     this.attendance = o.attendance ?? 20000;
@@ -105,6 +109,7 @@ export class Match {
     this.score = [0, 0]; this.pens = null; this.etPlayed = false;
     this.refStrict = 0.85 + this.rng() * 0.3;
     this.teams = [this.mkTeam(o.home, o.tactics?.home, 0), this.mkTeam(o.away, o.tactics?.away, 1)];
+    for (const T of this.teams) T.brainV = this.brainV; // (read where no match is at hand: presser choice)
     this.ps = [...this.teams[0].xi, ...this.teams[1].xi];
     this.compressAttrs();
     this.scoutOpponents();
@@ -691,7 +696,7 @@ export class Match {
       const zone = this.ax(o) > L - 32;
       const oi = O.P.opp && (O.P.opp[o.sd?.slot] || O.P.opp[o.sd?.g]);
       if (oi && oi.tackle) eager *= oi.tackle > 0 ? 1.3 : 0.65;
-      let rate = 0.85 * eager * (zone ? Math.max(1, P.pressRate) * (P.engageX < 58 ? 1.2 : 1) : P.pressRate) * P.tackleRate * (0.7 + 0.6 * d.e.agg) * (d.rp.tackle ? 1 + 0.25 * d.rp.tackle : 1) * (O.shout === 'demand' ? 1.1 : 1);
+      let rate = 0.85 * eager * (zone ? Math.max(1, P.pressRate) * (P.engageX < 58 ? 1.2 : 1) : P.pressRate) * P.tackleRate * (this.brainV ? ATTR.tackleEager(d.e) : 0.7 + 0.6 * d.e.agg) * (d.rp.tackle ? 1 + 0.25 * d.rp.tackle : 1) * (O.shout === 'demand' ? 1.1 : 1);
       if (this.isBehind(d, o)) rate *= 0.45;
       if (this.inOwnBoxP(d)) rate *= 0.8; // a little more careful in their own box
       rate *= (zone ? 0.2 : 0.15) * (K.TKR ?? 1); // per 0.2 s window (outside our final third a jockeying defender dives in less often; TKR: fewer, more committed challenges)
@@ -1029,8 +1034,9 @@ export class Match {
     const lofted = opt.lofted;
     // accuracy error
     const skill = lofted ? 0.5 * p.e.pas + 0.25 * p.e.tec + 0.25 * (opt.kind === 'through' || opt.kind === 'switch' ? p.e.vis : p.e.pas) : 0.62 * p.e.pas + 0.25 * p.e.tec + 0.13 * p.e.cmp;
-    const pmul = press < 1.5 ? 1.55 : press < 3 ? 1.25 : 1;
-    let sd = this.kPsd * (K.PEX ?? 1) * PASS_SD * (0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * pmul * T.P.passErr * (T.counterUntil > this.clock ? 1.06 : 1) * (p.isGK ? (1.3 - 0.4 * p.e.kic) * (this.gkHands && T.P.gkSpeed === 'quick' ? 1.2 : 1) : 1) * (this.restart ? 0.85 : 1) * (1 + (p.weakPen || 0));
+    const pmul = this.brainV ? ATTR.pressErr(p.e.cmp, press) : press < 1.5 ? 1.55 : press < 3 ? 1.25 : 1; // pressure inflates the error, composure resists it (attr-model.js)
+    const pace = this.brainV && !lofted && opt.pace > 0 ? opt.pace : 1; // the player brain may choose a firmer / softer ground ball (pass-safety.js)
+    let sd = this.kPsd * (K.PEX ?? 1) * PASS_SD * (this.brainV ? ATTR.sdBase(d, lofted) : 0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * pmul * (1 + 0.6 * (pace - 1)) * T.P.passErr * (T.counterUntil > this.clock ? 1.06 : 1) * (p.isGK ? (1.3 - 0.4 * p.e.kic) * (this.gkHands && T.P.gkSpeed === 'quick' ? 1.2 : 1) : 1) * (this.restart ? 0.85 : 1) * (1 + (p.weakPen || 0));
     // tactical familiarity: unfamiliar teams misjudge risky, progressive and quick combination passes (not simple short ones)
     const fd = p.famD ? p.famD.pass : 0;
     if (fd > 0) {
@@ -1043,7 +1049,7 @@ export class Match {
     const pBad = (K.PBAD ?? 1) * (0.02 + 0.09 * (1 - skill)) * (press < 2 ? 1.6 : 1) * (lofted ? 1.6 : 1) * T.P.passErr;
     if (r() < pBad) { const k = 2.5 + r() * 3; ex *= k; ey *= k; }
     let tx = clamp(opt.x + ex, -2, L + 2), ty = clamp(opt.y + ey, -2, W + 2);
-    const speed = lofted ? clamp(13 + d * 0.22, 14, 28) : clamp(12.5 + d * 0.36, 11, 27);   // ground passes are struck firmly
+    const speed = lofted ? clamp(13 + d * 0.22, 14, 28) : clamp(12.5 + d * 0.36, 11, 27) * pace;   // ground passes are struck firmly
     const Tm = lofted ? 0.6 + d / speed * 1.05 : d / speed * 1.18 + 0.1;
     const f = { kind: opt.kind === 'throw' ? 'throw' : opt.gk ? 'gk' : 'pass', pk: opt.kind, by: p, to: { x: tx, y: ty }, T: Tm, h: lofted ? clamp(1.5 + d * 0.11, 2, 14) : 0, ground: !lofted, speed, target: opt.to,
       res: {}, intended: { x: opt.x, y: opt.y }, offside: false, sp: opt.sp, est: opt.ps };
