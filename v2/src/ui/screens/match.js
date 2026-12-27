@@ -689,7 +689,9 @@ export function mountMatch(root, o) {
     if (st.board) setBoard(false); setTab('players'); openSide(true);
   }
   function renderTip() {
-    const L = liveTips(); const t = st.board ? null : L[L.length - 1];
+    // the bubble over the pitch folds away after a few match minutes (it covered the scoreboard for half an hour); the board keeps the list
+    const L = liveTips(); const last = st.board ? null : L[L.length - 1]; const nowM = parseInt(String(S.minute ?? 0), 10) || 0;
+    const t = last && (last.min == null || nowM - (parseInt(String(last.min), 10) || 0) <= 6) ? last : null;
     hud.tip(t ? { key: t.key + '|' + L.length, title: t.kind === 'tac' ? 'Taktik önerisi' : 'Yardımcı antrenör', meta: L.length > 1 ? `${t.min}' · ${L.length} öneri` : `${t.min}'`, text: t.text, applyTitle: t.kind === 'tac' ? 'Öneriyi taktiğe uygula' : 'Değişikliği bu oyuncuyla başlat', onApply: () => applyTip(t), onClose: () => dropTip(t) } : null);
   }
   function renderBoardTips() {
