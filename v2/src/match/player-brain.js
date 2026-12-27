@@ -26,7 +26,8 @@ import { controlAt, lossDanger, bestSupportCell } from './pitch-control.js';
 // (carry / hold), HOLDL line-hold depth, WFSUP wide-carrier support, CBW wider cut-back window, CRX ×cross odds, PSM ×tempo price
 // session 6: FREEC ×carry into free space (below x FREEX), DIRL direct side's risk appetite on the long ball, PSMS short-passing side's
 // tempo price, LSB ×low-block long-shot bonus, CUTL lanes cut near our box only with the carrier this far off the centre line (m)
-export const PB = { LA: 0.2, LA_NODES: 40, COMMIT: 1, DANGER: 1, PERCEIVE: 0.6, KEEPF: 0.35, SWITCH: 0.3, BIASU: 0.04, SHOT: 0.6, RUN: 1, OFFS: -0.09, THR: 0.35, STALL: 0.03, STALL_T: 1.5, LSP: 0.3, BYL: 0.004, CROWD: 2.5, LAYOFF: 0.001, BYV: 0.45, HOLDL: 14, WFSUP: 1, CBW: 0, CRX: 1.1, PSM: 2.4, FREEC: 8, DIRL: 1, LSB: 2, PSMS: 0.8, FREEX: 60, CUTL: 26 };
+// session 8: COMFR / COMFP share of runs in behind / pressing a side drops at full comfort (T.comfort: 3+ goals up, engine COMF)
+export const PB = { LA: 0.2, LA_NODES: 40, COMMIT: 1, DANGER: 1, PERCEIVE: 0.6, KEEPF: 0.35, SWITCH: 0.3, BIASU: 0.04, SHOT: 0.6, RUN: 1, OFFS: -0.09, THR: 0.35, STALL: 0.03, STALL_T: 1.5, LSP: 0.3, BYL: 0.004, CROWD: 2.5, LAYOFF: 0.001, BYV: 0.45, HOLDL: 14, WFSUP: 1, CBW: 0, CRX: 1.1, PSM: 2.4, FREEC: 8, DIRL: 1, LSB: 2, PSMS: 0.8, FREEX: 60, CUTL: 26, COMFR: 0.4, COMFP: 0.3 };
 const PB0 = { ...PB };
 let pbTuned = false;
 /** Calibration hook: `tune.BRAIN` overrides PB for the next match (back to the defaults when a match comes without it). */
@@ -248,10 +249,10 @@ export function offBallIntent(m, p) {
 export function runFactor(m, p) {
   const it = offBallIntent(m, p);
   const base = ATTR.runWill(p.e);
-  return clamp(base * (it.goal === 'runBehind' ? 1.25 : 0.9), 0.5, 1.6) * PB.RUN;
+  return clamp(base * (it.goal === 'runBehind' ? 1.25 : 0.9), 0.5, 1.6) * PB.RUN * (1 - PB.COMFR * (p.T.comfort || 0));
 }
 /** Individual press willingness (work rate, stamina, condition): divides his distance when pressers are picked. */
-export function pressWill(p) { return ATTR.pressWill(p.e, p.cond); }
+export function pressWill(p) { return ATTR.pressWill(p.e, p.cond) * (1 - PB.COMFP * (p.T.comfort || 0)); }
 /** Best open cell for a support run by p (pitch control × threat), for the team brain. */
 export function supportCell(m, p, rad) { return bestSupportCell(m, p, rad); }
 /** Opponent value of a ball lost at world (x, y), pitch-control aware (for readers outside decide()). */

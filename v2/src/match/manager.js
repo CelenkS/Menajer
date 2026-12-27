@@ -20,8 +20,12 @@ export function aiManage(m, atBreak = false, stoppage = false) {
     // "Sonuca git": the human side's assistant takes over substitutions only; the manager's tactics stay as set
     if (T.assistSkip) T.aiStep.chase1 = T.aiStep.chase2 = T.aiStep.hold1 = T.aiStep.hold2 = T.aiStep.reset = 1;
     const base = T.aiBase || (T.aiBase = { mentality: T.tac.mentality, waste: T.tac.waste });
-    if (diff < 0 && min > 60 && !T.aiStep.chase1) { T.aiStep.chase1 = 1; m.setTactics(side, { mentality: Math.min(5, base.mentality + 1), tempo: Math.min(3, T.tac.tempo + 1) }); }
-    if (diff < 0 && min > 72 && !T.aiStep.chase2) {
+    // v5 (COMFT): three or more down, the AI does not throw bodies forward (damage limitation); a chase already on is called off once.
+    // Against the player brain an all-out chase at 0-3 only fed the leader's counters (18-vs-8 strength: 10+ goals in a quarter of matches)
+    const limit = m.brainV && !T.assistSkip && (m.kComfT ?? 0) > 0 && diff <= -3;
+    if (limit && T.aiStep.chase1 && !T.aiStep.limit) { T.aiStep.limit = 1; m.setTactics(side, { mentality: base.mentality, tempo: T.tac.tempo, line: Math.max(1, Math.min(T.tac.line, 2)) }); }
+    if (!limit && diff < 0 && min > 60 && !T.aiStep.chase1) { T.aiStep.chase1 = 1; m.setTactics(side, { mentality: Math.min(5, base.mentality + 1), tempo: Math.min(3, T.tac.tempo + 1) }); }
+    if (!limit && diff < 0 && min > 72 && !T.aiStep.chase2) {
       T.aiStep.chase2 = 1; const ch = { mentality: 5, line: Math.min(3, T.tac.line + 1), cross: 2 };
       // v2 tactics: switch the in-possession shape to a more attacking suggested pairing (e.g. 4-2-3-1 → 3-2-5)
       if (!T.legacyOnly) { const nx = (SUGGEST_IP[T.tac.formation] || []).find((f) => IP_EXTRA[f] && f !== (T.tac.ipFormation || T.tac.formation)); if (nx) ch.ipFormation = nx; }

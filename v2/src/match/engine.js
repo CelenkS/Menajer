@@ -59,7 +59,10 @@ export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.98, PB: 1.2, LON
  * open-play finish scale comes down; it also commits to fewer reckless challenges, so the foul share goes up a little.
  * Older engine versions never see these values (a saved v4 match replays with TUNE alone).
  */
-export const TUNE_V5 = { XGS: 0.72, FOUL: 0.135, BOXF: 0.17, TKB: 3.0, PEX: 1.65, FAMP: 0.7, MATK: 1.3 }; // TUNE has XGS 0.98, FOUL 0.12, BOXF 0.11, TKB 2.4 (take-on price), PEX 1.8 (pass execution scatter), MATK 1 (mentality output), no FAMP (×1): goals, take-ons, fouls and penalties back to main's band
+export const TUNE_V5 = { XGS: 0.74, FOUL: 0.135, BOXF: 0.17, TKB: 3.0, PEX: 1.65, FAMP: 0.7, MATK: 1.3, COMF: 1, COMFT: 1, CMPL: 0.12 }; // TUNE has XGS 0.98, FOUL 0.12, BOXF 0.11, TKB 2.4 (take-on price), PEX 1.8 (pass execution scatter), MATK 1 (mentality output), no FAMP (×1): goals, take-ons, fouls and penalties back to main's band
+// (v5, session 8) COMF: a side 3+ goals up eases off (urgency, runs, pressing; T.comfort 0.5 at +3, 1 from +4), COMFT: 3+ down the AI stops chasing,
+// CMPL: complacency, the leader's mental/technical attributes ×(1 − CMPL·comfort). Together they bring 18-vs-8 strength back from ~7.9 to ~6.4 goals
+// for the favourite (v4 6.3) and 10+ goals from 28 % to ~12 % of matches; XGS .72→.74 puts the goals lost in decided matches back (2.58→2.73).
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -100,7 +103,7 @@ export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
     this.o = o; K = { ...TUNE, ...((o.engineV ?? ENGINE_V) >= 5 ? TUNE_V5 : null), ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kTkb = K.TKB; this.kFbLeash = K.FBL; this.kCbStep = K.CBS; this.kLDrop = K.LDROP; this.kMLag = K.MLAG; this.kLateSlack = K.LSLK; this.kBoxCrowd = K.BOXC; this.kPrimeB = K.PRB; this.kPrimeP = K.PRP; this.kZonePen = K.ZPEN; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC; this.kLose = K.LOSE ?? 1; this.kPsd = K.PSD ?? 1; this.kClb = K.CLB ?? 1; this.kLsb = K.LSB ?? 1; this.kMentAtk = K.MATK ?? 0; this.kMentSet = K.MSET ?? 0; this.kVU = K.VU; this.kTrn = K.TRN; this.kApp = K.APP; this.kReb = K.REB; this.kRcv = K.RCV; this.kLoseC = K.LOSEC; this.kBoxTime = K.BOXT; this.kHoldS = K.HOLDS; this.kTauV = K.TAUV; this.kCrossV = K.CRV; this.kCar = K.CAR; this.kSupN = K.SUPN; this.kSupNF = K.SUPNF; this.kSupU = K.SUPU; this.kSupR = K.SUPR; this.kSupL = K.SUPL; this.kSupT = K.SUPT; this.kSep = K.SEP; this.kHyst = K.HYST; this.kCover = K.COVER; this.kSwarm = K.SWARM; this.kLcs = K.LCS; this.kLca = K.LCA; this.kTkl = K.TKL; this.kTgv = K.TGV; this.kMs = K.MS; this.kPback = K.PBK; this.kShf = K.SHF; this.kShc = K.SHC; this.kCbW = K.CBW; this.kTuck = K.TUCK; this.kPadv = K.PADV; this.kSwitch = K.SWI; this.kEdge = K.EDGE; this.kSmo = K.SMO; this.kSust = K.SUST; this.kTgu = K.TGU; this.kDir = K.DIR; this.kHld = K.HLD; this.kPinR = K.PINR; this.kMkh = K.MKH; this.kMkc = K.MKC; this.kCst = K.CST; this.kPinC = K.PINC; this.kPin0 = K.PIN0; this.kPinT = K.PINT; this.kToc = K.TOC; this.kToh = K.TOH; this.kTof = K.TOF; this.kPinD = K.PIND; this.kSepO = K.SEPO; this.kCstL = K.CSTL; this.kLsw = K.LSW; this.kLsg = K.LSG; this.kLsp = K.LSP; this.kDms = K.DMS; this.kDmz = K.DMZ; this.kSpAnt = K.SPANT;
-    this.kPex = K.PEX ?? 1; this.kPbad = K.PBAD ?? 1; this.kFamp = K.FAMP ?? 1; this.kPpr = K.PPR ?? 1; this.kFoul = K.FOUL; this.kBoxF = K.BOXF ?? 0.11; this.kXgs = K.XGS; // kPex/kPbad: read by pass-safety.js (the passer's estimate of his own scatter). Stored per match: K is module state and a v5 match (TUNE_V5) must not leak into a v2–v4 match running in the same process. FAMP: familiarity pass-error scale, PPR: pressure pass-error scale (v5 only)
+    this.kPex = K.PEX ?? 1; this.kPbad = K.PBAD ?? 1; this.kFamp = K.FAMP ?? 1; this.kPpr = K.PPR ?? 1; this.kFoul = K.FOUL; this.kBoxF = K.BOXF ?? 0.11; this.kXgs = K.XGS; this.kComf = K.COMF ?? 0; this.kComfT = K.COMFT ?? 0; this.kCmpl = K.CMPL ?? 0; // kPex/kPbad: read by pass-safety.js (the passer's estimate of his own scatter). Stored per match: K is module state and a v5 match (TUNE_V5) must not leak into a v2–v4 match running in the same process. FAMP: familiarity pass-error scale, PPR: pressure pass-error scale (v5 only)
     this.seed = o.seed ?? 1;
     // engine version (see ENGINE_V): v1 restarts below 2, v1 locomotion below 3
     this.engineV = o.engineV ?? ENGINE_V; this.v1 = this.engineV < 2; this.loco = tuneLoco(o.tune && o.tune.LOCO);
@@ -240,7 +243,9 @@ export class Match {
     const home = pl.side === 0 && !this.neutral ? 1 + K.HOME * this.crowd : 1;
     const morale = 0.97 + 0.06 * ((pl.src.morale ?? 60) / 100) * (pl.T.morale ?? 0.6) / 0.6;
     const sharp = 0.94 + 0.06 * (pl.src.sharp ?? 100) / 100;
-    const ment = (0.9 + 0.1 * cf) * home * morale * sharp * (pl.T.shout && SHOUTS[pl.T.shout]?.morale ? 1 + SHOUTS[pl.T.shout].morale * 0.5 : 1);
+    let ment = (0.9 + 0.1 * cf) * home * morale * sharp * (pl.T.shout && SHOUTS[pl.T.shout]?.morale ? 1 + SHOUTS[pl.T.shout].morale * 0.5 : 1);
+    // (v5 CMPL) complacency: a side three or more goals up loses a little sharpness (T.comfort 0.5 at +3, 1 from +4)
+    if (this.brainV && pl.T.comfort > 0) ment *= 1 - this.kCmpl * pl.T.comfort;
     for (let i = 0; i < EFF_KEYS.length; i++) { const k = EFF_KEYS[i]; e[k] = n[k] * (EFF_PHYS[i] ? phys : ment); }
     // late-game concentration lapses (both teams, tied to concentration & fitness): defenders drift after 60'
     const late = clamp((this.clock - 3300) / 2100, 0, 1) * (1.15 - n.con) * (1.3 - 0.6 * cf) * K.LATE;
@@ -360,6 +365,15 @@ export class Match {
       const diff = this.score[T.side] - this.score[1 - T.side] + (this.comp.agg ? this.comp.agg[T.side] - this.comp.agg[1 - T.side] : 0);
       const ramp = this.period === 2 || this.period === 4 ? clamp((this.clock - (this.period === 2 ? 4200 : 6600)) / 900, 0, 1) : 0;
       T.urgency = (diff < 0 ? ramp : diff > 0 ? -0.6 * ramp : 0) * (K.URG ?? 1);
+      // v5 (COMF): a side three or more goals up eases off from any minute (fewer bodies forward, fewer runs in behind, less
+      // pressing: read by runFactor / pressWill); a side three or more down stops chasing (damage limitation, COMFT).
+      // T.comfort also drives complacency (CMPL, refreshEff), the part that measurably lowers blowouts: the easing alone left 18-vs-8 at ~8 goals
+      // (the player brain stays patient and still finds a chance), CMPL took it to ~6.4 (v4 6.3).
+      if (this.brainV) {
+        T.comfort = diff >= 3 ? clamp((diff - 2) / 2, 0, 1) * this.kComf : 0;
+        if (T.comfort > 0) T.urgency = Math.min(T.urgency, -0.6 * T.comfort);
+        if (diff <= -3 && this.kComfT > 0) T.urgency = Math.min(T.urgency, (1 - this.kComfT) * T.urgency);
+      }
     }
     // before anyone has had the ball (kick-off), possession is an even 50/50, not 0/100; possN = seconds sampled
     const tot = this.possT[0] + this.possT[1]; this.state.possN = tot; this.state.possPct[0] = tot > 0 ? Math.round(100 * this.possT[0] / tot) : 50; this.state.possPct[1] = 100 - this.state.possPct[0];
