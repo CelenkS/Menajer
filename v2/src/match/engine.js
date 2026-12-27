@@ -59,7 +59,7 @@ export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.98, PB: 1.2, LON
  * open-play finish scale comes down; it also commits to fewer reckless challenges, so the foul share goes up a little.
  * Older engine versions never see these values (a saved v4 match replays with TUNE alone).
  */
-export const TUNE_V5 = { XGS: 0.72, FOUL: 0.135, BOXF: 0.16, TKB: 2.8 }; // TUNE has XGS 0.98, FOUL 0.12, BOXF 0.11, TKB 2.4 (take-on price): goals, take-ons, fouls and penalties back to main's band
+export const TUNE_V5 = { XGS: 0.72, FOUL: 0.135, BOXF: 0.17, TKB: 3.0, PEX: 1.65, FAMP: 0.7, MATK: 1.3 }; // TUNE has XGS 0.98, FOUL 0.12, BOXF 0.11, TKB 2.4 (take-on price), PEX 1.8 (pass execution scatter), MATK 1 (mentality output), no FAMP (×1): goals, take-ons, fouls and penalties back to main's band
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
@@ -100,7 +100,7 @@ export class Match {
   /** @param {MatchOptions} o */
   constructor(o) {
     this.o = o; K = { ...TUNE, ...((o.engineV ?? ENGINE_V) >= 5 ? TUNE_V5 : null), ...(o.tune || {}) }; TCMP = K.TCMP; ACMP = K.ACMP; this.kShot = K.KSHOT; this.kLateRec = K.LREC; this.kShotPen = K.SPEN; this.kCollapse = K.COLL; this.kLine = K.LINE; this.kDepth = K.DEPTH; this.kSlack = K.SLACK; this.kPside = K.PSIDE; this.kBoxRecv = K.BOXR; this.kTkb = K.TKB; this.kFbLeash = K.FBL; this.kCbStep = K.CBS; this.kLDrop = K.LDROP; this.kMLag = K.MLAG; this.kLateSlack = K.LSLK; this.kBoxCrowd = K.BOXC; this.kPrimeB = K.PRB; this.kPrimeP = K.PRP; this.kZonePen = K.ZPEN; this.kRun = K.RUN; this.kOffX = K.OFFX; this.kLongPen = K.LPEN; this.kCross = K.CRS; this.kOffSee = K.OFFS; this.kDefMent = K.DMC; this.kLose = K.LOSE ?? 1; this.kPsd = K.PSD ?? 1; this.kClb = K.CLB ?? 1; this.kLsb = K.LSB ?? 1; this.kMentAtk = K.MATK ?? 0; this.kMentSet = K.MSET ?? 0; this.kVU = K.VU; this.kTrn = K.TRN; this.kApp = K.APP; this.kReb = K.REB; this.kRcv = K.RCV; this.kLoseC = K.LOSEC; this.kBoxTime = K.BOXT; this.kHoldS = K.HOLDS; this.kTauV = K.TAUV; this.kCrossV = K.CRV; this.kCar = K.CAR; this.kSupN = K.SUPN; this.kSupNF = K.SUPNF; this.kSupU = K.SUPU; this.kSupR = K.SUPR; this.kSupL = K.SUPL; this.kSupT = K.SUPT; this.kSep = K.SEP; this.kHyst = K.HYST; this.kCover = K.COVER; this.kSwarm = K.SWARM; this.kLcs = K.LCS; this.kLca = K.LCA; this.kTkl = K.TKL; this.kTgv = K.TGV; this.kMs = K.MS; this.kPback = K.PBK; this.kShf = K.SHF; this.kShc = K.SHC; this.kCbW = K.CBW; this.kTuck = K.TUCK; this.kPadv = K.PADV; this.kSwitch = K.SWI; this.kEdge = K.EDGE; this.kSmo = K.SMO; this.kSust = K.SUST; this.kTgu = K.TGU; this.kDir = K.DIR; this.kHld = K.HLD; this.kPinR = K.PINR; this.kMkh = K.MKH; this.kMkc = K.MKC; this.kCst = K.CST; this.kPinC = K.PINC; this.kPin0 = K.PIN0; this.kPinT = K.PINT; this.kToc = K.TOC; this.kToh = K.TOH; this.kTof = K.TOF; this.kPinD = K.PIND; this.kSepO = K.SEPO; this.kCstL = K.CSTL; this.kLsw = K.LSW; this.kLsg = K.LSG; this.kLsp = K.LSP; this.kDms = K.DMS; this.kDmz = K.DMZ; this.kSpAnt = K.SPANT;
-    this.kPex = K.PEX ?? 1; this.kPbad = K.PBAD ?? 1; // read by pass-safety.js (the passer's estimate of his own scatter)
+    this.kPex = K.PEX ?? 1; this.kPbad = K.PBAD ?? 1; this.kFamp = K.FAMP ?? 1; this.kPpr = K.PPR ?? 1; this.kFoul = K.FOUL; this.kBoxF = K.BOXF ?? 0.11; this.kXgs = K.XGS; // kPex/kPbad: read by pass-safety.js (the passer's estimate of his own scatter). Stored per match: K is module state and a v5 match (TUNE_V5) must not leak into a v2–v4 match running in the same process. FAMP: familiarity pass-error scale, PPR: pressure pass-error scale (v5 only)
     this.seed = o.seed ?? 1;
     // engine version (see ENGINE_V): v1 restarts below 2, v1 locomotion below 3
     this.engineV = o.engineV ?? ENGINE_V; this.v1 = this.engineV < 2; this.loco = tuneLoco(o.tune && o.tune.LOCO);
@@ -729,7 +729,7 @@ export class Match {
     let nN = 0; for (const q of O.xi) if (q !== d && !q.off && !q.isGK && !(q.beaten > 0) && hyp(q.x - o.x, q.y - o.y) < 3) nN++;
     let pWin = sig(5.2 * (def - att) + 0.05 + (K.TKW ?? 0) + P.tackleWin + (takeOn ? (K.TKO ?? 0.26) + takeOn.bonus : 0) - (fromBehind ? 0.5 : 0) + (K.TKN ?? 0.4) * Math.min(2, nN) + (K.TKH ?? 0.4) * Math.min(3, heldN));
     // foul: careless lunges more likely with aggression, poor technique, fatigue, hard tackling, from behind
-    let pFoul = 0.83 * (d.rpO && !d.rpO.legacy && d.rpO.press >= 1.3 ? 1.15 : 1) * K.FOUL * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
+    let pFoul = 0.83 * (d.rpO && !d.rpO.legacy && d.rpO.press >= 1.3 ? 1.15 : 1) * this.kFoul * P.foulMul * this.refStrict * (0.55 + 0.9 * d.e.agg) * (1.35 - 0.6 * d.e.tck) * (1.25 - 0.3 * clamp(d.cond / 100, 0, 1)) * (fromBehind ? 1.9 : 1) * (d.rp.tackle > 0 ? 1.35 : d.rp.tackle < 0 ? 0.65 : 1);
     if (o.side === 0 && !this.neutral) pFoul *= 1 + 0.06 * this.crowd; else if (!this.neutral) pFoul *= 1 - 0.05 * this.crowd;
     if (d.yel) pFoul *= 0.6; // booked players are careful
     const oi = P.opp && (P.opp[o.sd?.slot] || P.opp[o.sd?.g]); if (oi && oi.tackle) { pFoul *= oi.tackle > 0 ? 1.4 : 0.6; pWin += oi.tackle > 0 ? 0.03 : -0.04; }
@@ -740,7 +740,7 @@ export class Match {
     // tactical foul to stop a counter
     const counter = this.clock - this.lastPossChange < 6 && oAx > 45 && oAx < 85 && this.countBehind(o) <= 3;
     if (counter) pFoul *= 1.6;
-    if (oAx > L - BOX_D && Math.abs(this.ay(o) - CY) < BOX_HW) pFoul *= K.BOXF ?? 0.11; // a defender in his own box stays on his feet (0.2 gave 0.47 penalties a match once more carriers reached the box; 0.11: about 0.27)
+    if (oAx > L - BOX_D && Math.abs(this.ay(o) - CY) < BOX_HW) pFoul *= this.kBoxF; // a defender in his own box stays on his feet (0.2 gave 0.47 penalties a match once more carriers reached the box; 0.11: about 0.27)
     return { pWin, pFoul, att, def, fromBehind, counter };
   }
 
@@ -1042,15 +1042,15 @@ export class Match {
     const lofted = opt.lofted;
     // accuracy error
     const skill = lofted ? 0.5 * p.e.pas + 0.25 * p.e.tec + 0.25 * (opt.kind === 'through' || opt.kind === 'switch' ? p.e.vis : p.e.pas) : 0.62 * p.e.pas + 0.25 * p.e.tec + 0.13 * p.e.cmp;
-    const pmul = this.brainV ? ATTR.pressErr(p.e.cmp, press) : press < 1.5 ? 1.55 : press < 3 ? 1.25 : 1; // pressure inflates the error, composure resists it (attr-model.js)
+    const pmul = this.brainV ? 1 + (ATTR.pressErr(p.e.cmp, press) - 1) * this.kPpr : press < 1.5 ? 1.55 : press < 3 ? 1.25 : 1; // pressure inflates the error, composure resists it (attr-model.js)
     const pace = this.brainV && !lofted && opt.pace > 0 ? opt.pace : 1; // the player brain may choose a firmer / softer ground ball (pass-safety.js)
-    let sd = this.kPsd * (K.PEX ?? 1) * PASS_SD * (this.brainV ? ATTR.sdBase(d, lofted) : 0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * pmul * (1 + 0.6 * (pace - 1)) * T.P.passErr * (T.counterUntil > this.clock ? 1.06 : 1) * (p.isGK ? (1.3 - 0.4 * p.e.kic) * (this.gkHands && T.P.gkSpeed === 'quick' ? 1.2 : 1) : 1) * (this.restart ? 0.85 : 1) * (1 + (p.weakPen || 0));
+    let sd = this.kPsd * this.kPex * PASS_SD * (this.brainV ? ATTR.sdBase(d, lofted) : 0.35 + d * (lofted ? 0.095 : 0.042)) * (1.45 - skill) * pmul * (1 + 0.6 * (pace - 1)) * T.P.passErr * (T.counterUntil > this.clock ? 1.06 : 1) * (p.isGK ? (1.3 - 0.4 * p.e.kic) * (this.gkHands && T.P.gkSpeed === 'quick' ? 1.2 : 1) : 1) * (this.restart ? 0.85 : 1) * (1 + (p.weakPen || 0));
     // tactical familiarity: unfamiliar teams misjudge risky, progressive and quick combination passes (not simple short ones)
     const fd = p.famD ? p.famD.pass : 0;
     if (fd > 0) {
       const gain = this.tf(p.side, opt.x, opt.y)[0] - this.ax(p);
       const risk = opt.kind === 'through' || opt.kind === 'switch' ? 1 : lofted ? 0.8 : gain > 10 ? 0.75 : this.clock - (p.gotAt || -9) < 1.2 ? 0.6 : 0.12;
-      sd *= 1 + FAM.passErr * fd * risk;
+      sd *= 1 + FAM.passErr * this.kFamp * fd * risk; // FAMP (v5 only): the player brain plays more of the risky balls this cuts, so the same deficit costs it more
     }
     let ex = r.gauss() * sd, ey = r.gauss() * sd;
     // occasional badly hit pass (over/under-hit, slice): heavier tails, more balls out of play
@@ -1231,7 +1231,7 @@ export class Match {
     const d = goalDist(ax, ay);
     const header = !!ctx.header, fk = ctx.kind === 'fk';
     const ramp = clamp((d - 16) / 8, 0, 1);
-    let xg = xgBase(ax, ay, header) * (header ? K.HDX ?? 1.05 : fk ? (d > 20 ? 1 : d > 16 ? K.XGS + (1 - K.XGS) * (d - 16) / 4 : K.XGS) : K.XGS + (K.LONG - K.XGS) * ramp);
+    const XGS = this.kXgs; let xg = xgBase(ax, ay, header) * (header ? K.HDX ?? 1.05 : fk ? (d > 20 ? 1 : d > 16 ? XGS + (1 - XGS) * (d - 16) / 4 : XGS) : XGS + (K.LONG - XGS) * ramp);
     if (!fk && ctx.kind !== 'pen') xg *= pressureMul(pd, header);
     if (ctx.volley) xg *= 0.75;
     if (fk && d > 18) xg *= K.FKX;
@@ -1265,7 +1265,7 @@ export class Match {
       const wD = clamp((26 - d) / 12, 0, 1); xg *= 1 - wD + wD * dens;
       // a clean chance (nobody in the cone, no defender within ~3.5 m, close and central) keeps most of its geometric value
       const clr = nb === 0 && d < 16 && Math.abs(ay - CY) < 10 ? clamp((pd - (K.CLR0 ?? 1.2)) / (K.CLRW ?? 2.3), 0, 1) * clamp((16 - d) / 6, 0, 1) : 0;
-      if (clr > 0) xg *= 1 - clr + clr * (K.CLR ?? 0) / (K.XGS * dens);
+      if (clr > 0) xg *= 1 - clr + clr * (K.CLR ?? 0) / (this.kXgs * dens);
     }
     const clearCh = ctx.kind !== 'pen' && !fk && !header && d < 14 && Math.abs(ay - CY) < 9 && pBlock < 0.05;
     // keeper positioning / 1v1 / out of goal
