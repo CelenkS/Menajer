@@ -17,6 +17,8 @@ export function aiManage(m, atBreak = false, stoppage = false) {
     const diff = m.score[side] - m.score[1 - side] + (m.comp.agg ? m.comp.agg[side] - m.comp.agg[1 - side] : 0);
     // ── tactic changes (game state), each step once
     T.aiStep = T.aiStep || {};
+    // "Sonuca git": the human side's assistant takes over substitutions only; the manager's tactics stay as set
+    if (T.assistSkip) T.aiStep.chase1 = T.aiStep.chase2 = T.aiStep.hold1 = T.aiStep.hold2 = T.aiStep.reset = 1;
     const base = T.aiBase || (T.aiBase = { mentality: T.tac.mentality, waste: T.tac.waste });
     if (diff < 0 && min > 60 && !T.aiStep.chase1) { T.aiStep.chase1 = 1; m.setTactics(side, { mentality: Math.min(5, base.mentality + 1), tempo: Math.min(3, T.tac.tempo + 1) }); }
     if (diff < 0 && min > 72 && !T.aiStep.chase2) {

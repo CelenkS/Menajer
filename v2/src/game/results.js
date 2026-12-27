@@ -187,7 +187,7 @@ export function normViz(v) {
   if (!v || typeof v !== 'object') return null;
   const r1 = x => Math.round(+x * 2) / 2, OUT = { goal: 'g', saved: 's', save: 's', blocked: 'b', block: 'b' };
   const out = { v: 1 };
-  if (Array.isArray(v.shots)) out.shots = v.shots.map(s => Array.isArray(s) ? s
+  if (Array.isArray(v.shots)) out.shots = v.shots.map(s => Array.isArray(s) ? [s[0], mins(s[1]).m, ...s.slice(2)]
     : [s.side === 'a' || s.side === 1 ? 1 : 0, mins(s.min ?? s.m).m, r1(s.x ?? 0), r1(s.y ?? 0), Math.round((+s.xg || 0) * 100) / 100,
       OUT[s.outcome ?? s.o] || (s.goal ? 'g' : 'o'), s.by ?? s.pid ?? null]);
   if (Array.isArray(v.heat)) out.heat = v.heat;

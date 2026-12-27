@@ -942,7 +942,7 @@ export const EN = {
 "Maç raporuna dön":"Back to match report",
 "Maç sahası":"Match pitch",
 "Maç sayısı bonusu":"Appearance bonus",
-"Maç sona kadar oynatılacak. Değişiklik ve taktik yapamazsınız.":"The match will be played to the end. You cannot make substitutions or tactical changes.",
+"Maç sona kadar oynatılacak. Gereken oyuncu değişikliklerini yardımcınız yapacak; taktik olduğu gibi kalır.":"The match will be played to the end. Your assistant will make the substitutions needed; your tactics stay as they are.",
 "Maç sonrası":"Post-match",
 "Maç sonrası basın toplantısı":"Post-match press conference",
 "Maç sonu":"Full time",

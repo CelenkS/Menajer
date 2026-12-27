@@ -630,9 +630,10 @@ function matchEvents(f, ev) {
  */
 function flowPanel(f, home, away, shots, me, cols) {
   const { all, score, what } = me;
-  const end = Math.max(90, ...all.map((e) => e.min), ...shots.map((x) => x.min)); const STEP = 3; const n = Math.ceil(end / STEP);
+  const fin = (v) => (Number.isFinite(+v) ? +v : parseInt(String(v), 10) || 0);
+  const end = Math.min(130, Math.max(90, ...all.map((e) => fin(e.min)), ...shots.map((x) => fin(x.min)))); const STEP = 3; const n = Math.ceil(end / STEP);
   const raw = [new Array(n).fill(0), new Array(n).fill(0)];
-  for (const x of shots) { const i = Math.min(n - 1, Math.max(0, Math.floor(Math.max(0, x.min - 1) / STEP))); raw[x.side][i] += (x.xg || 0) + 0.04; }
+  for (const x of shots) { const i = Math.min(n - 1, Math.max(0, Math.floor(Math.max(0, fin(x.min) - 1) / STEP))); raw[x.side][i] += (x.xg || 0) + 0.04; }
   const sm = raw.map((a) => a.map((v, i) => 0.25 * (a[i - 1] ?? v) + 0.5 * v + 0.25 * (a[i + 1] ?? v)));
   const max = Math.max(0.25, ...sm[0], ...sm[1]);
   const L = (m) => `${(Math.min(end, Math.max(0, m)) / end) * 100}%`;

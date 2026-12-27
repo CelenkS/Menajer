@@ -51,31 +51,35 @@ export function placeLabels(items, discs, bounds) {
  */
 export function createBoard2d(canvas, o) {
   const g = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
-  let cw = 0, ch = 0, dpr = 1, sc = 1, ox = 0, oy = 0;
+  let cw = 0, ch = 0, dpr = 1, sc = 1, sx = 1, sy = 1, ox = 0, oy = 0;
   const trail = [];   // recent ball spots (pitch metres) for a short fading trail
   function resize() {
     const r = canvas.getBoundingClientRect(); dpr = Math.min(2, globalThis.devicePixelRatio || 1);
     const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
     if (w !== canvas.width || h !== canvas.height) { canvas.width = w; canvas.height = h; }
     cw = w; ch = h; const m = 3.2;   // metres of run-off around the lines
-    sc = Math.min(cw / (L + 2 * m), ch / (W + 2 * m)); ox = (cw - L * sc) / 2; oy = (ch - W * sc) / 2;
+    // the pitch fills the box: each axis scales on its own, the stretch capped at 2.6 so a very flat box still letterboxes a little
+    sx = cw / (L + 2 * m); sy = ch / (W + 2 * m); sc = Math.min(sx, sy);
+    if (sx > sy * 2.6) sx = sy * 2.6; else if (sy > sx * 2.6) sy = sx * 2.6;
+    ox = (cw - L * sx) / 2; oy = (ch - W * sy) / 2;
   }
-  const X = (x) => ox + x * sc, Y = (y) => oy + y * sc;
+  const X = (x) => ox + x * sx, Y = (y) => oy + y * sy;
+  const ring = (x, y, r, a0 = 0, a1 = Math.PI * 2) => { g.beginPath(); g.ellipse(X(x), Y(y), r * sx, r * sy, 0, a0, a1); g.stroke(); };
   function pitch() {
     g.fillStyle = '#17331F'; g.fillRect(0, 0, cw, ch);
-    for (let i = 0; i < 12; i++) { g.fillStyle = i % 2 ? '#1E4428' : '#21492C'; g.fillRect(X(i * L / 12), Y(0), L / 12 * sc + 0.5, W * sc); }
+    for (let i = 0; i < 12; i++) { g.fillStyle = i % 2 ? '#1E4428' : '#21492C'; g.fillRect(X(i * L / 12), Y(0), L / 12 * sx + 0.5, W * sy); }
     g.strokeStyle = 'rgba(236,244,238,.55)'; g.lineWidth = Math.max(1, 0.16 * sc);
-    g.strokeRect(X(0), Y(0), L * sc, W * sc);
+    g.strokeRect(X(0), Y(0), L * sx, W * sy);
     g.beginPath(); g.moveTo(X(L / 2), Y(0)); g.lineTo(X(L / 2), Y(W)); g.stroke();
-    g.beginPath(); g.arc(X(L / 2), Y(W / 2), 9.15 * sc, 0, Math.PI * 2); g.stroke();
+    ring(L / 2, W / 2, 9.15);
     g.fillStyle = 'rgba(236,244,238,.6)'; g.beginPath(); g.arc(X(L / 2), Y(W / 2), Math.max(1.5, 0.3 * sc), 0, Math.PI * 2); g.fill();
     for (const s of [0, 1]) {
       const x0 = s ? L : 0, d = s ? -1 : 1;
-      g.strokeRect(Math.min(X(x0), X(x0 + d * 16.5)), Y(W / 2 - 20.16), 16.5 * sc, 40.32 * sc);
-      g.strokeRect(Math.min(X(x0), X(x0 + d * 5.5)), Y(W / 2 - 9.16), 5.5 * sc, 18.32 * sc);
+      g.strokeRect(Math.min(X(x0), X(x0 + d * 16.5)), Y(W / 2 - 20.16), 16.5 * sx, 40.32 * sy);
+      g.strokeRect(Math.min(X(x0), X(x0 + d * 5.5)), Y(W / 2 - 9.16), 5.5 * sx, 18.32 * sy);
       g.beginPath(); g.arc(X(x0 + d * 11), Y(W / 2), Math.max(1.2, 0.25 * sc), 0, Math.PI * 2); g.fill();
-      g.beginPath(); g.arc(X(x0 + d * 11), Y(W / 2), 9.15 * sc, s ? Math.PI - 0.93 : -0.93, s ? Math.PI + 0.93 : 0.93); g.stroke();
-      g.fillStyle = 'rgba(236,244,238,.85)'; g.fillRect(s ? X(L) : X(0) - 1.6 * sc, Y(W / 2 - 3.66), 1.6 * sc, 7.32 * sc); g.fillStyle = 'rgba(236,244,238,.6)';
+      ring(x0 + d * 11, W / 2, 9.15, s ? Math.PI - 0.93 : -0.93, s ? Math.PI + 0.93 : 0.93);
+      g.fillStyle = 'rgba(236,244,238,.85)'; g.fillRect(s ? X(L) : X(0) - 1.6 * sx, Y(W / 2 - 3.66), 1.6 * sx, 7.32 * sy); g.fillStyle = 'rgba(236,244,238,.6)';
     }
   }
   /**

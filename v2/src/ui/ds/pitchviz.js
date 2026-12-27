@@ -11,13 +11,15 @@ const OUT_TR = { g: 'gol', s: 'kurtarıldı', o: 'auta', b: 'blok' };
 const OUT_EN = { g: 'goal', s: 'saved', o: 'off target', b: 'blocked' };
 const EN = () => globalThis.MJ_LANG === 'en';
 
+/** '90+2' → 90, numbers as they are, anything else 0. */
+const minNum = (v) => { const n = typeof v === 'number' ? v : parseInt(String(v ?? ''), 10); return Number.isFinite(n) ? n : 0; };
 /** Normalise a viz block (also accepts T2's full report: shots as objects, passNet as {"a>b": n}). */
 export function vizOf(f) {
   const v = f?.events?.viz || f?.viz || null;
   if (!v) return null;
   const shots = (v.shots || []).map((x) => (Array.isArray(x) ? { side: x[0], min: x[1], x: x[2], y: x[3], xg: x[4], o: x[5], by: x[6] }
     : { side: x.side, min: x.min, x: x.x, y: x.y, xg: x.xg, o: { goal: 'g', saved: 's', blocked: 'b' }[x.outcome] || 'o', by: x.by }))
-    .filter((x) => Number.isFinite(x.x) && Number.isFinite(x.y));
+    .map((x) => ({ ...x, min: minNum(x.min) })).filter((x) => Number.isFinite(x.x) && Number.isFinite(x.y));
   const avg = (v.avg || []).map((side) => (side || []).map((p) => (Array.isArray(p) ? { id: p[0], x: p[1], y: p[2] } : p)));
   const links = (v.links || []).map((side) => (Array.isArray(side) ? side.map((l) => (Array.isArray(l) ? { a: l[0], b: l[1], n: l[2] } : l))
     : Object.entries(side || {}).map(([k, n]) => { const [a, b] = k.split('>').map(Number); return { a, b, n }; })));

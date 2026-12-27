@@ -488,12 +488,13 @@ export function mountMatch(root, o) {
     if (wide) tipTo(bTc[userSide], BP['t' + userSide].el); else tipTo(bTeams, bTsw);
     fitLive();
   }
-  /** the live pitch keeps its aspect inside the middle box (letterboxed, centred) */
+  /** the live pitch fills the middle box */
   function fitLive() {
     const lv = live.firstChild;
     if (!board.classList.contains('is-grid')) { lv.style.removeProperty('width'); lv.style.removeProperty('height'); return; }
     const cw = live.clientWidth, ch = live.clientHeight; if (!cw || !ch) return;
-    const R = 111.4 / 74.4; const w = Math.max(120, Math.floor(Math.min(cw, ch * R))); const hh = Math.floor(w / R);
+    // the live pitch fills the whole middle box (board2d stretches the pitch to it, within a cap)
+    const w = Math.max(120, Math.floor(cw)); const hh = Math.max(80, Math.floor(ch));
     if (lv.style.width !== w + 'px' || lv.style.height !== hh + 'px') { lv.style.width = w + 'px'; lv.style.height = hh + 'px'; }
   }
   // fitted on the next frame: changing the grid inside the observer's own callback would loop ("ResizeObserver loop")
@@ -552,15 +553,22 @@ export function mountMatch(root, o) {
     const leg = h('div', { class: 'mx-ap__leg' }, h('span', null, h('i', { style: { background: COL(kits[0].main, '#6E9BE6') } }), `${AB[0]} →`), h('span', null, `← ${AB[1]}`, h('i', { style: { background: COL(kits[1].main, '#C9D2CF') } })));
     return h('div', { class: 'mx-pos' }, h('div', { class: 'mx-pos__m' }, pv, n ? leg : h('p', { class: 'mx-bp__empty' }, 'Konum verisi birikiyor, birkaç dakika içinde görünür.')));
   }
+  /** the whole live table with crests; the box scrolls (our row is brought into view the first time) */
   function tableEl(rows) {
-    const me = teams[userSide].id; const i0 = Math.max(0, rows.findIndex((r) => r.clubId === me));
-    const n = board.classList.contains('is-grid') ? 7 : 8;   // the wide board's low strip holds seven rows without scrolling
-    const from = Math.max(0, Math.min(rows.length - n, i0 - 3)); const part = rows.slice(from, from + n);
-    return h('table', { class: 'mx-lt' }, h('thead', null, h('tr', null, h('th', null, '#'), h('th', null, ''), h('th', { class: 'l' }, 'Takım'), h('th', null, 'O'), h('th', null, 'AV'), h('th', null, 'P'))),
-      h('tbody', null, part.map((r) => { const mv = r.pos0 - r.pos; const nm = (r.club && (r.club.short || r.club.name)) || '';
+    const me = teams[userSide].id;
+    return h('table', { class: 'mx-lt' }, h('thead', null, h('tr', null, h('th', null, '#'), h('th', null, ''), h('th', { class: 'l', colspan: '2' }, 'Takım'), h('th', null, 'O'), h('th', null, 'AV'), h('th', null, 'P'))),
+      h('tbody', null, rows.map((r) => { const mv = r.pos0 - r.pos; const nm = (r.club && (r.club.short || r.club.name)) || '';
         return h('tr', { class: (r.live ? 'is-live' : '') + (r.clubId === me ? ' is-me' : '') },
           h('td', null, String(r.pos)), h('td', { class: 'mv' + (mv > 0 ? ' up' : mv < 0 ? ' dn' : ''), 'aria-label': mv ? `${Math.abs(mv)} sıra ${mv > 0 ? 'yukarı' : 'aşağı'}` : null }, mv > 0 ? '▲' : mv < 0 ? '▼' : ''),
+          h('td', { class: 'cr', 'aria-hidden': 'true' }, r.club ? crest(r.club, 18) : null),
           h('td', { class: 'l' }, nm), h('td', null, String(r.p || 0)), h('td', null, ((d) => (d > 0 ? `+${d}` : String(d)))((r.gf || 0) - (r.ga || 0))), h('th', null, String(r.pts || 0))); })));
+  }
+  function renderTable(tbl) {
+    const body = BP.tbl.body; const key = tbl.map((r) => `${r.clubId}:${r.pos}:${r.pts}:${r.gf}:${r.ga}:${r.live ? 1 : 0}`).join('|');
+    if (key === body.dataset.k && st.tblSeen) return;
+    const top = body.scrollTop; if (key !== body.dataset.k) { body.dataset.k = key; body.replaceChildren(tableEl(tbl)); }
+    if (!st.tblSeen) { const tr = body.querySelector('tr.is-me'); if (tr && body.clientHeight) { st.tblSeen = true; body.scrollTop = Math.max(0, tr.offsetTop - body.clientHeight / 2 + tr.offsetHeight / 2); } }
+    else body.scrollTop = top;
   }
   function scoresEl(list) {
     return h('ul', { class: 'mx-ls' }, list.map((m) => h('li', null, h('span', { class: 'mx-ls__h' }, m.home), h('b', null, m.score || '–'), h('span', { class: 'mx-ls__a' }, m.away), m.min != null ? h('small', null, `${m.min}'`) : null)));
@@ -652,7 +660,7 @@ export function mountMatch(root, o) {
     renderTeamCol(0); renderTeamCol(1);
     BP.pos.body.replaceChildren(posEl(sp));
     let tbl = null; if (boardSrc.table) { try { tbl = boardSrc.table(S.score); } catch (e) { tbl = null; } }
-    BP.tbl.el.hidden = !(tbl && tbl.length); if (tbl && tbl.length) BP.tbl.body.replaceChildren(tableEl(tbl));
+    BP.tbl.el.hidden = !(tbl && tbl.length); if (tbl && tbl.length) renderTable(tbl);
     let sc = null; if (boardSrc.scores) { try { sc = boardSrc.scores(); } catch (e) { sc = null; } }
     BP.sc.el.hidden = !(sc && sc.length); if (sc && sc.length) BP.sc.body.replaceChildren(scoresEl(sc));
     renderLowTabs();
@@ -775,7 +783,7 @@ export function mountMatch(root, o) {
   }
   function askSkip() {
     const dlg = h('div', { class: 'mx-dlg', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Sonuca git' },
-      h('p', null, 'Maç sona kadar oynatılacak. Değişiklik ve taktik yapamazsınız.'),
+      h('p', null, 'Maç sona kadar oynatılacak. Gereken oyuncu değişikliklerini yardımcınız yapacak; taktik olduğu gibi kalır.'),
       h('div', { class: 'mx-dlg__b' }, btn('Vazgeç', () => dlg.remove()), btn('Sonuca git', () => { dlg.remove(); SFX.stop(); runSkip(); }, { cls: 'mx-btn--pri' })));
     stage.appendChild(dlg); dlg.querySelector('.mx-btn--pri').focus();
   }
@@ -783,6 +791,8 @@ export function mountMatch(root, o) {
    *  and shows how far it got; the full-time card replaces it. Leaving the screen stops it where it is (resumable). */
   function runSkip() {
     if (st.skipping) return; st.skipping = true;
+    // the assistant manages the substitutions for the rest of the match (match/manager.js aiManage, subs only)
+    { const T = engM() && engM().teams && engM().teams[userSide]; if (T && !T.ai) { T.ai = true; T.assistSkip = true; } }
     const bar = h('i', { class: 'mx-busy__bar' }); const min = h('b', { class: 'mx-busy__m' }, `${S.minute | 0}'`);
     const prog = h('div', { class: 'mx-busy__t', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '90', 'aria-valuenow': String(S.minute | 0), 'aria-label': 'Maç sona kadar oynatılıyor' }, bar);
     const scrim = h('div', { class: 'mx-busy', role: 'alertdialog', 'aria-modal': 'true', 'aria-busy': 'true', 'aria-label': 'Maç sona kadar oynatılıyor' },

@@ -39,7 +39,7 @@ export function createVizSampler() {
       const rep = report || {};
       const shots = (rep.shots || []).filter((s) => s && s.x != null).map((s) => {
         const flip = s.x < L / 2;
-        return [s.side, s.min ?? Math.floor((s.t || 0) / 60), r1(flip ? L - s.x : s.x), r1(flip ? W - s.y : s.y), +(+s.xg || 0).toFixed(3), OUT[s.outcome] || 'o', s.by];
+        return [s.side, typeof s.min === 'number' ? s.min : (parseInt(String(s.min ?? ''), 10) || Math.floor((s.t || 0) / 60)), r1(flip ? L - s.x : s.x), r1(flip ? W - s.y : s.y), +(+s.xg || 0).toFixed(3), OUT[s.outcome] || 'o', s.by];
       });
       const maxN = Math.max(0, ...[...acc.values()].map((a) => a.n));
       /** @type {any[][]} */ const avg = [[], []];

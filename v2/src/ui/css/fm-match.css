@@ -258,7 +258,9 @@ button.mx-tl__r{cursor:pointer} button.mx-tl__r:hover{background:var(--mx-s2)} b
 .mx-lt{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
 .mx-lt th,.mx-lt td{padding:4px 4px;text-align:right;white-space:nowrap}
 .mx-lt thead th{color:var(--mx-mu);font-weight:var(--mx-semi,600);font-size:11px;border-bottom:1px solid var(--mx-rule)}
-.mx-lt .l{text-align:left;max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.mx-lt .cr{width:22px;padding-right:0;text-align:center} .mx-lt .cr>*{vertical-align:middle}
+.mx-lt thead th{position:sticky;top:0;background:var(--mx-s1);z-index:1}
+.mx-lt .l{text-align:left;max-width:160px;overflow:hidden;text-overflow:ellipsis}
 .mx-lt tbody tr{border-bottom:1px solid var(--mx-rule)}
 .mx-lt tbody tr.is-live td,.mx-lt tbody tr.is-live th{background:rgba(233,240,238,.05)}
 .mx-lt tbody tr.is-me{box-shadow:inset 3px 0 0 var(--club-ui,#6E9BE6)} .mx-lt tbody tr.is-me .l{font-weight:var(--mx-bold,700);color:var(--mx-tx)}
