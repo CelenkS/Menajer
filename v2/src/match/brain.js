@@ -495,7 +495,7 @@ function defendShape(m, T, c) {
   const lanes = [];
   // K1 on the attackers' crowded wing: our second presser doubles the carrier instead of cutting a lane
   const dbl = carrier && OL && OL.K1 && (OL.K1[0] > 0 || OL.K1[1] > 0) && laneOf(carrier.fy - CY) % 4 === 0;
-  if (carrier && pressers.size > 1 && (!collapse || T.brainV) && !dbl) { // (v5: near our box too, the second and third pressers cut the passing lanes instead of escorting the carrier)
+  if (carrier && pressers.size > 1 && (!collapse || (T.brainV && PB.CUTL > 0 && Math.abs(carrier.fy - CY) > PB.CUTL)) && !dbl) { // (v5: near our box too, out wide (CUTL m off the centre line) the second and third pressers cut the passing lanes instead of escorting the carrier; in front of goal they still close him and the shot)
     const ca = L - carrier.fx, cy = W - carrier.fy;
     const opts = [];
     for (const q of O.xi) { if (q.off || q === carrier || q.isGK) continue; const qa = L - q.fx, qy = W - q.fy; const dd = hyp(qa - ca, qy - cy); if (dd < 28) opts.push([dd - (ca - qa) * 0.15, qa, qy]); }
@@ -870,7 +870,7 @@ export function decide(m, p, o = {}) {
       // (v5) the packed-box term no longer cancels the wall-of-bodies price, and its bonus shrinks with the bodies in the line
       // of the shot: a 25 m hit into a box of fourteen was the most attractive shot on the pitch (watch review)
       if (d > 17 && e0.pBlock > 0.6) v -= 0.5 * (1 - packed * (nb ? PB.LSP : m.kLsp ?? 0)) * Math.abs(v);
-      if (packed > 0) v += (m.kLsw ?? 0) * packed * app * (nb ? clamp(1 - e0.pBlock, 0, 1) : 1);
+      if (packed > 0) v += (m.kLsw ?? 0) * packed * app * (nb ? PB.LSB * clamp(1 - e0.pBlock, 0, 1) : 1); // (v5 LSB: a low block concedes the edge of the box)
       if (nb && v > 0) v *= PB.SHOT; // the brain also sees what the ball could do next (look-ahead), so a speculative shot is worth a little less
       myShotV = v;
       opts.push({ k: 'shoot', v, xg: e0.g });
@@ -927,7 +927,10 @@ export function decide(m, p, o = {}) {
       // (where it would be lost: the expected interception point of the safety model, × who controls the space there)
       const [la, ly] = nb ? m.tf(p.side, sf.r.ix, sf.r.iy) : [(ax + ta) / 2, (ay + tyy) / 2];
       // a failed pass is not always a lost ball: about a third of off-target / deflected balls stay ours (PB.KEEPF)
-      let v = !nb ? ps * vrec - (1 - ps) * lam * vOpp(la, ly) : ps * vrec - (1 - ps) * ((1 - PB.KEEPF) * lam * vOpp(la, ly) * dangerMul(m, p.side, sf.r.ix, sf.r.iy) - PB.KEEPF * 0.5 * V(ax, ay, press));
+      // (v5 DIRL) directness is also a risk appetite: a direct side plays the long ball forward even when it may not stick, a short
+      // side keeps it unless the ball is safe (without it the safety model filtered the direct side's risk away and it kept more of the ball)
+      const dirL = nb && P.direct && ta > ax ? 1 - PB.DIRL * P.direct * clamp((d - 18) / 16, 0, 1) : 1;
+      let v = !nb ? ps * vrec - (1 - ps) * lam * vOpp(la, ly) : ps * vrec - (1 - ps) * ((1 - PB.KEEPF) * lam * vOpp(la, ly) * dangerMul(m, p.side, sf.r.ix, sf.r.iy) * dirL - PB.KEEPF * 0.5 * V(ax, ay, press));
       const fwd = ta - ax;
       let b = 0; // style / role terms in legacy units (× u below)
       // directness graded by length: direct sides value the long forward ball, short-passing sides the short one (and recycle)
@@ -942,7 +945,7 @@ export function decide(m, p, o = {}) {
       // tempo: a sideways or backward ball that gains nothing costs a little more the longer the move has stalled (fewer aimless passes)
       // (a ball to a clearly freer man is relief or a switch, not an aimless pass: it is not charged)
       if (deadEnd && fwd < 0 && qOpen > 3.5 && !lofted) b += PB.LAYOFF * clamp((qOpen - 3.5) / 4, 0, 1);
-      else if (fwd < 4 && !gkRestart && !throwIn && restartType !== 'corner' && (qOpen < press + 3 || fwd < -3)) b -= (m.kPside ?? 0) * (nb ? PB.PSM : 1) * (1 + clamp(stall - 6, 0, 20) * 0.08) * (P.direct < 0 ? 0.5 : 1) * (qOpen < press + 3 ? 1 : (m.kPback ?? 1) * (1 - (m.kPinR ?? 0.7) * Math.min(1, pin0))); // a ball back to a clearly freer man (recycling under pressure) pays PBK of it; a pinned man's relief ball less
+      else if (fwd < 4 && !gkRestart && !throwIn && restartType !== 'corner' && (qOpen < press + 3 || fwd < -3)) b -= (m.kPside ?? 0) * (nb ? (P.direct < 0 ? PB.PSMS : PB.PSM) : 1) * (1 + clamp(stall - 6, 0, 20) * 0.08) * (P.direct < 0 ? 0.5 : 1) * (qOpen < press + 3 ? 1 : (m.kPback ?? 1) * (1 - (m.kPinR ?? 0.7) * Math.min(1, pin0))); // a ball back to a clearly freer man (recycling under pressure) pays PBK of it; a pinned man's relief ball less
       // from the back, a long ball forward over the first line is a normal option (real teams play ~10% of passes long)
       if (lofted && fwd > 20 && ax < 45 && !throwIn) b += 0.005 + (q.rp.aerial > 0 || q.sd.g === 'ST' || q.sd.g === 'W' ? 0.0015 : 0);
       const plan = restartType === 'gk' ? rs.gkPlan : null; // the goal-kick shape the team set up for
@@ -1034,7 +1037,7 @@ export function decide(m, p, o = {}) {
       if (nb && na > L - 17 && Math.abs(ny - CY) > 9 && na > ax + 0.5) b -= PB.BYL * clamp((na - (L - 17)) / 12, 0, 1) * (1 + 0.5 * Math.max(0, crowd - 1));
       if (crowd >= 3) b -= (def ? 0.012 : 0.006) * (crowd - 2) * (1.3 - p.e.dec * 0.6) * (nb ? PB.CROWD : 1); // into three men: a real player lays it off
       if (counter && !def) b += P.counter ? 0.007 : 0.004;
-      if (!def && press > 3 && dx > -0.2 && bz === 0) b += 0.003; // free space ahead: real players run with it instead of laying it off at once
+      if (!def && press > 3 && dx > -0.2 && bz === 0) b += 0.003 * (nb ? (ax < PB.FREEX ? PB.FREEC : 1) : 1); // (v5 FREEC: more of it, a run into space instead of the next short pass; not in the final third, where the space in front of a low block is bait) // free space ahead: real players run with it instead of laying it off at once
       if (p.rp.carry && !def && dx > 0.7 && ax < 70) b += 0.007 * p.rp.carry * (press > 3 ? 1 : 0.35); // ball-carrying defender: steps into the space in front
       v += b * u;
       opts.push({ k: 'carry', v, x: nx, y: nyA, def, len, fast: !def && press > 5 });

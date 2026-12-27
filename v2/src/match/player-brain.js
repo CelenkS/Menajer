@@ -24,7 +24,9 @@ import { controlAt, lossDanger, bestSupportCell } from './pitch-control.js';
 // PERCEIVE 1→0.6, BIASU 0.02→0.04 (take-ons back), THR 0.25→0.35, OFFS −0.22 (offsides 2.6→~3.5, toward real 3.5–4)
 // v5 watch-review keys (oturum 5): BYL byline-carry price, CROWD ×crowd penalty, LAYOFF dead-end layoff, BYV byline-strip discount
 // (carry / hold), HOLDL line-hold depth, WFSUP wide-carrier support, CBW wider cut-back window, CRX ×cross odds, PSM ×tempo price
-export const PB = { LA: 0.2, LA_NODES: 40, COMMIT: 1, DANGER: 1, PERCEIVE: 0.6, KEEPF: 0.5, SWITCH: 0.3, BIASU: 0.065, SHOT: 0.7, RUN: 1, OFFS: -0.08, THR: 0.35, STALL: 0.03, STALL_T: 1.5, LSP: 0.3, BYL: 0.004, CROWD: 1.5, LAYOFF: 0.001, BYV: 0.45, HOLDL: 14, WFSUP: 1, CBW: 0, CRX: 1.6, PSM: 2.4 };
+// session 6: FREEC ×carry into free space (below x FREEX), DIRL direct side's risk appetite on the long ball, PSMS short-passing side's
+// tempo price, LSB ×low-block long-shot bonus, CUTL lanes cut near our box only with the carrier this far off the centre line (m)
+export const PB = { LA: 0.2, LA_NODES: 40, COMMIT: 1, DANGER: 1, PERCEIVE: 0.6, KEEPF: 0.5, SWITCH: 0.3, BIASU: 0.04, SHOT: 0.6, RUN: 1, OFFS: -0.08, THR: 0.35, STALL: 0.03, STALL_T: 1.5, LSP: 0.3, BYL: 0.004, CROWD: 1.5, LAYOFF: 0.001, BYV: 0.45, HOLDL: 14, WFSUP: 1, CBW: 0, CRX: 1.25, PSM: 2.4, FREEC: 8, DIRL: 0.8, LSB: 2, PSMS: 0.8, FREEX: 60, CUTL: 20 };
 const PB0 = { ...PB };
 let pbTuned = false;
 /** Calibration hook: `tune.BRAIN` overrides PB for the next match (back to the defaults when a match comes without it). */

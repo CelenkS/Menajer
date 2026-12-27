@@ -59,7 +59,7 @@ export const TUNE = { TCMP: 0.45, ACMP: 0.85, DENS: 0.5, XGS: 0.98, PB: 1.2, LON
  * open-play finish scale comes down; it also commits to fewer reckless challenges, so the foul share goes up a little.
  * Older engine versions never see these values (a saved v4 match replays with TUNE alone).
  */
-export const TUNE_V5 = { XGS: 0.78, FOUL: 0.135, BOXF: 0.08 }; // XGS 0.98, FOUL 0.12, BOXF 0.11 in TUNE (goals 3.37 → ~3.2, fouls and penalties back to main)
+export const TUNE_V5 = { XGS: 0.72, FOUL: 0.135, BOXF: 0.16, TKB: 2.8 }; // TUNE has XGS 0.98, FOUL 0.12, BOXF 0.11, TKB 2.4 (take-on price): goals, take-ons, fouls and penalties back to main's band
 /** Per-match calibration knobs (o.tune overrides TUNE; calibration scripts only). */
 let K = { ...TUNE };
 let TCMP = TUNE.TCMP, ACMP = TUNE.ACMP;
