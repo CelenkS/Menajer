@@ -804,6 +804,19 @@ const QUICK = [
 ];
 // phone sort: the columns it sorts by are folded into the second line there
 const PHONE_SORT = [['', 'Önerilen sıralama'], ['value:-1', 'Değer (yüksek)'], ['value:1', 'Değer (düşük)'], ['ab:-1', 'Yetenek'], ['potS:-1', 'Potansiyel'], ['ilgi:-1', 'İlgi (yüksek)'], ['age:1', 'Yaş (genç)'], ['age:-1', 'Yaş (tecrübeli)'], ['name:1', 'Ad']];
+/** Why "Bütçeme uygun" leaves only free agents: the budget it compares market values with, and one tap to drop it. */
+function budgetNote(f, all) {
+  if (!f.budget) return null;
+  const fin = sel.finance?.() || {}; const tb = Math.max(0, fin.transferBudget || 0);
+  const onlyFree = all.length > 0 && all.every((p) => p.clubId == null);
+  if (!onlyFree && tb > 0) return null;
+  const off = () => { delete ui.f.budget; refresh(); };
+  return h('div', { class: 'trx-bnote', role: 'status' }, icon('info', { size: 16 }),
+    h('p', null, tb > 0
+      ? tl('Transfer bütçen {b}. Bu filtre piyasa değeri bütçeni aşan oyuncuları gizliyor; geriye yalnızca bonservissiz serbest oyuncular kaldı.', 'Your transfer budget is {b}. This filter hides players valued above it, so only free agents are left.', { b: fmt.money(tb) })
+      : tl('Transfer bütçen şu an €0. "Bütçeme uygun" filtresi açıkken yalnızca bonservissiz serbest oyuncular görünür. Yönetimden bütçe isteyebilir, oyuncu satabilir ya da filtreyi kapatıp taksitli teklif deneyebilirsin.', 'Your transfer budget is €0, so with "Within my budget" on only free agents show. Ask the board for money, sell a player, or turn the filter off and try an instalment offer.')),
+    btn(tl('Bütçe filtresini kapat', 'Turn off budget filter'), { kind: 'ghost', size: 's', icon: 'x', onClick: off }));
+}
 function search() {
   const f = ui.f;
   const { starsAb, starsPot, ...portF } = f;
@@ -864,6 +877,7 @@ function search() {
     h('div', { class: 'sr-lay' }, filterPanel(),
       h('div', { class: 'sr-res' },
         cmpTray(),
+        budgetNote(f, all),
         panel(null, { flush: true, cls: 'trx-res' },
           h('header', { class: 'trx-bar' },
             h('div', { class: 'sr-count trx-count', 'aria-live': 'polite' }, h('b', { class: 'num' }, fmt.int(all.length)), h('span', null, 'oyuncu bulundu'),

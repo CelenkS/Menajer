@@ -133,3 +133,7 @@
 .pp-ilgi{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin:10px 0 14px}
 .pp-ilgi>small{color:var(--mu)}
 .pp-ilgi.is-head{margin:0;gap:6px;align-self:center}
+.trx-bnote{display:flex;align-items:center;gap:var(--sp-3);margin:0 0 var(--sp-3);padding:var(--sp-3) var(--sp-4);border-radius:12px;border:1px solid color-mix(in srgb,var(--acc,#d9b45a) 45%,transparent);background:color-mix(in srgb,var(--acc,#d9b45a) 10%,transparent)}
+.trx-bnote p{margin:0;flex:1;font-size:.9rem;line-height:1.45}
+.trx-bnote svg{flex:none;color:var(--acc,#d9b45a)}
+@media (max-width:640px){.trx-bnote{flex-wrap:wrap}}
