@@ -43,6 +43,8 @@ export const rTone = (r) => (r == null ? '' : r >= 7.5 ? 'hi' : r >= 6.8 ? 'ok' 
 const clubN = (id) => { const c = id != null ? sel.club(id) : null; return c ? clubShort(c) : '–'; };
 const compN = (id) => { const c = sel.comp?.(id); return c ? (c.short || c.name) : '–'; };
 const pctStars = (pct) => Math.max(0.5, Math.round(pct / 10) / 2);
+/** Role stars on his ability-star scale (best role = his ability stars); the 0–100 fallback only without the port. */
+const roleSt = (p, g, rid, pct) => { const v = sel.roleStars?.(p.id, g, rid); return v != null ? v : pctStars(pct); };
 const fogHidden = (p) => !p.own && (p.kn ?? 100) < 25;
 
 // ------------------------------------------------------------------ attributes
@@ -118,7 +120,7 @@ function rolePicker(p, hl) {
     h('div', { class: 'pp-rp__roles', role: 'group', 'aria-labelledby': 'pp-rp-lbl' }, roles.map((x) => {
       const v = `${g}:${x.r.id}`; const on = ui.role === v;
       return h('button', { type: 'button', class: ['pp-rp__chip', on && 'is-on'], 'aria-pressed': String(on), title: on ? 'Vurguyu kaldırmak için tekrar dokun' : 'Bu rolün önemli özelliklerini vurgula',
-        onclick: () => setRole(on ? '' : v) }, h('span', { class: 'pp-rp__n' }, x.r.name), x.pct != null ? starsFix(pctStars(x.pct)) : null);
+        onclick: () => setRole(on ? '' : v) }, h('span', { class: 'pp-rp__n' }, x.r.name), x.pct != null ? starsFix(roleSt(p, g, x.r.id, x.pct)) : null);
     })),
     hl.keys ? h('p', { class: 'pp-rp__keys' }, h('span', null, tl('{r} için önemli:', 'Important for {r}:', { r: hl.name })), ' ',
       h('b', { class: 'pp-rp__k1' }, names(hl.keys.primary)), hl.keys.secondary.length ? h('span', { class: 'pp-rp__k2' }, `; ${names(hl.keys.secondary)}`) : null)
@@ -182,7 +184,7 @@ function rolesPanel(p) {
   const list = roleFit(p); const cur = ui.tab === 'gen' ? curRole(p) : null;
   return panel('Rol uyumu', { sub: ui.tab === 'gen' ? 'En uygun roller · dokun, özellikleri vurgulansın' : 'Mevkilerindeki en uygun roller' }, h('ul', { class: 'pp-roles' }, list.map(({ r, g, pct }, i) => {
     const v = `${g}:${r.id}`; const on = cur === v;
-    const body = [h('span', { class: 'pp-roles__n' }, r.name, i === 0 ? h('small', null, 'Önerilen') : null), starsFix(pctStars(pct)), h('b', { class: 'num' }, pct)];
+    const body = [h('span', { class: 'pp-roles__n' }, r.name, i === 0 ? h('small', null, 'Önerilen') : null), starsFix(roleSt(p, g, r.id, pct)), h('b', { class: 'num' }, pct)];
     return h('li', { class: [i === 0 && 'is-best', on && 'is-on'] }, ui.tab === 'gen'
       ? h('button', { type: 'button', class: 'pp-roles__b', 'aria-pressed': String(on), title: 'Bu rolün önemli özelliklerini vurgula', onclick: () => setRole(on ? '' : v) }, body) : body);
   })));

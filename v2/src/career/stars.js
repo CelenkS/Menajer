@@ -110,6 +110,18 @@ export function starsFor(W, playerId, viewerClubId = W.me ? W.me.clubId : null) 
   const p = W.players[playerId]; if (!p) return null;
   return oneStar(W, p, refLevel(W, viewerClubId), scoutJP(W), scaleFor(W, viewerClubId));
 }
+/**
+ * Stars for a player in one role, on the SAME scale as his ability stars: in his best natural role it equals his ability,
+ * elsewhere it drops by the CA his role rating loses there (role rating is on the attribute-mean scale: 1 point = 15 CA).
+ * @param {number} rr role rating (0..20) in that role  @param {number} best his best role rating
+ */
+export function roleStarsFor(W, playerId, rr, best, viewerClubId = W.me ? W.me.clubId : null) {
+  const p = W.players[playerId]; if (!p || !Number.isFinite(rr)) return null;
+  const s = starsFor(W, playerId, viewerClubId); if (!s) return null;
+  const R = refLevel(W, viewerClubId), f = scaleFor(W, viewerClubId), ca = caOf(p);
+  const d = Math.min(0, rr - (best || rr)) * 15;
+  return half(s.ability + rawStars(ca + d, R, f) - rawStars(ca, R, f));
+}
 /** Batch version for lists: one reference level and scout lookup for all rows. → {id: stars} */
 export function starsMany(W, ids, viewerClubId = W.me ? W.me.clubId : null) {
   const R = refLevel(W, viewerClubId), jp = scoutJP(W), f = scaleFor(W, viewerClubId); const out = {};

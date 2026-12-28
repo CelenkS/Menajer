@@ -50,14 +50,14 @@ export function candidates(slotName, n = 3) {
   const xi = new Set(t.slots.map((s) => s.pid));
   return sel.squad().filter((p) => !p.inj && !p.ban && !xi.has(p.id)).map((p) => ({ p, r: sel.roleRating(p.id, g, role) * (0.85 + 0.15 * p.cond / 100) })).sort((a, b) => b.r - a.r).slice(0, n);
 }
-const stars = (r) => { const v = Math.max(0, Math.min(5, Math.round((r - 6) / 2.4 * 2) / 2)); return h('span', { class: 'tc-stars', role: 'img', 'aria-label': `Uygunluk ${v}/5` }, [1, 2, 3, 4, 5].map((i) => h('i', { class: v >= i ? 'on' : v >= i - 0.5 ? 'half' : '' }))); };
+const stars = (r, rs = null) => { const v = rs ?? Math.max(0, Math.min(5, Math.round((r - 6) / 2.4 * 2) / 2)); return h('span', { class: 'tc-stars', role: 'img', 'aria-label': `Uygunluk ${v}/5` }, [1, 2, 3, 4, 5].map((i) => h('i', { class: v >= i ? 'on' : v >= i - 0.5 ? 'half' : '' }))); };
 
 /** Hover card on a pitch marker: key attributes (goalkeeping for keepers), role fit, condition. */
 function discTip(p, g, roleId) {
   return h('span', { class: 'tc-disc__tip', 'aria-hidden': 'true' },
     h('span', { class: 'tc-disc__tiph' }, h('b', null, p.name), starsEl(p, { size: 's' }), ovr(p, { size: 's' })),
     attrStrip(p, keysFor(p, 5)),
-    h('span', { class: 'tc-disc__tipf' }, stars(sel.roleRating(p.id, g, roleId)), h('small', null, `Kondisyon %${p.cond}`)));
+    h('span', { class: 'tc-disc__tipf' }, stars(sel.roleRating(p.id, g, roleId), sel.roleStars?.(p.id, g, roleId)), h('small', null, `Kondisyon %${p.cond}`)));
 }
 /** Formation pitch with discs; click to select, drag to swap. @param {{compact?:boolean, onPick?:(slot:string)=>void, selectable?:boolean}} [o] */
 export function pitchBoard(o = {}) {
@@ -92,7 +92,7 @@ function playerPanel(slotName) {
   const cands = candidates(slotName, 4);
   return h('div', { class: 'tc-pp' },
     h('div', { class: 'tc-pp__h' }, p ? face(p, p.club, 52) : h('span', { class: 'tc-pp__empty' }, icon('user', { size: 22 })),
-      h('div', { class: 'grow' }, h('small', { class: 'mu' }, groupName[d.g]), h('h3', { class: 't-d3' }, p ? h('a', { href: `#/oyuncu/${p.id}` }, p.name) : 'Boş mevki'), p ? h('span', { class: 'row tc-pp__r' }, ovr(p), starsEl(p), h('span', { class: 'tc-pp__fit', 'data-tip': 'Bu roldeki uyumu' }, stars(sel.roleRating(p.id, d.g, s.role)), h('small', { class: 'mu' }, `Rol uyumu ${fmt.dec(sel.roleRating(p.id, d.g, s.role), 1)}/20`)), statusTags(p)) : null),
+      h('div', { class: 'grow' }, h('small', { class: 'mu' }, groupName[d.g]), h('h3', { class: 't-d3' }, p ? h('a', { href: `#/oyuncu/${p.id}` }, p.name) : 'Boş mevki'), p ? h('span', { class: 'row tc-pp__r' }, ovr(p), starsEl(p), h('span', { class: 'tc-pp__fit', 'data-tip': 'Bu roldeki uyumu' }, stars(sel.roleRating(p.id, d.g, s.role), sel.roleStars?.(p.id, d.g, s.role)), h('small', { class: 'mu' }, `Rol uyumu ${fmt.dec(sel.roleRating(p.id, d.g, s.role), 1)}/20`)), statusTags(p)) : null),
       btn(null, { kind: 'ghost', icon: 'x', title: 'Seçimi kapat', onClick: () => { ui.slot = null; ui.panel = 'ti'; refresh(); } })),
     p ? h('div', { class: 'tc-pp__a' }, h('span', { class: 'tc-pp__k' }, h('small', null, `${role.name} için kritik`), attrStrip(p, roleKeys(d.g, s.role, 6))), h('span', { class: 'tc-pp__c' }, h('small', null, 'Kondisyon'), h('b', { class: ['num', p.cond < 75 && 'warn'] }, `%${p.cond}`))) : null,
     h('div', { class: 'tc-pp__g' },
@@ -149,7 +149,7 @@ function piRows(slotName, g, roleId, compact = false) {
 }
 /** Role suitability as stars (0–5 from the 0–20 role rating), turquoise so it never reads as ability. */
 function fitStars(r, o = {}) {
-  const v = Math.max(0, Math.min(5, Math.round((r - 6) / 2.4 * 2) / 2));
+  const v = o.v ?? Math.max(0, Math.min(5, Math.round((r - 6) / 2.4 * 2) / 2));
   return h('span', { class: ['k-stars', 'k-stars--fit', o.size && `k-stars--${o.size}`], role: 'img', 'aria-label': `Rol uyumu ${String(v).replace('.', ',')} yıldız`, 'data-tip': `Rol uyumu ${fmt.dec(r, 1)}/20` },
     [0, 1, 2, 3, 4].map((i) => h('i', { style: { '--a': `${Math.max(0, Math.min(1, v - i)) * 100}%`, '--p': `${Math.max(0, Math.min(1, v - i)) * 100}%`, '--u': '0%' } })));
 }
@@ -629,7 +629,7 @@ function playerInstr() {
           h('span', { class: 'grow ell' }, h('b', null, q ? q.name : 'Boş'), h('small', null, sel.roles()[x.role]?.name || groupName[defs[j].g])), n ? tag(`${n} talimat`, 'acc') : null, q ? ovr(q, { size: 's' }) : null)); }))),
       h('section', { class: 'k-pn k-pn--club tc-pis__r' },
         h('header', { class: 'k-pn__h' }, p ? face(p, p.club, 44) : null, h('div', { class: 'grow' }, h('h2', { class: 't-h' }, p ? p.name : 'Boş mevki'), h('span', { class: 'k-pn__sub' }, `${role?.name || ''}, ${DUTY[s.duty] || ''}`)), p ? ovr(p) : null, p ? starsEl(p) : null),
-        h('div', { class: 'k-pn__b' }, p ? h('div', { class: 'tc-pp__a' }, h('span', { class: 'tc-pp__k' }, h('small', null, `${role?.name} için kritik`), attrStrip(p, roleKeys(d.g, s.role, 6))), h('span', { class: 'tc-pp__c' }, h('small', null, 'Rol uyumu'), fitStars(sel.roleRating(p.id, d.g, s.role)))) : null,
+        h('div', { class: 'k-pn__b' }, p ? h('div', { class: 'tc-pp__a' }, h('span', { class: 'tc-pp__k' }, h('small', null, `${role?.name} için kritik`), attrStrip(p, roleKeys(d.g, s.role, 6))), h('span', { class: 'tc-pp__c' }, h('small', null, 'Rol uyumu'), fitStars(sel.roleRating(p.id, d.g, s.role), { v: sel.roleStars?.(p.id, d.g, s.role) }))) : null,
           h('p', { class: 'tc-role-d' }, roleText(role, s.duty)), piRows(s.slot, d.g, s.role)))));
 }
 /** Opposition instructions stored per opponent (port action when T1 adds one; else a local plan for this career). */

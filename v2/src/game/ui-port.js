@@ -124,6 +124,14 @@ function settings() {
 const myId = () => W.me.clubId;
 const C = id => W.clubs[id];
 const P = id => W.players[id];
+const BRR = new Map();
+/** His best role rating over every slot group and role (cached per player per day). */
+function bestRoleRating(p) {
+  const k = `${p.id}|${W.date}`; if (BRR.has(k)) return BRR.get(k);
+  if (BRR.size > 4000) BRR.clear();
+  let best = 0; for (const r of Object.values(ROLES)) for (const g of r.g || []) { const v = roleRating(p, g, r.id); if (v > best) best = v; }
+  BRR.set(k, best); return best;
+}
 const ctx = () => G.ctx;
 const touch = () => { G.dirty = true; emit('world'); };
 
@@ -423,6 +431,8 @@ export const sel = {
   formation: k => FORMATIONS[k],
   roles: () => ROLES,
   roleRating: (pid, g, role) => roleRating(P(pid), g, role),
+  /** Role stars on the ability-star scale: his best role = his ability stars, other roles lower by what he loses there. */
+  roleStars: (pid, g, role) => { const p = P(pid); if (!p) return null; return starsM.roleStarsFor(W, +pid, roleRating(p, g, role), bestRoleRating(p)); },
   posFit: (pid, g) => posFit(P(pid).pos, g),
   slotGroup: (formation, slot) => (FORMATIONS[formation] || FORMATIONS['4-2-3-1']).find(x => x.slot === slot)?.g || 'CM',
   /** The assistant's line-up advice against the CURRENT XI (game/xi-advice.js): holes always, else only clear upgrades, ranked, capped. */
